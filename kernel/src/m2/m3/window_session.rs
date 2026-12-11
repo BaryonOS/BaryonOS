@@ -7,6 +7,9 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_net.rs"]
+mod net;
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -18,6 +21,12 @@ const COMP: usize = 4;
 const SOURCE: usize = 5;
 const POLICY: usize = 6;
 const CALC: usize = 7;
+/// Boot slots: the eight roles, plus the resident network service when enabled.
+const SLOTS: usize = if cfg!(feature = "native-window-session-net") {
+    9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
+} else {
+    8
+};
 const APPS: [usize; 2] = [MATERIAL, CALC];
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
@@ -206,6 +215,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
+        #[cfg(feature = "native-window-session-net")]
+        net::NET..=net::LAST => net::elf(slot),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -239,7 +250,10 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
 
 pub(super) fn manifest(s: &mut State) {
     require(
-        s.amount == MAX && s.processes[..8].iter().all(|p| p.status != Status::Dead),
+        s.amount == MAX
+            && s.processes[..SLOTS]
+                .iter()
+                .all(|p| p.status != Status::Dead),
         b"BOOT_PROCESSES",
     );
     let [init, key, volume, app, _, _, _, calc] = core::array::from_fn(|i| s.processes[i].pid);
@@ -438,9 +452,11 @@ pub(super) fn manifest(s: &mut State) {
         put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
     }
     construct_group(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     runtime().baseline = s.free_count()
-        + s.processes[..8]
+        + s.processes[..SLOTS]
             .iter()
             .map(|p| {
                 p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count()
@@ -789,7 +805,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         // to the compositor. Probe builds keep the strict check.
         MATERIAL | CALC => require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
-        _ => fail(b"CRITICAL_SERVICE_EXIT"),
+        _ => other_exit(s, slot),
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
@@ -1018,6 +1034,8 @@ fn save_ack(s: &State) {
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    #[cfg(feature = "native-window-session-net")]
+    net::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1158,6 +1176,8 @@ pub(super) fn poll(s: &mut State) {
             serial::write(b"WINDOW:CLIENT_MODE:READ_ONLY:PASS\n");
         }
     }
+    #[cfg(feature = "native-window-session-net")]
+    net::finish(s);
     for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;
@@ -1309,4 +1329,15 @@ pub(super) fn poll(s: &mut State) {
     );
     serial::write(b"HID:CLEANUP:PASS\nHID:CASE:PASS\nM1:PASS\n");
     serial::exit(0x10)
+}
+
+/// Exit of a slot outside the fixed roles. Only the C4 TEST profiles have
+/// network slots that may exit (window_net.rs); otherwise it is critical.
+#[inline(always)]
+fn other_exit(_s: &State, _slot: usize) {
+    #[cfg(feature = "test-window-session-net-resolve")]
+    if net::exit(_s, _slot) {
+        return;
+    }
+    fail(b"CRITICAL_SERVICE_EXIT")
 }

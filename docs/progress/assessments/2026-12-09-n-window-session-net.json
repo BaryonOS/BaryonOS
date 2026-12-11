@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "n/window-session-net",
+  "task": "Friday candidate network coupling (#529 HANDOFF N c7551997968, item 1): kernel feature native-window-session-net runs the ring-3 network service in a resident DHCP profile (manifest word 176 = 3, no client or control channel) as a ninth window-session slot; the kernel keeps a read-only NET:STATUS link/DHCP record; busy entropy refusals are retried; native runner tools/run_window_session_net.py; Windows QEMU packager accepts the profile.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Local native boot smoke passed (lease 10.0.2.15/24 via 10.0.2.2 on QEMU libslirp in a private loopback-only namespace); runner-stopped, not an exit-33 gate. No app has a network path yet, no hosted CI leg exists, so no FR-N criterion is accepted."
+}

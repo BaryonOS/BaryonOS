@@ -334,7 +334,12 @@ compile_error!(
         any(
             feature = "native-system-random",
             feature = "native-system-images",
-            feature = "native-system-net",
+            // The window-session network profile owns its explicit ninth
+            // slot (window_net.rs); no probe slot is shared.
+            all(
+                feature = "native-system-net",
+                not(feature = "native-window-session-net")
+            ),
             feature = "native-cap-digest-bench"
         )
     ),
@@ -540,9 +545,13 @@ const SYSTEM_WORKER_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_WORKER_ELF"));
 const RANDOM_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_RANDOM_PROBE_ELF"));
 #[cfg(feature = "native-system-images")]
 const IMAGE_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_IMAGE_PROBE_ELF"));
-#[cfg(all(feature = "native-system-net", not(feature = "native-net-service")))]
+#[cfg(all(
+    feature = "native-system-net",
+    not(feature = "native-net-service"),
+    not(feature = "native-window-session-net")
+))]
 const NET_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_NET_PROBE_ELF"));
-#[cfg(feature = "native-net-service")]
+#[cfg(any(feature = "native-net-service", feature = "native-window-session-net"))]
 const NETWORK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_SERVICE_ELF"));
 #[cfg(feature = "native-net-service")]
 const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"));
@@ -1227,6 +1236,8 @@ impl State {
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
+        } else if cfg!(feature = "native-window-session-net") {
+            9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
         } else if cfg!(any(
             feature = "native-system-materiaal-probe",
             feature = "native-window-session"

@@ -20,6 +20,9 @@ from common import BUILD, ROOT, sha256, source_hash
 PROFILE = "native-system-materiaal"
 SESSION_PROFILE = "native-system-session-preview"
 WINDOW_PROFILE = "native-window-session"
+# FR-N01 Friday candidate: the same window session plus the resident DHCP network service.
+WINDOW_NET_PROFILE = "native-window-session-net"
+WINDOW_PROFILES = (WINDOW_PROFILE, WINDOW_NET_PROFILE)
 APP_NAMES = (
     "desktop-init",
     "keyring-service",
@@ -115,10 +118,10 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
     if not stat.S_ISDIR(build.lstat().st_mode):
         raise ValueError("Build path must be a real directory")
     manifest = load_json(build / "manifest.json", "build manifest")
-    window_session = manifest.get("kernel_feature") == WINDOW_PROFILE
+    window_session = manifest.get("kernel_feature") in WINDOW_PROFILES
     expected_loader = "desktop-mode" if window_session else "framebuffer"
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
-    if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, WINDOW_PROFILE)
+    if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
             or manifest.get("source_fingerprint_version") != 3
             or type(manifest.get("source_fingerprint_version")) is not int
@@ -129,8 +132,10 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         raise ValueError("Build source fingerprint differs from the current checkout")
 
     materiaal = manifest.get("materiaal")
+    network = manifest.get("kernel_feature") == WINDOW_NET_PROFILE
     if (not isinstance(materiaal, dict)
-            or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps"}
+            or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps",
+                                  *(("network_service",) if network else ())}
             or materiaal.get("passed") is not True
             or materiaal.get("native_runtime_performed") is not False
             or materiaal.get("probe_controller") is not False
@@ -151,6 +156,14 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         if (sha256(app) != item["sha256"] or inspect_user(app) != item["elf"]
                 or app.read_bytes() not in kernel):
             raise ValueError(f"Userspace ELF is not bound into the kernel: {expected_name}")
+    if network:
+        record = materiaal["network_service"]
+        service = regular_file(build / "users/network-service/network-service.elf", "network service ELF",
+                               MAX_FIRMWARE_BYTES)
+        if (not isinstance(record, dict) or set(record) != {"sha256", "elf"}
+                or sha256(service) != record["sha256"] or inspect_user(service) != record["elf"]
+                or service.read_bytes() not in kernel):
+            raise ValueError("Network service ELF is not bound into the kernel")
     check_esp(build, manifest)
     return build, manifest
 
@@ -291,17 +304,24 @@ def package_bundle(
             "The 256 MiB VM profile is a development test profile, not a supported-hardware claim.",
         ],
     }
-    if manifest["kernel_feature"] == WINDOW_PROFILE:
+    if manifest["kernel_feature"] in WINDOW_PROFILES:
+        network = manifest["kernel_feature"] == WINDOW_NET_PROFILE
         package_manifest["session"] = {
             "classification": "public-workspace-research",
             "authentication_integrated": False,
-            "initial_processes": len(WINDOW_APP_NAMES),
+            "initial_processes": len(WINDOW_APP_NAMES) + network,
             "width": 1280,
             "height": 720,
         }
         package_manifest["limitations"].append(
             "Public research workspace with Materiaal and Calculator; no account/password/biometric/FIDO2 authentication is integrated."
         )
+        if network:
+            package_manifest["limitations"].append(
+                "Networking is QEMU user networking (libslirp NAT) and needs a launcher that attaches a user-networking NIC: "
+                "the network service then obtains a DHCP lease and the kernel keeps a read-only status record; "
+                "no app has a network path yet."
+            )
     payload["manifest.json"] = (json.dumps(package_manifest, indent=2, sort_keys=True) + "\n").encode()
 
     temporary_output = None

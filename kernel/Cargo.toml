@@ -129,6 +129,19 @@ native-system-materiaal = ["native-system-display-input", "ipc-wait"]
 native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock"]
 native-window-session-probe = ["native-window-session"]
+# FR-N01 Friday candidate (#529): the window session plus a ninth slot that runs
+# the ring-3 network service in its resident DHCP profile (manifest word 176 = 3)
+# on the real virtio-net NIC. The service receives no client or control channel;
+# the kernel only reads its lease report into a read-only status record.
+native-window-session-net = ["native-window-session", "native-system-tcp"]
+# C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
+# N02 client profile (word 176 = 1) and slots 9 and 10 hold two IPC-only
+# clients. App A resolves through libslirp DNS under its UDP/53 grant and gets
+# NXDOMAIN twice (no SOA, so not cacheable: two wire queries); app B has no UDP/53 grant and is refused (client mode 16).
+test-window-session-net-resolve = ["native-window-session-net"]
+# C4: one QMP link down/up on the same profile (word 176 = 2, client mode 12);
+# reuses the N02-T3b link machinery and kernel link summary.
+test-window-session-net-link = ["test-window-session-net-resolve", "test-system-net-link", "test-net-link-edges"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not
@@ -399,7 +412,10 @@ test-net-service-exhaustion = ["native-net-service", "ipc-wait"]
 # N02: the service acquires its address by DHCP and withdraws it on NAK.
 test-net-service-dhcp = ["native-net-service"]
 # N02-T3b: a QMP link down/up withdraws and re-acquires the DHCP lease.
-test-net-service-link = ["test-net-service-dhcp", "test-system-net-link"]
+test-net-service-link = ["test-net-service-dhcp", "test-system-net-link", "test-net-link-edges"]
+# Records the real link edge ticks and exposes the service link summary
+# (network.rs link::check_service); implied by the two link profiles above.
+test-net-link-edges = ["test-system-net-link"]
 # N02-T6: one DHCP lease, DNS and HTTP through QEMU's libslirp router.
 test-net-service-slirp = ["test-net-service-dhcp"]
 # N02 isolated resolver fixtures (TEST only, at most one per build; the slirp

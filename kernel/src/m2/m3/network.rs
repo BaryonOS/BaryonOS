@@ -862,7 +862,7 @@ pub(super) mod link {
         exhausted: Option<u64>,
         counters: Counters,
         /// Ticks of the last real down and up edges (N02-T3b ordering proof).
-        #[cfg(feature = "test-net-service-link")]
+        #[cfg(feature = "test-net-link-edges")]
         edge_ticks: (u64, u64),
         /// Kernel epoch at the publication of the pending TX (None without
         /// STATUS: then -27 never occurs).
@@ -903,7 +903,7 @@ pub(super) mod link {
                 queries: 0,
                 tx_edge_completed: 0,
             },
-            #[cfg(feature = "test-net-service-link")]
+            #[cfg(feature = "test-net-link-edges")]
             edge_ticks: (0, 0),
             tx_epoch: None,
             #[cfg(any(
@@ -1129,7 +1129,7 @@ pub(super) mod link {
         r.link.counters.events += 1;
         r.link.counters.synthetic += u64::from(event.synthetic);
         r.link.state = Some((event.epoch, event.up));
-        #[cfg(feature = "test-net-service-link")]
+        #[cfg(feature = "test-net-link-edges")]
         if !event.synthetic {
             if event.up {
                 r.link.edge_ticks.1 = now;
@@ -1249,7 +1249,7 @@ pub(super) mod link {
 
     /// N02-T3b: exactly one real down/up cycle seen by the ring-3 service,
     /// quiescent at the down edge. Returns the (down, up) edge ticks.
-    #[cfg(feature = "test-net-service-link")]
+    #[cfg(feature = "test-net-link-edges")]
     pub(in super::super) fn check_service() -> (u64, u64) {
         let r = runtime();
         let l = &r.link;

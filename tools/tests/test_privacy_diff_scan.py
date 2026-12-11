@@ -93,6 +93,30 @@ class PythonSerialExpressions(unittest.TestCase):
                 self.assertEqual(self.source_rules(assignment), ["serial-field"])
         self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS"), ["serial-field"])
 
+    def test_nested_rhs_literals_keep_the_serial_finding(self):
+        marker = repr(b"NET:STATUS:END\n")
+        scalar = repr(self.VALUE.encode())
+        for expression in (f"wrap({self.VALUE!r})", f"wrap({scalar})", "wrap(12345678)",
+                           f"wrap(f'{self.VALUE}')", "wrap(f'{record()}')", f"wrap([{scalar}])",
+                           f"wrap(({scalar},))", f"wrap({{'entry': {scalar}}})",
+                           f"outer(inner({scalar}))", f"record(value={scalar})", f"{self.VALUE!r}.encode()",
+                           f"record({scalar})[:-len({marker})]",
+                           f"record()[:-len({marker})] + wrap({marker})"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS + " + expression), ["serial-field"])
+
+    def test_status_marker_exemption_requires_the_exact_slice_context(self):
+        marker = repr(b"NET:STATUS:END\n")
+        for expression in (f"record({marker})", f"len({marker})", f"record()[-len({marker}):]",
+                           f"record()[:len({marker})]", f"record()[::len({marker})]",
+                           f"record()[0:-len({marker})]", f"record()[:-len({marker}):1]",
+                           f"record()[:-helpers.len({marker})]", f"record()[:-size({marker})]",
+                           f"record()[:-len({marker}, extra)]", f"record()[:-len({marker}, mode=flag)]",
+                           f"record()[:-len(data={marker})]", "record()[:-len('NET:STATUS:END\\n')]",
+                           "record()[:-len(b'NET:STATUS:END')]", "record()[:-len(b'NET:STATUS:END\\nextra')]"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS + " + expression), ["serial-field"])
+
     def test_module_initializers_must_be_fixed_marker_buffers(self):
         for value in (self.VALUE, self.VALUE.encode(), self.VALUE + "\n", self.VALUE + " suffix\n",
                       b"OPAQUE:CONTENT\n", b"NET:STATUS:BEGIN\n", b"NET:MANIFEST:PASS:PAYLOAD\n",
