@@ -285,7 +285,17 @@ impl Editor {
             }
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
+                if columns == 0 {
+                    // Reserve before Table::insert_row can create its first
+                    // column, so allocation failure cannot split the invariant.
+                    self.kinds
+                        .try_reserve(1)
+                        .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+                }
                 table(self.table.insert_row(at))?;
+                if columns == 0 {
+                    self.kinds.push(Kind::Text);
+                }
                 self.row = at;
                 return Ok(Change::Content);
             }

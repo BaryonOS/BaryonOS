@@ -98,47 +98,12 @@ def validate_build(frozen: str) -> dict:
 
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
-    if not 30 <= timeout <= 1800:
-        raise ValueError("Timeout must be bounded 30..1800 seconds")
     private_path(BUILD)
-    frozen = source_hash()
-    manifest = validate_build(frozen)
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("table-editor-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
-    oracle = generate_oracle(directory)
-    shutil.copytree(BUILD / "esp", directory / "esp")
-    check_esp(directory / "esp", manifest)
-    for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
-                                  (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
-        info = original.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
-            raise ValueError("Invalid external firmware/ROM")
-        publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
-    check_image(directory / "volume.img")
-    # Same machine as the window-session gate, so the slot geometry is identical.
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
-               "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
-               "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    app = manifest["format_app"]
-    report = dict(schema_version=1, passed=False, smoke=True, source_sha256=frozen,
-                  source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                  kernel_feature=FEATURE, app=app["name"], app_sha256=app["sha256"],
-                  readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
+    directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
+    created = False
+    report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
                   body=list(CALCULATOR_BODY), script=list(SCRIPT), expected=EXPECTED,
-                  oracle=dict(kind="host-rendered by the crate's own view; not native execution",
-                              command=oracle["command"], exit=oracle["exit"], sha256=oracle["sha256"]),
-                  run_directory=str(directory), command=command, qemu_sha256=sha256(qemu),
+                  run_directory=str(directory),
                   scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
                         "accessibility claim.")
@@ -171,6 +136,52 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             time.sleep(0.05)
 
     try:
+        directory = private_path(directory)
+        directory.mkdir(parents=True, exist_ok=False)
+        created = True
+        if not 30 <= timeout <= 1800:
+            raise ValueError("Timeout must be bounded 30..1800 seconds")
+        frozen = source_hash()
+        report.update(source_sha256=frozen,
+                      source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+        manifest = validate_build(frozen)
+        env = environment()
+        executable = shutil.which("qemu-system-x86_64", path=env["PATH"])
+        if executable is None:
+            raise RuntimeError("Missing QEMU executable")
+        qemu = Path(executable)
+        code, variables = firmware()
+        oracle = generate_oracle(directory)
+        shutil.copytree(BUILD / "esp", directory / "esp")
+        check_esp(directory / "esp", manifest)
+        for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
+                                      (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
+            info = original.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid external firmware/ROM")
+            publish(directory / name, original.read_bytes())
+        volume_disk.create_image(directory / "volume.img", "empty")
+        check_image(directory / "volume.img")
+        # Same machine as the window-session gate, so the slot geometry is identical.
+        command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+                   "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
+                   "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                   "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                   "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                   "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+                   "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                   "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                   "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+                   "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        app = manifest["format_app"]
+        report.update(app=app["name"], app_sha256=app["sha256"],
+                      readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
+                      oracle=dict(kind="host-rendered by the crate's own view; not native execution",
+                                  command=oracle["command"], exit=oracle["exit"], sha256=oracle["sha256"]),
+                      command=command, qemu_sha256=sha256(qemu))
+        # Preserve the guest timeout budget after potentially slow host setup.
+        start = time.monotonic()
+        deadline = start + timeout
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -212,9 +223,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         if process is not None:
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
+            report["qmp_trace"] = control.trace
             control.close()
         report["duration_s"] = time.monotonic() - start
-        publish_json(directory / "result.json", report)
+        if created:
+            publish_json(directory / "result.json", report)
         publish_json(BUILD / "table-editor-report.json", report)
     print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory")}), flush=True)
     return report

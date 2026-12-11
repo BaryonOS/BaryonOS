@@ -4,9 +4,11 @@ These tests check the key script, the expected snapshot outcome, the shared
 oracle contract with the Rust fixture and the build opt-in; they never claim a
 guest run. The native evidence is tools/run_table_editor.py --smoke.
 """
+import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -22,6 +24,17 @@ QCODES = {"down": "Down", "right": "Right", "1": "Digit1", "2": "Digit2", "ret":
 
 
 class SmokeContract(unittest.TestCase):
+    def test_native_editor_applies_keys_only_in_the_acknowledged_branch(self):
+        """Check the actual native dispatch; a superseded offer must not edit."""
+        source = (Path(table.ROOT) / "sdk/examples/table-editor/src/app.rs").read_text()
+        dispatch = source.split("for _ in 0..4 {", 1)[1].split("// At most eight tile", 1)[0]
+        ack = dispatch.index("match input.ack(&offer)")
+        self.assertNotIn("editor.key(", dispatch[:ack])
+        acknowledged, superseded = dispatch[ack:].split("Ok(AckOutcome::Superseded)", 1)
+        self.assertIn("Ok(AckOutcome::Acknowledged) => {", acknowledged)
+        self.assertEqual(acknowledged.count("editor.key("), 1)
+        self.assertNotIn("editor.key(", superseded)
+
     def test_script_matches_the_host_fixture_script(self):
         source = FIXTURE.read_text()
         body = re.search(r"const SCRIPT: \[PhysicalKey; (\d+)\] = \{.*?\[(.*?)\]", source, re.S)
@@ -63,6 +76,39 @@ class FormatAppOptIn(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "NOS_FORMAT_APP"):
                 build.build(None, None)
             run_logged.assert_not_called()
+
+
+class FailedSetupReport(unittest.TestCase):
+    def test_setup_errors_replace_an_old_pass_without_starting_qemu(self):
+        """Injected host failures must publish current false, never stale true."""
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        for stage in ("build", "qemu", "oracle"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory(dir=parent) as temporary:
+                directory = Path(temporary)
+                summary = directory / "table-editor-report.json"
+                summary.write_text(json.dumps({"passed": True, "old_result": True}))
+                with patch.object(table, "BUILD", directory), \
+                        patch.object(table, "source_hash", return_value="a" * 64), \
+                        patch.object(table, "validate_build", side_effect=(
+                            ValueError("bad build") if stage == "build" else None), return_value={}), \
+                        patch.object(table, "environment", return_value={"PATH": ""}), \
+                        patch.object(table.shutil, "which", return_value=(
+                            None if stage == "qemu" else sys.executable)), \
+                        patch.object(table, "firmware", return_value=(directory / "code", directory / "vars")), \
+                        patch.object(table, "generate_oracle", side_effect=ValueError("bad oracle")), \
+                        patch.object(table.subprocess, "check_output", return_value="0" * 40), \
+                        patch.object(table.subprocess, "Popen") as native:
+                    result = table.run(timeout=30, bios_rom=directory / "bios", vga_rom=directory / "vga")
+                self.assertFalse(result["passed"])
+                self.assertIn({"build": "bad build", "qemu": "Missing QEMU", "oracle": "bad oracle"}[stage],
+                              result["error"])
+                self.assertNotIn("old_result", result)
+                self.assertEqual(json.loads(summary.read_text()), result)
+                reports = list((directory / "run").glob("*/result.json"))
+                self.assertEqual(len(reports), 1)
+                self.assertEqual(json.loads(reports[0].read_text()), result)
+                native.assert_not_called()
 
 
 if __name__ == "__main__":

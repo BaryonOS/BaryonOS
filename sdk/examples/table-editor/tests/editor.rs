@@ -195,6 +195,45 @@ fn rows_and_columns_insert_and_delete_with_cursor_and_types() {
 }
 
 #[test]
+fn rebuilding_a_table_after_deleting_every_row_and_column_restores_column_types() {
+    let mut editor = Editor::sample().unwrap();
+    for _ in 0..4 {
+        press(&mut editor, Delete, control());
+    }
+    for _ in 0..3 {
+        press(&mut editor, Delete, shift());
+    }
+    assert_eq!((editor.table().rows(), editor.table().columns()), (0, 0));
+    assert_eq!(editor.kind(0), None);
+
+    keys(&mut editor, &[Insert, A, Enter]);
+    assert_eq!(editor.kind(0), Some(Kind::Text));
+    assert_eq!(editor.refusal(), None);
+    assert_eq!(editor.table().cell(0, 0), Some("a"));
+    press(&mut editor, Insert, shift());
+    keys(&mut editor, &[B, Enter, Insert, C, Enter]);
+    assert_eq!((editor.table().rows(), editor.table().columns()), (2, 2));
+    assert_eq!(
+        (editor.kind(0), editor.kind(1)),
+        (Some(Kind::Text), Some(Kind::Text))
+    );
+    assert_eq!(editor.table().cell(0, 1), Some("b"));
+    assert_eq!(editor.table().cell(1, 1), Some("c"));
+    assert_eq!(editor.refusal(), None);
+    assert_eq!(editor.refusals(), 0);
+}
+
+#[test]
+fn first_row_of_an_imported_empty_table_has_an_editable_text_column() {
+    let table = Table::import(b"", NATIVE_LIMITS).unwrap();
+    let mut editor = Editor::new(table, vec![]).unwrap();
+    keys(&mut editor, &[Insert, X, Enter]);
+    assert_eq!(editor.kind(0), Some(Kind::Text));
+    assert_eq!(editor.table().cell(0, 0), Some("x"));
+    assert_eq!(editor.refusal(), None);
+}
+
+#[test]
 fn table_row_and_column_operations_keep_budgets_and_refuse_at_limits() {
     let limits = Limits {
         rows: 2,

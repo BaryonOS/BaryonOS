@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "f5499b32ae5547b2016439c40b52b026d4e93254",
+  "assessment_basis": "published_app_head_and_scoped_review_repairs",
+  "branch": "feat/a14-table-editor-native",
+  "task": "Repair empty-table column types, native input ACK ordering and setup failure reporting on existing PR1012",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The existing temporary integration takeover and exclusive executor write set are recorded in PR1012 comment7621632914. Two new editor regressions fail on the published head when a fully deleted table or an imported empty table is rebuilt. The repair reserves the missing column-kind entry before table mutation and installs Text only after successful row insertion. Native dispatch now applies keys only inside the acknowledged branch; its source-contract regression rejects the original pre-ACK mutation. Injected build validation, missing-QEMU and host-oracle failures now replace old positive reports with current failed per-run and summary reports without starting QEMU. The three failures and ACK regression fail before repair; all eight Python checks, the table-editor host suite, formatting and Clippy pass after repair. Existing grants, startup ABI and native gate acceptance conditions are unchanged. The actual native table gate is pending at this checkpoint. The app still edits a labelled unsaved sample in the existing format-app slot: persistent document portals, complete FR-A14 acceptance, hardware and human review remain open; no criterion is accepted."
+}

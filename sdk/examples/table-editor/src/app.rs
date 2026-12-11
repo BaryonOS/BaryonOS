@@ -170,16 +170,18 @@ pub extern "C" fn table_main() -> ! {
                 Ok(Peek::Offer(offer)) => offer,
                 Err(_) => fail(30),
             };
-            match offer.event() {
-                Event::Key(key) => {
-                    keys += 1;
-                    editor.key(key);
-                }
-                Event::Mouse { .. } => mice += 1,
-                _ => {}
-            }
             match input.ack(&offer) {
-                Ok(AckOutcome::Acknowledged) => acks += 1,
+                Ok(AckOutcome::Acknowledged) => {
+                    acks += 1;
+                    match offer.event() {
+                        Event::Key(key) => {
+                            keys += 1;
+                            editor.key(key);
+                        }
+                        Event::Mouse { .. } => mice += 1,
+                        _ => {}
+                    }
+                }
                 // Focus/lifecycle cancellation: the editor keeps no pointer
                 // or held-modifier state to cancel, and the draft stays open.
                 Ok(AckOutcome::Superseded) => {}
