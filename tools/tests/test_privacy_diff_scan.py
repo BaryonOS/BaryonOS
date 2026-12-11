@@ -61,12 +61,13 @@ class Rules(unittest.TestCase):
 
 
 class PythonSerialExpressions(unittest.TestCase):
-    PRELUDE = "MANIFESTS = b'NET:MANIFEST:PASS\\n'\nSTARTING = b''\n"
+    PRELUDE = ("MANIFESTS = b'NET:MANIFEST:PASS\\nWINDOW:MANIFEST:PASS\\n'\n"
+               "STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)\n")
     EXPRESSION = "ser" + "ial = MANIFESTS + STARTING + record()"
     VALUE = "AB12" + "CD34" + "EF"
 
-    def source_rules(self, body, path="tools/probe.py"):
-        data = (self.PRELUDE + body).encode() if isinstance(body, str) else self.PRELUDE.encode() + body
+    def source_rules(self, body, path="tools/probe.py", prelude=PRELUDE):
+        data = (prelude + body).encode() if isinstance(body, str) else prelude.encode() + body
         names = scan.python_serial_names(path, data)
         return [rule for number, line in enumerate(scan._text(data), 1)
                 for rule in scan.scan_line(path, line, [], [], names.get(number, ()))]
@@ -91,6 +92,49 @@ class PythonSerialExpressions(unittest.TestCase):
             with self.subTest(assignment=assignment):
                 self.assertEqual(self.source_rules(assignment), ["serial-field"])
         self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS"), ["serial-field"])
+
+    def test_module_initializers_must_be_fixed_marker_buffers(self):
+        for value in (self.VALUE, self.VALUE.encode(), self.VALUE + "\n", self.VALUE + " suffix\n",
+                      b"OPAQUE:CONTENT\n", b"NET:STATUS:BEGIN\n", b"NET:MANIFEST:PASS:PAYLOAD\n",
+                      b"NET:MANIFEST:PASS\n" + self.VALUE.encode() + b"\n"):
+            with self.subTest(value=value):
+                prelude = f"MANIFESTS = {value!r}\n"
+                self.assertEqual(self.source_rules(self.EXPRESSION, prelude=prelude), ["serial-field"])
+        for initializer in ("unknown_buffer", "read_buffer()", "f'NET:MANIFEST:PASS\\n'", "b''"):
+            with self.subTest(initializer=initializer):
+                prelude = f"MANIFESTS = {initializer}\n"
+                self.assertEqual(self.source_rules(self.EXPRESSION, prelude=prelude), ["serial-field"])
+        labelled = "BOARD_" + "SERIAL:" + "ABC" + "DEF" + "\n"
+        self.assertEqual(self.source_rules(self.EXPRESSION, prelude=f"MANIFESTS = {labelled!r}\n"),
+                         ["serial-field", "serial-field"])
+
+    def test_any_other_binding_withdraws_the_constant_name_exemption(self):
+        expression = self.EXPRESSION
+        scalar = repr(self.VALUE.encode())
+        for body in (f"def check():\n    MANIFESTS = {scalar}\n    {expression}\n",
+                     f"def check(MANIFESTS):\n    {expression}\n",
+                     f"def check(*, MANIFESTS):\n    {expression}\n",
+                     f"class Device:\n    MANIFESTS = {scalar}\n    {expression}\n",
+                     expression + f"\nMANIFESTS = {scalar}\n",
+                     expression + "\nMANIFESTS = b'NET:MANIFEST:PASS\\n'\n",
+                     expression + "\ndel MANIFESTS\n",
+                     f"(MANIFESTS := {scalar})\n" + expression,
+                     "import device as MANIFESTS\n" + expression,
+                     "from device import MANIFESTS\n" + expression,
+                     "from device import *\n" + expression,
+                     "def MANIFESTS():\n    pass\n" + expression,
+                     "class MANIFESTS:\n    pass\n" + expression,
+                     "try:\n    pass\nexcept Exception as MANIFESTS:\n    " + expression,
+                     "for MANIFESTS in buffers:\n    " + expression,
+                     "with read_buffer() as MANIFESTS:\n    " + expression,
+                     "match buffer:\n    case MANIFESTS:\n        " + expression,
+                     "match buffer:\n    case [*MANIFESTS]:\n        " + expression,
+                     "match buffer:\n    case {'kind': _, **MANIFESTS}:\n        " + expression,
+                     "def check():\n    global MANIFESTS\n    " + expression,
+                     "def outer():\n    MANIFESTS = b''\n    def check():\n"
+                     "        nonlocal MANIFESTS\n        " + expression):
+            with self.subTest(body=body):
+                self.assertEqual(self.source_rules(body), ["serial-field"])
 
     def test_comments_strings_and_docstrings_never_gain_code_exemptions(self):
         for body in ("# " + self.EXPRESSION, repr(self.EXPRESSION),

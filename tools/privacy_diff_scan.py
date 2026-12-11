@@ -184,12 +184,26 @@ def load_denylist() -> list[str]:
             if line.strip() and not line.strip().startswith("#")]
 
 
+def _literal_console_buffer(value: ast.expr) -> bool:
+    """Only fixed manifest-pass markers qualify, never opaque or unknown expressions."""
+    if not isinstance(value, ast.Constant) or not isinstance(value.value, (str, bytes)):
+        return False
+    try:
+        text = value.value.decode("ascii") if isinstance(value.value, bytes) else value.value
+    except UnicodeError:
+        return False
+    return bool(text.endswith("\n")
+                and all(re.fullmatch(r"[A-Z][A-Z_]*:MANIFEST:PASS", line) for line in text.splitlines())
+                and not scan_line("", text, [], []))
+
+
 def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]]]:
-    """Exact spans of declared Python names at the start of a composed serial buffer.
+    """Exact spans of fixed, unshadowed Python names composing a serial buffer.
 
     Parse the whole blob so comments and multiline strings cannot impersonate code. Only a
-    simple assignment to `serial` with an Add expression qualifies; standalone opaque values
-    remain findings. Unsupported syntax/encoding retains the ordinary text scan.
+    simple assignment to `serial` with an Add expression qualifies. Its first name must have
+    one module-level literal marker buffer binding and no rebinding anywhere in the blob.
+    Standalone opaque values and unsupported syntax/encoding retain the ordinary text scan.
     """
     if not path.endswith(".py"):
         return {}
@@ -202,8 +216,33 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
     if any(char in source for char in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
         return {}
     lines = source.splitlines()
-    declarations = {target.id: node.lineno for node in reversed(tree.body) if isinstance(node, ast.Assign)
-                    for target in node.targets if isinstance(target, ast.Name)}
+    declarations = {node.targets[0].id: node for node in tree.body
+                    if isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and _literal_console_buffer(node.value)}
+    for node in ast.walk(tree):
+        rebound = ()
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            declaration = declarations.get(node.id)
+            if declaration is not None and node is declaration.targets[0]:
+                continue
+            rebound = (node.id,)
+        elif isinstance(node, ast.arg):
+            rebound = (node.arg,)
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                return {}  # A star import can bind any name.
+            rebound = (node.asname or node.name.split(".")[0],)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                               ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            rebound = (node.name,)
+        elif isinstance(node, ast.MatchMapping):
+            rebound = (node.rest,)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            rebound = node.names
+        elif type(node).__name__ in ("TypeVar", "ParamSpec", "TypeVarTuple"):
+            rebound = (node.name,)
+        for name in rebound:
+            declarations.pop(name, None)
     spans = {}
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -219,7 +258,8 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
         first = node.value
         while isinstance(first, ast.BinOp) and isinstance(first.op, ast.Add):
             first = first.left
-        if not isinstance(first, ast.Name) or declarations.get(first.id, node.lineno) >= node.lineno:
+        declaration = declarations.get(first.id) if isinstance(first, ast.Name) else None
+        if declaration is None or declaration.lineno >= node.lineno:
             continue
         # AST columns count UTF-8 bytes; regex spans count Unicode characters.
         line = lines[first.lineno - 1].encode("utf-8")

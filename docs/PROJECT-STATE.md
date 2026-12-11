@@ -11,13 +11,17 @@ pass the existing trusted-base check.
 
 Lead scope: the scanner's interpretation of Python expressions and focused
 counterexamples, with independent review. Historical commits, allowlists,
-workflow gates and privacy criteria stay intact. All 51 scanner tests pass,
+workflow gates and privacy criteria stay intact. The exception now requires a
+fixed literal manifest-pass marker buffer and refuses every other binding of that name in the
+blob, including local shadowing and parameters. All 53 scanner tests pass,
 including rejection of literal values, comments/docstrings and a real historical
 finding that was later deleted. The repaired scanner passes the complete #998
 history through `403c97d6306cbc10aef6d74cb40b87144737e949`; the trusted old scanner
 also accepts this correction's added lines. Progress and whitespace checks pass.
-Independent source review approves the correction; required hosted checks
-remain the landing condition.
+The initial hosted review identified declaration-value and shadowing gaps;
+the added counterexamples cover both. Independent delta review approves the
+narrow marker grammar and binding check; renewed required hosted checks remain
+the landing condition.
 This fixes a detection error and accepts no OS criterion; the score
 remains 46/100. See [the assessment](progress/assessments/2026-12-11-pr998-privacy-prerequisite.json).
 
