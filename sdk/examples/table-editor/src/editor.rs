@@ -64,10 +64,17 @@ pub fn parse_number(text: &str) -> Result<i64, Refusal> {
     {
         value = value
             .checked_mul(10)
-            .and_then(|v| v.checked_add(i64::from(byte - b'0')))
+            .and_then(|v| {
+                let digit = i64::from(byte - b'0');
+                if negative {
+                    v.checked_sub(digit)
+                } else {
+                    v.checked_add(digit)
+                }
+            })
             .ok_or(Refusal::NumberTooLarge)?;
     }
-    Ok(if negative { -value } else { value })
+    Ok(value)
 }
 
 /// Canonical text of hundredths: `-12.05`, `0.00`.
@@ -99,7 +106,15 @@ impl Editor {
             for (column, kind) in kinds.iter().enumerate() {
                 let text = table.cell(row, column).unwrap_or("");
                 if *kind == Kind::Number && !text.is_empty() {
-                    parse_number(text)?;
+                    let value = parse_number(text)?;
+                    let digits = text.strip_prefix('-').unwrap_or(text);
+                    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+                    if fraction.len() != 2
+                        || (whole.len() > 1 && whole.starts_with('0'))
+                        || (value == 0 && text.starts_with('-'))
+                    {
+                        return Err(Refusal::NotANumber);
+                    }
                 }
             }
         }
@@ -351,7 +366,7 @@ fn draft(limit: usize, initial: &str) -> Result<String, Refusal> {
     Ok(draft)
 }
 
-/// US-layout printable subset that the 5x7 shell font can show.
+/// US-layout input subset; unsupported diagnostic-font glyphs use its fallback.
 fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
     use PhysicalKey::*;
     const LETTERS: [PhysicalKey; 26] = [
@@ -366,6 +381,10 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
     }
     if shift {
         return match key {
+            Space => Some(b' '),
+            Comma => Some(b'<'),
+            Period => Some(b'>'),
+            Slash => Some(b'?'),
             Minus => Some(b'_'),
             Equal => Some(b'+'),
             Digit1 => Some(b'!'),

@@ -47,6 +47,7 @@ fn numbers_parse_strictly_and_format_canonically() {
         ("12.05", 1205),
         ("-0.01", -1),
         ("92233720368547758.07", i64::MAX),
+        ("-92233720368547758.08", i64::MIN),
     ] {
         assert_eq!(parse_number(text), Ok(hundredths), "{text}");
         let mut out = String::new();
@@ -65,6 +66,56 @@ fn numbers_parse_strictly_and_format_canonically() {
         parse_number("92233720368547758.08"),
         Err(Refusal::NumberTooLarge)
     );
+    assert_eq!(
+        parse_number("-92233720368547758.09"),
+        Err(Refusal::NumberTooLarge)
+    );
+}
+
+#[test]
+fn constructor_accepts_only_canonical_numeric_cells_below_the_literal_header() {
+    for text in ["1.5", "007", "01.00", "-0.00", "1", "1.0"] {
+        let csv = format!("Header\n{text}\n");
+        let table = Table::import(csv.as_bytes(), NATIVE_LIMITS).unwrap();
+        assert!(
+            matches!(
+                Editor::new(table, vec![Kind::Number]),
+                Err(Refusal::NotANumber)
+            ),
+            "{text}"
+        );
+    }
+    for text in [
+        "0.00",
+        "-0.01",
+        "7.00",
+        "1.50",
+        "92233720368547758.07",
+        "-92233720368547758.08",
+    ] {
+        let csv = format!("007\n{text}\n");
+        let table = Table::import(csv.as_bytes(), NATIVE_LIMITS).unwrap();
+        let editor = Editor::new(table, vec![Kind::Number]).unwrap();
+        assert_eq!(editor.table().cell(0, 0), Some("007"));
+        assert_eq!(editor.table().cell(1, 0), Some(text));
+        assert_eq!(
+            editor.value(1, 0),
+            Some(Value::Number(parse_number(text).unwrap()))
+        );
+    }
+}
+
+#[test]
+fn shifted_space_and_punctuation_are_kept_as_the_actual_text_bytes() {
+    let mut editor = Editor::sample().unwrap();
+    keys(&mut editor, &[Down]);
+    for key in [Space, Comma, Period, Slash] {
+        press(&mut editor, key, shift());
+    }
+    assert_eq!(editor.draft(), Some(" <>?"));
+    keys(&mut editor, &[Enter]);
+    assert_eq!(editor.table().cell(1, 0), Some(" <>?"));
+    assert_eq!(editor.refusal(), None);
 }
 
 #[test]

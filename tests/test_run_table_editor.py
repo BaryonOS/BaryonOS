@@ -4,11 +4,14 @@ These tests check the key script, the expected snapshot outcome, the shared
 oracle contract with the Rust fixture and the build opt-in; they never claim a
 guest run. The native evidence is tools/run_table_editor.py --smoke.
 """
+import importlib.util
+import io
 import json
 import os
 import re
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -21,6 +24,40 @@ FIXTURE = Path(table.ROOT) / "sdk/examples/table-editor/tests/native_fixture.rs"
 # QEMU qcode -> ui_core::PhysicalKey name used by the Rust fixture.
 QCODES = {"down": "Down", "right": "Right", "1": "Digit1", "2": "Digit2", "ret": "Enter",
           "x": "X", "esc": "Escape", "insert": "Insert"}
+
+
+def fixture_code(source: str) -> str:
+    """Mask comments (including nested blocks) and strings in this Rust fixture."""
+    output = []
+    at = depth = 0
+    while at < len(source):
+        if source.startswith("/*", at):
+            depth += 1
+            at += 2
+        elif depth and source.startswith("*/", at):
+            depth -= 1
+            at += 2
+        elif depth:
+            output.append("\n" if source[at] == "\n" else " ")
+            at += 1
+        elif source.startswith("//", at):
+            end = source.find("\n", at)
+            at = len(source) if end < 0 else end
+        elif source[at] == '"':
+            output.append('""')
+            at += 1
+            while at < len(source):
+                if source[at] == "\\":
+                    at += 2
+                elif source[at] == '"':
+                    at += 1
+                    break
+                else:
+                    at += 1
+        else:
+            output.append(source[at])
+            at += 1
+    return "".join(output)
 
 
 class SmokeContract(unittest.TestCase):
@@ -36,7 +73,7 @@ class SmokeContract(unittest.TestCase):
         self.assertNotIn("editor.key(", superseded)
 
     def test_script_matches_the_host_fixture_script(self):
-        source = FIXTURE.read_text()
+        source = fixture_code(FIXTURE.read_text())
         body = re.search(r"const SCRIPT: \[PhysicalKey; (\d+)\] = \{.*?\[(.*?)\]", source, re.S)
         self.assertIsNotNone(body)
         keys = [key.strip() for key in body[2].split(",") if key.strip()]
@@ -44,12 +81,25 @@ class SmokeContract(unittest.TestCase):
         self.assertEqual(keys, [QCODES[key] for key in table.SCRIPT])
 
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
-        source = FIXTURE.read_text()
+        source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
+                           if line.strip().startswith("assert_eq!("))
         e = table.EXPECTED
         self.assertIn(f"editor.cursor(), ({e['CURRENT']}, {e['CARET']})", source)
         self.assertIn(f"(editor.edits(), editor.refusals()), ({e['EVALUATIONS']}, {e['FAILURES']})", source)
         self.assertIn(f"editor.table().columns()), ({e['ANSWER_LOW']}, {e['ANSWER_HIGH']})", source)
         self.assertEqual(e["ACTIVE"], 0)
+
+    def test_commented_out_assertions_do_not_satisfy_the_fixture_contract(self):
+        source = FIXTURE.read_text()
+        statement = "assert_eq!(editor.cursor(), (3, 2));"
+        self.assertIn(statement, source)
+        for replacement in ("// " + statement, "/* " + statement + " */",
+                            "/* outer /* nested */ " + statement + " */",
+                            'let ignored = "' + statement + '";'):
+            with self.subTest(replacement=replacement), \
+                    patch.object(Path, "read_text", return_value=source.replace(statement, replacement)):
+                with self.assertRaises(AssertionError):
+                    self.test_expected_outcome_matches_the_host_fixture_assertions()
 
     def test_outcome_reads_only_expected_fields_and_detects_differences(self):
         snapshot = {**table.EXPECTED, "READY": 1, "GEN": 9}
@@ -62,12 +112,35 @@ class SmokeContract(unittest.TestCase):
         self.assertEqual(table.last_number(raw, "WINDOW:CALCULATOR:KEYS"), 4)
         self.assertEqual(table.last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS"), 0)
 
-    def test_oracle_body_is_the_calculator_slot_body(self):
+    def test_oracle_dimensions_match_the_native_slot_body(self):
+        # The fixture renders app-local pixels; x/y are screen offsets used by crop.
         self.assertEqual(table.CALCULATOR_BODY[2:], (320, 484))
-        self.assertIn("const BODY: (u32, u32) = (320, 484);", FIXTURE.read_text())
+        self.assertIn("const BODY: (u32, u32) = (320, 484);", fixture_code(FIXTURE.read_text()))
 
 
 class FormatAppOptIn(unittest.TestCase):
+    def test_native_builder_reports_ignored_flag_names_without_their_values(self):
+        path = Path(table.ROOT) / "sdk/examples/table-editor/build.py"
+        spec = importlib.util.spec_from_file_location("table_native_builder", path)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        ambient = {"CARGO_ENCODED_RUSTFLAGS": "private-test-value", "RUSTFLAGS": "other-private-test-value"}
+        output = io.StringIO()
+        with patch.object(builder, "toolchain_environment", return_value=dict(ambient)), \
+                patch.object(builder, "path_remaps", return_value=[]), \
+                patch.object(sys, "argv", [str(path), "clippy"]), \
+                patch.object(builder.subprocess, "run") as execute, redirect_stdout(output):
+            execute.return_value.returncode = 0
+            self.assertEqual(builder.main(), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report.get("ignored_ambient_rustflags"), ["CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"])
+        for value in ambient.values():
+            self.assertNotIn(value, output.getvalue())
+        flags = execute.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+        self.assertIn("no-redzone=yes", flags)
+        self.assertIn("target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", flags)
+        self.assertFalse(any(value in flags for value in ambient.values()))
+
     def test_table_editor_needs_the_window_session_profile(self):
         with patch.dict(os.environ, {"NOS_FORMAT_APP": "table-editor"}), \
                 patch.object(build, "source_hash", return_value="0" * 64), \

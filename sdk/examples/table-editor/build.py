@@ -19,6 +19,9 @@ def main() -> int:
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
     action = parser.parse_args().action
     environment = toolchain_environment()
+    # This scalar native ABI is fixed; report ignored input names, never values.
+    ignored_ambient = [name for name in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS")
+                       if name in environment]
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
@@ -32,7 +35,8 @@ def main() -> int:
                "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
+    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
+                      "ignored_ambient_rustflags": ignored_ambient}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     if result.returncode or action == "clippy":
         return result.returncode
