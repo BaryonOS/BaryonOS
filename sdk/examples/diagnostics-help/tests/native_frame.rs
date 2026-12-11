@@ -1,6 +1,7 @@
 //! Host frames for tools/run_diagnostics_help.py: the same library rendered at
 //! the native calculator-slot body (320x484, scale 1). Writes binary PPMs only
-//! when OS_DIAGNOSTICS_FRAME_DIRECTORY is set; otherwise it only checks sizes.
+//! when OS_DIAGNOSTICS_FRAME_DIRECTORY is set; both modes verify dimensions,
+//! complete non-overlapping tile coverage and distinct app states.
 //! This proves the native shell shows the library's frame, not that the
 //! library's drawing is independently correct.
 
@@ -15,6 +16,7 @@ const HEIGHT: u16 = 484;
 fn frame(app: &App) -> Vec<u8> {
     let (w, h) = (usize::from(WIDTH), usize::from(HEIGHT));
     let mut rgb = vec![0u8; w * h * 3];
+    let mut covered = vec![false; w * h];
     let (mut index, mut pixels) = (0, [0u32; 256]);
     while let Ok(tile) = app.render_tile(index, &mut pixels) {
         let r = tile.rectangle();
@@ -22,12 +24,16 @@ fn frame(app: &App) -> Vec<u8> {
             for col in 0..usize::from(r.width) {
                 let pixel = pixels[row * usize::from(r.width) + col];
                 let at = ((r.y as usize + row) * w + r.x as usize + col) * 3;
+                assert!(r.x as usize + col < w && r.y as usize + row < h);
+                assert!(!covered[at / 3], "overlapping surface tiles");
+                covered[at / 3] = true;
                 rgb[at..at + 3].copy_from_slice(&pixel.to_be_bytes()[1..]);
             }
         }
         index += 1;
     }
-    assert!(index > 0, "no tiles rendered");
+    assert_eq!(index, (w.div_ceil(32) * h.div_ceil(8)) as u64);
+    assert!(covered.iter().all(|pixel| *pixel), "incomplete native body");
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
     ppm.extend_from_slice(&rgb);
     ppm
@@ -56,6 +62,14 @@ fn native_slot_frames() {
     .unwrap();
     assert_eq!(app.semantics().tab, Tab::Diagnostics);
     let diagnostics = frame(&app);
+    let header = format!("P6\n{WIDTH} {HEIGHT}\n255\n");
+    for image in [&help, &diagnostics] {
+        assert!(image.starts_with(header.as_bytes()));
+        assert_eq!(
+            image.len(),
+            header.len() + usize::from(WIDTH) * usize::from(HEIGHT) * 3
+        );
+    }
     assert_ne!(help, diagnostics);
     if let Some(directory) = std::env::var_os("OS_DIAGNOSTICS_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);

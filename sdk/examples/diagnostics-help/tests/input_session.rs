@@ -36,6 +36,8 @@ struct Model {
     reply_send: u64,
     source_id: u64,
     control_id: u64,
+    drop_reply: bool,
+    processed_ack: bool,
 }
 
 impl Model {
@@ -94,6 +96,8 @@ impl Model {
             reply_send,
             source_id: 0,
             control_id: 0,
+            drop_reply: false,
+            processed_ack: false,
         };
         model.source(Operation::Sync, 1, 0);
         model.focus(ID);
@@ -183,6 +187,18 @@ impl Transport for Port {
                 .unwrap(),
         };
         assert!(m.service.reply_is_current(&reply));
+        if Request::decode(incoming.payload(), EPOCH)
+            .unwrap()
+            .operation
+            == Operation::Ack
+        {
+            m.processed_ack = true;
+        }
+        // Host fault: the real service handled the request, but transport lost
+        // its response. No success bytes are invented for the client.
+        if m.drop_reply {
+            return Ok(());
+        }
         let mut response = Message::new();
         response.tag = wire::TAG;
         response.len = wire::SIZE as u32;
@@ -255,6 +271,20 @@ fn accepted_tab_is_applied_after_the_real_service_ack() {
     );
     assert_eq!(app.semantics().tab, Tab::Diagnostics);
     assert_eq!(input.peek(), Ok(Peek::Empty));
+    let before = app.semantics();
+    let generation = app.generation();
+    assert!(matches!(
+        adapter::apply(&mut app, &mut input, &offer),
+        Err(adapter::Error::Session(
+            nieuw_os_input_client::Error::WrongOffer
+        ))
+    ));
+    assert_eq!(app.semantics(), before);
+    assert_eq!(
+        app.generation(),
+        generation,
+        "an already consumed offer is inert"
+    );
 }
 
 #[test]
@@ -293,6 +323,25 @@ fn actual_peer_exit_before_ack_keeps_app_state_unchanged() {
         adapter::apply(&mut app, &mut input, &offered),
         Err(adapter::Error::Session(_))
     ));
+    assert_eq!(app.semantics(), before);
+    assert_eq!(app.generation(), generation);
+    assert!(input.is_closed());
+}
+
+#[test]
+fn lost_response_after_real_ack_does_not_commit_an_uncertain_action() {
+    let (model, mut input, mut app) = setup(0x0f);
+    let offered = offer(&mut input);
+    let before = app.semantics();
+    let generation = app.generation();
+    model.borrow_mut().drop_reply = true;
+    assert!(matches!(
+        adapter::apply(&mut app, &mut input, &offered),
+        Err(adapter::Error::Session(
+            nieuw_os_input_client::Error::Interrupted { .. }
+        ))
+    ));
+    assert!(model.borrow().processed_ack, "the service ACK actually ran");
     assert_eq!(app.semantics(), before);
     assert_eq!(app.generation(), generation);
     assert!(input.is_closed());

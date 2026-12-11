@@ -567,3 +567,39 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
         }
     }
 }
+
+#[test]
+fn assigned_origin_offsets_input_but_surface_tiles_remain_local() {
+    // Surface Geometry::rectangle explicitly returns local tile coordinates.
+    // Only global pointer coordinates include the compositor's assigned origin.
+    for scale in [1, 2] {
+        let offset = geometry((320 * scale) as u16, (176 * scale) as u16);
+        let local = Geometry {
+            width: u32::from(offset.assigned.width),
+            height: u32::from(offset.assigned.height),
+            assigned: Rectangle {
+                x: 0,
+                y: 0,
+                ..offset.assigned
+            },
+            ..offset
+        };
+        let mut a = App::new(local, scale).unwrap();
+        let mut b = App::new(offset, scale).unwrap();
+        a.input(mouse(40 * scale, 78 * scale, false)).unwrap();
+        b.input(mouse(40 + 40 * scale, 20 + 78 * scale, false))
+            .unwrap();
+        assert!(a.semantics().open);
+        assert_eq!(a.semantics(), b.semantics());
+        for index in 0..local.tiles() {
+            let (mut ap, mut bp) = ([0; 256], [0; 256]);
+            let ar = a.render_tile(index, &mut ap).unwrap().rectangle();
+            let br = b.render_tile(index, &mut bp).unwrap().rectangle();
+            assert_eq!(ar, br);
+            assert_eq!(
+                ap, bp,
+                "assigned origin changed local pixels at tile {index}"
+            );
+        }
+    }
+}

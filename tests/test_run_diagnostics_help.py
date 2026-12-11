@@ -6,30 +6,77 @@ tools/run_diagnostics_help.py --smoke.
 import os
 import sys
 import json
+import io
+import importlib.util
 import tempfile
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build
+import build_materiaal
 import run_diagnostics_help as runner
 
 
 class FormatAppOptIn(unittest.TestCase):
-    def test_other_profiles_are_refused_before_building(self):
-        with patch.dict(os.environ, {"NOS_FORMAT_APP": "diagnostics-help"}), \
+    def test_diagnostics_app_requires_the_window_session_probe_kernel(self):
+        # NOS_FORMAT_APP chooses a binary; kernel_feature chooses the image
+        # profile. None is the valid normal/default profile, not a missing arg.
+        for kernel in (None, "native-window-session", "native-window-session-hidpi-probe"):
+            with self.subTest(kernel=kernel), \
+                    patch.dict(os.environ, {"NOS_FORMAT_APP": "diagnostics-help"}), \
+                    patch.object(build, "source_hash", return_value="0" * 64), \
+                    patch.object(build, "ensure_lockfile"), \
+                    patch.object(build_materiaal, "build_users", return_value=({}, {"apps": []})), \
+                    patch.object(build, "run_logged") as run_logged:
+                with self.assertRaisesRegex(ValueError, "NOS_FORMAT_APP.*native-window-session-probe"):
+                    build.build(None, kernel)
+                run_logged.assert_not_called()
+
+    def test_unknown_app_selector_is_refused_for_the_valid_probe_profile(self):
+        with patch.dict(os.environ, {"NOS_FORMAT_APP": "unsupported-app"}), \
                 patch.object(build, "source_hash", return_value="0" * 64), \
                 patch.object(build, "ensure_lockfile"), \
+                patch.object(build_materiaal, "build_users", return_value=({}, {"apps": []})), \
                 patch.object(build, "run_logged") as run_logged:
-            with self.assertRaisesRegex(ValueError, "NOS_FORMAT_APP"):
-                build.build(None, None)
+            with self.assertRaisesRegex(ValueError, "NOS_FORMAT_APP.*native-window-session-probe"):
+                build.build("desktop-mode", "native-window-session-probe")
             run_logged.assert_not_called()
 
     def test_runner_targets_the_diagnostics_binary(self):
         self.assertEqual(runner.ELF.name, "diagnostics-help-app.elf")
         self.assertTrue(runner.MANIFEST.is_file())
+
+
+class NativeBuilderFlags(unittest.TestCase):
+    def test_overridden_variable_names_are_reported_without_their_values(self):
+        path = runner.MANIFEST.parent / "build.py"
+        spec = importlib.util.spec_from_file_location("diagnostics_app_builder", path)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        expected_flags = None
+        for names in ((), ("RUSTFLAGS",), ("CARGO_ENCODED_RUSTFLAGS",),
+                      ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS")):
+            with self.subTest(names=names):
+                env = {"PATH": "host-fixture", **{name: "private-value-not-for-logs" for name in names}}
+                output = io.StringIO()
+                with patch.object(builder, "toolchain_environment", return_value=env), \
+                        patch.object(builder, "path_remaps", return_value=[]), \
+                        patch.object(builder.subprocess, "run", return_value=Mock(returncode=0)) as run, \
+                        patch.object(sys, "argv", [str(path), "clippy"]), redirect_stdout(output):
+                    self.assertEqual(builder.main(), 0)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report["overridden_rustflag_variables"], list(names))
+                self.assertNotIn("private-value-not-for-logs", output.getvalue())
+                flags = run.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"]
+                if expected_flags is None:
+                    expected_flags = flags
+                self.assertEqual(flags, expected_flags, "ambient flags must not change the pinned ABI/scalar build")
+                self.assertIn("target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", flags)
+                self.assertIn("link-arg=-T", flags)
+                self.assertNotIn("private-value-not-for-logs", flags)
 
 
 class AttemptReports(unittest.TestCase):

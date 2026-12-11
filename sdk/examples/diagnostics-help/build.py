@@ -19,6 +19,7 @@ def main() -> int:
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
     action = parser.parse_args().action
     environment = toolchain_environment()
+    overridden = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in environment]
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
@@ -32,7 +33,10 @@ def main() -> int:
                "--bin", "diagnostics-help-app", "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
+    # Report names only: caller flags may contain private paths or values.
+    # The pinned native ABI/scalar flags above deliberately remain authoritative.
+    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
+                      "overridden_rustflag_variables": overridden}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     if result.returncode or action == "clippy":
         return result.returncode

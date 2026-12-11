@@ -48,6 +48,11 @@ cargo +1.100.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --l
 python3 -B sdk/examples/diagnostics-help/build.py
 ```
 
+The native builder deliberately replaces ambient `RUSTFLAGS` and
+`CARGO_ENCODED_RUSTFLAGS` with its pinned scalar ABI/linker flags and path
+remaps. Its structured output reports the replaced variable names, never
+their values. A caller cannot silently change this app's execution profile.
+
 Native smoke in the calculator slot of the window-session probe (QEMU):
 
 ```bash
