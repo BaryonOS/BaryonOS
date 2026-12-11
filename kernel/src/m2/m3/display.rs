@@ -20,7 +20,8 @@ static mut DISPLAY: Runtime = Runtime {
     denied: 0,
 };
 fn runtime() -> &'static mut Runtime {
-    // SAFETY: KERNEL held, IF0; every borrow ends before return/scheduling, and
+    // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
+    // access. Every borrow ends before return/scheduling, and
     // no user reference or user pointer is retained in this private state.
     unsafe { &mut *ptr::addr_of_mut!(DISPLAY) }
 }

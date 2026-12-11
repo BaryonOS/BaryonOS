@@ -44,7 +44,8 @@ static mut EVIDENCE: Evidence = Evidence {
     app_exit_tick: 0,
 };
 fn evidence() -> &'static mut Evidence {
-    // SAFETY: KERNEL held, IF=0; callbacks are sequential, with no arena borrow
+    // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
+    // callbacks, with no arena borrow
     // retained across a syscall, scheduling boundary or second accessor call.
     unsafe { &mut *ptr::addr_of_mut!(EVIDENCE) }
 }

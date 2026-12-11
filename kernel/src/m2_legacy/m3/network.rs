@@ -3,7 +3,7 @@
 use super::*;
 use kernel_core::user::CopyPlan;
 use virtio_net_driver::{Device, NetPool, MAX_FRAME_BYTES};
-#[path = "network_tx.rs"]
+#[path = "../../m2/m3/network_tx.rs"]
 mod tx_state;
 use tx_state::{Binding, Completion};
 

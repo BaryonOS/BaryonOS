@@ -7,7 +7,7 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
-#[path = "window_retirement.rs"]
+#[path = "../../m2/m3/window_retirement.rs"]
 mod retirement;
 
 const INIT: usize = 0;
