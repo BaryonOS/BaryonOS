@@ -114,6 +114,7 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
         (640, e.f12_presses),
         // R02 L1 B3: longest batched commit, in monotonic ticks.
         (680, batch_ticks),
+        (688, e.saved_object),
     ] {
         support::put(offset, value);
     }

@@ -57,7 +57,7 @@ FEATURES = ("native-window-session-net", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "resolve": ("test-window-session-net-resolve",),
          "link": ("test-window-session-net-link",)}
-MODES = {"resolve": 15, "link": 12}
+MODES = {"resolve": 16, "link": 12}
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
 # libslirp defaults: 10.0.2.0/24, router 10.0.2.2, first lease 10.0.2.15.
@@ -271,6 +271,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                   error=None, records=[], raw_qemu_exit=None)
     start = time.monotonic()
     settled = None
+    settled_while_running = False
     alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
@@ -280,11 +281,13 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 time.sleep(0.25)
                 path = directory / "serial.txt"
                 serial = serial_head(path)
-                if FAILURE.search(serial):
+                observed_at = time.monotonic()
+                if observed_at - start >= timeout or process.poll() is not None or FAILURE.search(serial):
                     break
                 if settled is None and evaluate(serial)[0]:
-                    settled = time.monotonic() + SETTLE_S
-                if settled is not None and time.monotonic() >= settled:
+                    settled = observed_at + SETTLE_S
+                if settled is not None and observed_at >= settled:
+                    settled_while_running = True
                     break
         finally:
             # The window session never ends by itself: a QEMU exit means a halt.
@@ -299,9 +302,10 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     path = directory / "serial.txt"
     serial = serial_head(path)
     passed, error = evaluate(serial)
-    if passed and not (alive and settled is not None and time.monotonic() >= settled):
+    if passed and not (alive and settled_while_running):
         passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+                  settled_while_running=settled_while_running,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3))
     publish_json(BUILD / "window-session-net-report.json", report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "run_directory", "duration_s")}), flush=True)
@@ -373,7 +377,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     return report
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -381,14 +385,30 @@ if __name__ == "__main__":
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="default: product boot smoke; resolve/link: C4 TEST profiles ending in raw exit 33")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.inside:
-        raise SystemExit(0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1)
+        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1
     require_user_namespace()
     # The child is PID 1 of the new namespaces; killing it removes QEMU too.
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
                "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
-    raise SystemExit(subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
-                                    check=False).returncode)
+    try:
+        return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
+                              check=False).returncode
+    except subprocess.TimeoutExpired:
+        # subprocess.run has killed and waited for unshare; --kill-child removes
+        # its namespace init and the QEMU descendants. No native verdict exists.
+        report = dict(schema_version=1, passed=False, native_gate=False, case=args.case,
+                      error=f"namespace wrapper timed out after {args.timeout + 60}s",
+                      command=command, run_directory=None, records=[], raw_qemu_exit=None)
+        suffix = "" if args.case == "default" else f"-{args.case}"
+        private_path(BUILD).mkdir(parents=True, exist_ok=True)
+        publish_json(BUILD / f"window-session-net{suffix}-report.json", report)
+        print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

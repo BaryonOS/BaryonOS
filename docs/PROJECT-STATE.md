@@ -1,5 +1,36 @@
 # Current project status
 
+## PR #998 integration repair — 11 December 2026
+
+The project owner's explicit assignment covers conflict resolution and queue entry
+for `n/window-session-net`, starting at `adc6f08a3a50fe4fc5e82ce4455323d68b7c0d93`.
+Main `e2ad24872d8fb398675d954d97562feee9847d81` is integrated without rewriting
+history. The build-profile conflict retains both the window-network profiles and
+`native-window-session-keystate`. C4 resolve moves to mode 16 so the existing
+subgrant helper retains mode 15; the manifest, client and scripted resolver must
+agree. The runner must observe the full live settle interval and report wrapper
+timeouts as failures. Capability grants, required gates and acceptance criteria
+are unchanged. The separate same-address renewal report issue remains tracked in
+#1106; no fix for that deferred issue is claimed here.
+
+Write scope: the conflicting build profile list, C4 mode bindings and comments,
+resolver regression tests, window-network runner and tests, a C4 resolve step in
+the existing scale-1 window CI job with its evidence contract, and this checkpoint
+and the unchanged-score assessment. The C4 test uses separate build/target paths
+so packaging still consumes the normal window-network image.
+
+Local verification: 205 targeted host tests passed before the runner extension;
+the final runner and DNS-oracle suites pass all 48 tests, and all 109 workflow
+contract tests pass. An independent source review approves the workflow delta.
+Rust formatting,
+privacy and progress checks pass. The native subgrant regression passes in QEMU
+10.0.13 with raw exit 33. C4 resolve builds successfully, but its local execution
+stops before QEMU because the execution environment denies the private network
+namespace's interface query. The guard remains intact. Hosted acceptance must
+therefore run C4 resolve and the default network smoke on the final head; local
+host/build results do not stand in for those native checks. The score remains 46/100; see
+[the assessment](progress/assessments/2026-12-11-pr998-conflicts.json).
+
 ## Current handoff — progress reassessment — 24 November 2026
 
 **Assessment: 41 → 43/100.** All 30 previously open criteria were reassessed

@@ -137,7 +137,7 @@ native-window-session-net = ["native-window-session", "native-system-tcp"]
 # C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
 # N02 client profile (word 176 = 1) and slots 9 and 10 hold two IPC-only
 # clients. App A resolves through libslirp DNS under its UDP/53 grant and gets
-# NXDOMAIN twice (no SOA, so not cacheable: two wire queries); app B has no UDP/53 grant and is refused (client mode 15).
+# NXDOMAIN twice (no SOA, so not cacheable: two wire queries); app B has no UDP/53 grant and is refused (client mode 16).
 test-window-session-net-resolve = ["native-window-session-net"]
 # C4: one QMP link down/up on the same profile (word 176 = 2, client mode 12);
 # reuses the N02-T3b link machinery and kernel link summary.
@@ -154,6 +154,8 @@ native-hid-input-probe = ["native-window-session"]
 session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]
+# B02 K1 (#610): the volume principal as the only KEY1 client of the Key Service.
+native-window-session-keystate = ["native-window-session"]
 # Explicit public VM session route, reusing the existing read-only RTC syscall.
 native-session-route = ["native-window-session", "native-system-clock"]
 native-system-materiaal-probe = ["native-system-materiaal"]

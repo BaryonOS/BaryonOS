@@ -192,9 +192,10 @@ mod c4 {
     const A: usize = NET + 1;
     const B: usize = NET + 2;
     /// Client mode (startup word 104): 12 the N02 libslirp link case,
-    /// 15 one positive and two negative resolutions only (no SOA in the
+    /// 16 one positive and two negative resolutions only (no SOA in the
     /// NXDOMAIN, so RFC 2308 forbids caching it: each repeat queries again).
-    const MODE: u64 = if LINK { 12 } else { 15 };
+    /// Mode 15 is reserved for the network-service subgrant helper.
+    const MODE: u64 = if LINK { 12 } else { 16 };
     /// The scripted resolver's answer for example.com (93.184.216.34).
     const FIXTURE_ADDRESS: u64 = 0x5db8_d822;
     /// The N02 report words snapshotted at every network-slot exit.
@@ -340,8 +341,8 @@ mod c4 {
         address >> 8 == 0xc000_02 && !matches!(address & 0xff, 0 | 1 | 255)
     }
 
-    /// network_dhcp.rs check_slirp for modes 12 and 15. Rejected requests:
-    /// A = malformed 1 + Access 1 + NotFound (mode 15: 2, the second from
+    /// network_dhcp.rs check_slirp for modes 12 and 16. Rejected requests:
+    /// A = malformed 1 + Access 1 + NotFound (mode 16: 2, the second from
     /// its own wire query; mode 12: 1); B = malformed 1 + Access 1 + refused Resolve 1
     /// (+ wrong token 1 in mode 12, whose HTTP exchange probes a stale id).
     fn check(service: &[u64; 35], a: &[u64; 35], b: &[u64; 35]) {

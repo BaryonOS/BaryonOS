@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "931ce68cd65e23b78310a2111c833bb11c0061f5",
+  "assessment_basis": "parent_commit",
+  "branch": "k/baryon-os-remap",
+  "task": "B04 follow-up to #820: the checkout path is remapped to /baryon-os instead of the former project name /nieuw-os in every builder that takes path_remaps() (kernel, loader, native user ELFs, SDK, NAS-probe and experiment builders); docs/implementation/NATIVE-TCP.md names the new prefix",
+  "previous_score": 46,
+  "criteria": [
+    "B04"
+  ],
+  "summary": "46/100 unchanged. tools/repro_check.py passes (two isolated default builds, identical kernel, loader and ESP payload hashes), but the default kernel and loader contain no source paths, so it does not exercise the prefix. A native-window-session-probe build carries /baryon-os in the kernel and in all eight user ELFs, with no /nieuw-os and no home path. No two-checkout-path comparison and no QEMU run. B04 stays open."
+}

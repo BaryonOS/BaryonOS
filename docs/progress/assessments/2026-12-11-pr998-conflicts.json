@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "adc6f08a3a50fe4fc5e82ce4455323d68b7c0d93",
+  "assessment_basis": "pre_repair_head",
+  "branch": "n/window-session-net",
+  "task": "Resolve PR #998 against main e2ad24872d8fb398675d954d97562feee9847d81 and repair the C4 resolve/subgrant mode collision and runner evidence handling.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. This integration and regression repair accepts no additional criterion. Host regressions and native subgrant (QEMU exit 33) pass. C4 resolve builds; local execution is blocked before QEMU by a denied namespace interface query. The unchanged isolation guard and a dedicated hosted C4 step preserve the acceptance boundary. C4/default smoke and final-head hosted gates remain pending. No physical or human acceptance is claimed."
+}

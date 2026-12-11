@@ -815,7 +815,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(set(self.preserve_inputs(preserve, {"scale": "1"}, env)["required-paths"].split()), {
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
-            prefix + "normal/window-session-net-report.json"})
+            prefix + "normal/window-session-net-report.json",
+            prefix + "net-resolve/manifest.json",
+            prefix + "net-resolve/window-session-net-resolve-report.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
