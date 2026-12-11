@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
-"""Compare two isolated default builds on this host, without booting QEMU.
+"""Compare two isolated builds on this host, without booting QEMU.
 
-The default build exports an ESP directory for QEMU's virtual FAT backend, not
+With no options, compare the default profile in this checkout. Native profiles
+require --canonical-source and --expected-source (a full Git commit). The caller
+must prepare that clean private physical checkout; this tool neither moves source nor
+activates a sandbox. Use the same real path as the build being reproduced, as in
+docs/verification/j-cargo-candidates-2026-12-09/rebuild.sh. This is path-pinned
+repeatability, not a path-independent or published-image reproduction claim.
+Source is checked at build/inspection boundaries; an edit reverted within one
+build is not detectable by those checks, so the checkout must have one writer.
+
+These profiles export an ESP directory for QEMU's virtual FAT backend, not
 a disk image. image_payload hashes its canonical path/content-hash manifest;
 this does not compare FAT metadata or prove byte-identical physical disk images.
 """
@@ -11,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 from pathlib import Path
 import subprocess
@@ -21,32 +31,93 @@ from common import BUILD, ROOT, save_json, sha256, source_hash
 from package_windows_qemu import check_esp, load_json, MAX_FIRMWARE_BYTES
 
 
-def build_once(build: Path, target: Path) -> None:
+# Only ordinary native profiles with the standard two-file ESP are supported.
+# The selected source's build.py still chooses and builds the paired loader.
+NATIVE_PROFILES = {
+    "native-system-materiaal": "framebuffer",
+    "native-window-session": "desktop-mode",
+    "native-window-session-net": "desktop-mode",
+    "native-window-session-hidpi": "desktop-hidpi",
+}
+
+
+def git(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", "-C", str(root), *args], text=True,
+                            capture_output=True, check=False,
+                            env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+    if result.returncode:
+        raise ValueError(f"cannot inspect checkout: git {' '.join(args)} exited {result.returncode}")
+    return result.stdout.strip()
+
+
+def physical_directory(path: Path) -> Path:
+    if not path.is_absolute() or path != path.resolve(strict=True) or not path.is_dir():
+        raise ValueError("a physical absolute directory without symlink components is required")
+    return path
+
+
+def source_record(root: Path, fingerprint, expected_source: str | None = None) -> dict:
+    """Record real Git identity and the v3 inputs; reject changes while reading."""
+    root = physical_directory(root)
+    if Path(git(root, "rev-parse", "--show-toplevel")) != root:
+        raise ValueError("source must name the physical Git checkout root")
+
+    def identity():
+        details = root.stat()
+        return (git(root, "rev-parse", "--verify", "HEAD"),
+                git(root, "status", "--porcelain", "--untracked-files=normal"),
+                details.st_dev, details.st_ino)
+
+    before = identity()
+    if expected_source is not None:
+        if before[0] != expected_source:
+            raise ValueError("source commit differs from --expected-source")
+        if before[1]:
+            raise ValueError("canonical source must be a clean checkout")
+    digest = fingerprint()
+    if physical_directory(root) != root or identity() != before:
+        raise ValueError("source changed while recording its identity")
+    return {"root": str(root), "commit": before[0], "status": before[1],
+            "device": before[2], "inode": before[3], "source_sha256": digest,
+            "source_fingerprint_version": 3}
+
+
+def build_once(build: Path, target: Path, *, source_root: Path | None = None,
+               kernel_feature: str | None = None) -> None:
+    source_root = ROOT if source_root is None else source_root
     env = dict(os.environ, NOS_BUILD_DIR=str(build), NOS_TARGET_DIR=str(target),
                CARGO_TARGET_DIR=str(target))
+    command = [sys.executable, "-B", str(source_root / "tools/build.py")]
+    if kernel_feature is not None:
+        command += ["--kernel-feature", kernel_feature]
     log = build / "repro-build.log"
     with log.open("wb") as output:
-        result = subprocess.run([sys.executable, "-B", str(ROOT / "tools/build.py")],
-                                cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+        result = subprocess.run(command, cwd=source_root, env=env,
+                                stdout=output, stderr=subprocess.STDOUT,
                                 check=False)
     if result.returncode:
         raise ValueError(f"build exit {result.returncode}; log: {log}")
 
 
-def artifacts(build: Path, target: Path, source: str) -> dict[str, str]:
+def artifacts(build: Path, target: Path, source: str, *,
+              kernel_feature: str | None = None) -> dict[str, str]:
     manifest = load_json(build / "manifest.json", "build manifest")
     if (manifest.get("source_sha256") != source
-            or manifest.get("kernel_feature") is not None
-            or manifest.get("loader_feature") is not None
-            or manifest.get("sdk_runtime") or manifest.get("document_session")):
-        raise ValueError("build is not the frozen default profile")
+            or type(manifest.get("source_fingerprint_version")) is not int
+            or manifest["source_fingerprint_version"] != 3
+            or manifest.get("kernel_feature") != kernel_feature
+            or manifest.get("loader_feature") != NATIVE_PROFILES.get(kernel_feature)
+            or manifest.get("sdk_runtime") is not False
+            or manifest.get("document_session") is not False or "format_app" in manifest):
+        raise ValueError("build is not the frozen requested profile")
     paths = {"kernel": target / "x86_64-unknown-none/release/os-kernel",
              "loader": target / "x86_64-unknown-uefi/release/os-loader.efi"}
     hashes = {}
     for name, path in paths.items():
         details = path.lstat()
         # Cargo may hardlink its final output to deps/; these files are only read.
-        if not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FIRMWARE_BYTES:
+        if (not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FIRMWARE_BYTES
+                or path != path.resolve(strict=True)):
             raise ValueError(f"{name} is not a bounded regular artifact")
         hashes[name] = sha256(path)
     for name, digest in hashes.items():
@@ -58,33 +129,86 @@ def artifacts(build: Path, target: Path, source: str) -> dict[str, str]:
     return hashes
 
 
-def compare(output: Path, *, builder=build_once, fingerprint=source_hash) -> dict:
-    source = fingerprint()
-    runs = []
+def compare(output: Path, *, kernel_feature: str | None = None,
+            canonical_source: Path | None = None, expected_source: str | None = None,
+            builder=build_once, fingerprint=source_hash) -> dict:
+    if kernel_feature is not None and kernel_feature not in NATIVE_PROFILES:
+        raise ValueError("unsupported native kernel profile")
+    if canonical_source is None:
+        if kernel_feature is not None or expected_source is not None:
+            raise ValueError("native profiles/source pins require --canonical-source")
+        build_root, read_fingerprint = ROOT, fingerprint
+    else:
+        if expected_source is None or re.fullmatch(r"[0-9a-f]{40}", expected_source) is None:
+            raise ValueError("--canonical-source requires a full --expected-source commit")
+        build_root = physical_directory(canonical_source)
+        read_fingerprint = lambda: fingerprint(build_root)
+    frozen = source_record(build_root, read_fingerprint, expected_source)
+    checker = (frozen if build_root == ROOT else
+               source_record(ROOT, lambda: source_hash(ROOT)))
+    source = frozen["source_sha256"]
+
+    def unchanged():
+        if source_record(build_root, read_fingerprint, expected_source) != frozen:
+            raise ValueError("build source changed during comparison")
+        if build_root != ROOT and source_record(ROOT, lambda: source_hash(ROOT)) != checker:
+            raise ValueError("checker source changed during comparison")
+
+    physical_directory(output)
+    locations = []
+    # Reserve both runs before compiling; never reuse an old output or cache.
     for label in ("a", "b"):
-        build, target = output / label / "build", output / label / "target"
-        # Never overwrite an earlier run, another checkout or an existing cache.
-        build.mkdir(parents=True)
+        run = output / label
+        run.mkdir()
+        build, target = run / "build", run / "target"
+        build.mkdir()
         target.mkdir()
-        builder(build, target)
-        if fingerprint() != source:
-            raise ValueError("source changed during comparison")
+        locations.append((build, target))
+    runs = []
+    for build, target in locations:
+        unchanged()
+        if canonical_source is None:
+            builder(build, target)
+        else:
+            builder(build, target, source_root=build_root, kernel_feature=kernel_feature)
+        unchanged()
+        hashes = artifacts(build, target, source, kernel_feature=kernel_feature)
         runs.append({"build": str(build), "target": str(target),
-                     "sha256": artifacts(build, target, source)})
+                     "manifest_sha256": sha256(build / "manifest.json"), "sha256": hashes})
+        unchanged()
+    # The second build must not invalidate an already inspected first artifact.
+    for run in runs:
+        build, target = Path(run["build"]), Path(run["target"])
+        if (artifacts(build, target, source, kernel_feature=kernel_feature) != run["sha256"]
+                or sha256(build / "manifest.json") != run["manifest_sha256"]):
+            raise ValueError("build artifact changed during comparison")
+        unchanged()
     differences = [name for name in runs[0]["sha256"]
                    if runs[0]["sha256"][name] != runs[1]["sha256"][name]]
     return {"schema_version": 1, "source_sha256": source,
+            "source_fingerprint_version": 3, "kernel_feature": kernel_feature,
+            "loader_feature": NATIVE_PROFILES.get(kernel_feature),
+            "build_source": frozen, "checker_source": checker,
+            "canonical_source_requested": canonical_source is not None,
+            "expected_source": expected_source,
+            "native_runtime_performed": False,
             "image_kind": "canonical ESP payload manifest, not a FAT disk image",
             "runs": runs, "differences": differences, "passed": not differences}
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kernel-feature", choices=sorted(NATIVE_PROFILES))
+    parser.add_argument("--canonical-source", type=Path,
+                        help="existing clean physical checkout at the path being reproduced")
+    parser.add_argument("--expected-source", help="full Git commit required at --canonical-source")
+    args = parser.parse_args()
     parent = BUILD / "repro-check"
     parent.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     try:
-        report = compare(output)
+        report = compare(output, kernel_feature=args.kernel_feature,
+                         canonical_source=args.canonical_source, expected_source=args.expected_source)
         code = 0 if report["passed"] else 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         report = {"schema_version": 1, "passed": False, "error": str(error)}
