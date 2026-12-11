@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Host tests for the window-session network smoke verdict; no QEMU or native evidence."""
+from __future__ import annotations
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_window_session_net as runner  # noqa: E402
+
+
+def record(**fields: int) -> bytes:
+    values = {**runner.EXPECTED, **fields}
+    body = b"".join(b"NET:STATUS:%s:%020d\n" % (key.encode(), value) for key, value in values.items())
+    return b"NET:STATUS:BEGIN\n" + body + b"NET:STATUS:END\n"
+
+
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class Verdict(unittest.TestCase):
+    def test_expected_lease_after_startup_record_passes(self):
+        transcript = MANIFESTS + STARTING + record()
+        self.assertEqual(runner.evaluate(transcript), (True, None))
+        self.assertEqual(runner.records(transcript)[-1]["IPV4"], 0x0A00020F)
+
+    def test_missing_manifest_marker_fails(self):
+        for missing in (b"NET:MANIFEST:PASS\n", b"WINDOW:MANIFEST:PASS\n"):
+            transcript = MANIFESTS.replace(missing, b"") + record()
+            self.assertFalse(runner.evaluate(transcript)[0])
+
+    def test_failure_marker_wins_over_a_good_record(self):
+        # B C1: any subsystem's failure marker after the lease, not only the network ones.
+        for marker in (b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n", b"NET:FAIL:X\n", b"NETSVC:FAIL:TIMEOUT\n",
+                       b"KEYRING:FAIL:UNLOCK\n", b"M5:FAIL\n", b"M1:FAIL:\n"):
+            passed, error = runner.evaluate(MANIFESTS + record() + marker)
+            self.assertFalse(passed)
+            self.assertIn("FAIL", error)
+
+    def test_words_containing_fail_are_not_markers(self):
+        self.assertEqual(runner.evaluate(MANIFESTS + record() + b"NET:FAILOVER:0\nM1:FAILSAFE\n"), (True, None))
+
+    def test_no_lease_fails(self):
+        self.assertEqual(runner.evaluate(MANIFESTS + STARTING), (False, "no lease record"))
+
+    def test_first_lease_must_match_exactly(self):
+        for wrong in (dict(GATEWAY=0), dict(IPV4=0x0A000210), dict(PREFIX=16), dict(NIC=0), dict(WITHDRAWALS=1)):
+            self.assertFalse(runner.evaluate(MANIFESTS + record(**wrong) + record())[0], wrong)
+
+    def test_a_later_withdrawal_or_lease_change_fails(self):
+        withdrawn = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+        for later in (withdrawn, record(GATEWAY=0x0A000201), record(LEASES=2)):
+            passed, error = runner.evaluate(MANIFESTS + STARTING + record() + later)
+            self.assertFalse(passed, later)
+            self.assertIn("unexpected lease records", error)
+
+    def test_serial_head_reads_at_most_the_limit(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "serial.txt"
+            self.assertEqual(runner.serial_head(path), b"")
+            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 10))
+            self.assertEqual(len(runner.serial_head(path)), runner.SERIAL_LIMIT)
+
+    def test_truncated_record_is_ignored(self):
+        transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
+        self.assertEqual(runner.records(transcript), [])
+        self.assertFalse(runner.evaluate(transcript)[0])
+
+    def test_only_the_net_and_release_profiles_are_accepted(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for feature in ("native-window-session-net", "native-window-session-release"):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
+        for feature in ("native-window-session", "native-window-session-release-x", None):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
+        self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-release"}, "t"),
+                         ["source_sha256"])
+
+    def test_network_stays_inside_qemu_user_networking(self):
+        netdevs = [runner.NETWORK[i + 1] for i, item in enumerate(runner.NETWORK) if item == "-netdev"]
+        self.assertEqual(netdevs, ["user,id=net0,restrict=off,ipv6=off"])
+        self.assertNotIn("hostfwd", " ".join(runner.NETWORK))
+
+
+def control(toggles=(False, True), phase="done") -> dict:
+    trace = [dict(request={"execute": "qmp_capabilities"}, response={"return": {}})]
+    trace += [dict(request={"execute": "set_link", "arguments": {"name": "net0", "up": up}},
+                   response={"return": {}}) for up in toggles]
+    return dict(phase=phase, trace=trace, actions=[])
+
+
+EVENT = b"NETLINK:EVENT:%s:%020d\n"
+WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+RELEASED = record(LEASES=2, WITHDRAWALS=1)
+CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
+         + EVENT % (b"UP", 3) + RELEASED)
+NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class ProductCases(unittest.TestCase):
+    def test_product_link_cycle_passes(self):
+        self.assertEqual(runner.evaluate_product("product-link", CYCLE, control()), (True, None))
+
+    def test_product_link_needs_withdrawal_and_release(self):
+        for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
+                           CYCLE + record(LEASES=3, WITHDRAWALS=2),
+                           CYCLE.replace(RELEASED, record(LEASES=2, WITHDRAWALS=0))):
+            self.assertFalse(runner.evaluate_product("product-link", transcript, control())[0])
+
+    def test_product_link_order_and_events(self):
+        early = CYCLE.replace(EVENT % (b"DOWN", 2) + WITHDRAWN, WITHDRAWN + EVENT % (b"DOWN", 2))
+        self.assertFalse(runner.evaluate_product("product-link", early, control())[0])
+        extra = CYCLE + EVENT % (b"DOWN", 4)
+        self.assertFalse(runner.evaluate_product("product-link", extra, control())[0])
+
+    def test_product_link_requires_the_qmp_cycle(self):
+        for evidence in (None, control(phase="wait-release"), control(toggles=(False,)),
+                         control(toggles=(False, True, False))):
+            self.assertFalse(runner.evaluate_product("product-link", CYCLE, evidence)[0], evidence)
+
+    def test_product_link_failure_marker_fails(self):
+        passed, error = runner.evaluate_product("product-link", CYCLE + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                                                control())
+        self.assertFalse(passed)
+        self.assertIn("FAIL", error)
+
+    def test_no_nic_down_record_passes(self):
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), (True, None))
+
+    def test_no_nic_rejects_leases_links_and_failures(self):
+        for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),
+                           MANIFESTS + NO_NIC + b"NETLINK:ATTACH:STATUS\n",
+                           MANIFESTS + NO_NIC + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                           NO_NIC + b"WINDOW:MANIFEST:PASS\n"):
+            self.assertFalse(runner.evaluate_product("no-nic", transcript)[0], transcript)
+
+    def test_product_cases_accept_only_product_features(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for case in ("product-link", "no-nic"):
+            for feature in runner.FEATURES:
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
+            for feature in ("test-window-session-net-link", "test-window-session-net-resolve", None):
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
+                                 ["kernel_feature"])
+
+    def test_handshake_toggles_only_on_status_records(self):
+        hook = runner.ProductLinkHandshake(Path("."), 0.0)
+        toggles = []
+        hook.toggle = lambda up, process: toggles.append(up)
+        steps = [(MANIFESTS + STARTING, [], "wait-lease"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
+                 (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
+                 (CYCLE, [False, True], "done")]
+        for serial, expected, phase in steps:
+            hook(serial, None)
+            self.assertEqual((toggles, hook.phase), (expected, phase))
+
+
+if __name__ == "__main__":
+    unittest.main()

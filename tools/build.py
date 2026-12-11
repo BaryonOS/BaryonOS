@@ -64,7 +64,11 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+# FR-N01 Friday candidate: the window session plus the resident DHCP network service.
+# C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
+WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
+WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate",)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
@@ -285,6 +289,26 @@ def ensure_lockfile():
         run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
 
 
+def build_network_service():
+    """Build the ring-3 network service and client ELFs into private copies."""
+    net_target = TARGET / "network-service"
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
+               "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
+    private = BUILD / "users/network-service"
+    private.mkdir(parents=True, exist_ok=True)
+    binaries = {}
+    for name in ("service", "client"):
+        source = net_target / f"x86_64-unknown-none/release/network-{name}"
+        binary = private / f"network-{name}.elf"
+        if binary.exists() or binary.is_symlink():
+            if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
+                raise ValueError("linked or special network ELF output")
+            binary.unlink()
+        shutil.copy2(source, binary)
+        binaries[f"network_{name}"] = binary
+    return binaries
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -367,6 +391,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
         extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        if kernel_feature in WINDOW_NET_FEATURES:
+            from build_users import inspect_user
+            users = build_network_service()
+            for name in ("network_service", "network_client")[:2 if kernel_feature in WINDOW_NET_CLIENT_FEATURES else 1]:
+                extra_env[f"NOS_{name.upper()}_ELF"] = str(users[name].resolve())
+                qsim_report[name] = {"sha256": sha256(users[name]), "elf": inspect_user(users[name])}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
@@ -511,20 +541,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                        "build-system-net-probe", extra_env={"CARGO_TARGET_DIR": str(net_target)})
             binaries["net_probe"] = net_target / f"x86_64-unknown-none/release/{probe}"
         if kernel_feature in NETWORK_SERVICE_FEATURES:
-            net_target = TARGET / "network-service"
-            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
-                       "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
-            private = BUILD / "users/network-service"
-            private.mkdir(parents=True, exist_ok=True)
-            for name in ("service", "client"):
-                source = net_target / f"x86_64-unknown-none/release/network-{name}"
-                binary = private / f"network-{name}.elf"
-                if binary.exists() or binary.is_symlink():
-                    if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
-                        raise ValueError("linked or special network ELF output")
-                    binary.unlink()
-                shutil.copy2(source, binary)
-                binaries[f"network_{name}"] = binary
+            binaries.update(build_network_service())
         if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")
@@ -639,6 +656,16 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         format_app = {"name": "image-viewer-app", "slot": "calculator",
                       "sha256": sha256(viewer), "elf": inspect_user(viewer)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
+    if kernel_feature == "native-window-session-apps":
+        # K extra app slots (#614): the FR-A03 image viewer runs in its own slot
+        # after the roles; the calculator keeps its slot.
+        from build_users import inspect_user
+        viewer_target = TARGET / "window-apps-image-viewer"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
+                   "build-window-apps-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
+        viewer = viewer_target / "x86_64-unknown-none/release/image-viewer-app"
+        extra_env["NOS_IMAGE_VIEWER_ELF"] = str(viewer.resolve())
+        qsim_report["apps"].append({"name": "image-viewer-app", "sha256": sha256(viewer), "elf": inspect_user(viewer)})
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users

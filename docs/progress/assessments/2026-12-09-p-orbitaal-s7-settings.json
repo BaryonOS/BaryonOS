@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "6e4aaf5e0b3a003a20bd1dbdceec9b763e4825ab",
+  "assessment_basis": "parent_commit",
+  "branch": "p/u-orbitaal-s7-settings",
+  "task": "P with UI-U native Orbitaal S7: ab5 privacy settings page (category navigation, place access matrix, lock card) in sdk/examples/window-session",
+  "previous_score": 46,
+  "criteria": [
+    "U05",
+    "S08"
+  ],
+  "summary": "46/100 unchanged. New self-contained sdk/examples/window-session/src/settings.rs draws the ab5 settings page from the Orbitaal tokens in the dark, light and contrast themes, with neutral surfaces (MF2), no halo on the ask-every-time node, keyboard Tab order and a 2 px keyboard-only focus ring; the about entry reads 'Over Baryon OS'. Host evidence: window-session cargo test (148 tests, 8 new in tests/settings_ab5.rs), clippy -D warnings and fmt each exit 0; a tinted-card mutation fails 4 of 8 new tests. Not integrated yet: U adds the mod line and the shell.rs call site, so no native boot of the page exists. The switch is not backed by the permission service and nothing persists across a cold restart (FR-S03 persistence is a separate P feature). No criterion is accepted by this change."
+}

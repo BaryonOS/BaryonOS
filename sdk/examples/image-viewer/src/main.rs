@@ -251,16 +251,29 @@ pub extern "C" fn viewer_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        if let Some(message) = control(&config) {
-            // shortcut: no detach/rebind ([7]/[8]) yet, so a compositor
-            // recovery stops this app; add it before the recovery gate.
-            if message.payload() != [5] {
-                fail(9)
-            }
+        // shortcut: no detach/rebind ([7]/[8]) yet, so a compositor recovery
+        // stops this app; add it before the recovery gate.
+        let asked = control(&config).map(|message| message.payload() == [5]);
+        if asked == Some(false) {
+            fail(9)
+        }
+        // Init's [5] and the user's Escape (State::Closed) share one close path.
+        if asked.is_some() || viewer.state() == State::Closed {
             let closed = input.close().is_ok() & surface.close().is_ok();
             let _ = viewer.close();
             if !closed {
                 fail(10)
+            }
+            // After Escape the window is gone, but only init's [5] ends the
+            // process: init's lifecycle has no app-initiated exit.
+            if asked.is_none() {
+                loop {
+                    match control(&config) {
+                        Some(message) if message.payload() == [5] => break,
+                        Some(_) => fail(9),
+                        None => native::yield_now().unwrap_or_else(|_| fail(97)),
+                    }
+                }
             }
             done(&config);
         }

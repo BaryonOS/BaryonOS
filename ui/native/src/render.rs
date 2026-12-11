@@ -437,6 +437,28 @@ pub struct Frame<'a> {
     caret: text::VisualPosition,
 }
 impl<'a> Frame<'a> {
+    fn empty_library_copy(&self, available: u32) -> (&'static str, &'static str) {
+        if !self.view.workspace.query().is_empty() {
+            (
+                "Geen resultaten",
+                if available >= 360 {
+                    "Pas je zoekopdracht aan of wis deze."
+                } else {
+                    "Pas je zoektekst aan."
+                },
+            )
+        } else {
+            (
+                "Nog geen documenten",
+                if available >= 360 {
+                    "Maak een document om aan de slag te gaan."
+                } else {
+                    "Maak je eerste document."
+                },
+            )
+        }
+    }
+
     /// Painted status area, bottom-anchored on `Layout::status`. A label that
     /// wraps beyond that rect grows upward only on screens whose content
     /// provably ends above it (UX-SR11); other screens keep the layout rect,
@@ -499,11 +521,7 @@ impl<'a> Frame<'a> {
             // Mirrors the empty-state geometry in `render_tile`.
             Screen::Material if view.objects.is_empty() => {
                 let available = width(layout.content_left);
-                let body = if available >= 360 {
-                    "Maak een document om aan de slag te gaan."
-                } else {
-                    "Maak je eerste document."
-                };
+                let (_, body) = self.empty_library_copy(available);
                 let top = layout.list_top
                     + if view.viewport.logical_height() > 480 {
                         40
@@ -695,10 +713,18 @@ impl<'a> Frame<'a> {
                         ButtonStyle::Secondary,
                     );
                 }
+                let search_hint = "Zoek op naam en inhoud";
+                let search_hint = if paint.measure(search_hint, Size::Body, Weight::Regular)
+                    <= layout.search.width.saturating_sub(24)
+                {
+                    search_hint
+                } else {
+                    "Naam/inhoud"
+                };
                 paint.field(
                     layout.search,
                     self.view.workspace.query(),
-                    "Zoek in Nebula",
+                    search_hint,
                     self.view.focus == Focus::Search,
                     false,
                 );
@@ -741,13 +767,8 @@ impl<'a> Frame<'a> {
                         p.accent,
                         1,
                     );
-                    let title = "Nog geen documenten";
+                    let (title, body) = self.empty_library_copy(available);
                     paint.medium(layout.content_left + 52, top, title, p.text);
-                    let body = if available >= 360 {
-                        "Maak een document om aan de slag te gaan."
-                    } else {
-                        "Maak je eerste document."
-                    };
                     paint.wrapped(
                         layout.content_left + 52,
                         top + 32,
@@ -1443,7 +1464,7 @@ impl<'a> Frame<'a> {
                     SemanticId::LibrarySearch,
                     Some(SemanticId::Window),
                     Role::TextEditor,
-                    "Zoek in Nebula · Ctrl+F",
+                    "Zoek op naam en inhoud · Ctrl+F",
                     Some(self.view.workspace.query()),
                     l.search,
                     Some(Focus::Search),
@@ -1463,7 +1484,14 @@ impl<'a> Frame<'a> {
                     SemanticId::MaterialList,
                     Some(SemanticId::Window),
                     Role::List,
-                    "Materialen",
+                    if self.view.list_loaded
+                        && self.view.objects.is_empty()
+                        && !self.view.workspace.query().is_empty()
+                    {
+                        "Geen resultaten"
+                    } else {
+                        "Materialen"
+                    },
                     None,
                     Rect {
                         x: d::PAD,
@@ -2994,7 +3022,13 @@ impl Paint<'_> {
                                     status_label(view.status)
                                 })
                             } else if view.list_loaded && view.objects.is_empty() {
-                                Some(if compact {
+                                Some(if !view.workspace.query().is_empty() {
+                                    if compact {
+                                        "Geen resultaten"
+                                    } else {
+                                        "Geen documenten voor deze zoekopdracht."
+                                    }
+                                } else if compact {
                                     "Nog leeg"
                                 } else {
                                     "Nog geen documenten. Maak je eerste in Nebula."

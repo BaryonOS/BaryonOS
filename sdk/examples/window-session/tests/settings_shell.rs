@@ -1,0 +1,455 @@
+//! Settings through the real Shell routes. Host raster/input/SEM1 evidence;
+//! native execution and persistence acceptance are separate release checks.
+use nieuw_os_graphics::{Canvas, Rect};
+use nieuw_os_window_session::{
+    apps::{window_slot, APP_SLOTS, MAX_APPS},
+    scene::{sem1::MAX_SHELL_NODES, Scene},
+    settings::{colors, Theme},
+    shell::{Command, Control, Field, Page, Shell},
+};
+use ui_core::{
+    semantics::{Live, Node, Role, States},
+    KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
+};
+
+type Display = (u32, u32, u32);
+const DISPLAYS: [Display; 5] = [
+    (800, 500, 1),
+    (1280, 720, 1),
+    (1920, 1080, 1),
+    (1600, 1000, 2),
+    (1920, 1080, 2),
+];
+fn event(key: PhysicalKey, action: KeyAction, shift: bool) -> KeyboardEvent {
+    KeyboardEvent {
+        key,
+        action,
+        modifiers: KeyboardModifiers {
+            left_shift: shift,
+            ..Default::default()
+        },
+    }
+}
+fn key(shell: &mut Shell, d: Display, key: PhysicalKey) -> Command {
+    shell
+        .key(event(key, KeyAction::Press, false), d.0, d.1, d.2)
+        .command
+}
+fn enter(d: Display) -> Shell {
+    let mut shell = Shell::new(false);
+    for k in [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ] {
+        key(&mut shell, d, k);
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    shell
+}
+fn controls(shell: &Shell, d: Display) -> Vec<Control> {
+    shell
+        .controls(d.0, d.1, d.2)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+fn by_label(shell: &Shell, d: Display, label: &str) -> Control {
+    controls(shell, d)
+        .into_iter()
+        .find(|c| c.label == label)
+        .unwrap_or_else(|| panic!("missing {label}"))
+}
+fn focus(shell: &mut Shell, d: Display, label: &str) {
+    let wanted = controls(shell, d)
+        .iter()
+        .position(|c| c.label == label)
+        .unwrap();
+    for _ in 0..32 {
+        if shell.focus() == wanted {
+            return;
+        }
+        key(shell, d, PhysicalKey::Tab);
+    }
+    panic!("focus did not reach {label}");
+}
+fn click(shell: &mut Shell, d: Display, label: &str) -> Command {
+    let b = by_label(shell, d, label).bounds;
+    let p = (
+        (b.x + b.width as i32 / 2) as u32,
+        (b.y + b.height as i32 / 2) as u32,
+    );
+    assert_eq!(
+        shell.mouse(p, true, true, d.0, d.1, d.2).command,
+        Command::None
+    );
+    shell.mouse(p, false, false, d.0, d.1, d.2).command
+}
+fn render(shell: &Shell, d: Display) -> Vec<u32> {
+    let mut pixels = vec![0; (d.0 * d.1) as usize];
+    let mut c = Canvas::new(Rect::new(0, 0, d.0, d.1), &mut pixels).unwrap();
+    shell.render(&mut c, d.0, d.1, d.2, 0);
+    pixels
+}
+
+#[test]
+fn real_search_and_dock_routes_draw_the_settings_surface_at_100_and_200_percent() {
+    for d in DISPLAYS {
+        let shell = enter(d);
+        assert_eq!(shell.heading(), "Privacy en beveiliging");
+        assert_eq!(shell.field(0), Some(Field::Text("")));
+        let panel = shell.panel(d.0, d.1, d.2);
+        assert!(panel.y >= (44 * d.2) as i32);
+        assert!(panel.x as u32 + panel.width <= d.0);
+        assert!(panel.y as u32 + panel.height <= d.1);
+        let pixels = render(&shell, d);
+        let x = panel.x as u32 + panel.width - 4 * d.2;
+        let y = panel.y as u32 + 300 * d.2;
+        assert_eq!(pixels[(y * d.0 + x) as usize], colors(Theme::Dark).pane);
+        let mut dock = Shell::new(false);
+        dock.mouse((d.0 - 20 * d.2, d.1 - 20 * d.2), true, true, d.0, d.1, d.2);
+        assert_eq!(dock.page(), Page::Settings);
+        assert_eq!(dock.heading(), shell.heading());
+    }
+}
+
+#[test]
+fn every_category_and_runtime_app_control_fits_without_hidden_hit_targets() {
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        assert!(shell.configure_apps(APP_SLOTS.len().min(MAX_APPS)));
+        for category in nieuw_os_window_session::settings::CATEGORIES {
+            click(&mut shell, d, category.0);
+            let list = controls(&shell, d);
+            assert!(list.len() <= 32);
+            for (i, c) in list.iter().enumerate() {
+                assert!(c.bounds.x >= 0 && c.bounds.y >= 0, "{}", c.label);
+                assert!(
+                    c.bounds.x as u32 + c.bounds.width <= d.0,
+                    "{} {d:?}",
+                    c.label
+                );
+                assert!(
+                    c.bounds.y as u32 + c.bounds.height <= d.1,
+                    "{} {d:?}",
+                    c.label
+                );
+                assert!(c.bounds.height >= 24 * d.2, "{} {d:?}", c.label);
+                assert!(
+                    list[..i]
+                        .iter()
+                        .all(|other| !c.bounds.intersects(other.bounds)),
+                    "{} {d:?}",
+                    c.label
+                );
+            }
+        }
+        shell.open(Page::Launcher);
+        for c in controls(&shell, d) {
+            assert!(c.bounds.height >= 24 * d.2);
+            assert!(
+                c.bounds.y as u32 + c.bounds.height <= d.1,
+                "{} {d:?}",
+                c.label
+            );
+        }
+    }
+}
+
+#[test]
+fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() {
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        let before = shell.control_id(4); // Weergave retains category id after filtering.
+        for k in [
+            PhysicalKey::W,
+            PhysicalKey::E,
+            PhysicalKey::E,
+            PhysicalKey::R,
+        ] {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(shell.field(0), Some(Field::Text("weer")));
+        assert_eq!(controls(&shell, d)[1].label, "Weergave");
+        assert_eq!(shell.control_id(1), before);
+        key(&mut shell, d, PhysicalKey::Enter);
+        assert_eq!(shell.heading(), "Weergave");
+        assert_eq!(shell.query(), "");
+        focus(&mut shell, d, "Instellingen: donker");
+        let dark = render(&shell, d);
+        key(&mut shell, d, PhysicalKey::Enter);
+        assert_eq!(shell.settings().theme(), Theme::Light);
+        assert!(shell.notice().contains("voor deze sessie"));
+        let light = render(&shell, d);
+        assert_ne!(dark, light);
+        shell.key(
+            event(PhysicalKey::Enter, KeyAction::Repeat, false),
+            d.0,
+            d.1,
+            d.2,
+        );
+        assert_eq!(
+            shell.settings().theme(),
+            Theme::Light,
+            "repeat must not cycle again"
+        );
+        key(&mut shell, d, PhysicalKey::Space);
+        assert_eq!(shell.settings().theme(), Theme::Contrast);
+        assert_ne!(light, render(&shell, d));
+        key(&mut shell, d, PhysicalKey::Escape);
+        assert_eq!(shell.page(), Page::Desktop);
+        shell.open(Page::Settings);
+        assert_eq!(
+            shell.settings().theme(),
+            Theme::Contrast,
+            "session state survives closing"
+        );
+        assert_eq!(
+            Shell::new(false).settings().theme(),
+            Theme::Dark,
+            "no persistence was connected"
+        );
+    }
+}
+
+#[test]
+fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() {
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        click(&mut shell, d, "Weergave");
+        let b = by_label(&shell, d, "Instellingen: donker").bounds;
+        let p = ((b.x + 10) as u32, (b.y + 10) as u32);
+        shell.mouse(p, true, true, d.0, d.1, d.2);
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        assert!(!shell.settings().focus_visible());
+        shell.mouse((1, 1), false, false, d.0, d.1, d.2);
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        shell.mouse(p, true, true, d.0, d.1, d.2);
+        shell.cancel_pointer();
+        shell.mouse(p, false, false, d.0, d.1, d.2);
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        click(&mut shell, d, "Instellingen: donker");
+        assert_eq!(shell.settings().theme(), Theme::Light);
+        assert!(!shell.settings().focus_visible());
+        let pointer = render(&shell, d);
+        key(&mut shell, d, PhysicalKey::Tab);
+        shell.key(
+            event(PhysicalKey::Tab, KeyAction::Press, true),
+            d.0,
+            d.1,
+            d.2,
+        );
+        assert!(shell.settings().focus_visible());
+        assert_ne!(pointer, render(&shell, d), "keyboard ring must be visible");
+    }
+}
+
+#[test]
+fn permission_and_recovery_errors_are_real_not_mock_success_and_escape_is_safe() {
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        let theme = shell.settings().theme();
+        focus(&mut shell, d, "Toegangsrechten bekijken");
+        assert_eq!(key(&mut shell, d, PhysicalKey::Enter), Command::None);
+        assert_eq!(
+            shell.notice(),
+            "Toegangsrechten kunnen nu niet worden opgehaald."
+        );
+        assert_eq!(shell.settings().theme(), theme);
+        assert!(shell.blocks_apps());
+        click(&mut shell, d, "Herstelinstellingen");
+        assert_eq!(
+            shell.notice(),
+            "Herstelinstellingen zijn nu niet beschikbaar."
+        );
+        assert_eq!(shell.held_secret_bytes(), 0);
+        key(&mut shell, d, PhysicalKey::Escape);
+        assert_eq!(shell.page(), Page::Desktop);
+        assert!(shell.notice().is_empty());
+        shell.open(Page::Settings);
+        assert_eq!(click(&mut shell, d, "Sluiten"), Command::None);
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+}
+
+#[test]
+fn settings_uses_existing_session_and_app_commands_with_closed_and_inactive_guards() {
+    let d = DISPLAYS[1];
+    for (label, command) in [
+        ("Afsluiten", Command::Shutdown),
+        ("Opnieuw opstarten", Command::Restart),
+    ] {
+        let mut shell = enter(d);
+        click(&mut shell, d, "Systeem");
+        assert_eq!(click(&mut shell, d, label), command);
+    }
+    let mut shell = enter(d);
+    click(&mut shell, d, "Scherm vergrendelen");
+    assert_eq!(shell.page(), Page::Lock);
+    shell.open(Page::Settings);
+    click(&mut shell, d, "Gebruikers");
+    click(&mut shell, d, "Gebruiker wisselen");
+    assert_eq!(shell.page(), Page::Users);
+
+    shell.open(Page::Settings);
+    click(&mut shell, d, "Apps");
+    assert_eq!(shell.active_count(), 2);
+    for index in 2..APP_SLOTS.len() {
+        let label = window_slot(index).unwrap().label;
+        assert!(!controls(&shell, d).iter().any(|c| c.label == label));
+    }
+    shell.closed[1] = true;
+    assert_eq!(click(&mut shell, d, "Rekenmachine"), Command::None);
+    assert_eq!(shell.notice(), "Deze app is gesloten.");
+    assert!(shell.blocks_apps());
+    shell.hidden[0] = true;
+    assert_eq!(click(&mut shell, d, "Materiaal"), Command::Activate(0));
+    assert!(!shell.hidden[0]);
+    assert_eq!(shell.page(), Page::Desktop);
+    assert!(!shell.configure_apps(1));
+    assert!(!shell.configure_apps(MAX_APPS + 1));
+}
+
+#[test]
+fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() {
+    let d = DISPLAYS[3];
+    let mut shell = enter(d);
+    let count = controls(&shell, d).len();
+    for index in 1..=count {
+        key(&mut shell, d, PhysicalKey::Tab);
+        assert_eq!(shell.focus(), index % count);
+    }
+    shell.key(
+        event(PhysicalKey::Tab, KeyAction::Press, true),
+        d.0,
+        d.1,
+        d.2,
+    );
+    assert_eq!(controls(&shell, d)[shell.focus()].label, "Sluiten");
+    key(&mut shell, d, PhysicalKey::Tab);
+    for _ in 0..64 {
+        key(&mut shell, d, PhysicalKey::Z);
+    }
+    assert_eq!(shell.query().len(), 64);
+    key(&mut shell, d, PhysicalKey::Z);
+    assert_eq!(shell.query().len(), 64);
+    key(&mut shell, d, PhysicalKey::Enter);
+    assert_eq!(shell.notice(), "Geen instellingen gevonden.");
+    assert_eq!(controls(&shell, d).len(), 2);
+    key(&mut shell, d, PhysicalKey::Tab);
+    key(&mut shell, d, PhysicalKey::Space);
+    assert_eq!(shell.page(), Page::Desktop);
+}
+
+#[test]
+fn actual_scene_semantics_describe_settings_search_focus_and_errors_without_id_collisions() {
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = enter(d);
+        focus(&mut scene.shell, d, "Toegangsrechten bekijken");
+        key(&mut scene.shell, d, PhysicalKey::Enter);
+        let mut nodes = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        let nodes = &nodes[..count];
+        let search = nodes.iter().find(|n| n.id == 80).unwrap();
+        assert_eq!(search.role, Role::TextField);
+        assert_eq!(search.label, "Zoek in Instellingen");
+        assert_eq!(search.value, Some(""));
+        let focused = nodes
+            .iter()
+            .find(|n| n.states.contains(States::FOCUSED))
+            .unwrap();
+        assert_eq!(focused.label, "Toegangsrechten bekijken");
+        let error = nodes.iter().find(|n| n.role == Role::Status).unwrap();
+        assert_eq!(error.label, scene.shell.notice());
+        assert_eq!(error.live, Live::Polite);
+        for (i, n) in nodes.iter().enumerate() {
+            assert!(nodes[..i].iter().all(|p| p.id != n.id));
+        }
+    }
+}
+
+#[test]
+fn network_observations_update_the_real_header_and_settings_without_internet_claims() {
+    use nieuw_os_graphics::{Font, Size, Weight};
+    use nieuw_os_window_session::network::NetworkStatus;
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        assert_eq!(shell.network_status(), NetworkStatus::default());
+        assert!(!shell.set_network_status(NetworkStatus::default()));
+        click(&mut shell, d, "Toegangsrechten bekijken");
+        let notice = shell.notice().to_string();
+        assert!(shell.set_network_status(NetworkStatus {
+            available: true,
+            ..Default::default()
+        }));
+        assert_eq!(
+            shell.notice(),
+            notice,
+            "a network refresh must not erase a pending error"
+        );
+        click(&mut shell, d, "Netwerk en internet");
+        assert_eq!(shell.detail(), "Geen netwerk");
+        let no_network = render(&shell, d);
+        let obtaining = NetworkStatus {
+            available: true,
+            link_up: true,
+            ..Default::default()
+        };
+        let focus = shell.focus();
+        assert!(shell.set_network_status(obtaining));
+        assert_eq!(shell.focus(), focus);
+        assert_eq!(shell.detail(), "Adres verkrijgen");
+        let connected = NetworkStatus {
+            ipv4: u32::from_be_bytes([10, 0, 2, 15]),
+            gateway: u32::from_be_bytes([10, 0, 2, 2]),
+            prefix: 24,
+            ..obtaining
+        };
+        assert!(shell.set_network_status(connected));
+        assert!(!shell.set_network_status(connected));
+        assert_eq!(shell.network_status(), connected);
+        assert!(shell.detail().contains("IPv4 10.0.2.15/24"));
+        assert!(shell.detail().contains("Gateway 10.0.2.2"));
+        assert!(shell
+            .detail()
+            .contains("Internettoegang is niet vastgesteld."));
+        assert_ne!(no_network, render(&shell, d));
+        assert!(shell.set_network_status(NetworkStatus {
+            available: true,
+            ..Default::default()
+        }));
+        assert_eq!(shell.detail(), "Geen netwerk");
+        assert_eq!(shell.network_status().ipv4, 0);
+        assert_eq!(no_network, render(&shell, d));
+        assert!(shell.set_network_status(obtaining));
+        assert_eq!(shell.detail(), "Adres verkrijgen");
+        assert!(shell.set_network_status(connected));
+        let small = Font::new(Size::Small, Weight::Regular, d.2 == 2);
+        for status in [
+            NetworkStatus::default(),
+            obtaining,
+            connected,
+            NetworkStatus {
+                available: true,
+                ..Default::default()
+            },
+        ] {
+            assert!(
+                small.measure(status.label()) <= 180 * d.2,
+                "status overlaps the clock"
+            );
+        }
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = shell;
+        let mut nodes = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        let panel = nodes[..count]
+            .iter()
+            .find(|n| n.role == Role::Dialog)
+            .unwrap();
+        assert_eq!(panel.description, Some(scene.shell.detail()));
+    }
+}

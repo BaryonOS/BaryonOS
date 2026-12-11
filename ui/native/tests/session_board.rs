@@ -219,9 +219,24 @@ fn snapshot(scene: &Scene, backing: &[u32], label: &str, directory: Option<&Path
             i64::from(b.x) + i64::from(b.width) <= i64::from(scene.width),
             "{label}: horizontal control clipping"
         );
+        // Settings owns the complete opaque panel below the header, including
+        // the former footer area. Other overlays retain that footer boundary.
+        let safe_bottom = if scene.shell.page() == Page::Settings {
+            let panel = scene.shell.panel(scene.width, scene.height, scene.scale);
+            assert!(
+                b.x >= panel.x
+                    && i64::from(b.x) + i64::from(b.width)
+                        <= i64::from(panel.x) + i64::from(panel.width)
+                    && b.y >= panel.y,
+                "{label}: control outside the settings panel"
+            );
+            i64::from(panel.y) + i64::from(panel.height)
+        } else {
+            i64::from(scene.height - 44 * scene.scale)
+        };
         assert!(
-            i64::from(b.y) + i64::from(b.height) <= i64::from(scene.height - 44 * scene.scale),
-            "{label}: control/footer overlap"
+            i64::from(b.y) + i64::from(b.height) <= safe_bottom,
+            "{label}: control outside its safe content region"
         );
     }
     pixels
@@ -314,12 +329,13 @@ fn render_eight_session_states_at_reference_resolutions() {
                     snapshot(&scene, &backing, "auth", directory.as_deref()),
                 ));
                 guest_desktop(&mut scene);
-                scene.shell.hidden = [true, true];
+                let active = scene.shell.active_count();
+                scene.shell.hidden[..active].fill(true);
                 images.push((
                     "4 · Lege werkruimte".to_owned(),
                     snapshot(&scene, &backing, "empty-desktop", directory.as_deref()),
                 ));
-                scene.shell.hidden = [false, false];
+                scene.shell.hidden[..active].fill(false);
                 images.push((
                     "5 · Materiaal en Rekenmachine".to_owned(),
                     snapshot(&scene, &backing, "two-windows", directory.as_deref()),

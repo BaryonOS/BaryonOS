@@ -163,13 +163,16 @@ fn default_source_fingerprints() {
     // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
     // calculator dev-dependency enables `inter-atlas` in test builds) and the
     // removed dock "Lokaal" chip.
+    // Product integration (11 Dec 2026): the search hint now states its real
+    // name/content scope. Reverting only that hint reproduced all six previous
+    // hashes; the role-pair, focus, selection and error contrast checks stay on.
     let expected = [
-        0x4c7683632873df5d,
-        0x32a1f55d37bfb381,
-        0x435781a8abac4a43,
-        0xf40f1415ed9d2df1,
-        0x50b3171e979bc60c,
-        0xd000772e026bb5ef,
+        0x7f7cda4ae6ce221d,
+        0x29a5d700da2f6fd1,
+        0x1ca9d38f44b80073,
+        0xc502f2ab19b93e09,
+        0x1951139816cc4934,
+        0x2f2e41c48a14c0a3,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {

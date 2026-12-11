@@ -4,7 +4,8 @@
 Boots the window-session probe built with NOS_FORMAT_APP=image-viewer, waits
 for the kernel's app-slot snapshot plus the compositor's matching frame,
 compares the unmasked app body with an independent host oracle of the decoded
-fixture and shuts down with F10. A pass needs real kernel markers and raw QEMU
+fixture and shuts down with F10. With --escape it first focuses the viewer (F6),
+presses Escape and requires the image to leave the slot before F10. A pass needs real kernel markers and raw QEMU
 exit 33. Not a portal, storage, input-behaviour or accessibility gate.
 """
 from __future__ import annotations
@@ -81,7 +82,7 @@ def validate_build(frozen: str) -> dict:
     return manifest
 
 
-def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
+def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) -> dict:
     if not 30 <= timeout <= 1800:
         raise ValueError("Timeout must be bounded 30..1800 seconds")
     private_path(BUILD)
@@ -117,7 +118,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     app = manifest["format_app"]
     report = dict(schema_version=1, passed=False, smoke=True, source_sha256=frozen,
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                  kernel_feature=FEATURE, app=app["name"], app_sha256=app["sha256"],
+                  kernel_feature=FEATURE, escape=escape, app=app["name"], app_sha256=app["sha256"],
                   readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
                   body=list(CALCULATOR_BODY), oracle_sha256=sha256(FIXTURE), run_directory=str(directory),
                   command=command, qemu_sha256=sha256(qemu),
@@ -146,6 +147,27 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 if process.poll() is not None or time.monotonic() >= deadline:
                     raise TimeoutError("Viewer frame never matched the host oracle")
                 time.sleep(0.2)
+            if escape:
+                # F6 focuses the viewer slot; Escape must then close its window (input
+                # and surface, as on init's [5]) while the process waits for init.
+                control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
+                while (snapshots(serial(directory / "serial.txt"), "COMPOSITOR") or [{}])[-1].get("FOCUSED") != 1:
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise TimeoutError("F6 did not focus the viewer slot")
+                    time.sleep(0.2)
+                control.command("send-key", {"keys": [{"type": "qcode", "data": "esc"}], "hold-time": 1})
+                path = directory / "escaped.ppm"
+                while True:
+                    path.unlink(missing_ok=True)
+                    control.command("screendump", {"filename": str(path)})
+                    if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) != oracle:
+                        break
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise TimeoutError("Escape left the viewer image on screen")
+                    time.sleep(0.2)
+                if numbers(serial(directory / "serial.txt"), "WINDOW:EXIT_SLOT"):
+                    raise ValueError("A slot exited before F10")
+                report["escape_frame_sha256"] = sha256(path)
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = serial(directory / "serial.txt")
@@ -180,9 +202,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", required=True, help="The only mode: open, draw, compare, F10")
+    parser.add_argument("--smoke", action="store_true", required=True, help="Open, draw, compare, F10")
+    parser.add_argument("--escape", action="store_true", help="Focus the viewer, press Escape; require the image to leave the slot")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
     args = parser.parse_args()
-    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom)["passed"] else 1)
+    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom, escape=args.escape)["passed"] else 1)

@@ -96,7 +96,7 @@ pub enum Status {
     },
     NeedsSave,
     PreviewUnavailable,
-    /// SEARCH failed (not NoSys): the list shows name matches only.
+    /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
     CollectionSavedAssignmentFailed,
     InputLost,
@@ -335,6 +335,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
     fn failed(&mut self, error: Error) -> Error {
+        if self.document.is_closed()
+            || matches!(
+                error,
+                Error::Storage(
+                    StorageError::Closed | StorageError::Service(volume_core::Status::Access)
+                )
+            )
+        {
+            self.forget_library();
+        }
         if !self.document.is_saving() {
             let can_save = self.view().can_save;
             if self.focus == Focus::CancelSave
@@ -374,7 +384,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.undo.clear();
         self.document
             .close()
-            .map_err(|e| self.failed(Error::Cleanup(e)))
+            .map_err(|e| self.failed(Error::Cleanup(e)))?;
+        self.forget_library();
+        self.invalidate()
     }
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
@@ -568,7 +580,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(count) => {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
-                self.filter_query();
+                self.filter_query()?;
                 self.list_loaded = true;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
                 self.invalidate()
@@ -635,11 +647,24 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.metadata = None;
         self.invalidate()
     }
-    fn filter_query(&mut self) {
+    /// Forget both visible hits and the source of a later name-only filter.
+    /// Clearing a query must not restore entries after authority/session loss.
+    fn forget_library(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
-        // Name and content through SEARCH (24). Any error keeps the local name
-        // filter below; only a service without SEARCH (NoSys) stays silent.
+        self.unfiltered.fill(ListEntry::EMPTY);
+        self.unfiltered_count = 0;
+        self.list_loaded = false;
+        self.list_scroll = 0;
+    }
+    fn filter_query(&mut self) -> Result<(), Error> {
+        self.objects.fill(ListEntry::EMPTY);
+        self.object_count = 0;
+        if self.document.is_closed() {
+            return Err(self.failed(Error::Storage(StorageError::Closed)));
+        }
+        // Only a recoverable content read failure or an older peer may keep
+        // the cached name filter. Neither can certify a successful content search.
         let query = (self.workspace.query, self.workspace.query_len);
         if self.status == Status::SearchNamesOnly {
             self.status = self.idle_status;
@@ -653,12 +678,21 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(count) => {
                     self.object_count = count;
                     self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
-                    return;
+                    return Ok(());
                 }
-                Err(StorageError::Service(volume_core::Status::NoSys)) => {}
-                // Only a quiet status is replaced; errors and results win.
-                Err(_) if self.status == self.idle_status => self.status = Status::SearchNamesOnly,
-                Err(_) => {}
+                Err(StorageError::Service(
+                    volume_core::Status::Io | volume_core::Status::NoSys,
+                )) => {
+                    // Preserve an existing error, but never let an earlier
+                    // success conceal that only names could be searched.
+                    if !matches!(self.status, Status::Failed(_)) {
+                        self.status = Status::SearchNamesOnly;
+                    }
+                }
+                Err(error) => {
+                    self.forget_library();
+                    return Err(self.failed(Error::Storage(error)));
+                }
             }
             self.objects.fill(ListEntry::EMPTY);
         }
@@ -669,6 +703,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
         self.list_scroll = self.list_scroll.min(self.object_count.saturating_sub(1));
+        Ok(())
     }
     pub fn set_search_query(&mut self, value: &str) -> Result<(), Error> {
         self.dismiss_document_menu();
@@ -683,8 +718,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.query.fill(0);
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
-        self.filter_query();
         self.focus = Focus::Search;
+        self.filter_query()?;
         self.invalidate()
     }
     fn load_collections(&mut self) -> Result<(), Error> {

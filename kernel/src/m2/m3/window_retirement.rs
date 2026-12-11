@@ -9,19 +9,19 @@ pub enum Phase {
     Retire,
 }
 #[derive(Clone, Copy)]
-pub struct Authority {
+pub struct Authority<const N: usize = 2> {
     pub init: u64,
     pub launch: u64,
     pub image: u32,
     pub process: u64,
     pub compositor: u64,
-    pub apps: [(u64, [u64; 4]); 2],
+    pub apps: [(u64, [u64; 4]); N],
 }
 
-pub fn authorize(
+pub fn authorize<const N: usize>(
     engine: &Engine,
     caller: u64,
-    authority: &Authority,
+    authority: &Authority<N>,
     args: [u64; 6],
 ) -> Result<Phase, i64> {
     if caller != authority.init {
@@ -62,7 +62,7 @@ pub fn authorize(
 /// Call only after authorize and adapter checks of live app roles and a dead
 /// current compositor slot. Handles come from kernel bookkeeping, never the
 /// app's mutable startup page. No allocation or delegation occurs here.
-pub fn retire(engine: &mut Engine, authority: &Authority) -> Result<(), i64> {
+pub fn retire<const N: usize>(engine: &mut Engine, authority: &Authority<N>) -> Result<(), i64> {
     // State and Engine lifecycle checks are separate. Even a stale adapter
     // snapshot must not close app0 before discovering that app1 disappeared.
     if authority

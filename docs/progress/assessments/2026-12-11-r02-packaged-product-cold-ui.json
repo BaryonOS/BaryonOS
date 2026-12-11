@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "c4e5fc030dfb7056132ad74bff2efc54ceabd86e",
+  "assessment_basis": "scoped_integration_parent_with_pinned_product_bundle",
+  "branch": "local/product-cold",
+  "task": "Extend the existing Materiaal cold runner with opt-in packaged product UI persistence under #530; preserve the seven-process proof",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The new path validates explicit source/manifest/kernel/loader pins, every bundle file and canonical empty disk; boots two fresh Linux TCG VMs through stdio QMP with bundled firmware and no NIC; creates/saves ordinary text, quits fully, independently decodes exact disk bytes, searches/reopens through ordinary UI, appends x and saves again. Native execution on the downloaded native-window-session bundle e2ad24872d8fb398675d954d97562feee9847d81 passed: object 0 length 11/revision 1 then length 12/revision 2, both raw exits 0 and unrelated objects unchanged. Raw serial, QMP, every attempted frame, stopped disks, firmware and hashes are retained in build/product-cold/run/product-cold-d4d2a4019940426486eaad818a47f8a7. The earlier unpainted-app readiness failure remains retained. Host tests: 33 passed, including unchanged legacy coverage and false-ACK/nonzero-exit/path/hash/late-panic/partial-paint rejection. QMP quit is not guest-clean shutdown. Local QEMU 10.0.13 is below the bundle's declared Windows 10.2.1 minimum; this result is explicitly bounded Linux functionality, not Windows acceptance. Default 1280x720 paint observations are not visual acceptance. No 100-start, 24-hour endurance, hardware, security-audit, encrypted-storage or full-release acceptance is awarded; the final integrated candidate still needs its own execution and formal acceptance."
+}

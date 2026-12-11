@@ -123,6 +123,138 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
 }
 
 #[test]
+fn library_search_scope_is_visible_and_accessible_at_both_scales() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            for (width, height, scale, expected) in [
+                (1280, 720, Scale::Percent100, "Zoek op naam en inhoud"),
+                (1920, 1080, Scale::Percent200, "Zoek op naam en inhoud"),
+                (320, 300, Scale::Percent100, "Naam/inhoud"),
+                (640, 600, Scale::Percent200, "Naam/inhoud"),
+            ] {
+                let host = common::Host::new();
+                let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut ui = common::controller(
+                    &host,
+                    nieuw_os_document_session::EditMode::ReadOnly,
+                    nieuw_os_document_session::volume::Buffers {
+                        draft: &mut d,
+                        original: &mut o,
+                        staging: &mut s,
+                    },
+                );
+                let viewport = Viewport::new(width, height, scale, 2).unwrap();
+                ui.resize(viewport).unwrap();
+                ui.refresh().unwrap();
+                let field = Layout::for_screen(viewport, Screen::Material).search;
+                let factor = scale.factor();
+                let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
+                assert!(font.measure(expected) <= (field.width - 24) * factor);
+                for high_contrast in [false, true] {
+                    ui.set_search_query("").unwrap();
+                    let mut empty = ui.view();
+                    empty.focus = Focus::New;
+                    empty.high_contrast = high_contrast;
+                    let frame = Frame::new(empty);
+                    let mut nodes = [SemanticNode::EMPTY; 16];
+                    let count = frame.semantics(&mut nodes).unwrap();
+                    let search = nodes[..count].iter().find(|node| node.id == SemanticId::LibrarySearch).unwrap();
+                    assert_eq!(search.label, "Zoek op naam en inhoud · Ctrl+F");
+                    assert!(search.actions.set_value);
+                    let placeholder = image(&frame, width, height);
+                    // Enter the expected hint through the real controller. Its
+                    // glyph mask must match the placeholder exactly; elision or
+                    // the old label cannot pass by merely fitting the rectangle.
+                    ui.set_search_query(expected).unwrap();
+                    let mut value = ui.view();
+                    value.focus = Focus::New;
+                    value.high_contrast = high_contrast;
+                    let typed = image(&Frame::new(value), width, height);
+                    let background = ((field.y + 8) * factor * width + (field.x + 12) * factor) as usize;
+                    let mut ink = 0;
+                    for y in (field.y + 10) * factor..(field.y + 34) * factor {
+                        for x in (field.x + 12) * factor..(field.x + field.width - 12) * factor {
+                            let at = (y * width + x) as usize;
+                            let expected_ink = typed[at] != typed[background];
+                            ink += usize::from(expected_ink);
+                            assert_eq!(placeholder[at] != placeholder[background], expected_ink,
+                                "{width}x{height}, {scale:?}, contrast {high_contrast}, pixel {x},{y}");
+                        }
+                    }
+                    assert!(ink > 0);
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            for (width, height, scale) in [
+                (1280, 720, Scale::Percent100),
+                (1920, 1080, Scale::Percent200),
+                (320, 300, Scale::Percent100),
+                (640, 600, Scale::Percent200),
+                (320, 240, Scale::Percent100),
+                (640, 480, Scale::Percent200),
+            ] {
+                let host = common::Host::new();
+                let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut ui = common::controller(
+                    &host,
+                    nieuw_os_document_session::EditMode::ReadWrite,
+                    nieuw_os_document_session::volume::Buffers {
+                        draft: &mut draft,
+                        original: &mut original,
+                        staging: &mut staging,
+                    },
+                );
+                let viewport = Viewport::new(width, height, scale, 2).unwrap();
+                ui.resize(viewport).unwrap();
+                ui.refresh().unwrap();
+                let layout = Layout::for_screen(viewport, Screen::Material);
+                for high_contrast in [false, true] {
+                    ui.set_search_query("").unwrap();
+                    let mut empty_view = ui.view();
+                    empty_view.high_contrast = high_contrast;
+                    let empty = image(&Frame::new(empty_view), width, height);
+                    ui.set_search_query("onbekend").unwrap();
+                    let mut missing_view = ui.view();
+                    missing_view.high_contrast = high_contrast;
+                    let missing = image(&Frame::new(missing_view), width, height);
+                    // Inspect the list body only: a changed search field cannot
+                    // make this pass while the old empty-library copy remains.
+                    let factor = scale.factor();
+                    assert!(
+                        (layout.list_top * factor..layout.list_bottom * factor).any(|y| {
+                            (layout.content_left() * factor..width - design::PAD * factor)
+                                .any(|x| empty[(y * width + x) as usize] != missing[(y * width + x) as usize])
+                        }),
+                        "{width}x{height}, {scale:?}, high contrast {high_contrast}: search miss reused empty-library copy"
+                    );
+                    ui.set_search_query("").unwrap();
+                    let mut cleared_view = ui.view();
+                    cleared_view.high_contrast = high_contrast;
+                    assert_eq!(
+                        image(&Frame::new(cleared_view), width, height),
+                        empty,
+                        "clearing the query must restore the same empty-library frame"
+                    );
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn compact_home_status_text_stays_inside_card() {
     let mut desktop = Desktop::new();
     desktop.activate(Target::Guest);
@@ -964,3 +1096,5 @@ fn sr11_painter_draws_the_compact_status_text() {
         );
     }
 }
+#[allow(dead_code)]
+mod common;

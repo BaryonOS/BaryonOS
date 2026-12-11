@@ -2,6 +2,7 @@ import copy
 from contextlib import ExitStack
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -14,6 +15,7 @@ import run_materiaal_cold as runner
 import run_materiaal_preview as preview
 import run_fpu
 from tools.tests.test_materiaal_preview import reference_frames
+from tools.tests.test_soak_check import image as volume_image
 
 
 def parent_trace(directory):
@@ -436,6 +438,379 @@ class ColdLifecycleTests(unittest.TestCase):
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in self.control.trace))
         self.assertEqual(self.oracle_calls, 0)
         self.process.terminate.assert_called_once()
+
+
+class ProductBundleTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.bundle = self.root / "bundle"
+        self.bundle.mkdir()
+        self.addCleanup(patch.stopall)
+        patch.object(run_fpu, "ROOT", self.root).start()
+        files = {}
+        for name in runner.PRODUCT_INPUTS:
+            path = self.bundle / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raw = runner.volume_disk.empty_image_bytes() if name == "volume.empty.img" else name.encode()
+            path.write_bytes(raw)
+            files[name] = {"sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
+        self.manifest = {
+            "schema_version": 1, "source_commit": "a" * 40, "source_fingerprint_version": 3,
+            "source_sha256": "b" * 64, "kernel_feature": "native-window-session", "loader_feature": "desktop-mode",
+            "session": {"width": 1280, "height": 720, "initial_processes": 8},
+            "qemu": {"machine": "pc-q35-8.2", "required_rng_backend": "rng-builtin",
+                     "acceptance_acceleration": "tcg,thread=single", "minimum_version": "10.2.1"}, "files": files,
+        }
+        self.pins = {"expected_source": "a" * 40, "manifest_sha256": "0" * 64,
+                     "kernel_sha256": files["esp/kernel.elf"]["sha256"],
+                     "loader_sha256": files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"]}
+        self.write_manifest()
+
+    def write_manifest(self):
+        raw = json.dumps(self.manifest).encode()
+        (self.bundle / "manifest.json").write_bytes(raw)
+        self.pins["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+
+    def validate(self):
+        return runner.validate_product_bundle(self.bundle, **self.pins)
+
+    def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
+        for profile in runner.PRODUCT_FEATURES:
+            self.manifest["kernel_feature"] = profile
+            self.write_manifest()
+            self.assertEqual(self.validate(), self.manifest)
+
+    def test_wrong_external_pins_cannot_be_replaced_with_manifest_claims(self):
+        for key in self.pins:
+            old = self.pins[key]
+            self.pins[key] = "f" * len(old)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.validate()
+            self.pins[key] = old
+
+    def test_probe_invalid_schema_geometry_and_rng_are_rejected(self):
+        cases = (("kernel_feature", "native-window-session-probe"), ("schema_version", True),
+                 ("source_fingerprint_version", True), ("source_sha256", "not-a-hash"),
+                 ("loader_feature", "default"), ("session", {"width": 1280, "height": 600, "initial_processes": 8}),
+                 ("qemu", {**self.manifest["qemu"], "required_rng_backend": "rng-random"}))
+        for key, value in cases:
+            old = self.manifest[key]
+            self.manifest[key] = value
+            self.write_manifest()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.validate()
+            self.manifest[key] = old
+
+    def test_noncanonical_paths_and_duplicate_json_keys_are_rejected(self):
+        for name in ("../escape", "/absolute", "esp/./alias", "esp//alias", "esp/../alias",
+                     "esp\\alias", "C:/drive", "esp/file,readonly=off", "ESP/KERNEL.ELF", "manifest.json"):
+            self.manifest["files"][name] = {"sha256": "c" * 64, "size_bytes": 1}
+            self.write_manifest()
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.validate()
+            del self.manifest["files"][name]
+        raw = json.dumps(self.manifest).encode().replace(b'"schema_version": 1', b'"schema_version": 1, "schema_version": 1')
+        (self.bundle / "manifest.json").write_bytes(raw)
+        self.pins["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            self.validate()
+
+    def test_changed_file_size_hash_and_extra_esp_payload_are_rejected(self):
+        path = self.bundle / "VGA.rom"
+        original = path.read_bytes()
+        for raw in (original + b"x", b"x" * len(original)):
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "differs from manifest"):
+                self.validate()
+        path.write_bytes(original)
+        (self.bundle / "esp/unlisted.efi").write_bytes(b"not declared")
+        with self.assertRaisesRegex(ValueError, "undeclared"):
+            self.validate()
+
+    def test_links_and_nonempty_input_disk_are_rejected_even_with_matching_hashes(self):
+        path = self.bundle / "VGA.rom"
+        raw = path.read_bytes()
+        alias = self.root / "alias"
+        os.link(path, alias)
+        with self.assertRaisesRegex(ValueError, "Hardlinked"):
+            self.validate()
+        alias.unlink()
+        path.unlink()
+        alias.write_bytes(raw)
+        path.symlink_to(alias)
+        with self.assertRaisesRegex(ValueError, "Symlink"):
+            self.validate()
+        path.unlink()
+        path.write_bytes(raw)
+        seeded = volume_image((1, {0: runner.PRODUCT_TEXT}))
+        (self.bundle / "volume.empty.img").write_bytes(seeded)
+        self.manifest["files"]["volume.empty.img"]["sha256"] = hashlib.sha256(seeded).hexdigest()
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "canonical empty"):
+            self.validate()
+
+    def test_invalid_bundle_removes_old_pass_and_cannot_start_vm(self):
+        build = self.root / "build"
+        build.mkdir()
+        (build / "product-cold-result.json").write_text('{"passed": true}')
+        self.pins["manifest_sha256"] = "0" * 64
+        with patch.object(runner.subprocess, "Popen") as launch, self.assertRaises(ValueError):
+            runner.run_product_cold(build_directory=build, bundle=self.bundle, **self.pins)
+        launch.assert_not_called()
+        latest = json.loads((build / "product-cold-result.json").read_text())
+        self.assertIs(latest["passed"], False)
+        self.assertIn("manifest", latest["error"])
+        self.assertEqual(json.loads((Path(latest["run_directory"]) / "result.json").read_text()), latest)
+
+    def product_lifecycle(self, *, exit_code=0, persist=True, late_failure=False):
+        """Host harness counterexamples, explicitly not native execution evidence."""
+        build = self.root / "build"
+        emulator = self.root / "qemu"
+        emulator.write_bytes(b"host lifecycle fixture, never executed")
+        (self.root / "tools").mkdir()
+        for name in ("run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+                     "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py"):
+            (self.root / "tools" / name).write_bytes(name.encode())
+        width, height = 1280, 720
+        row = b"".join(bytes((x % 256, 90, 50)) for x in range(width))
+        pixels = bytearray(row * height)
+        for x, y, color in ((60, 615, b"\x0d\x10\x20"), (884, 615, b"\x0d\x10\x20"),
+                            (780, 148, b"\xee\xf1\xf8"), (870, 148, b"\xee\xf1\xf8"),
+                            (300, 350, b"\x12\x16\x2a")):
+            at = (y * width + x) * 3
+            pixels[at:at + 3] = color
+        for y in range(344, 376):
+            at = (y * width + 72) * 3
+            pixels[at:at + 160 * 3] = b"\xee\xf1\xf8" * 160
+        frame = b"P6\n1280 720\n255\n" + pixels
+        processes, controls, commands = [], [], []
+        tick = [0.0]
+
+        def clock():
+            tick[0] += 0.02
+            return tick[0]
+
+        def launch(command, **kwargs):
+            number = len(processes) + 1
+            cwd = kwargs["cwd"]
+            boot = cwd / f"boot-{number}"
+            (boot / "serial.txt").write_bytes(ProductSaveEvidenceTests.ready)
+            self.assertEqual((boot / "OVMF_VARS.fd").read_bytes(), b"OVMF_VARS.template.fd")
+            self.assertEqual(command[command.index("-qmp") + 1], "stdio")
+            self.assertEqual(command[command.index("-nic") + 1], "none")
+            self.assertIn("rng-builtin,id=rng0", command)
+            self.assertFalse(any("/dev/" in word or "socket" in word or "hostfwd" in word for word in command))
+            self.assertNotIn("-netdev", command)
+            process = Mock(pid=123, returncode=None)
+            process.poll.side_effect = lambda: process.returncode
+            process.wait.side_effect = lambda **_: process.returncode
+            process.terminate.side_effect = lambda: setattr(process, "returncode", -15)
+            processes.append(process)
+            commands.append(command)
+            process.directory, process.boot = cwd, boot
+            return process
+
+        def control_for(process, deadline):
+            number = len(controls) + 1
+            control = Mock()
+            control.trace = [{"request": {"execute": "qmp_capabilities", "id": 1},
+                              "response": {"return": {}, "id": 1}}]
+
+            def command(name, arguments=None):
+                index = len(control.trace) + 1
+                control.trace.append({"request": {"execute": name, "arguments": arguments, "id": index},
+                                      "response": {"return": {}, "id": index}})
+                if name == "screendump":
+                    path = Path(arguments["filename"])
+                    self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
+                    path.write_bytes(frame)
+                if name == "send-key" and [key["data"] for key in arguments["keys"]] == ["ctrl", "s"]:
+                    transcript = process.boot / "serial.txt"
+                    transcript.write_bytes(transcript.read_bytes() + ProductSaveEvidenceTests.ack.replace(
+                        b"LENGTH:00000000000000000011", f"LENGTH:{len(runner.PRODUCT_TEXT) + number - 1:020d}".encode()))
+                if name == "quit":
+                    if persist:
+                        tables = [(1, {0: runner.PRODUCT_TEXT})]
+                        if number == 2:
+                            tables.append((2, {0: runner.PRODUCT_TEXT + b"x"}))
+                        (process.directory / "volume.img").write_bytes(volume_image(*tables))
+                    if late_failure:
+                        transcript = process.boot / "serial.txt"
+                        transcript.write_bytes(transcript.read_bytes() + b"PANIC:after-qmp-quit\n")
+                    (process.boot / "OVMF_VARS.fd").write_bytes(b"modified by this boot")
+                    process.returncode = exit_code
+                return {}
+
+            control.command.side_effect = command
+            controls.append(control)
+            return control
+
+        with ExitStack() as stack:
+            for target, name, value in (
+                (preview, "ROOT", self.root), (preview, "environment", lambda: {"PATH": str(self.root)}),
+                (runner.shutil, "which", lambda *a, **k: str(emulator)),
+                (runner.subprocess, "run", Mock(return_value=Mock(stdout="QEMU emulator version 10.0.13\n"))),
+                (runner.subprocess, "check_output", Mock(return_value="c" * 40 + "\n")),
+                (runner.subprocess, "Popen", launch), (preview, "QmpPipe", control_for),
+                (runner.os, "readlink", lambda _: str(emulator)), (runner.time, "monotonic", clock),
+                (runner.time, "sleep", lambda _: None),
+            ):
+                stack.enter_context(patch.object(target, name, value))
+            oracle = stack.enter_context(patch.object(runner, "verify_product_disk", wraps=runner.verify_product_disk))
+            failure = None
+            try:
+                runner.run_product_cold(build_directory=build, bundle=self.bundle, **self.pins)
+            except ValueError as error:
+                failure = error
+        report = json.loads((build / "product-cold-result.json").read_text())
+        return report, failure, oracle, controls, processes
+
+    def test_two_fresh_processes_keep_disk_and_reset_firmware_with_recorded_quits(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle()
+        self.assertIsNone(failure)
+        self.assertTrue(report["passed"])
+        self.assertFalse(report["guest_clean_shutdown"])
+        self.assertFalse(report["qemu_meets_bundle_minimum"])
+        self.assertEqual(oracle.call_count, 2)
+        self.assertEqual(len(processes), 2)
+        first, second = report["boots"]
+        self.assertEqual(first["disk_after_sha256"], second["disk_before_sha256"])
+        self.assertEqual(first["firmware_vars_before_sha256"], second["firmware_vars_before_sha256"])
+        for control in controls:
+            self.assertEqual(control.trace[-1]["request"]["execute"], "quit")
+        keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
+                for item in controls[1].trace if item["request"]["execute"] == "send-key"]
+        self.assertEqual(keys, [["ctrl", "f"], *[[char] for char in runner.PRODUCT_QUERY], ["ret"], ["end"], ["x"], ["ctrl", "s"]])
+        self.assertIn(runner.PRODUCT_QUERY.encode(), runner.PRODUCT_TEXT)
+        self.assertNotIn(runner.PRODUCT_QUERY, "Nieuw document".lower())
+        self.assertEqual(report["cold_search_query"], runner.PRODUCT_QUERY)
+
+    def test_nonzero_exit_cannot_inspect_disk_or_start_cold_vm(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(exit_code=2)
+        self.assertIn("raw0", str(failure))
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(processes), 1)
+        oracle.assert_not_called()
+        self.assertEqual(report["boots"][0]["raw_qemu_exit"], 2)
+
+    def test_false_guest_ack_without_persisted_bytes_cannot_pass(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(persist=False)
+        self.assertIn("missing or changed", str(failure))
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(processes), 1)
+        self.assertEqual(oracle.call_count, 1)
+
+    def test_late_panic_after_quit_is_rejected_before_disk_inspection(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(late_failure=True)
+        self.assertIn("guest reported a failure", str(failure))
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(processes), 1)
+        oracle.assert_not_called()
+
+
+class ProductSaveEvidenceTests(unittest.TestCase):
+    ready = b"BOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nWINDOW:MANIFEST:PASS\n" \
+            b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n"
+    ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
+          b"SAVE:ACK:LENGTH:00000000000000000011\n"
+
+    def test_complete_real_serial_contract_and_pending_ack(self):
+        self.assertTrue(runner.product_ready(self.ready))
+        self.assertEqual(runner.product_acks(self.ready + self.ack, final=True),
+                         [{"count": 1, "object": 0, "length": 11}])
+        for suffix in (b"SAVE:ACK:C", self.ack[:-1], self.ack.splitlines(keepends=True)[0]):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(runner.product_acks(self.ready + suffix), [])
+                with self.assertRaises(ValueError):
+                    runner.product_acks(self.ready + suffix, final=True)
+
+    def test_false_repeated_coalesced_out_of_order_or_late_failure_ack_rejected(self):
+        for raw in (
+            self.ack.replace(b"COUNT:00000000000000000001", b"COUNT:00000000000000000000"),
+            self.ack.replace(b"COUNT:00000000000000000001", b"COUNT:00000000000000000002"),
+            self.ack.replace(b"OBJECT:00000000000000000000", b"OBJECT:00000000000000000016"),
+            self.ack.replace(b"LENGTH:00000000000000000011", b"LENGTH:00000000000000000000"),
+            self.ack.replace(b"LENGTH:00000000000000000011", b"LENGTH:11garbage"),
+            self.ack + self.ack, b"\n".join(reversed(self.ack.splitlines())) + b"\n",
+            self.ack.replace(b"SAVE:ACK:OBJECT", b"RES:unexpected\nSAVE:ACK:OBJECT"),
+            self.ack + b"PANIC:late\n", self.ack + b"WINDOW:FAIL\n",
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                runner.product_acks(self.ready + raw, final=True)
+        with self.assertRaises(ValueError):
+            runner.product_ready(self.ready + self.ready)
+
+    def test_exact_cold_reopen_append_chain_is_independently_decoded(self):
+        text = runner.PRODUCT_TEXT
+        initial = runner.soak_check(runner.volume_disk.empty_image_bytes(), None, [])
+        first = runner.verify_product_disk(volume_image((1, {0: text})), initial,
+                                           {"count": 1, "object": 0, "length": len(text)}, text)
+        second = runner.verify_product_disk(volume_image((1, {0: text}), (2, {0: text + b"x"})), first,
+                                            {"count": 1, "object": 0, "length": len(text) + 1}, text + b"x")
+        self.assertEqual(second["generation"], 2)
+        self.assertEqual(second["objects"][0]["versions"][0]["content_hex"], (text + b"x").hex())
+
+    def test_ack_alone_changed_content_or_unrelated_metadata_cannot_pass(self):
+        text = runner.PRODUCT_TEXT
+        empty = runner.volume_disk.empty_image_bytes()
+        initial = runner.soak_check(empty, None, [])
+        ack = {"count": 1, "object": 0, "length": len(text)}
+        first = runner.verify_product_disk(volume_image((1, {0: text})), initial, ack, text)
+        cases = (
+            (empty, initial, ack, text),
+            (volume_image((1, {0: b"z" * len(text)})), initial, ack, text),
+            (volume_image((1, {0: text, 1: b"unrelated"})), initial, ack, text),
+            (volume_image((1, {0: text}), (2, {0: text + b"x"}, {1})), first,
+             {"count": 1, "object": 0, "length": len(text) + 1}, text + b"x"),
+            (volume_image((1, {0: text})), first, ack, text),
+            (volume_image((1, {0: text})), initial, {**ack, "object": 1}, text),
+            (volume_image((1, {0: text})), initial, {**ack, "length": len(text) - 1}, text),
+            (volume_image((1, {0: text})), initial, {**ack, "count": True}, text),
+        )
+        for raw, previous, save, expected in cases:
+            with self.subTest(save=save, generation=previous["generation"]), self.assertRaises(ValueError):
+                runner.verify_product_disk(raw, previous, save, expected)
+        # A digest-only oracle must not turn a different same-length payload into success.
+        false_state = copy.deepcopy(first)
+        false_state["objects"][0]["versions"][0]["content_hex"] = (b"z" * len(text)).hex()
+        with patch.object(runner, "soak_check", return_value=false_state), self.assertRaisesRegex(ValueError, "exact new UI content"):
+            runner.verify_product_disk(volume_image((1, {0: text})), initial, ack, text)
+
+    def test_painted_shell_around_blank_app_is_not_ready_for_keys(self):
+        width, height = 1280, 720
+        pixels = bytearray(b"\xf2\xf1\xec" * width * height)
+        for y in range(100):
+            for x in range(width):
+                at = (y * width + x) * 3
+                pixels[at:at + 3] = bytes((x % 256, y, 80))
+        header = b"P6\n1280 720\n255\n"
+        preview.verify_frame(header + pixels, (width, height))
+        with self.assertRaisesRegex(ValueError, "controls have not painted"):
+            runner.product_frame(header + pixels)
+        for y in range(138, 300):
+            for x in range(52, 884):
+                at = (y * width + x) * 3
+                pixels[at:at + 3] = bytes((x % 256, y % 256, 90))
+        with self.assertRaisesRegex(ValueError, "partially painted"):
+            runner.product_frame(header + pixels)
+        for x in (60, 884):
+            at = (615 * width + x) * 3
+            pixels[at:at + 3] = b"\x0d\x10\x20"
+        result = runner.product_frame(header + pixels)
+        self.assertGreaterEqual(result["material_control_varied_pixels"], 4000)
+        with self.assertRaisesRegex(ValueError, "controls/body"):
+            runner.product_frame(header + pixels, editor=True)
+        for x, y, color in ((780, 148, b"\xee\xf1\xf8"), (870, 148, b"\xee\xf1\xf8"),
+                            (300, 350, b"\x12\x16\x2a")):
+            at = (y * width + x) * 3
+            pixels[at:at + 3] = color
+        for y in range(344, 376):
+            at = (y * width + 72) * 3
+            pixels[at:at + 160 * 3] = b"\x12\x16\x2a" * 160
+        with self.assertRaisesRegex(ValueError, "text has not painted"):
+            runner.product_frame(header + pixels, editor=True, content=True)
 
 
 if __name__ == "__main__":

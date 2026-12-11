@@ -31,24 +31,51 @@ impl AppSlot {
     }
 }
 
-/// Launcher rows in order. Slots for other apps (Tabellen, Kwantumsimulator)
-/// are added by their owners.
-pub const APP_SLOTS: [AppSlot; 2] = [
-    // shortcut: activates Materiaal (window 0) as it is; the app has no
-    // editor-mode request yet, add one when Materiaal accepts it.
+/// Maximum app records in WINCOMP1. Capacity does not mean installed apps.
+pub const MAX_APPS: usize = 8;
+
+/// Canonical window order shared with the kernel image manifest. The shell
+/// exposes only the active prefix supplied by the validated boot record.
+/// A catalogue entry alone grants no capability and launches no process.
+pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
-        id: "materiaal.tekst",
-        label: "Tekst",
+        id: "materiaal",
+        label: "Materiaal",
         icon: Icon::Material,
         launch: Launch::Window(0),
     },
-    // shortcut: Icon::Apps until ui/graphics has an image icon.
+    AppSlot {
+        id: "rekenmachine",
+        label: "Rekenmachine",
+        icon: Icon::Apps,
+        launch: Launch::Window(1),
+    },
     AppSlot {
         id: "afbeeldingen",
         label: "Afbeeldingen",
         icon: Icon::Apps,
-        launch: Launch::Missing {
-            row: "Afbeeldingen · niet in deze testversie",
-        },
+        launch: Launch::Window(2),
+    },
+    AppSlot {
+        id: "tabellen",
+        label: "Tabellen",
+        icon: Icon::Apps,
+        launch: Launch::Window(3),
+    },
+    AppSlot {
+        id: "diagnostiek",
+        label: "Diagnostiek",
+        icon: Icon::Settings,
+        launch: Launch::Window(4),
+    },
+    AppSlot {
+        id: "downloads",
+        label: "Downloads",
+        icon: Icon::Apps,
+        launch: Launch::Window(5),
     },
 ];
+
+pub fn window_slot(index: usize) -> Option<&'static AppSlot> {
+    APP_SLOTS.get(index)
+}

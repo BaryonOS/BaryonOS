@@ -11,7 +11,9 @@
 //! Order rule: Tab/Shift+Tab follow reading order
 //! (docs/implementation/QUIET-SESSION-SPEC.md, "Accessibility and visual
 //! acceptance"); DESKTOP-SHELL.md defines no separate rule. Reading order is
-//! taken as the control bounds sorted by (y, x).
+//! taken as the control bounds sorted by (y, x), except Settings' two-column
+//! navigation. Its column order and keyboard-only ring are covered by
+//! settings_shell.rs; pointer and keyboard intentionally draw different rings.
 //!
 //! Observable effect: page, emitted commands, search query, hidden windows,
 //! reduced motion and a hash of the full rendered shell frame. The frame
@@ -190,7 +192,9 @@ fn controls(s: &Shell, (w, h, sc): Display) -> Vec<Rect> {
         .collect();
     let mut reading = bounds.clone();
     reading.sort_by_key(|r| (r.y, r.x));
-    assert_eq!(bounds, reading, "controls() not in reading order");
+    if s.page() != Page::Settings {
+        assert_eq!(bounds, reading, "controls() not in reading order");
+    }
     assert!(!bounds.is_empty());
     bounds
 }
@@ -211,7 +215,9 @@ struct Obs {
     page: Page,
     commands: Vec<Command>,
     query: String,
-    hidden: [bool; 2],
+    hidden: [bool; nieuw_os_window_session::apps::MAX_APPS],
+    notice: String,
+    settings: Option<(nieuw_os_window_session::settings::Theme, usize, usize)>,
     reduced_motion: bool,
     frame: u64,
 }
@@ -237,8 +243,18 @@ fn observe(s: &Shell, d: Display, commands: Vec<Command>) -> Obs {
             .collect(),
         query: s.query().into(),
         hidden: s.hidden,
+        notice: s.notice().into(),
+        settings: (s.page() == Page::Settings)
+            .then(|| (s.settings().theme(), s.settings().category(), s.focus())),
         reduced_motion: s.reduced_motion,
-        frame: frame(s, d),
+        // Settings has :focus-visible: pointer and keyboard rings differ.
+        // Compare its real state and notice here; settings_shell.rs checks
+        // actual palette pixels and the intentional ring difference.
+        frame: if s.page() == Page::Settings {
+            0
+        } else {
+            frame(s, d)
+        },
     }
 }
 
@@ -258,14 +274,18 @@ fn by_pointer(start: Start, d: Display, k: usize) -> Obs {
 }
 
 fn is_search_field(start: Start, k: usize) -> bool {
-    start == Start::Search && k == 0
+    matches!(start, Start::Search | Start::Settings) && k == 0
 }
 
 fn is_text_field(start: Start, k: usize) -> bool {
     matches!(
         (start, k),
         (
-            Start::Search | Start::AuthLocal | Start::ProfileName | Start::Password,
+            Start::Search
+                | Start::Settings
+                | Start::AuthLocal
+                | Start::ProfileName
+                | Start::Password,
             0
         ) | (Start::Password, 1)
     )
@@ -330,11 +350,17 @@ fn tab_click_ordering_matches_pointer_focus_on_each_control() {
                 pointer.cancel_pointer();
                 let mut keyboard = reach(start, d);
                 tabs(&mut keyboard, d, k, false);
-                assert_eq!(
-                    frame(&keyboard, d),
-                    frame(&pointer, d),
-                    "{start:?} control {k} at {d:?}"
-                );
+                if start == Start::Settings {
+                    assert_eq!(keyboard.focus(), pointer.focus());
+                    assert!(keyboard.settings().focus_visible());
+                    assert!(!pointer.settings().focus_visible());
+                } else {
+                    assert_eq!(
+                        frame(&keyboard, d),
+                        frame(&pointer, d),
+                        "{start:?} control {k} at {d:?}"
+                    );
+                }
             }
         }
     }

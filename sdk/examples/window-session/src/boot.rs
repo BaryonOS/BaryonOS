@@ -1,3 +1,4 @@
+use crate::apps::MAX_APPS;
 use nieuw_os_display_client::DisplaySource;
 use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +27,9 @@ pub struct Bootstrap {
     pub init_pid: u64,
     pub self_pid: u64,
     pub scale: u32,
-    pub apps: [App; 2],
+    /// Only the first `app_count` records belong to this boot manifest.
+    pub apps: [App; MAX_APPS],
+    pub app_count: usize,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -34,6 +37,10 @@ fn handle(n: u64) -> Result<Handle, Invalid> {
     Handle::from_raw(n).map_err(|_| Invalid)
 }
 impl Bootstrap {
+    pub fn active_apps(&self) -> &[App] {
+        &self.apps[..self.app_count]
+    }
+
     pub fn ready(&self, native_epoch: u64) -> Result<Outgoing, Invalid> {
         if native_epoch == 0 {
             return Err(Invalid);
@@ -49,13 +56,23 @@ impl Bootstrap {
     }
     pub fn decode(words: &[u64; 128]) -> Result<Self, Invalid> {
         let w = |at: usize| words[at / 8];
+        // Zero preserves the original two-app startup page. An explicit count
+        // describes contiguous 64-byte records; unused bytes must stay zero.
+        let app_count = match w(144) {
+            0 => 2,
+            n if (2..=MAX_APPS as u64).contains(&n) => n as usize,
+            _ => return Err(Invalid),
+        };
         if w(32) != u64::from_le_bytes(*b"WINCOMP1")
             || w(40) == 0
             || w(88) == 0
             || !matches!(w(136), 1 | 2)
-            || words[144 / 8..160 / 8].iter().any(|v| *v != 0)
-            || words[208 / 8..224 / 8].iter().any(|v| *v != 0)
-            || words[272 / 8..].iter().any(|v| *v != 0)
+            || w(152) != 0
+            || (0..app_count).any(|i| {
+                let at = (160 + i * 64 + 48) / 8;
+                words[at..at + 2].iter().any(|v| *v != 0)
+            })
+            || words[(160 + app_count * 64) / 8..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -69,6 +86,12 @@ impl Bootstrap {
                 client: w(at + 40),
             })
         };
+        // Inactive array capacity is never published through active_apps().
+        // Repeating a validated record avoids inventing an invalid Handle.
+        let mut apps = [app(160)?; MAX_APPS];
+        for (index, record) in apps[..app_count].iter_mut().enumerate() {
+            *record = app(160 + index * 64)?;
+        }
         let b = Self {
             generation: w(40),
             display: DisplaySource::from_handle(handle(w(48))?),
@@ -83,37 +106,35 @@ impl Bootstrap {
             init_pid: w(120),
             self_pid: w(128),
             scale: w(136) as u32,
-            apps: [app(160)?, app(224)?],
+            apps,
+            app_count,
         };
-        let pids = [
-            b.policy_pid,
-            b.init_pid,
-            b.self_pid,
-            b.apps[0].pid,
-            b.apps[1].pid,
-        ];
+        let mut pids = [0; 3 + MAX_APPS];
+        pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
+        for (index, app) in b.active_apps().iter().enumerate() {
+            pids[index + 3] = app.pid;
+        }
+        let pids = &pids[..3 + app_count];
         if pids.contains(&0)
             || pids.iter().enumerate().any(|(i, p)| pids[..i].contains(p))
-            || b.apps
+            || b.active_apps()
                 .iter()
                 .any(|a| a.surface_epoch == 0 || a.input_epoch == 0 || a.client == 0)
-            || b.apps[0].client == b.apps[1].client
+            || b.active_apps().iter().enumerate().any(|(i, app)| {
+                b.apps[..i]
+                    .iter()
+                    .any(|previous| previous.client == app.client)
+            })
         {
             return Err(Invalid);
         }
-        let handles = [
-            w(48),
-            w(56),
-            w(64),
-            w(72),
-            w(96),
-            w(104),
-            w(112),
-            w(168),
-            w(176),
-            w(232),
-            w(240),
-        ];
+        let mut handles = [0; 7 + 2 * MAX_APPS];
+        handles[..7].copy_from_slice(&[w(48), w(56), w(64), w(72), w(96), w(104), w(112)]);
+        for index in 0..app_count {
+            handles[7 + 2 * index] = w(168 + index * 64);
+            handles[8 + 2 * index] = w(176 + index * 64);
+        }
+        let handles = &handles[..7 + 2 * app_count];
         if handles
             .iter()
             .enumerate()
