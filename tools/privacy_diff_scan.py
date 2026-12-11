@@ -8,6 +8,7 @@ a file outside the repository); no public workflow sets it.
 """
 
 import argparse
+import ast
 import difflib
 import fnmatch
 import ipaddress
@@ -183,11 +184,59 @@ def load_denylist() -> list[str]:
             if line.strip() and not line.strip().startswith("#")]
 
 
-def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) -> list[str]:
+def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]]]:
+    """Exact spans of declared Python names at the start of a composed serial buffer.
+
+    Parse the whole blob so comments and multiline strings cannot impersonate code. Only a
+    simple assignment to `serial` with an Add expression qualifies; standalone opaque values
+    remain findings. Unsupported syntax/encoding retains the ordinary text scan.
+    """
+    if not path.endswith(".py"):
+        return {}
+    try:
+        source = data.decode("utf-8")
+        tree = ast.parse(source)
+    except (UnicodeError, SyntaxError, ValueError, RecursionError):
+        return {}
+    # str.splitlines (the text scanner) recognises more separators than Python's parser.
+    if any(char in source for char in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
+        return {}
+    lines = source.splitlines()
+    declarations = {target.id: node.lineno for node in reversed(tree.body) if isinstance(node, ast.Assign)
+                    for target in node.targets if isinstance(target, ast.Name)}
+    spans = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "serial"
+                and isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Add)):
+            continue
+        # A literal concatenated into the value is still data, even after a declared name.
+        if any(isinstance(part, (ast.Constant, ast.JoinedStr))
+               for addition in ast.walk(node.value)
+               if isinstance(addition, ast.BinOp) and isinstance(addition.op, ast.Add)
+               for part in (addition.left, addition.right)):
+            continue
+        first = node.value
+        while isinstance(first, ast.BinOp) and isinstance(first.op, ast.Add):
+            first = first.left
+        if not isinstance(first, ast.Name) or declarations.get(first.id, node.lineno) >= node.lineno:
+            continue
+        # AST columns count UTF-8 bytes; regex spans count Unicode characters.
+        line = lines[first.lineno - 1].encode("utf-8")
+        start = len(line[:first.col_offset].decode("utf-8"))
+        end = len(line[:first.end_col_offset].decode("utf-8"))
+        spans.setdefault(first.lineno, set()).add((start, end))
+    return spans
+
+
+def scan_line(path: str, text: str, entries: list[dict], denylist: list[str],
+              python_names: set[tuple[int, int]] | tuple = ()) -> list[str]:
     found = []
     for rule, patterns in RULES.items():
         for match in (m for pattern in patterns for m in pattern.finditer(text)):
             value = match.group(1) if match.groups() else match.group(0)
+            if rule == "serial-field" and match.span(1) in python_names:
+                continue
             # The allowlist names its reviewed CIDRs on cidr lines only; its other lines are scanned in full.
             if rule == "private-ip" and path == ALLOWLIST and re.fullmatch(r"\s*cidr\s*=\s*\"[^\"#]*\"\s*", text):
                 continue
@@ -360,8 +409,10 @@ def main(argv=None) -> int:
 
     def scan_pair(base: str, head: str) -> set[tuple[str, int, str]]:
         files = []
-        found = {(path, line, rule) for path, line, text in added_lines(base, head, ROOT, files)
-                 for rule in scan_line(path, text, entries, denylist)}
+        lines = added_lines(base, head, ROOT, files)
+        names = {path: python_serial_names(path, data) for path, data, _ in files}
+        found = {(path, line, rule) for path, line, text in lines
+                 for rule in scan_line(path, text, entries, denylist, names.get(path, {}).get(line, ()))}
         return found | {(path, 0, rule) for path, data, added in files
                         for rule in file_findings(path, data, added, entries)}
 
