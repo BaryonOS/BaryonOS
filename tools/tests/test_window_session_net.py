@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host tests for the window-session network smoke verdict; no QEMU or native evidence."""
 from __future__ import annotations
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -96,6 +97,32 @@ RELEASED = record(LEASES=2, WITHDRAWALS=1)
 CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
          + EVENT % (b"UP", 3) + RELEASED)
 NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class ClientModeContract(unittest.TestCase):
+    def test_window_resolver_and_native_subgrant_have_disjoint_dispatch(self):
+        """The earlier diverging slirp branch must not consume the subgrant mode."""
+        root = Path(__file__).resolve().parents[2]
+        client = (root / "sdk/examples/network-service/src/client.rs").read_text()
+        window = (root / "kernel/src/m2/m3/window_net.rs").read_text()
+        slirp = re.search(r"if matches!\(mode, (\d+)\.\.=(\d+) \| (\d+)\)", client)
+        subgrant = re.search(
+            r"if support::word\(104\) == (\d+) \{\s*check\(slot == 1, 221\);\s*subgranted\(",
+            client,
+        )
+        modes = re.search(r"const MODE: u64 = if LINK \{ (\d+) \} else \{ (\d+) \};", window)
+        self.assertIsNotNone(slirp, "missing native slirp dispatch")
+        self.assertIsNotNone(subgrant, "missing native subgrant dispatch")
+        self.assertIsNotNone(modes, "missing window client bootstrap modes")
+        first, last, resolve = map(int, slirp.groups())
+        link, bootstrap_resolve = map(int, modes.groups())
+        slirp_modes = set(range(first, last + 1)) | {resolve}
+        self.assertEqual((first, last, link), (7, 12, 12))
+        self.assertEqual(int(subgrant[1]), 15)
+        self.assertNotIn(15, slirp_modes, "slirp would exit before the subgrant helper runs")
+        self.assertEqual(bootstrap_resolve, resolve)
+        self.assertRegex(client, rf"if mode == {resolve} \{{\s*// Without an SOA")
+        self.assertRegex(client, rf"else if mode != {resolve} \{{\s*exercise\(")
 
 
 class ProductCases(unittest.TestCase):

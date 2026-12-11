@@ -301,8 +301,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
-                          "serial=NOS-SYSTEM-TEST"]
+               "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
+                           + "serial=NOS-SYSTEM-TEST")]
     if case in ("default", "product-link"):
         command += NETWORK
     elif case == "no-nic":

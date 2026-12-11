@@ -1253,7 +1253,7 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
             if mode == 12 {
                 slirp_link(session, wait);
             }
-            if mode == 15 {
+            if mode == 16 {
                 // Without an SOA the NXDOMAIN is not cacheable (RFC 2308): the
                 // repeat queries again and is NotFound again.
                 check(
@@ -1272,7 +1272,7 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
         if mode == 11 {
             check(first == INTERNET_PORT, 170);
             internet(session, wait);
-        } else if mode != 15 {
+        } else if mode != 16 {
             exercise(session, slot, [192, 0, 2, 1], first, Case::Http, None, wait);
         }
     }
@@ -1358,7 +1358,8 @@ fn run() -> ! {
         dhcp(&mut session, slot, first)
     }
     let mode = support::word(104);
-    if matches!(mode, 7..=12 | 15) {
+    // Mode 15 remains the N04 held subgrant helper below.
+    if matches!(mode, 7..=12 | 16) {
         slirp(&mut session, slot, first, mode)
     }
     if support::word(104) == 2 {

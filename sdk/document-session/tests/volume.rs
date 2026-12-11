@@ -79,6 +79,10 @@ enum Fault {
     BeforeEnqueue,
     CrashOnReceive,
     ChangedListClock,
+    ChangedSearchOnce,
+    ChangedSearchTwice,
+    SearchError(Status),
+    BadSearchReply,
     CorruptLateRead,
     DropRead,
     RemountRefused,
@@ -135,6 +139,21 @@ impl Host {
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         let header = wire::header(&body);
         self.requests.push(header);
+        if header.operation == wire::SEARCH
+            && header.aux != 0
+            && matches!(
+                self.fault,
+                Fault::ChangedSearchOnce | Fault::ChangedSearchTwice
+            )
+        {
+            // A second writer commits between real SEARCH pages. Object 1
+            // was a first-page hit; restarting must no longer return it.
+            self.seed(1, b"changed by another writer");
+            self.fault = match self.fault {
+                Fault::ChangedSearchTwice => Fault::ChangedSearchOnce,
+                _ => Fault::None,
+            };
+        }
         let mut response = if matches!(self.fault, Fault::RemountRefused) {
             upload::wrap(
                 wire::error_reply(&header, EPOCH, Status::RemountRefused, 0),
@@ -144,6 +163,15 @@ impl Host {
             self.service
                 .handle_for(0, request.sender_pid, &body, &mut self.disk)
         };
+        if header.operation == wire::SEARCH && header.aux != 0 {
+            match self.fault {
+                Fault::SearchError(status) => {
+                    response = upload::wrap(wire::error_reply(&header, EPOCH, status, 0), 0);
+                }
+                Fault::BadSearchReply => response[8] ^= 1,
+                _ => {}
+            }
+        }
         if matches!(self.fault, Fault::DropCommit) && header.operation == wire::COMMIT {
             return;
         }
@@ -1652,6 +1680,116 @@ fn search_finds_content_words_and_refuses_invalid_queries() {
             );
             assert_eq!(host.borrow().requests.len(), sent);
         })
+    });
+}
+
+fn search_pages_with_dirty_draft(
+    host: &Rc<RefCell<Host>>,
+    editor: &mut DocumentSession<'_, Port>,
+) -> usize {
+    for object in 1..=5 {
+        host.borrow_mut().seed(object, b"needle in current content");
+    }
+    editor.replace_contents(b"unsaved draft").unwrap();
+    host.borrow().requests.len()
+}
+
+fn search_cursors(host: &Host, start: usize) -> Vec<u64> {
+    let requests = &host.requests[start..];
+    assert!(requests.iter().all(|h| h.operation == wire::SEARCH));
+    assert!(requests
+        .windows(2)
+        .all(|p| p[0].request_id < p[1].request_id));
+    requests.iter().map(|h| h.aux).collect()
+}
+
+#[test]
+fn search_retry_restarts_from_zero_after_one_real_domain_change() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let start = search_pages_with_dirty_draft(host, e);
+            host.borrow_mut().fault = Fault::ChangedSearchOnce;
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"needle", &mut entries),
+                Ok(4)
+            );
+            assert_eq!(
+                entries[..4]
+                    .iter()
+                    .map(|entry| entry.object)
+                    .collect::<Vec<_>>(),
+                [2, 3, 4, 5],
+                "the removed first-page hit must not survive the restart"
+            );
+            assert_eq!(&entries[4..], &[ListEntry::EMPTY; PER_DOMAIN - 4]);
+            assert_eq!(search_cursors(&host.borrow(), start), [0, 4, 0, 5]);
+            assert!(!e.is_closed() && !e.is_conflicted() && !e.is_uncertain());
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+        });
+    });
+}
+
+#[test]
+fn search_retry_stops_after_a_second_domain_change_without_publishing_partial_hits() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let start = search_pages_with_dirty_draft(host, e);
+            host.borrow_mut().fault = Fault::ChangedSearchTwice;
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            entries[0].revision = 99;
+            let before = entries;
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"needle", &mut entries),
+                Err(Error::Conflict)
+            );
+            assert_eq!(entries, before);
+            assert_eq!(search_cursors(&host.borrow(), start), [0, 4, 0, 5]);
+            assert!(!e.is_closed() && !e.is_conflicted() && !e.is_uncertain());
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+        });
+    });
+}
+
+#[test]
+fn search_retry_does_not_repeat_service_or_protocol_errors_after_a_partial_page() {
+    run(|| {
+        for fault in [
+            Fault::SearchError(Status::Access),
+            Fault::SearchError(Status::Io),
+            Fault::SearchError(Status::NoSys),
+            Fault::BadSearchReply,
+        ] {
+            library_case(EditMode::ReadWrite, |host, e| {
+                let start = search_pages_with_dirty_draft(host, e);
+                host.borrow_mut().fault = fault;
+                let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+                entries[0].revision = 99;
+                let before = entries;
+                let error = e
+                    .search_filtered(ListFilter::All, b"needle", &mut entries)
+                    .unwrap_err();
+                match fault {
+                    Fault::SearchError(status) => {
+                        assert_eq!(error, Error::Service(status));
+                        assert!(!e.is_closed());
+                    }
+                    Fault::BadSearchReply => {
+                        assert!(matches!(error, Error::Protocol { .. }));
+                        assert!(e.is_closed());
+                        assert_eq!(host.borrow().closed.len(), 2);
+                    }
+                    _ => unreachable!(),
+                }
+                assert_eq!(entries, before);
+                assert_eq!(search_cursors(&host.borrow(), start), [0, 4]);
+                assert!(!e.is_conflicted() && !e.is_uncertain());
+                assert!(e.is_dirty());
+                assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+            });
+        }
     });
 }
 
