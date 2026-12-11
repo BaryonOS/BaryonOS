@@ -820,6 +820,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
+            prefix + "net-resolve/manifest.json",
+            prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -2998,7 +3000,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "20")
+        self.assertEqual(self.job["timeout-minutes"], "30")
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):

@@ -58,6 +58,7 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
+from network_slirp_oracle import namespace_ids
 from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
@@ -69,7 +70,7 @@ CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
-MODES = {"resolve": 15, "link": 12}
+MODES = {"resolve": 16, "link": 12}
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
 # libslirp defaults: 10.0.2.0/24, router 10.0.2.2, first lease 10.0.2.15.
@@ -270,7 +271,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
 def require_isolation(parent_namespaces: list[str]) -> None:
     """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
     if (os.getpid() != 1 or any(current == parent for current, parent in
-                                zip(slirp.namespace_ids(), parent_namespaces, strict=True))
+                                zip(namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
@@ -381,6 +382,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
+                  settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
                   link_control=link_control)
     name = "window-session-net-report.json" if case == "default" else f"window-session-net-{case}-report.json"
@@ -490,7 +492,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     return report
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -499,14 +501,30 @@ if __name__ == "__main__":
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.inside:
-        raise SystemExit(0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1)
+        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1
     require_user_namespace()
     # The child is PID 1 of the new namespaces; killing it removes QEMU too.
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
-    raise SystemExit(subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
-                                    check=False).returncode)
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+    try:
+        return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
+                              check=False).returncode
+    except subprocess.TimeoutExpired:
+        # subprocess.run has killed and waited for unshare; --kill-child removes
+        # its namespace init and the QEMU descendants. No native verdict exists.
+        report = dict(schema_version=1, passed=False, native_gate=False, case=args.case,
+                      error=f"namespace wrapper timed out after {args.timeout + 60}s",
+                      command=command, run_directory=None, records=[], raw_qemu_exit=None)
+        suffix = "" if args.case == "default" else f"-{args.case}"
+        private_path(BUILD).mkdir(parents=True, exist_ok=True)
+        publish_json(BUILD / f"window-session-net{suffix}-report.json", report)
+        print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

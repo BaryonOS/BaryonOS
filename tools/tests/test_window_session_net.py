@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Host tests for the window-session network smoke verdict; no QEMU or native evidence."""
 from __future__ import annotations
+import io
+import json
 import re
 import sys
 import unittest
 import tempfile
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -122,24 +125,29 @@ class ClientModeContract(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         client = (root / "sdk/examples/network-service/src/client.rs").read_text()
         window = (root / "kernel/src/m2/m3/window_net.rs").read_text()
-        slirp = re.search(r"if matches!\(mode, (\d+)\.\.=(\d+) \| (\d+)\)", client)
+        resolve_mode = re.search(r"const WINDOW_RESOLVE_MODE: u64 = (\d+);", client)
+        slirp = re.search(r"if matches!\(mode, (\d+)\.\.=(\d+) \| WINDOW_RESOLVE_MODE\)", client)
         subgrant = re.search(
             r"if support::word\(104\) == (\d+) \{\s*check\(slot == 1, 221\);\s*subgranted\(",
             client,
         )
         modes = re.search(r"const MODE: u64 = if LINK \{ (\d+) \} else \{ (\d+) \};", window)
         self.assertIsNotNone(slirp, "missing native slirp dispatch")
+        self.assertIsNotNone(resolve_mode, "missing named window resolver mode")
         self.assertIsNotNone(subgrant, "missing native subgrant dispatch")
         self.assertIsNotNone(modes, "missing window client bootstrap modes")
-        first, last, resolve = map(int, slirp.groups())
+        first, last = map(int, slirp.groups())
+        resolve = int(resolve_mode[1])
         link, bootstrap_resolve = map(int, modes.groups())
         slirp_modes = set(range(first, last + 1)) | {resolve}
         self.assertEqual((first, last, link), (7, 12, 12))
         self.assertEqual(int(subgrant[1]), 15)
         self.assertNotIn(15, slirp_modes, "slirp would exit before the subgrant helper runs")
         self.assertEqual(bootstrap_resolve, resolve)
-        self.assertRegex(client, rf"if mode == {resolve} \{{\s*// Without an SOA")
-        self.assertRegex(client, rf"else if mode != {resolve} \{{\s*exercise\(")
+        self.assertEqual(runner.MODES["resolve"], resolve)
+        self.assertEqual(runner.MODES["link"], link)
+        self.assertRegex(client, r"if mode == WINDOW_RESOLVE_MODE \{\s*// Without an SOA")
+        self.assertRegex(client, r"else if mode != WINDOW_RESOLVE_MODE \{\s*exercise\(")
 
 
 class ProductCases(unittest.TestCase):
@@ -304,6 +312,136 @@ class ProductSettleLifecycle(unittest.TestCase):
                 report = self.run_clock_case(serial_error=moment)
                 self.assertFalse(report["passed"])
                 self.assertIn("serial log exceeds size limit", report["error"])
+
+class SmokeLifecycle(unittest.TestCase):
+    def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b""):
+        """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary)
+            build = root / "build"
+            (build / "esp").mkdir(parents=True)
+            firmware = []
+            for name in ("code.fd", "vars.fd", "bios.bin", "vga.rom", "qemu"):
+                path = root / name
+                path.write_bytes(b"host-only fixture")
+                firmware.append(path)
+            now = [0.0]
+            stopped = [False]
+            process = mock.Mock()
+            process.returncode = None
+
+            def poll():
+                if exit_at is not None and now[0] >= exit_at and process.returncode is None:
+                    process.returncode = 35
+                return process.returncode
+
+            def advance(seconds):
+                now[0] += seconds
+
+            def wait(**_kwargs):
+                advance(shutdown_delay)
+                stopped[0] = True
+                process.returncode = -15
+                return process.returncode
+
+            def serial(_path):
+                transcript = MANIFESTS + STARTING
+                if now[0] >= 0.25:
+                    transcript += record()
+                return transcript + (shutdown_suffix if stopped[0] else b"")
+
+            process.poll.side_effect = poll
+            process.wait.side_effect = wait
+            patches = (
+                mock.patch("run_fpu.ROOT", root),
+                mock.patch.object(runner, "BUILD", build),
+                mock.patch.object(runner, "require_isolation"),
+                mock.patch.object(runner, "source_hash", return_value="source"),
+                mock.patch.object(runner, "validate_build", return_value={"kernel_feature": runner.FEATURES[0]}),
+                mock.patch.object(runner, "environment", return_value={"PATH": str(root)}),
+                mock.patch.object(runner.shutil, "which", return_value=str(firmware[4])),
+                mock.patch.object(runner, "firmware", return_value=firmware[:2]),
+                mock.patch.object(runner.volume_disk, "create_image"),
+                mock.patch.object(runner, "check_image"),
+                mock.patch.object(runner, "qemu_machine", return_value="pc-q35-8.2"),
+                mock.patch.object(runner, "qemu_accel", return_value="tcg"),
+                mock.patch.object(runner.time, "monotonic", side_effect=lambda: now[0]),
+                mock.patch.object(runner.time, "sleep", side_effect=advance),
+                mock.patch.object(runner, "serial_head", side_effect=serial),
+                mock.patch.object(runner.subprocess, "Popen", return_value=process),
+            )
+            for patch in patches:
+                stack.enter_context(patch)
+            with redirect_stdout(io.StringIO()):
+                report = runner.run(timeout, firmware[2], firmware[3], [])
+            self.assertEqual(json.loads((build / "window-session-net-report.json").read_text()), report)
+            return report
+
+    def test_completed_live_settle_passes(self):
+        report = self.run_smoke(10, shutdown_delay=2)
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["settled_while_running"])
+        self.assertTrue(report["alive_at_stop"])
+        self.assertFalse(report["native_gate"])
+
+    def test_shutdown_time_cannot_complete_settle(self):
+        report = self.run_smoke(1, shutdown_delay=10)
+        self.assertGreater(report["duration_s"], runner.SETTLE_S)
+        self.assertTrue(report["alive_at_stop"])
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
+        self.assertIn("before settling", report["error"])
+
+    def test_poll_sleep_cannot_cross_the_run_deadline_and_pass(self):
+        # The first lease is at 0.25 s; its settle deadline is at 5.25 s.
+        report = self.run_smoke(5.2)
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
+
+    def test_exit_during_last_poll_sleep_fails(self):
+        report = self.run_smoke(10, exit_at=5.25)
+        self.assertFalse(report["alive_at_stop"])
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["raw_qemu_exit"], 35)
+
+    def test_final_serial_still_overrides_a_completed_settle(self):
+        for suffix in (b"KEYRING:FAIL:UNLOCK\n", record(GATEWAY=0x0A000201)):
+            with self.subTest(suffix=suffix):
+                report = self.run_smoke(10, shutdown_suffix=suffix)
+                self.assertTrue(report["settled_while_running"])
+                self.assertFalse(report["passed"])
+
+
+class NamespaceWrapper(unittest.TestCase):
+    def test_timeout_writes_a_failed_report_for_each_case(self):
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            build = Path(temporary)
+            stack.enter_context(mock.patch("run_fpu.ROOT", build))
+            stack.enter_context(mock.patch.object(runner, "BUILD", build))
+            stack.enter_context(mock.patch.object(runner, "require_user_namespace"))
+            stack.enter_context(mock.patch.object(runner, "namespace_ids", return_value=["user", "net", "mount", "pid"]))
+            child = stack.enter_context(mock.patch.object(
+                runner.subprocess, "run", side_effect=runner.subprocess.TimeoutExpired("unshare", 61)))
+            for case in runner.CASES:
+                with self.subTest(case=case):
+                    suffix = "" if case == "default" else f"-{case}"
+                    path = build / f"window-session-net{suffix}-report.json"
+                    path.write_text(json.dumps({"passed": True, "native_gate": True, "raw_qemu_exit": 33}))
+                    with redirect_stdout(io.StringIO()):
+                        code = runner.main(["--timeout", "1", "--bios-rom", str(build / "bios.bin"),
+                                            "--vga-rom", str(build / "vga.rom"), "--case", case])
+                    report = json.loads(path.read_text())
+                    self.assertEqual(code, 1)
+                    self.assertEqual(report["case"], case)
+                    self.assertFalse(report["passed"])
+                    self.assertFalse(report["native_gate"])
+                    self.assertIsNone(report["raw_qemu_exit"])
+                    self.assertEqual(report["records"], [])
+                    self.assertEqual(report["error"], "namespace wrapper timed out after 61s")
+                    self.assertIn("--kill-child", child.call_args.args[0])
+                    self.assertEqual(child.call_args.kwargs["timeout"], 61)
+
 
 if __name__ == "__main__":
     unittest.main()

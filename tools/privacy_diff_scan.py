@@ -197,6 +197,24 @@ def _literal_console_buffer(value: ast.expr) -> bool:
                 and not scan_line("", text, [], []))
 
 
+def _rhs_data_literals(value: ast.expr) -> bool:
+    """Nested literals remain data; only the fixed status-truncation bound is exempt."""
+    literals = {node for node in ast.walk(value) if isinstance(node, (ast.Constant, ast.JoinedStr))}
+    for node in ast.walk(value):
+        if not (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice)
+                and node.slice.lower is None and node.slice.step is None
+                and isinstance(node.slice.upper, ast.UnaryOp) and isinstance(node.slice.upper.op, ast.USub)):
+            continue
+        bound = node.slice.upper.operand
+        if not (isinstance(bound, ast.Call) and isinstance(bound.func, ast.Name) and bound.func.id == "len"
+                and len(bound.args) == 1 and not bound.keywords):
+            continue
+        marker = bound.args[0]
+        if isinstance(marker, ast.Constant) and marker.value == b"NET:STATUS:END\n":
+            literals.discard(marker)  # Only this node, never an equal literal elsewhere in the RHS.
+    return bool(literals)
+
+
 # Visible namespace, execution and reflection access disables the optional syntax exemption.
 # This is a conservative fallback, not an analysis of arbitrary Python runtime effects.
 PYTHON_DYNAMIC_NAMES = {
@@ -275,11 +293,7 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
                 and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "serial"
                 and isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Add)):
             continue
-        # A literal concatenated into the value is still data, even after a declared name.
-        if any(isinstance(part, (ast.Constant, ast.JoinedStr))
-               for addition in ast.walk(node.value)
-               if isinstance(addition, ast.BinOp) and isinstance(addition.op, ast.Add)
-               for part in (addition.left, addition.right)):
+        if _rhs_data_literals(node.value):
             continue
         first = node.value
         while isinstance(first, ast.BinOp) and isinstance(first.op, ast.Add):

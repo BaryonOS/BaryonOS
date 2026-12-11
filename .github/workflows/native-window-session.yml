@@ -869,9 +869,9 @@ jobs:
     if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}
     runs-on: ubuntu-24.04
     # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
-    # Scale 1 adds the network boot smoke (600 s bound), packaging, and the
-    # separate two-boot product cold UI check (180 s shared bound).
-    timeout-minutes: 20
+    # Main #998 includes the separate C4 resolve gate (600 s) in this budget.
+    # Keep it alongside the product smoke and two-boot cold UI check (180 s).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -965,6 +965,22 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt"
+      - name: Accept the C4 resolve profile with its reserved client mode
+        if: ${{ success() && matrix.scale == 1 }}
+        # Keep the test image separate from the normal image packaged below.
+        # This exit-33 check exercises the real client and DNS oracle together.
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/net-resolve
+          NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-net-resolve
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-net-resolve-host
+        run: |
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-resolve \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve-build.txt"
+          python3 -B -u tools/run_window_session_net.py --case resolve --timeout 600 \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1114,6 +1130,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}
@@ -1123,4 +1141,9 @@ jobs:
             build/window-session-ci/normal/window-session-net-report.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
+            build/window-session-ci/net-resolve/manifest.json
+            build/window-session-ci/net-resolve/window-session-net-resolve-report.json
+            build/window-session-ci/net-resolve/run/*/serial.txt
+            build/window-session-ci/net-resolve/run/*/stderr.txt
+            build/window-session-ci/net-resolve/run/*/slirp.pcap
             build/window-session-ci/normal/product-cold/

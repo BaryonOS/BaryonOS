@@ -1198,6 +1198,8 @@ const INTERNET_REQUEST: &[u8] =
     b"GET / HTTP/1.1\r\nHost: 1.1.1.1\r\nUser-Agent: BaryonOS-N02\r\nConnection: close\r\n\r\n";
 /// Bound on the response app B accepts; a longer one fails the case.
 const INTERNET_MAX: usize = 4096;
+/// C4 resolve-only profile. Mode 15 remains reserved for the subgrant helper.
+const WINDOW_RESOLVE_MODE: u64 = 16;
 /// N02-T6: the lease comes from QEMU's libslirp DHCP server. App A resolves a
 /// public name through the lease DNS server (forwarded by libslirp to the
 /// host's real resolver), records the first answer and the answer count and
@@ -1253,7 +1255,7 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
             if mode == 12 {
                 slirp_link(session, wait);
             }
-            if mode == 16 {
+            if mode == WINDOW_RESOLVE_MODE {
                 // Without an SOA the NXDOMAIN is not cacheable (RFC 2308): the
                 // repeat queries again and is NotFound again.
                 check(
@@ -1272,7 +1274,7 @@ fn slirp(session: &mut Session<NativeTransport>, slot: usize, first: u16, mode: 
         if mode == 11 {
             check(first == INTERNET_PORT, 170);
             internet(session, wait);
-        } else if mode != 16 {
+        } else if mode != WINDOW_RESOLVE_MODE {
             exercise(session, slot, [192, 0, 2, 1], first, Case::Http, None, wait);
         }
     }
@@ -1358,8 +1360,7 @@ fn run() -> ! {
         dhcp(&mut session, slot, first)
     }
     let mode = support::word(104);
-    // Mode 15 remains the N04 held subgrant helper below.
-    if matches!(mode, 7..=12 | 16) {
+    if matches!(mode, 7..=12 | WINDOW_RESOLVE_MODE) {
         slirp(&mut session, slot, first, mode)
     }
     if support::word(104) == 2 {
