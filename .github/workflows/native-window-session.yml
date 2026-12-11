@@ -369,7 +369,7 @@ jobs:
           report = json.loads(path.read_text())
           assert report["passed"] is True and report["library_gate"] is True
           assert report["library_cold"] is True and report["native_gate"] is False
-          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 4
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6
           assert report["volume_sha256"] == report["library_parent"]["volume_sha256"]
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "library-cold-report.json").write_bytes(path.read_bytes())
           PY

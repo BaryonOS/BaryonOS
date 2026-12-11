@@ -325,14 +325,40 @@ impl<T: Transport> VolumeSession<T> {
         filter: ListFilter,
         out: &mut [ListEntry; PER_DOMAIN],
     ) -> Result<usize, Error> {
+        self.pages(wire::LIST, filter, &[], out)
+    }
+
+    /// SEARCH (24): entries whose name or current content contains `query`
+    /// (ASCII case-insensitive), paged like LIST; one domain clock or `Conflict`.
+    pub fn search_filtered(
+        &mut self,
+        filter: ListFilter,
+        query: &[u8],
+        out: &mut [ListEntry; PER_DOMAIN],
+    ) -> Result<usize, Error> {
+        if query.is_empty() || query.len() > NAME {
+            return Err(Error::InvalidRequest);
+        }
+        self.pages(wire::SEARCH, filter, query, out)
+    }
+
+    fn pages(
+        &mut self,
+        operation: u16,
+        filter: ListFilter,
+        query: &[u8],
+        out: &mut [ListEntry; PER_DOMAIN],
+    ) -> Result<usize, Error> {
         let filter = filter.wire()?;
         let mut staged = [ListEntry::EMPTY; PER_DOMAIN];
         let (mut cursor, mut count, mut generation) = (0, 0, None);
         while cursor < PER_DOMAIN as u64 {
-            let mut h = self.header(wire::LIST, (self.domain * PER_DOMAIN) as u64)?;
+            let mut h = self.header(operation, (self.domain * PER_DOMAIN) as u64)?;
             h.aux = cursor;
             h.count = filter;
-            let (reply, body) = self.exchange(&h, &[])?;
+            h.length = query.len() as u32;
+            h.name_length = query.len() as u32;
+            let (reply, body) = self.exchange(&h, query)?;
             if generation.is_some_and(|g| g != reply.revision) {
                 return Err(Error::Conflict);
             }
@@ -738,6 +764,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.available()?;
         self.idle()?;
         self.session.list_filtered(filter, out)
+    }
+
+    pub fn search_filtered(
+        &mut self,
+        filter: ListFilter,
+        query: &[u8],
+        out: &mut [ListEntry; PER_DOMAIN],
+    ) -> Result<usize, Error> {
+        self.available()?;
+        self.idle()?;
+        self.session.search_filtered(filter, query, out)
     }
 
     pub fn collection_stat(&mut self, index: usize) -> Result<CollectionInfo, Error> {

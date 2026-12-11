@@ -1613,6 +1613,48 @@ fn history_prefix_stale_revision_or_busy_upload_preserves_output() {
     });
 }
 
+/// SEARCH through the session: a word only in the content finds its document
+/// (the candidate-2 gap), the name still matches, no match is an empty list,
+/// and an invalid query is refused before anything is sent. Read-only
+/// bindings may search. Kills: a name-only matcher; a query sent on the wrong
+/// header field; a search refused for viewers.
+#[test]
+fn search_finds_content_words_and_refuses_invalid_queries() {
+    run(|| {
+        library_case(EditMode::ReadOnly, |host, e| {
+            host.borrow_mut().seed(1, b"een twee drie");
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"TWEE", &mut entries),
+                Ok(1)
+            );
+            assert_eq!(entries[0].object, 1);
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"document", &mut entries),
+                Ok(2)
+            );
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"vier", &mut entries),
+                Ok(0)
+            );
+            let sent = host.borrow().requests.len();
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"", &mut entries),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(
+                e.search_filtered(
+                    ListFilter::All,
+                    &[b'a'; volume_core::NAME + 1],
+                    &mut entries
+                ),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(host.borrow().requests.len(), sent);
+        })
+    });
+}
+
 mod save_portal {
     use super::*;
     use nieuw_os_document_session::save_portal::{store, Body, CollectError, Outcome};
