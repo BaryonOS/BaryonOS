@@ -4,7 +4,7 @@
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
 use capability_core::{
-    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED,
+    BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 #[path = "window_retirement.rs"]
@@ -42,6 +42,10 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // reusing nodes/frames reclaimed by teardown.
 const GROUP_NODES: usize = 48;
 const GROUP_ENDPOINTS: usize = 12;
+/// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
+/// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
+/// app self-exit path). The kernel never reads these words back.
+const INIT_APP_PROCESS: u64 = 192;
 const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
@@ -68,6 +72,8 @@ struct Runtime {
     last_mask: u64,
     last_recovery: u64,
     restarts: u64,
+    /// Material PID and SAVE_ACKS of the last SAVE:ACK record.
+    save_ack: [u64; 2],
     #[cfg(not(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -127,6 +133,7 @@ static mut RUNTIME: Runtime = Runtime {
     last_mask: u64::MAX,
     last_recovery: u64::MAX,
     restarts: 0,
+    save_ack: [0; 2],
     #[cfg(not(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -249,6 +256,17 @@ pub(super) fn manifest(s: &mut State) {
     });
     let (material_control, init_material) = channel(e, app, init);
     let (calc_control, init_calc) = channel(e, calc, init);
+    // One OBSERVE-only leaf per app, never KILL: init may learn that an app
+    // ended, not end it.
+    let app_processes = [app, calc].map(|pid| {
+        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
+        require(
+            e.check_process(init, observe, OBSERVE).is_ok()
+                && e.check_process(init, observe, KILL).is_err(),
+            b"APP_PROCESS_RIGHTS",
+        );
+        observe
+    });
     let (doc_reply, volume_reply) = channel(e, app, volume);
     let (doc_ingress, app_document) = channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
@@ -296,22 +314,43 @@ pub(super) fn manifest(s: &mut State) {
         e.close(key, root).unwrap();
         rx
     };
-    let key_ingress = unused_key_ingress(e);
+    // K1 (B02 route #610): with the key-state feature the volume principal is
+    // the only KEY1 client. It holds the sole SEND on the domain-0 ingress and
+    // receives the replies; the Key Service accepts only the kernel-stamped
+    // sender named in its word 160. Without the feature nothing changes.
+    let keystate = cfg!(feature = "native-window-session-keystate");
+    let (key_ingress, volume_key_send) = if keystate {
+        let (ingress, send) = channel(e, key, volume);
+        (ingress, Some(send))
+    } else {
+        (unused_key_ingress(e), None)
+    };
     let key_other = unused_key_ingress(e);
-    let unused_reply = e.create_endpoint(key).unwrap();
-    let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
-    let key_reply = e.derive(key, unused_reply, SEND).unwrap();
-    e.close(key, unused_reply).unwrap();
+    let (key_reply, volume_key_receive) = if keystate {
+        let (receive, reply) = channel(e, volume, key);
+        (reply, Some(receive))
+    } else {
+        let unused_reply = e.create_endpoint(key).unwrap();
+        let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
+        let reply = e.derive(key, unused_reply, SEND).unwrap();
+        e.close(key, unused_reply).unwrap();
+        (reply, None)
+    };
     for (at, value) in [
         (32, 1),
         (48, entropy),
         (56, key_ingress),
         (80, key_other),
         (88, key_reply),
-        (160, app),
+        (160, if keystate { volume } else { app }),
         (176, key),
     ] {
         put(s, KEY, at, value);
+    }
+    // Volume words 96/136 are unused by the volume service today (R2-S reads them).
+    if let (Some(send), Some(receive)) = (volume_key_send, volume_key_receive) {
+        put(s, VOLUME, 96, send);
+        put(s, VOLUME, 136, receive);
     }
     for (at, value) in [
         (32, 1),
@@ -394,6 +433,9 @@ pub(super) fn manifest(s: &mut State) {
         (152, registry_root),
     ] {
         put(s, INIT, at, value);
+    }
+    for (index, handle) in app_processes.into_iter().enumerate() {
+        put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
     }
     construct_group(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
@@ -743,7 +785,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                 runtime().restart_intent = word(s, INIT, INIT_RESTART_INTENT) == 1;
             }
         }
-        MATERIAL | CALC => require(s.last_event.code == 0, b"APP_EXIT"),
+        // Product: an app may end on its own with any code; init reports it
+        // to the compositor. Probe builds keep the strict check.
+        MATERIAL | CALC => require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT"),
         COMP => {} // Only init may decide whether/when to replace this group.
         _ => fail(b"CRITICAL_SERVICE_EXIT"),
     }
@@ -755,7 +799,17 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     print_number(b"WINDOW:FAULT_RIP:", context[17]);
     // ProcessStatus::Faulted carries the vector, not the exception error code.
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
-    require(slot == COMP, b"CRITICAL_SERVICE_FAULT");
+    require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
+}
+/// The product profile survives an app's own exit, fault or invalid return;
+/// probe and session-route builds keep app ends fatal so their tests stay
+/// strict. Every other service fault stays critical.
+const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route"
+));
+fn survivable_fault(slot: usize) -> bool {
+    slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
 /// Kernel return-layout validation rejected saved user registers before iret.
 /// Classify this as a general-protection failure (13) for the typed process
@@ -765,7 +819,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_PID:", s.processes[slot].pid);
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
-    require(slot == COMP, b"CRITICAL_INVALID_RETURN");
+    require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a
@@ -931,6 +985,35 @@ fn snapshots(s: &State) {
         }
     }
 }
+/// R02 soak evidence (#1036), product image only (same predicate as RES):
+/// probe gates compare exact serial transcripts. Metadata of the newest
+/// guest-confirmed Material save, after READY so the words are one published
+/// set. App-reported words only, never authority; no name, content or content
+/// fingerprint (B, #1035 c7581745213: an unkeyed FNV is guessable offline).
+/// At most one record per sample tick; COUNT exposes coalesced acks.
+#[cfg(not(feature = "native-hid-input-probe"))]
+fn save_ack(s: &State) {
+    if cfg!(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-smp"
+    )) || s.processes[MATERIAL].status == Status::Dead
+        || word(s, MATERIAL, 400) != 1
+    {
+        return;
+    }
+    let pid = s.processes[MATERIAL].pid;
+    let acks = word(s, MATERIAL, 480);
+    let [last_pid, last] = runtime().save_ack;
+    let last = if last_pid == pid { last } else { 0 };
+    // High-water mark per PID: an app that lowers word 480 cannot retrigger records.
+    runtime().save_ack = [pid, last.max(acks)];
+    if acks > last {
+        print_number(b"SAVE:ACK:COUNT:", acks);
+        print_number(b"SAVE:ACK:OBJECT:", word(s, MATERIAL, 688));
+        print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
+    }
+}
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
     keyring::broker_tick(s);
@@ -945,6 +1028,7 @@ pub(super) fn poll(s: &mut State) {
             feature = "session-xhci-hid"
         ))]
         snapshots(s);
+        save_ack(s);
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let completed = word(s, INIT, 480);

@@ -1159,6 +1159,30 @@ fn k05_running_child_without_handles_stays_an_orphan_candidate() {
 }
 
 #[test]
+fn k05_observe_only_process_handle_cannot_kill_or_widen() {
+    run(|e| {
+        setup(e, 3);
+        assert_atomic(e, Error::Invalid, |e| e.create_process_with(1, 2, 0));
+        assert_atomic(e, Error::Invalid, |e| e.create_process_with(1, 2, DERIVE));
+        assert_atomic(e, Error::Invalid, |e| {
+            e.create_process_with(1, 2, OBSERVE | TRANSFER)
+        });
+        let observe = e.create_process_with(1, 2, OBSERVE).unwrap();
+        assert_eq!(
+            e.check_process(1, observe, OBSERVE).unwrap().state,
+            PROCESS_RUNNING
+        );
+        assert!(e.check_process(1, observe, KILL).is_err());
+        assert!(e.derive(1, observe, OBSERVE).is_err());
+        // Still one live Process object per child, whatever its rights.
+        assert_atomic(e, Error::Invalid, |e| e.create_process(1, 2));
+        assert!(e.process_died(2, PROCESS_EXITED, 7));
+        let view = e.check_process(1, observe, OBSERVE).unwrap();
+        assert_eq!((view.state, view.code), (PROCESS_EXITED, 7));
+    });
+}
+
+#[test]
 fn k05_spawner_exit_ends_grandchildren_iteratively() {
     run(|e| {
         setup(e, 4);

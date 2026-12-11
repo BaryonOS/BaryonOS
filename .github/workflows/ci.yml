@@ -27,6 +27,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  privacy-commits:
+    # Owner prevention mandate of 9 December 2026: the trusted base copy of tools/privacy_diff_scan.py
+    # scans EVERY commit of the pull request or queue entry, not only the net diff, so a value added
+    # and later deleted is still refused. It runs beside the required gates (which stay independent,
+    # see test_required_gates_are_unfiltered_and_independent) and needs about a minute; merge-hold
+    # blocks on its failure. Generic formats only; findings name commit, file, line and rule, never the value.
+    name: privacy-commits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Core jobs carry no job condition; on push and workflow_dispatch the steps are skipped.
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Identify the trusted base
+        id: base
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        uses: ./.github/actions/trusted-base
+        with:
+          event-name: ${{ github.event_name }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          merge-group-base-sha: ${{ github.event.merge_group.base_sha }}
+      - name: Scan every commit with the base copy of the scanner
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base-sha }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || steps.base.outputs.tested-sha }}
+        run: |
+          set -euo pipefail
+          # Under build/ (ignored) the copy's repository root is still this checkout.
+          scanner=build/privacy-base/tools/privacy_diff_scan.py
+          mkdir -p "${scanner%/*}"
+          if ! git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"; then
+            echo "::error::The base commit has no tools/privacy_diff_scan.py; failing closed."
+            exit 1
+          fi
+          python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"
+
   host-quality:
     name: host-quality
     runs-on: ubuntu-24.04

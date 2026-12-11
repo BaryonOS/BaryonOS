@@ -64,7 +64,8 @@ capability holder, revocation, deadlines and process death.
 `Transport` is not Clone/Copy and does not release its Io during a
 hardware transaction. API: acquire(now,deadline)→Ticket, poll_ready,
 execute(&codec::Command,now,deadline,cancel_ticks)→Ticket, poll,
-cancel, release(now,deadline)→Ticket, poll_released, detach.
+poll_raw (CreateSealed and Unseal only), cancel,
+release(now,deadline)→Ticket, poll_released, detach.
 Tickets are non-0, checked monotonic and must not be swapped between
 operations. Wrong tickets do not change the active transaction and perform
 no I/O. A completed response is returned once as its own typed
@@ -246,8 +247,17 @@ is labelled TEST/vTPM only, because on hardware it would put the authValue
 on the bus. A hardware path needs an HMAC session (B/K decision for U13b).
 The `Create` and `Unseal` responses decode only through
 `Command::decode_create` and `Command::decode_unsealed` into caller-owned
-buffers, written only after every check; `Command::decode` and the CRB
-transport refuse both, like the HAUTH secret read. `refusal` classifies
+buffers, written only after every check; `Command::decode` refuses both.
+The CRB transport completes them only through
+`Transport::poll_raw(ticket, now, &mut [u8; MAX_RESPONSE])`, and `poll`
+rejects them (and `poll_raw` every other command) with `Fault::State` before
+any access. `poll_raw` applies every check of the two decoders: a malformed
+response quarantines, a TPM error returns `Fault::Tpm` with the device
+buffer wiped, and only a checked response is copied into the caller buffer
+(the rest zeroed) after the device buffer is wiped; the internal copy is
+then wiped, also on quarantine. The caller decodes with the same `Command`
+and wipes its buffers. The HAUTH secret read stays refused at `execute`.
+`refusal` classifies
 `Error::Tpm` codes as `AuthFail`, `Lockout`, `Integrity`, `PolicyFail` or
 `Other`; a policy that matches neither `PolicyOR` branch fails at `PolicyOR`
 with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
