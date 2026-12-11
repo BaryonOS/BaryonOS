@@ -526,20 +526,16 @@ fn parse_head(head: &[u8]) -> Result<(u16, Framing), Error> {
         }
     }
     let framing = match (length, chunked) {
+        // Both are a smuggling vector, also on a 204.
+        (Some(_), true) => return Err(Error::Malformed),
+        // RFC 9110 §15.3.5: a 204 has no content, with or without framing.
+        _ if status == 204 => Framing::Length(0),
         (Some(length), false) => Framing::Length(length),
         (None, true) => Framing::Chunked,
-        // Both are a smuggling vector; neither means read-until-close, which
-        // cannot detect truncation, so it is refused.
-        _ => return Err(Error::Malformed),
+        // Neither means read-until-close, which cannot detect truncation.
+        (None, false) => return Err(Error::Malformed),
     };
-    Ok((
-        status,
-        if status == 204 {
-            Framing::Length(0)
-        } else {
-            framing
-        },
-    ))
+    Ok((status, framing))
 }
 
 fn parse_status(line: &[u8]) -> Result<u16, Error> {

@@ -175,6 +175,18 @@ fn mark_focus(scene: &Scene, damage: &mut Damage) {
 }
 /// Try a validated reply immediately and use exactly the same path for retry.
 /// EAGAIN retains the original deadline and blocks only this app's next RPC.
+// #589 B TEST fixture: F11 makes Materiaal's next surface reply count as
+// expired, so leaf 0 takes the exact lost-reply retirement path below.
+#[cfg(feature = "fault-injection")]
+static EXPIRE_MATERIAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+fn injected_expiry(index: usize) -> bool {
+    #[cfg(feature = "fault-injection")]
+    if index == 0 && EXPIRE_MATERIAL.load(core::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    let _ = index;
+    false
+}
 fn flush_reply(
     index: usize,
     now: u64,
@@ -190,7 +202,7 @@ fn flush_reply(
     let start = match &work {
         ReplyWork::Message(_, _, start) | ReplyWork::Clipboard(_, _, start) => *start,
     };
-    let expired = now.saturating_sub(start) > 200;
+    let expired = now.saturating_sub(start) > 200 || injected_expiry(index);
     let failed = if expired {
         true
     } else {
@@ -494,6 +506,12 @@ fn run() -> ! {
                         Event::Key(key) if key.key == PhysicalKey::F6 => {
                             if key.action == KeyAction::Press {
                                 scene.cycle().unwrap_or_else(|_| fail(17));
+                            }
+                        }
+                        #[cfg(feature = "fault-injection")]
+                        Event::Key(key) if key.key == PhysicalKey::F11 => {
+                            if key.action == KeyAction::Press {
+                                EXPIRE_MATERIAL.store(true, core::sync::atomic::Ordering::Relaxed);
                             }
                         }
                         #[cfg(feature = "fault-injection")]

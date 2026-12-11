@@ -267,6 +267,14 @@ trigger.push = { branches = ["main"] }
 trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
+id = "privacy-commits"
+name = "privacy-commits"
+class = "core"
+activation = "automatic"
+timeout_minutes = 5
+evidence = []
+
+[[workflow.job]]
 id = "host-quality"
 name = "host-quality"
 class = "core"

@@ -987,6 +987,49 @@ mod tests {
         );
     }
 
+    /// P storage rule R3 (#592 c7581342415): while no app has private data,
+    /// REMOVE means package plus catalogue entry and nothing more. The wire
+    /// form has no room for an "also delete app data" option: every reserved
+    /// byte, any extra byte and any attached capability is refused.
+    #[test]
+    fn remove_carries_no_data_erase_option() {
+        let mut valid = [0; IDENTITY_LEN + 16];
+        valid[..IDENTITY_LEN].copy_from_slice(&identity_bytes());
+        valid[IDENTITY_LEN..IDENTITY_LEN + 8].copy_from_slice(&1u64.to_le_bytes());
+        let message = received(1, &payload(REMOVE, 3, 1, &valid), &[]);
+        assert!(matches!(
+            decode_request(&message, 1, 1).unwrap().request,
+            Request::Remove {
+                expected_catalog_revision: 1,
+                ..
+            }
+        ));
+        for at in IDENTITY_LEN + 8..IDENTITY_LEN + 16 {
+            for flag in [1u8, 0x80, 0xff] {
+                let mut data = valid;
+                data[at] = flag;
+                let message = received(1, &payload(REMOVE, 3, 1, &data), &[]);
+                assert_eq!(
+                    decode_request(&message, 1, 1),
+                    Err(ProtocolError::InvalidLength),
+                    "reserved byte {at} = {flag:#x}"
+                );
+            }
+        }
+        let mut longer = valid.to_vec();
+        longer.push(1);
+        let message = received(1, &payload(REMOVE, 3, 1, &longer), &[]);
+        assert_eq!(
+            decode_request(&message, 1, 1),
+            Err(ProtocolError::InvalidLength)
+        );
+        let message = received(1, &payload(REMOVE, 3, 1, &valid), &[((1 << 32) | 5, 1)]);
+        assert_eq!(
+            decode_request(&message, 1, 1),
+            Err(ProtocolError::InvalidLength)
+        );
+    }
+
     #[test]
     fn launch_defaults_to_no_grants_and_validates_capability_binding() {
         let mut no_grants = vec![0; IDENTITY_LEN + APPENDIX];
