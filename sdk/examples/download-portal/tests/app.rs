@@ -82,7 +82,10 @@ fn click(app: &mut App, x: u32, y: u32) -> Action {
 }
 /// Every pixel of the current frame, row-major in the assigned rectangle.
 fn frame(app: &mut App) -> Vec<u32> {
-    let (w, h) = (320usize, 484usize);
+    frame_sized(app, 320, 484)
+}
+
+fn frame_sized(app: &mut App, w: usize, h: usize) -> Vec<u32> {
     let mut out = vec![0u32; w * h];
     let mut index = 0;
     let mut pixels = [0u32; 256];
@@ -190,6 +193,28 @@ fn the_address_is_bounded() {
         key(&mut app, PhysicalKey::A, false);
     }
     assert_eq!(app.url().len(), URL_MAX);
+}
+
+#[test]
+fn long_address_tail_and_caret_refresh_after_erasing_at_both_scales() {
+    for scale in [1, 2] {
+        let (width, height) = (320 * scale, 484 * scale);
+        let mut app = App::new(geometry(width, height), u32::from(scale)).unwrap();
+        let initial = frame_sized(&mut app, usize::from(width), usize::from(height));
+        for _ in 0..URL_MAX {
+            key(&mut app, PhysicalKey::W, false);
+        }
+        let long = frame_sized(&mut app, usize::from(width), usize::from(height));
+        assert_ne!(initial, long);
+        clear(&mut app);
+        assert_eq!(app.url(), "");
+        type_text(&mut app, "http://");
+        // A stale clipped tail or caret must not survive the shorter address.
+        assert_eq!(
+            initial,
+            frame_sized(&mut app, usize::from(width), usize::from(height))
+        );
+    }
 }
 
 #[test]

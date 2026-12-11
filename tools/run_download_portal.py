@@ -75,53 +75,65 @@ def validate_build(frozen: str) -> dict:
 
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
-    if not 30 <= timeout <= 1800:
-        raise ValueError("Timeout must be bounded 30..1800 seconds")
-    private_path(BUILD)
-    frozen = source_hash()
-    manifest = validate_build(frozen)
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("download-portal-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
-    frames = host_frames(directory)
-    shutil.copytree(BUILD / "esp", directory / "esp")
-    check_esp(directory / "esp", manifest)
-    for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
-                                  (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
-        info = original.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
-            raise ValueError("Invalid external firmware/ROM")
-        publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
-    check_image(directory / "volume.img")
-    # Same machine as the window-session gate, so the slot geometry is identical.
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
-               "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
-               "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    app = manifest["format_app"]
-    report = dict(schema_version=1, passed=False, smoke=True, source_sha256=frozen,
-                  source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                  kernel_feature=FEATURE, app=app["name"], app_sha256=app["sha256"],
-                  readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
-                  body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
-                  run_directory=str(directory),
-                  command=command, qemu_sha256=sha256(qemu),
+    start = time.monotonic()
+    directory = BUILD / "run" / ("download-portal-" + uuid.uuid4().hex)
+    report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
+                  app="download-portal-app", readonly_budget=READONLY_BUDGET,
+                  body=list(CALCULATOR_BODY), run_directory=str(directory), qmp_trace=[],
                   scope="Labelled form and the visible no-network refusal drawn by the ring-3 portal in the "
                         "calculator slot after real keys; host frames come from the same library. No network, "
                         "fetch, save, recovery or accessibility claim.")
-    start = time.monotonic()
-    deadline = start + timeout
     process = control = None
     try:
+        private_path(BUILD).mkdir(parents=True, exist_ok=True)
+        # Invalidate an earlier pass before any fallible source/build/host setup.
+        # Atomic publication and private_path still refuse unsafe output paths.
+        publish_json(BUILD / "download-portal-report.json", report)
+        private_path(directory).mkdir(parents=True)
+        if not 30 <= timeout <= 1800:
+            raise ValueError("Timeout must be bounded 30..1800 seconds")
+        frozen = source_hash()
+        report["source_sha256"] = frozen
+        report["source_commit"] = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        manifest = validate_build(frozen)
+        app = manifest["format_app"]
+        report.update(app_sha256=app["sha256"], readonly_bytes=readonly_bytes(app["elf"]))
+        env = environment()
+        qemu_path = shutil.which("qemu-system-x86_64", path=env["PATH"])
+        if qemu_path is None:
+            raise FileNotFoundError("qemu-system-x86_64 is not on PATH")
+        qemu = Path(qemu_path)
+        report["qemu_sha256"] = sha256(qemu)
+        code, variables = firmware()
+        frames = host_frames(directory)
+        report["host_frames"] = {key: value[1] for key, value in frames.items()}
+        shutil.copytree(BUILD / "esp", directory / "esp")
+        check_esp(directory / "esp", manifest)
+        for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
+                                      (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
+            info = original.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid external firmware/ROM")
+            publish(directory / name, original.read_bytes())
+        volume_disk.create_image(directory / "volume.img", "empty")
+        check_image(directory / "volume.img")
+        # Same machine as the window-session gate, so the slot geometry is identical.
+        command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+                   "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
+                   "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                   "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                   "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                   "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+                   "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                   "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                   "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+                   "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        report["command"] = command
+        # Host Cargo/frame setup does not consume the bounded guest timeout.
+        guest_start = time.monotonic()
+        report["setup_duration_s"] = guest_start - start
+        deadline = guest_start + timeout
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -137,7 +149,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                         control.command("screendump", {"filename": str(path)})
                         if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[phase][0]:
                             report[phase] = dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
-                                                 frame_sha256=sha256(path), seconds=time.monotonic() - start)
+                                                 frame_sha256=sha256(path), seconds=time.monotonic() - guest_start)
                             return
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise TimeoutError(f"{phase} frame never matched the host frame")
@@ -167,19 +179,37 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
-        if process is not None and process.poll() is None:
-            try:
-                process.wait(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+        cleanup_errors = []
         if process is not None:
+            try:
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except Exception as error:
+                cleanup_errors.append(f"process: {type(error).__name__}: {error}")
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
-            control.close()
+            report["qmp_trace"] = control.trace
+            try:
+                control.close()
+            except Exception as error:
+                cleanup_errors.append(f"QMP: {type(error).__name__}: {error}")
+        if cleanup_errors:
+            report.update(passed=False, cleanup_errors=cleanup_errors)
         report["duration_s"] = time.monotonic() - start
-        publish_json(directory / "result.json", report)
-        publish_json(BUILD / "download-portal-report.json", report)
+        # If the per-run report cannot be written, still replace the latest
+        # report with failure. Publication errors propagate as a nonzero exit.
+        try:
+            if directory.is_dir():
+                publish_json(directory / "result.json", report)
+        except Exception as error:
+            report.update(passed=False, publication_error=f"{type(error).__name__}: {error}")
+            raise
+        finally:
+            publish_json(BUILD / "download-portal-report.json", report)
     print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory")}), flush=True)
     return report
 

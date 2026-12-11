@@ -1,6 +1,7 @@
 //! Host frames for tools/run_download_portal.py: the same library rendered at
 //! the native calculator-slot body (320x484, scale 1). Writes binary PPMs only
-//! when OS_PORTAL_FRAME_DIRECTORY is set; otherwise it only checks sizes.
+//! when OS_PORTAL_FRAME_DIRECTORY is set. The test also freezes the typed
+//! address and refusal text regions separately from the native comparison.
 //! This proves the native shell shows the library's frame, not that the
 //! library's drawing is independently correct.
 
@@ -31,6 +32,19 @@ fn frame(app: &App) -> Vec<u8> {
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
     ppm.extend_from_slice(&rgb);
     ppm
+}
+
+fn region_fingerprint(ppm: &[u8], x: usize, y: usize, w: usize, h: usize) -> u64 {
+    let pixels = &ppm[ppm.len() - usize::from(WIDTH) * usize::from(HEIGHT) * 3..];
+    let mut hash = 0xcbf29ce484222325u64;
+    for row in y..y + h {
+        for byte in
+            &pixels[(row * usize::from(WIDTH) + x) * 3..(row * usize::from(WIDTH) + x + w) * 3]
+        {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+        }
+    }
+    hash
 }
 
 #[test]
@@ -69,8 +83,25 @@ fn native_slot_frames() {
     }
     app.failed(Failure::Denied).unwrap();
     assert_eq!(app.phase(), Phase::Failed(Failure::Denied));
+    assert_eq!(app.url(), "http://a.b");
+    assert_eq!(
+        app.semantics().status,
+        "Deze app heeft geen netwerkrecht voor dit adres."
+    );
     let denied = frame(&app);
     assert_ne!(open, denied);
+    // Frozen from the source-bound 011082f0 frame, not regenerated from the
+    // current renderer. Blank output, a lost typed suffix or a different
+    // refusal must fail even when the native and host renderers agree.
+    // This is a pixel regression, not human/independent design acceptance.
+    assert_eq!(
+        region_fingerprint(&denied, 24, 152, 272, 36),
+        0xd09d78fc44d07167
+    );
+    assert_eq!(
+        region_fingerprint(&denied, 24, 256, 272, 72),
+        0xae6f42adc8ba6ec8
+    );
     if let Some(directory) = std::env::var_os("OS_PORTAL_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("open.ppm"), open).unwrap();

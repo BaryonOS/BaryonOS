@@ -165,6 +165,8 @@ pub struct App {
     scale: u32,
     url: [u8; URL_MAX],
     length: usize,
+    shown_start: usize,
+    shown_width: u32,
     phase: Phase,
     generation: u64,
     next_ack: u64,
@@ -215,17 +217,21 @@ impl App {
         }
         let mut url = [0u8; URL_MAX];
         url[..PREFIX.len()].copy_from_slice(PREFIX);
-        Ok(Self {
+        let mut app = Self {
             geometry,
             scale,
             url,
             length: PREFIX.len(),
+            shown_start: 0,
+            shown_width: 0,
             phase: Phase::Editing,
             generation: 1,
             next_ack: 0,
             presented: false,
             focused: false,
-        })
+        };
+        app.update_address_view();
+        Ok(app)
     }
 
     pub const fn generation(&self) -> u64 {
@@ -291,6 +297,7 @@ impl App {
 
     fn changed(&mut self) -> Result<(), Error> {
         self.generation = self.generation.checked_add(1).ok_or(Error::Exhausted)?;
+        self.update_address_view();
         self.next_ack = 0;
         self.presented = false;
         Ok(())
@@ -356,8 +363,9 @@ impl App {
         self.phase = Phase::Editing;
     }
 
-    /// Apply one input-service event. The native adapter owns delivery,
-    /// sequence, ACK and superseded-offer handling; this function grants none.
+    /// Apply an acknowledged input-service event or a local cancellation.
+    /// The native adapter owns sequence/ACK and must never commit a rejected
+    /// or superseded offer; this function grants no authority.
     pub fn input(&mut self, event: Event) -> Result<Action, Error> {
         let before = (self.phase, self.length);
         let mut action = Action::None;
@@ -413,6 +421,22 @@ impl App {
 
     fn inner_width(&self) -> u32 {
         u32::from(self.geometry.assigned.width) / self.scale - 2 * PAD
+    }
+
+    /// Trim the ASCII address once for this frame, before any tile is drawn.
+    /// Geometry/scale are fixed for the app lifetime; every content change
+    /// refreshes both the visible suffix and the caret's logical position.
+    fn update_address_view(&mut self) {
+        let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
+        let room = self.inner_width() - 24;
+        let mut start = 0;
+        let mut width = font.measure(self.url()).div_ceil(self.scale);
+        while start < self.length && width > room {
+            start += 1;
+            width = font.measure(&self.url()[start..]).div_ceil(self.scale);
+        }
+        self.shown_start = start;
+        self.shown_width = width;
     }
 
     /// Render one 32x8 surface tile into a caller-owned 0x00RRGGBB buffer.
@@ -510,15 +534,10 @@ impl App {
             palette.surface,
         );
         // Show the end of a long address, where typing happens.
-        let room = inner - 24;
-        let mut shown = self.url();
-        while !shown.is_empty() && p.measure(shown, Size::Body, Weight::Regular) > room {
-            shown = &shown[1..];
-        }
         p.text(
             PAD + 10,
             FIELD + 7,
-            shown,
+            &self.url()[self.shown_start..],
             Size::Body,
             Weight::Regular,
             palette.text,
@@ -527,7 +546,7 @@ impl App {
             self.phase,
             Phase::Editing | Phase::Failed(_) | Phase::Saved { .. }
         ) {
-            let caret = PAD + 10 + p.measure(shown, Size::Body, Weight::Regular) + 1;
+            let caret = PAD + 10 + self.shown_width + 1;
             p.fill(caret, FIELD + 7, 2, 22, palette.accent);
         }
         p.fill(PAD, BUTTON, inner, BUTTON_HEIGHT, palette.accent);

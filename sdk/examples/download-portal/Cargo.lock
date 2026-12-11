@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "capability-core"
+version = "0.1.0"
+
+[[package]]
 name = "catalog-core"
 version = "0.1.0"
 
@@ -18,6 +22,7 @@ dependencies = [
 name = "nieuw-os-download-portal"
 version = "0.1.0"
 dependencies = [
+ "capability-core",
  "nieuw-os-graphics",
  "nieuw-os-input-client",
  "nieuw-os-input-core",

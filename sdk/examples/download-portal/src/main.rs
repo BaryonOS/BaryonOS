@@ -14,6 +14,7 @@ mod support;
 #[path = "../../calculator/src/bootstrap.rs"]
 #[allow(dead_code)] // `self_pid` is only needed for the later rebind ([8]) check.
 mod bootstrap;
+mod input;
 
 use bootstrap::Bootstrap;
 use nieuw_os_download_portal::{Action, App, Failure};
@@ -124,7 +125,7 @@ pub extern "C" fn portal_main() -> ! {
     let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
     if support::word(656) == 1 {
         // Window-session peer profile; enables retained tiles only.
-        surface.enable_retained().unwrap_or_else(|_| fail(6));
+        surface.enable_retained().unwrap_or_else(|_| fail(12));
     }
     let mut input = Input::new(
         NativeTransport,
@@ -151,27 +152,25 @@ pub extern "C" fn portal_main() -> ! {
                 Ok(Peek::Offer(offer)) => offer,
                 Err(_) => fail(30),
             };
-            match offer.event() {
-                nieuw_os_input_client::Event::Key(_) => keys += 1,
-                nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
-                _ => {}
+            let (outcome, action) = match input::apply(&mut app, &mut input, &offer) {
+                Ok(result) => result,
+                Err(input::Error::Session(_)) => fail(31),
+                Err(input::Error::App(_)) => fail(32),
+            };
+            if outcome == AckOutcome::Acknowledged {
+                acks += 1;
+                match offer.event() {
+                    nieuw_os_input_client::Event::Key(_) => keys += 1,
+                    nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
+                    _ => {}
+                }
             }
-            match app.input(offer.event()).unwrap_or_else(|_| fail(32)) {
+            match action {
                 // No NET1 session in this slot: refuse, never fake a fetch.
                 Action::Fetch => app.failed(Failure::Denied).unwrap_or_else(|_| fail(34)),
                 // Nothing is ever fetched here, so there is nothing to save or drop.
                 Action::Save => fail(35),
                 Action::None | Action::Discard => {}
-            }
-            match input.ack(&offer) {
-                Ok(AckOutcome::Acknowledged) => acks += 1,
-                Ok(AckOutcome::Superseded) => {
-                    app.input(nieuw_os_input_client::Event::Cancel(
-                        nieuw_os_input_client::CancelReason::Resync,
-                    ))
-                    .unwrap_or_else(|_| fail(33));
-                }
-                Err(_) => fail(31),
             }
         }
         // At most eight tile transactions; ACK only after the real COMMIT reply.
