@@ -4,7 +4,7 @@ use nieuw_os_graphics::Rect;
 use nieuw_os_surface_protocol::Rectangle;
 use nieuw_os_window_session::{
     apps::MAX_APPS,
-    boot::Bootstrap,
+    boot::{AppEnd, Bootstrap},
     scene::{sem1, Damage, Invalid, Scene, MAX_PIXELS},
 };
 use ui_core::{
@@ -69,6 +69,68 @@ fn startup_decodes_the_legacy_page_and_every_bounded_active_record() {
         assert!(boot.ready(1).is_ok());
         assert!(boot.ready(0).is_err());
     }
+}
+
+#[test]
+fn replacement_boot_accepts_recorded_app_ends_without_reply_authority() {
+    for count in 2..=MAX_APPS {
+        for kind in [1, 2] {
+            let mut words = startup(count, false);
+            words[40 / 8] = 2;
+            for index in 0..count {
+                let at = (160 + index * 64) / 8;
+                words[at + 1] = 0;
+                words[at + 2] = 0;
+                words[at + 6] = kind;
+                let boot = Bootstrap::decode(&words).expect("recorded ended prefix");
+                assert_eq!(boot.app_count, count);
+                assert_eq!(boot.apps[index].pid, index as u64 + 10);
+                assert_eq!(
+                    boot.apps[index].ended,
+                    Some(if kind == 1 {
+                        AppEnd::Clean
+                    } else {
+                        AppEnd::Abnormal
+                    })
+                );
+                for ended in &boot.apps[..=index] {
+                    assert!(ended.surface_reply.is_none());
+                    assert!(ended.input_reply.is_none());
+                }
+                for live in &boot.apps[index + 1..count] {
+                    assert!(live.surface_reply.is_some());
+                    assert!(live.input_reply.is_some());
+                    assert!(live.ended.is_none());
+                }
+                assert!(boot.ready(1).is_ok());
+            }
+        }
+    }
+}
+
+#[test]
+fn ended_boot_records_reject_live_handles_invalid_kinds_and_first_boot() {
+    let mut valid = startup(3, false);
+    valid[40 / 8] = 2;
+    valid[168 / 8] = 0;
+    valid[176 / 8] = 0;
+    valid[208 / 8] = 1;
+    for (offset, value) in [
+        (40, 1),
+        (168, (1 << 32) | 8),
+        (176, (1 << 32) | 9),
+        (208, 0),
+        (208, 3),
+        (208, u64::MAX),
+        (216, 1),
+    ] {
+        let mut words = valid;
+        words[offset / 8] = value;
+        assert!(Bootstrap::decode(&words).is_err(), "{offset}/{value}");
+    }
+    // Ended slots keep their immutable identity; they may not alias a peer.
+    valid[224 / 8] = valid[160 / 8];
+    assert!(Bootstrap::decode(&valid).is_err());
 }
 
 #[test]

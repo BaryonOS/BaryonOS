@@ -157,6 +157,7 @@ pub struct Scene {
     window_menu_open: bool,
     window_menu_target: usize,
     window_menu_selected: usize,
+    close_request: Option<usize>,
     overlay_pointer: bool,
     keyboard_move: Option<KeyboardMove>,
     notifications_open: bool,
@@ -291,6 +292,7 @@ impl Scene {
             window_menu_open: false,
             window_menu_target: 0,
             window_menu_selected: 0,
+            close_request: None,
             overlay_pointer: false,
             keyboard_move: None,
             notifications_open: false,
@@ -595,9 +597,9 @@ impl Scene {
         let button = self.window_menu_button(self.window_menu_target);
         Rect::new(
             button.x.clamp(12 * s as i32, (self.width - 312 * s) as i32),
-            (button.y + 33 * s as i32).clamp(52 * s as i32, (self.height - 260 * s) as i32),
+            (button.y + 33 * s as i32).clamp(52 * s as i32, (self.height - 304 * s) as i32),
             300 * s,
-            184 * s,
+            228 * s,
         )
     }
     fn window_menu_paint_bounds(&self) -> Rect {
@@ -642,15 +644,68 @@ impl Scene {
         match self.window_menu_selected {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            _ => {
+            2 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
                     WorkspaceMode::Work => WorkspaceMode::Focus,
                     WorkspaceMode::Focus => WorkspaceMode::Work,
                 };
             }
+            3 => self.request_close(self.window_menu_target),
+            _ => return Err(Invalid),
         }
         Ok(())
+    }
+    fn request_close(&mut self, index: usize) {
+        if !self.shell.blocks_apps() && self.visible(index) && !self.is_retired(index) {
+            self.close_request = Some(index);
+        }
+    }
+    /// Intent only: visibility changes after the trusted process-end notice.
+    pub fn take_close_request(&mut self) -> Option<usize> {
+        self.close_request.take()
+    }
+    /// Alt+F4 belongs to the shell, including its repeat and release tail.
+    /// Dismiss an overlay first; never close an app behind a trusted cover.
+    fn close_key(&mut self, key: KeyboardEvent, damage: &mut Damage) -> Result<bool, Invalid> {
+        if key.key != PhysicalKey::F4 {
+            return Ok(false);
+        }
+        let index = key.key as usize;
+        if key.action == KeyAction::Release
+            && (self.palette_keys[index] || self.cancelled_keys[index])
+        {
+            self.palette_keys[index] = false;
+            self.cancelled_keys[index] = false;
+            return Ok(true);
+        }
+        if key.action != KeyAction::Press && self.cancelled_keys[index] {
+            return Ok(true);
+        }
+        if self.palette_keys[index] {
+            return Ok(true);
+        }
+        if !key.modifiers.alt()
+            || key.modifiers.control()
+            || key.modifiers.shift()
+            || key.modifiers.super_key()
+        {
+            return Ok(false);
+        }
+        if key.action == KeyAction::Press {
+            self.cancelled_keys[index] = false;
+            self.palette_keys[index] = true;
+            if !self.shell.blocks_apps() {
+                if self.switcher_is_open() {
+                    self.close_switcher(false, damage)?;
+                } else if self.overlay_is_open() {
+                    self.close_overlays(damage);
+                } else {
+                    self.request_close(self.focused);
+                }
+            }
+        }
+        Ok(true)
     }
     pub fn toggle_focus(&mut self, damage: &mut Damage) {
         self.cancel_keyboard_move(damage);
@@ -852,6 +907,9 @@ impl Scene {
         key: KeyboardEvent,
         damage: &mut Damage,
     ) -> Result<bool, Invalid> {
+        if self.close_key(key, damage)? {
+            return Ok(true);
+        }
         let index = key.key as usize;
         if self.switcher_is_open() {
             // Trusted shell, lock and recovery shortcuts must not be trapped
@@ -1176,7 +1234,7 @@ impl Scene {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
                         self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 2 } else { 1 }) % 3;
+                            (self.window_menu_selected + if reverse { 3 } else { 1 }) % 4;
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -1729,7 +1787,7 @@ impl Scene {
             if down {
                 self.overlay_pointer = true;
                 if let Some(index) =
-                    (0..3).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                    (0..4).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -2426,6 +2484,7 @@ impl Scene {
             } else {
                 "Dit werk"
             },
+            "Sluiten · Alt+F4",
         ]
         .iter()
         .enumerate()
@@ -2445,7 +2504,7 @@ impl Scene {
         }
         c.text(
             r.x + 20 * s as i32,
-            r.y + 152 * s as i32,
+            r.y + 196 * s as i32,
             "Alt+F7 · Verplaatsen",
             Font::new(Size::Small, Weight::Regular, s == 2),
             p.muted,

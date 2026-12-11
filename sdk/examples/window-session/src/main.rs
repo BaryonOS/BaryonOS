@@ -17,8 +17,9 @@ use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
+    app_exit::{CloseRequests, APP_CLOSE_REQUEST},
     apps::MAX_APPS,
-    boot::{Bootstrap, CONTROL},
+    boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -251,8 +252,12 @@ fn flush_reply(
 fn release_app(boot: &Bootstrap, index: usize, surface: &mut Receiver, queue: &mut Queue) {
     surface.retire();
     queue.retire();
-    let _ = native::close(boot.apps[index].surface_reply.handle());
-    let _ = native::close(boot.apps[index].input_reply.handle());
+    for endpoint in [boot.apps[index].surface_reply, boot.apps[index].input_reply]
+        .into_iter()
+        .flatten()
+    {
+        let _ = native::close(endpoint.handle());
+    }
 }
 fn record_retirement(index: usize, app_count: usize) {
     // The private startup page is zero-initialized and has one writer.
@@ -321,6 +326,25 @@ fn run() -> ! {
     )
     .unwrap_or_else(|_| fail(12));
     let mut damage = Damage::new(geometry.width, geometry.height).unwrap_or_else(|_| fail(36));
+    // Replacement compositors inherit trusted process-end records before the
+    // first frame/readiness. No endpoint or first app frame exists for them.
+    for (index, app) in boot.active_apps().iter().enumerate() {
+        if let Some(ended) = app.ended {
+            surfaces[index].retire();
+            queues[index].retire();
+            match ended {
+                AppEnd::Clean => scene
+                    .close_leaf(index, &mut damage)
+                    .unwrap_or_else(|_| fail(41)),
+                AppEnd::Abnormal => {
+                    scene
+                        .retire_leaf(index, &mut damage)
+                        .unwrap_or_else(|_| fail(40));
+                    record_retirement(index, boot.app_count);
+                }
+            }
+        }
+    }
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
@@ -336,6 +360,7 @@ fn run() -> ! {
     let mut io = NativeIpc;
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
+    let mut close_requests = CloseRequests::default();
     let mut clipboard = Clipboard::new();
     let mut clear_chord = ClearChord::default();
     let mut received = 0u64;
@@ -644,6 +669,9 @@ fn run() -> ! {
                         }
                     }
                 }
+                if let Some(index) = scene.take_close_request() {
+                    close_requests.request(index).unwrap_or_else(|_| fail(41));
+                }
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
                     // overlay, release a swallowed overlay press and revoke
@@ -744,11 +772,14 @@ fn run() -> ! {
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
         for index in 0..scene.active_count() {
-            if pending[index].is_none() {
+            if let Some(to) = boot.apps[index]
+                .surface_reply
+                .filter(|_| pending[index].is_none())
+            {
                 if let Some(reply) = surfaces[index].expire(now).unwrap_or_else(|_| fail(30)) {
                     rejected += 1;
                     pending[index] = Some(ReplyWork::Message(
-                        boot.apps[index].surface_reply,
+                        to,
                         Outgoing::new(sur::TAG, reply.bytes()).unwrap_or_else(|_| fail(31)),
                         now,
                     ));
@@ -806,7 +837,12 @@ fn run() -> ! {
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
                 if let &[11, slot, kind @ (0 | 1)] = message.payload() {
                     let index = usize::from(slot);
-                    if index < boot.app_count && !scene.shell.closed[index] {
+                    if index < boot.app_count {
+                        // Init reconciles ends after replacement readiness,
+                        // including those already in the kernel boot record.
+                        if scene.shell.closed[index] {
+                            continue;
+                        }
                         pending[index] = None;
                         if !scene.is_retired(index) {
                             // Every retirement path already released the app once.
@@ -838,7 +874,7 @@ fn run() -> ! {
             let Some(index) = boot
                 .active_apps()
                 .iter()
-                .position(|a| a.pid == message.sender())
+                .position(|a| a.ended.is_none() && a.pid == message.sender())
             else {
                 rejected += 1;
                 continue;
@@ -847,6 +883,12 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             }
+            let (Some(surface_reply), Some(input_reply)) =
+                (boot.apps[index].surface_reply, boot.apps[index].input_reply)
+            else {
+                rejected += 1;
+                continue;
+            };
             if message.tag() == clip::TAG {
                 let request = match clip::Request::decode(message.payload()) {
                     Ok(request) => request,
@@ -862,11 +904,7 @@ fn run() -> ! {
                     &queues[index],
                     request,
                 );
-                pending[index] = Some(ReplyWork::Clipboard(
-                    boot.apps[index].input_reply,
-                    reply,
-                    now,
-                ));
+                pending[index] = Some(ReplyWork::Clipboard(input_reply, reply, now));
                 if flush_reply(
                     index,
                     now,
@@ -939,7 +977,7 @@ fn run() -> ! {
                 (
                     sur::TAG,
                     Outgoing::new(sur::TAG, reply.bytes()).unwrap_or_else(|_| fail(31)),
-                    boot.apps[index].surface_reply,
+                    surface_reply,
                 )
             } else if message.tag() == wire::TAG {
                 let reply = match queues[index].handle(message.sender(), message.payload()) {
@@ -952,7 +990,7 @@ fn run() -> ! {
                 (
                     wire::TAG,
                     Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(32)),
-                    boot.apps[index].input_reply,
+                    input_reply,
                 )
             } else {
                 rejected += 1;
@@ -982,6 +1020,20 @@ fn run() -> ! {
                     [&mut app_pointer_capture, &mut app_pointer_hover],
                     &mut scene,
                     &mut damage,
+                );
+            }
+        }
+        for index in 0..boot.app_count {
+            if close_requests.take_ready(
+                index,
+                &queues[index],
+                pending[index].is_some(),
+                !scene.is_retired(index) && !scene.shell.closed[index],
+            ) {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[APP_CLOSE_REQUEST, index as u8])
+                        .unwrap_or_else(|_| fail(18)),
                 );
             }
         }
@@ -1020,7 +1072,7 @@ fn run() -> ! {
             ingress_empty,
             received: received_this_pass,
             reply_pending: pending.iter().any(Option::is_some),
-            input_pending: queues.iter().any(Queue::has_pending),
+            input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),
             damage_pending: damage.has_pending(),

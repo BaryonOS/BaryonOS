@@ -64,7 +64,7 @@ fn put(s: &State, at: u64, value: u64) {
 pub(super) fn manifest(s: &mut State) {
     let service = s.processes[NET].pid;
     let e = m4::engine();
-    e.register(service).unwrap();
+    // The complete window manifest registered all roles in PID order.
     let network = e.create_network(service).unwrap();
     let key = e.check_network(service, network).unwrap();
     network::bind(service, network, key);
@@ -327,7 +327,6 @@ mod c4 {
         }
         for (index, slot) in [A, B].into_iter().enumerate() {
             let app = s.processes[slot].pid;
-            e.register(app).unwrap();
             let (ingress, send) = channel(e, service, app);
             let (reply, response) = channel(e, app, service);
             let at = 56 + index as u64 * 24;

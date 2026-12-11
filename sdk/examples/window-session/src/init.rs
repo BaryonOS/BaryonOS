@@ -9,7 +9,7 @@ use nieuw_os_sdk_runtime::{
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_ENDED},
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
@@ -191,6 +191,18 @@ fn run() -> ! {
             let index = boot.pids[..boot.app_count + 3]
                 .iter()
                 .position(|p| *p == m.sender());
+            if let Some(slot) = app_exit::close_request(
+                index,
+                m.tag(),
+                m.payload(),
+                boot.app_count,
+                running && !recovering && !stopping,
+            ) {
+                if gone & (1 << slot) == 0 && ended(&boot, slot).is_none() {
+                    send_app(&boot, gone, slot, APP_CLOSE_REQUEST);
+                }
+                continue;
+            }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
                     (Some(i), 1) if i < boot.app_count && !running && !recovering => mask |= 1 << i,
@@ -302,7 +314,7 @@ fn run() -> ! {
                 .installed(updated.group(), pause | gone)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
-            // The replacement compositor has not heard of ended apps yet.
+            // Reconcile all ends, including exits after the kernel snapshot.
             reported = 0;
             mask = u16::from(boot.app_mask());
             pause = 0;

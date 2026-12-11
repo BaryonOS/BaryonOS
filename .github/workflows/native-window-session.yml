@@ -128,6 +128,7 @@ jobs:
       - name: Runner and Windows packager counterexamples
         run: |
           python3 -B tools/test_window_session.py 2>&1 | tee "$CI_EVIDENCE_DIR/runner-host.txt"
+          python3 -B tools/test_image_viewer.py 2>&1 | tee "$CI_EVIDENCE_DIR/viewer-runner-host.txt"
           python3 -B -m unittest tools.tests.test_package_windows_qemu 2>&1 | tee "$CI_EVIDENCE_DIR/package-host.txt"
       - name: Real scene and protocol host checks
         run: |
@@ -870,7 +871,7 @@ jobs:
     # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
     # Scale 1 adds the network boot smoke (600 s bound), packaging, and the
     # separate two-boot product cold UI check (180 s shared bound).
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

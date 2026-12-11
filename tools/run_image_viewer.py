@@ -5,8 +5,11 @@ Boots the window-session probe built with NOS_FORMAT_APP=image-viewer, waits
 for the kernel's app-slot snapshot plus the compositor's matching frame,
 compares the unmasked app body with an independent host oracle of the decoded
 fixture and shuts down with F10. With --escape it first focuses the viewer (F6),
-presses Escape and requires the image to leave the slot before F10. A pass needs real kernel markers and raw QEMU
-exit 33. Not a portal, storage, input-behaviour or accessibility gate.
+presses Escape and requires an actual clean process exit before F10.
+--recovery-after-close first recovers the live viewer, then closes it and recovers
+the remaining desktop again, using the existing probe F12 fault facility. A final
+Materiaal save is independently decoded from the stopped disk. This bounded
+fixture is separate from product, portal, installation and accessibility acceptance.
 """
 from __future__ import annotations
 import argparse
@@ -23,6 +26,7 @@ from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 from run_window_session import CALCULATOR_BODY, InputTimedQmp, crop, numbers, serial, snapshots
+from soak_check import soak_check
 import volume_disk
 
 FEATURE = "native-window-session-probe"
@@ -33,6 +37,64 @@ FIXTURE_SIZE = (128, 96)
 BACKGROUND = (0x20, 0x20, 0x20)
 READONLY_BUDGET = 512 * 1024
 END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
+RECOVERY_TEXT = b"alive"
+
+
+def clean_viewer_exit(raw: bytes, pid: int) -> bool:
+    """Before F10, only the original viewer may have exited, with code zero."""
+    columns = [numbers(raw, "WINDOW:EXIT_" + field) for field in ("SLOT", "PID", "CODE")]
+    if not columns[0] or len({len(column) for column in columns}) != 1:
+        return False  # A serial read may split the kernel's three-line record.
+    if list(zip(*columns)) != [(7, pid, 0)]:
+        raise ValueError("Unexpected process exit before session shutdown")
+    return True
+
+
+def recovered_state(raw: bytes, previous: dict, generation: int, *, viewer_live: bool) -> dict | None:
+    """Require completed init recovery, fresh compositor and preserved app identities."""
+    recoveries = numbers(raw, "WINDOW:RECOVERIES")
+    if not recoveries or recoveries[-1] != generation - 1:
+        return None
+    faults = generation - 1
+    if (numbers(raw, "WINDOW:FAULT_SLOT") != [4] * faults
+            or numbers(raw, "WINDOW:FAULT_VECTOR") != [6] * faults
+            or numbers(raw, "WINDOW:RESTART_GENERATION") != list(range(2, generation + 1))):
+        raise ValueError("Recovery is not the requested compositor fault sequence")
+    current = {}
+    for role in ("MATERIAL", "CALCULATOR", "COMPOSITOR"):
+        records = snapshots(raw, role)
+        if not records:
+            return None
+        current[role] = records[-1]
+    comp, material, viewer = (current[role] for role in ("COMPOSITOR", "MATERIAL", "CALCULATOR"))
+    if comp["GENERATION"] != generation or material["SERVICE_GENERATION"] != generation:
+        return None
+    if (comp["PID"] in {previous[role]["PID"] for role in previous}
+            or material["PID"] != previous["MATERIAL"]["PID"]
+            or viewer["PID"] != previous["CALCULATOR"]["PID"]):
+        raise ValueError("Recovery changed an app identity or reused a compositor identity")
+    for role in ("MATERIAL", "CALCULATOR") if viewer_live else ("MATERIAL",):
+        app = current[role]
+        if app["SERVICE_GENERATION"] != generation or comp[role] != app["GEN"]:
+            return None
+        if any(app[field] == previous[role][field] for field in ("SURFACE_EPOCH", "INPUT_EPOCH")):
+            raise ValueError("Recovery retained an old presentation epoch")
+    if not viewer_live:
+        if not clean_viewer_exit(raw, previous["CALCULATOR"]["PID"]):
+            return None
+        if viewer["SERVICE_GENERATION"] >= generation or comp["CALCULATOR"] != 0:
+            raise ValueError("Ended viewer was reconstructed during group recovery")
+    return current
+
+
+def verify_recovery_disk(raw: bytes, previous: dict) -> dict:
+    state = soak_check(raw, previous, [{"object": 0, "length": len(RECOVERY_TEXT),
+                                        "content_sum": volume_disk.fnv(RECOVERY_TEXT)}])
+    item = state["objects"][0]
+    if (state["generation"] != 1 or item["revision"] != 1
+            or bytes.fromhex(item["versions"][0]["content_hex"]) != RECOVERY_TEXT):
+        raise ValueError("Surviving app did not persist the exact post-recovery input")
+    return state
 
 
 def expected_body(rgba: bytes, size: tuple, body: tuple, background: tuple) -> bytes:
@@ -82,7 +144,8 @@ def validate_build(frozen: str) -> dict:
     return manifest
 
 
-def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) -> dict:
+def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
+         recovery_after_close: bool = False) -> dict:
     if not 30 <= timeout <= 1800:
         raise ValueError("Timeout must be bounded 30..1800 seconds")
     private_path(BUILD)
@@ -104,6 +167,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
         publish(directory / name, original.read_bytes())
     volume_disk.create_image(directory / "volume.img", "empty")
     check_image(directory / "volume.img")
+    initial_disk = soak_check((directory / "volume.img").read_bytes(), None, [])
     # Same machine as the window-session gate, so the slot geometry is identical.
     command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
@@ -118,12 +182,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
     app = manifest["format_app"]
     report = dict(schema_version=1, passed=False, smoke=True, source_sha256=frozen,
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                  kernel_feature=FEATURE, escape=escape, app=app["name"], app_sha256=app["sha256"],
+                  kernel_feature=FEATURE, escape=escape, recovery_after_close=recovery_after_close,
+                  app=app["name"], app_sha256=app["sha256"],
                   readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
                   body=list(CALCULATOR_BODY), oracle_sha256=sha256(FIXTURE), run_directory=str(directory),
                   command=command, qemu_sha256=sha256(qemu),
                   scope="Embedded fixture decoded and drawn by the ring-3 viewer in the calculator app slot; "
                         "no portal/object READ, storage, input-behaviour, recovery or accessibility claim.")
+    if recovery_after_close:
+        report["scope"] = ("Native probe: live viewer pause/rebind, Escape clean process exit, "
+                           "compositor recovery with an ended slot, surviving Materiaal edit/save, "
+                           "stopped-disk bytes and clean shutdown. No product, portal or accessibility acceptance.")
     start = time.monotonic()
     deadline = start + timeout
     process = control = None
@@ -132,6 +201,25 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
             control = InputTimedQmp(process, deadline)
+
+            def wait_for(label, predicate):
+                while process.poll() is None and time.monotonic() < deadline:
+                    result = predicate(serial(directory / "serial.txt"))
+                    if result and time.monotonic() < deadline:
+                        return result
+                    time.sleep(0.1)
+                raise TimeoutError(label)
+
+            def key(*keys):
+                control.command("send-key", {"keys": [{"type": "qcode", "data": k} for k in keys],
+                                             "hold-time": 1})
+
+            def shot(name):
+                path = directory / (name + ".ppm")
+                path.unlink(missing_ok=True)
+                control.command("screendump", {"filename": str(path)})
+                return path, private_path(path, regular=True).read_bytes()
+
             while True:
                 raw = serial(directory / "serial.txt")
                 views = snapshots(raw, "CALCULATOR")  # Kernel labels the slot, here the viewer.
@@ -147,15 +235,40 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
                 if process.poll() is not None or time.monotonic() >= deadline:
                     raise TimeoutError("Viewer frame never matched the host oracle")
                 time.sleep(0.2)
+            def initial_state(raw):
+                states = {role: snapshots(raw, role)
+                          for role in ("MATERIAL", "CALCULATOR", "COMPOSITOR")}
+                if not all(states.values()) or 31 not in numbers(raw, "WINDOW:INITMASK"):
+                    return None
+                current = {role: records[-1] for role, records in states.items()}
+                comp = current["COMPOSITOR"]
+                return (current if all(comp[role] == current[role]["GEN"]
+                                       for role in ("MATERIAL", "CALCULATOR")) else None)
+
+            initial = wait_for("Initial app frames did not complete before interaction", initial_state)
+            previous = initial
+            if recovery_after_close:
+                key("f12")
+                previous = wait_for("Live viewer never rebound to the replacement compositor",
+                                    lambda raw: recovered_state(raw, initial, 2, viewer_live=True))
+
+                def rebound_frame(_raw):
+                    path, image = shot("viewer-rebound")
+                    return path if crop(image, CALCULATOR_BODY) == oracle else None
+
+                path = wait_for("Rebound viewer frame differs from its original image", rebound_frame)
+                report.update(live_recovery=previous, rebound_frame_sha256=sha256(path))
             if escape:
-                # F6 focuses the viewer slot; Escape must then close its window (input
-                # and surface, as on init's [5]) while the process waits for init.
-                control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
+                # F6 focuses the viewer; Escape ends the app, which init observes
+                # through its existing typed process handle. No host kill is used.
+                key("f6")
                 while (snapshots(serial(directory / "serial.txt"), "COMPOSITOR") or [{}])[-1].get("FOCUSED") != 1:
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise TimeoutError("F6 did not focus the viewer slot")
                     time.sleep(0.2)
-                control.command("send-key", {"keys": [{"type": "qcode", "data": "esc"}], "hold-time": 1})
+                key("esc")
+                wait_for("Escape did not end the original viewer process cleanly",
+                         lambda raw: clean_viewer_exit(raw, initial["CALCULATOR"]["PID"]))
                 path = directory / "escaped.ppm"
                 while True:
                     path.unlink(missing_ok=True)
@@ -165,17 +278,53 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise TimeoutError("Escape left the viewer image on screen")
                     time.sleep(0.2)
-                if numbers(serial(directory / "serial.txt"), "WINDOW:EXIT_SLOT"):
-                    raise ValueError("A slot exited before F10")
                 report["escape_frame_sha256"] = sha256(path)
-            control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
+            if recovery_after_close:
+                key("f12")
+                ended = wait_for("Compositor recovery failed with an already ended viewer",
+                                 lambda raw: recovered_state(raw, previous, 3, viewer_live=False))
+                report["ended_recovery"] = ended
+                path, image = shot("viewer-stays-closed")
+                if crop(image, CALCULATOR_BODY) == oracle:
+                    raise ValueError("Recovered desktop repainted the closed viewer")
+                report["ended_frame_sha256"] = sha256(path)
+                # The remaining app must still handle real input and a native save.
+                key("ret")
+                for byte in RECOVERY_TEXT.decode("ascii"):
+                    key(byte)
+                key("ctrl", "s")
+
+                def saved(raw):
+                    material = (snapshots(raw, "MATERIAL") or [{}])[-1]
+                    comp = (snapshots(raw, "COMPOSITOR") or [{}])[-1]
+                    return (material if material.get("SERVICE_GENERATION") == 3
+                            and material.get("PID") == initial["MATERIAL"]["PID"]
+                            and material.get("SAVE_ACKS") == 1 and material.get("DIRTY") == 0
+                            and material.get("SAVED_BYTES") == len(RECOVERY_TEXT)
+                            and material.get("SAVED_SUM") == volume_disk.fnv(RECOVERY_TEXT)
+                            and comp.get("GENERATION") == 3 and comp.get("MATERIAL") == material.get("GEN")
+                            else None)
+
+                report["surviving_app_save"] = wait_for("Materiaal did not save after viewer-close recovery", saved)
+                path, _ = shot("surviving-app-saved")
+                report["saved_frame_sha256"] = sha256(path)
+            key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = serial(directory / "serial.txt")
             report["raw_qemu_exit"] = process.returncode
             if process.returncode != 33 or not raw.endswith(END):
                 raise ValueError("Missing actual cleanup/normal exit")
-            if numbers(raw, "WINDOW:FAULT_SLOT") or numbers(raw, "WINDOW:RESTARTS") not in ([], [0]):
+            expected_faults = [4, 4] if recovery_after_close else []
+            expected_restarts = [2] if recovery_after_close else [0]
+            if (numbers(raw, "WINDOW:FAULT_SLOT") != expected_faults
+                    or numbers(raw, "WINDOW:RESTARTS") != expected_restarts):
                 raise ValueError("Unexpected fault or restart")
+            if (numbers(raw, "WINDOW:LIVE_PROCESSES") != [0]
+                    or numbers(raw, "WINDOW:LIVE_HANDLES") != [0]):
+                raise ValueError("Session shutdown leaked processes or handles")
+            if recovery_after_close:
+                report["disk"] = verify_recovery_disk((directory / "volume.img").read_bytes(), initial_disk)
+                report["disk_sha256"] = sha256(directory / "volume.img")
             if source_hash() != frozen or validate_build(frozen) != manifest:
                 raise ValueError("Source or build changed during the run")
             report.update(passed=True, markers=[m.decode() for m in END.split()],
@@ -192,6 +341,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
         if process is not None:
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
+            publish_json(directory / "qmp.json", control.trace)
+            report["qmp_sha256"] = sha256(directory / "qmp.json")
             control.close()
         report["duration_s"] = time.monotonic() - start
         publish_json(directory / "result.json", report)
@@ -200,12 +351,30 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False) ->
     return report
 
 
+def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
+        recovery_after_close: bool = False) -> dict:
+    """Setup failures must replace an old top-level green report as well."""
+    try:
+        return _run(timeout=timeout, bios_rom=bios_rom, vga_rom=vga_rom,
+                    escape=escape or recovery_after_close, recovery_after_close=recovery_after_close)
+    except Exception as error:
+        report = {"schema_version": 1, "passed": False, "smoke": True,
+                  "raw_qemu_exit": None, "stage": "setup-or-reporting",
+                  "error": f"{type(error).__name__}: {error}"}
+        publish_json(BUILD / "image-viewer-report.json", report)
+        print(json.dumps(report), flush=True)
+        return report
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", required=True, help="Open, draw, compare, F10")
     parser.add_argument("--escape", action="store_true", help="Focus the viewer, press Escape; require the image to leave the slot")
+    parser.add_argument("--recovery-after-close", action="store_true",
+                        help="Recover the live viewer, then Escape and recover the surviving desktop; includes --escape")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
     args = parser.parse_args()
-    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom, escape=args.escape)["passed"] else 1)
+    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
+                             escape=args.escape, recovery_after_close=args.recovery_after_close)["passed"] else 1)

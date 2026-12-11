@@ -3,11 +3,18 @@ use nieuw_os_display_client::DisplaySource;
 use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppEnd {
+    Clean,
+    Abnormal,
+}
 #[derive(Clone, Copy)]
 pub struct App {
     pub pid: u64,
-    pub surface_reply: SendEndpoint,
-    pub input_reply: SendEndpoint,
+    /// Ended manifest slots retain identity but carry no presentation authority.
+    pub surface_reply: Option<SendEndpoint>,
+    pub input_reply: Option<SendEndpoint>,
+    pub ended: Option<AppEnd>,
     pub surface_epoch: u64,
     pub input_epoch: u64,
     pub client: u64,
@@ -68,19 +75,33 @@ impl Bootstrap {
             || w(88) == 0
             || !matches!(w(136), 1 | 2)
             || w(152) != 0
-            || (0..app_count).any(|i| {
-                let at = (160 + i * 64 + 48) / 8;
-                words[at..at + 2].iter().any(|v| *v != 0)
-            })
+            || (0..app_count).any(|i| w(160 + i * 64 + 56) != 0)
             || words[(160 + app_count * 64) / 8..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
         let app = |at| {
+            let ended = match w(at + 48) {
+                0 => None,
+                1 if w(40) > 1 => Some(AppEnd::Clean),
+                2 if w(40) > 1 => Some(AppEnd::Abnormal),
+                _ => return Err(Invalid),
+            };
+            let (surface_reply, input_reply) = if ended.is_none() {
+                (
+                    Some(SendEndpoint::from_handle(handle(w(at + 8))?)),
+                    Some(SendEndpoint::from_handle(handle(w(at + 16))?)),
+                )
+            } else if w(at + 8) == 0 && w(at + 16) == 0 {
+                (None, None)
+            } else {
+                return Err(Invalid);
+            };
             Ok(App {
                 pid: w(at),
-                surface_reply: SendEndpoint::from_handle(handle(w(at + 8))?),
-                input_reply: SendEndpoint::from_handle(handle(w(at + 16))?),
+                surface_reply,
+                input_reply,
+                ended,
                 surface_epoch: w(at + 24),
                 input_epoch: w(at + 32),
                 client: w(at + 40),
@@ -138,7 +159,7 @@ impl Bootstrap {
         if handles
             .iter()
             .enumerate()
-            .any(|(i, h)| handles[..i].contains(h))
+            .any(|(i, h)| *h != 0 && handles[..i].contains(h))
         {
             return Err(Invalid);
         }

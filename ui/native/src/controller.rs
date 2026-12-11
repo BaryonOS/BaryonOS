@@ -155,8 +155,18 @@ pub struct View<'a> {
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
+    /// Application-local close confirmation, distinct from returning to the list.
+    pub app_close_requested: bool,
     pub cursor: Option<(u32, u32)>,
     pub document_menu: Option<DocumentMenu>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum AppClose {
+    None,
+    Confirm,
+    Saving,
+    Ready,
 }
 
 /// App-local logical geometry; no input or storage authority.
@@ -243,6 +253,7 @@ pub struct Controller<'a, T> {
     dragging: bool,
     pressed: Option<Focus>,
     back_after_save: bool,
+    app_close: AppClose,
     document_menu: Option<DocumentMenu>,
     menu_pressed: Option<usize>,
     /// Keys consumed while the document menu was open; their repeats and
@@ -314,6 +325,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             dragging: false,
             pressed: None,
             back_after_save: false,
+            app_close: AppClose::None,
             document_menu: None,
             menu_pressed: None,
             menu_owned_keys: [false; 256],
@@ -432,6 +444,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 && !self.document.is_conflicted(),
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
+            app_close_requested: matches!(self.app_close, AppClose::Confirm | AppClose::Saving),
             cursor: self.cursor,
             document_menu: self.document_menu,
         }
@@ -610,6 +623,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.anchor = 0;
         self.scroll = 0;
         self.back_after_save = false;
+        self.app_close = AppClose::None;
         if self.view().contents.is_none() {
             return Err(self.failed(Error::InvalidUtf8));
         }
@@ -643,6 +657,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.anchor = 0;
         self.scroll = 0;
         self.back_after_save = false;
+        self.app_close = AppClose::None;
         self.status = Status::Dirty;
         self.workspace.metadata = None;
         self.invalidate()
@@ -1282,7 +1297,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(SaveProgress::Saved { revision }) => {
                 self.status = Status::Saved { revision };
                 self.focus = Focus::Document;
-                if self.back_after_save {
+                if self.app_close == AppClose::Saving {
+                    // This is the validated COMMIT result, not a local dirty flag
+                    // or a request to save. Closing does not need a list refresh.
+                    self.app_close = AppClose::Ready;
+                } else if self.back_after_save {
                     self.back_after_save = false;
                     self.screen = Screen::Material;
                     self.focus = Focus::New;
@@ -1293,11 +1312,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Err(error) => {
                 self.back_after_save = false;
+                self.app_close = AppClose::None;
                 Err(self.failed(Error::Storage(error)))
             }
         }
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
+        // Even a refused/failed ABORT must not leave an automatic app close armed.
+        self.app_close = AppClose::None;
         if let Err(error) = self.document.cancel_save() {
             return Err(self.failed(Error::Storage(error)));
         }
@@ -1306,11 +1328,58 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus = Focus::Document;
         self.invalidate()
     }
+
+    /// Request an application-local save/discard/cancel decision. The native
+    /// adapter authenticates the request; this method grants no authority and
+    /// neither closes endpoints nor exits the process.
+    pub fn request_app_close(&mut self) -> Result<(), Error> {
+        if matches!(self.app_close, AppClose::Confirm | AppClose::Saving) || self.app_close_ready()
+        {
+            return Ok(());
+        }
+        self.app_close = AppClose::None;
+        if self.document.is_saving() {
+            // An unrelated save keeps its progress, focus and explicit cancel
+            // route. Do not silently abort it or arm a close after it finishes.
+            return Err(Error::Storage(StorageError::Busy));
+        }
+        if !self.document.is_dirty() {
+            // Restoring local bytes after an unknown COMMIT or conflict is not
+            // proof that the stored revision is safe to leave behind.
+            if self.document.is_uncertain() {
+                return Err(self.failed(Error::Storage(StorageError::Uncertain)));
+            }
+            if self.document.is_conflicted() {
+                return Err(self.failed(Error::Storage(StorageError::Conflict)));
+            }
+            self.app_close = AppClose::Ready;
+            return Ok(());
+        }
+        self.dismiss_document_menu();
+        self.back_after_save = false;
+        self.app_close = AppClose::Confirm;
+        self.screen = Screen::ConfirmClose;
+        self.focus = Focus::KeepEditing;
+        self.dragging = false;
+        self.pressed = None;
+        self.invalidate()
+    }
+
+    /// A completed close decision, not an observed process exit. The caller
+    /// still owns endpoint cleanup. New edits or an active upload prevent exit.
+    pub fn app_close_ready(&self) -> bool {
+        self.app_close == AppClose::Ready
+            && !self.document.is_dirty()
+            && !self.document.is_saving()
+            && !self.render_exhausted
+    }
+
     pub fn request_back(&mut self) -> Result<(), Error> {
         self.dismiss_document_menu();
         if self.document.is_saving() {
             return Err(self.failed(Error::Storage(StorageError::Busy)));
         }
+        self.app_close = AppClose::None;
         if self.document.is_dirty() {
             self.screen = Screen::ConfirmClose;
             self.focus = Focus::KeepEditing;
@@ -1383,6 +1452,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Save => self.save(),
             Focus::CancelSave => self.cancel_save(),
             Focus::KeepEditing => {
+                self.app_close = AppClose::None;
                 self.screen = Screen::Editor;
                 self.focus = Focus::Document;
                 self.invalidate()
@@ -1391,12 +1461,26 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if !self.view().can_save {
                     return Err(Error::InvalidInput);
                 }
+                let close_app = self.app_close == AppClose::Confirm;
                 self.screen = Screen::Editor;
-                self.save()?;
-                self.back_after_save = true;
+                if let Err(error) = self.save() {
+                    self.app_close = AppClose::None;
+                    return Err(error);
+                }
+                if close_app {
+                    self.app_close = if self.document.is_saving() {
+                        AppClose::Saving
+                    } else {
+                        // save() validated an unchanged revision; no upload exists.
+                        AppClose::Ready
+                    };
+                } else {
+                    self.back_after_save = true;
+                }
                 Ok(())
             }
             Focus::Discard => {
+                let close_app = self.app_close == AppClose::Confirm;
                 self.document
                     .discard_changes()
                     .map_err(|e| self.failed(Error::Storage(e)))?;
@@ -1404,7 +1488,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
                 self.status = Status::Ready;
-                self.refresh()
+                if close_app {
+                    // Explicitly abandoning this draft does not promise rollback
+                    // of an uncertain stored result and performs no new I/O.
+                    self.app_close = AppClose::Ready;
+                    self.invalidate()
+                } else {
+                    self.refresh()
+                }
             }
             Focus::Tool => self.switch_tool(),
             Focus::ContextMenu => {

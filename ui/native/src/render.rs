@@ -1134,13 +1134,21 @@ impl<'a> Frame<'a> {
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
-                "Nog niet opgeslagen",
+                if self.view.app_close_requested {
+                    "Programma sluiten"
+                } else {
+                    "Nog niet opgeslagen"
+                },
                 p.text,
             );
             paint.wrapped(
                 layout.modal.x + 16,
                 layout.modal.y + 48,
-                "Bewaar je wijzigingen of ga terug.",
+                if self.view.app_close_requested {
+                    "Bewaar of verwerp je wijzigingen."
+                } else {
+                    "Bewaar je wijzigingen of ga terug."
+                },
                 layout.modal.width - 32,
                 p.text,
             );
@@ -1769,7 +1777,11 @@ impl<'a> Frame<'a> {
                     SemanticId::CloseDialog,
                     Some(SemanticId::Window),
                     Role::Dialog,
-                    "Onopgeslagen wijzigingen",
+                    if self.view.app_close_requested {
+                        "Programma sluiten"
+                    } else {
+                        "Onopgeslagen wijzigingen"
+                    },
                     None,
                     l.modal,
                     None,

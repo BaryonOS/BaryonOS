@@ -564,7 +564,8 @@ class ProductBundleTests(unittest.TestCase):
         self.assertIn("manifest", latest["error"])
         self.assertEqual(json.loads((Path(latest["run_directory"]) / "result.json").read_text()), latest)
 
-    def product_lifecycle(self, *, exit_code=0, persist=True, late_failure=False):
+    def product_lifecycle(self, *, exit_code=0, persist=True, late_failure=False,
+                          unfiltered_search=False, missing_search_match=False):
         """Host harness counterexamples, explicitly not native execution evidence."""
         build = self.root / "build"
         emulator = self.root / "qemu"
@@ -585,6 +586,27 @@ class ProductBundleTests(unittest.TestCase):
             at = (y * width + 72) * 3
             pixels[at:at + 160 * 3] = b"\xee\xf1\xf8" * 160
         frame = b"P6\n1280 720\n255\n" + pixels
+
+        def search_frame(matched):
+            # Synthetic pixel states test only the host observer. These are
+            # deliberately not native screenshots or drawing-correctness data.
+            state = bytearray(pixels)
+
+            def fill(x, y, w, h, color):
+                for row in range(y, y + h):
+                    start = (row * width + x) * 3
+                    state[start:start + w * 3] = color * w
+
+            fill(220, 318, 664, 130, b"\x0d\x10\x20")
+            if matched:
+                fill(220, 318, 664, 64, b"\x12\x16\x2a")
+                fill(220, 382, 664, 1, b"\x23\x2a\x47")
+                fill(276, 324, 220, 24, b"\xee\xf1\xf8")
+            else:
+                fill(272, 358, 220, 24, b"\xee\xf1\xf8")
+                fill(272, 390, 320, 24, b"\xb0\xbb\xd0")
+            return b"P6\n1280 720\n255\n" + state
+
         processes, controls, commands = [], [], []
         tick = [0.0]
 
@@ -625,7 +647,12 @@ class ProductBundleTests(unittest.TestCase):
                 if name == "screendump":
                     path = Path(arguments["filename"])
                     self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
-                    path.write_bytes(frame)
+                    if path.name.startswith("search-empty-"):
+                        path.write_bytes(search_frame(unfiltered_search))
+                    elif path.name.startswith("search-match-"):
+                        path.write_bytes(search_frame(not missing_search_match))
+                    else:
+                        path.write_bytes(frame)
                 if name == "send-key" and [key["data"] for key in arguments["keys"]] == ["ctrl", "s"]:
                     transcript = process.boot / "serial.txt"
                     transcript.write_bytes(transcript.read_bytes() + ProductSaveEvidenceTests.ack.replace(
@@ -682,10 +709,42 @@ class ProductBundleTests(unittest.TestCase):
             self.assertEqual(control.trace[-1]["request"]["execute"], "quit")
         keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
                 for item in controls[1].trace if item["request"]["execute"] == "send-key"]
-        self.assertEqual(keys, [["ctrl", "f"], *[[char] for char in runner.PRODUCT_QUERY], ["ret"], ["end"], ["x"], ["ctrl", "s"]])
+        self.assertEqual(keys, [["ctrl", "f"], *[[char] for char in runner.PRODUCT_NEGATIVE_QUERY],
+                                *[["backspace"] for _ in runner.PRODUCT_NEGATIVE_QUERY],
+                                *[[char] for char in runner.PRODUCT_QUERY], ["ret"], ["end"], ["x"], ["ctrl", "s"]])
         self.assertIn(runner.PRODUCT_QUERY.encode(), runner.PRODUCT_TEXT)
         self.assertNotIn(runner.PRODUCT_QUERY, "Nieuw document".lower())
+        self.assertNotIn(runner.PRODUCT_NEGATIVE_QUERY.encode(), runner.PRODUCT_TEXT.lower())
+        self.assertNotIn(runner.PRODUCT_NEGATIVE_QUERY, "Nieuw document".lower())
         self.assertEqual(report["cold_search_query"], runner.PRODUCT_QUERY)
+        self.assertEqual(report["cold_negative_search_query"], runner.PRODUCT_NEGATIVE_QUERY)
+        observed = [s for s in second["stages"] if "unready" not in s]
+        self.assertEqual([s["stage"] for s in observed], ["ready", "search-empty", "search-match", "reopened", "saved"])
+        self.assertEqual([s["search_result_rows_observed"] for s in observed if "search_result_rows_observed" in s], [0, 1])
+        open_at = next(i for i, item in enumerate(controls[1].trace)
+                       if item["request"].get("execute") == "send-key"
+                       and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
+        self.assertLess(observed[2]["qmp_index"], open_at + 1)
+
+    def test_unfiltered_search_cannot_reopen_and_save_the_only_document(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(unfiltered_search=True)
+        self.assertIsNotNone(failure)
+        self.assertFalse(report["passed"])
+        self.assertEqual(oracle.call_count, 1, "second disk must not satisfy a missing negative-query observation")
+        keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
+                for item in controls[1].trace if item["request"]["execute"] == "send-key"]
+        self.assertNotIn(["ret"], keys)
+        self.assertNotIn(["ctrl", "s"], keys)
+
+    def test_empty_positive_search_cannot_be_substituted_by_a_successful_open(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(missing_search_match=True)
+        self.assertIsNotNone(failure)
+        self.assertFalse(report["passed"])
+        self.assertEqual(oracle.call_count, 1)
+        keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
+                for item in controls[1].trace if item["request"]["execute"] == "send-key"]
+        self.assertNotIn(["ret"], keys)
+        self.assertNotIn(["ctrl", "s"], keys)
 
     def test_nonzero_exit_cannot_inspect_disk_or_start_cold_vm(self):
         report, failure, oracle, controls, processes = self.product_lifecycle(exit_code=2)

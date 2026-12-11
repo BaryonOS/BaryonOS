@@ -23,6 +23,7 @@ import volume_disk
 PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release")
 PRODUCT_TEXT = b"baryon 2026"
 PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
+PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
 PRODUCT_INPUTS = (
     "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "OVMF_CODE.fd",
     "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom", "volume.empty.img",
@@ -191,6 +192,42 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False) ->
             "editor_observed": editor, "editor_text_ink_pixels": ink}
 
 
+def product_search_frame(raw: bytes, *, matched: bool) -> dict:
+    """Observe the actual product result area before any Enter/open action.
+
+    Layout::new at 880x510 places the first row at desktop (220,318),
+    while an empty query result draws its title/body at (272,358)/(272,390).
+    These fixed palette/paint checks exclude the search field and the default
+    pointer at (640,360). They establish these two result states, not visual
+    design acceptance or OCR of arbitrary user content.
+    """
+    result = product_frame(raw)
+    width, _, pixels = preview.ppm(raw)
+
+    def pixel(x: int, y: int) -> bytes:
+        at = (y * width + x) * 3
+        return pixels[at:at + 3]
+
+    def ink(x: int, y: int, w: int, h: int) -> int:
+        return sum(sum(pixel(col, row)) > 450 for row in range(y, y + h) for col in range(x, x + w))
+
+    row_ink = ink(276, 324, 324, 24)
+    empty_title_ink = ink(272, 358, 328, 28)
+    empty_body_ink = ink(272, 390, 328, 24)
+    if matched:
+        if (any(pixel(x, y) != b"\x12\x16\x2a" for x, y in ((228, 322), (580, 322), (580, 381)))
+                or pixel(580, 382) != b"\x23\x2a\x47" or row_ink < 100):
+            raise ValueError("Product search match row has not painted")
+    else:
+        clear = all(pixels[(y * width + 276) * 3:(y * width + 600) * 3] == b"\x0d\x10\x20" * 324
+                    for y in range(324, 348))
+        if (not clear or any(pixel(x, y) != b"\x0d\x10\x20" for x, y in ((228, 322), (580, 322), (580, 382)))
+                or empty_title_ink < 100 or empty_body_ink < 100):
+            raise ValueError("Product search empty-result banner has not painted or a result row remains")
+    return {**result, "search_result_rows_observed": int(matched), "search_row_ink_pixels": row_ink,
+            "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
+
+
 def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: str,
                      manifest_sha256: str, kernel_sha256: str, loader_sha256: str,
                      timeout: int = 180) -> dict:
@@ -221,7 +258,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         "expected_manifest_sha256": manifest_sha256, "expected_kernel_sha256": kernel_sha256,
         "expected_loader_sha256": loader_sha256,
         "cold_search_query": PRODUCT_QUERY,
-        "cold_search_scope": "Current content: query absent from the saved default document name",
+        "cold_negative_search_query": PRODUCT_NEGATIVE_QUERY,
+        "cold_search_scope": "Visible empty result for a query absent from title/body, then a visible "
+                             "body-only match before open; positive query absent from the default document name",
     }
     preview.publish_json(latest, report)
     pins = dict(expected_source=expected_source, manifest_sha256=manifest_sha256,
@@ -321,7 +360,10 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                               "sha256": digest, "qmp_index": len(control.trace), "elapsed_s": time.monotonic() - start}
                     entry["stages"].append(record)
                     try:
-                        record.update(product_frame(raw, editor=stage != "ready", content=stage in ("reopened", "saved")))
+                        if stage in ("search-empty", "search-match"):
+                            record.update(product_search_frame(raw, matched=stage == "search-match"))
+                        else:
+                            record.update(product_frame(raw, editor=stage != "ready", content=stage in ("reopened", "saved")))
                         return digest
                     except ValueError as error:
                         record["unready"] = str(error)
@@ -354,8 +396,16 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             keys("spc" if char == " " else char)
                     else:
                         keys("ctrl", "f")
+                        for char in PRODUCT_NEGATIVE_QUERY:
+                            keys(char)
+                        # Search is live on each changed field. Observe its
+                        # empty result before Enter could open an unfiltered row.
+                        screenshot("search-empty")
+                        for _ in PRODUCT_NEGATIVE_QUERY:
+                            keys("backspace")
                         for char in PRODUCT_QUERY:
                             keys(char)
+                        screenshot("search-match")
                         keys("ret")
                         pause(0.5)
                         screenshot("reopened")

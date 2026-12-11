@@ -105,7 +105,12 @@ struct Runtime {
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
     pids: [u64; 3],
+    /// Cleanup clears a dead process slot, so keep app identities separately.
+    app_pids: [u64; APP_COUNT],
     app_graphics: [[u64; 4]; APP_COUNT],
+    /// Kernel-observed end: 0 live, 1 clean exit, 2 abnormal end. Never read
+    /// from a mutable app page and never used to respawn or regrant a dead app.
+    app_ends: [u8; APP_COUNT],
     baseline: usize,
     kernel_tables: usize,
     init_done: bool,
@@ -166,7 +171,9 @@ static mut RUNTIME: Runtime = Runtime {
     compositor_control: 0,
     presentation_retired: false,
     pids: [0; 3],
+    app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
+    app_ends: [0; APP_COUNT],
     baseline: 0,
     kernel_tables: 0,
     init_done: false,
@@ -293,13 +300,14 @@ pub(super) fn manifest(s: &mut State) {
     );
     let [init, key, volume, app, _, _, _, calc] = core::array::from_fn(|i| s.processes[i].pid);
     let e = m4::engine();
-    for p in &s.processes[..8] {
+    // Engine identities are monotonic. Register the whole boot manifest in
+    // slot/PID order before any role-specific grants, including NET before
+    // additional apps and the optional C4 clients.
+    for p in &s.processes[..SLOTS] {
         e.register(p.pid).unwrap();
     }
     let pids = APPS.map(|slot| s.processes[slot].pid);
-    for pid in &pids[2..] {
-        e.register(*pid).unwrap();
-    }
+    runtime().app_pids = pids;
     let registry_root = e.create_endpoint(init).unwrap();
     let registry = e.derive(init, registry_root, RECV).unwrap();
     // Retain the manifest root only in init for replacement group delegations.
@@ -538,7 +546,7 @@ fn construct_group(s: &State) {
     let r = *runtime();
     let init = s.processes[INIT].pid;
     let [comp, source, policy] = GROUP.map(|slot| s.processes[slot].pid);
-    let apps = APPS.map(|slot| s.processes[slot].pid);
+    let apps = r.app_pids;
     let e = m4::engine();
     let registry = [comp, source, policy].map(|pid| {
         e.bootstrap_delegate(init, r.registry_root, pid, SEND)
@@ -547,14 +555,25 @@ fn construct_group(s: &State) {
     let root = e.create_endpoint(comp).unwrap();
     let ingress = e.derive(comp, root, RECV).unwrap();
     let control = e.bootstrap_delegate(comp, root, init, SEND).unwrap();
-    let app_sends = apps.map(|pid| {
+    let app_sends: [[u64; 2]; APP_COUNT] = core::array::from_fn(|index| {
+        if r.app_ends[index] != 0 {
+            return [0; 2];
+        }
+        let pid = apps[index];
         [
             e.bootstrap_delegate(comp, root, pid, SEND).unwrap(),
             e.bootstrap_delegate(comp, root, pid, SEND).unwrap(),
         ]
     });
     e.close(comp, root).unwrap();
-    let app_replies = apps.map(|pid| [channel(e, pid, comp), channel(e, pid, comp)]);
+    let app_replies: [[(u64, u64); 2]; APP_COUNT] = core::array::from_fn(|index| {
+        if r.app_ends[index] != 0 {
+            [(0, 0); 2]
+        } else {
+            let pid = apps[index];
+            [channel(e, pid, comp), channel(e, pid, comp)]
+        }
+    });
     let (source_rx, source_tx) = channel(e, policy, source);
     let (source_reply_rx, source_reply_tx) = channel(e, source, policy);
     let (focus_rx, focus_tx) = channel(e, policy, comp);
@@ -580,28 +599,32 @@ fn construct_group(s: &State) {
             app_sends[index][1],
             app_replies[index][1].0,
         ];
-        for (at, value) in [
-            (544, handles[0]),
-            (552, handles[1]),
-            (560, comp),
-            (568, r.surface_epoch),
-            (576, handles[2]),
-            (584, handles[3]),
-            (592, comp),
-            (600, r.input_epoch),
-            (608, index as u64 + 1),
-            (616, scale),
-            (648, 0),
-            (656, 1),
-            (
-                664,
-                u64::from(cfg!(feature = "native-window-session-probe")),
-            ),
-        ] {
-            put(s, slot, at, value);
+        // An ended process has no mapped startup page. Retain its slot and
+        // identity for the new compositor, but never touch or recreate it.
+        if r.app_ends[index] == 0 {
+            for (at, value) in [
+                (544, handles[0]),
+                (552, handles[1]),
+                (560, comp),
+                (568, r.surface_epoch),
+                (576, handles[2]),
+                (584, handles[3]),
+                (592, comp),
+                (600, r.input_epoch),
+                (608, index as u64 + 1),
+                (616, scale),
+                (648, 0),
+                (656, 1),
+                (
+                    664,
+                    u64::from(cfg!(feature = "native-window-session-probe")),
+                ),
+            ] {
+                put(s, slot, at, value);
+            }
         }
         runtime().app_graphics[index] = handles;
-        for handle in handles {
+        for handle in handles.into_iter().filter(|handle| *handle != 0) {
             require(
                 e.check_display(apps[index], handle).is_err()
                     && e.check_input(apps[index], handle).is_err()
@@ -620,6 +643,8 @@ fn construct_group(s: &State) {
             (24, r.surface_epoch),
             (32, r.input_epoch),
             (40, index as u64 + 1),
+            (48, u64::from(r.app_ends[index])),
+            (56, 0),
         ] {
             put(s, COMP, at + offset, value);
         }
@@ -722,20 +747,24 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         image: GROUP_IMAGE,
         process: r.compositor_process,
         compositor: r.pids[0],
-        apps: core::array::from_fn(|i| (s.processes[APPS[i]].pid, r.app_graphics[i])),
+        apps: core::array::from_fn(|i| (r.app_pids[i], r.app_graphics[i])),
     };
     let e = m4::engine();
     let phase = retirement::authorize(e, init, &authority, a)?;
     if s.processes[COMP].status != Status::Dead {
         return Err(-9);
     }
-    if APPS
-        .iter()
-        .any(|i| matches!(s.processes[*i].status, Status::Dead | Status::Dying))
-        || [SOURCE, POLICY].iter().enumerate().any(|(i, slot)| {
-            s.processes[*slot].status == Status::Dead || s.processes[*slot].pid != r.pids[i + 1]
-        })
-    {
+    if APPS.iter().enumerate().any(|(i, slot)| {
+        let status = s.processes[*slot].status;
+        if r.app_ends[i] == 0 {
+            matches!(status, Status::Dead | Status::Dying)
+                || s.processes[*slot].pid != r.app_pids[i]
+        } else {
+            status != Status::Dead
+        }
+    }) || [SOURCE, POLICY].iter().enumerate().any(|(i, slot)| {
+        s.processes[*slot].status == Status::Dead || s.processes[*slot].pid != r.pids[i + 1]
+    }) {
         return Err(-9);
     }
     if phase == retirement::Phase::Retire {
@@ -775,6 +804,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         || !display::can_bind_fresh()
         || !e.can_create_input_after_exit(r.pids[1])
         || APPS.iter().enumerate().any(|(i, slot)| {
+            if r.app_ends[i] != 0 {
+                return false;
+            }
             let pid = s.processes[*slot].pid;
             e.available_slots(pid) < 4
                 || !e.can_create_owned_endpoints_after_closing(pid, &r.app_graphics[i], 2, &r.pids)
@@ -793,6 +825,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     }
     let e = m4::engine();
     for (i, role) in APPS.into_iter().enumerate() {
+        if r.app_ends[i] != 0 {
+            continue;
+        }
         for handle in r.app_graphics[i] {
             close_recorded(e, s.processes[role].pid, handle);
         }
@@ -830,6 +865,16 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
     print_number(b"WINDOW:COMPOSITOR_PID:", s.processes[COMP].pid);
     Ok(process)
+}
+
+fn record_app_end(slot: usize, kind: u8) {
+    if let Some(index) = APPS.iter().position(|candidate| *candidate == slot) {
+        runtime().app_ends[index] = kind;
+        // State::cleanup follows the observer and closes all process-owned
+        // authority. Restart also requires Status::Dead and an unregistered
+        // Engine identity before accepting this ended-slot record.
+        runtime().app_graphics[index] = [0; 4];
+    }
 }
 
 pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
@@ -873,7 +918,8 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         // Product: an app may end on its own with any code; init reports it
         // to the compositor. Probe builds keep the strict check.
         slot if APPS.contains(&slot) => {
-            require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT")
+            require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT");
+            record_app_end(slot, if s.last_event.code == 0 { 1 } else { 2 });
         }
         COMP => {} // Only init may decide whether/when to replace this group.
         _ => other_exit(s, slot),
@@ -887,6 +933,7 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     // ProcessStatus::Faulted carries the vector, not the exception error code.
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
     require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
+    record_app_end(slot, 2);
 }
 /// The product profile survives an app's own exit, fault or invalid return;
 /// probe and session-route builds keep app ends fatal so their tests stay
@@ -907,6 +954,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
     require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
+    record_app_end(slot, 2);
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a

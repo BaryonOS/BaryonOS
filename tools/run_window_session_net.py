@@ -102,11 +102,14 @@ LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b
 
 
 def serial_head(path: Path) -> bytes:
-    """At most SERIAL_LIMIT bytes of the serial log, without reading the rest of it."""
+    """Read the bounded whole log; an oversized prefix cannot prove success."""
     if not path.exists():
         return b""
     with path.open("rb") as stream:
-        return stream.read(SERIAL_LIMIT)
+        serial = stream.read(SERIAL_LIMIT + 1)
+    if len(serial) > SERIAL_LIMIT:
+        raise ValueError("serial log exceeds size limit")
+    return serial
 
 
 def records(serial: bytes) -> list[dict[str, int]]:
@@ -324,13 +327,15 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
     control = ProductLinkHandshake(directory, time.monotonic() + timeout) if case == "product-link" else None
     start = time.monotonic()
+    deadline = start + timeout
     settled = None
+    settle_completed = False
     alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=stderr)
         try:
-            while time.monotonic() - start < timeout and process.poll() is None:
+            while time.monotonic() < deadline and process.poll() is None:
                 time.sleep(0.25)
                 path = directory / "serial.txt"
                 serial = serial_head(path)
@@ -341,8 +346,13 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 evidence = control.evidence() if control is not None else None
                 if settled is None and evaluate_product(case, serial, evidence)[0]:
                     settled = time.monotonic() + settle
-                if settled is not None and time.monotonic() >= settled:
-                    break
+                if settled is not None and process.poll() is None:
+                    observed = time.monotonic()
+                    if settled <= observed < deadline:
+                        # Latch before TERM/cleanup: waiting for shutdown must
+                        # never complete an unfinished live-guest interval.
+                        settle_completed = True
+                        break
         except (OSError, RuntimeError, ValueError) as error:
             report["control_error"] = f"{type(error).__name__}: {error}"
         finally:
@@ -358,14 +368,19 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
             if control is not None:
                 control.close()
     path = directory / "serial.txt"
-    serial = serial_head(path)
+    try:
+        serial = serial_head(path)
+    except (OSError, ValueError) as error:
+        serial = b""
+        report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
     passed, error = evaluate_product(case, serial, link_control)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
-    if passed and not (alive and settled is not None and time.monotonic() >= settled):
+    if passed and not (alive and settle_completed):
         passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+                  settle_completed_before_stop=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
                   link_control=link_control)
     name = "window-session-net-report.json" if case == "default" else f"window-session-net-{case}-report.json"
@@ -458,7 +473,11 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     except (ValueError, OSError) as error:
         wire = dict(error=f"{type(error).__name__}: {error}")
     link_control = control.evidence() if control is not None else None
-    serial = serial_head(directory / "serial.txt")
+    try:
+        serial = serial_head(directory / "serial.txt")
+    except (OSError, ValueError) as error:
+        serial = b""
+        report["control_error"] = f"{type(error).__name__}: {error}"
     passed, error = evaluate_case(case, serial, process.returncode, wire, evidence, link_control)
     if report.get("control_error"):
         passed, error = False, report["control_error"]

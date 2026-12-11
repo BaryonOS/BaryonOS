@@ -2698,6 +2698,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("NOS_WINDOW", json.dumps(job))
         commands = self.runs("host-checks")
         for required in ("tools/test_window_session.py", "tools.tests.test_package_windows_qemu",
+                         "tools/test_image_viewer.py",
                          "tools/preflight.py --strict", "sdk/examples/window-session/Cargo.toml",
                          "ui/surface-protocol/Cargo.toml", "ui/graphics/Cargo.toml",
                          "for crate in materiaal calculator", "dpkg-query -W qemu-system-x86 ovmf seabios"):
@@ -2997,7 +2998,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "30")
+        self.assertEqual(self.job["timeout-minutes"], "20")
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):

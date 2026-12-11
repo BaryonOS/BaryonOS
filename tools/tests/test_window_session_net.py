@@ -4,7 +4,10 @@ from __future__ import annotations
 import re
 import sys
 import unittest
+import tempfile
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_window_session_net as runner  # noqa: E402
@@ -56,13 +59,27 @@ class Verdict(unittest.TestCase):
             self.assertFalse(passed, later)
             self.assertIn("unexpected lease records", error)
 
-    def test_serial_head_reads_at_most_the_limit(self):
+    def test_serial_head_accepts_the_exact_bound_but_rejects_overflow(self):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "serial.txt"
             self.assertEqual(runner.serial_head(path), b"")
-            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 10))
+            path.write_bytes(b"x" * runner.SERIAL_LIMIT)
             self.assertEqual(len(runner.serial_head(path)), runner.SERIAL_LIMIT)
+            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 1))
+            with self.assertRaisesRegex(ValueError, "serial.*limit|Oversized"):
+                runner.serial_head(path)
+
+    def test_valid_prefix_cannot_hide_a_late_failure_beyond_the_serial_bound(self):
+        import tempfile
+        prefix = MANIFESTS + record()
+        raw = prefix + b"\n" * (runner.SERIAL_LIMIT - len(prefix)) + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
+        self.assertFalse(runner.evaluate(raw)[0])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "serial.txt"
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "serial.*limit|Oversized"):
+                runner.serial_head(path)
 
     def test_truncated_record_is_ignored(self):
         transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
@@ -185,6 +202,108 @@ class ProductCases(unittest.TestCase):
             hook(serial, None)
             self.assertEqual((toggles, hook.phase), (expected, phase))
 
+
+
+class ProductSettleLifecycle(unittest.TestCase):
+    """Fake-clock/process tests of the host verdict, never guest evidence."""
+
+    def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
+                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
+            root = Path(temporary)
+            (root / "esp").mkdir()
+            for name in ("qemu", "code", "vars", "bios", "vga"):
+                (root / name).write_bytes(b"mock host input, never executed")
+            clock = [0.0]
+
+            class Process:
+                returncode = None
+
+                def poll(self):
+                    if self.returncode is None and exit_at is not None and clock[0] >= exit_at:
+                        self.returncode = 7
+                    return self.returncode
+
+                def terminate(self):
+                    self.returncode = -15
+
+                def wait(self, **_):
+                    clock[0] += cleanup
+                    return self.returncode
+
+            process = Process()
+
+            def serial(_):
+                if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
+                    raise ValueError("serial log exceeds size limit")
+                result = MANIFESTS + STARTING
+                if clock[0] >= ready_at:
+                    result += record()
+                if late_failure and process.returncode is not None:
+                    result += b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
+                return result
+
+            mocks = (
+                (runner, "BUILD", root),
+                (runner, "require_isolation", lambda _: None),
+                (runner, "source_hash", lambda: "f" * 64),
+                (runner, "validate_build", lambda *a: {"kernel_feature": "native-window-session-net"}),
+                (runner, "environment", lambda: {"PATH": "mock-path"}),
+                (runner, "firmware", lambda: (root / "code", root / "vars")),
+                (runner, "check_image", lambda _: None),
+                (runner, "qemu_machine", lambda: "pc-q35-10.0"),
+                (runner, "qemu_accel", lambda: "tcg"),
+                (runner, "serial_head", serial),
+                (runner, "SETTLE_S", settle),
+                (runner.shutil, "which", lambda *a, **k: str(root / "qemu")),
+                (runner.volume_disk, "create_image", lambda *a: None),
+                (runner.time, "monotonic", lambda: clock[0]),
+                (runner.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)),
+                (runner.subprocess, "Popen", lambda *a, **k: process),
+            )
+            for owner, name, value in mocks:
+                stack.enter_context(patch.object(owner, name, value))
+            report = runner.run(timeout, root / "bios", root / "vga", [])
+            import json
+            self.assertEqual(json.loads((root / "window-session-net-report.json").read_text()), report)
+            return report
+
+    def test_slow_cleanup_cannot_complete_an_unfinished_guest_settle(self):
+        for delay in (0.0, 0.4, 10.0):
+            with self.subTest(cleanup=delay):
+                report = self.run_clock_case(settle=2.0, cleanup=delay)
+                self.assertFalse(report["passed"])
+                self.assertTrue(report["alive_at_stop"])
+
+    def test_completion_exactly_at_deadline_is_not_before_deadline(self):
+        report = self.run_clock_case(settle=1.75)
+        self.assertFalse(report["passed"])
+
+    def test_completed_live_settle_survives_slow_cleanup(self):
+        report = self.run_clock_case(cleanup=10.0)
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["alive_at_stop"])
+
+    def test_late_ready_record_cannot_borrow_cleanup_time(self):
+        report = self.run_clock_case(ready_at=1.25, cleanup=10.0)
+        self.assertFalse(report["passed"])
+
+    def test_guest_exit_before_settle_cannot_pass(self):
+        report = self.run_clock_case(exit_at=1.0, cleanup=10.0)
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["alive_at_stop"])
+
+    def test_failure_after_settle_is_still_seen_in_final_serial(self):
+        report = self.run_clock_case(late_failure=True)
+        self.assertFalse(report["passed"])
+        self.assertIn("CRITICAL_SERVICE_EXIT", report["error"])
+
+    def test_oversized_serial_replaces_success_with_a_failed_report(self):
+        for moment in ("always", "after-stop"):
+            with self.subTest(moment=moment):
+                report = self.run_clock_case(serial_error=moment)
+                self.assertFalse(report["passed"])
+                self.assertIn("serial log exceeds size limit", report["error"])
 
 if __name__ == "__main__":
     unittest.main()

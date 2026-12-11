@@ -15,7 +15,20 @@ pub struct Authority<const N: usize = 2> {
     pub image: u32,
     pub process: u64,
     pub compositor: u64,
+    /// Four recorded presentation handles for a live app; all zero only after
+    /// the adapter observed its process end and completed kernel teardown.
     pub apps: [(u64, [u64; 4]); N],
+}
+
+fn apps_match_lifecycle<const N: usize>(engine: &Engine, authority: &Authority<N>) -> bool {
+    authority.apps.iter().all(|(pid, handles)| {
+        *pid != 0
+            && if handles.iter().all(|handle| *handle == 0) {
+                !engine.is_registered(*pid)
+            } else {
+                engine.is_registered(*pid) && handles.iter().all(|handle| *handle != 0)
+            }
+    })
 }
 
 pub fn authorize<const N: usize>(
@@ -49,30 +62,25 @@ pub fn authorize<const N: usize>(
     if process.state == PROCESS_RUNNING {
         return Err(-9);
     }
-    if authority
-        .apps
-        .iter()
-        .any(|(pid, _)| !engine.is_registered(*pid))
-    {
+    if !apps_match_lifecycle(engine, authority) {
         return Err(-9);
     }
     Ok(phase)
 }
 
-/// Call only after authorize and adapter checks of live app roles and a dead
-/// current compositor slot. Handles come from kernel bookkeeping, never the
+/// Call only after authorize and adapter checks of live/ended app roles and a
+/// dead current compositor slot. Handles come from kernel bookkeeping, never the
 /// app's mutable startup page. No allocation or delegation occurs here.
 pub fn retire<const N: usize>(engine: &mut Engine, authority: &Authority<N>) -> Result<(), i64> {
     // State and Engine lifecycle checks are separate. Even a stale adapter
     // snapshot must not close app0 before discovering that app1 disappeared.
-    if authority
-        .apps
-        .iter()
-        .any(|(pid, _)| !engine.is_registered(*pid))
-    {
+    if !apps_match_lifecycle(engine, authority) {
         return Err(-9);
     }
     for (pid, handles) in authority.apps {
+        if handles == [0; 4] {
+            continue;
+        }
         for handle in handles {
             match engine.close(pid, handle) {
                 Ok(()) | Err(Error::BadHandle) => {}

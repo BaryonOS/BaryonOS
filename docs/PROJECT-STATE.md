@@ -1,5 +1,81 @@
 # Current project status
 
+## Native product integration checkpoint — 11 December 2026
+
+The existing release workstream [#530](https://github.com/BaryonOS/BaryonOS/issues/530)
+and draft [PR #1115](https://github.com/BaryonOS/BaryonOS/pull/1115) remain the
+integration route. The project owner's temporary takeover mandate covers the
+unavailable domain owners; protected review and acceptance holds remain binding.
+
+Frozen source `9dcc6cbed5c485294f68ffd0e12232529b807fb8` builds the ordinary
+`native-window-session-net` product with `desktop-mode` loader. Source fingerprint
+v3 is `2d2b3020ea4760c52775b4f6e5d412a9055da0b346c6468d7ab7d5b8e0c49420`.
+The inspected ZIP is `BaryonOS-integrated-9dcc6cbe.zip`, SHA-256
+`0a6809307db794c2d21a7b91ac775ed000917db437edefc7d0249e5122e9b84b`.
+The actual two-VM cold workflow passes: create/save, negative search, positive
+body-only search before opening, reopen/append/save, and independent stopped-disk
+decoding. Its report SHA-256 is
+`e9b916ea39586665a69748b8aa17c17c0adf396784f2f0b049a91ebfc2496855`.
+Both VMs were stopped by host QMP quit; this is not clean-shutdown, crash-recovery,
+100-cold-start or endurance acceptance.
+
+The integrated source includes acknowledged-input handling in Materiaal, a
+separate Save/Discard/Cancel application-close decision, authenticated app close
+adapters, and trusted menu/Alt+F4 routing. A close request waits for preceding app
+input and replies; only a real observed process end removes the window. The
+ordinary native UI-close workflow is still being executed at this checkpoint.
+The targeted window suites pass 37 tests, including incremental/full pixel
+agreement, and the separate app/controller tests and native cross-builds pass.
+
+On source `069f5f78`, native execution also confirms monotonic registration of all
+ten processes in the three-app normal profile, genuine viewer exit, and subsequent
+Materiaal storage. Two driver limitations remain recorded: a second Calculator
+result is not proven and two intermediate focus captures were overwritten. The
+separate recovery probe passes live viewer rebind, viewer self-exit, compositor
+replacement without resurrecting it, and survivor edit/save. These are bounded
+execution records; the viewer still lacks the real document-selection portal.
+
+The bounded independent review accepts the repaired network evidence limit and
+the unchanged 20-minute CI budget through `ec734394`; final published-head D2 and
+applicable hosted CI remain open. Local network-namespace execution is unavailable
+with EPERM. The full acceptance matrix, authentication/encryption, complete native
+application integration, reproducibility difference, physical and human evidence
+remain open. The score is unchanged at **46/100**. Continue through #530 by
+finishing the native close workflow, publishing the coherent tree in #1115,
+rebuilding the published source and reviewing the exact resulting evidence.
+
+## PR #998 prerequisite — privacy scanner syntax correction — 11 December 2026
+
+The owner's PR #998 integration task exposed two false positives in the trusted
+base scanner's per-commit check. In an older network-runner test commit, Python
+expressions assembling synthetic console bytes are mistaken for device serial
+values. The final tree is clean, but the history check correctly retains old
+commits in its scope. The correction must therefore land on main before #998 can
+pass the existing trusted-base check.
+
+Lead scope: the scanner's interpretation of Python expressions and focused
+counterexamples, with independent review. Historical commits, allowlists,
+workflow gates and privacy criteria stay intact. The exception now requires a
+fixed literal manifest-pass marker buffer and refuses every additional syntactic
+binding of that name, including local shadowing and parameters. Visible namespace,
+dynamic-execution or reflection mechanisms withdraw the exemption for the whole
+blob, including obtaining or passing references and ordinary aliases. This is a
+conservative syntax check, not general runtime dataflow analysis. All 59 scanner tests pass,
+including rejection of literal values, comments/docstrings and a real historical
+finding that was later deleted. The repaired scanner passes the complete #998
+history through `403c97d6306cbc10aef6d74cb40b87144737e949`; the trusted old scanner
+also accepts this correction's added lines. Progress and whitespace checks pass.
+The hosted reviews identified declaration-value, shadowing and dynamic namespace
+gaps; the added counterexamples cover these cases. A regex prefilter avoids Python
+parsing for files with no added serial-field candidate; selected files still use
+the complete historical blob, and other rules and path findings remain active.
+Independent delta review approves the narrow marker grammar, syntactic fallback
+and prefilter. Main `4e336362a6ed377b715b337491858481dbb52628` is the integration
+base for the renewed published head; required hosted checks remain the landing
+condition.
+This fixes a detection error and accepts no OS criterion; the score
+remains 46/100. See [the assessment](progress/assessments/2026-12-11-pr998-privacy-prerequisite.json).
+
 ## Current handoff — progress reassessment — 24 November 2026
 
 **Assessment: 41 → 43/100.** All 30 previously open criteria were reassessed
