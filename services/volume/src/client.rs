@@ -196,7 +196,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                         }
                 }
         }
-        wire::LIST => {
+        wire::LIST | wire::SEARCH => {
             let count = h.count as usize;
             let mut ok = count <= wire::LIST_MAX
                 && length == count * wire::LIST_ENTRY
@@ -1036,19 +1036,54 @@ impl<T: Transport> Client<T> {
         filter: usize,
         out: &mut [wire::ListEntry; PER_DOMAIN],
     ) -> Result<(usize, u64), Status> {
+        self.pages(wire::LIST, domain, filter, &[], out)
+    }
+
+    /// Content search of the caller's domain: objects whose name or current
+    /// content contains `query` (1..=NAME bytes of UTF-8, ASCII
+    /// case-insensitive), as `list_filtered` pages. A domain change between
+    /// pages restarts the search once from the start; a second change is
+    /// `Stale`. `Io` and `Access` are returned as such, never as zero hits.
+    pub fn search(
+        &mut self,
+        domain: usize,
+        filter: usize,
+        query: &[u8],
+        out: &mut [wire::ListEntry; PER_DOMAIN],
+    ) -> Result<(usize, u64), Status> {
+        if query.is_empty() || query.len() > NAME {
+            return Err(Status::Invalid);
+        }
+        match self.pages(wire::SEARCH, domain, filter, query, out) {
+            Err(Status::Stale) => self.pages(wire::SEARCH, domain, filter, query, out),
+            other => other,
+        }
+    }
+
+    /// Collect the LIST or SEARCH pages of one domain generation.
+    fn pages(
+        &mut self,
+        operation: u16,
+        domain: usize,
+        filter: usize,
+        query: &[u8],
+        out: &mut [wire::ListEntry; PER_DOMAIN],
+    ) -> Result<(usize, u64), Status> {
         let mut count = 0;
         let mut cursor = 0u64;
         let mut generation = None;
         while cursor < PER_DOMAIN as u64 {
             let mut header = Header::new(
-                wire::LIST,
+                operation,
                 self.fresh(),
                 self.epoch,
                 (domain * PER_DOMAIN) as u64,
             );
             header.aux = cursor;
             header.count = filter as u32;
-            let (reply, body) = self.exchange(&header, &[])?;
+            header.length = query.len() as u32;
+            header.name_length = query.len() as u32;
+            let (reply, body) = self.exchange(&header, query)?;
             Self::status(&reply)?;
             if generation.is_some_and(|g| g != reply.revision) {
                 return Err(Status::Stale);

@@ -197,12 +197,27 @@ def _literal_console_buffer(value: ast.expr) -> bool:
                 and not scan_line("", text, [], []))
 
 
+# Visible namespace, execution and reflection access disables the optional syntax exemption.
+# This is a conservative fallback, not an analysis of arbitrary Python runtime effects.
+PYTHON_DYNAMIC_NAMES = {
+    "globals", "locals", "vars", "exec", "eval", "compile", "getattr", "setattr", "delattr",
+    "builtins", "__builtins__", "__import__", "import_module", "__dict__", "__globals__",
+    "__getattr__", "__getattribute__", "__setattr__", "__delattr__", "attrgetter", "methodcaller",
+    "modules", "f_globals", "f_locals", "f_builtins", "f_back", "tb_frame", "__traceback__",
+    "gi_frame", "cr_frame", "ag_frame", "_getframe", "_current_frames", "currentframe",
+    "getouterframes", "getinnerframes", "getframeinfo", "getmodule", "getclosurevars", "stack", "trace",
+    "getattr_static", "getmembers", "getmembers_static",
+}
+
+
 def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]]]:
-    """Exact spans of fixed, unshadowed Python names composing a serial buffer.
+    """Exact name spans that satisfy the conservative Python syntax exception.
 
     Parse the whole blob so comments and multiline strings cannot impersonate code. Only a
     simple assignment to `serial` with an Add expression qualifies. Its first name must have
-    one module-level literal marker buffer binding and no rebinding anywhere in the blob.
+    one module-level literal marker buffer binding and no other syntactic binding of that
+    name anywhere in the blob.
+    Visible dynamic namespace access, including aliases and passed references, cancels it.
     Standalone opaque values and unsupported syntax/encoding retain the ordinary text scan.
     """
     if not path.endswith(".py"):
@@ -220,6 +235,17 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
                     if isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and _literal_console_buffer(node.value)}
     for node in ast.walk(tree):
+        names = ()
+        if isinstance(node, ast.Name):
+            names = (node.id,)
+        elif isinstance(node, ast.Attribute):
+            names = (node.attr,)
+        elif isinstance(node, ast.alias):
+            names = (*node.name.split("."), node.asname)
+        elif isinstance(node, ast.ImportFrom):
+            names = (node.module or "").split(".")
+        if any(name in PYTHON_DYNAMIC_NAMES for name in names):
+            return {}
         rebound = ()
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             declaration = declarations.get(node.id)
@@ -450,7 +476,10 @@ def main(argv=None) -> int:
     def scan_pair(base: str, head: str) -> set[tuple[str, int, str]]:
         files = []
         lines = added_lines(base, head, ROOT, files)
-        names = {path: python_serial_names(path, data) for path, data, _ in files}
+        candidates = {path for path, line, text in lines if line > 0 and path.endswith(".py")
+                      and any(pattern.search(text) for pattern in RULES["serial-field"])}
+        # Select on added lines only, but parse the full commit blob for strings and rebinding.
+        names = {path: python_serial_names(path, data) for path, data, _ in files if path in candidates}
         found = {(path, line, rule) for path, line, text in lines
                  for rule in scan_line(path, text, entries, denylist, names.get(path, {}).get(line, ()))}
         return found | {(path, 0, rule) for path, data, added in files

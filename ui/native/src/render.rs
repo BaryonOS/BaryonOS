@@ -1956,6 +1956,9 @@ pub fn status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => {
             "Geen volledige tekstpreview beschikbaar; er is niets hersteld."
         }
+        Status::SearchNamesOnly => {
+            "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd."
+        }
         Status::Cancelled => "Opslaan geannuleerd. Je tekst blijft open.",
         Status::InputLost => "Invoer onderbroken. Je tekst blijft open.",
         Status::ClipboardCopied => "Tekst gekopieerd.",
@@ -2018,6 +2021,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::NeedsSave => "Bewaar eerst, of bewerk verder.",
         Status::CollectionSavedAssignmentFailed => "Niet verplaatst; heropen en orden.",
         Status::PreviewUnavailable => "Geen preview; niets hersteld.",
+        Status::SearchNamesOnly => "Inhoud zoeken mislukt; herhaal.",
         Status::Cancelled => "Opslaan gestopt. Tekst blijft open.",
         Status::InputLost => "Invoer onderbroken; tekst open.",
         Status::ClipboardTooLong => "Selectie te groot voor klembord.",
