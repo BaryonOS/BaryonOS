@@ -1,5 +1,26 @@
 # Current project status
 
+## Kernel shared modules — 11 December 2026
+
+Branch `refactor/kernel-shared-profile-modules`, based on main
+`e2ad24872d8fb398675d954d97562feee9847d81`, removes twelve equivalent
+`m2_legacy` copies (3,384 lines). Direct module paths retain the existing
+`m2` implementations, parent scope, feature selection and legacy serialization.
+The SDK wait-fixture override remains conditional. Scheduler, paging, ABI and
+capability behavior are unchanged; functionally divergent modules remain separate.
+
+Source-v3 fingerprint:
+`77391d9ba487c3797323cfab875485a5c68fbb13948d649b2c2b7dd50573b609`.
+All eleven selected current/legacy profile builds pass with Rust 1.100.0;
+244 core tests pass (one existing benchmark ignored), 17 standalone helper
+tests pass, and the snapshot-wipe and startup-layout host suites pass.
+The five RTC cases, qsim-job and normal SDK-app QEMU cases pass. All sixteen
+stages of the existing legacy SMP gate pass on QEMU 10.0.13/TCG with matching
+Debian OVMF 2025.02 firmware. No full modern SMP matrix or physical-hardware
+acceptance is claimed. Detailed local command logs are in
+ignored `build/kernel-dedup/`. The roadmap remains 46/100; see the
+[unchanged-score assessment](progress/assessments/2026-12-11-kernel-shared-modules.json).
+
 ## Current handoff — progress reassessment — 24 November 2026
 
 **Assessment: 41 → 43/100.** All 30 previously open criteria were reassessed
