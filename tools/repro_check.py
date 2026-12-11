@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare two isolated builds on this host, without booting QEMU.
 
-With no options, compare the default profile in this checkout. Native profiles
+With no options, compare the default profile in this checkout or source archive.
+Archives without Git metadata report no commit or clean-status claim. Native profiles
 require --canonical-source and --expected-source (a full Git commit). The caller
 must prepare that clean private physical checkout; this tool neither moves source nor
 activates a sandbox. Use the same real path as the build being reproduced, as in
@@ -87,9 +88,29 @@ def selected_source(kernel_feature: str | None, canonical_source: Path | None,
     return physical_directory(canonical_source)
 
 
-def source_record(root: Path, fingerprint, expected_source: str | None = None) -> dict:
-    """Record real Git identity and the v3 inputs; reject changes while reading."""
+def git_metadata_present(root: Path) -> bool:
+    """An invalid marker, including a dangling symlink, is not a source archive."""
+    try:
+        (root / ".git").lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def source_record(root: Path, fingerprint, expected_source: str | None = None,
+                  *, allow_archive: bool = False) -> dict:
+    """Record source identity; only the ordinary profile can use a Git-free archive."""
     root = physical_directory(root)
+    if allow_archive and expected_source is None and not git_metadata_present(root):
+        before = root.stat()
+        digest = fingerprint()
+        after = physical_directory(root).stat()
+        if ((after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)
+                or git_metadata_present(root)):
+            raise ValueError("source changed while recording its archive identity")
+        return {"root": str(root), "commit": None, "status": None,
+                "device": before.st_dev, "inode": before.st_ino,
+                "source_sha256": digest, "source_fingerprint_version": 3}
     if Path(git(root, "rev-parse", "--show-toplevel")) != root:
         raise ValueError("source must name the physical Git checkout root")
 
@@ -172,13 +193,15 @@ def compare(output: Path, *, kernel_feature: str | None = None,
         read_fingerprint = fingerprint
     else:
         read_fingerprint = lambda: fingerprint(build_root)
-    frozen = source_record(build_root, read_fingerprint, expected_source)
+    frozen = source_record(build_root, read_fingerprint, expected_source,
+                           allow_archive=canonical_source is None)
     checker = (frozen if build_root == ROOT else
                source_record(ROOT, lambda: source_hash(ROOT)))
     source = frozen["source_sha256"]
 
     def unchanged():
-        if source_record(build_root, read_fingerprint, expected_source) != frozen:
+        if source_record(build_root, read_fingerprint, expected_source,
+                         allow_archive=canonical_source is None) != frozen:
             raise ValueError("build source changed during comparison")
         if build_root != ROOT and source_record(ROOT, lambda: source_hash(ROOT)) != checker:
             raise ValueError("checker source changed during comparison")

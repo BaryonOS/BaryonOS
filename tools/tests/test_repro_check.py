@@ -173,6 +173,90 @@ class ReproTests(unittest.TestCase):
                 repro.compare(Path(root), builder=builder, fingerprint=lambda: "frozen")
 
 
+class SourceArchiveTests(unittest.TestCase):
+    """Real Git-free inputs; artifact builders remain host unit fixtures."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name).resolve()
+        self.source = self.directory / "source"
+        self.source.mkdir()
+        (self.source / "Cargo.toml").write_text("[workspace]\n")
+        self.output = self.directory / "output"
+        self.output.mkdir()
+        self.calls = []
+        root_patch = patch.object(repro, "ROOT", self.source)
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
+
+    def builder(self, build, target):
+        self.calls.append((build, target))
+        fixture(build, target, source=repro.source_hash(self.source))
+
+    def compare(self, **kwargs):
+        options = dict(builder=self.builder,
+                       fingerprint=lambda: repro.source_hash(self.source))
+        options.update(kwargs)
+        return repro.compare(self.output, **options)
+
+    def test_default_archive_compares_without_claiming_git_identity(self):
+        report = self.compare()
+        self.assertTrue(report["passed"])
+        self.assertEqual(len(self.calls), 2)
+        self.assertFalse(report["canonical_source_requested"])
+        for key in ("build_source", "checker_source"):
+            self.assertIsNone(report[key]["commit"])
+            self.assertIsNone(report[key]["status"])
+            self.assertEqual(report[key]["source_sha256"], repro.source_hash(self.source))
+        self.assertEqual(report["build_source"], report["checker_source"])
+
+    def test_archive_source_change_is_rejected_after_first_build(self):
+        def builder(build, target):
+            self.builder(build, target)
+            (self.source / "Cargo.toml").write_text("[workspace]\n# changed\n")
+
+        with self.assertRaisesRegex(ValueError, "source changed"):
+            self.compare(builder=builder)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_git_marker_appearing_during_fingerprint_is_rejected(self):
+        def fingerprint():
+            digest = repro.source_hash(self.source)
+            (self.source / ".git").write_text("not Git metadata\n")
+            return digest
+
+        with self.assertRaisesRegex(ValueError, "source changed"):
+            self.compare(fingerprint=fingerprint)
+        self.assertEqual(self.calls, [])
+
+    def test_invalid_git_markers_never_fall_back_to_archive(self):
+        marker = self.source / ".git"
+        for kind in ("file", "directory", "dangling-symlink"):
+            with self.subTest(kind=kind):
+                if kind == "file":
+                    marker.write_text("not Git metadata\n")
+                elif kind == "directory":
+                    marker.mkdir()
+                else:
+                    marker.symlink_to(self.directory / "missing-git")
+                try:
+                    with self.assertRaisesRegex(ValueError, "cannot inspect checkout|checkout root"):
+                        self.compare()
+                    self.assertEqual(self.calls, [])
+                finally:
+                    if kind == "directory":
+                        marker.rmdir()
+                    else:
+                        marker.unlink()
+
+    def test_canonical_build_source_without_git_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "cannot inspect checkout|checkout root"):
+            self.compare(canonical_source=self.source, expected_source="0" * 40,
+                         kernel_feature="native-window-session-net")
+        self.assertEqual(self.calls, [])
+
+
 class CanonicalSourceTests(unittest.TestCase):
     """Real Git identities and source hashes; artifact builders are host fixtures."""
 
@@ -238,6 +322,26 @@ class CanonicalSourceTests(unittest.TestCase):
         self.assertEqual([x[2:] for x in self.calls],
                          [(self.source, "native-window-session-net")] * 2)
         self.assertNotEqual(self.calls[0][1], self.calls[1][1])
+
+    def test_canonical_checker_without_git_is_rejected(self):
+        (self.checker / ".git").rename(self.directory / "saved-checker-git")
+        with self.assertRaisesRegex(ValueError, "cannot inspect checkout|checkout root"):
+            self.compare()
+        self.assertEqual(self.calls, [])
+
+    def test_default_git_checkout_retains_real_identity(self):
+        output = self.directory / "default-git"
+        output.mkdir()
+        digest = repro.source_hash(self.checker)
+
+        def builder(build, target):
+            fixture(build, target, source=digest)
+
+        report = repro.compare(output, builder=builder, fingerprint=lambda: digest)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["build_source"]["commit"], self.checker_head)
+        self.assertEqual(report["build_source"]["status"], "")
+        self.assertEqual(report["checker_source"], report["build_source"])
 
     def test_native_requires_physical_source_and_full_commit_pin(self):
         for options in [dict(canonical_source=None), dict(expected_source=None),
