@@ -6,9 +6,8 @@ import io
 import json
 import sys
 import tempfile
-import unittest
 from pathlib import Path
-from unittest import mock
+from unittest import TestCase, main, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_window_session_net as runner  # noqa: E402
@@ -24,7 +23,7 @@ MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
 
-class Verdict(unittest.TestCase):
+class Verdict(TestCase):
     def test_expected_lease_after_startup_record_passes(self):
         transcript = MANIFESTS + STARTING + record()
         self.assertEqual(runner.evaluate(transcript), (True, None))
@@ -88,7 +87,7 @@ class Verdict(unittest.TestCase):
         self.assertNotIn("hostfwd", " ".join(runner.NETWORK))
 
 
-class SmokeLifecycle(unittest.TestCase):
+class SmokeLifecycle(TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b""):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
@@ -188,7 +187,7 @@ class SmokeLifecycle(unittest.TestCase):
                 self.assertFalse(report["passed"])
 
 
-class NamespaceWrapper(unittest.TestCase):
+class NamespaceWrapper(TestCase):
     def test_timeout_writes_a_failed_report_for_each_case(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             build = Path(temporary)
@@ -219,4 +218,4 @@ class NamespaceWrapper(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

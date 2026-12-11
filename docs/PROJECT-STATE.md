@@ -28,8 +28,71 @@ privacy and progress checks pass. The native subgrant regression passes in QEMU
 stops before QEMU because the execution environment denies the private network
 namespace's interface query. The guard remains intact. Hosted acceptance must
 therefore run C4 resolve and the default network smoke on the final head; local
-host/build results do not stand in for those native checks. The score remains 46/100; see
+host/build results do not stand in for those native checks.
+
+Hosted follow-up on `403c97d6306cbc10aef6d74cb40b87144737e949`: the CI
+host-quality and QEMU smoke jobs pass, as do the network-service/subgrant and
+complete native-window workflows. The scale-1 normal/package job proves C4
+resolve with raw QEMU exit 33 (12.63 s), followed by successful packaging:
+https://github.com/BaryonOS/BaryonOS/actions/runs/48775747317/job/149962231042.
+Its default network smoke also passes (21.307 s). This evidence is bound to that
+head; it does not accept a later integration head automatically. The remaining
+privacy-commits failure is the trusted base scanner mistaking a console marker
+identifier in historical commit `997e4c92880f` for a literal device serial.
+Prerequisite #1114 repairs that parser case without changing the allowlist,
+history or required gates, and must land before the final #998 gate run.
+
+Main advanced to `4e336362a6ed377b715b337491858481dbb52628` (#982) and is
+integrated locally without conflicts. The merged six-phase cold-library contract
+and C4 evidence paths pass all 157 workflow, runner and DNS-oracle tests on local
+integration `7c6de538`; an independent delta review finds no blocker. A duplicate
+unittest import is also corrected. Final published-head checks remain required.
+The privacy prerequisite #1114 has landed on main as
+`877556e12fbe4756c92118ab2b8cc3aee37d0ecb`, and that actual main commit is
+integrated. The final review also identified literals hidden within wrapped
+expressions. The final #998 correction checks every nested literal in the RHS;
+only the exact historical END-marker length used as a slice bound remains
+eligible. This preserves the historical console fixture without excluding
+opaque literal values. All 61 scanner tests pass, including the original trim
+fixture and nested string, bytes, numeric, formatted-string, container and call
+arguments. The tested scanner also accepts the complete existing #998 history.
+The final trusted-main per-commit check and source review precede publication;
+final hosted gates remain required. The duplicate TEST-profile renewal finding
+remains tracked in #1106.
+The score remains 46/100; see
 [the assessment](progress/assessments/2026-12-11-pr998-conflicts.json).
+
+## PR #998 prerequisite — privacy scanner syntax correction — 11 December 2026
+
+The owner's PR #998 integration task exposed two false positives in the trusted
+base scanner's per-commit check. In an older network-runner test commit, Python
+expressions assembling synthetic console bytes are mistaken for device serial
+values. The final tree is clean, but the history check correctly retains old
+commits in its scope. The correction must therefore land on main before #998 can
+pass the existing trusted-base check.
+
+Lead scope: the scanner's interpretation of Python expressions and focused
+counterexamples, with independent review. Historical commits, allowlists,
+workflow gates and privacy criteria stay intact. The exception now requires a
+fixed literal manifest-pass marker buffer and refuses every additional syntactic
+binding of that name, including local shadowing and parameters. Visible namespace,
+dynamic-execution or reflection mechanisms withdraw the exemption for the whole
+blob, including obtaining or passing references and ordinary aliases. This is a
+conservative syntax check, not general runtime dataflow analysis. All 59 scanner tests pass,
+including rejection of literal values, comments/docstrings and a real historical
+finding that was later deleted. The repaired scanner passes the complete #998
+history through `403c97d6306cbc10aef6d74cb40b87144737e949`; the trusted old scanner
+also accepts this correction's added lines. Progress and whitespace checks pass.
+The hosted reviews identified declaration-value, shadowing and dynamic namespace
+gaps; the added counterexamples cover these cases. A regex prefilter avoids Python
+parsing for files with no added serial-field candidate; selected files still use
+the complete historical blob, and other rules and path findings remain active.
+Independent delta review approves the narrow marker grammar, syntactic fallback
+and prefilter. Main `4e336362a6ed377b715b337491858481dbb52628` is the integration
+base for the renewed published head; required hosted checks remain the landing
+condition.
+This fixes a detection error and accepts no OS criterion; the score
+remains 46/100. See [the assessment](progress/assessments/2026-12-11-pr998-privacy-prerequisite.json).
 
 ## Current handoff — progress reassessment — 24 November 2026
 
