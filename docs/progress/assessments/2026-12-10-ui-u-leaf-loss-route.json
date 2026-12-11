@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "a16a86496c429ac88eda6c59e6baac4c648d8d56",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/u-leaf-loss-route",
+  "task": "UI-U #589 option B: native retired-leaf case (one injected lost surface reply) and the leaf-loss route fix that opens Users before guest authentication",
+  "previous_score": 46,
+  "criteria": [
+    "U05"
+  ],
+  "summary": "46/100 unchanged. The window-session example can inject one lost surface reply so that exactly one leaf is retired; the runner gains a --leaf-loss route that opens the Users page before guest authentication. Host evidence on a16a86496: tools/test_window_session.py (31 tests), window-session cargo fmt --check and cargo test (1.100.0) exit 0. Not run: the native --leaf-loss QEMU leg on this head (the same commits ran on the pre-squash #973 branch only), scale 2, hosted CI. No criterion is accepted by this change."
+}

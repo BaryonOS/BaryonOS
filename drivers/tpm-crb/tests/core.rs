@@ -1,10 +1,10 @@
 //! Register/protocol host models only. No adapter accesses physical TPM/MMIO;
 //! fabricated protocol test data never counts as a native rollback anchor.
 use nieuw_os_tpm_crb::{
-    codec::{self, NvIndex, Password, PolicySession, Request, Response, Startup},
+    codec::{self, NvIndex, Password, PolicySession, Request, Response, Startup, MAX_RESPONSE},
     transport::{
-        self as crb, Effect, Failure, Fault, Io, IoError, Phase, Poll, Register, Ticket, Transport,
-        BASE, BUFFER_SIZE,
+        self as crb, Effect, Failure, Fault, Io, IoError, Phase, Poll, RawPoll, Register, Ticket,
+        Transport, BASE, BUFFER_SIZE,
     },
 };
 use std::{cell::RefCell, rc::Rc};
@@ -393,40 +393,163 @@ fn exact_completion_and_release_ack_are_required_before_detach() {
         .iter()
         .any(|a| matches!(a, Access::Write(Register::Start, 0))));
 }
-#[test]
-fn create_and_unseal_are_refused_before_any_register_or_buffer_access() {
-    let (mut t, s) = model();
-    ready(&mut t);
-    let before = s.borrow().trace.len();
-    let (key, policy) = ([1u8; 32], [2u8; 32]);
+fn tpm2b(data: &[u8]) -> Vec<u8> {
+    [(data.len() as u16).to_be_bytes().as_slice(), data].concat()
+}
+/// Unseal response: outData and a 32 B-nonce policy session trailer.
+fn unsealed(secret: &[u8]) -> Vec<u8> {
+    let params = tpm2b(secret);
+    let mut b = header(codec::SESSIONS, (14 + params.len() + 37) as u32, 0);
+    b.extend((params.len() as u32).to_be_bytes());
+    b.extend(params);
+    b.extend([0, 32]);
+    b.extend([0x5a; 32]);
+    b.extend([0, 0, 0]);
+    b
+}
+/// CreateSealed response for `policy`: private, public, creation data/ticket.
+fn created(policy: &[u8; 32], private: &[u8]) -> Vec<u8> {
+    let mut public = vec![0x00, 0x08, 0x00, 0x0b];
+    public.extend(codec::SEALED_ATTRIBUTES.to_be_bytes());
+    public.extend(tpm2b(policy));
+    public.extend([0x00, 0x10]);
+    public.extend(tpm2b(&[0x99; 32]));
+    let mut params = tpm2b(private);
+    params.extend(tpm2b(&public));
+    params.extend(tpm2b(&[0x11; 40]));
+    params.extend(tpm2b(&[0x22; 32]));
+    params.extend([0x80, 0x21, 0x40, 0, 0, 1]);
+    params.extend(tpm2b(&[0x33; 64]));
+    session(&params)
+}
+const KEY: [u8; 32] = [1; 32];
+const POLICY: [u8; 32] = [2; 32];
+fn sealing_requests() -> [Request<'static>; 2] {
     let parent = codec::ObjectHandle::new(0x8000_0000).unwrap();
-    let session = PolicySession::new(0x0300_0000, 32).unwrap();
-    let requests = [
+    [
         Request::CreateSealed {
             parent,
-            auth_value: &key,
-            auth_policy: &policy,
-            data: &key,
+            auth_value: &KEY,
+            auth_policy: &POLICY,
+            data: &KEY,
         },
         Request::Unseal {
             item: parent,
-            session,
-            auth_value: &key,
+            session: PolicySession::new(0x0300_0000, 32).unwrap(),
+            auth_value: &KEY,
         },
-    ];
-    for request in requests {
+    ]
+}
+#[test]
+fn create_and_unseal_complete_only_through_poll_raw_into_the_caller_buffer() {
+    let rejected = Failure {
+        fault: Fault::State,
+        effect: Effect::NotStarted,
+    };
+    let secret = [0x53u8; 32];
+    let responses = [created(&POLICY, &[0x66; 150]), unsealed(&secret)];
+    for (request, good) in sealing_requests().into_iter().zip(responses) {
+        let (mut t, s) = model();
+        ready(&mut t);
+        let unseal = matches!(request, Request::Unseal { .. });
         let mut b = [0; codec::MAX_COMMAND];
         let command = codec::encode(request, &mut b).unwrap();
+        s.borrow_mut().auto_response = Some(good.clone());
+        let id = t.execute(&command, 3, 20, 5).unwrap();
+        let before = s.borrow().trace.len();
+        assert_eq!(t.poll(id, 4).unwrap_err(), rejected);
         assert_eq!(
-            t.execute(&command, 3, 20, 5).unwrap_err(),
-            Failure {
-                fault: Fault::Input,
-                effect: Effect::NotStarted
-            }
+            s.borrow().trace.len(),
+            before,
+            "no access on the wrong poll"
         );
+        let mut out = [0xa5u8; MAX_RESPONSE];
+        assert_eq!(
+            t.poll_raw(id, 4, &mut out),
+            Ok(RawPoll::Complete(good.len()))
+        );
+        assert_eq!(&out[..good.len()], &good[..]);
+        assert!(out[good.len()..].iter().all(|x| *x == 0));
+        assert!(
+            s.borrow().buffer.iter().all(|x| *x == 0),
+            "device buffer wiped"
+        );
+        assert_eq!(t.phase(), Phase::Ready);
+        let n = good.len();
+        if unseal {
+            let mut plain = [0u8; codec::MAX_SEALED];
+            assert_eq!(command.decode_unsealed(&out[..n], &mut plain), Ok(32));
+            assert_eq!(plain, {
+                let mut p = [0u8; codec::MAX_SEALED];
+                p[..32].copy_from_slice(&secret);
+                p
+            });
+        } else {
+            let mut private = [0u8; codec::MAX_PRIVATE];
+            let mut public = [0u8; codec::SEALED_PUBLIC];
+            assert_eq!(
+                command.decode_create(&out[..n], &mut private, &mut public),
+                Ok(150)
+            );
+        }
     }
-    assert_eq!(s.borrow().trace.len(), before);
-    assert_eq!(t.phase(), Phase::Ready);
+    // Every other command completes only through poll.
+    let (mut t, s) = model();
+    ready(&mut t);
+    s.borrow_mut().auto_response = Some(empty());
+    let mut b = [0; 128];
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    let mut out = [0xa5u8; MAX_RESPONSE];
+    assert_eq!(t.poll_raw(id, 4, &mut out).unwrap_err(), rejected);
+    assert!(out.iter().all(|x| *x == 0xa5));
+    assert_eq!(t.poll(id, 4), Ok(Poll::Complete(Response::Empty)));
+}
+#[test]
+fn raw_poll_reports_tpm_errors_and_quarantines_malformed_responses_without_output() {
+    let secret = [0x53u8; 32];
+    let mut trailing = unsealed(&secret);
+    let n = trailing.len() as u32 + 1;
+    trailing[2..6].copy_from_slice(&n.to_be_bytes());
+    trailing.push(0);
+    let password_trailer = session(&tpm2b(&secret));
+    let cases = [
+        (1, header(codec::NO_SESSIONS, 10, 0x98e), Fault::Tpm(0x98e)),
+        (0, header(codec::NO_SESSIONS, 10, 0x1df), Fault::Tpm(0x1df)),
+        (1, trailing, Fault::Protocol),
+        (1, password_trailer, Fault::Protocol),
+        (0, created(&[3; 32], &[0x66; 150]), Fault::Protocol),
+        (1, unsealed(&[]), Fault::Protocol),
+    ];
+    for (which, response, fault) in cases {
+        let (mut t, s) = model();
+        ready(&mut t);
+        let mut b = [0; codec::MAX_COMMAND];
+        let command =
+            codec::encode(sealing_requests().into_iter().nth(which).unwrap(), &mut b).unwrap();
+        s.borrow_mut().auto_response = Some(response);
+        let id = t.execute(&command, 3, 20, 5).unwrap();
+        let mut out = [0xa5u8; MAX_RESPONSE];
+        let failure = t.poll_raw(id, 4, &mut out).unwrap_err();
+        assert_eq!(failure.fault, fault);
+        assert!(out.iter().all(|x| *x == 0xa5), "out untouched");
+        let quarantined = s
+            .borrow()
+            .trace
+            .iter()
+            .any(|a| matches!(a, Access::Quarantine));
+        if let Fault::Tpm(_) = fault {
+            assert_eq!(failure.effect, Effect::Completed);
+            assert_eq!(t.phase(), Phase::Ready);
+            assert!(!quarantined);
+            assert!(
+                s.borrow().buffer.iter().all(|x| *x == 0),
+                "device buffer wiped"
+            );
+        } else {
+            assert!(t.is_quarantined());
+            assert!(quarantined);
+        }
+    }
 }
 #[test]
 fn secret_read_is_refused_before_any_register_or_buffer_access() {
