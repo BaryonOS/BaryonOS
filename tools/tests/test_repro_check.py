@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import repro_check as repro
+import run_fpu
 
 
 def fixture(build, target, kernel=b"kernel", loader=b"loader", *, source="frozen",
@@ -183,8 +184,8 @@ class CanonicalSourceTests(unittest.TestCase):
         self.checker = self.repository("checker")
         self.expected = self.git(self.source, "rev-parse", "HEAD")
         self.checker_head = self.git(self.checker, "rev-parse", "HEAD")
-        self.output = self.directory / "output"
-        self.output.mkdir()
+        self.output = self.source / "build/repro-host-test"
+        self.output.mkdir(parents=True)
         self.calls = []
         self.root_patch = patch.object(repro, "ROOT", self.checker)
         self.root_patch.start()
@@ -200,6 +201,7 @@ class CanonicalSourceTests(unittest.TestCase):
         (root / "tools").mkdir(parents=True)
         (root / "tools/build.py").write_text("# Host fixture; never executed as a native builder.\n")
         (root / "Cargo.toml").write_text("[workspace]\n")
+        (root / ".gitignore").write_text("/build/\n/target/\n")
         self.git(root, "init", "-q")
         self.git(root, "add", ".")
         self.git(root, "-c", "user.name=Repro fixture", "-c",
@@ -208,6 +210,11 @@ class CanonicalSourceTests(unittest.TestCase):
 
     def builder(self, build, target, *, source_root, kernel_feature):
         self.calls.append((build, target, source_root, kernel_feature))
+        # Exercise the actual first boundary used by build_materiaal.build_users.
+        # A fixture must not hide an output path the native builder refuses.
+        with patch.object(run_fpu, "ROOT", source_root):
+            run_fpu.private_path(build)
+            run_fpu.private_path(target)
         fixture(build, target, source=repro.source_hash(source_root),
                 kernel_feature=kernel_feature, loader_feature="desktop-mode")
 
@@ -272,7 +279,7 @@ class CanonicalSourceTests(unittest.TestCase):
                ("format_app", {"name": "fixture"})]
         for index, (key, value) in enumerate(bad):
             with self.subTest(key=key, value=value):
-                output = self.directory / f"bad-{index}"
+                output = self.source / "build" / f"bad-{index}"
                 output.mkdir()
 
                 def builder(build, target, **kwargs):
@@ -320,8 +327,8 @@ class CanonicalSourceTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_native_builder_runs_selected_checkout_and_keeps_raw_log(self):
-        build, target = self.directory / "build", self.directory / "target"
-        build.mkdir()
+        build, target = self.source / "build/command", self.source / "target/command"
+        build.mkdir(parents=True)
         with patch.object(repro.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
             repro.build_once(build, target, source_root=self.source,
                              kernel_feature="native-window-session-net")
@@ -341,15 +348,21 @@ class CanonicalSourceTests(unittest.TestCase):
             with self.subTest(flags=flags), patch.object(sys, "argv", ["repro_check.py", *flags]), \
                     patch.object(repro, "BUILD", self.directory / "reports"), \
                     patch.object(repro, "compare", return_value={"passed": True}) as compare, \
+                    patch.dict(os.environ), \
                     patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                os.environ.pop("NOS_BUILD_DIR", None)
                 self.assertEqual(repro.main(), 0)
                 self.assertEqual(compare.call_args.kwargs,
                                  dict(kernel_feature=feature, canonical_source=source,
                                       expected_source=expected))
                 report = json.loads(stdout.getvalue())
                 self.assertTrue(Path(report["report"]).is_file())
+                if source is not None:
+                    self.assertTrue(compare.call_args.args[0].is_relative_to(source / "build"))
+                    with patch.object(run_fpu, "ROOT", source):
+                        run_fpu.private_path(compare.call_args.args[0])
 
-    def test_cli_bad_source_keeps_prior_result_and_writes_new_failure(self):
+    def test_cli_bad_source_keeps_prior_result_without_creating_output(self):
         output = self.directory / "reports/repro-check/previous"
         output.mkdir(parents=True)
         previous = output / "result.json"
@@ -362,9 +375,119 @@ class CanonicalSourceTests(unittest.TestCase):
         report = json.loads(stdout.getvalue())
         self.assertFalse(report["passed"])
         self.assertIn("commit", report["error"])
-        self.assertNotEqual(Path(report["report"]), previous)
+        self.assertIsNone(report["report"])
         self.assertEqual(previous.read_text(), '{"passed":true}\n')
-        self.assertFalse(json.loads(Path(report["report"]).read_text())["passed"])
+        self.assertEqual(list(output.parent.iterdir()), [output])
+
+    def test_compare_refuses_foreign_output_before_native_builder_boundary(self):
+        output = self.directory / "foreign"
+        output.mkdir()
+        with self.assertRaisesRegex(ValueError, "inside the canonical source"):
+            repro.compare(output, canonical_source=self.source, expected_source=self.expected,
+                          kernel_feature="native-window-session-net", builder=self.builder)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(output.iterdir()), [])
+
+    def test_builder_refuses_foreign_build_or_target_before_opening_log(self):
+        inside = self.source / "build/direct"
+        inside.mkdir()
+        foreign = self.directory / "outside"
+        foreign.mkdir()
+        for build, target in ((foreign, inside), (inside, foreign)):
+            with self.subTest(build=build), patch.object(repro.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "inside the canonical source"):
+                    repro.build_once(build, target, source_root=self.source,
+                                     kernel_feature="native-window-session-net")
+                run.assert_not_called()
+                self.assertFalse((build / "repro-build.log").exists())
+
+    def test_cli_refuses_explicit_foreign_output_without_creating_directories(self):
+        foreign = self.directory / "unrelated/new-output"
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(self.source), "--expected-source", self.expected]
+        with patch.object(sys, "argv", flags), patch.object(repro, "BUILD", foreign), \
+                patch.dict(os.environ, {"NOS_BUILD_DIR": str(foreign)}), \
+                patch.object(repro, "compare", return_value={"passed": True}) as compare, \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(repro.main(), 2)
+        compare.assert_not_called()
+        report = json.loads(stdout.getvalue())
+        self.assertFalse(report["passed"])
+        self.assertIsNone(report["report"])
+        self.assertIn("inside the canonical source", report["error"])
+        self.assertFalse(foreign.parent.exists())
+
+    def test_cli_refuses_symlink_output_without_writing_through_it(self):
+        foreign = self.directory / "link-destination"
+        foreign.mkdir()
+        alias = self.source / "build/alias"
+        alias.symlink_to(foreign, target_is_directory=True)
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(self.source), "--expected-source", self.expected]
+        with patch.object(sys, "argv", flags), patch.object(repro, "BUILD", alias), \
+                patch.dict(os.environ, {"NOS_BUILD_DIR": str(alias)}), \
+                patch.object(repro, "compare", return_value={"passed": True}) as compare, \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(repro.main(), 2)
+        compare.assert_not_called()
+        self.assertIsNone(json.loads(stdout.getvalue())["report"])
+        self.assertEqual(list(foreign.iterdir()), [])
+
+    def test_explicit_inside_output_runs_both_actual_path_guards(self):
+        output = self.source / "build/explicit"
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(self.source), "--expected-source", self.expected]
+        compare = repro.compare
+
+        def guarded_compare(path, **kwargs):
+            return compare(path, builder=self.builder, **kwargs)
+
+        with patch.object(sys, "argv", flags), patch.dict(os.environ, {"NOS_BUILD_DIR": str(output)}), \
+                patch.object(repro, "compare", side_effect=guarded_compare), \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(repro.main(), 0)
+        report = json.loads(stdout.getvalue())
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["build_source"]["commit"], self.expected)
+        self.assertEqual(report["checker_source"]["commit"], self.checker_head)
+        self.assertEqual(len(self.calls), 2)
+        for build, target, root, _ in self.calls:
+            self.assertEqual(root, self.source)
+            self.assertTrue(build.is_relative_to(output))
+            self.assertTrue(target.is_relative_to(output))
+        self.assertEqual(self.git(self.source, "status", "--porcelain"), "")
+
+    def test_missing_source_creates_neither_source_nor_foreign_output(self):
+        missing, foreign = self.directory / "missing-source", self.directory / "unrelated/output"
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(missing), "--expected-source", self.expected]
+        with patch.object(sys, "argv", flags), patch.dict(os.environ, {"NOS_BUILD_DIR": str(foreign)}), \
+                patch.object(repro, "BUILD", foreign), patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(repro.main(), 2)
+        self.assertIsNone(json.loads(stdout.getvalue())["report"])
+        self.assertFalse(missing.exists())
+        self.assertFalse(foreign.parent.exists())
+
+    def test_failure_report_does_not_follow_source_replaced_by_symlink(self):
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(self.source), "--expected-source", self.expected]
+        previous = self.directory / "moved-source"
+
+        def replace(path, **kwargs):
+            self.source.rename(previous)
+            self.source.symlink_to(previous, target_is_directory=True)
+            raise ValueError("source changed during comparison")
+
+        with patch.object(sys, "argv", flags), patch.dict(os.environ), \
+                patch.object(repro, "compare", side_effect=replace), \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            os.environ.pop("NOS_BUILD_DIR", None)
+            self.assertEqual(repro.main(), 2)
+        report = json.loads(stdout.getvalue())
+        self.assertFalse(report["passed"])
+        self.assertIsNone(report["report"])
+        self.assertIn("source changed", report["error"])
+        self.assertEqual(list(previous.rglob("result.json")), [])
 
 
 if __name__ == "__main__":

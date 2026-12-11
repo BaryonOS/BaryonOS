@@ -9,6 +9,9 @@ docs/verification/j-cargo-candidates-2026-12-09/rebuild.sh. This is path-pinned
 repeatability, not a path-independent or published-image reproduction claim.
 Source is checked at build/inspection boundaries; an edit reverted within one
 build is not detectable by those checks, so the checkout must have one writer.
+Canonical runs default to that source's build/ directory. An explicit
+NOS_BUILD_DIR must be a physical absolute directory inside that source; native
+builders require both build output and Cargo targets to remain in their checkout.
 
 These profiles export an ESP directory for QEMU's virtual FAT backend, not
 a disk image. image_payload hashes its canonical path/content-hash manifest;
@@ -56,6 +59,34 @@ def physical_directory(path: Path) -> Path:
     return path
 
 
+def native_output(path: Path, source_root: Path) -> Path:
+    """Check the native builder's checkout boundary before creating any output."""
+    message = "native output must be a physical absolute directory inside the canonical source checkout"
+    if not path.is_absolute() or path == source_root or not path.is_relative_to(source_root):
+        raise ValueError(message)
+    current = source_root
+    for part in path.relative_to(source_root).parts:
+        current /= part
+        if part == ".." or current.is_symlink() or (current.exists() and not current.is_dir()):
+            raise ValueError(message)
+    if path != path.resolve():
+        raise ValueError(message)
+    return path
+
+
+def selected_source(kernel_feature: str | None, canonical_source: Path | None,
+                    expected_source: str | None) -> Path:
+    if kernel_feature is not None and kernel_feature not in NATIVE_PROFILES:
+        raise ValueError("unsupported native kernel profile")
+    if canonical_source is None:
+        if kernel_feature is not None or expected_source is not None:
+            raise ValueError("native profiles/source pins require --canonical-source")
+        return ROOT
+    if expected_source is None or re.fullmatch(r"[0-9a-f]{40}", expected_source) is None:
+        raise ValueError("--canonical-source requires a full --expected-source commit")
+    return physical_directory(canonical_source)
+
+
 def source_record(root: Path, fingerprint, expected_source: str | None = None) -> dict:
     """Record real Git identity and the v3 inputs; reject changes while reading."""
     root = physical_directory(root)
@@ -84,7 +115,11 @@ def source_record(root: Path, fingerprint, expected_source: str | None = None) -
 
 def build_once(build: Path, target: Path, *, source_root: Path | None = None,
                kernel_feature: str | None = None) -> None:
+    canonical = source_root is not None or kernel_feature is not None
     source_root = ROOT if source_root is None else source_root
+    if canonical:
+        native_output(build, source_root)
+        native_output(target, source_root)
     env = dict(os.environ, NOS_BUILD_DIR=str(build), NOS_TARGET_DIR=str(target),
                CARGO_TARGET_DIR=str(target))
     command = [sys.executable, "-B", str(source_root / "tools/build.py")]
@@ -132,16 +167,10 @@ def artifacts(build: Path, target: Path, source: str, *,
 def compare(output: Path, *, kernel_feature: str | None = None,
             canonical_source: Path | None = None, expected_source: str | None = None,
             builder=build_once, fingerprint=source_hash) -> dict:
-    if kernel_feature is not None and kernel_feature not in NATIVE_PROFILES:
-        raise ValueError("unsupported native kernel profile")
+    build_root = selected_source(kernel_feature, canonical_source, expected_source)
     if canonical_source is None:
-        if kernel_feature is not None or expected_source is not None:
-            raise ValueError("native profiles/source pins require --canonical-source")
-        build_root, read_fingerprint = ROOT, fingerprint
+        read_fingerprint = fingerprint
     else:
-        if expected_source is None or re.fullmatch(r"[0-9a-f]{40}", expected_source) is None:
-            raise ValueError("--canonical-source requires a full --expected-source commit")
-        build_root = physical_directory(canonical_source)
         read_fingerprint = lambda: fingerprint(build_root)
     frozen = source_record(build_root, read_fingerprint, expected_source)
     checker = (frozen if build_root == ROOT else
@@ -154,6 +183,8 @@ def compare(output: Path, *, kernel_feature: str | None = None,
         if build_root != ROOT and source_record(ROOT, lambda: source_hash(ROOT)) != checker:
             raise ValueError("checker source changed during comparison")
 
+    if canonical_source is not None:
+        native_output(output, build_root)
     physical_directory(output)
     locations = []
     # Reserve both runs before compiling; never reuse an old output or cache.
@@ -203,18 +234,38 @@ def main() -> int:
                         help="existing clean physical checkout at the path being reproduced")
     parser.add_argument("--expected-source", help="full Git commit required at --canonical-source")
     args = parser.parse_args()
-    parent = BUILD / "repro-check"
-    parent.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
+    output = None
     try:
+        build_root = selected_source(args.kernel_feature, args.canonical_source, args.expected_source)
+        if args.canonical_source is None:
+            parent = BUILD / "repro-check"
+        else:
+            # Validate the caller's source before touching any output directory.
+            source_record(build_root, lambda: source_hash(build_root), args.expected_source)
+            selected = Path(os.environ["NOS_BUILD_DIR"]) if "NOS_BUILD_DIR" in os.environ else build_root / "build"
+            parent = native_output(selected, build_root) / "repro-check"
+            native_output(parent, build_root)
+        parent.mkdir(parents=True, exist_ok=True)
+        physical_directory(parent)
+        output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
         report = compare(output, kernel_feature=args.kernel_feature,
                          canonical_source=args.canonical_source, expected_source=args.expected_source)
         code = 0 if report["passed"] else 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         report = {"schema_version": 1, "passed": False, "error": str(error)}
         code = 2
-    save_json(output / "result.json", report)
-    print(json.dumps({"report": str(output / "result.json"), **report}, sort_keys=True))
+    if output is not None and args.canonical_source is not None:
+        try:
+            native_output(output, build_root)
+            physical_directory(output)
+        except (OSError, ValueError) as error:
+            report.update(passed=False, output_error=str(error))
+            code, output = 2, None
+    if output is not None:
+        save_json(output / "result.json", report)
+    # Preflight failures have no safe output location; preserve the error on stdout.
+    report_path = str(output / "result.json") if output is not None else None
+    print(json.dumps({"report": report_path, **report}, sort_keys=True))
     return code
 
 
