@@ -22,15 +22,15 @@ ACPI_DIAGNOSTICS = ("ACPI:UNAVAILABLE:NO_DMAR", "DEVICE-EXECUTION:BLOCKED:ADAPTE
 def snapshots(case="normal"):
     values=[]
     for i,name in enumerate(d.PHASES[case],1):
-        ready=name == "ready";editor=name == "editor";saved=case in d.WRITABLE_CASES and name in ("saved","list","reopened")
+        ready=name in ("ready","deleted","confirm","purged","restored");editor=name == "editor";saved=case in d.WRITABLE_CASES and name in ("saved","list","reopened")
         length=0 if ready or editor else len(d.TEXT)
         keycount=i*8;mouse=6 if case == "normal" and i>1 else 0
         v=dict(READY=1,PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=keycount,MOUSE=mouse,
                INPUT_ACKS=keycount+mouse,SAVE_ACKS=int(saved),SAVED_REVISION=int(saved),
                SAVED_BYTES=len(d.TEXT) if saved else 0,SAVED_SUM=d.TEXT_SUM if saved else 0,
-               SCREEN=1 if name in ("ready","list") else 2,DRAFT_DIRTY=int(name in ("editor","dirty")),
+               SCREEN={"ready":1,"list":1,"restored":1,"deleted":8,"purged":8,"confirm":9}.get(name,2),DRAFT_DIRTY=int(name in ("editor","dirty")),
                DRAFT_BYTES=length,DRAFT_SUM=0 if ready else d.volume.FNV_OFFSET if editor else d.TEXT_SUM,
-               OBJECT=d.U64_MAX if ready else 0,SCALE=1,ERRORS=int(name == "readonly"))
+               OBJECT=d.U64_MAX if ready and name != "restored" else 0,SCALE=1,ERRORS=int(name == "readonly"))
         values.append(v)
     return values
 
@@ -480,6 +480,57 @@ class SparseFrameCounters(unittest.TestCase):
         d.snapshot_checks(stale,None,"normal")
         with self.assertRaisesRegex(ValueError,"Repeated/stale/incomplete presented frame"):
             d.snapshot_checks(stale,before,"normal")
+
+
+class FrO03Chain(unittest.TestCase):
+    """Skeleton oracle for the FR-O03 cold disk chain (no QEMU)."""
+    def version(self, revision, chunks, name=b"Nieuw document"):
+        return {"revision": revision, "length": len(d.TEXT), "name": name, "chunks": list(chunks)}
+
+    def entry(self, present, current=None, history=()):
+        return {"present": present, "current": current or {"revision": 0, "length": 0, "name": b"", "chunks": []},
+                "history": list(history)}
+
+    def table(self, first, *rest):
+        empty = self.entry(False)
+        return {"entries": [first, *rest] + [empty] * (4 - 1 - len(rest))}
+
+    def test_delete_undelete_purge_chain(self):
+        saved = self.version(1, [7])
+        normal = self.table(self.entry(True, saved))
+        deleted = self.table(self.entry(False, history=[saved]))
+        restored = self.table(self.entry(True, self.version(3, [7])))
+        stored = {(7,): d.TEXT}
+        read = lambda v: stored[tuple(v["chunks"])]
+        self.assertEqual(d.fr_o03_check("delete", normal, deleted, read, read)["history"], 1)
+        self.assertEqual(d.fr_o03_check("undelete", deleted, restored, read, read)["sha256"],
+                         hashlib.sha256(d.TEXT).hexdigest())
+        purged = self.table(self.entry(True, self.version(4, [7])))
+        self.assertEqual(d.fr_o03_check("purge", deleted, purged, read, read)["reused"], 1)
+
+    def test_chain_refuses_wrong_bytes_no_reuse_and_pending_keys(self):
+        saved = self.version(1, [7])
+        deleted = self.table(self.entry(False, history=[saved]))
+        restored = self.table(self.entry(True, self.version(3, [8])))
+        stored = {(7,): d.TEXT, (8,): d.TEXT[:-1] + b"X"}
+        read = lambda v: stored[tuple(v["chunks"])]
+        with self.assertRaises(Exception):
+            d.fr_o03_check("undelete", deleted, restored, read, read)
+        stored[(9,)] = d.TEXT
+        for after in (self.table(self.entry(True, self.version(4, [9]))),  # no chunk reuse
+                      self.table(self.entry(True, self.version(4, [7]), [saved])),  # history kept
+                      self.table(self.entry(False), self.entry(True, self.version(1, [7])))):  # other slot
+            with self.assertRaises(Exception):
+                d.fr_o03_check("purge", deleted, after, read, read)
+        with patch.dict(d.FR_O03_ROW_TABS, {"material": None}), self.assertRaises(Exception):
+            d.fr_o03_keys("delete")
+        self.assertEqual(d.fr_o03_keys("delete"), (("deleted", (("tab",),) * 4 + (("delete",), ("alt", "r"))),))
+        self.assertEqual(d.fr_o03_keys("undelete"), (("deleted", (("alt", "r"),)), ("restored", (("ret",),))))
+        purge = dict(d.fr_o03_keys("purge"))
+        self.assertEqual(list(purge), list(d.PHASES["purge"][1:]))
+        self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("tab",), ("ret",)))
+        self.assertEqual([name for name, _ in d.qmp_groups(Path("/x"), "undelete")], ["ready", "deleted", "restored", "close"])
+        self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
 
 
 if __name__ == "__main__":unittest.main()

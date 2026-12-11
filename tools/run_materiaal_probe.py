@@ -28,8 +28,13 @@ from run_system import check_image
 import volume_disk as volume
 
 FEATURES = {"normal": "native-system-materiaal-probe", "keyboard": "native-system-materiaal-probe",
-            "recover": "test-system-materiaal-recover"}
-WRITABLE_CASES = {"normal", "keyboard"}
+            "recover": "test-system-materiaal-recover", "delete": "native-system-materiaal-probe",
+            "undelete": "native-system-materiaal-probe", "purge": "native-system-materiaal-probe"}
+# FR-O03 cold disk chain: normal -> delete -> undelete (exact bytes back), and
+# delete -> purge (history gone; a new save reuses a freed chunk).
+FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete"}
+FRESH_CASES = {"normal", "keyboard"}
+WRITABLE_CASES = FRESH_CASES | set(FR_O03_PARENTS)
 NAMES = ("desktop-init", "keyring-service", "volume-service", "materiaal-app", "native-compositor",
          "input-source", "input-policy", "desktop-controller")
 GATES = ("MATERIAAL:SOURCE:READY", "MATERIAAL:POLICY:READY", "MATERIAAL:COMPOSITOR:READY", "MATERIAAL:FOCUS:READY")
@@ -40,7 +45,10 @@ FINAL_FIELDS = ("DISK_READS", "DISK_WRITES", "DISK_FLUSHES", "LIVE_PROCESSES", "
 END = ("MATERIAAL:CLEANUP:PASS", "MATERIAAL:CASE:PASS", "M1:PASS")
 PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "keyboard": ("ready", "editor", "dirty", "saved", "list", "reopened"),
-          "recover": ("ready", "reopened", "readonly")}
+          "recover": ("ready", "reopened", "readonly"),
+          "delete": ("ready", "deleted"),
+          "undelete": ("ready", "deleted", "restored"),
+          "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened")}
 TEXT = b"nieuw os werkt"
 TEXT_SUM = volume.fnv(TEXT)
 U64_MAX = (1 << 64) - 1
@@ -67,14 +75,16 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
             # SUR1 sparse frames: the first frame sends every tile, every later
             # frame at least its final tile. Pixels are checked exactly elsewhere.
             and current["TILES"] >= TILES + current["FRAMES"] - 1 and current["SCALE"] == 1
-            and current["SCREEN"] in (1, 2, 3) and current["DRAFT_DIRTY"] in (0, 1)
+            and current["SCREEN"] in ((1, 2, 3, 8, 9) if case in FR_O03_PARENTS else (1, 2, 3)) and current["DRAFT_DIRTY"] in (0, 1)
             and current["INPUT_ACKS"] >= current["KEYS"] + current["MOUSE"]
             and current["SAVE_ACKS"] in (0, 1), "Invalid actual frame/counter snapshot")
     require(current["ERRORS"] == 0 if case in WRITABLE_CASES else current["ERRORS"] <= 1,
             "Unexpected app error")
     if current["SAVE_ACKS"]:
-        require((current["SAVED_REVISION"], current["SAVED_BYTES"], current["SAVED_SUM"])
-                == (1, len(TEXT), TEXT_SUM), "Wrong actual save response")
+        # A purged slot keeps its revision counter; its exact value is checked on disk.
+        require((current["SAVED_BYTES"], current["SAVED_SUM"]) == (len(TEXT), TEXT_SUM)
+                and (current["SAVED_REVISION"] >= 1 if case == "purge" else current["SAVED_REVISION"] == 1),
+                "Wrong actual save response")
     else:
         require((current["SAVED_REVISION"], current["SAVED_BYTES"], current["SAVED_SUM"]) == (0, 0, 0),
                 "Saved metadata without an actual COMMIT ACK")
@@ -193,6 +203,14 @@ def phase_matches(name: str, value: dict, case: str) -> bool:
         return screen == 1 and dirty == 0 and saves == 1 and same
     if name == "readonly":
         return screen == 2 and dirty == saves == 0 and same and value["ERRORS"] == 1
+    closed = dirty == saves == 0 and value["OBJECT"] == U64_MAX
+    if name in ("deleted", "purged"):
+        return screen == 8 and closed
+    if name == "confirm":
+        return screen == 9 and closed
+    if name == "restored":
+        # Native: undelete returns to Material with the restored object 0 selected.
+        return screen == 1 and dirty == saves == 0 and value["OBJECT"] == 0
     return False
 
 
@@ -233,6 +251,10 @@ def qmp_groups(directory: Path, case: str) -> list[tuple[str, list[dict]]]:
     reopen = [key("tab") for _ in range(4 if case in WRITABLE_CASES else 3)]
     reopen += [key("ret"), shot("reopened")]
     groups = [("ready", [shot("ready")])]
+    if case in FR_O03_PARENTS:
+        for name, keys in fr_o03_keys(case):
+            groups.append((name, [key(*k) for k in keys] + [shot(name)]))
+        return groups + [("close", [key("f12")])]
     if case in WRITABLE_CASES:
         if case == "keyboard":
             groups += [("editor", [key("ret"), shot("editor")]),
@@ -280,16 +302,82 @@ def validate_qmp(trace: object, directory: Path, case: str) -> None:
                 == json.dumps({"return": {}, "id": request["id"]}, sort_keys=True), "Altered, uncorrelated or failed QMP command")
 
 
+def granted_volume(raw: bytes) -> bytes:
+    """The granted test volume of a disk image; canaries outside it intact."""
+    require(len(raw) == volume.IMAGE_SECTORS * volume.SECTOR, "Wrong generated disk geometry")
+    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.canary(i)
+                for i in range(volume.IMAGE_SECTORS) if not volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS),
+            "Write outside granted test volume")
+    return raw[volume.FIRST*volume.SECTOR:(volume.FIRST+volume.VOLUME_SECTORS)*volume.SECTOR]
+
+
+# FR-O03 native leg.
+# U's FR-O03 key contract (Screen Material, existing keys unchanged): Delete on
+# a focused Object row moves it to Recently deleted; Alt+R opens Recently
+# deleted (Escape back); Enter on a row restores and returns to Material;
+# Shift+Delete on a row asks "Definitief verwijderen?" with focus on Cancel,
+# so Tab then Enter confirms. Rows keep deleted() order.
+# Tab counts fixed by U: the Recently deleted button sits after the rows, so
+# Object(0) is still 4 Tabs away; Alt+R lands on the first deleted row.
+FR_O03_ROW_TABS: dict[str, int | None] = {"material": 4, "deleted": 0}
+
+
+def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...]:
+    """(phase, keys) after the ready capture. Every phase ends on a screen the
+    snapshot can tell apart: Recently deleted (8) or its purge confirm (9)."""
+    require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
+    material, deleted = FR_O03_ROW_TABS["material"], FR_O03_ROW_TABS["deleted"]
+    require(material is not None and deleted is not None, f"FR-O03 {case}: row Tab counts pending the UI slice")
+    open_deleted = (("alt", "r"),) + (("tab",),) * deleted
+    if case == "delete":
+        return (("deleted", (("tab",),) * material + (("delete",),) + open_deleted),)
+    if case == "undelete":
+        return (("deleted", open_deleted), ("restored", (("ret",),)))
+    # Esc from Recently deleted focuses its Material button; Tab wraps to New.
+    return (("deleted", open_deleted), ("confirm", (("shift", "delete"),)), ("purged", (("tab",), ("ret",))),
+            ("editor", (("esc",), ("tab",), ("ret",))),
+            ("dirty", tuple(("spc" if c == " " else c,) for c in TEXT.decode())),
+            ("saved", (("ctrl", "s"),)),
+            # The kernel stop barrier needs saved -> list -> reopened, as in keyboard.
+            ("list", (("esc",),)), ("reopened", (("tab",),) * 4 + (("ret",),)))
+
+
+
+def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) -> dict:
+    """Compare the parent disk's table with this run's table (both decoded by
+    volume_disk.choose); read_* return a version's stored bytes."""
+    require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
+    old, new = before["entries"][0], after["entries"][0]
+    others = [i for i in range(1, len(after["entries"])) if after["entries"][i] != before["entries"][i]]
+    if case == "delete":
+        require(old["present"] and not new["present"] and new["history"]
+                and read_after(new["history"][0]) == read_before(old["current"]) == TEXT
+                and new["history"][0]["name"] == old["current"]["name"], "DELETE did not keep the document as history[0]")
+        require(not others, "Another object changed")
+        return {"case": case, "history": len(new["history"]), "sha256": hashlib.sha256(TEXT).hexdigest()}
+    if case == "undelete":
+        require(not old["present"] and old["history"] and new["present"], "UNDELETE did not make the document present")
+        restored = read_after(new["current"])
+        require(restored == read_before(old["history"][0]) == TEXT and new["current"]["name"] == old["history"][0]["name"],
+                "Restored bytes or name differ from the deleted version")
+        require(not others, "Another object changed")
+        return {"case": case, "revision": new["current"]["revision"], "sha256": hashlib.sha256(restored).hexdigest()}
+    # Create takes the first unlisted slot, which the purge freed: object 0.
+    freed = volume.unique_chunks(old)
+    require(not old["present"] and old["history"] and freed and new["present"] and not new["history"]
+            and read_after(new["current"]) == TEXT, "PURGE left history or the new save is wrong")
+    require(not others, "Another object changed")
+    reused = freed & volume.unique_chunks(new)
+    require(reused, "The new save did not reuse a chunk freed by PURGE")
+    return {"case": case, "freed": len(freed), "reused": len(reused)}
+
+
 def disk_oracle(raw: bytes) -> dict:
     """Reuse the independent volume decoder, but check the actual typed bytes.
     volume.analyse intentionally accepts only its old generated binary fixture;
     do not relabel typed text as that fixture or skip checksums/canaries here.
     """
-    require(len(raw) == volume.IMAGE_SECTORS * volume.SECTOR, "Wrong generated disk geometry")
-    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.canary(i)
-                for i in range(volume.IMAGE_SECTORS) if not volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS),
-            "Write outside granted test volume")
-    data = raw[volume.FIRST*volume.SECTOR:(volume.FIRST+volume.VOLUME_SECTORS)*volume.SECTOR]
+    data = granted_volume(raw)
     table = volume.choose(data)
     item = table["entries"][0]
     require(table["generation"] == 1 and table["clocks"] == [1, 0] and item["present"]
@@ -336,7 +424,7 @@ def validate_frames(frames: dict[str, bytes], case: str) -> dict:
                     "App paint escaped its assigned surface/system chrome changed")
     transitions = {f"{a}->{b}": changed_bounds(frames[a], frames[b]) for a,b in zip(names,names[1:])}
     require(all(bounds is not None for bounds in transitions.values()), "A real UI action changed no actual pixels")
-    if case in WRITABLE_CASES:
+    if "saved" in decoded:
         # Saving must preserve the rendered text/caret area, while the genuine
         # status pixels change. The revision caption is allowed to change;
         # neither that caption nor an arbitrary changed control can substitute
@@ -563,11 +651,9 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
     require(sha256(before) == report.get("before_sha256") and sha256(after) == report.get("after_sha256"),"Disk snapshot hash mismatch")
     active=private_path(directory/"volume.img",regular=True);check_image(active)
     require(active.read_bytes() == after.read_bytes(), "The active QEMU disk differs from the inspected afterimage")
-    oracle=disk_oracle(after.read_bytes())
-    if case == "recover":
-        require(before.read_bytes() == after.read_bytes(),"Cold readonly run changed disk bytes")
-        require(isinstance(report.get("parent_run"),str), "Cold replay requires its actual normal parent")
-        parent_image,parent=parent_run(Path(report["parent_run"]),directory.parent.parent,frozen)
+    if case not in FRESH_CASES:
+        require(isinstance(report.get("parent_run"),str), "Cold replay requires its actual parent")
+        parent_image,parent=parent_run(Path(report["parent_run"]),directory.parent.parent,frozen,FR_O03_PARENTS.get(case,"normal"))
         require(parent["after_sha256"] == report["before_sha256"] and parent_image.read_bytes() == before.read_bytes()
                 and parent.get("machine") == report.get("machine") and parent.get("profile") == report.get("profile")
                 and parent.get("qemu_entry_sha256") == report.get("qemu_entry_sha256")
@@ -576,10 +662,18 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
         same_inputs=("esp/EFI/BOOT/BOOTX64.EFI","OVMF_CODE.fd","OVMF_VARS.template.fd","VGA.rom",*[f"inputs/{name}.elf" for name in NAMES])
         require(all(parent["frozen_artifacts"][name] == frozen_files[name] for name in same_inputs),
                 "Cold loader/firmware/userspace profile differs from its normal parent")
+        if case == "recover":
+            require(before.read_bytes() == after.read_bytes(),"Cold readonly run changed disk bytes")
+            oracle=disk_oracle(after.read_bytes())
+        else:
+            old,new=granted_volume(before.read_bytes()),granted_volume(after.read_bytes())
+            oracle=fr_o03_check(case,volume.choose(old),volume.choose(new),
+                                lambda v:volume.content(old,v),lambda v:volume.content(new,v))
     else:
         require(report.get("parent_run") is None,"Normal replay cannot reference another run")
         data=before.read_bytes()
         require(all(data[i*volume.SECTOR:(i+1)*volume.SECTOR] == (bytes(volume.SECTOR) if volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS else volume.canary(i)) for i in range(volume.IMAGE_SECTORS)),"Normal run was not the canonical empty generated image")
+        oracle=disk_oracle(after.read_bytes())
     return {"native":parsed,"phases":{stage["phase"]:stage["snapshot"] for stage in stages},"frames":pixels,"disk":oracle}
 
 
@@ -588,11 +682,11 @@ def artifact_hashes(directory: Path, *, exclude: tuple[Path, ...] = ()) -> dict:
             for p in directory.rglob("*") if p not in exclude and p.is_file() and p.name != "result.json"}
 
 
-def parent_run(path: Path, build: Path, frozen: str) -> tuple[Path, dict]:
+def parent_run(path: Path, build: Path, frozen: str, expected: str = "normal") -> tuple[Path, dict]:
     directory=private_path(Path(path)).resolve(strict=True)
     require(directory.parent == (build/"run").resolve() and directory.name.startswith("materiaal-"),"Cold parent must be an owned generated run")
     report=load_json(private_path(directory/"result.json",regular=True))
-    require(isinstance(report,dict) and report.get("passed") is True and report.get("case") == "normal","Cold parent must be a complete passing normal case")
+    require(isinstance(report,dict) and report.get("passed") is True and report.get("case") == expected,"Cold parent must be a complete passing "+expected+" case")
     replay(report,directory,frozen)
     return private_path(directory/"volume.after.img",regular=True),report
 
@@ -609,8 +703,8 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
     report_path=private_path(build/"materiaal-probe-report.json")
     publish_json(report_path,{"passed":False,"stage":"preflight","case":case})
     frozen=source_hash();bound=validate_build(build,frozen,case)
-    require((parent is None) == (case in WRITABLE_CASES),"Recover requires one validated normal parent; writable cases accept no parent/disk")
-    parent_image,parent_report=parent_run(parent,build,frozen) if case == "recover" else (None,None)
+    require((parent is None) == (case in FRESH_CASES),"Cold cases require one validated parent; fresh cases accept no parent/disk")
+    parent_image,parent_report=parent_run(parent,build,frozen,FR_O03_PARENTS.get(case,"normal")) if parent else (None,None)
     env=environment();qemu=shutil.which("qemu-system-x86_64",path=env["PATH"]);require(qemu is not None,"Missing existing QEMU")
     entry=external_file(Path(qemu),256*1024*1024);entry_hash=sha256(entry)
     require(vga_rom is not None and (vga_rom_sha256 is None or isinstance(vga_rom_sha256,str) and HEX.fullmatch(vga_rom_sha256)),"Explicit existing VGA ROM required")
@@ -631,11 +725,11 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
         require(sha256(directory/f"inputs/{name}.elf") == item["sha256"],"ELF changed during copy");inputs[f"inputs/{name}.elf"]=item["sha256"]
     for name,value in (("manifest.json",bound["manifest"]),("build-report.json",bound["artifact"])):
         publish_json(directory/"inputs"/name,value);inputs["inputs/"+name]=sha256(directory/"inputs"/name)
-    if case in WRITABLE_CASES: volume.create_image(directory/"volume.img","empty")
+    if case in FRESH_CASES: volume.create_image(directory/"volume.img","empty")
     else: publish(directory/"volume.img",parent_image.read_bytes())
     check_image(directory/"volume.img");publish(directory/"volume.before.img",(directory/"volume.img").read_bytes())
     before=sha256(directory/"volume.before.img")
-    require(case in WRITABLE_CASES or before == parent_report["after_sha256"],"Broken cold disk chain")
+    require(case in FRESH_CASES or before == parent_report["after_sha256"],"Broken cold disk chain")
     command=qemu_arguments(qemu,machine,qmp_transport,case)
     report={"schema_version":1,"passed":False,"scope":"partial native GUI/input/document chain on generated plaintext fixture; not full Materiaal, encrypted durable storage, release or physical hardware acceptance",
             "case":case,"source_sha256":frozen,"source_fingerprint_version":3,"kernel_feature":FEATURES[case],
