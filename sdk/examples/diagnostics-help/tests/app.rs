@@ -1,6 +1,7 @@
 use nieuw_os_diagnostics_help::{
     help::TOPICS, App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
+use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
@@ -361,5 +362,208 @@ fn unsupported_scale_or_cramped_geometry_is_refused() {
         ),
     ] {
         assert_eq!(App::new(geometry, scale).err(), Some(Error::Configuration));
+    }
+}
+
+/// Compare actual app tiles with one independently positioned font line. This
+/// also asserts that the complete glyph height stays above the real footer.
+fn visible_text(
+    app: &App,
+    (width, height): (u32, u32),
+    scale: u32,
+    (x, y): (u32, u32),
+    text: &str,
+    background: u32,
+    color: u32,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+    let (left, top, w, h) = (x * scale, y * scale, font.measure(text), font.height());
+    assert!(left + w <= width, "line is wider than its viewport: {text}");
+    assert!(
+        top + h <= height - 32 * scale,
+        "line is hidden under the footer: {text}"
+    );
+    let mut expected = vec![background; (w * h) as usize];
+    Canvas::new(Rect::new(0, 0, w, h), &mut expected)
+        .unwrap()
+        .text(0, 0, text, font, color);
+    let mut actual = vec![0; expected.len()];
+    let mut pixels = [0; 256];
+    for row in top / 8..(top + h).div_ceil(8) {
+        for column in left / 32..(left + w).div_ceil(32) {
+            let tile = app
+                .render_tile(u64::from(row * width.div_ceil(32) + column), &mut pixels)
+                .unwrap();
+            let r = tile.rectangle();
+            for y in top.max(r.y)..(top + h).min(r.y + u32::from(r.height)) {
+                for x in left.max(r.x)..(left + w).min(r.x + u32::from(r.width)) {
+                    actual[((y - top) * w + x - left) as usize] =
+                        pixels[((y - r.y) * u32::from(r.width) + x - r.x) as usize];
+                }
+            }
+        }
+    }
+    if let Some((at, (actual, expected))) = actual
+        .iter()
+        .zip(&expected)
+        .enumerate()
+        .find(|(_, (a, e))| a != e)
+    {
+        panic!("visible line differs: {text}, scale={scale}, height={height}, pixel={at}, actual={actual:06x}, expected={expected:06x}");
+    }
+}
+
+#[test]
+fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
+    for scale in [1, 2] {
+        for height in [176, 200, 248, 400] {
+            let width = 320;
+            let mut app = App::new(
+                geometry((width * scale) as u16, (height * scale) as u16),
+                scale,
+            )
+            .unwrap();
+            let top = if height < 248 { 68 } else { 108 };
+            let page = ((height - 32 - top) / 36) as usize;
+            for (topic, item) in TOPICS.iter().enumerate() {
+                if topic > 0 {
+                    press(&mut app, PhysicalKey::Down);
+                }
+                let first = (topic + 1).saturating_sub(page);
+                let row_y = top + (topic - first) as u32 * 36;
+                visible_text(
+                    &app,
+                    (width * scale, height * scale),
+                    scale,
+                    (24, row_y + 7),
+                    item.title,
+                    theme::MATERIAAL.accent_soft,
+                    theme::MATERIAAL.text,
+                );
+                app.input(mouse(40 + 40 * scale, 20 + (row_y + 10) * scale, false))
+                    .unwrap();
+                assert!(app.semantics().open);
+                assert_eq!(app.semantics().topic, item.title);
+                press(&mut app, PhysicalKey::Escape);
+                visible_text(
+                    &app,
+                    (width * scale, height * scale),
+                    scale,
+                    (24, row_y + 7),
+                    item.title,
+                    theme::MATERIAAL.accent_soft,
+                    theme::MATERIAAL.text,
+                );
+            }
+            // Footer pixels are never a hidden topic's hit target.
+            app.input(mouse(40 + 40 * scale, 20 + (height - 24) * scale, false))
+                .unwrap();
+            assert!(!app.semantics().open);
+        }
+    }
+}
+
+fn wrapped_test_lines(lines: &[&str], scale: u32) -> Vec<String> {
+    let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+    let mut wrapped = Vec::new();
+    for line in lines {
+        let mut current = String::new();
+        for word in line.split_whitespace() {
+            let joined = if current.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{current} {word}")
+            };
+            if font.measure(&joined) <= 272 * scale {
+                current = joined;
+            } else {
+                wrapped.push(current);
+                current = word.to_owned();
+            }
+        }
+        wrapped.push(current);
+    }
+    wrapped
+}
+
+#[test]
+fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
+    for scale in [1, 2] {
+        for height in [176, 200] {
+            let mut app = App::new(
+                geometry((320 * scale) as u16, (height * scale) as u16),
+                scale,
+            )
+            .unwrap();
+            let page = ((height - 32 - 112) / 24) as usize;
+            let lines = wrapped_test_lines(TOPICS[0].lines, scale);
+            press(&mut app, PhysicalKey::Enter);
+            for (key, first) in [
+                (PhysicalKey::Home, 0),
+                (PhysicalKey::End, lines.len() - page),
+            ] {
+                press(&mut app, key);
+                for (row, line) in lines.iter().skip(first).take(page).enumerate() {
+                    visible_text(
+                        &app,
+                        (320 * scale, height * scale),
+                        scale,
+                        (24, 112 + row as u32 * 24),
+                        line,
+                        theme::MATERIAAL.background,
+                        theme::MATERIAAL.text,
+                    );
+                }
+            }
+            press(&mut app, PhysicalKey::Tab);
+            press(&mut app, PhysicalKey::End);
+            let lines = wrapped_test_lines(
+                &[
+                    "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
+                    "Daarom toont de app geen systeemstatus.",
+                    "De hulp werkt wel volledig offline.",
+                ],
+                scale,
+            );
+            for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
+                visible_text(
+                    &app,
+                    (320 * scale, height * scale),
+                    scale,
+                    (24, 112 + row as u32 * 24),
+                    line,
+                    theme::MATERIAAL.background,
+                    theme::MATERIAAL.text,
+                );
+            }
+            let entries: Vec<_> = (1..=8)
+                .map(|sequence| entry(sequence, Severity::Info))
+                .collect();
+            app.load(&entries, false).unwrap();
+            for (key, sequence) in [(PhysicalKey::Home, 1), (PhysicalKey::End, 9 - page)] {
+                press(&mut app, key);
+                visible_text(
+                    &app,
+                    (320 * scale, height * scale),
+                    scale,
+                    (24, 112),
+                    &sequence.to_string(),
+                    theme::MATERIAAL.background,
+                    theme::MATERIAAL.muted,
+                );
+                visible_text(
+                    &app,
+                    (320 * scale, height * scale),
+                    scale,
+                    (96, 112),
+                    "Info",
+                    theme::MATERIAAL.background,
+                    theme::MATERIAAL.text,
+                );
+            }
+        }
     }
 }

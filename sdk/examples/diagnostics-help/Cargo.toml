@@ -22,6 +22,12 @@ ui-core = { path = "../../../crates/ui-core" }
 nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
 nieuw-os-input-client = { path = "../../input-client", optional = true }
 
+[dev-dependencies]
+# Exercise the same native adapter through the real capability and INP1 engines.
+capability-core = { path = "../../../crates/capability-core" }
+nieuw-os-sdk-runtime = { path = "../../runtime" }
+nieuw-os-input-client = { path = "../../input-client" }
+
 [[bin]]
 name = "diagnostics-help-app"
 path = "src/main.rs"

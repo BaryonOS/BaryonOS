@@ -22,6 +22,14 @@ the ring-3 shell for a window-session app slot.
 2. A page holds at most `MAX_ENTRIES` (32) records in strictly ascending
    sequence order; anything else is refused and leaves the state unchanged.
 3. A tile is acknowledged only for the current frame, in index order.
+4. The native adapter applies an input offer only after the actual INP1 ACK.
+   A superseded offer cancels local focus without performing its old action;
+   an uncertain or failed ACK leaves the app action uncommitted.
+5. Every accepted viewport (at least 320 by 176 logical pixels, at scale 1 or
+   2) has visible content above the footer. Compact windows use a shorter
+   header, and the topic list follows keyboard selection. Pointer hit targets
+   address only visible rows. Open help, diagnostic explanations and granted
+   records scroll to their last page with the arrow, Page or Home/End keys.
 
 ## Authority
 
@@ -33,7 +41,7 @@ separate, reviewed steps.
 ## Commands
 
 ```bash
-cargo +1.90.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --locked --target-dir "$PWD/target"
+cargo +1.100.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --locked --target-dir "$PWD/target"
 ```
 
 ```bash
@@ -51,6 +59,17 @@ The runner compares the slot body with host frames of the same library
 (`tests/native_frame.rs`): the help list, then the no-source diagnostics frame
 after F6 focus and a real Tab key, then F10 and raw QEMU exit 33. It shows
 native delivery of input and pixels, not independent drawing correctness.
+The runner invalidates any previous success before source/build validation
+and host-frame generation. Setup, QEMU and cleanup errors publish a failing
+attempt report; an unsafe or unwritable report destination is a hard error.
+The report retains the actual QMP trace, source/build identity and exit code.
+Host regressions additionally exercise focus cancellation and peer death
+through the real capability and INP1 engines, and compare complete visible
+text lines at the minimum viewport at both scales. They do not prove native
+small-window resizing or physical input-device behavior.
+The added test dependency is the repository's existing `capability-core`,
+under the same project licence; it changes no native grants or external
+dependency versions. `Cargo.lock` records that host-test-only dependency.
 
 ## Not yet done
 

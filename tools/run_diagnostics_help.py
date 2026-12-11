@@ -74,53 +74,68 @@ def validate_build(frozen: str) -> dict:
 
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
-    if not 30 <= timeout <= 1800:
-        raise ValueError("Timeout must be bounded 30..1800 seconds")
-    private_path(BUILD)
-    frozen = source_hash()
-    manifest = validate_build(frozen)
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("diagnostics-help-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
-    frames = host_frames(directory)
-    shutil.copytree(BUILD / "esp", directory / "esp")
-    check_esp(directory / "esp", manifest)
-    for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
-                                  (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
-        info = original.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
-            raise ValueError("Invalid external firmware/ROM")
-        publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
-    check_image(directory / "volume.img")
-    # Same machine as the window-session gate, so the slot geometry is identical.
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
-               "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
-               "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    app = manifest["format_app"]
-    report = dict(schema_version=1, passed=False, smoke=True, source_sha256=frozen,
-                  source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                  kernel_feature=FEATURE, app=app["name"], app_sha256=app["sha256"],
-                  readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
-                  body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
-                  run_directory=str(directory),
-                  command=command, qemu_sha256=sha256(qemu),
-                  scope="Help list and the no-source diagnostics frame drawn by the ring-3 app in the calculator "
-                        "slot after a real Tab key; host frames come from the same library. No journal grant, "
-                        "storage, recovery or accessibility claim.")
+    # Validate the destination before replacing any existing evidence. An
+    # unsafe/unwritable destination is a hard error, never a successful run.
+    private_path(BUILD).mkdir(parents=True, exist_ok=True)
+    report_path = private_path(BUILD / "diagnostics-help-report.json")
+    report = dict(schema_version=1, passed=False, smoke=True, state="starting",
+                  attempt_id=uuid.uuid4().hex, kernel_feature=FEATURE)
     start = time.monotonic()
-    deadline = start + timeout
-    process = control = None
+    process = control = directory = guest_start = None
+    # Invalidate an old success before source/build checks, Cargo, firmware or
+    # any other fallible setup. An interrupted attempt remains non-passing.
+    publish_json(report_path, report)
     try:
+        if not 30 <= timeout <= 1800:
+            raise ValueError("Timeout must be bounded 30..1800 seconds")
+        directory = private_path(BUILD / "run" / ("diagnostics-help-" + report["attempt_id"]))
+        directory.mkdir(parents=True)
+        report["run_directory"] = str(directory)
+        publish_json(directory / "result.json", report)
+        publish_json(report_path, report)
+        frozen = source_hash()
+        report["source_sha256"] = frozen
+        report["source_commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        manifest = validate_build(frozen)
+        env = environment()
+        qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+        code, variables = firmware()
+        frames = host_frames(directory)
+        shutil.copytree(BUILD / "esp", directory / "esp")
+        check_esp(directory / "esp", manifest)
+        for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
+                                      (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
+            info = original.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid external firmware/ROM")
+            publish(directory / name, original.read_bytes())
+        volume_disk.create_image(directory / "volume.img", "empty")
+        check_image(directory / "volume.img")
+        # Same machine as the window-session gate, so the slot geometry is identical.
+        command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+                   "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
+                   "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                   "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                   "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                   "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+                   "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                   "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                   "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+                   "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        app = manifest["format_app"]
+        report.update(app=app["name"], app_sha256=app["sha256"],
+                      readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
+                      body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
+                      run_directory=str(directory),
+                      command=command, qemu_sha256=sha256(qemu),
+                      scope="Help list and the no-source diagnostics frame drawn by the ring-3 app in the calculator "
+                            "slot after a real Tab key; host frames come from the same library. No journal grant, "
+                            "storage, recovery or accessibility claim.")
+        # Host Cargo/setup keeps its own bounds and does not consume the guest
+        # timeout. Total attempt duration and guest duration are kept distinct.
+        guest_start = time.monotonic()
+        deadline = guest_start + timeout
+        report["setup_duration_s"] = guest_start - start
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -136,16 +151,20 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                         control.command("screendump", {"filename": str(path)})
                         if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[phase][0]:
                             report[phase] = dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
-                                                 frame_sha256=sha256(path), seconds=time.monotonic() - start)
+                                                 frame_sha256=sha256(path), seconds=time.monotonic() - guest_start)
                             return
-                    if process.poll() is not None or time.monotonic() >= deadline:
+                    if process.poll() is not None:
+                        raise RuntimeError(f"QEMU exited {process.returncode} before the {phase} frame matched")
+                    if time.monotonic() >= deadline:
                         raise TimeoutError(f"{phase} frame never matched the host frame")
                     time.sleep(0.2)
 
             wait_frame("help")
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
             while (snapshots(serial(directory / "serial.txt"), "COMPOSITOR") or [{}])[-1].get("FOCUSED") != 1:
-                if process.poll() is not None or time.monotonic() >= deadline:
+                if process.poll() is not None:
+                    raise RuntimeError(f"QEMU exited {process.returncode} before F6 focused the app slot")
+                if time.monotonic() >= deadline:
                     raise TimeoutError("F6 never focused the app slot")
                 time.sleep(0.05)
             control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 1})
@@ -165,19 +184,39 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
-        if process is not None and process.poll() is None:
-            try:
-                process.wait(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+        cleanup_errors = []
         if process is not None:
+            try:
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except Exception as error:
+                cleanup_errors.append(f"process: {type(error).__name__}: {error}")
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
-            control.close()
-        report["duration_s"] = time.monotonic() - start
-        publish_json(directory / "result.json", report)
-        publish_json(BUILD / "diagnostics-help-report.json", report)
+            report["qmp_trace"] = control.trace
+            try:
+                control.close()
+            except Exception as error:
+                cleanup_errors.append(f"QMP: {type(error).__name__}: {error}")
+        if cleanup_errors:
+            report.update(passed=False, cleanup_errors=cleanup_errors)
+        report.update(state="complete", duration_s=time.monotonic() - start)
+        if guest_start is not None:
+            report["guest_duration_s"] = time.monotonic() - guest_start
+        # Publish the top-level result even if the private attempt result cannot
+        # be written. A publication error still propagates as a nonzero exit.
+        try:
+            if directory is not None:
+                publish_json(directory / "result.json", report)
+        except Exception as error:
+            report.update(passed=False, publication_error=f"{type(error).__name__}: {error}")
+            raise
+        finally:
+            publish_json(report_path, report)
     print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory")}), flush=True)
     return report
 

@@ -38,9 +38,45 @@ const CONTENT: u32 = HEADER + TABS + 12;
 const ROW: u32 = 36;
 const LINE: u32 = 24;
 const FOOTER: u32 = 32;
-const TOPIC_BODY: u32 = CONTENT + 64;
+const TOPIC_BODY: u32 = CONTENT + 84;
 const TAB_DIAGNOSTICS_X: u32 = PAD + 96;
 const TAB_END_X: u32 = PAD + 240;
+
+/// A compact header leaves one full text line at the accepted 176px minimum.
+/// Coordinates are shared by paint, scrolling and hit testing.
+#[derive(Clone, Copy)]
+struct Layout {
+    compact: bool,
+    header: u32,
+    tabs: u32,
+    content: u32,
+    topic_body: u32,
+    diagnostic_body: u32,
+}
+
+impl Layout {
+    fn for_height(height: u32) -> Self {
+        if height < TOPIC_BODY + LINE + FOOTER {
+            Self {
+                compact: true,
+                header: 32,
+                tabs: 32,
+                content: 68,
+                topic_body: 112,
+                diagnostic_body: 112,
+            }
+        } else {
+            Self {
+                compact: false,
+                header: HEADER,
+                tabs: TABS,
+                content: CONTENT,
+                topic_body: TOPIC_BODY,
+                diagnostic_body: CONTENT + 2 * LINE,
+            }
+        }
+    }
+}
 
 /// One record of a redacted journal page, as a scoped source returned it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -169,7 +205,8 @@ impl App {
             return Err(Error::Configuration);
         }
         let r = geometry.assigned;
-        // The layout needs room for header, tabs, one row and the footer.
+        // The compact layout preserves two list rows or one complete body
+        // line, including its heading/back target and the footer.
         if u32::from(r.width) < 320 * scale
             || u32::from(r.height) < (CONTENT + ROW + FOOTER) * scale
         {
@@ -228,6 +265,7 @@ impl App {
         self.entries = [None; MAX_ENTRIES];
         self.source = Source::Denied;
         self.scroll = 0;
+        self.reveal_topic();
         self.changed()
     }
 
@@ -251,6 +289,7 @@ impl App {
             overwritten,
         };
         self.scroll = 0;
+        self.reveal_topic();
         self.changed()
     }
 
@@ -267,6 +306,10 @@ impl App {
 
     fn logical_width(&self) -> u32 {
         u32::from(self.geometry.assigned.width) / self.scale
+    }
+
+    fn layout(&self) -> Layout {
+        Layout::for_height(self.logical_height())
     }
 
     /// Body-text lines wrapped to the window width, in display order.
@@ -286,21 +329,28 @@ impl App {
 
     /// Lines that fit between `top` and the footer.
     fn fit(&self, top: u32) -> usize {
-        (self.logical_height().saturating_sub(FOOTER + top) / LINE).max(1) as usize
+        (self.logical_height().saturating_sub(FOOTER + top) / LINE) as usize
     }
 
     fn rows(&self) -> usize {
         match (self.tab, self.open) {
             (Tab::Help, true) => self.wrapped_count(TOPICS[self.topic].lines),
-            (Tab::Diagnostics, _) => self.entries().count(),
-            (Tab::Help, false) => 0,
+            (Tab::Diagnostics, _) => match self.source {
+                Source::Granted { count, .. } if count > 0 => count,
+                _ => self.wrapped_count(self.diagnostic_message().1),
+            },
+            (Tab::Help, false) => TOPICS.len(),
         }
     }
 
     fn page(&self) -> usize {
-        match self.tab {
-            Tab::Help => self.fit(TOPIC_BODY),
-            Tab::Diagnostics => self.fit(CONTENT + 2 * LINE),
+        let layout = self.layout();
+        match (self.tab, self.open) {
+            (Tab::Help, false) => {
+                ((self.logical_height() - FOOTER - layout.content) / ROW) as usize
+            }
+            (Tab::Help, true) => self.fit(layout.topic_body),
+            (Tab::Diagnostics, _) => self.fit(layout.diagnostic_body),
         }
     }
 
@@ -313,6 +363,17 @@ impl App {
             self.tab = tab;
             self.open = false;
             self.scroll = 0;
+            self.reveal_topic();
+        }
+    }
+
+    fn reveal_topic(&mut self) {
+        if self.tab == Tab::Help && !self.open {
+            self.scroll = self.scroll.min(self.topic);
+            if self.topic >= self.scroll + self.page() {
+                self.scroll = self.topic + 1 - self.page();
+            }
+            self.scroll = self.scroll.min(self.max_scroll());
         }
     }
 
@@ -328,8 +389,10 @@ impl App {
             _ if self.tab == Tab::Help && !self.open => match key {
                 PhysicalKey::Up => self.topic = self.topic.saturating_sub(1),
                 PhysicalKey::Down => self.topic = (self.topic + 1).min(last),
-                PhysicalKey::Home | PhysicalKey::PageUp => self.topic = 0,
-                PhysicalKey::End | PhysicalKey::PageDown => self.topic = last,
+                PhysicalKey::Home => self.topic = 0,
+                PhysicalKey::End => self.topic = last,
+                PhysicalKey::PageUp => self.topic = self.topic.saturating_sub(page),
+                PhysicalKey::PageDown => self.topic = (self.topic + page).min(last),
                 PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space => {
                     self.open = true;
                     self.scroll = 0;
@@ -348,36 +411,41 @@ impl App {
             PhysicalKey::End => self.scroll = max,
             _ => {}
         }
+        self.reveal_topic();
     }
 
     /// `x`/`y` are logical, relative to the assigned rectangle.
     fn click(&mut self, x: u32, y: u32) {
-        if (HEADER..HEADER + TABS).contains(&y) {
+        let layout = self.layout();
+        if (layout.header..layout.header + layout.tabs).contains(&y) {
             if x < TAB_DIAGNOSTICS_X {
                 self.switch(Tab::Help);
             } else if x < TAB_END_X {
                 self.switch(Tab::Diagnostics);
             }
-        } else if self.tab == Tab::Help && y >= CONTENT {
+        } else if self.tab == Tab::Help
+            && (layout.content..self.logical_height() - FOOTER).contains(&y)
+        {
             if self.open {
-                if y < CONTENT + LINE {
+                if y < layout.content + if layout.compact { 20 } else { LINE } {
                     self.open = false;
                     self.scroll = 0;
+                    self.reveal_topic();
                 }
-            } else if let Some(row) = ((y - CONTENT) / ROW)
+            } else if let Some(row) = ((y - layout.content) / ROW)
                 .try_into()
                 .ok()
-                .filter(|row: &usize| *row < TOPICS.len())
+                .filter(|row: &usize| *row < self.page() && *row + self.scroll < TOPICS.len())
             {
-                self.topic = row;
+                self.topic = row + self.scroll;
                 self.open = true;
                 self.scroll = 0;
             }
         }
     }
 
-    /// Only call with a real, validated INP1 offer. The adapter owns epoch,
-    /// sequence, ACK and superseded-offer handling; this function grants none.
+    /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
+    /// The adapter owns epoch, sequence and ACK; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
         let before = (self.tab, self.topic, self.open, self.scroll);
         match event {
@@ -527,17 +595,30 @@ impl App {
     fn paint(&self, p: &mut Paint<'_>) {
         let width = u32::from(self.geometry.assigned.width) / self.scale;
         let height = self.logical_height();
+        let layout = self.layout();
         let palette = p.palette;
         p.canvas.clear(palette.background);
-        p.fill(0, 0, width, HEADER, palette.surface);
-        p.fill(0, HEADER + TABS - 1, width, 1, theme::DIVIDER);
-        let title = heading(p, PAD, 16, "Hulp en diagnose", width, palette.text);
+        p.fill(0, 0, width, layout.header, palette.surface);
+        p.fill(0, layout.header + layout.tabs - 1, width, 1, theme::DIVIDER);
+        let title = if layout.compact {
+            p.text(
+                PAD,
+                4,
+                "Hulp en diagnose",
+                Size::Body,
+                Weight::Semibold,
+                palette.text,
+            );
+            p.measure("Hulp en diagnose", Size::Body, Weight::Semibold)
+        } else {
+            heading(p, PAD, 16, "Hulp en diagnose", width, palette.text)
+        };
         let brand = p.measure(PRODUCT, Size::Small, Weight::Regular);
         // Narrow windows drop the product label rather than overlap the title.
         if PAD + title + PAD + brand + PAD <= width {
             p.text(
                 width - PAD - brand,
-                22,
+                if layout.compact { 6 } else { 22 },
                 PRODUCT,
                 Size::Small,
                 Weight::Regular,
@@ -559,16 +640,28 @@ impl App {
             } else {
                 Weight::Regular
             };
-            p.text(x, HEADER + 10, label, Size::Body, weight, color);
+            p.text(
+                x,
+                layout.header + if layout.compact { 4 } else { 10 },
+                label,
+                Size::Body,
+                weight,
+                color,
+            );
             if active {
                 let w = p.measure(label, Size::Body, weight);
-                p.fill(x, HEADER + TABS - 3, w, 3, palette.accent);
+                p.fill(x, layout.header + layout.tabs - 3, w, 3, palette.accent);
             }
         }
         match (self.tab, self.open) {
             (Tab::Help, false) => {
-                for (row, topic) in TOPICS.iter().enumerate() {
-                    let y = CONTENT + row as u32 * ROW;
+                for (row, topic) in TOPICS
+                    .iter()
+                    .enumerate()
+                    .skip(self.scroll)
+                    .take(self.page())
+                {
+                    let y = layout.content + (row - self.scroll) as u32 * ROW;
                     if row == self.topic {
                         p.fill(
                             PAD - 12,
@@ -593,14 +686,18 @@ impl App {
                 let topic = &TOPICS[self.topic];
                 p.text(
                     PAD,
-                    CONTENT,
+                    layout.content,
                     "Terug (Esc)",
                     Size::Small,
                     Weight::Regular,
                     palette.accent,
                 );
-                heading(p, PAD, CONTENT + 26, topic.title, width, palette.text);
-                self.lines(p, TOPIC_BODY, topic.lines, palette.text);
+                self.content_heading(
+                    p,
+                    layout.content + if layout.compact { 20 } else { 26 },
+                    topic.title,
+                );
+                self.lines(p, layout.topic_body, topic.lines, palette.text);
             }
             (Tab::Diagnostics, _) => self.diagnostics(p, width, palette),
         }
@@ -634,8 +731,16 @@ impl App {
         });
     }
 
-    fn diagnostics(&self, p: &mut Paint<'_>, width: u32, palette: Palette) {
-        let (title, lines): (&str, &'static [&'static str]) = match self.source {
+    fn content_heading(&self, p: &mut Paint<'_>, y: u32, text: &str) {
+        if self.layout().compact {
+            p.text(PAD, y, text, Size::Body, Weight::Semibold, p.palette.text);
+        } else {
+            heading(p, PAD, y, text, self.logical_width(), p.palette.text);
+        }
+    }
+
+    fn diagnostic_message(&self) -> (&'static str, &'static [&'static str]) {
+        match self.source {
             Source::NotGranted => (
                 "Geen diagnosebron toegekend",
                 &[
@@ -651,23 +756,33 @@ impl App {
                     "Privacygevoelige details krijgt alleen beheer te zien.",
                 ],
             ),
-            Source::Granted { count: 0, .. } => ("Geen meldingen", &["Er zijn geen meldingen."]),
-            Source::Granted { overwritten, .. } => {
-                let note = if overwritten {
+            Source::Granted { .. } => ("Geen meldingen", &["Er zijn geen meldingen."]),
+        }
+    }
+
+    fn diagnostics(&self, p: &mut Paint<'_>, width: u32, palette: Palette) {
+        let layout = self.layout();
+        if let Source::Granted { count, overwritten } = self.source {
+            if count > 0 {
+                let note = if width < 600 && overwritten {
+                    "Oude meldingen overschreven"
+                } else if width < 600 {
+                    "Details afgeschermd"
+                } else if overwritten {
                     "Afgeschermd; oudere meldingen zijn al overschreven."
                 } else {
                     "Afgeschermd: details zijn weggelaten."
                 };
-                heading(p, PAD, CONTENT, "Meldingen", width, palette.text);
+                self.content_heading(p, layout.content, "Meldingen");
                 p.text(
                     PAD,
-                    CONTENT + 30,
+                    layout.content + if layout.compact { 24 } else { 30 },
                     note,
                     Size::Small,
                     Weight::Regular,
                     palette.muted,
                 );
-                let top = CONTENT + 2 * LINE;
+                let top = layout.diagnostic_body;
                 let columns = [PAD, PAD + 72, PAD + 216, PAD + 352];
                 for (row, entry) in self
                     .entries()
@@ -703,9 +818,10 @@ impl App {
                 }
                 return;
             }
-        };
-        heading(p, PAD, CONTENT, title, width, palette.text);
-        self.lines(p, CONTENT + 2 * LINE, lines, palette.text);
+        }
+        let (title, lines) = self.diagnostic_message();
+        self.content_heading(p, layout.content, title);
+        self.lines(p, layout.diagnostic_body, lines, palette.text);
     }
 }
 

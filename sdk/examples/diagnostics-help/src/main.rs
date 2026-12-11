@@ -14,6 +14,7 @@ mod support;
 #[path = "../../calculator/src/bootstrap.rs"]
 #[allow(dead_code)] // `self_pid` is only needed for the later rebind ([8]) check.
 mod bootstrap;
+mod input;
 
 use bootstrap::Bootstrap;
 use nieuw_os_diagnostics_help::App;
@@ -151,21 +152,18 @@ pub extern "C" fn help_main() -> ! {
                 Ok(Peek::Offer(offer)) => offer,
                 Err(_) => fail(30),
             };
-            match offer.event() {
-                nieuw_os_input_client::Event::Key(_) => keys += 1,
-                nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
-                _ => {}
-            }
-            app.input(offer.event()).unwrap_or_else(|_| fail(32));
-            match input.ack(&offer) {
-                Ok(AckOutcome::Acknowledged) => acks += 1,
-                Ok(AckOutcome::Superseded) => {
-                    app.input(nieuw_os_input_client::Event::Cancel(
-                        nieuw_os_input_client::CancelReason::Resync,
-                    ))
-                    .unwrap_or_else(|_| fail(33));
+            match input::apply(&mut app, &mut input, &offer) {
+                Ok(AckOutcome::Acknowledged) => {
+                    acks += 1;
+                    match offer.event() {
+                        nieuw_os_input_client::Event::Key(_) => keys += 1,
+                        nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
+                        _ => {}
+                    }
                 }
-                Err(_) => fail(31),
+                Ok(AckOutcome::Superseded) => {}
+                Err(input::Error::Session(_)) => fail(31),
+                Err(input::Error::App(_)) => fail(32),
             }
         }
         // At most eight tile transactions; ACK only after the real COMMIT reply.
