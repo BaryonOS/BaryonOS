@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "518627e06a270f69bcce832bddf587578c4dc773",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-43lzs9",
+  "task": "CI maintenance: replace hard-coded preservation-call and component-leaf counts with explicit records (#494)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. CI maintenance only: two host tests no longer pin total counts (51 preservation calls, 16 component leaves) that every new gate had to bump. They now check explicit, independent records of the mandatory items for presence, duplicates and, for preservation calls, that the frozen verifier judged exactly the calls in the workflow YAML. No workflow, catalogue, gate, required check or acceptance criterion changes; no criterion moves."
+}
