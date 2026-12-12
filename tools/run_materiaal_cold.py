@@ -20,7 +20,8 @@ from soak_check import soak_check
 import volume_disk
 
 
-PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release")
+PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release",
+                    "native-window-session-apps")
 PRODUCT_TEXT = b"baryon 2026"
 PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
 PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
@@ -61,6 +62,11 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
             or not isinstance(qemu.get("minimum_version"), str)
             or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", qemu["minimum_version"]) is None):
         raise ValueError("Product session/QEMU contract differs")
+    if manifest["kernel_feature"] == "native-window-session-apps" and (
+            type(session.get("app_count")) is not int or session["app_count"] != 3
+            or session["initial_processes"] != 10 or session.get("authentication_integrated") is not False
+            or session.get("classification") != "public-workspace-research"):
+        raise ValueError("Three-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
     files = manifest.get("files")
     if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:

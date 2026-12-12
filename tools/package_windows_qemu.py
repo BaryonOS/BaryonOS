@@ -22,7 +22,9 @@ SESSION_PROFILE = "native-system-session-preview"
 WINDOW_PROFILE = "native-window-session"
 # FR-N01 Friday candidate: the same window session plus the resident DHCP network service.
 WINDOW_NET_PROFILE = "native-window-session-net"
-WINDOW_PROFILES = (WINDOW_PROFILE, WINDOW_NET_PROFILE)
+WINDOW_APPS_PROFILE = "native-window-session-apps"
+NETWORK_PROFILES = (WINDOW_NET_PROFILE, WINDOW_APPS_PROFILE)
+WINDOW_PROFILES = (WINDOW_PROFILE, *NETWORK_PROFILES)
 APP_NAMES = (
     "desktop-init",
     "keyring-service",
@@ -121,6 +123,8 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
     window_session = manifest.get("kernel_feature") in WINDOW_PROFILES
     expected_loader = "desktop-mode" if window_session else "framebuffer"
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
+    if manifest.get("kernel_feature") == WINDOW_APPS_PROFILE:
+        names += ("image-viewer-app",)
     if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
             or manifest.get("source_fingerprint_version") != 3
@@ -132,7 +136,7 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         raise ValueError("Build source fingerprint differs from the current checkout")
 
     materiaal = manifest.get("materiaal")
-    network = manifest.get("kernel_feature") == WINDOW_NET_PROFILE
+    network = manifest.get("kernel_feature") in NETWORK_PROFILES
     if (not isinstance(materiaal, dict)
             or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps",
                                   *(("network_service",) if network else ())}
@@ -272,7 +276,7 @@ def package_bundle(
             f"Own x86_64 UEFI kernel; {manifest['kernel_feature']}; one q35-8.2 CPU, "
             "automatic WHPX initialization probe with explicit TCG fallback, 256 MiB RAM; "
             + ("QEMU user networking for the resident service; "
-               if manifest["kernel_feature"] == WINDOW_NET_PROFILE else "network disabled; ")
+               if manifest["kernel_feature"] in NETWORK_PROFILES else "network disabled; ")
             + "read-only ESP directory exposed via fat:esp; no direct host disk or other host directories configured."
         ),
         "source_commit": git_commit(),
@@ -306,17 +310,19 @@ def package_bundle(
         ],
     }
     if manifest["kernel_feature"] in WINDOW_PROFILES:
-        network = manifest["kernel_feature"] == WINDOW_NET_PROFILE
+        network = manifest["kernel_feature"] in NETWORK_PROFILES
+        viewer = manifest["kernel_feature"] == WINDOW_APPS_PROFILE
         package_manifest["session"] = {
             "classification": "public-workspace-research",
             "authentication_integrated": False,
-            "initial_processes": len(WINDOW_APP_NAMES) + network,
-            "app_count": 2,
+            "initial_processes": len(WINDOW_APP_NAMES) + network + viewer,
+            "app_count": 2 + viewer,
             "width": 1280,
             "height": 720,
         }
+        applications = "Files, Calculator and Photos" if viewer else "Files and Calculator"
         package_manifest["limitations"].append(
-            "Public research workspace with Materiaal and Calculator; no account/password/biometric/FIDO2 authentication is integrated."
+            f"Public research workspace with {applications}. No account/password/biometric/FIDO2 authentication is integrated."
         )
         if network:
             package_manifest["limitations"].append(

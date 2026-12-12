@@ -74,15 +74,16 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
 
-    def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
+    def test_launcher_attaches_user_networking_only_for_network_profiles(self):
         launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
         start = launcher.index("$arguments = @(")
         split = launcher.index("    if ($network) {", start)
         base = launcher[start:split]
         self.assertNotIn("-nic", base)
         self.assertNotIn("-netdev", base)
-        self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
-        self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
+        self.assertIn('$network = $manifest.kernel_feature -cin @("native-window-session-net", "native-window-session-apps")', launcher)
+        self.assertIn('$viewer = $manifest.kernel_feature -ceq "native-window-session-apps"', launcher)
+        self.assertIn('$expectedProcesses = if ($viewer) { 10 } elseif ($network) { 9 } else { 8 }', launcher)
         branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
         network, offline = branch.split("} else {")
         # Tested equals delivered: the exact argument list of the native runner's NETWORK.
@@ -166,6 +167,12 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertEqual(manifest["kernel_feature"], package.WINDOW_NET_PROFILE)
         self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1)
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
+
+    def test_viewer_rejects_probes_and_other_desktop_profiles_before_building(self):
+        for options in ({}, {"probe": True}, {"session_preview": True}, {"hid_probe": True},
+                        {"fault_injection": True}):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "Photos"):
+                build_materiaal.build_users(window_session=bool(options), image_viewer=True, **options)
 
     def test_window_apps_keeps_calculator_viewer_and_network_service(self):
         self.window_profile("native-window-session-apps")

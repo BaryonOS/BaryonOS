@@ -126,6 +126,28 @@ try {
     if (-not $rejected) { throw "False authentication claim was accepted." }
     $passed++
     $manifest.session.authentication_integrated = $false
+    $manifest.kernel_feature = "native-window-session-apps"
+    $manifest.session.initial_processes = 10
+    $manifest.session.app_count = 3
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    & $launcher -QemuPath $QemuPath -CheckOnly
+    $passed++
+    foreach ($invalid in @(@{initial_processes=9}, @{app_count=2}, @{app_count="3"})) {
+        $key = @($invalid.Keys)[0]
+        $original = $manifest.session[$key]
+        $manifest.session[$key] = $invalid[$key]
+        $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+        $rejected = $false
+        try { & $launcher -QemuPath $QemuPath -CheckOnly } catch {
+            if ($_.Exception.Message -notlike "*fixed-process*") { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw "Invalid Photos session was accepted." }
+        $manifest.session[$key] = $original
+        $passed++
+    }
+    $manifest.session.initial_processes = 8
+    $manifest.session.app_count = 2
     foreach ($profile in @("native-window-session-probe", "native-window-session-hidpi")) {
         $manifest.kernel_feature = $profile
         $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8

@@ -2,9 +2,12 @@
 
 This is an experimental VM test build of the custom x86_64 kernel with the
 native desktop profile (see `manifest.json`). `native-window-session` opens
-a public research workspace at 1280×720 with Materiaal and Rekenmachine,
+a public research workspace at 1280×720 with Files and Calculator,
 custom windows and proportional text. The profile starts eight isolated
-processes for the two applications and their system services. No account,
+processes for the two applications and their system services.
+`native-window-session-net` adds the network service. The networked
+`native-window-session-apps` profile also includes Photos in its own process,
+for ten initial processes in total. No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens
 directly and is not a secured personal user session.
 
@@ -74,7 +77,7 @@ loader and firmware to the source version.
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only EFI
 directory. No directly attached host disk, USB pass-through or clipboard
-integration is configured. Only a `native-window-session-net` bundle gets a
+integration is configured. Only the `native-window-session-net` and `native-window-session-apps` bundles get a
 network device: QEMU user networking (libslirp NAT), so outbound guest traffic
 goes through this PC's own internet connection. Only the guest's DHCP network
 service uses it; no app has a network path yet, and no host port is forwarded

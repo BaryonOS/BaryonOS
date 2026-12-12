@@ -390,7 +390,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_task_grant_volume_users()
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
-        extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        extra_env, qsim_report = build_materiaal_users(
+            probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES),
+            window_session=kernel_feature in WINDOW_FEATURES,
+            fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
+                                               "test-window-session-readonly", "test-window-session-readonly-mode"),
+            session_preview=kernel_feature == "native-session-route",
+            hid_probe=kernel_feature == "native-hid-input-probe",
+            image_viewer=kernel_feature == "native-window-session-apps",
+        )
         if kernel_feature in WINDOW_NET_FEATURES:
             from build_users import inspect_user
             users = build_network_service()
@@ -656,16 +664,6 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         format_app = {"name": "image-viewer-app", "slot": "calculator",
                       "sha256": sha256(viewer), "elf": inspect_user(viewer)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
-    if kernel_feature == "native-window-session-apps":
-        # K extra app slots (#614): the FR-A03 image viewer runs in its own slot
-        # after the roles; the calculator keeps its slot.
-        from build_users import inspect_user
-        viewer_target = TARGET / "window-apps-image-viewer"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
-                   "build-window-apps-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
-        viewer = viewer_target / "x86_64-unknown-none/release/image-viewer-app"
-        extra_env["NOS_IMAGE_VIEWER_ELF"] = str(viewer.resolve())
-        qsim_report["apps"].append({"name": "image-viewer-app", "sha256": sha256(viewer), "elf": inspect_user(viewer)})
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users

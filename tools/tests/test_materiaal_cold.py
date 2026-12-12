@@ -479,6 +479,9 @@ class ProductBundleTests(unittest.TestCase):
     def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
         for profile in runner.PRODUCT_FEATURES:
             self.manifest["kernel_feature"] = profile
+            if profile == "native-window-session-apps":
+                self.manifest["session"].update(classification="public-workspace-research",
+                                                authentication_integrated=False, app_count=3, initial_processes=10)
             self.write_manifest()
             self.assertEqual(self.validate(), self.manifest)
 
