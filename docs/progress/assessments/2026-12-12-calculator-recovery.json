@@ -1,9 +1,9 @@
 {
   "date": "2026-12-12",
-  "source_commit": "962eee78f8c0e554f50d354f3041a901c2992de0",
+  "source_commit": "3e1ca039ca4b7194f67812a68daff98f350e5a3d",
   "assessment_basis": "parent_commit",
   "branch": "codex/calculator-recovery",
-  "task": "Clarify compiled locale coverage and distinguish current input from history in both language builds (FR-A08, FR-U03, FR-U05).",
+  "task": "Keep the initial Calculator field inactive until input arrives and require the exact localized Undo hint after leaving history (FR-A08, FR-U03, FR-U05).",
   "previous_score": 46,
-  "summary": "46/100 unchanged. Localized messages and targeted tests do not establish end-to-end app acceptance, hardware behavior or independent usability."
+  "summary": "46/100 unchanged. The retained-frame test reproduced a spurious initial caret. At 8b89b4c7 both locale suites passed 79 tests each and the native Calculator result journey passed with raw QEMU exit 33. At the assessed test-only change all seven combined tests passed in both locales. This does not establish full app, accessibility or hardware acceptance."
 }
