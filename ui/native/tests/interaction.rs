@@ -539,6 +539,11 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
                 StorageError::Uncertain
             )))
         );
+        match UI.language_tag {
+            "nl" => assert_eq!(status.label, "Opslag onzeker. Je tekst blijft open."),
+            "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
+            tag => panic!("Missing uncertain status for {tag}"),
+        }
         assert_eq!(status.label, UI.fs_storage_uncertain);
         assert_eq!(
             ENGLISH.fs_storage_uncertain,

@@ -43,7 +43,7 @@ catalog! {
     fs_readonly_device: "Read-only on this device.", "Alleen lezen op dit apparaat.";
     fs_document_opened: "Document opened.", "Document geopend.";
     fs_unsaved_changes: "Unsaved changes.", "Wijzigingen nog niet opgeslagen.";
-    fs_saving: "Saving…", "Opslaan...";
+    fs_saving: "Saving…", "Opslaan…";
     fs_saved_device: "Saved to this device.", "Op dit apparaat opgeslagen.";
     fs_renamed_pending_save: "Renamed. Save to keep the change.", "Naam gewijzigd. Bewaar om de wijziging vast te leggen.";
     fs_restored_revision: "Earlier content saved as a new revision.", "Eerdere inhoud als nieuwe revisie bewaard.";
