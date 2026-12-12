@@ -85,7 +85,76 @@ impl super::Icon {
 }
 
 const N: usize = Symbol::EmptyFiles as usize + 1;
-static ATLAS: &[u8; N * 48 * 48] = include_bytes!("../assets/orbital-icons.a8");
+// Keep the full A8 export as the sole source. Omit transparent margins
+// at compile time to fit the compositor's 512 KiB read-only segment.
+const SOURCE: &[u8; N * 48 * 48] = include_bytes!("../assets/orbital-icons.a8");
+#[derive(Clone, Copy)]
+struct Row {
+    start: u16,
+    left: u8,
+    len: u8,
+}
+const ROWS: [Row; N * 48] = {
+    let mut rows = [Row {
+        start: 0,
+        left: 0,
+        len: 0,
+    }; N * 48];
+    let mut pos = 0;
+    let mut n = 0;
+    while n < rows.len() {
+        let mut left = 0;
+        let mut right = 48;
+        while left < right && SOURCE[n * 48 + left] == 0 {
+            left += 1;
+        }
+        while left < right && SOURCE[n * 48 + right - 1] == 0 {
+            right -= 1;
+        }
+        let len = right - left;
+        assert!(pos + len <= u16::MAX as usize);
+        rows[n] = Row {
+            start: pos as u16,
+            left: left as u8,
+            len: len as u8,
+        };
+        pos += len;
+        n += 1;
+    }
+    rows
+};
+const LAST: Row = ROWS[ROWS.len() - 1];
+const SIZE: usize = LAST.start as usize + LAST.len as usize;
+static COVERAGE: [u8; SIZE] = {
+    let mut data = [0; SIZE];
+    let mut n = 0;
+    while n < ROWS.len() {
+        let row = ROWS[n];
+        let mut x = 0;
+        while x < row.len as usize {
+            data[row.start as usize + x] = SOURCE[n * 48 + row.left as usize + x];
+            x += 1;
+        }
+        n += 1;
+    }
+    data
+};
+
+fn mask(index: usize) -> impl Fn(usize, usize) -> u8 {
+    // Index the static table by reference, never copy it onto the guest stack.
+    static INDEX: [Row; N * 48] = ROWS;
+    let rows = &INDEX.as_chunks::<48>().0[index];
+    move |x, y| {
+        let row = rows[y];
+        let dx = x.wrapping_sub(row.left as usize);
+        if dx < row.len as usize {
+            COVERAGE[row.start as usize + dx]
+        } else {
+            0
+        }
+    }
+}
+
 static PARTICLES: &[u8; N * 146] = include_bytes!("../assets/orbital-particles.a8");
 
 impl Canvas<'_> {
@@ -158,7 +227,7 @@ impl Canvas<'_> {
             self,
             inset((width - glyph * scale) / 2),
             dark::MATERIAL_TILE_FG & 0x00ff_ffff,
-            &ATLAS.as_chunks::<2304>().0[i],
+            mask(symbol as usize),
             Some(&PARTICLES.as_chunks::<146>().0[i]),
         );
     }
@@ -210,8 +279,7 @@ impl Canvas<'_> {
 
     /// Render a tinted design symbol in absolute coordinates, including its particle.
     pub fn symbol(&mut self, r: Rect, symbol: Symbol, color: u32) {
-        let masks = ATLAS.as_chunks::<2304>().0;
-        paint(self, r, color, &masks[symbol as usize], None);
+        paint(self, r, color, mask(symbol as usize), None);
     }
 }
 
@@ -230,7 +298,7 @@ fn paint(
     c: &mut Canvas<'_>,
     r: Rect,
     color: u32,
-    mask: &[u8; 48 * 48],
+    mask: impl Fn(usize, usize) -> u8,
     particle: Option<&[u8; 146]>,
 ) {
     if r.width == 0 || r.height == 0 || r.width > 256 || r.height > 256 || !r.intersects(c.bounds())
@@ -254,7 +322,7 @@ fn paint(
             let mut dot = 0;
             for (sy, h) in spans((y - oy) as u32, side) {
                 for (sx, w) in spans((x - ox) as u32, side) {
-                    sum += u32::from(mask[sy * 48 + sx]) * w * h;
+                    sum += u32::from(mask(sx, sy)) * w * h;
                     if let Some(pc) = particle {
                         let dx = sx.wrapping_sub(pc[0] as usize);
                         let dy = sy.wrapping_sub(pc[1] as usize);
@@ -284,6 +352,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn packed_rows_preserve_every_exported_sample() {
+        for (i, glyph) in SOURCE.as_chunks::<2304>().0.iter().enumerate() {
+            let at = mask(i);
+            for (p, &a) in glyph.iter().enumerate() {
+                assert_eq!(at(p % 48, p / 48), a, "symbol {i}, pixel {p}");
+            }
+        }
+        assert!(SIZE + core::mem::size_of_val(&ROWS) < SOURCE.len() / 2);
+    }
+
+    #[test]
     fn exact_area_and_centering_even_at_extreme_origins() {
         for side in 1..=256 {
             for x in 0..side {
@@ -302,14 +381,14 @@ mod tests {
             &mut c,
             Rect::new(r.x, r.y, 3, 1),
             0xffffff,
-            &[255; 2304],
+            |_, _| 255,
             None,
         );
         paint(
             &mut c,
             Rect::new(r.x, r.y + 1, 257, 3),
             0xffffff,
-            &[255; 2304],
+            |_, _| 255,
             None,
         );
         assert_eq!(pixels, [0, 0xffffff, 0, 0, 0, 0, 0, 0, 0]);
