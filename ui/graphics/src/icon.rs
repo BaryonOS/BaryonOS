@@ -1,4 +1,7 @@
 //! Original geometric icons on a 24-unit grid. No font symbols or bitmap placeholders.
+#[path = "orbital.rs"]
+pub mod orbital;
+
 use crate::{Canvas, Rect};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Icon {

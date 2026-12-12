@@ -1,5 +1,56 @@
 # Current project status
 
+## Native product integration checkpoint — 11 December 2026
+
+The existing release workstream [#530](https://github.com/BaryonOS/BaryonOS/issues/530)
+and draft [PR #1115](https://github.com/BaryonOS/BaryonOS/pull/1115) remain the
+integration route. The project owner's temporary takeover mandate covers the
+unavailable domain owners; protected review and acceptance holds remain binding.
+
+Frozen source `9dcc6cbed5c485294f68ffd0e12232529b807fb8` builds the ordinary
+`native-window-session-net` product with `desktop-mode` loader. Source fingerprint
+v3 is `2d2b3020ea4760c52775b4f6e5d412a9055da0b346c6468d7ab7d5b8e0c49420`.
+The inspected ZIP is `BaryonOS-integrated-9dcc6cbe.zip`, SHA-256
+`0a6809307db794c2d21a7b91ac775ed000917db437edefc7d0249e5122e9b84b`.
+The actual two-VM cold workflow passes: create/save, negative search, positive
+body-only search before opening, reopen/append/save, and independent stopped-disk
+decoding. Its report SHA-256 is
+`e9b916ea39586665a69748b8aa17c17c0adf396784f2f0b049a91ebfc2496855`.
+Both VMs were stopped by host QMP quit; this is not clean-shutdown, crash-recovery,
+100-cold-start or endurance acceptance.
+
+The integrated source includes acknowledged-input handling in Materiaal, a
+separate Save/Discard/Cancel application-close decision, authenticated app close
+adapters, and trusted menu/Alt+F4 routing. A close request waits for preceding app
+input and replies; only a real observed process end removes the window. The
+ordinary native UI-close attempts confirm both app exit paths and exact saved/
+discarded bytes. Their complete gate remains failed because the driver sent F10
+to Start/Search after the last window closed; the next frozen candidate must use
+Escape to return to Desktop before F10. The missing viewer window-close handler
+was also repaired and passes its 36 app host tests and native cross-build.
+The targeted window suites pass 37 tests, including incremental/full pixel
+agreement, and the separate app/controller tests and native cross-builds pass.
+
+On source `069f5f78`, native execution also confirms monotonic registration of all
+ten processes in the three-app normal profile, genuine viewer exit, and subsequent
+Materiaal storage. Two driver limitations remain recorded: a second Calculator
+result is not proven and two intermediate focus captures were overwritten. The
+separate recovery probe passes live viewer rebind, viewer self-exit, compositor
+replacement without resurrecting it, and survivor edit/save. These are bounded
+execution records; the viewer still lacks the real document-selection portal.
+
+The bounded independent review accepts the repaired network evidence limit and
+the then-current 20-minute CI budget through `ec734394`. Main `45cb19df` (#998)
+has since added its separate C4 resolve gate and 30-minute budget. This merge
+preserves that native gate, its evidence, budget and mode-16 binding alongside the
+new product checks; it retains main's stricter privacy parser. Final published-head D2 and
+applicable hosted CI remain open. Local network-namespace execution is unavailable
+with EPERM. The full acceptance matrix, authentication/encryption, complete native
+application integration, reproducibility difference, physical and human evidence
+remain open. The score is unchanged at **46/100**. Continue through #530 by
+finishing the native close workflow, publishing the coherent tree in #1115,
+rebuilding the published source and reviewing the exact resulting evidence.
+
 ## PR #998 integration repair — 11 December 2026
 
 The project owner's explicit assignment covers conflict resolution and queue entry

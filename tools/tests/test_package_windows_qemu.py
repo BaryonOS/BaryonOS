@@ -95,6 +95,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
         ])
         self.assertIn('@("-nic", "none")', offline)
 
+    def test_interactive_launcher_allows_the_guest_restart_to_boot_again(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        base = launcher[launcher.index("$arguments = @("):launcher.index("$configuration = [ordered]@{")]
+        # The guest's successful reset must not be changed into host QEMU exit.
+        self.assertNotIn('"-no-reboot"', base)
+        self.assertNotIn('"-action", "reboot=shutdown"', base)
+        self.assertIn('guest_restart = "reset-and-boot"', launcher)
+
     def window_profile(self, feature=None):
         kernel = bytearray(b"window-kernel")
         apps = []
@@ -269,7 +277,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             self.assertEqual(manifest["loader_feature"], "desktop-mode")
             self.assertEqual(manifest["session"], {
                 "classification": "public-workspace-research", "authentication_integrated": False,
-                "initial_processes": 8, "width": 1280, "height": 720,
+                "initial_processes": 8, "app_count": 2, "width": 1280, "height": 720,
             })
             for source, name in package.GRAPHICS_FILES:
                 data = archive.read(name)

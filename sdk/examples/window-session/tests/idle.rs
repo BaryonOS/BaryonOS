@@ -242,7 +242,7 @@ fn boot_missing_ready_recovery_stop_and_control_messages_prevent_init_parking() 
     for mask in 0..=u8::MAX {
         assert_eq!(
             InitState {
-                ready_mask: mask,
+                ready_mask: u16::from(mask),
                 ..quiet
             }
             .quiescent(),
@@ -981,4 +981,33 @@ fn open_batch_expiry_refusal_and_old_epoch_traffic_keep_pending_exact() {
     ));
     assert!(receiver.has_pending());
     refuse_all(&mut receiver, 32, true);
+}
+
+#[test]
+fn multi_app_init_only_parks_after_all_current_participants_are_ready() {
+    for count in [3, 6, 8] {
+        let mask = nieuw_os_window_session::recovery::ready_mask(count).unwrap();
+        let state = InitState {
+            registry_empty: true,
+            received: false,
+            running: true,
+            ready_mask: mask,
+            recovering: false,
+            recovery_pending: false,
+            stopping: false,
+        };
+        assert!(state.quiescent_with_apps(count));
+        for bit in 0..count + 3 {
+            assert!(!InitState {
+                ready_mask: mask & !(1 << bit),
+                ..state
+            }
+            .quiescent_with_apps(count));
+        }
+        assert!(!InitState {
+            ready_mask: mask | (1 << (count + 3)),
+            ..state
+        }
+        .quiescent_with_apps(count));
+    }
 }

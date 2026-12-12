@@ -3,8 +3,19 @@ use nieuw_os_calculator::{
     model::{Command, Model, Notice},
     render::{self, Layout, Rect, Viewport},
 };
-use nieuw_os_graphics::{Font, Size, Weight};
+use nieuw_os_graphics::{theme::ORBITAAL_DARK, Font, Size, Weight};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+#[test]
+fn public_design_import_keeps_the_original_palette() {
+    use nieuw_os_calculator::render::design;
+    use nieuw_os_graphics::theme::MATERIAAL;
+
+    assert_eq!(design::BACKGROUND, MATERIAAL.background);
+    assert_eq!(design::TEXT, MATERIAAL.text);
+    assert_eq!(design::ACCENT, MATERIAAL.accent);
+}
+
 fn type_text(model: &mut Model, text: &str) {
     for byte in text.bytes() {
         model.command(Command::Insert(byte));
@@ -317,6 +328,37 @@ fn image(model: &Model, view: Viewport) -> Vec<u32> {
 }
 
 #[test]
+fn orbitaal_primary_focus() {
+    use nieuw_os_graphics::tokens::dark;
+    for (width, height, scale) in [(320, 240, 1), (640, 480, 2)] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let mut model = Model::new();
+        let layout = render::Layout::new(view);
+        let rect = layout.button(17);
+        let mid_x = (rect.x + rect.width / 2) * scale;
+        let top_y = rect.y * scale;
+        let index = (top_y * view.width() + mid_x) as usize;
+        let default_pixels = image(&model, view);
+        assert_eq!(
+            default_pixels[(top_y * width + rect.x * scale) as usize],
+            ORBITAAL_DARK.background
+        );
+        assert_eq!(
+            default_pixels[index],
+            dark::COLOR_BUTTON_PRIMARY_BG_START & 0x00ff_ffff
+        );
+        for _ in 0..18 {
+            model.command(Command::Tab(false));
+        }
+        let focused_pixels = image(&model, view);
+        assert_eq!(
+            focused_pixels[index],
+            dark::COLOR_BUTTON_PRIMARY_TEXT & 0x00ff_ffff
+        );
+    }
+}
+
+#[test]
 fn high_contrast_preserves_calculation_selection_and_exact_default_pixels() {
     for (width, height, scale) in [(320, 240, 1), (640, 480, 2), (320, 484, 1), (640, 608, 2)] {
         let view = Viewport::new(width, height, scale).unwrap();
@@ -570,16 +612,16 @@ fn selected_narrow_glyph_and_caret_use_same_pixel_edges_at_both_scales() {
         for x in left..right {
             assert_eq!(
                 pixels[(row * view.width() + x) as usize],
-                render::design::ACCENT_SOFT
+                ORBITAAL_DARK.accent_soft
             );
         }
         assert_eq!(
             pixels[(row * view.width() + right) as usize],
-            render::design::TEXT
+            ORBITAAL_DARK.text
         );
         assert_eq!(
             pixels[(row * view.width() + left - 1) as usize],
-            render::design::BACKGROUND
+            ORBITAAL_DARK.background
         );
     }
 }
@@ -611,14 +653,13 @@ fn longest_signed_answer_raster_uses_body_at_1x_and_title_at_2x() {
             layout.width * scale,
             font.height(),
         );
-        let mut expected =
-            vec![render::design::BACKGROUND; (region.width * region.height) as usize];
+        let mut expected = vec![ORBITAAL_DARK.background; (region.width * region.height) as usize];
         Canvas::new(region, &mut expected).unwrap().text(
             region.x + region.width as i32 - font.measure(answer.as_str()) as i32,
             region.y,
             answer.as_str(),
             font,
-            render::design::TEXT,
+            ORBITAAL_DARK.text,
         );
         for row in 0..region.height {
             let actual = ((region.y as u32 + row) * width + region.x as u32) as usize;

@@ -17,10 +17,13 @@ const WITHDRAWALS: u64 = 568;
 const GATEWAY: u64 = 688;
 const PREFIX: u64 = 696;
 const SEQUENCE: u64 = 704;
+const LINK_EPOCH: u64 = 712;
 
 /// Read-only link/DHCP status record for the shell status area. `nic` means
-/// the NIC is bound to the running service; carrier is not monitored in this
-/// profile. Addresses are IPv4 in host order. No secret is held here.
+/// the service started and the kernel broker's NIC is usable (kernel truth,
+/// not a service word): 0 without a NIC or after the device went offline.
+/// The service follows the carrier through 0x74 and withdraws its lease on a
+/// down edge. Addresses are IPv4 in host order. No secret is held here.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Record {
     pub(super) nic: bool,
@@ -38,17 +41,18 @@ const DOWN: Record = Record {
     leases: 0,
     withdrawals: 0,
 };
-static mut RECORD: Record = DOWN;
-fn record() -> &'static mut Record {
+/// None until the first consistent sample, which is always printed (also
+/// the all-zero record of a session without a NIC).
+static mut RECORD: Option<Record> = None;
+fn record() -> &'static mut Option<Record> {
     // SAFETY: KERNEL held, IF=0, nonreentrant poll callback; no borrow
     // survives scheduling and no user pointer is retained.
     unsafe { &mut *ptr::addr_of_mut!(RECORD) }
 }
-/// The current record, by value, so a reader can never write it. The shell
-/// readout path is owned by U/R and not wired in this slice.
-#[allow(dead_code)]
+/// The current record, by value; the compositor receives a separate bounded
+/// observation through its own private startup page after it is ready.
 pub(super) fn current() -> Record {
-    *record()
+    record().unwrap_or(DOWN)
 }
 fn word(s: &State, at: u64) -> u64 {
     read_word(s.processes[NET].physical(DATA + at))
@@ -60,7 +64,7 @@ fn put(s: &State, at: u64, value: u64) {
 pub(super) fn manifest(s: &mut State) {
     let service = s.processes[NET].pid;
     let e = m4::engine();
-    e.register(service).unwrap();
+    // The complete window manifest registered all roles in PID order.
     let network = e.create_network(service).unwrap();
     let key = e.check_network(service, network).unwrap();
     network::bind(service, network, key);
@@ -90,20 +94,102 @@ pub(super) fn manifest(s: &mut State) {
 /// what is displayed; they never select a grant, PID or kernel action.
 pub(super) fn poll(s: &mut State) {
     tick(s);
-    if s.processes[NET].status == Status::Dead || word(s, SEQUENCE) % 2 != 0 {
+    if s.processes[NET].status == Status::Dead {
+        if *record() != Some(DOWN) {
+            *record() = Some(DOWN);
+            print(&DOWN);
+        }
+        publish_shell(s, DOWN);
         return;
     }
-    let next = Record {
-        nic: word(s, STARTED) == 1,
+    if !word(s, SEQUENCE).is_multiple_of(2) {
+        return;
+    }
+    let mut next = Record {
+        // The C4 TEST profiles end with the service's own exit, which
+        // detaches the broker; their records keep the started-only meaning.
+        nic: word(s, STARTED) == 1 && (PROFILE != 3 || network::online()),
         ipv4: word(s, ADDRESS) as u32,
         gateway: word(s, GATEWAY) as u32,
         prefix: word(s, PREFIX).min(32) as u8,
         leases: word(s, LEASES),
         withdrawals: word(s, WITHDRAWALS),
     };
-    if next != *record() {
-        *record() = next;
+    // A withdrawn device/address must not retain an old lease in the UI.
+    if !next.nic || next.ipv4 == 0 {
+        next.ipv4 = 0;
+        next.gateway = 0;
+        next.prefix = 0;
+    }
+    if *record() != Some(next) {
+        *record() = Some(next);
         print(&next);
+    }
+    publish_shell(s, next);
+}
+
+// The destination is the current kernel-owned compositor slot, not a PID or
+// pointer from the service. This copy carries observations only. It adds no
+// IPC endpoint, raw NIC capability or path back into the network service.
+const SHELL_STATUS: u64 = 832;
+const SHELL_SEQUENCE: u64 = SHELL_STATUS + 8;
+static mut PUBLISHED: (u64, u64, Option<Record>) = (0, 0, None);
+fn publish_shell(s: &State, mut status: Record) {
+    // Bootstrap::decode requires reserved words to be zero. Word 472 is set
+    // only after the compositor has validated and copied its whole startup
+    // record; replacement processes must perform the same handshake.
+    if matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
+        || super::word(s, COMP, 472) != 1
+    {
+        return;
+    }
+    // The existing serial NIC record describes the device lifetime. The
+    // shell's word 848 describes a usable link, so a carrier-down edge must
+    // clear the displayed lease even before the service withdraws it. This
+    // derived value also participates in the publication cache: carrier-up
+    // with an address still pending is a visible transition in its own right.
+    let link_epoch = network::usable_link_epoch();
+    status.nic &= link_epoch.is_some();
+    if !status.nic || (PROFILE == 3 && link_epoch != Some(word(s, LINK_EPOCH))) {
+        status.ipv4 = 0;
+        status.gateway = 0;
+        status.prefix = 0;
+    }
+    let pid = s.processes[COMP].pid;
+    // SAFETY: This callback holds KERNEL with IF=0 on the single-core window
+    // profile. The value is copied, no reference survives or aliases a write.
+    let (previous_pid, previous_sequence, previous) = unsafe { ptr::addr_of!(PUBLISHED).read() };
+    if previous_pid == pid && previous == Some(status) {
+        return;
+    }
+    let sequence = if previous_pid == pid {
+        previous_sequence
+    } else {
+        0
+    };
+    let Some(next) = sequence.checked_add(2) else {
+        return;
+    };
+    super::put(s, COMP, SHELL_SEQUENCE, next - 1);
+    for (index, value) in [
+        u64::from_le_bytes(*b"BARYNET1"),
+        next - 1,
+        u64::from(status.nic),
+        u64::from(status.ipv4),
+        u64::from(status.gateway),
+        u64::from(status.prefix),
+        status.leases,
+        status.withdrawals,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        super::put(s, COMP, SHELL_STATUS + index as u64 * 8, value);
+    }
+    super::put(s, COMP, SHELL_SEQUENCE, next);
+    // SAFETY: Same exclusive callback and value-only publication as above.
+    unsafe {
+        ptr::addr_of_mut!(PUBLISHED).write((pid, next, Some(status)));
     }
 }
 fn print(r: &Record) {
@@ -120,7 +206,7 @@ fn print(r: &Record) {
 /// Session teardown: report the last record, then stop the service the same
 /// way the other window-session services are stopped.
 pub(super) fn finish(s: &mut State) {
-    let r = *record();
+    let r = current();
     print_number(b"NET:FINAL:IPV4:", u64::from(r.ipv4));
     print_number(b"NET:FINAL:GATEWAY:", u64::from(r.gateway));
     print_number(b"NET:FINAL:LEASES:", r.leases);
@@ -132,12 +218,12 @@ pub(super) fn finish(s: &mut State) {
         s.processes[NET].status = Status::Dying;
         s.cleanup(NET);
     }
-    *record() = DOWN;
+    *record() = Some(DOWN);
 }
 
-/// Service profile word 176: 3 is the resident product profile. The C4 TEST
-/// profiles run the service's client-capable N02 DHCP profile instead: 1
-/// without and 2 with link watch (syscall 0x74 is TEST-only).
+/// Service profile word 176: 3 is the resident product profile (with link
+/// watch through 0x74). The C4 TEST profiles run the service's client-capable
+/// N02 DHCP profile instead: 1 without and 2 with link watch.
 const PROFILE: u64 = if cfg!(feature = "test-window-session-net-link") {
     2
 } else if cfg!(feature = "test-window-session-net-resolve") {
@@ -194,7 +280,7 @@ mod c4 {
     /// Client mode (startup word 104): 12 the N02 libslirp link case,
     /// 16 one positive and two negative resolutions only (no SOA in the
     /// NXDOMAIN, so RFC 2308 forbids caching it: each repeat queries again).
-    /// Mode 15 is reserved for the network-service subgrant helper.
+    /// Mode 15 belongs to the N04 held subgrant helper.
     const MODE: u64 = if LINK { 12 } else { 16 };
     /// The scripted resolver's answer for example.com (93.184.216.34).
     const FIXTURE_ADDRESS: u64 = 0x5db8_d822;
@@ -241,7 +327,6 @@ mod c4 {
         }
         for (index, slot) in [A, B].into_iter().enumerate() {
             let app = s.processes[slot].pid;
-            e.register(app).unwrap();
             let (ingress, send) = channel(e, service, app);
             let (reply, response) = channel(e, app, service);
             let at = 56 + index as u64 * 24;

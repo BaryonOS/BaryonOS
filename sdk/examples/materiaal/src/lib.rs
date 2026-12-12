@@ -177,6 +177,15 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn controller(&self) -> &Controller<'a, V> {
         &self.controller
     }
+    /// An authenticated init request to close this application, independent of
+    /// system shutdown. The controller retains dirty work until an explicit
+    /// save/discard decision and refuses a competing ordinary save.
+    pub fn request_app_close(&mut self) -> Result<(), ControllerError> {
+        self.controller.request_app_close()
+    }
+    pub fn app_close_ready(&self) -> bool {
+        self.controller.app_close_ready()
+    }
     /// Protocol opt-in for the window compositor, never an input authority.
     pub fn enable_clipboard(&mut self) {
         self.clipboard_enabled = true;
@@ -402,6 +411,62 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             )),
         }
     }
+    /// Only the Acknowledged branch may deliver an event, start a storage
+    /// operation, or count an applied key/mouse action.
+    fn deliver_acknowledged(&mut self, offer: &Offer) -> Result<bool, Error> {
+        let mut envelope = InputEnvelope {
+            epoch: offer.epoch(),
+            sequence: offer.sequence(),
+            generation: offer.generation(),
+            event: offer.event(),
+        };
+        let result = match envelope.event {
+            Event::Mouse { input, x, y } => {
+                increment(&mut self.evidence.mice)?;
+                let r = self.geometry.assigned;
+                if x >= r.x
+                    && y >= r.y
+                    && x - r.x < u32::from(r.width)
+                    && y - r.y < u32::from(r.height)
+                {
+                    envelope.event = Event::Mouse {
+                        input,
+                        x: x - r.x,
+                        y: y - r.y,
+                    };
+                    self.controller.deliver(envelope)
+                } else {
+                    // Do not turn an outside release into a clamped click.
+                    // Existing physical button changed-bits survive reentry.
+                    self.controller.cancel_pointer()
+                }
+            }
+            Event::Key(key) => {
+                if key.key == ui_core::PhysicalKey::F12 && key.action == ui_core::KeyAction::Press {
+                    increment(&mut self.evidence.f12_presses)?;
+                }
+                increment(&mut self.evidence.keys)?;
+                let accepted = self.controller.deliver(envelope);
+                if accepted.is_ok()
+                    && key.key == ui_core::PhysicalKey::H
+                    && key.action == ui_core::KeyAction::Press
+                    && key.modifiers.control()
+                    && key.modifiers.alt()
+                    && !key.modifiers.shift()
+                    && !key.modifiers.super_key()
+                {
+                    self.controller
+                        .set_high_contrast(!self.controller.view().high_contrast)
+                } else {
+                    accepted
+                }
+            }
+            Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
+        };
+        let accepted = result.is_ok();
+        self.operation(result)?;
+        Ok(accepted)
+    }
     fn input_step(&mut self) -> Result<(), Error> {
         self.input_empty = false;
         if self.input_failed || self.surface_failed {
@@ -427,67 +492,17 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     return Err(Error::Input(error));
                 }
             };
-            let mut envelope = InputEnvelope {
-                epoch: offer.epoch(),
-                sequence: offer.sequence(),
-                generation: offer.generation(),
-                event: offer.event(),
-            };
-            let result = match envelope.event {
-                Event::Mouse { input, x, y } => {
-                    increment(&mut self.evidence.mice)?;
-                    let r = self.geometry.assigned;
-                    if x >= r.x
-                        && y >= r.y
-                        && x - r.x < u32::from(r.width)
-                        && y - r.y < u32::from(r.height)
-                    {
-                        envelope.event = Event::Mouse {
-                            input,
-                            x: x - r.x,
-                            y: y - r.y,
-                        };
-                        self.controller.deliver(envelope)
-                    } else {
-                        // Do not turn an outside release into a clamped click.
-                        // Existing physical button changed-bits survive reentry.
-                        self.controller.cancel_pointer()
-                    }
-                }
-                Event::Key(key) => {
-                    if key.key == ui_core::PhysicalKey::F12
-                        && key.action == ui_core::KeyAction::Press
-                    {
-                        increment(&mut self.evidence.f12_presses)?;
-                    }
-                    increment(&mut self.evidence.keys)?;
-                    let accepted = self.controller.deliver(envelope);
-                    if accepted.is_ok()
-                        && key.key == ui_core::PhysicalKey::H
-                        && key.action == ui_core::KeyAction::Press
-                        && key.modifiers.control()
-                        && key.modifiers.alt()
-                        && !key.modifiers.shift()
-                        && !key.modifiers.super_key()
-                    {
-                        self.controller
-                            .set_high_contrast(!self.controller.view().high_contrast)
-                    } else {
-                        accepted
-                    }
-                }
-                Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
-            };
-            let accepted = result.is_ok();
-            self.operation(result)?;
-            let (paste, feedback) = if accepted {
-                self.clipboard_offer(&offer)?
-            } else {
-                (None, None)
-            };
+            // CLP1 requires the exact still-offered gesture: ACK invalidates
+            // its ticket. Prepare copy/paste over the sole input owner first,
+            // without delivering the key or applying feedback/document text.
+            // A rejected ACK drops (and zeroizes) any staged clipboard text.
+            let (paste, feedback) = self.clipboard_offer(&offer)?;
             match self.input.ack(&offer) {
                 Ok(AckOutcome::Acknowledged) => {
                     increment(&mut self.evidence.input_acks)?;
+                    if !self.deliver_acknowledged(&offer)? {
+                        continue;
+                    }
                     // A stale/focus-cancelled ACK must never apply received text.
                     if let Some(text) = paste {
                         let result = self.controller.paste_clipboard(text.as_str());
@@ -499,7 +514,11 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                             .map_err(Error::Controller)?;
                     }
                 }
-                Ok(AckOutcome::Superseded) => increment(&mut self.evidence.superseded)?,
+                Ok(AckOutcome::Superseded) => {
+                    increment(&mut self.evidence.superseded)?;
+                    // The next PEEK supplies the real cancellation with its
+                    // own sequence; never deliver the superseded envelope.
+                }
                 Err(error) => {
                     self.input_failed = true;
                     self.evidence.ready = false;

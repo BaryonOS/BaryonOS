@@ -9,6 +9,79 @@ use retirement::{Authority, Phase};
 const IMAGE: u32 = 0x5749_4e31;
 
 #[test]
+fn recorded_ended_app_does_not_block_retirement_of_the_surviving_app() {
+    run(|e, mut authority, preserved| {
+        e.process_died(4, PROCESS_FAULTED, 6);
+        e.exit(4).unwrap();
+        e.exit(3).unwrap();
+        // Only the kernel's completed app teardown may publish this record.
+        authority.apps[1].1 = [0; 4];
+        let before = e.stats();
+        assert_eq!(
+            retirement::authorize(
+                e,
+                1,
+                &authority,
+                [authority.launch, authority.process, 1, 0, 0, 0]
+            ),
+            Ok(Phase::Retire)
+        );
+        retirement::retire(e, &authority).unwrap();
+        for handle in authority.apps[0].1 {
+            assert_eq!(e.receive(2, handle), Err(Error::BadHandle));
+        }
+        assert!(!e.is_registered(3));
+        assert_eq!(e.stats().processes, before.processes);
+        assert!(e.check_endpoint(2, preserved[0], RECV).is_ok());
+        assert!(e.check_endpoint(2, preserved[1], RECV).is_ok());
+        assert!(e.check_block(7, preserved[2], BLOCK_READ).is_ok());
+        assert!(e.check_entropy(8, preserved[3]).is_ok());
+        retirement::retire(e, &authority).unwrap();
+    });
+}
+
+#[test]
+fn all_recorded_ended_apps_allow_shell_recovery_without_recreating_them() {
+    run(|e, mut authority, _| {
+        e.process_died(4, PROCESS_FAULTED, 6);
+        e.exit(4).unwrap();
+        for (pid, handles) in &mut authority.apps {
+            e.exit(*pid).unwrap();
+            *handles = [0; 4];
+        }
+        let before = e.clone();
+        for phase in [0, 1] {
+            assert!(retirement::authorize(
+                e,
+                1,
+                &authority,
+                [authority.launch, authority.process, phase, 0, 0, 0]
+            )
+            .is_ok());
+        }
+        retirement::retire(e, &authority).unwrap();
+        assert_eq!(*e, before);
+    });
+}
+
+#[test]
+fn ended_or_partial_record_for_a_live_app_fails_before_mutation() {
+    run(|e, authority, _| {
+        e.process_died(4, PROCESS_FAULTED, 6);
+        e.exit(4).unwrap();
+        for zeroed in [1, 4] {
+            let mut wrong = authority;
+            wrong.apps[1].1[..zeroed].fill(0);
+            let before = e.clone();
+            let args = [wrong.launch, wrong.process, 1, 0, 0, 0];
+            assert_eq!(retirement::authorize(e, 1, &wrong, args), Err(-9));
+            assert_eq!(retirement::retire(e, &wrong), Err(-9));
+            assert_eq!(*e, before);
+        }
+    });
+}
+
+#[test]
 fn absent_second_app_fails_before_any_first_app_handle_changes() {
     run(|e, authority, _| {
         e.process_died(4, PROCESS_FAULTED, 6);

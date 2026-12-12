@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Host tests for the window-session network smoke verdict; no QEMU or native evidence."""
 from __future__ import annotations
-from contextlib import ExitStack, redirect_stdout
 import io
 import json
+import re
 import sys
+import unittest
 import tempfile
+from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
-from unittest import TestCase, main, mock
+from unittest import mock
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_window_session_net as runner  # noqa: E402
@@ -23,7 +26,7 @@ MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
 
-class Verdict(TestCase):
+class Verdict(unittest.TestCase):
     def test_expected_lease_after_startup_record_passes(self):
         transcript = MANIFESTS + STARTING + record()
         self.assertEqual(runner.evaluate(transcript), (True, None))
@@ -59,13 +62,27 @@ class Verdict(TestCase):
             self.assertFalse(passed, later)
             self.assertIn("unexpected lease records", error)
 
-    def test_serial_head_reads_at_most_the_limit(self):
+    def test_serial_head_accepts_the_exact_bound_but_rejects_overflow(self):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "serial.txt"
             self.assertEqual(runner.serial_head(path), b"")
-            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 10))
+            path.write_bytes(b"x" * runner.SERIAL_LIMIT)
             self.assertEqual(len(runner.serial_head(path)), runner.SERIAL_LIMIT)
+            path.write_bytes(b"x" * (runner.SERIAL_LIMIT + 1))
+            with self.assertRaisesRegex(ValueError, "serial.*limit|Oversized"):
+                runner.serial_head(path)
+
+    def test_valid_prefix_cannot_hide_a_late_failure_beyond_the_serial_bound(self):
+        import tempfile
+        prefix = MANIFESTS + record()
+        raw = prefix + b"\n" * (runner.SERIAL_LIMIT - len(prefix)) + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
+        self.assertFalse(runner.evaluate(raw)[0])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "serial.txt"
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "serial.*limit|Oversized"):
+                runner.serial_head(path)
 
     def test_truncated_record_is_ignored(self):
         transcript = MANIFESTS + record()[:-len(b"NET:STATUS:END\n")]
@@ -87,7 +104,216 @@ class Verdict(TestCase):
         self.assertNotIn("hostfwd", " ".join(runner.NETWORK))
 
 
-class SmokeLifecycle(TestCase):
+def control(toggles=(False, True), phase="done") -> dict:
+    trace = [dict(request={"execute": "qmp_capabilities"}, response={"return": {}})]
+    trace += [dict(request={"execute": "set_link", "arguments": {"name": "net0", "up": up}},
+                   response={"return": {}}) for up in toggles]
+    return dict(phase=phase, trace=trace, actions=[])
+
+
+EVENT = b"NETLINK:EVENT:%s:%020d\n"
+WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+RELEASED = record(LEASES=2, WITHDRAWALS=1)
+CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
+         + EVENT % (b"UP", 3) + RELEASED)
+NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+
+
+class ClientModeContract(unittest.TestCase):
+    def test_window_resolver_and_native_subgrant_have_disjoint_dispatch(self):
+        """The earlier diverging slirp branch must not consume the subgrant mode."""
+        root = Path(__file__).resolve().parents[2]
+        client = (root / "sdk/examples/network-service/src/client.rs").read_text()
+        window = (root / "kernel/src/m2/m3/window_net.rs").read_text()
+        resolve_mode = re.search(r"const WINDOW_RESOLVE_MODE: u64 = (\d+);", client)
+        slirp = re.search(r"if matches!\(mode, (\d+)\.\.=(\d+) \| WINDOW_RESOLVE_MODE\)", client)
+        subgrant = re.search(
+            r"if support::word\(104\) == (\d+) \{\s*check\(slot == 1, 221\);\s*subgranted\(",
+            client,
+        )
+        modes = re.search(r"const MODE: u64 = if LINK \{ (\d+) \} else \{ (\d+) \};", window)
+        self.assertIsNotNone(slirp, "missing native slirp dispatch")
+        self.assertIsNotNone(resolve_mode, "missing named window resolver mode")
+        self.assertIsNotNone(subgrant, "missing native subgrant dispatch")
+        self.assertIsNotNone(modes, "missing window client bootstrap modes")
+        first, last = map(int, slirp.groups())
+        resolve = int(resolve_mode[1])
+        link, bootstrap_resolve = map(int, modes.groups())
+        slirp_modes = set(range(first, last + 1)) | {resolve}
+        self.assertEqual((first, last, link), (7, 12, 12))
+        self.assertEqual(int(subgrant[1]), 15)
+        self.assertNotIn(15, slirp_modes, "slirp would exit before the subgrant helper runs")
+        self.assertEqual(bootstrap_resolve, resolve)
+        self.assertEqual(runner.MODES["resolve"], resolve)
+        self.assertEqual(runner.MODES["link"], link)
+        self.assertRegex(client, r"if mode == WINDOW_RESOLVE_MODE \{\s*// Without an SOA")
+        self.assertRegex(client, r"else if mode != WINDOW_RESOLVE_MODE \{\s*exercise\(")
+
+
+class ProductCases(unittest.TestCase):
+    def test_product_link_cycle_passes(self):
+        self.assertEqual(runner.evaluate_product("product-link", CYCLE, control()), (True, None))
+
+    def test_product_link_needs_withdrawal_and_release(self):
+        for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
+                           CYCLE + record(LEASES=3, WITHDRAWALS=2),
+                           CYCLE.replace(RELEASED, record(LEASES=2, WITHDRAWALS=0))):
+            self.assertFalse(runner.evaluate_product("product-link", transcript, control())[0])
+
+    def test_product_link_order_and_events(self):
+        early = CYCLE.replace(EVENT % (b"DOWN", 2) + WITHDRAWN, WITHDRAWN + EVENT % (b"DOWN", 2))
+        self.assertFalse(runner.evaluate_product("product-link", early, control())[0])
+        extra = CYCLE + EVENT % (b"DOWN", 4)
+        self.assertFalse(runner.evaluate_product("product-link", extra, control())[0])
+
+    def test_product_link_requires_the_qmp_cycle(self):
+        for evidence in (None, control(phase="wait-release"), control(toggles=(False,)),
+                         control(toggles=(False, True, False))):
+            self.assertFalse(runner.evaluate_product("product-link", CYCLE, evidence)[0], evidence)
+
+    def test_product_link_failure_marker_fails(self):
+        passed, error = runner.evaluate_product("product-link", CYCLE + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                                                control())
+        self.assertFalse(passed)
+        self.assertIn("FAIL", error)
+
+    def test_no_nic_down_record_passes(self):
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), (True, None))
+
+    def test_no_nic_rejects_leases_links_and_failures(self):
+        for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),
+                           MANIFESTS + NO_NIC + b"NETLINK:ATTACH:STATUS\n",
+                           MANIFESTS + NO_NIC + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n",
+                           NO_NIC + b"WINDOW:MANIFEST:PASS\n"):
+            self.assertFalse(runner.evaluate_product("no-nic", transcript)[0], transcript)
+
+    def test_product_cases_accept_only_product_features(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for case in ("product-link", "no-nic"):
+            for feature in runner.FEATURES:
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
+            for feature in ("test-window-session-net-link", "test-window-session-net-resolve", None):
+                self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
+                                 ["kernel_feature"])
+
+    def test_handshake_toggles_only_on_status_records(self):
+        hook = runner.ProductLinkHandshake(Path("."), 0.0)
+        toggles = []
+        hook.toggle = lambda up, process: toggles.append(up)
+        steps = [(MANIFESTS + STARTING, [], "wait-lease"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + STARTING + record(), [False], "wait-withdrawn"),
+                 (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
+                 (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
+                 (CYCLE, [False, True], "done")]
+        for serial, expected, phase in steps:
+            hook(serial, None)
+            self.assertEqual((toggles, hook.phase), (expected, phase))
+
+
+
+class ProductSettleLifecycle(unittest.TestCase):
+    """Fake-clock/process tests of the host verdict, never guest evidence."""
+
+    def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
+                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
+            root = Path(temporary)
+            (root / "esp").mkdir()
+            for name in ("qemu", "code", "vars", "bios", "vga"):
+                (root / name).write_bytes(b"mock host input, never executed")
+            clock = [0.0]
+
+            class Process:
+                returncode = None
+
+                def poll(self):
+                    if self.returncode is None and exit_at is not None and clock[0] >= exit_at:
+                        self.returncode = 7
+                    return self.returncode
+
+                def terminate(self):
+                    self.returncode = -15
+
+                def wait(self, **_):
+                    clock[0] += cleanup
+                    return self.returncode
+
+            process = Process()
+
+            def serial(_):
+                if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
+                    raise ValueError("serial log exceeds size limit")
+                result = MANIFESTS + STARTING
+                if clock[0] >= ready_at:
+                    result += record()
+                if late_failure and process.returncode is not None:
+                    result += b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
+                return result
+
+            mocks = (
+                (runner, "BUILD", root),
+                (runner, "require_isolation", lambda _: None),
+                (runner, "source_hash", lambda: "f" * 64),
+                (runner, "validate_build", lambda *a: {"kernel_feature": "native-window-session-net"}),
+                (runner, "environment", lambda: {"PATH": "mock-path"}),
+                (runner, "firmware", lambda: (root / "code", root / "vars")),
+                (runner, "check_image", lambda _: None),
+                (runner, "qemu_machine", lambda: "pc-q35-10.0"),
+                (runner, "qemu_accel", lambda: "tcg"),
+                (runner, "serial_head", serial),
+                (runner, "SETTLE_S", settle),
+                (runner.shutil, "which", lambda *a, **k: str(root / "qemu")),
+                (runner.volume_disk, "create_image", lambda *a: None),
+                (runner.time, "monotonic", lambda: clock[0]),
+                (runner.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)),
+                (runner.subprocess, "Popen", lambda *a, **k: process),
+            )
+            for owner, name, value in mocks:
+                stack.enter_context(patch.object(owner, name, value))
+            report = runner.run(timeout, root / "bios", root / "vga", [])
+            import json
+            self.assertEqual(json.loads((root / "window-session-net-report.json").read_text()), report)
+            return report
+
+    def test_slow_cleanup_cannot_complete_an_unfinished_guest_settle(self):
+        for delay in (0.0, 0.4, 10.0):
+            with self.subTest(cleanup=delay):
+                report = self.run_clock_case(settle=2.0, cleanup=delay)
+                self.assertFalse(report["passed"])
+                self.assertTrue(report["alive_at_stop"])
+
+    def test_completion_exactly_at_deadline_is_not_before_deadline(self):
+        report = self.run_clock_case(settle=1.75)
+        self.assertFalse(report["passed"])
+
+    def test_completed_live_settle_survives_slow_cleanup(self):
+        report = self.run_clock_case(cleanup=10.0)
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["alive_at_stop"])
+
+    def test_late_ready_record_cannot_borrow_cleanup_time(self):
+        report = self.run_clock_case(ready_at=1.25, cleanup=10.0)
+        self.assertFalse(report["passed"])
+
+    def test_guest_exit_before_settle_cannot_pass(self):
+        report = self.run_clock_case(exit_at=1.0, cleanup=10.0)
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["alive_at_stop"])
+
+    def test_failure_after_settle_is_still_seen_in_final_serial(self):
+        report = self.run_clock_case(late_failure=True)
+        self.assertFalse(report["passed"])
+        self.assertIn("CRITICAL_SERVICE_EXIT", report["error"])
+
+    def test_oversized_serial_replaces_success_with_a_failed_report(self):
+        for moment in ("always", "after-stop"):
+            with self.subTest(moment=moment):
+                report = self.run_clock_case(serial_error=moment)
+                self.assertFalse(report["passed"])
+                self.assertIn("serial log exceeds size limit", report["error"])
+
+class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b""):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
@@ -187,7 +413,7 @@ class SmokeLifecycle(TestCase):
                 self.assertFalse(report["passed"])
 
 
-class NamespaceWrapper(TestCase):
+class NamespaceWrapper(unittest.TestCase):
     def test_timeout_writes_a_failed_report_for_each_case(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             build = Path(temporary)
@@ -218,4 +444,4 @@ class NamespaceWrapper(TestCase):
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

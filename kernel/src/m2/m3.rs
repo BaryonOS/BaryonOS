@@ -201,6 +201,11 @@ mod supervisor;
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+/// Roles, the resident network service and the extra app slots.
+#[cfg(feature = "native-window-session")]
+const WINDOW_SESSION_SLOTS: usize = window_session::SLOTS;
+#[cfg(not(feature = "native-window-session"))]
+const WINDOW_SESSION_SLOTS: usize = 0;
 // The volume manifest owns exactly four process slots (five with the A03 dialog)
 // and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
@@ -1236,12 +1241,9 @@ impl State {
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
-        } else if cfg!(feature = "native-window-session-net") {
-            9 + 2 * (cfg!(feature = "test-window-session-net-resolve") as usize)
-        } else if cfg!(any(
-            feature = "native-system-materiaal-probe",
-            feature = "native-window-session"
-        )) {
+        } else if cfg!(feature = "native-window-session") {
+            WINDOW_SESSION_SLOTS
+        } else if cfg!(feature = "native-system-materiaal-probe") {
             8
         } else if cfg!(feature = "native-system-materiaal") {
             7
@@ -2601,7 +2603,7 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "native-system")]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
-            || cfg!(feature = "test-system-net-link") && number == 0x74
+            || cfg!(feature = "native-net-link") && number == 0x74
             || cfg!(feature = "native-window-session") && number == 0x53;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
@@ -2705,8 +2707,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "native-system-net")]
-        if matches!(number, 0x70..=0x72) || cfg!(feature = "test-system-net-link") && number == 0x74
-        {
+        if matches!(number, 0x70..=0x72) || cfg!(feature = "native-net-link") && number == 0x74 {
             let (rax, rdx) = network::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;

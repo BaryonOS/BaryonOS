@@ -329,7 +329,9 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     /// SEARCH (24): entries whose name or current content contains `query`
-    /// (ASCII case-insensitive), paged like LIST; one domain clock or `Conflict`.
+    /// (ASCII case-insensitive), paged like LIST. A domain clock change restarts
+    /// once from cursor zero; another change returns `Conflict`. Other errors
+    /// are returned without retrying, and only complete results replace `out`.
     pub fn search_filtered(
         &mut self,
         filter: ListFilter,
@@ -339,7 +341,10 @@ impl<T: Transport> VolumeSession<T> {
         if query.is_empty() || query.len() > NAME {
             return Err(Error::InvalidRequest);
         }
-        self.pages(wire::SEARCH, filter, query, out)
+        match self.pages(wire::SEARCH, filter, query, out) {
+            Err(Error::Conflict) => self.pages(wire::SEARCH, filter, query, out),
+            result => result,
+        }
     }
 
     fn pages(

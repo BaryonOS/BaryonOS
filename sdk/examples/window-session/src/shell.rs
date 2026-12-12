@@ -3,11 +3,13 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
-use crate::apps::{Launch, APP_SLOTS};
+use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::network::NetworkStatus;
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
+use crate::settings::{self, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
 use nieuw_os_graphics::tokens::dark;
@@ -245,7 +247,13 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Key whose press activated a control; its auto-repeats are consumed
     /// until the next press, so they cannot type into the next page's field.
     activator: Option<PhysicalKey>,
-    pub hidden: [bool; 2],
+    pub hidden: [bool; MAX_APPS],
+    /// Apps that exited cleanly this session; never restored (#1041).
+    pub closed: [bool; MAX_APPS],
+    app_count: usize,
+    settings: Settings,
+    network: NetworkStatus,
+    network_detail: TextBuf<160>,
     pub reduced_motion: bool,
     clock: [u8; 5],
     clock_valid: bool,
@@ -285,7 +293,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             pressed: None,
             activator: None,
-            hidden: [false; 2],
+            hidden: core::array::from_fn(|index| index >= 2),
+            closed: core::array::from_fn(|index| index >= 2),
+            app_count: 2,
+            settings: Settings::new(),
+            network: NetworkStatus::default(),
+            network_detail: TextBuf::new(),
             reduced_motion: true,
             clock: *b"--:--",
             clock_valid: false,
@@ -296,6 +309,89 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             confirm: TextBuf::new(),
             summary: TextBuf::new(),
         }
+    }
+    /// Configure only the apps actually spawned by this boot. The catalog
+    /// cannot make an unspawned app reachable. Existing active state survives.
+    pub fn configure_apps(&mut self, count: usize) -> bool {
+        if count < 2
+            || count > MAX_APPS.min(APP_SLOTS.len())
+            || (0..count).any(|index| window_slot(index).is_none())
+        {
+            return false;
+        }
+        for index in 0..MAX_APPS {
+            if index >= count {
+                self.hidden[index] = true;
+                self.closed[index] = true;
+            } else if index >= self.app_count {
+                self.hidden[index] = false;
+                self.closed[index] = false;
+            }
+        }
+        if self.app_count != count {
+            self.focus = 0;
+            self.pressed = None;
+        }
+        self.app_count = count;
+        true
+    }
+    pub const fn active_count(&self) -> usize {
+        self.app_count
+    }
+    pub const fn settings(&self) -> &Settings {
+        &self.settings
+    }
+    fn settings_view(&self) -> settings::View<'_> {
+        settings::View {
+            query: self.query(),
+            focus: self.focus,
+            reduced_motion: self.reduced_motion,
+            app_count: self.app_count,
+            network_detail: self.network_detail(),
+        }
+    }
+    /// Connection observations do not confer network or configuration rights.
+    /// A refresh never changes the current page, its input or its notice.
+    pub fn set_network_status(&mut self, status: NetworkStatus) -> bool {
+        if self.network == status {
+            return false;
+        }
+        self.network = status;
+        self.network_detail.clear();
+        let _ = self.network_detail.write_str(status.label());
+        if status.available && status.link_up && status.ipv4 != 0 {
+            let ip = status.ipv4.to_be_bytes();
+            let gateway = status.gateway.to_be_bytes();
+            let _ = write!(self.network_detail,
+                " · IPv4 {}.{}.{}.{}/{} · Gateway {}.{}.{}.{}. Internettoegang is niet vastgesteld.",
+                ip[0], ip[1], ip[2], ip[3], status.prefix,
+                gateway[0], gateway[1], gateway[2], gateway[3]);
+        }
+        true
+    }
+    pub const fn network_status(&self) -> NetworkStatus {
+        self.network
+    }
+    fn network_detail(&self) -> &str {
+        if self.network_detail.as_str().is_empty() {
+            self.network.label()
+        } else {
+            self.network_detail.as_str()
+        }
+    }
+    /// Existing shell ids remain stable. Settings targets have a separate
+    /// range so filtered categories cannot collide with notices or re-use ids.
+    pub fn control_id(&self, index: usize) -> u32 {
+        if self.page == Page::Settings {
+            return self
+                .settings
+                .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
+                .into_iter()
+                .flatten()
+                .nth(index)
+                .map_or(80, |entry| 80 + u32::from(entry.target.action() - 64));
+        }
+        40 + index as u32
     }
     pub fn broker(&self) -> &B {
         &self.broker
@@ -359,6 +455,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn field_action(&self, index: usize) -> Option<u8> {
         match (self.page, index) {
             (Page::Search, 0) => Some(14),
+            (Page::Settings, 0) => Some(64),
             (Page::Auth, 0) if self.local_account().is_some() => Some(23),
             (Page::ProfileName, 0) => Some(24),
             (Page::Password, 0) => Some(25),
@@ -369,7 +466,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Text-field semantics of control `index`.
     pub fn field(&self, index: usize) -> Option<Field<'_>> {
         Some(match self.field_action(index)? {
-            14 => Field::Text(self.query()),
+            14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
             action => Field::Secure {
                 filled: self.secret_len(action) > 0,
@@ -391,7 +488,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => "Aanmelden",
             Page::Unlocking => "Werkruimte openen",
             Page::Search => "Zoeken en starten",
-            Page::Settings => "Snelle instellingen",
+            Page::Settings => self.settings.heading(self.query()),
             Page::Session => "Sessie",
             Page::Capability => "Toegang tot materiaal",
             Page::Welcome => "Welkom bij Baryon OS",
@@ -405,7 +502,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Panel subtitle of the current page.
-    pub fn detail(&self) -> &'static str {
+    pub fn detail(&self) -> &str {
         match self.page {
             Page::Users => "Kies een profiel op dit apparaat.",
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
@@ -425,7 +522,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Summary => "Controleer de keuzes en maak het profiel aan.",
             Page::Unlocking => "De lokale testwerkruimte wordt zichtbaar.",
             Page::Search => "Apps, materiaal, instellingen en acties",
-            Page::Settings => "Lokale bediening, zonder leveranciersaccount.",
+            Page::Settings if self.settings.category() == 2 && self.query().is_empty() => {
+                self.network_detail()
+            }
+            Page::Settings => self.settings.detail(self.query()),
             Page::Session => "Openbare VM-testsessie",
             Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
             Page::Launcher => "Kies een app om te openen.",
@@ -434,7 +534,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether control `index` is the bounded search query field.
     pub fn is_search_field(&self, index: usize) -> bool {
-        self.page == Page::Search && index == 0
+        matches!(self.page, Page::Search | Page::Settings) && index == 0
     }
     pub fn query(&self) -> &str {
         core::str::from_utf8(&self.query[..self.query_len]).unwrap_or("")
@@ -529,6 +629,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.page = page;
         self.focus = 0;
+        if page == Page::Settings {
+            self.settings.set_focus_visible(true);
+        }
         self.pressed = None;
         self.notice.clear();
         self.countdown = false;
@@ -710,6 +813,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         128 + 56 * (self.user_rows() as i32 + 1)
     }
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if self.page == Page::Settings {
+            let w = (width / scale).min(settings::WIDTH);
+            let available = (height / scale).saturating_sub(44);
+            let h = available.min(settings::HEIGHT);
+            return Rect::new(
+                ((width / scale - w) / 2 * scale) as i32,
+                ((44 + (available - h) / 2) * scale) as i32,
+                w * scale,
+                h * scale,
+            );
+        }
         let w = (width / scale).saturating_sub(48).min(568);
         let preferred_height = match self.page {
             // The back row ends 44 below its top, then 28 for the notice.
@@ -726,7 +840,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Capability => 432,
             Page::Search => 448,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
-            Page::Launcher => 112 + 56 * APP_SLOTS.len() as u32 + 16 + 44 + 52,
+            Page::Launcher => 112 + 56 * self.app_count as u32 + 16 + 44 + 52,
             _ => 476,
         };
         let h = (height / scale).saturating_sub(112).min(preferred_height);
@@ -737,10 +851,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             h * scale,
         )
     }
-    pub fn controls(&self, width: u32, height: u32, scale: u32) -> [Option<Control>; 8] {
+    pub fn controls(
+        &self,
+        width: u32,
+        height: u32,
+        scale: u32,
+    ) -> [Option<Control>; settings::MAX_CONTROLS] {
         let p = self.panel(width, height, scale);
+        if self.page == Page::Settings {
+            return self
+                .settings
+                .controls(p, scale, self.settings_view())
+                .map(|entry| {
+                    entry.map(|entry| Control {
+                        bounds: entry.bounds,
+                        label: entry.label,
+                        icon: entry.icon,
+                        action: entry.target.action(),
+                    })
+                });
+        }
         let s = scale as i32;
-        let mut out = [None; 8];
+        let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
             out[index] = Some(Control {
                 bounds: Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale),
@@ -844,22 +976,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     add(i + 1, first + i as i32 * gap, label, icon, action);
                 }
             }
-            Page::Settings => {
-                add(0, 112, "Beweging verminderen · aan", Icon::Check, 9);
-                add(1, 168, "Verbinding · offline in deze VM", Icon::Network, 10);
-                add(
-                    2,
-                    224,
-                    "Opslag · alleen lokale testgegevens",
-                    Icon::Folder,
-                    10,
-                );
-                add(3, 296, "Terug naar werkruimte", Icon::ChevronLeft, 0);
-            }
+            Page::Settings => {} // Returned above from the shared settings layout.
             Page::Session => {
                 add(0, 96, "Scherm afschermen · VM-preview", Icon::Lock, 4);
                 add(1, 152, "Gebruiker wisselen", Icon::User, 1);
-                add(2, 208, "Snelle instellingen", Icon::Settings, 11);
+                add(2, 208, "Instellingen", Icon::Settings, 11);
                 add(3, 264, "Afsluiten", Icon::Power, 12);
                 add(4, 320, "Opnieuw opstarten", Icon::Refresh, 13);
             }
@@ -874,17 +995,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             Page::Launcher => {
-                for (i, slot) in APP_SLOTS.iter().enumerate() {
-                    add(i, 112 + 56 * i as i32, slot.row(), slot.icon, 40 + i as u8);
+                let gap =
+                    ((p.height / scale).saturating_sub(196) / self.app_count as u32).clamp(24, 56);
+                for (i, entry) in out.iter_mut().enumerate().take(self.app_count) {
+                    if let Some(slot) = window_slot(i) {
+                        *entry = Some(Control {
+                            bounds: Rect::new(
+                                p.x + 28 * s,
+                                p.y + (112 + gap * i as u32) as i32 * s,
+                                p.width - 56 * scale,
+                                gap.saturating_sub(4).clamp(24, 44) * scale,
+                            ),
+                            label: slot.label,
+                            icon: slot.icon,
+                            action: 128 + i as u8,
+                        });
+                    }
                 }
-                let back = APP_SLOTS.len();
-                add(
-                    back,
-                    128 + 56 * back as i32,
-                    "Terug naar werkruimte",
-                    Icon::ChevronLeft,
-                    0,
-                );
+                out[self.app_count] = Some(Control {
+                    bounds: Rect::new(
+                        p.x + 28 * s,
+                        p.y + (128 + gap * self.app_count as u32) as i32 * s,
+                        p.width - 56 * scale,
+                        44 * scale,
+                    ),
+                    label: "Terug naar werkruimte",
+                    icon: Icon::ChevronLeft,
+                    action: 0,
+                });
             }
             Page::Desktop | Page::Unlocking => {}
         }
@@ -995,22 +1133,63 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
-            40..=47 => match APP_SLOTS.get(usize::from(action - 40)).map(|a| a.launch) {
-                Some(Launch::Window(index)) if index < self.hidden.len() => {
-                    return self.activate(20 + index as u8)
-                }
-                // Nothing is started: say so instead of failing silently.
-                Some(Launch::Missing { .. }) => {
-                    self.notice.set("Deze app staat niet in deze opstartimage.")
-                }
-                _ => {}
-            },
-            20 | 21 => {
-                self.hidden[(action - 20) as usize] = false;
-                self.open(Page::Desktop);
-                return Command::Activate((action - 20) as usize);
-            }
+            64..=85 => return self.activate_setting(action),
+            128..=135 => return self.activate_window(usize::from(action - 128)),
+            20 | 21 => return self.activate_window(usize::from(action - 20)),
             _ => {}
+        }
+        Command::None
+    }
+    fn activate_window(&mut self, index: usize) -> Command {
+        if index >= self.app_count || window_slot(index).is_none() {
+            self.notice.set("Deze app staat niet in deze opstartimage.");
+        } else if self.closed[index] {
+            self.notice.set("Deze app is gesloten.");
+        } else {
+            self.hidden[index] = false;
+            self.open(Page::Desktop);
+            return Command::Activate(index);
+        }
+        Command::None
+    }
+    fn activate_setting(&mut self, action: u8) -> Command {
+        let Some(target) = SettingTarget::from_action(action) else {
+            return Command::None;
+        };
+        match target {
+            SettingTarget::Search => {} // A pointer click focuses; Enter is handled by key().
+            SettingTarget::Category(index) => {
+                self.settings.select(index);
+                self.query.fill(0);
+                self.query_len = 0;
+                self.focus = index + 1;
+                self.notice.clear();
+            }
+            SettingTarget::About => {
+                self.settings.select(settings::CATEGORIES.len());
+                self.query.fill(0);
+                self.query_len = 0;
+                self.focus = settings::CATEGORIES.len() + 1;
+                self.notice.clear();
+            }
+            SettingTarget::Theme => {
+                self.settings.cycle_theme();
+                self.notice
+                    .set("Weergave van Instellingen aangepast voor deze sessie.");
+            }
+            SettingTarget::Motion => return self.activate(9),
+            SettingTarget::Access => self
+                .notice
+                .set("Toegangsrechten kunnen nu niet worden opgehaald."),
+            SettingTarget::Recovery => self
+                .notice
+                .set("Herstelinstellingen zijn nu niet beschikbaar."),
+            SettingTarget::Lock => return self.activate(4),
+            SettingTarget::Users => return self.activate(1),
+            SettingTarget::OpenApp(index) => return self.activate_window(index),
+            SettingTarget::Shutdown => return Command::Shutdown,
+            SettingTarget::Restart => return Command::Restart,
+            SettingTarget::Back => self.open(Page::Desktop),
         }
         Command::None
     }
@@ -1062,6 +1241,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(true, Command::None);
             }
             return Effect::pass();
+        }
+        if self.page == Page::Settings {
+            self.settings.set_focus_visible(true);
         }
         if key.key == PhysicalKey::Escape {
             match self.page {
@@ -1116,6 +1298,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // password submits and onboarding fields go to the next step.
             let action = control.and_then(|c| match c.action {
                 14 => self.results()[0].map(|(_, _, action)| action),
+                64 => {
+                    let action = self
+                        .settings
+                        .first_match(self.query())
+                        .map(|index| 65 + index as u8);
+                    if action.is_none() {
+                        self.notice.set("Geen instellingen gevonden.");
+                    }
+                    action
+                }
                 23 => Some(22),
                 24..=26 => Some(16),
                 action => Some(action),
@@ -1123,7 +1315,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let command = action.map_or(Command::None, |action| self.activate(action));
             return Effect::take(true, command);
         }
-        if self.page == Page::Search {
+        if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
             if key.key == PhysicalKey::Backspace && self.query_len > 0 {
                 self.query_len -= 1;
                 self.query[self.query_len] = 0;
@@ -1134,6 +1326,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             self.focus = 0;
+            if self.page == Page::Settings {
+                self.notice.clear();
+            }
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
@@ -1194,6 +1389,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if down {
                     if x < 180 * scale {
                         self.open(Page::Search);
+                    } else if x < 540 * scale && self.closed[usize::from(x >= 350 * scale)] {
+                        return Effect::take(true, Command::None);
                     } else if x < 350 * scale {
                         self.hidden[0] = false;
                         return Effect::take(true, Command::Activate(0));
@@ -1204,6 +1401,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Launcher);
                     } else if x > width - 180 * scale {
                         self.open(Page::Settings);
+                        self.settings.set_focus_visible(false);
                     }
                     return Effect::take(true, Command::None);
                 }
@@ -1221,13 +1419,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .map(|c| c.action);
         if down {
             self.pressed = action;
+            if self.page == Page::Settings {
+                self.settings.set_focus_visible(false);
+            }
             if let Some(i) = hit {
                 self.focus = i;
             }
         } else if !held {
             let pressed = self.pressed.take();
             if pressed.is_some() && pressed == action {
-                return Effect::take(true, self.activate(action.unwrap()));
+                let command = self.activate(action.unwrap());
+                if self.page == Page::Settings {
+                    self.settings.set_focus_visible(false);
+                }
+                return Effect::take(true, command);
             }
         }
         Effect::take(down || !held, Command::None)
@@ -1261,9 +1466,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.text(24 * s, 12 * s, "Baryon OS", bold, P.text);
         c.text(136 * s, 12 * s, "Werkruimte", body, P.muted);
         c.text(
-            (width / scale) as i32 * s - 216 * s,
+            (width / scale) as i32 * s - 328 * s,
             12 * s,
-            "Offline",
+            self.network.label(),
             small,
             P.muted,
         );
@@ -1294,17 +1499,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.rounded_rect(dot, scale, DOCK_ICON);
             }
             for (x, w, label, icon, index) in DOCK_ITEMS {
+                if index < 2 && self.closed[index] {
+                    continue;
+                }
                 if hovered == Some(index) && focused != index {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_HOVER);
                 }
-                if focused == index && !self.hidden[index] {
+                if index < 2 && focused == index && !self.hidden[index] {
                     c.rounded_rect(r(x, y + 8, w, 48), 8 * scale, DOCK_ACTIVE);
                     c.fill_rect(r(x + 16, y + 56, w - 32, 3), DOCK_ACCENT);
                 }
                 c.icon(r(x + 12, y + 20, 20, 20), icon, DOCK_ICON, scale);
                 c.text((x + 42) * s, (y + 18) * s, label, bold, DOCK_TEXT);
                 // Veld minimized marker: shape and position, not color alone.
-                if index < self.hidden.len() && self.hidden[index] {
+                if index < 2 && self.hidden[index] {
                     let marker = r(x + 16, y + 44, 12, 6);
                     c.fill_rect(marker, DOCK_MARKER);
                     c.fill_rect(
@@ -1339,6 +1547,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             P.desktop_start,
         );
         let p = self.panel(width, height, scale);
+        if self.page == Page::Settings {
+            self.settings.draw(c, p, scale, self.settings_view());
+            if !self.notice().is_empty() {
+                c.text(
+                    p.x + 28 * s,
+                    p.y + p.height as i32 - 22 * s,
+                    self.notice(),
+                    small,
+                    settings::colors(self.settings.theme()).text,
+                );
+            }
+            return;
+        }
         if self.page == Page::Lock {
             let clock = Font::display(scale == 2);
             let text = if self.clock_valid {
@@ -1593,6 +1814,18 @@ mod visual_interaction_tests {
             shell.focus = row;
             assert_eq!(press(&mut shell, PhysicalKey::Enter), command);
         }
+    }
+    #[test]
+    fn search_result_for_a_closed_app_does_not_activate_it() {
+        let mut shell = Shell::new(false);
+        shell.closed[1] = true;
+        shell.open(Page::Search);
+        for key in [PhysicalKey::R, PhysicalKey::E, PhysicalKey::K] {
+            press(&mut shell, key);
+        }
+        assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::None);
+        assert_eq!(shell.page(), Page::Search);
+        assert_eq!(shell.notice.as_str(), "Deze app is gesloten.");
     }
     #[test]
     fn search_tab_reaches_results_and_reverse_tab_returns_to_field() {

@@ -162,7 +162,7 @@ fn veld_shortcuts_and_pointer_do_nothing_under_lock_or_any_cover() {
             }
             assert!(!scene.overlay_is_open());
             assert_eq!(scene.workspace_mode(), WorkspaceMode::Work);
-            assert_eq!(scene.shell.hidden, [false; 2]);
+            assert_eq!(scene.shell.hidden[..scene.active_count()], [false; 2]);
             assert_eq!(scene.windows.map(|window| window.body), bodies);
             assert_eq!(scene.focused, 0);
             // Pointer: no Veld control, title button or app body reacts, and
@@ -185,7 +185,7 @@ fn veld_shortcuts_and_pointer_do_nothing_under_lock_or_any_cover() {
                 );
             }
             assert!(!scene.overlay_is_open());
-            assert_eq!(scene.shell.hidden, [false; 2]);
+            assert_eq!(scene.shell.hidden[..scene.active_count()], [false; 2]);
             assert_eq!(scene.focused, 0);
             assert_eq!(scene.hovered_task(), None);
         }
@@ -261,7 +261,7 @@ fn overlay_pointer_is_released_at_lock_and_cover() {
             scene.shell.open(Page::Desktop);
             // The first click after unlock reaches its app instead of being
             // swallowed by a stale overlay press.
-            scene.shell.hidden = [false; 2];
+            scene.shell.hidden[..2].fill(false);
             let (bx, by) = center(scene.windows[1].body);
             assert_eq!(
                 scene.mouse_with_damage(bx, by, true, true, &mut damage),
