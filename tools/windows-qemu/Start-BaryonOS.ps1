@@ -46,19 +46,23 @@ if ($LASTEXITCODE -ne 0 -or $displayTypes -notmatch "(?m)^\s*sdl\s*$") {
 $bundle = $PSScriptRoot
 $manifestPath = Join-Path $bundle "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -notin @("native-system-materiaal", "native-system-session-preview", "native-window-session", "native-window-session-net")) {
+$network = $manifest.kernel_feature -cin @("native-window-session-net", "native-window-session-apps")
+$windowSession = $network -or $manifest.kernel_feature -ceq "native-window-session"
+if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -isnot [string] -or
+    (-not $windowSession -and $manifest.kernel_feature -cnotin @("native-system-materiaal", "native-system-session-preview"))) {
     throw "Not a supported native desktop test bundle."
 }
-$windowSession = $manifest.kernel_feature -in @("native-window-session", "native-window-session-net")
-# The -net profile adds the resident DHCP network service as a ninth process.
-$network = $manifest.kernel_feature -eq "native-window-session-net"
-$expectedProcesses = if ($network) { 9 } else { 8 }
+$viewer = $manifest.kernel_feature -ceq "native-window-session-apps"
+$expectedProcesses = if ($viewer) { 10 } elseif ($network) { 9 } else { 8 }
 if ($windowSession -and (
     $manifest.loader_feature -ne "desktop-mode" -or
     $manifest.session.classification -ne "public-workspace-research" -or
     $manifest.session.authentication_integrated -isnot [bool] -or
     $manifest.session.authentication_integrated -ne $false -or
+    ($manifest.session.initial_processes -isnot [int] -and $manifest.session.initial_processes -isnot [long]) -or
     $manifest.session.initial_processes -ne $expectedProcesses -or
+    ($viewer -and (($manifest.session.app_count -isnot [int] -and $manifest.session.app_count -isnot [long]) -or
+                   $manifest.session.app_count -ne 3)) -or
     $manifest.session.width -ne 1280 -or $manifest.session.height -ne 720
 )) {
     throw "Window research bundle requires its fixed-process public workspace and 1280x720 desktop loader; authentication is not integrated."
@@ -73,6 +77,7 @@ $requiredFiles = @(
     "licenses/noto-sans-mono-bitmap-MIT.txt",
     "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
 )
+if ($viewer) { $requiredFiles += "licenses/image-codec-NOTICE.md" }
 foreach ($relative in $requiredFiles) {
     $entry = $manifest.files.PSObject.Properties[$relative]
     if (-not $entry -or $entry.Value.sha256 -notmatch "^[0-9a-f]{64}$") {
@@ -91,7 +96,8 @@ foreach ($relative in $requiredFiles) {
     }
 }
 if ($windowSession) {
-    Write-Output "Native onderzoeksversie met Materiaal en Rekenmachine: openbare werkruimte zonder gekoppelde authenticatie."
+    $apps = if ($viewer) { "Files, Calculator and Photos" } else { "Files and Calculator" }
+    Write-Output "Public research desktop with $apps. Authentication is not integrated."
 }
 $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "Could not query QEMU accelerators." }

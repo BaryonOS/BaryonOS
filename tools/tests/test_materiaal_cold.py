@@ -476,11 +476,43 @@ class ProductBundleTests(unittest.TestCase):
     def validate(self):
         return runner.validate_product_bundle(self.bundle, **self.pins)
 
+    def add_codec_notice(self):
+        name = "licenses/image-codec-NOTICE.md"
+        path = self.bundle / name
+        path.parent.mkdir(exist_ok=True)
+        data = b"Synthetic decoder notices"
+        path.write_bytes(data)
+        self.manifest["files"][name] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+
     def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
         for profile in runner.PRODUCT_FEATURES:
             self.manifest["kernel_feature"] = profile
+            if profile == "native-window-session-apps":
+                self.add_codec_notice()
+                self.manifest["session"].update(classification="public-workspace-research",
+                                                authentication_integrated=False, app_count=3, initial_processes=10)
             self.write_manifest()
             self.assertEqual(self.validate(), self.manifest)
+
+    def test_apps_bundle_binds_three_apps_and_ten_processes(self):
+        self.manifest["kernel_feature"] = "native-window-session-apps"
+        session = self.manifest["session"]
+        session.update(classification="public-workspace-research", authentication_integrated=False,
+                       app_count=3, initial_processes=10)
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "image-codec"):
+            self.validate()
+        self.add_codec_notice()
+        self.write_manifest()
+        self.assertEqual(self.validate(), self.manifest)
+        for key, value in (("app_count", 2), ("app_count", 3.0), ("initial_processes", 9),
+                           ("classification", "other"), ("authentication_integrated", True)):
+            old = session[key]
+            session[key] = value
+            self.write_manifest()
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                self.validate()
+            session[key] = old
 
     def test_wrong_external_pins_cannot_be_replaced_with_manifest_claims(self):
         for key in self.pins:
@@ -774,6 +806,15 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n"
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
+
+    def test_viewer_readiness_requires_all_six_roles(self):
+        full = self.ready.replace(b"31\n", b"63\n")
+        self.assertTrue(runner.product_ready(full, viewer=True))
+        self.assertFalse(runner.product_ready(full))
+        for mask in (7, 31, 39, 55, 127):
+            with self.subTest(mask=mask):
+                partial = self.ready.replace(b"00000000000000000031", f"{mask:020d}".encode())
+                self.assertFalse(runner.product_ready(partial, viewer=True))
 
     def test_complete_real_serial_contract_and_pending_ack(self):
         self.assertTrue(runner.product_ready(self.ready))
