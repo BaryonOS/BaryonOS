@@ -86,6 +86,117 @@ fn render(state: &Settings, scale: u32) -> Vec<u32> {
 }
 
 #[test]
+fn keyboard_focus_distinguishes_controls_from_rows() {
+    let mut state = Settings::new();
+    for theme in THEMES {
+        assert_eq!(state.theme(), theme);
+        let k = colors(theme);
+        for scale in [1, 2] {
+            let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+            let mut view = View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            };
+            let entries = state.controls(area, scale, view);
+            for target in [
+                Target::Search,
+                Target::Category(0),
+                Target::Lock,
+                Target::Back,
+            ] {
+                let (index, entry) = entries
+                    .iter()
+                    .flatten()
+                    .enumerate()
+                    .find(|(_, entry)| entry.target == target)
+                    .unwrap();
+                view.focus = index;
+                let b = entry.bounds;
+                let x = b.x as u32;
+                let mid = b.y as u32 + b.height / 2;
+                for visible in [true, false] {
+                    state.set_focus_visible(visible);
+                    let mut pixels = vec![0; (area.width * area.height) as usize];
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    state.draw(&mut c, area, scale, view);
+                    let at = |x: u32| pixels[(mid * area.width + x) as usize] & 0xff_ffff;
+                    if matches!(target, Target::Category(_) | Target::Back) {
+                        assert_eq!(at(x + scale) == k.focus, visible, "{theme:?} {target:?}");
+                        assert_ne!(at(x - scale), k.focus);
+                    } else {
+                        for distance in 1..=4 * scale {
+                            assert_eq!(
+                                at(x - distance) == k.focus,
+                                visible && distance > 2 * scale,
+                                "{theme:?} {target:?} scale={scale} distance={distance}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        state.cycle_theme();
+    }
+}
+
+#[test]
+fn settings_use_orbital_symbols() {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    let state = Settings::new();
+    let k = colors(state.theme());
+    for scale in [1, 2] {
+        let s = scale as i32;
+        let width = 960 * scale;
+        let pixels = render(&state, scale);
+        let area = Rect::new(0, 0, width, 690 * scale);
+        let entry = state
+            .controls(
+                area,
+                scale,
+                View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )
+            .into_iter()
+            .flatten()
+            .find(|e| e.target == Target::Category(8))
+            .unwrap();
+        let b = entry.bounds;
+        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
+        let row = Rect::new(
+            b.x + 10 * s,
+            b.y + (b.height as i32 - 18 * s) / 2,
+            18 * scale,
+            18 * scale,
+        );
+        for (r, symbol, color) in [
+            (header, Symbol::Settings, k.text),
+            (row, Symbol::Accessibility, k.muted),
+        ] {
+            let mut expected = vec![k.panel; (r.width * r.height) as usize];
+            Canvas::new(r, &mut expected)
+                .unwrap()
+                .symbol(r, symbol, color);
+            for y in 0..r.height {
+                for x in 0..r.width {
+                    let got =
+                        pixels[((r.y as u32 + y) * width + r.x as u32 + x) as usize] & 0xff_ffff;
+                    let want = expected[(y * r.width + x) as usize] & 0xff_ffff;
+                    assert_eq!(got, want, "{scale}x at {x},{y}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
     let mut state = Settings::new();
     for theme in THEMES {

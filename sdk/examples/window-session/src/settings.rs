@@ -5,6 +5,7 @@
 //! or persistence acknowledgements. Appearance is local to this settings
 //! surface until a trusted settings service is connected.
 use crate::apps::window_slot;
+use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 
@@ -452,7 +453,7 @@ impl Settings {
             k.pane,
         );
         c.fill_rect(r(l.nav as i32, BAR as i32, 1, l.height - BAR), k.line);
-        c.icon(r(16, 12, 20, 20), Icon::Settings, k.text, scale);
+        c.symbol(r(16, 12, 20, 20), Symbol::Settings, k.text);
         c.text(area.x + 48 * s, area.y + 10 * s, UI.settings, bold, k.text);
         c.text(
             area.x + (l.nav as i32 + 24) * s,
@@ -506,11 +507,20 @@ impl Settings {
                 c.stroke_rounded_rect(b, 7 * scale, scale, k.line_strong);
             }
             let icon_y = b.y + (b.height as i32 - 18 * s) / 2;
-            c.icon(
+            let symbol = match entry.target {
+                Target::Category(1) => Symbol::Device,
+                Target::Category(3) => Symbol::Desktop,
+                Target::Category(6) => Symbol::Nas,
+                Target::Category(7) => Symbol::Clock,
+                Target::Category(8) => Symbol::Accessibility,
+                Target::OpenApp(i) => crate::apps::symbol(i),
+                Target::Access => Symbol::Access,
+                _ => entry.icon.symbol(),
+            };
+            c.symbol(
                 Rect::new(b.x + 10 * s, icon_y, 18 * scale, 18 * scale),
-                entry.icon,
+                symbol,
                 k.muted,
-                scale,
             );
             let label = if entry.target == Target::Search && !view.query.is_empty() {
                 view.query
@@ -532,7 +542,20 @@ impl Settings {
                 k.text,
             );
             if index == view.focus && self.focus_visible {
-                c.stroke_rounded_rect(b, 7 * scale, 2 * scale, k.focus);
+                // Navigation rows and window controls keep an inset outline.
+                // Free-standing controls need a 2 px gap plus the 2 px stroke.
+                let outset = if navigation || entry.target == Target::Back {
+                    0
+                } else {
+                    4 * scale
+                };
+                let outline = Rect::new(
+                    b.x.saturating_sub(outset as i32),
+                    b.y.saturating_sub(outset as i32),
+                    b.width.saturating_add(2 * outset),
+                    b.height.saturating_add(2 * outset),
+                );
+                c.stroke_rounded_rect(outline, 7 * scale + outset, 2 * scale, k.focus);
             }
         }
     }
