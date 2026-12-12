@@ -6,12 +6,16 @@
 //! passes its kernel metadata as [`Meta`], closes every attached handle when
 //! [`Outcome::close_caps`] is set and sends [`Outcome::reply`] if present.
 use crate::{
-    catalog::{self, Catalog, Mount, Record, Selection, AREA_SECTORS, COPY, COPY_SECTORS},
+    catalog::{self, v2, Catalog, Record, Selection, AREA_SECTORS, COPY, COPY_SECTORS},
     device::{self, Broker},
     fnv64, put64, sectors_for,
     wire::{self, Header, CONTROL, DATA, LANES, SIZE},
     Status, FNV_OFFSET, ID, LABEL, MAX_ARCHIVE, MAX_ENTRIES, SECTOR,
 };
+
+/// Catalog feature level that INFO reports in `offset` (S09-CATALOG-V2
+/// 3.4); a v1 service leaves it 0.
+pub const CATALOG_LEVEL: u64 = 2;
 
 /// Kernel-provided metadata of one received message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +160,10 @@ pub struct Service {
     /// Read-only latch of 2.7, set by any device error on a destination
     /// write or flush; it ends only with the instance (once-per-boot rule).
     safe_path: bool,
+    /// The mounted copy is v2. Until the upgrade and v2 content commits
+    /// exist (W2), such a catalog is read-only: a v1 commit over a v2 copy
+    /// would be the downgrade that I1 forbids (S09-CATALOG-V2 3.3).
+    v2_mounted: bool,
     /// Facility-lost latch of 4.3, set by the loss step of check 1a; only a
     /// reboot clears it, a later successful probe never does.
     facility_lost: bool,
@@ -182,6 +190,7 @@ impl Service {
             state: State::Blank,
             selection: Selection::committed(Catalog::formatted([0; ID], scope_sectors)),
             safe_path: false,
+            v2_mounted: false,
             facility_lost: false,
             lanes: [Lane {
                 binding: None,
@@ -237,13 +246,30 @@ impl Service {
                 return;
             }
         }
-        self.state = match catalog::mount_rule(&area, self.scope) {
-            Mount::Mounted(selection) => {
-                self.selection = selection;
+        // The v2 mount rule (S09-CATALOG-V2 5.3) over a shared borrow:
+        // mounting writes nothing, and a blank candidate is never formatted
+        // here (B-3); FORMAT stays an explicit control-lane request.
+        self.v2_mounted = false;
+        self.state = match v2::mount_rule(Some(&area), self.scope) {
+            v2::Mount::Mounted(selection) => {
+                let catalog = match selection.copy {
+                    v2::Valid::V1(catalog) => catalog,
+                    v2::Valid::V2(copy) => {
+                        self.v2_mounted = true;
+                        copy.catalog
+                    }
+                };
+                self.selection = Selection {
+                    catalog,
+                    valid: selection.valid,
+                    sequence: selection.sequence,
+                };
                 State::Mounted
             }
-            Mount::Blank => State::Blank,
-            Mount::Corrupt => State::Corrupt,
+            v2::Mount::Blank => State::Blank,
+            v2::Mount::Corrupt => State::Corrupt,
+            // Unreachable: the area was read in full above.
+            v2::Mount::Failed => State::Failed { no_device: false },
         };
     }
 
@@ -366,7 +392,9 @@ impl Service {
     ) -> Result<(), Status> {
         match self.state {
             State::Mounted => {
-                if self.safe_path
+                // W1: a v2-mounted catalog refuses the same writes as the
+                // safe path until the v2 commits exist.
+                if (self.safe_path || self.v2_mounted)
                     && matches!(
                         h.operation,
                         wire::CREATE | wire::APPEND | wire::SEAL | wire::FORMAT
@@ -452,6 +480,9 @@ impl Service {
         let mounted = self.state == State::Mounted;
         let catalog = &self.selection.catalog;
         reply.header.length = wire::INFO_LENGTH as u32;
+        // 3.4: the catalog feature level describes the service, not the
+        // device, so it is 2 in every mount state.
+        reply.header.offset = CATALOG_LEVEL;
         if mounted {
             reply.header.aux = catalog.formatted - catalog.next_free;
             reply.header.count = catalog.count as u32;
@@ -672,9 +703,10 @@ impl Service {
         };
         // Steps 4-5: target slot, barrier 2, other slot, barrier 3.
         let target = self.selection.target();
-        let written = write_copy(env.broker, target, &bytes)
+        let written = self
+            .write_copy(env.broker, target, &bytes)
             .and_then(|()| device::flush(env.broker))
-            .and_then(|()| write_copy(env.broker, 1 - target, &bytes))
+            .and_then(|()| self.write_copy(env.broker, 1 - target, &bytes))
             .and_then(|()| device::flush(env.broker));
         if written.is_err() {
             return Err(self.catalog_failure(env.broker, lane, writing.id, &committed, &checked));
@@ -826,6 +858,25 @@ impl Service {
 
     /// FORMAT of a blank scope only (2.6): full-scope read first, then copy A,
     /// flush, copy B, flush. A write or flush failure is the failed-mount state.
+    /// The only catalog write path. B-W1-1: a v2-mounted catalog is never
+    /// overwritten with a v1 copy, whatever the gate admitted.
+    fn write_copy<B: Broker>(
+        &self,
+        broker: &mut B,
+        slot: usize,
+        bytes: &[u8; COPY],
+    ) -> Result<(), Status> {
+        if self.v2_mounted {
+            return Err(Status::Access);
+        }
+        for index in 0..COPY_SECTORS as usize {
+            let mut sector = [0; SECTOR];
+            sector.copy_from_slice(&bytes[index * SECTOR..(index + 1) * SECTOR]);
+            device::write_catalog(broker, slot as u64 * COPY_SECTORS + index as u64, &sector)?;
+        }
+        Ok(())
+    }
+
     fn format<B: Broker, V: Verifier, E: Entropy>(
         &mut self,
         env: &mut Env<'_, B, V, E>,
@@ -843,9 +894,10 @@ impl Service {
         let fresh = Catalog::formatted(id, self.scope);
         let bytes = fresh.encode();
         let mut broker = device::Watch::new(&mut *env.broker);
-        let written = write_copy(&mut broker, 0, &bytes)
+        let written = self
+            .write_copy(&mut broker, 0, &bytes)
             .and_then(|()| device::flush(&mut broker))
-            .and_then(|()| write_copy(&mut broker, 1, &bytes))
+            .and_then(|()| self.write_copy(&mut broker, 1, &bytes))
             .and_then(|()| device::flush(&mut broker));
         if let Err(status) = written {
             self.state = State::Failed {
@@ -873,15 +925,6 @@ fn permitted(binding: &Binding, h: &Header) -> bool {
         (Kind::Verify, wire::VERIFY) | (Kind::Restore, wire::READ) => h.entry == binding.entry,
         _ => false,
     }
-}
-
-fn write_copy<B: Broker>(broker: &mut B, slot: usize, bytes: &[u8; COPY]) -> Result<(), Status> {
-    for index in 0..COPY_SECTORS as usize {
-        let mut sector = [0; SECTOR];
-        sector.copy_from_slice(&bytes[index * SECTOR..(index + 1) * SECTOR]);
-        device::write_catalog(broker, slot as u64 * COPY_SECTORS + index as u64, &sector)?;
-    }
-    Ok(())
 }
 
 /// Stream an extent through the verifier. Returns the summary, the last

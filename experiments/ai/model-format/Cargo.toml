@@ -10,6 +10,6 @@ artifact-store-core = { path = "../../../crates/artifact-store-core" }
 nieuw-os-model-store-contract = { path = "../model-store-contract" }
 
 [dev-dependencies]
-sha2 = { version = "=0.11.1", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
 
 [workspace]

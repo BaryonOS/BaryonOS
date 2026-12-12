@@ -70,9 +70,10 @@ stop the service globally.
 
 ### NET1 IPv6 address extension (R75, contract only)
 
-Status: proposed contract, not implemented. NET1 still carries IPv4 only, and
-the service grants no IPv6 destination. This section fixes the wire form so
-that the codec, SDK and grant slices that follow need no new layout.
+Status: slices 1 and 2 implemented in the codec and host service (host tests
+only). The service grants no IPv6 destination: every family 6 request is
+refused. This section fixes the wire form so that the SDK and grant slices
+that follow need no new layout.
 
 - **Family byte.** Byte 46, which today must be 0, becomes `family`:
   0 = IPv4 (the current form, unchanged), 6 = IPv6. Every other value is
@@ -190,6 +191,18 @@ frames: invalid checksum, wrong source port, valid echo and a second valid
 datagram with different content. Each app waits 25 actual monotonic ticks
 before receiving. Both first echoes must be preserved; the service counts
 at least four malformed/scope rejections and two drops from full UDP slots.
+
+Unsolicited UDP needs no full native port sweep. In a static configuration
+every IPv4 UDP frame is consumed in `ingress` before the TCP/IP stack sees
+it; with DHCP, only server-to-client DHCP datagrams (source port 67,
+destination port 68) reach the DHCP client first, and every other UDP frame
+is consumed. The stack is built without UDP sockets, so this filter is what
+keeps UDP silent: no UDP probe can cause a reply. A datagram is delivered only when source address, source
+port and destination port `45000 + slot` all match one owner's grant. The
+host test `every_udp_destination_port_is_closed_except_each_owners_grant`
+checks all 65,536 destination ports from both granted source ports and an
+ungranted one. The native N04 sweep then confirms the same code path with
+its 16 service, common and boundary ports.
 
 Apps also check a wrong TCP port, another slot's connection token, old tokens
 after reopen, malformed reserved bytes before SDK startup and a rejected

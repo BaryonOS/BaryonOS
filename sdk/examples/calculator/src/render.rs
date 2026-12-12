@@ -1,15 +1,20 @@
-//! Bounded paper calculator surface. The immutable proportional UI atlas is
+//! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
 use crate::{
     decimal::Value,
     model::{Model, Notice, LABELS},
 };
 use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::tokens::{dark, RADIUS_KEYCAP};
 use nieuw_os_graphics::{Canvas, Font, Rect as GraphicRect, Size, Weight};
+
+/// Compatibility path for SDK clients that still import the original palette.
 #[path = "../../../../ui/native/src/design.rs"]
 pub mod design;
-use design as d;
 
+fn mask(color: u32) -> u32 {
+    color & 0x00ff_ffff
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
     pub x: u32,
@@ -235,7 +240,7 @@ pub fn render_tile(
     let palette = if model.high_contrast() {
         theme::HIGH_CONTRAST
     } else {
-        theme::MATERIAAL
+        theme::ORBITAAL_DARK
     };
     canvas.clear(palette.background);
     let mut paint = Paint {
@@ -253,21 +258,10 @@ pub fn render_tile(
     let result_area = paint.physical(layout.result_bounds(view.scale));
     if result_area.intersects(paint.canvas.bounds()) {
         if model.result_selected() {
-            // Preserve default pixels; the contrast palette uses cyan with black text.
-            let fill = if model.high_contrast() {
-                palette.accent_soft
-            } else {
-                d::ACCENT_SOFT
-            };
-            let outline = if model.high_contrast() {
-                palette.accent
-            } else {
-                d::ACCENT
-            };
-            paint.canvas.fill_rect(result_area, fill);
+            paint.canvas.fill_rect(result_area, palette.accent_soft);
             paint
                 .canvas
-                .stroke_rounded_rect(result_area, 0, view.scale, outline);
+                .stroke_rounded_rect(result_area, 0, view.scale, palette.accent);
         }
         let formatted = model
             .answer()
@@ -311,7 +305,7 @@ pub fn render_tile(
         Notice::ClipboardCopied => palette.accent,
         Notice::None => palette.muted,
         _ if model.high_contrast() => theme::HIGH_CONTRAST_DANGER,
-        _ => d::DANGER,
+        _ => mask(dark::COLOR_DANGER),
     };
     paint.notice(layout, status, color);
     paint.fill(
@@ -321,11 +315,7 @@ pub fn render_tile(
             width: layout.width,
             height: 1,
         },
-        if model.high_contrast() {
-            palette.border
-        } else {
-            d::LINE
-        },
+        palette.border,
     );
     for (index, original_label) in LABELS.iter().enumerate() {
         let rect = layout.button(index);
@@ -336,29 +326,44 @@ pub fn render_tile(
         let operator = matches!(index, 3 | 8 | 13 | 18);
         let hover = model.hover() == Some(index);
         let pressed = model.pressed() == Some(index);
-        let background = if primary {
-            if hover || pressed {
-                palette.accent_soft
+        let contrast = model.high_contrast();
+        let physical = paint.physical(rect);
+        let radius = if contrast {
+            0
+        } else {
+            RADIUS_KEYCAP * view.scale
+        };
+        let background = if primary && !contrast {
+            mask(if pressed {
+                dark::COLOR_BUTTON_PRIMARY_BG_END
+            } else if hover {
+                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_START
             } else {
-                palette.accent
-            }
+                dark::COLOR_BUTTON_PRIMARY_BG_START
+            })
+        } else if primary && !hover && !pressed {
+            palette.accent
         } else if hover || pressed || operator {
             palette.accent_soft
         } else {
             palette.surface
         };
-        paint.fill(rect, background);
-        if model.high_contrast() {
+        paint.canvas.rounded_rect(physical, radius, background);
+        if contrast {
             paint
                 .canvas
-                .stroke_rounded_rect(paint.physical(rect), 0, view.scale, palette.border);
+                .stroke_rounded_rect(physical, 0, view.scale, palette.border);
         }
         if model.focus() == index + 1 && model.active() {
-            let physical = paint.physical(rect);
+            let focus = if primary && !contrast {
+                mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+            } else {
+                palette.accent
+            };
             paint
                 .canvas
-                .stroke_rounded_rect(physical, 0, 2 * view.scale, palette.accent);
-            if model.high_contrast() {
+                .stroke_rounded_rect(physical, radius, 2 * view.scale, focus);
+            if contrast {
                 paint.canvas.stroke_rounded_rect(
                     GraphicRect::new(
                         physical.x + (2 * view.scale) as i32,
@@ -390,9 +395,9 @@ pub fn render_tile(
         let y = rect.y * view.scale + (rect.height * view.scale).saturating_sub(font.height()) / 2;
         let color = if model.high_contrast() && (primary || hover || pressed || operator) {
             0
-        } else if primary && !hover && !pressed {
-            d::SURFACE
-        } else if primary || operator {
+        } else if primary {
+            mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+        } else if operator {
             palette.accent
         } else {
             palette.text

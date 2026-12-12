@@ -113,6 +113,7 @@ impl<T: Transport> Session<T> {
             argument,
             address,
             port,
+            family: 0,
         };
         let packet = Packet::request(expected, data).map_err(|_| Error::Buffer)?;
         let outgoing = Outgoing::new(TAG, packet.bytes()).map_err(|_| Error::Buffer)?;

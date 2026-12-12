@@ -43,20 +43,20 @@ fn preflight() -> Result<(),Status> {
     for other in [read,writecap] {rt::expect(rt::call(0x43,[other,0,0,0,0,0]),-5);}
     rt::expect(rt::call(0x42,[cap,1,rt::SECTOR,512,0,0]),-5);
     for len in [0,511,513] {rt::expect(rt::call(0x42,[cap,0,rt::SECTOR,len,0,0]),-11);}
-    for ptr in [0,u64::MAX,0x40014f01] {rt::expect(rt::call(0x42,[cap,0,ptr,512,0,0]),-3);}
+    for ptr in [0,u64::MAX,0x40024f01] {rt::expect(rt::call(0x42,[cap,0,ptr,512,0,0]),-3);}
     // Valid readonly input is readable, never required to be writable.
-    write(cap,0,0x40014000)?;flush(cap)?;
+    write(cap,0,0x40024000)?;flush(cap)?;
     if read_sector(cap,0)? != [0xa7;512] {rt::fail(71);}
     // 255 RW bytes then 257 RO bytes: snapshot must survive user mutation.
     for i in 0..255 {
         // SAFETY: These bytes are the tail of our mapped private sector page.
-        unsafe {(0x40013f01 as *mut u8).add(i).write_volatile(0x3c);}
+        unsafe {(0x40023f01 as *mut u8).add(i).write_volatile(0x3c);}
     }
-    let ticket=submit(0x42,[cap,0,0x40013f01,512,0,0])?;
-    for i in 0..255 {unsafe {(0x40013f01 as *mut u8).add(i).write_volatile(0xe1);}}
+    let ticket=submit(0x42,[cap,0,0x40023f01,512,0,0])?;
+    for i in 0..255 {unsafe {(0x40023f01 as *mut u8).add(i).write_volatile(0xe1);}}
     rt::expect(rt::call(0x41,[read,ticket,rt::OUT,320,0,0]),-5);
     rt::expect(rt::call(0x41,[cap,ticket,0,320,0,0]),-3);
-    rt::expect(rt::call(0x41,[cap,ticket,0x40014000,320,0,0]),-3);
+    rt::expect(rt::call(0x41,[cap,ticket,0x40024000,320,0,0]),-3);
     poll(cap,ticket,0)?;flush(cap)?;
     let bytes=read_sector(cap,0)?;
     if bytes[..255].iter().any(|b|*b!=0x3c) || bytes[255..].iter().any(|b|*b!=0xa7) {rt::fail(72);}

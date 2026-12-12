@@ -18,13 +18,13 @@ SHA-256 `fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe`.
 Observed on the development host (32 CPUs): 4.6 s wall, 2.97 GB peak RSS for the
 whole fixture set (F32 weights).
 
-## Dependency review (25 November 2026; serde_json closure rechecked 27 November 2026)
+## Dependency review (25 November 2026; serde_json closure rechecked 27 November and 10 December 2026)
 
 | Crate | Version | Released | Licence | Features |
 |---|---|---|---|---|
 | candle-core, candle-nn, candle-transformers | =0.11.1 | 2026-10-31 | MIT OR Apache-2.0 | none (CPU only; no CUDA/Metal/MKL) |
 | tokenizers | =0.23.2 | 2026-09-03 | Apache-2.0 | `onig` only (no progress bar, no HTTP/hub) |
-| serde_json | =1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | default |
+| serde_json | =1.0.157 | 2026-12-07 | MIT OR Apache-2.0 | default |
 
 The lockfile resolves 171 packages, all under permissive licences (MIT,
 Apache-2.0, Unlicense, Zlib, Unicode-3.0, LLVM exception). `onig_sys` compiles the
@@ -45,3 +45,14 @@ and checksums equal the ones already recorded in
 were read: they emit `cfg` flags only (zmij runs `rustc --version`). zmij contains
 `unsafe` code and is not audited here. No RustSec/OSV advisory was listed for
 either version on 27 November 2026 (OSV query; `cargo audit` was not run).
+
+serde_json 1.0.154 → 1.0.157 (10 December 2026, Dependabot) leaves the closure
+unchanged apart from serde_json itself, here and in `../reference-forward`. The
+crates.io release of 7 December 2026 is by the serde_json maintainer, licence
+`MIT OR Apache-2.0`, not yanked; its checksum
+`debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc` equals both
+lockfiles. The licence texts are byte-identical to 1.0.154. The build script was
+read: besides the arithmetic selection it now writes two generated private-module
+files into `OUT_DIR`; it runs no command and performs no network access. Upstream
+source changes concern `raw_value` parsing (feature not enabled here) and internal
+module naming. No advisory audit was run.

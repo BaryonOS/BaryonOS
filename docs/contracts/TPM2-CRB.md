@@ -64,7 +64,8 @@ capability holder, revocation, deadlines and process death.
 `Transport` is not Clone/Copy and does not release its Io during a
 hardware transaction. API: acquire(now,deadline)→Ticket, poll_ready,
 execute(&codec::Command,now,deadline,cancel_ticks)→Ticket, poll,
-cancel, release(now,deadline)→Ticket, poll_released, detach.
+poll_raw (CreateSealed and Unseal only), cancel,
+release(now,deadline)→Ticket, poll_released, detach.
 Tickets are non-0, checked monotonic and must not be swapped between
 operations. Wrong tickets do not change the active transaction and perform
 no I/O. A completed response is returned once as its own typed
@@ -132,7 +133,7 @@ one 8 B counter, NV_Read of exactly those 8 B and NV_Increment. No Clear,
 UndefineSpace, hierarchy change, general raw command interface, RNG
 alternative, new crypto primitive or silent provisioning password.
 
-Commands are at most 128 B, responses at most 512 B. Tag, big-endian length,
+Commands are at most `MAX_COMMAND` = 512 B, responses at most `MAX_RESPONSE` = 1024 B (raised from 128 B/512 B for O2 sealing, B #564 c7581921528). Tag, big-endian length,
 command code, count, order, fixed nvIndex, name algorithm, counter type,
 authPolicy length and datasize are checked. Every command encoder
 checks input/output space before output mutation. The command value borrows
@@ -174,9 +175,10 @@ POLICYWRITE counter such as `GEN`; the counter attributes are not widened);
 `FlushContext` of a policy session; password `NV_Read` of 1–64 B; `PCR_Read` and `PCR_Extend` of one SHA-256 PCR; and
 `NV_ReadPublic` decoded into attributes (with type), size and `authPolicy`.
 Maximum command sizes are 59, 26, 18, 109, 99, 67, 20, 97, 14, 63 (password
-`NV_Increment`), 31 (policy `NV_Increment`) and 14 B (`FlushContext`); a
-combination above 128 B (for example a 32 B password with 64 B of NV data)
-is refused before any output byte changes.
+`NV_Increment`), 31 (policy `NV_Increment`) and 14 B (`FlushContext`). The
+largest combination (a 32 B password with 64 B of NV data, 131 B) fits since
+`MAX_COMMAND` became 512 B; a command larger than the caller's buffer is
+refused before any output byte changes.
 
 For the cold-freshness anchor and M1-HAUTH
 (`docs/implementation/COLD-FRESHNESS-ANCHOR.md`, TEST profile only) the codec
@@ -187,8 +189,8 @@ lockout hierarchies only (endorsement and platform are not encodable);
 owner-authorised `NV_Write` of 1–64 B at offset 0 (`authHandle` =
 `TPM_RH_OWNER`, `Request::NvWriteOwner`, for the OWNERWRITE `HAUTH`); and the
 policy-session read of the 64 B `HAUTH` secret (`Request::NvReadSecret`).
-Maximum sizes are 97, 63, 93, 128 and 35 B (a 30 B ownerAuth with 64 B of
-data is refused). `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
+Maximum sizes are 97, 63, 93, 131 and 35 B (a 32 B ownerAuth with 64 B of
+data). `HierarchyChangeAuth`, `NV_UndefineSpace`, the owner
 `NV_Write` and the `HAUTH` read carry the hierarchy secret in clear in the
 command or response buffer; the caller wipes those buffers and never formats
 them. A policy-session `NV_Read` exists only as that secret read: its
@@ -220,6 +222,48 @@ TCG2 path, S6). Host tests in `drivers/tpm-crb/tests/codec.rs` check golden
 bytes, every size bound, truncated and malformed responses, and that the
 `NV_DefineSpace` public area equals `NvSpec::encode_public` for all REL-05
 and anchor indices. This is host evidence only; swtpm acceptance is S5.
+
+### O2 sealing codecs (B decision #564 c7581921528)
+
+For the O2 sealed key the codec additionally encodes: a trial policy session
+(`StartTrialSession`, TPM_SE_TRIAL) and `PolicyGetDigest`, so the two branch
+digests and their `PolicyOR` are computed by the TPM, not by project crypto;
+`PolicyPCR` over a SHA-256 PCR set with an optional expected `pcrDigest`
+(`PolicyPcrSet`, O2 uses PCRs 7 and 13); `PolicyAuthValue`; `PolicyPassword`;
+`PolicyOR` of 2..=8 digests; owner-authorised `CreatePrimary` of the TCG ECC
+P-256 storage primary (`CreateSrk`; the returned public area must match the
+template, a transient handle and the name are returned); `Create` of the
+sealed keyedHash object with attributes fixedTPM | fixedParent |
+adminWithPolicy, userWithAuth and noDA clear, a 32 B authValue and 1..=64 B
+of data (`CreateSealed`); `Load` of the stored private (1..=256 B) and public
+(78 B) areas, whose header is checked before submission (`LoadSealed`);
+`Unseal` with a policy session (`Unseal`); and `FlushContext` of a transient
+object (`FlushObject`). `CreateSrk` is 131 B plus the ownerAuth,
+`CreateSealed` 119 B plus the data, `LoadSealed` 109 B plus the private area.
+
+`Unseal` sends the authValue in clear in the authorization HMAC field, which
+the TPM accepts after `PolicyPassword`; this needs no HMAC in the caller and
+is labelled TEST/vTPM only, because on hardware it would put the authValue
+on the bus. A hardware path needs an HMAC session (B/K decision for U13b).
+The `Create` and `Unseal` responses decode only through
+`Command::decode_create` and `Command::decode_unsealed` into caller-owned
+buffers, written only after every check; `Command::decode` refuses both.
+The CRB transport completes them only through
+`Transport::poll_raw(ticket, now, &mut [u8; MAX_RESPONSE])`, and `poll`
+rejects them (and `poll_raw` every other command) with `Fault::State` before
+any access. `poll_raw` applies every check of the two decoders: a malformed
+response quarantines, a TPM error returns `Fault::Tpm` with the device
+buffer wiped, and only a checked response is copied into the caller buffer
+(the rest zeroed) after the device buffer is wiped; the internal copy is
+then wiped, also on quarantine. The caller decodes with the same `Command`
+and wipes its buffers. The HAUTH secret read stays refused at `execute`.
+`refusal` classifies
+`Error::Tpm` codes as `AuthFail`, `Lockout`, `Integrity`, `PolicyFail` or
+`Other`; a policy that matches neither `PolicyOR` branch fails at `PolicyOR`
+with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
+(libtpms uses SHA-512). Host tests in `drivers/tpm-crb/tests/o2.rs`; the
+swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
+are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ## Rollback, boot, updates and privacy
 

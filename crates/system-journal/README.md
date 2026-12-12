@@ -23,6 +23,15 @@ the trusted initializer and scoped to an explicit subsystem allowlist. Journal
 IDs must be unique within the owning system. This is an in-memory primitive,
 not durable storage or cloud telemetry.
 
+`Journal::query` and `Journal::export` (module `view`) are the scoped, redacted
+read path for a later diagnostics app (FR-A10, first step). A query naming a
+subsystem outside the permit is refused with `OutOfScope`; crash process
+identity, executable digest, fault context and correlation IDs are returned
+only to a `privileged_reader` permit that asks for them, and never exported.
+Pages are bounded by `MAX_PAGE_RECORDS`, ordered by sequence and resumable by
+cursor. The older `Journal::read` still returns the full record to any scoped
+permit; it is kept for compatibility and is open for security review.
+
 The integration test is an external crate consumer. Its host execution tests
 the public API, not native OS enforcement.
 

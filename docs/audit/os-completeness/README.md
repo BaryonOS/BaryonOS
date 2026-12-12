@@ -81,7 +81,7 @@ Externe bronnen zijn alleen gebruikt als scopecontrole:
 - W3C, *Web Content Accessibility Guidelines (WCAG) 2.2*, W3C Recommendation,
   5 oktober 2023, <https://www.w3.org/TR/WCAG22/>. De richtlijn betreft
   webcontent; zij bewijst geen native toegankelijkheid of wettelijke
-  conformiteit van Nieuw OS.
+  conformiteit van Baryon OS.
 - E. Rescorla / IETF, *The Transport Layer Security (TLS) Protocol Version
   1.3*, RFC 8446, augustus 2018,
   <https://www.rfc-editor.org/rfc/rfc8446>. Dit is protocolcontext, geen

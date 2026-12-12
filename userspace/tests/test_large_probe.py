@@ -31,7 +31,7 @@ class LargeArtifact(unittest.TestCase):
         self.assertEqual(self.plan['entry'], 0x40000000)
         self.assertEqual(len(self.plan['segments']), 2)
         self.assertEqual((self.text['flags'], self.text['address']), (5, 0x40000000))
-        self.assertEqual((self.data['flags'], self.data['address']), (6, 0x40010000))
+        self.assertEqual((self.data['flags'], self.data['address']), (6, 0x40020000))
         self.assertEqual((self.data['filesz'], self.data['memsz']), (32, 34 * 4096))
         pages = sum((s['page_end'] - s['page_start']) // 4096 for s in self.plan['segments'])
         self.assertEqual(pages, 35)
@@ -50,7 +50,7 @@ class LargeArtifact(unittest.TestCase):
     def test_initial_four_words_match_normal_data_and_do_not_include_bss_bytes(self):
         self.assertEqual(self.raw[self.data['offset']:self.data['offset'] + 32], bytes(32))
         self.assertLess(self.data['filesz'], self.data['memsz'])
-        self.assertEqual(self.data['page_end'], 0x40032000)
+        self.assertEqual(self.data['page_end'], 0x40042000)
 
     def test_bss_is_noload_33_pages_and_inside_rw_segment(self):
         shoff = struct.unpack_from('<Q', self.raw, 40)[0]
@@ -68,7 +68,7 @@ class LargeArtifact(unittest.TestCase):
                 found.append(section)
         self.assertEqual(len(found), 1)
         bss = found[0]
-        self.assertEqual((bss[1], bss[2], bss[3], bss[5]), (8, 3, 0x40011000, 33 * 4096))
+        self.assertEqual((bss[1], bss[2], bss[3], bss[5]), (8, 3, 0x40021000, 33 * 4096))
         self.assertEqual(bss[3] + bss[5], self.data['address'] + self.data['memsz'])
 
     def test_manifest_binds_existing_probe_source_new_linker_and_actual_binary(self):

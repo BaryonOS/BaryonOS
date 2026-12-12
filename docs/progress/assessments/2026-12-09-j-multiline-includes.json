@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "j/j20-multiline-includes",
+  "task": "Inventory multiline include macros in the J-20 embedded-include audit (#945 review follow-up).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The include audit now matches macros across lines; the nine multiline include_bytes! sites in poly1305-0.9.1 src/fuzz.rs are inventoried and classified cfg-gated after the script verifies their cfg(any(fuzzing, test)) gate. Hits rise from 178 to 187; code hits, unresolved hits, model signatures and the user-ELF result are unchanged. No R03/EU-06/EU-08 criterion is accepted or reopened."
+}

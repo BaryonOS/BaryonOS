@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "a3c25410f36ef09138a71d7d85300e27ab0d8c6a",
+  "assessment_basis": "parent_commit",
+  "branch": "p/943-namespace-purge",
+  "task": "#943: explicit purge of evicted namespace tombstones in the NAS core and the status meaning after a purge in CONTRACT.md",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The NAS core gains an administrator-only purge that is accepted only for an Evicted row; afterwards the id answers NotFound and the purge grants or restores no right. Host tests in the native-core authority suite cover the purge, its refusals and recovery; CONTRACT.md states what NotFound, Denied and Conflict mean after a purge. This is host evidence and documentation only; it establishes no native stage, network peer or LAN/internet evidence and no P01 or FR-P01 acceptance.",
+  "criteria": [
+    "P01"
+  ]
+}

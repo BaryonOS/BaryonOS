@@ -4,21 +4,38 @@ use crate::{
     design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
 };
 use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
-// Shell glass on the dark desktop. Kept here: only the shell draws on wallpaper.
-const GLASS: u32 = 0x0b1a24;
-const GLASS_RAISED: u32 = 0x1c3441;
-const GLASS_HOVER: u32 = 0x2a4a58;
-const GLASS_EDGE: u32 = 0x35525e;
-const SHELL_MUTED: u32 = 0xb8cbd6;
-const INK: u32 = 0xf1f7f8;
-const SHELL_DANGER: u32 = 0xffa494;
-/// Mint for "stays on this device": readable on glass (AA at small size).
-const PRIVATE: u32 = 0x8fdcc4;
+/// Drops the token alpha: these roles are drawn opaque.
+const fn rgb(argb: u32) -> u32 {
+    argb & 0x00ff_ffff
+}
+// Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
+// wallpaper. Glass is the opaque `transparency_opaque` material.
+const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
+const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
+const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
+const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
+const INK: u32 = rgb(dark::COLOR_TEXT);
+const SHELL_DANGER: u32 = rgb(dark::MATERIAL_KERN_WARN_IC);
+// High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
+const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
+/// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
+const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
+// App tile and mark: neutral tile tokens with dark ink, no teal.
+const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
+const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
+const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
+const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+const SHADE: u32 = rgb(dark::COLOR_BG);
+/// Base of the translucent white-ish glass tints (hover, hairlines).
+const LIGHT: u32 = rgb(dark::COLOR_HOVER);
+const RIM: u32 = rgb(dark::COLOR_RIM_A);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -420,6 +437,28 @@ pub struct Frame<'a> {
     caret: text::VisualPosition,
 }
 impl<'a> Frame<'a> {
+    fn empty_library_copy(&self, available: u32) -> (&'static str, &'static str) {
+        if !self.view.workspace.query().is_empty() {
+            (
+                "Geen resultaten",
+                if available >= 360 {
+                    "Pas je zoekopdracht aan of wis deze."
+                } else {
+                    "Pas je zoektekst aan."
+                },
+            )
+        } else {
+            (
+                "Nog geen documenten",
+                if available >= 360 {
+                    "Maak een document om aan de slag te gaan."
+                } else {
+                    "Maak je eerste document."
+                },
+            )
+        }
+    }
+
     /// Painted status area, bottom-anchored on `Layout::status`. A label that
     /// wraps beyond that rect grows upward only on screens whose content
     /// provably ends above it (UX-SR11); other screens keep the layout rect,
@@ -482,11 +521,7 @@ impl<'a> Frame<'a> {
             // Mirrors the empty-state geometry in `render_tile`.
             Screen::Material if view.objects.is_empty() => {
                 let available = width(layout.content_left);
-                let body = if available >= 360 {
-                    "Maak een document om aan de slag te gaan."
-                } else {
-                    "Maak je eerste document."
-                };
+                let (_, body) = self.empty_library_copy(available);
                 let top = layout.list_top
                     + if view.viewport.logical_height() > 480 {
                         40
@@ -596,7 +631,7 @@ impl<'a> Frame<'a> {
         let p = if self.view.high_contrast {
             theme::HIGH_CONTRAST
         } else {
-            theme::MATERIAAL
+            theme::ORBITAAL_DARK
         };
         if x >= viewport.width() || y >= viewport.height() {
             return Err(Error::Tile);
@@ -678,10 +713,18 @@ impl<'a> Frame<'a> {
                         ButtonStyle::Secondary,
                     );
                 }
+                let search_hint = "Zoek op naam en inhoud";
+                let search_hint = if paint.measure(search_hint, Size::Body, Weight::Regular)
+                    <= layout.search.width.saturating_sub(24)
+                {
+                    search_hint
+                } else {
+                    "Naam/inhoud"
+                };
                 paint.field(
                     layout.search,
                     self.view.workspace.query(),
-                    "Zoek in Nebula",
+                    search_hint,
                     self.view.focus == Focus::Search,
                     false,
                 );
@@ -724,13 +767,8 @@ impl<'a> Frame<'a> {
                         p.accent,
                         1,
                     );
-                    let title = "Nog geen documenten";
+                    let (title, body) = self.empty_library_copy(available);
                     paint.medium(layout.content_left + 52, top, title, p.text);
-                    let body = if available >= 360 {
-                        "Maak een document om aan de slag te gaan."
-                    } else {
-                        "Maak je eerste document."
-                    };
                     paint.wrapped(
                         layout.content_left + 52,
                         top + 32,
@@ -1096,13 +1134,21 @@ impl<'a> Frame<'a> {
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
-                "Nog niet opgeslagen",
+                if self.view.app_close_requested {
+                    "Programma sluiten"
+                } else {
+                    "Nog niet opgeslagen"
+                },
                 p.text,
             );
             paint.wrapped(
                 layout.modal.x + 16,
                 layout.modal.y + 48,
-                "Bewaar je wijzigingen of ga terug.",
+                if self.view.app_close_requested {
+                    "Bewaar of verwerp je wijzigingen."
+                } else {
+                    "Bewaar je wijzigingen of ga terug."
+                },
                 layout.modal.width - 32,
                 p.text,
             );
@@ -1200,7 +1246,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "Nieuw OS",
+                label: "Baryon OS",
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1426,7 +1472,7 @@ impl<'a> Frame<'a> {
                     SemanticId::LibrarySearch,
                     Some(SemanticId::Window),
                     Role::TextEditor,
-                    "Zoek in Nebula · Ctrl+F",
+                    "Zoek op naam en inhoud · Ctrl+F",
                     Some(self.view.workspace.query()),
                     l.search,
                     Some(Focus::Search),
@@ -1446,7 +1492,14 @@ impl<'a> Frame<'a> {
                     SemanticId::MaterialList,
                     Some(SemanticId::Window),
                     Role::List,
-                    "Materialen",
+                    if self.view.list_loaded
+                        && self.view.objects.is_empty()
+                        && !self.view.workspace.query().is_empty()
+                    {
+                        "Geen resultaten"
+                    } else {
+                        "Materialen"
+                    },
                     None,
                     Rect {
                         x: d::PAD,
@@ -1724,7 +1777,11 @@ impl<'a> Frame<'a> {
                     SemanticId::CloseDialog,
                     Some(SemanticId::Window),
                     Role::Dialog,
-                    "Onopgeslagen wijzigingen",
+                    if self.view.app_close_requested {
+                        "Programma sluiten"
+                    } else {
+                        "Onopgeslagen wijzigingen"
+                    },
                     None,
                     l.modal,
                     None,
@@ -1939,6 +1996,9 @@ pub fn status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => {
             "Geen volledige tekstpreview beschikbaar; er is niets hersteld."
         }
+        Status::SearchNamesOnly => {
+            "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd."
+        }
         Status::Cancelled => "Opslaan geannuleerd. Je tekst blijft open.",
         Status::InputLost => "Invoer onderbroken. Je tekst blijft open.",
         Status::ClipboardCopied => "Tekst gekopieerd.",
@@ -2001,6 +2061,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::NeedsSave => "Bewaar eerst, of bewerk verder.",
         Status::CollectionSavedAssignmentFailed => "Niet verplaatst; heropen en orden.",
         Status::PreviewUnavailable => "Geen preview; niets hersteld.",
+        Status::SearchNamesOnly => "Inhoud zoeken mislukt; herhaal.",
         Status::Cancelled => "Opslaan gestopt. Tekst blijft open.",
         Status::InputLost => "Invoer onderbroken; tekst open.",
         Status::ClipboardTooLong => "Selectie te groot voor klembord.",
@@ -2389,17 +2450,13 @@ impl Paint<'_> {
     }
 
     fn divider(&self) -> u32 {
-        if self.high_contrast {
-            self.palette.border
-        } else {
-            d::LINE
-        }
+        self.palette.border
     }
     fn danger(&self) -> u32 {
         if self.high_contrast {
-            theme::HIGH_CONTRAST_DANGER
+            CONTRAST_DANGER
         } else {
-            d::DANGER
+            SHELL_DANGER
         }
     }
     fn selected(&self, selected: bool, normal: u32) -> u32 {
@@ -2437,11 +2494,7 @@ impl Paint<'_> {
                     width: layout.sidebar_width,
                     height: h,
                 },
-                if self.high_contrast {
-                    p.background
-                } else {
-                    0xf0efe9
-                },
+                p.background,
             );
             self.fill(
                 Rect {
@@ -2528,11 +2581,7 @@ impl Paint<'_> {
         let shell_muted = if high { p.muted } else { SHELL_MUTED };
         let ink = if high { p.text } else { INK };
         let private = if high { p.accent } else { PRIVATE };
-        let danger = if high {
-            theme::HIGH_CONTRAST_DANGER
-        } else {
-            SHELL_DANGER
-        };
+        let danger = if high { CONTRAST_DANGER } else { SHELL_DANGER };
         use crate::desktop::{Page, Target};
         let viewport = view.viewport;
         let w = viewport.logical_width();
@@ -2625,7 +2674,7 @@ impl Paint<'_> {
                                 if high && selected {
                                     p.background
                                 } else if selected {
-                                    0x1fa58f
+                                    TILE
                                 } else {
                                     glass_hover
                                 },
@@ -2641,7 +2690,7 @@ impl Paint<'_> {
                             } else {
                                 self.surface(
                                     avatar,
-                                    if selected { p.accent } else { 0xe2e8ec },
+                                    if selected { p.accent } else { GLASS_RAISED },
                                     14,
                                 );
                             }
@@ -2656,7 +2705,7 @@ impl Paint<'_> {
                                 if high && selected {
                                     p.background
                                 } else if selected {
-                                    d::SURFACE
+                                    p.surface
                                 } else {
                                     shell_muted
                                 },
@@ -2819,7 +2868,7 @@ impl Paint<'_> {
                         x,
                         y + 370,
                         if desktop.page() == Page::Accounts {
-                            "Nieuw OS · Horizon"
+                            "Baryon OS · Horizon"
                         } else if desktop.is_guest() {
                             "Gast (VM-test) · uitsluitend testgegevens"
                         } else {
@@ -2922,9 +2971,9 @@ impl Paint<'_> {
                             } else {
                                 (r.x + 24, r.y + 28, 64)
                             };
-                            self.orb(ox - 4, oy - 4, size + 8, 0x0f3a3a);
-                            self.orb(ox, oy, size, 0x1fa58f);
-                            self.orb(ox + size / 8, oy + size / 16, size * 3 / 4, 0x3fd2b2);
+                            self.orb(ox - 4, oy - 4, size + 8, HALO);
+                            self.orb(ox, oy, size, TILE);
+                            self.orb(ox + size / 8, oy + size / 16, size * 3 / 4, TILE_LIGHT);
                             self.icon(
                                 Rect {
                                     x: r.x + if compact { 26 } else { 36 },
@@ -2933,7 +2982,7 @@ impl Paint<'_> {
                                     height: if compact { 30 } else { 44 },
                                 },
                                 Icon::Material,
-                                0x05201c,
+                                ON_TILE,
                                 2,
                             );
                             let text_x = r.x + if compact { 76 } else { 112 };
@@ -2967,7 +3016,7 @@ impl Paint<'_> {
                                     pill.x + (pill.width - label_w) / 2,
                                     pill.y + 12,
                                     label,
-                                    0x05201c,
+                                    ON_TILE,
                                 );
                             }
                             let content_x = r.x + if compact { 76 } else { 24 };
@@ -2985,7 +3034,13 @@ impl Paint<'_> {
                                     status_label(view.status)
                                 })
                             } else if view.list_loaded && view.objects.is_empty() {
-                                Some(if compact {
+                                Some(if !view.workspace.query().is_empty() {
+                                    if compact {
+                                        "Geen resultaten"
+                                    } else {
+                                        "Geen documenten voor deze zoekopdracht."
+                                    }
+                                } else if compact {
                                     "Nog leeg"
                                 } else {
                                     "Nog geen documenten. Maak je eerste in Nebula."
@@ -3076,25 +3131,12 @@ impl Paint<'_> {
                 self.stroke(bar, glass_edge, 28);
                 self.rim(bar, 28);
                 let controls = desktop.controls(viewport);
-                if bar.width > 228 {
-                    // Privacy as light, not as a prompt: a calm mint glow. Not a control.
-                    let pinned = controls[2].map_or(bar, |(_, r, _)| r);
-                    let chip = Rect {
-                        x: pinned.x + 52,
-                        y: bar.y + 14,
-                        width: 104,
-                        height: 28,
-                    };
-                    self.glass(chip, private, 30, 14);
-                    self.orb(chip.x + 10, chip.y + 9, 10, private);
-                    self.small(chip.x + 30, chip.y + 6, "Lokaal", private);
-                }
                 for (target, r, _) in controls.into_iter().flatten().take(4) {
                     let focused = desktop.focus() == target;
                     match target {
                         Target::Start => self.horizon_mark(r, focused),
                         Target::Search => {
-                            self.glass(r, 0xffffff, if focused { 26 } else { 0 }, 22);
+                            self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
                             self.icon(
                                 Rect {
                                     x: r.x + 12,
@@ -3114,15 +3156,15 @@ impl Paint<'_> {
                                     width: 1,
                                     height: 24,
                                 },
-                                0xffffff,
+                                LIGHT,
                                 40,
                                 0,
                             );
                         }
                         Target::Pinned => {
-                            self.glass(r, 0xffffff, if focused { 26 } else { 0 }, 22);
-                            self.orb(r.x + 8, r.y + 8, 28, 0x1fa58f);
-                            self.orb(r.x + 11, r.y + 9, 22, 0x2fc7a8);
+                            self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
+                            self.orb(r.x + 8, r.y + 8, 28, TILE);
+                            self.orb(r.x + 11, r.y + 9, 22, TILE_LIGHT);
                             self.icon(
                                 Rect {
                                     x: r.x + 13,
@@ -3131,7 +3173,7 @@ impl Paint<'_> {
                                     height: 20,
                                 },
                                 Icon::Material,
-                                0x05201c,
+                                ON_TILE,
                                 1,
                             );
                             if desktop.page() == Page::Material {
@@ -3149,7 +3191,7 @@ impl Paint<'_> {
                             }
                         }
                         _ => {
-                            self.glass(r, 0xffffff, if focused { 26 } else { 0 }, 22);
+                            self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
                             self.icon(
                                 Rect {
                                     x: r.x + 12,
@@ -3242,10 +3284,10 @@ impl Paint<'_> {
             width,
             height: 1,
         };
-        self.glass(line(r.x + inset, r.width - 2 * inset), 0xffffff, 46, 0);
-        self.glass(line(r.x + r.width / 4, r.width / 2), 0xbff5e8, 70, 0);
+        self.glass(line(r.x + inset, r.width - 2 * inset), LIGHT, 46, 0);
+        self.glass(line(r.x + r.width / 4, r.width / 2), RIM, 70, 0);
     }
-    /// The Nieuw OS mark: an eclipse of light rising over a dark horizon.
+    /// The Baryon OS mark: an eclipse of light rising over a dark horizon.
     fn horizon_mark(&mut self, r: Rect, focused: bool) {
         if self.high_contrast {
             let p = self.palette;
@@ -3259,12 +3301,12 @@ impl Paint<'_> {
             }
             return;
         }
-        self.glass(r, 0xffffff, if focused { 26 } else { 0 }, 22);
+        self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
         let (cx, cy) = (r.x + r.width / 2, r.y + r.height / 2);
-        self.orb(cx - 15, cy - 15, 30, 0x0f3a3a);
-        self.orb(cx - 13, cy - 13, 26, 0x6fe3c6);
-        self.orb(cx - 9, cy - 5, 18, 0x08141c);
-        self.orb(cx + 6, cy - 12, 4, 0xffffff);
+        self.orb(cx - 15, cy - 15, 30, HALO);
+        self.orb(cx - 13, cy - 13, 26, TILE_LIGHT);
+        self.orb(cx - 9, cy - 5, 18, SHADE);
+        self.orb(cx + 6, cy - 12, 4, INK);
     }
     fn shell_button(&mut self, r: Rect, focused: bool) {
         let fill = if self.high_contrast {

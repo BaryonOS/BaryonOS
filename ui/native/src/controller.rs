@@ -8,9 +8,11 @@ use crate::{
         MAX_SEMANTIC_NODES,
     },
     text::{self, VisualPosition},
+    undo::Journal,
     workspace::Workspace,
     Rect, Viewport,
 };
+use core::ops::Range;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
     volume::{
@@ -74,15 +76,28 @@ pub enum Status {
     ReadOnly,
     Opened,
     Dirty,
-    Saving { completed: usize, total: usize },
-    Saved { revision: u64 },
+    Saving {
+        completed: usize,
+        total: usize,
+    },
+    Saved {
+        revision: u64,
+    },
     Cancelled,
     Renamed,
-    Organized { revision: u64 },
-    Restored { revision: u64 },
-    RestoreRefreshFailed { revision: u64 },
+    Organized {
+        revision: u64,
+    },
+    Restored {
+        revision: u64,
+    },
+    RestoreRefreshFailed {
+        revision: u64,
+    },
     NeedsSave,
     PreviewUnavailable,
+    /// Content search is unavailable: the list shows name matches only.
+    SearchNamesOnly,
     CollectionSavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
@@ -140,8 +155,18 @@ pub struct View<'a> {
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
+    /// Application-local close confirmation, distinct from returning to the list.
+    pub app_close_requested: bool,
     pub cursor: Option<(u32, u32)>,
     pub document_menu: Option<DocumentMenu>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum AppClose {
+    None,
+    Confirm,
+    Saving,
+    Ready,
 }
 
 /// App-local logical geometry; no input or storage authority.
@@ -202,6 +227,8 @@ pub struct Controller<'a, T> {
     tool: DocumentTool,
     focus: Focus,
     status: Status,
+    /// Ready or ReadOnly: what a cleared search notice returns to.
+    idle_status: Status,
     objects: [ListEntry; PER_DOMAIN],
     unfiltered: [ListEntry; PER_DOMAIN],
     unfiltered_count: usize,
@@ -226,11 +253,14 @@ pub struct Controller<'a, T> {
     dragging: bool,
     pressed: Option<Focus>,
     back_after_save: bool,
+    app_close: AppClose,
     document_menu: Option<DocumentMenu>,
     menu_pressed: Option<usize>,
     /// Keys consumed while the document menu was open; their repeats and
     /// release stay out of the editor even after the menu is dismissed.
     menu_owned_keys: [bool; 256],
+    /// Undo for the open draft only; reset whenever other bytes are loaded.
+    undo: Journal,
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -266,6 +296,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             } else {
                 Status::ReadOnly
             },
+            idle_status: if mode == EditMode::ReadWrite {
+                Status::Ready
+            } else {
+                Status::ReadOnly
+            },
             objects: [ListEntry::EMPTY; PER_DOMAIN],
             unfiltered: [ListEntry::EMPTY; PER_DOMAIN],
             unfiltered_count: 0,
@@ -290,9 +325,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             dragging: false,
             pressed: None,
             back_after_save: false,
+            app_close: AppClose::None,
             document_menu: None,
             menu_pressed: None,
             menu_owned_keys: [false; 256],
+            undo: Journal::new(),
         })
     }
 
@@ -310,6 +347,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
     fn failed(&mut self, error: Error) -> Error {
+        if self.document.is_closed()
+            || matches!(
+                error,
+                Error::Storage(
+                    StorageError::Closed | StorageError::Service(volume_core::Status::Access)
+                )
+            )
+        {
+            self.forget_library();
+        }
         if !self.document.is_saving() {
             let can_save = self.view().can_save;
             if self.focus == Focus::CancelSave
@@ -346,9 +393,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.document.is_dirty() {
             return Err(self.failed(Error::Storage(StorageError::UnsavedChanges)));
         }
+        self.undo.clear();
         self.document
             .close()
-            .map_err(|e| self.failed(Error::Cleanup(e)))
+            .map_err(|e| self.failed(Error::Cleanup(e)))?;
+        self.forget_library();
+        self.invalidate()
     }
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
@@ -394,6 +444,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 && !self.document.is_conflicted(),
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
+            app_close_requested: matches!(self.app_close, AppClose::Confirm | AppClose::Saving),
             cursor: self.cursor,
             document_menu: self.document_menu,
         }
@@ -542,7 +593,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(count) => {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
-                self.filter_query();
+                self.filter_query()?;
                 self.list_loaded = true;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
                 self.invalidate()
@@ -558,6 +609,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.open(object) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.workspace.metadata = Some(
             self.document
                 .metadata()
@@ -571,6 +623,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.anchor = 0;
         self.scroll = 0;
         self.back_after_save = false;
+        self.app_close = AppClose::None;
         if self.view().contents.is_none() {
             return Err(self.failed(Error::InvalidUtf8));
         }
@@ -595,6 +648,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.create(object as u64, b"Nieuw document") {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.screen = Screen::Editor;
         self.tool = DocumentTool::Write;
         self.focus = Focus::Document;
@@ -603,13 +657,60 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.anchor = 0;
         self.scroll = 0;
         self.back_after_save = false;
+        self.app_close = AppClose::None;
         self.status = Status::Dirty;
         self.workspace.metadata = None;
         self.invalidate()
     }
-    fn filter_query(&mut self) {
+    /// Forget both visible hits and the source of a later name-only filter.
+    /// Clearing a query must not restore entries after authority/session loss.
+    fn forget_library(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
+        self.unfiltered.fill(ListEntry::EMPTY);
+        self.unfiltered_count = 0;
+        self.list_loaded = false;
+        self.list_scroll = 0;
+    }
+    fn filter_query(&mut self) -> Result<(), Error> {
+        self.objects.fill(ListEntry::EMPTY);
+        self.object_count = 0;
+        if self.document.is_closed() {
+            return Err(self.failed(Error::Storage(StorageError::Closed)));
+        }
+        // Only a recoverable content read failure or an older peer may keep
+        // the cached name filter. Neither can certify a successful content search.
+        let query = (self.workspace.query, self.workspace.query_len);
+        if self.status == Status::SearchNamesOnly {
+            self.status = self.idle_status;
+        }
+        if query.1 > 0 {
+            match self.document.search_filtered(
+                self.workspace.filter,
+                &query.0[..query.1],
+                &mut self.objects,
+            ) {
+                Ok(count) => {
+                    self.object_count = count;
+                    self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
+                    return Ok(());
+                }
+                Err(StorageError::Service(
+                    volume_core::Status::Io | volume_core::Status::NoSys,
+                )) => {
+                    // Preserve an existing error, but never let an earlier
+                    // success conceal that only names could be searched.
+                    if !matches!(self.status, Status::Failed(_)) {
+                        self.status = Status::SearchNamesOnly;
+                    }
+                }
+                Err(error) => {
+                    self.forget_library();
+                    return Err(self.failed(Error::Storage(error)));
+                }
+            }
+            self.objects.fill(ListEntry::EMPTY);
+        }
         for entry in &self.unfiltered[..self.unfiltered_count] {
             if self.workspace.matches(&entry.name[..entry.name_length]) {
                 self.objects[self.object_count] = *entry;
@@ -617,6 +718,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
         self.list_scroll = self.list_scroll.min(self.object_count.saturating_sub(1));
+        Ok(())
     }
     pub fn set_search_query(&mut self, value: &str) -> Result<(), Error> {
         self.dismiss_document_menu();
@@ -631,8 +733,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.query.fill(0);
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
-        self.filter_query();
         self.focus = Focus::Search;
+        self.filter_query()?;
         self.invalidate()
     }
     fn load_collections(&mut self) -> Result<(), Error> {
@@ -853,6 +955,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let result = self
             .document
             .restore_history(stat.revision, self.workspace.selected_history);
+        if matches!(
+            result,
+            Ok(_) | Err(StorageError::CommittedRefreshFailed { .. })
+        ) {
+            self.undo.clear();
+        }
         match result {
             Ok(revision) => self.status = Status::Restored { revision },
             Err(StorageError::CommittedRefreshFailed { revision }) => {
@@ -1118,8 +1226,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dragging = false;
         self.pressed = None;
         let current_length = self.view().contents.ok_or(Error::InvalidUtf8)?.len();
-        self.document
-            .replace_range(0..current_length, value.as_bytes())
+        self.replace_text(0..current_length, value)
             .map_err(|error| self.failed(Error::Storage(error)))?;
         self.focus = Focus::Document;
         self.caret = value.len();
@@ -1190,7 +1297,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(SaveProgress::Saved { revision }) => {
                 self.status = Status::Saved { revision };
                 self.focus = Focus::Document;
-                if self.back_after_save {
+                if self.app_close == AppClose::Saving {
+                    // This is the validated COMMIT result, not a local dirty flag
+                    // or a request to save. Closing does not need a list refresh.
+                    self.app_close = AppClose::Ready;
+                } else if self.back_after_save {
                     self.back_after_save = false;
                     self.screen = Screen::Material;
                     self.focus = Focus::New;
@@ -1201,11 +1312,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Err(error) => {
                 self.back_after_save = false;
+                self.app_close = AppClose::None;
                 Err(self.failed(Error::Storage(error)))
             }
         }
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
+        // Even a refused/failed ABORT must not leave an automatic app close armed.
+        self.app_close = AppClose::None;
         if let Err(error) = self.document.cancel_save() {
             return Err(self.failed(Error::Storage(error)));
         }
@@ -1214,11 +1328,58 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus = Focus::Document;
         self.invalidate()
     }
+
+    /// Request an application-local save/discard/cancel decision. The native
+    /// adapter authenticates the request; this method grants no authority and
+    /// neither closes endpoints nor exits the process.
+    pub fn request_app_close(&mut self) -> Result<(), Error> {
+        if matches!(self.app_close, AppClose::Confirm | AppClose::Saving) || self.app_close_ready()
+        {
+            return Ok(());
+        }
+        self.app_close = AppClose::None;
+        if self.document.is_saving() {
+            // An unrelated save keeps its progress, focus and explicit cancel
+            // route. Do not silently abort it or arm a close after it finishes.
+            return Err(Error::Storage(StorageError::Busy));
+        }
+        if !self.document.is_dirty() {
+            // Restoring local bytes after an unknown COMMIT or conflict is not
+            // proof that the stored revision is safe to leave behind.
+            if self.document.is_uncertain() {
+                return Err(self.failed(Error::Storage(StorageError::Uncertain)));
+            }
+            if self.document.is_conflicted() {
+                return Err(self.failed(Error::Storage(StorageError::Conflict)));
+            }
+            self.app_close = AppClose::Ready;
+            return Ok(());
+        }
+        self.dismiss_document_menu();
+        self.back_after_save = false;
+        self.app_close = AppClose::Confirm;
+        self.screen = Screen::ConfirmClose;
+        self.focus = Focus::KeepEditing;
+        self.dragging = false;
+        self.pressed = None;
+        self.invalidate()
+    }
+
+    /// A completed close decision, not an observed process exit. The caller
+    /// still owns endpoint cleanup. New edits or an active upload prevent exit.
+    pub fn app_close_ready(&self) -> bool {
+        self.app_close == AppClose::Ready
+            && !self.document.is_dirty()
+            && !self.document.is_saving()
+            && !self.render_exhausted
+    }
+
     pub fn request_back(&mut self) -> Result<(), Error> {
         self.dismiss_document_menu();
         if self.document.is_saving() {
             return Err(self.failed(Error::Storage(StorageError::Busy)));
         }
+        self.app_close = AppClose::None;
         if self.document.is_dirty() {
             self.screen = Screen::ConfirmClose;
             self.focus = Focus::KeepEditing;
@@ -1291,6 +1452,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Save => self.save(),
             Focus::CancelSave => self.cancel_save(),
             Focus::KeepEditing => {
+                self.app_close = AppClose::None;
                 self.screen = Screen::Editor;
                 self.focus = Focus::Document;
                 self.invalidate()
@@ -1299,19 +1461,41 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if !self.view().can_save {
                     return Err(Error::InvalidInput);
                 }
+                let close_app = self.app_close == AppClose::Confirm;
                 self.screen = Screen::Editor;
-                self.save()?;
-                self.back_after_save = true;
+                if let Err(error) = self.save() {
+                    self.app_close = AppClose::None;
+                    return Err(error);
+                }
+                if close_app {
+                    self.app_close = if self.document.is_saving() {
+                        AppClose::Saving
+                    } else {
+                        // save() validated an unchanged revision; no upload exists.
+                        AppClose::Ready
+                    };
+                } else {
+                    self.back_after_save = true;
+                }
                 Ok(())
             }
             Focus::Discard => {
+                let close_app = self.app_close == AppClose::Confirm;
                 self.document
                     .discard_changes()
                     .map_err(|e| self.failed(Error::Storage(e)))?;
+                self.undo.clear();
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
                 self.status = Status::Ready;
-                self.refresh()
+                if close_app {
+                    // Explicitly abandoning this draft does not promise rollback
+                    // of an uncertain stored result and performs no new I/O.
+                    self.app_close = AppClose::Ready;
+                    self.invalidate()
+                } else {
+                    self.refresh()
+                }
             }
             Focus::Tool => self.switch_tool(),
             Focus::ContextMenu => {
@@ -1451,8 +1635,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let first_row = metrics.position_with_affinity(contents, start, true).row;
         let last_row = metrics.position(contents, contents.len()).row;
         let previous = (old.status, old.can_save, old.document_dirty, old.scroll);
-        self.document
-            .replace_range(range, replacement.as_bytes())
+        self.replace_text(range, replacement)
             .map_err(|e| self.failed(Error::Storage(e)))?;
         self.caret = start + replacement.len();
         self.caret_trailing = false;
@@ -1490,6 +1673,76 @@ impl<'a, T: Transport> Controller<'a, T> {
             );
         }
         self.invalidate_generation()
+    }
+    /// Every draft text edit passes here so the journal mirrors the draft.
+    /// Removed bytes are captured first and dropped again if the SDK refuses.
+    fn replace_text(&mut self, range: Range<usize>, replacement: &str) -> Result<(), StorageError> {
+        let removed = self
+            .document
+            .draft()
+            .and_then(|draft| draft.contents.get(range.clone()))
+            .unwrap_or(&[]);
+        let fits = Journal::fits(removed.len());
+        let staged = fits && !removed.is_empty();
+        if staged {
+            self.undo
+                .record(range.start, removed, replacement.len(), false, false);
+        }
+        if let Err(error) = self
+            .document
+            .replace_range(range.clone(), replacement.as_bytes())
+        {
+            if staged {
+                self.undo.pop();
+            }
+            return Err(error);
+        }
+        if !fits {
+            self.undo.clear();
+        } else if !staged {
+            let mut characters = replacement.chars();
+            let typed = characters.next().is_some() && characters.next().is_none();
+            let closes = replacement.chars().all(char::is_whitespace);
+            self.undo
+                .record(range.start, &[], replacement.len(), typed, closes);
+        }
+        Ok(())
+    }
+    /// Reverts the newest journaled edit and selects the restored text. An
+    /// empty journal is a no-op; nothing is saved or sent to storage.
+    pub fn undo(&mut self) -> Result<(), Error> {
+        if self.tool == DocumentTool::Read
+            || self.document_menu.is_some()
+            || self.screen != Screen::Editor
+        {
+            return Err(Error::InvalidInput);
+        }
+        let Some((range, removed)) = self.undo.last() else {
+            return Ok(());
+        };
+        // Defence in depth: a stale journal must never split a UTF-8 character.
+        let valid = self
+            .view()
+            .contents
+            .is_some_and(|text| text.get(range.clone()).is_some())
+            && core::str::from_utf8(removed).is_ok();
+        if !valid {
+            self.undo.clear();
+            return Err(self.failed(Error::InvalidInput));
+        }
+        let restored = range.start + removed.len();
+        let result = self.document.replace_range(range.clone(), removed);
+        result.map_err(|e| self.failed(Error::Storage(e)))?;
+        self.undo.pop();
+        self.dragging = false;
+        self.pressed = None;
+        self.focus = Focus::Document;
+        self.anchor = range.start;
+        self.caret = restored;
+        self.caret_trailing = false;
+        self.update_edit_status();
+        self.ensure_caret();
+        self.invalidate()
     }
     fn clipboard_edit_context(&self) -> bool {
         self.screen == Screen::Editor
@@ -1975,6 +2228,18 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
                     && metrics.position(contents, next).row > target_row);
             return self.move_caret(next, event.modifiers.shift());
+        }
+        if event.key == PhysicalKey::Z
+            && event.modifiers.control()
+            && !event.modifiers.shift()
+            && !event.modifiers.alt()
+            && !event.modifiers.super_key()
+        {
+            return if self.tool == DocumentTool::Write {
+                self.undo()
+            } else {
+                Ok(())
+            };
         }
         if event.modifiers.control() || event.modifiers.alt() || event.modifiers.super_key() {
             return Ok(());

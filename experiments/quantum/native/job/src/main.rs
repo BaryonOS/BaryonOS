@@ -16,7 +16,7 @@ use qsim_job_protocol::{
 };
 use qsim_native::{execute, Abort, Control, Error as QError, ExecuteError, Gate, Result as QResult, HEAP_BYTES};
 
-const DATA: usize = 0x4001_0000;
+const DATA: usize = 0x4002_0000;
 const HEAP: usize = 0x6000_0000;
 const REQUEST_TAG: u64 = 0x514a_4f42_5245_5131;
 const REPLY_TAG: u64 = 0x514a_4f42_5250_4c31;

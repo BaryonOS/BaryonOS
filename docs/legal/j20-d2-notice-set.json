@@ -1,0 +1,20 @@
+{
+ "schema": "baryonos.j20-d2-notice-set.v1",
+ "spec": "docs/legal/j20-d2-distribution-repair.md",
+ "evidence_limit": "Licence texts extracted from hash-checked Ubuntu source tars; bundle bytes not yet reviewed against this set; no human legal review.",
+ "notices": {
+  "j20-seabios-COPYING.txt": {"spdx": "GPL-3.0-only", "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903", "source": "Ubuntu seabios 1.16.3-2 COPYING"},
+  "j20-seabios-COPYING.LESSER.txt": {"spdx": "LGPL-3.0-only", "sha256": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c", "source": "Ubuntu seabios 1.16.3-2 COPYING.LESSER"},
+  "j20-ovmf-edk2-License.txt": {"spdx": "BSD-2-Clause-Patent", "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80", "source": "edk2_2024.02.orig.tar.xz (sha256 3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21) License.txt"},
+  "j20-ovmf-openssl-LICENSE.txt": {"spdx": "Apache-2.0", "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a", "source": "edk2_2024.02.orig.tar.xz CryptoPkg/Library/OpensslLib/openssl/LICENSE.txt (OpenSSL 3.0.9)"}
+ },
+ "binaries": [
+  {"file": "bios-256k.bin", "package": "seabios 1.16.3-2", "notices": ["j20-seabios-COPYING.txt", "j20-seabios-COPYING.LESSER.txt"], "dropped_in_ovmf_only_variant": true},
+  {"file": "VGA.rom", "package": "seabios 1.16.3-2", "notices": ["j20-seabios-COPYING.txt", "j20-seabios-COPYING.LESSER.txt"], "dropped_in_ovmf_only_variant": true},
+  {"file": "OVMF_CODE.fd", "package": "ovmf 2024.02-2ubuntu0.10", "notices": ["j20-ovmf-edk2-License.txt", "j20-ovmf-openssl-LICENSE.txt"], "dropped_in_ovmf_only_variant": false},
+  {"file": "OVMF_VARS.template.fd", "package": "ovmf 2024.02-2ubuntu0.10", "notices": ["j20-ovmf-edk2-License.txt"], "dropped_in_ovmf_only_variant": false}
+ ],
+ "labelling": [
+  {"component": "OpenSSL 3.0.9 (statically linked into TlsDxe in OVMF_CODE.fd)", "label": "Apache-2.0", "not_used": "License: OpenSSL (Ubuntu debian/copyright)", "reason": "The shipped upstream LICENSE.txt is Apache-2.0 since OpenSSL 3.0; the tree has no NOTICE file, so Apache-2.0 section 4(d) adds no NOTICE duty and section 4(a) requires the licence copy."}
+ ]
+}

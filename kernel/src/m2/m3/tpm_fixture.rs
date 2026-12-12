@@ -44,6 +44,10 @@ const SERVE_PLAN: u64 = 3;
 /// Fault injection is armed for the first NV_Extend of the boot only.
 #[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
 static AMBIGUOUS_ARMED: AtomicBool = AtomicBool::new(true);
+/// The injected extend is not polled before this tick, so a scheduler pass in
+/// its submit tick cannot collect the response ahead of the timeout path.
+#[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+static AMBIGUOUS_DEADLINE: AtomicU64 = AtomicU64::new(0);
 /// Revocation is injected once, at the first extend's mutation boundary.
 #[cfg(feature = "test-tpm-s7-anchor-revoke")]
 static REVOKE_ARMED: AtomicBool = AtomicBool::new(true);
@@ -603,14 +607,15 @@ fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
                 .unwrap_or_else(|_| fail(b"ENCODE"));
                 // TEST fault injection: a one-tick deadline lets the transport's
                 // own timeout path discard the response of an executed command.
-                let ticks = if cfg!(feature = "test-tpm-s7-anchor-ambiguous") && ambiguous_armed() {
-                    1
-                } else {
-                    LIMIT
-                };
+                let armed = cfg!(feature = "test-tpm-s7-anchor-ambiguous") && ambiguous_armed();
+                let ticks = if armed { 1 } else { LIMIT };
                 let deadline = now
                     .checked_add(ticks)
                     .unwrap_or_else(|| fail(b"CLOCK_OVERFLOW"));
+                #[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+                if armed {
+                    AMBIGUOUS_DEADLINE.store(deadline, Ordering::Release);
+                }
                 return Step::AnchorExtend(
                     r.transport
                         .execute(&command, now, deadline, 10)
@@ -629,6 +634,10 @@ fn anchor_value(r: &mut Runtime, ticket: Ticket, work: Work, now: u64) -> Step {
 /// read determines whether the TPM advanced; success requires a second read.
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
 fn anchor_extended(r: &mut Runtime, ticket: Ticket, work: Work, now: u64, deadline: u64) -> Step {
+    #[cfg(feature = "test-tpm-s7-anchor-ambiguous")]
+    if now < AMBIGUOUS_DEADLINE.load(Ordering::Acquire) {
+        return Step::AnchorExtend(ticket, work);
+    }
     match r.transport.poll(ticket, now) {
         Ok(Poll::Pending) => Step::AnchorExtend(ticket, work),
         Ok(Poll::Complete(Response::Empty)) => {

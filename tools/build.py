@@ -64,14 +64,20 @@ NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "
                          "test-system-net-link-txdown2", "test-system-net-link-txctl")
 TCP_SYSTEM_FEATURES = ("native-system-tcp", "test-system-tcp-recover")
 MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "native-memory-peer", "native-memory-oom")
-WINDOW_FEATURES = ("native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "test-window-session-readonly", "test-window-session-readonly-mode")
+# FR-N01 Friday candidate: the window session plus the resident DHCP network service.
+# C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
+WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
+WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+# B02 K1: the window session with the volume principal as the only KEY1 client.
+WINDOW_FEATURES += ("native-window-session-keystate",)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
-TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", *TASK_GRANT_KS_FEATURES)
+TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", "test-task-grant-volume-ask-helper-same-session", *TASK_GRANT_KS_FEATURES)
 RANDOM_FEATURES = ("native-system-random", "test-system-random-sdk", "test-system-random-unknown", "test-system-random-wrong-caller")
 IMAGE_FEATURES = ("native-system-images",)
 # S09 R5 (S09-R5-DEST-FORMAT.md section 4): the reserved destination-stage prefix.
@@ -136,7 +142,7 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Every S3 profile builds the S3 TEST init (its LOCK caller); no other profile does.
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
-NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-ai-deny", "test-net-service-ai-deny-leak", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-ai-deny", "test-net-service-ai-deny-leak", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-subgrant", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -168,7 +174,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-smp-clock-masked", "test-smp-clock-divisor", "test-smp-clock-other-cpu",
                    "test-smp-scratch-stall", "test-smp-scratch-slow", "native-smp-m3", "test-smp-m3-fault", "test-smp-m3-fpu-skip", "test-m2-ro", "test-m2-nx",
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
-                   "milestone-m3", "test-m3-idle", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
+                   "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
                    "native-smp-m4-revoke",
                    "native-smp-m3-exit",
@@ -283,6 +289,26 @@ def ensure_lockfile():
         run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
 
 
+def build_network_service():
+    """Build the ring-3 network service and client ELFs into private copies."""
+    net_target = TARGET / "network-service"
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
+               "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
+    private = BUILD / "users/network-service"
+    private.mkdir(parents=True, exist_ok=True)
+    binaries = {}
+    for name in ("service", "client"):
+        source = net_target / f"x86_64-unknown-none/release/network-{name}"
+        binary = private / f"network-{name}.elf"
+        if binary.exists() or binary.is_symlink():
+            if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
+                raise ValueError("linked or special network ELF output")
+            binary.unlink()
+        shutil.copy2(source, binary)
+        binaries[f"network_{name}"] = binary
+    return binaries
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -365,6 +391,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
         extra_env, qsim_report = build_materiaal_users(probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES), window_session=kernel_feature in WINDOW_FEATURES, fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe", "test-window-session-readonly", "test-window-session-readonly-mode"), session_preview=kernel_feature=="native-session-route", hid_probe=kernel_feature=="native-hid-input-probe")
+        if kernel_feature in WINDOW_NET_FEATURES:
+            from build_users import inspect_user
+            users = build_network_service()
+            for name in ("network_service", "network_client")[:2 if kernel_feature in WINDOW_NET_CLIENT_FEATURES else 1]:
+                extra_env[f"NOS_{name.upper()}_ELF"] = str(users[name].resolve())
+                qsim_report[name] = {"sha256": sha256(users[name]), "elf": inspect_user(users[name])}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
@@ -509,20 +541,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                        "build-system-net-probe", extra_env={"CARGO_TARGET_DIR": str(net_target)})
             binaries["net_probe"] = net_target / f"x86_64-unknown-none/release/{probe}"
         if kernel_feature in NETWORK_SERVICE_FEATURES:
-            net_target = TARGET / "network-service"
-            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/network-service/build.py")],
-                       "build-network-service", extra_env={"CARGO_TARGET_DIR": str(net_target)})
-            private = BUILD / "users/network-service"
-            private.mkdir(parents=True, exist_ok=True)
-            for name in ("service", "client"):
-                source = net_target / f"x86_64-unknown-none/release/network-{name}"
-                binary = private / f"network-{name}.elf"
-                if binary.exists() or binary.is_symlink():
-                    if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
-                        raise ValueError("linked or special network ELF output")
-                    binary.unlink()
-                shutil.copy2(source, binary)
-                binaries[f"network_{name}"] = binary
+            binaries.update(build_network_service())
         if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")
@@ -637,6 +656,16 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         format_app = {"name": "image-viewer-app", "slot": "calculator",
                       "sha256": sha256(viewer), "elf": inspect_user(viewer)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
+    if kernel_feature == "native-window-session-apps":
+        # K extra app slots (#614): the FR-A03 image viewer runs in its own slot
+        # after the roles; the calculator keeps its slot.
+        from build_users import inspect_user
+        viewer_target = TARGET / "window-apps-image-viewer"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
+                   "build-window-apps-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
+        viewer = viewer_target / "x86_64-unknown-none/release/image-viewer-app"
+        extra_env["NOS_IMAGE_VIEWER_ELF"] = str(viewer.resolve())
+        qsim_report["apps"].append({"name": "image-viewer-app", "sha256": sha256(viewer), "elf": inspect_user(viewer)})
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users

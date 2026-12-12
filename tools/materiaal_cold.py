@@ -16,14 +16,15 @@ def cold_list_frame(frames: dict[str, bytes]) -> bytes:
     rw, rh, ready = preview.ppm(frames["ready"])
     if (width, height, rw, rh) != (800, 600, 800, 600):
         raise ValueError("Cold reference requires the fixed scale1 native geometry")
-    # At scale 1 and width 768, native Layout::status has a 168px sidebar
-    # and content_left=192. Translate (192,488,552,48) by ASSIGNED=(16,48,768,536).
-    # A fresh controller retains Ready after refresh. Each status pixel is
-    # borrowed from native Ready;
+    # At scale 1 and width 768, native Layout::status lies right of the 168px
+    # sidebar in rows 488..536, translated by ASSIGNED=(16,48,768,536): x 184..760.
+    # The status glyph starts left of content_left, so the band starts at the
+    # sidebar edge. A fresh controller retains Ready after refresh. Each status
+    # pixel is borrowed from native Ready;
     # every other pixel remains the populated native list. Nothing is masked.
     result = bytearray(pixels)
     for y in range(536, 584):
-        start, end = (y * width + 208) * 3, (y * width + 760) * 3
+        start, end = (y * width + 184) * 3, (y * width + 760) * 3
         result[start:end] = ready[start:end]
     return listed[:-len(pixels)] + result
 

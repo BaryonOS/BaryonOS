@@ -1,5 +1,7 @@
 # AUDIT-07 - Technische Europese compliance-gap-analyse
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -114,7 +116,7 @@ officiële URL zijn later tijdens deze PR-review tegen de W3C-pagina gecontrolee
 
 **Deadlinebron:** S1:18 bevat CRA-datums en meldvensters; S1:15 bevat een
 EAA-marktdatum. Ze zijn uitsluitend als historische lokale claims vastgesteld,
-niet als geldige deadlines voor Nieuw OS bevestigd. Dit rapport neemt die
+niet als geldige deadlines voor Baryon OS bevestigd. Dit rapport neemt die
 datums/termijnen niet over als handelingsdeadline. Voor de overige onderwerpen
 is in de onderzochte stukken geen bruikbare deadlinebron vastgesteld.
 Een bevoegde menselijke beoordelaar moet eerst primaire teksten, rol,

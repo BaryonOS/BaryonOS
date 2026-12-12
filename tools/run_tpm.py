@@ -365,7 +365,12 @@ def backend(report, directory=None):
             yield control
         finally:
             if process.poll() is None:
-                process.terminate()
+                try:
+                    process.terminate()
+                except PermissionError:
+                    # A host swtpm AppArmor profile may refuse SIGTERM from the caller's
+                    # label; the control channel stops it without a signal.
+                    tpm_seed.shutdown(control)
             try:
                 status = process.wait(timeout=5)
             except subprocess.TimeoutExpired:

@@ -1408,6 +1408,26 @@ fn input_failure_is_visible_but_cannot_be_a_fake_ready_and_stop_attempts_every_o
     assert_eq!(h.borrow().closed.len(), 4);
 }
 #[test]
+fn escape_cancel_preserves_input_until_explicit_adapter_stop() {
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    keys(&h, &mut a, &[0x03, 0x83]);
+    assert_eq!(a.model().expression(), "2");
+    keys(&h, &mut a, &[0x01, 0x81]);
+    assert_eq!(a.model().expression(), "");
+    assert!(h.borrow().closed.is_empty());
+    let accepted = a.evidence().input_acks;
+    keys(&h, &mut a, &[0x04, 0x84]);
+    assert_eq!(a.model().expression(), "3");
+    assert_eq!(a.evidence().input_acks, accepted + 2);
+    let pairs = h.borrow().pairs;
+    a.stop_clean().unwrap();
+    assert_closed_pairs(&h.borrow(), pairs);
+    assert_eq!(h.borrow().closed.len(), 4);
+    assert!(!a.can_idle());
+    assert!(h.borrow().engine.check_invariants());
+}
+#[test]
 fn bootstrap_rejects_aliases_hidden_document_metadata_and_unbound_principals() {
     let mut words = [0u64; 128];
     for (i, at) in [88, 96, 544, 552, 576, 584].into_iter().enumerate() {

@@ -1,0 +1,140 @@
+"""Unit tests for the read-only merge-queue and TCG/KVM measurement; no network access."""
+
+import contextlib
+import datetime as dt
+import io
+import json
+import sys
+from pathlib import Path
+from unittest import TestCase, main
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import ci_throughput as ct  # noqa: E402
+
+UTC = dt.timezone.utc
+SINCE = dt.datetime(2026, 12, 10, 8, tzinfo=UTC)
+UNTIL = dt.datetime(2026, 12, 10, 12, tzinfo=UTC)
+
+
+def job(name, conclusion="success", created="2026-12-10T09:00:00Z",
+        started="2026-12-10T09:01:00Z", completed="2026-12-10T09:11:00Z"):
+    return {"name": name, "conclusion": conclusion, "created_at": created,
+            "started_at": started, "completed_at": completed}
+
+
+def run(run_id, sha, path=".github/workflows/native-window-session.yml", conclusion="success",
+        started="2026-12-10T09:00:00Z", attempt=1):
+    return {"id": run_id, "head_sha": sha, "path": path, "conclusion": conclusion,
+            "run_started_at": started, "run_attempt": attempt}
+
+
+class PercentileTest(TestCase):
+    def test_nearest_rank(self):
+        self.assertIsNone(ct.percentile([], 0.5))
+        self.assertEqual(ct.percentile([3.0], 0.95), 3.0)
+        self.assertEqual(ct.percentile([4, 1, 3, 2], 0.5), 2)
+        self.assertEqual(ct.percentile(range(1, 21), 0.95), 19)
+
+    def test_minutes_rejects_missing_or_reversed_times(self):
+        self.assertIsNone(ct.minutes(None, "2026-12-10T09:00:00Z"))
+        self.assertIsNone(ct.minutes("2026-12-10T09:10:00Z", "2026-12-10T09:00:00Z"))
+        self.assertEqual(ct.minutes("2026-12-10T09:00:00Z", "2026-12-10T09:30:00Z"), 30)
+
+
+class KvmReportTest(TestCase):
+    PAIR = (("tcg", "kvm"),)
+
+    def test_pairs_only_identical_commits_and_counts_agreement(self):
+        runs = [run(1, "a"), run(2, "b"), run(3, "c")]
+        jobs = {
+            1: [job("tcg", completed="2026-12-10T09:21:00Z"), job("kvm", completed="2026-12-10T09:05:00Z")],
+            2: [job("tcg", "success"), job("kvm", "failure")],
+            3: [job("tcg")],  # no KVM counterpart on this commit
+        }
+        report = ct.kvm_report(runs, jobs, self.PAIR)["tcg vs kvm"]
+        self.assertEqual(report["outcomes"], {"tcg_success/kvm_failure": 1, "tcg_success/kvm_success": 1})
+        self.assertEqual(report["disagreeing_commits"], ["b"])
+        self.assertEqual(report["tcg_duration_min"]["n"], 2)
+        self.assertEqual(report["kvm_duration_min"]["p50"], 4.0)
+
+    def test_cancelled_pairs_are_not_compared(self):
+        runs = [run(1, "a")]
+        jobs = {1: [job("tcg", "cancelled"), job("kvm", "success")]}
+        report = ct.kvm_report(runs, jobs, self.PAIR)["tcg vs kvm"]
+        self.assertEqual(report["outcomes"], {"unfinished_or_cancelled": 1})
+        self.assertEqual(report["disagreeing_commits"], [])
+        self.assertEqual(report["kvm_duration_min"]["n"], 0)
+
+    def test_latest_attempt_wins_across_runs_of_one_commit(self):
+        runs = [run(1, "a", attempt=1), run(2, "a", path=".github/workflows/kvm-pilot.yml"),
+                run(3, "a", attempt=2)]
+        jobs = {1: [job("tcg", "failure")], 2: [job("kvm")], 3: [job("tcg")]}
+        report = ct.kvm_report(runs, jobs, self.PAIR)["tcg vs kvm"]
+        self.assertEqual(report["outcomes"], {"tcg_success/kvm_success": 1})
+
+
+class QueueReportTest(TestCase):
+    def test_baseline_fields(self):
+        prs = [
+            {"merged_at": "2026-12-10T09:30:00Z", "queue_entries": ["2026-12-10T09:00:00Z"]},
+            {"merged_at": "2026-12-10T09:50:00Z",
+             "queue_entries": ["2026-12-10T08:30:00Z", "2026-12-10T09:10:00Z"]},
+        ]
+        runs = [run(1, "g1", conclusion="success"), run(2, "g1", conclusion="failure"),
+                run(3, "g2", conclusion="success"), run(4, "g2", conclusion=None)]
+        jobs = {1: [job("x")], 3: [job("y", created="2026-12-10T09:00:00Z", started="2026-12-10T09:05:00Z",
+                     completed="2026-12-10T09:15:00Z")]}
+        report = ct.queue_report(prs, runs, jobs, SINCE, UNTIL, runs_capped=False)
+        self.assertEqual(report["merged_prs"], 2)
+        self.assertEqual(report["merges_per_hour"], 0.5)
+        self.assertEqual(report["merges_per_busy_hour"], 2.0)
+        self.assertEqual(report["requeued_prs"], 1)
+        self.assertEqual(report["last_entry_to_merge_min"], {"n": 2, "p50": 30.0, "p95": 40.0})
+        self.assertEqual(report["merge_groups"], 2)
+        self.assertEqual(report["merge_groups_with_failure"], 1)
+        # Two sampled runs of 10 job-minutes each, four runs in all, two merged pull requests.
+        self.assertEqual(report["merge_group_job_minutes_per_merged_pr"], 20.0)
+        self.assertEqual(report["runner_wait_min"]["p95"], 5.0)
+        self.assertFalse(report["runs_capped"])
+
+
+class CliTest(TestCase):
+    def fake_fetch(self, calls):
+        def fetch(path):
+            calls.append(path)
+            if "/jobs?" in path:
+                run_id = int(path.split("/runs/")[1].split("/")[0])
+                return {"jobs": {1: [job("tcg"), job("kvm")], 2: [job("other")], 3: [job("tcg")]}[run_id]}
+            if "/actions/workflows/native-window-session.yml/" in path:
+                return {"workflow_runs": [run(1, "a"), run(2, "b")]}
+            if "/actions/workflows/native-system.yml/" in path:
+                return {"workflow_runs": [run(3, "z", path=".github/workflows/native-system.yml")]}
+            if "/actions/workflows/" in path:
+                return {"workflow_runs": []}
+            raise AssertionError(path)
+        return fetch
+
+    def test_kvm_reads_other_workflows_only_on_kvm_commits(self):
+        calls, out = [], io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ct.main(["kvm", "--since", "2026-12-08T00:00:00Z", "--until", "2026-12-10T00:00:00Z",
+                            "--pair", "tcg=kvm"], fetch=self.fake_fetch(calls))
+        self.assertEqual(code, 0)
+        report = json.loads(out.getvalue())
+        self.assertEqual(report["pairs"]["tcg vs kvm"]["outcomes"], {"tcg_success/kvm_success": 1})
+        self.assertFalse(any("/runs/3/jobs" in call for call in calls))
+        self.assertTrue(all("created=2026-12-08T00:00:00Z..2026-12-10T00:00:00Z" in call
+                            for call in calls if "/jobs?" not in call))
+
+    def test_rejects_bad_arguments(self):
+        for argv in (["kvm", "--since", "2026-12-08"],
+                     ["kvm", "--since", "2026-12-10T00:00:00Z", "--until", "2026-12-09T00:00:00Z"],
+                     ["kvm", "--since", "2026-12-08T00:00:00Z", "--pair", "no-separator"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    ct.main(argv, fetch=self.fake_fetch([]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,190 @@
 //! #1041: a clean app exit closes its window instead of showing a fallback.
 use nieuw_os_window_session::scene::{Damage, Scene, WindowState, MAX_PIXELS};
 use nieuw_os_window_session::shell::{Command, Page};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+fn route(
+    scene: &mut Scene,
+    damage: &mut Damage,
+    key: PhysicalKey,
+    action: KeyAction,
+    alt: bool,
+) -> bool {
+    let event = KeyboardEvent {
+        key,
+        action,
+        modifiers: KeyboardModifiers {
+            left_alt: alt,
+            ..Default::default()
+        },
+    };
+    scene.switcher_key(event, damage).unwrap() || scene.palette_key(event, damage).unwrap()
+}
+
+#[test]
+fn close_shortcut_requests_once_without_hiding_and_owns_its_release() {
+    for selected in 0..2 {
+        let (mut scene, mut damage) = fresh();
+        scene.select(selected).unwrap();
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Press,
+            true
+        ));
+        assert_eq!(scene.take_close_request(), Some(selected));
+        assert!(scene.visible(selected));
+        assert!(!scene.shell.closed[selected]);
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Repeat,
+            true
+        ));
+        assert_eq!(scene.take_close_request(), None);
+        // Alt may already have been released; the F4 tail still belongs to the shell.
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Release,
+            false
+        ));
+        assert!(!route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Press,
+            false
+        ));
+        assert_eq!(scene.take_close_request(), None);
+    }
+}
+
+#[test]
+fn close_cannot_reach_an_app_behind_a_cover_or_dismissed_overlay() {
+    for overlay in 0..4 {
+        let (mut scene, mut damage) = fresh();
+        match overlay {
+            0 => scene.shell.open(Page::Lock),
+            1 => {
+                assert!(route(
+                    &mut scene,
+                    &mut damage,
+                    PhysicalKey::Space,
+                    KeyAction::Press,
+                    true
+                ));
+            }
+            2 => {
+                assert!(route(
+                    &mut scene,
+                    &mut damage,
+                    PhysicalKey::Tab,
+                    KeyAction::Press,
+                    true
+                ));
+            }
+            _ => {
+                assert!(route(
+                    &mut scene,
+                    &mut damage,
+                    PhysicalKey::N,
+                    KeyAction::Press,
+                    true
+                ));
+            }
+        }
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Press,
+            true
+        ));
+        assert_eq!(scene.take_close_request(), None);
+        assert!(scene.visible(0));
+        assert!(!scene.shell.closed[0]);
+        if overlay == 0 {
+            assert_eq!(scene.shell.page(), Page::Lock);
+        } else {
+            assert!(!scene.overlay_is_open() && !scene.switcher_is_open());
+        }
+        scene.cancel_palette_input(&mut damage);
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Repeat,
+            false
+        ));
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F4,
+            KeyAction::Release,
+            false
+        ));
+        assert_eq!(scene.take_close_request(), None);
+    }
+}
+
+#[test]
+fn keyboard_and_pointer_close_menu_only_request_the_target_at_both_scales() {
+    for scale in [1, 2] {
+        for pointer in [false, true] {
+            let mut scene = Scene::new(800 * scale, 500 * scale, scale, [1, 2]).unwrap();
+            let mut damage = Damage::new(scene.width, scene.height).unwrap();
+            scene.select(1).unwrap();
+            assert!(route(
+                &mut scene,
+                &mut damage,
+                PhysicalKey::Space,
+                KeyAction::Press,
+                true
+            ));
+            assert!(scene.window_menu_is_open());
+            if pointer {
+                let menu = scene.window_menu_bounds();
+                assert_eq!(
+                    scene
+                        .mouse_with_damage(
+                            (menu.x + (20 * scale) as i32) as u32,
+                            (menu.y + (160 * scale) as i32) as u32,
+                            true,
+                            true,
+                            &mut damage
+                        )
+                        .unwrap(),
+                    None
+                );
+            } else {
+                // Up wraps from the first row to the new final close action.
+                assert!(route(
+                    &mut scene,
+                    &mut damage,
+                    PhysicalKey::Up,
+                    KeyAction::Press,
+                    false
+                ));
+                assert!(route(
+                    &mut scene,
+                    &mut damage,
+                    PhysicalKey::Enter,
+                    KeyAction::Press,
+                    false
+                ));
+            }
+            assert!(!scene.window_menu_is_open());
+            assert_eq!(scene.take_close_request(), Some(1));
+            assert_eq!(scene.take_close_request(), None);
+            assert!(scene.visible(0) && scene.visible(1));
+            assert!(!scene.shell.closed[1]);
+        }
+    }
+}
 
 fn fresh() -> (Scene, Damage) {
     (

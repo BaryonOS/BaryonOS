@@ -184,9 +184,17 @@ fn controls_are_bounded_nonoverlapping_at_supported_sizes_and_200_percent() {
                 assert!(c.bounds.x >= 0 && c.bounds.y >= 0);
                 assert!(c.bounds.x as u32 + c.bounds.width <= w);
                 assert!(c.bounds.y as u32 + c.bounds.height <= h);
-                assert!(c.bounds.height >= 44 * scale);
+                // Settings uses the approved compact sidebar/control geometry;
+                // all hit targets still meet a 24 logical-pixel minimum.
+                let minimum = if page == Page::Settings { 24 } else { 44 };
+                assert!(c.bounds.height >= minimum * scale);
                 for previous in &controls[..i] {
-                    assert!(!c.bounds.intersects(previous.bounds));
+                    assert!(
+                        !c.bounds.intersects(previous.bounds),
+                        "{page:?} {w}x{h}@{scale}: {} intersects {}",
+                        c.label,
+                        previous.label
+                    );
                 }
             }
         }
