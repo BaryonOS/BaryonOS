@@ -1202,7 +1202,7 @@ impl<'a> Frame<'a> {
                     menu_label(index, self.view.tool),
                     menu.selected == index,
                     index != 2 || self.view.can_save,
-                    ButtonStyle::Secondary,
+                    ButtonStyle::MenuItem,
                 );
             }
         }
@@ -2064,6 +2064,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
     }
 }
 enum ButtonStyle {
+    MenuItem,
     Primary,
     Secondary,
     Danger,
@@ -2800,7 +2801,7 @@ impl Paint<'_> {
                                     }
                                 }
                                 if desktop.focus() == target {
-                                    self.focus_color(r, p.accent);
+                                    self.focus(r);
                                 }
                             }
                         }
@@ -3061,7 +3062,7 @@ impl Paint<'_> {
                             }
                         }
                         if desktop.focus() == target {
-                            self.focus_color(r, p.accent);
+                            self.focus(r);
                         }
                     } else if target == Target::SearchField {
                         self.outlined(r, glass_raised, glass_edge, 12);
@@ -3087,7 +3088,7 @@ impl Paint<'_> {
                             ink,
                         );
                         if desktop.focus() == target {
-                            self.focus_color(r, p.accent);
+                            self.focus(r);
                         }
                     }
                 }
@@ -3181,7 +3182,7 @@ impl Paint<'_> {
                         }
                     }
                     if focused {
-                        self.focus_color(r, p.accent);
+                        self.focus(r);
                     }
                 }
             }
@@ -3224,15 +3225,13 @@ impl Paint<'_> {
         );
     }
     fn focus(&mut self, r: Rect) {
-        self.focus_color(r, self.palette.accent);
+        self.focus_outline(r, 3, 3);
     }
     fn control_focus(&mut self, r: Rect) {
-        self.focus_outline(r, self.palette.accent, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
+        self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
     }
-    fn focus_color(&mut self, r: Rect, color: u32) {
-        self.focus_outline(r, color, 3, 3);
-    }
-    fn focus_outline(&mut self, r: Rect, color: u32, outset: u32, width: u32) {
+    fn focus_outline(&mut self, r: Rect, outset: u32, width: u32) {
+        let color = self.palette.accent;
         let r = Rect {
             x: r.x.saturating_sub(outset),
             y: r.y.saturating_sub(outset),
@@ -3419,7 +3418,10 @@ impl Paint<'_> {
             }
         }
         if focused {
-            self.control_focus(r);
+            match style {
+                ButtonStyle::MenuItem => self.focus(r),
+                _ => self.control_focus(r),
+            }
         }
         let width = self
             .measure(label, Size::Body, Weight::Semibold)
