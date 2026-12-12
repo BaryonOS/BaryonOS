@@ -6,7 +6,7 @@ use crate::{
     boot::{Invalid, CONTROL},
     input::Queue,
 };
-use nieuw_os_sdk_runtime::process::ProcessStatus;
+use nieuw_os_sdk_runtime::{process::ProcessStatus, Error};
 
 /// CONTROL opcode init sends the compositor for an ended app.
 pub const APP_ENDED: u8 = 11;
@@ -101,4 +101,14 @@ pub fn next_stop(done: u8, asked: u8, apps: usize) -> Stop {
         Some(i) if asked & 1 << i == 0 => Stop::Ask(i),
         Some(_) => Stop::Wait,
     }
+}
+
+/// Only after all apps stopped, init may finish when the final compositor
+/// message was delivered or the same child is known to have ended.
+/// Observe after a failed send so an exit during the send is covered.
+pub fn compositor_stop_complete(
+    sent: bool,
+    observe: impl FnOnce() -> Result<ProcessStatus, Error>,
+) -> Result<bool, Error> {
+    Ok(sent || kind(observe()?).is_some())
 }

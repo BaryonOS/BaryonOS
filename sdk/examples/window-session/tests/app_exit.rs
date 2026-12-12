@@ -6,7 +6,8 @@ use nieuw_os_input_core::{
 };
 use nieuw_os_sdk_runtime::process::ProcessStatus;
 use nieuw_os_window_session::app_exit::{
-    close_request, kind, next_stop, CloseRequests, Stop, APP_CLOSE_REQUEST,
+    close_request, compositor_stop_complete, kind, next_stop, CloseRequests, Stop,
+    APP_CLOSE_REQUEST,
 };
 use nieuw_os_window_session::{apps::MAX_APPS, boot::CONTROL, input::Queue};
 
@@ -121,4 +122,29 @@ fn stop_asks_live_apps_in_order_and_skips_ended_ones() {
     assert_eq!(next_stop(1, 0, 2), Stop::Ask(1));
     // Both ended: nothing to wait for.
     assert_eq!(next_stop(3, 0, 2), Stop::Done);
+}
+
+#[test]
+fn final_stop_must_reach_the_compositor_or_observe_its_end() {
+    use nieuw_os_sdk_runtime::Error;
+    assert_eq!(
+        compositor_stop_complete(true, || panic!("delivery is sufficient")),
+        Ok(true)
+    );
+    assert_eq!(
+        compositor_stop_complete(false, || Ok(ProcessStatus::Running)),
+        Ok(false)
+    );
+    assert_eq!(
+        compositor_stop_complete(false, || Err(Error::InvalidReturn)),
+        Err(Error::InvalidReturn)
+    );
+    for state in [
+        ProcessStatus::Exited(0),
+        ProcessStatus::Exited(2),
+        ProcessStatus::Faulted(14),
+        ProcessStatus::Killed,
+    ] {
+        assert_eq!(compositor_stop_complete(false, || Ok(state)), Ok(true));
+    }
 }
