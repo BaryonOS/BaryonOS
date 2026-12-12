@@ -163,13 +163,14 @@ fn default_source_fingerprints() {
     // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
     // calculator dev-dependency enables `inter-atlas` in test builds) and the
     // removed dock "Lokaal" chip.
+    // Binding changes the exposed default desktop in all six viewports.
     let expected = [
-        0x4c7683632873df5d,
-        0x32a1f55d37bfb381,
-        0x435781a8abac4a43,
-        0xf40f1415ed9d2df1,
-        0x50b3171e979bc60c,
-        0xd000772e026bb5ef,
+        0x69d33ec0e78a7f57,
+        0x41e34645b182609a,
+        0x1df61a9d913e0459,
+        0xb9cb74935bf70928,
+        0xb2a56dc343c5ee68,
+        0xb9ac236af8afc33f,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
