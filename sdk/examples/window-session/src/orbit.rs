@@ -232,3 +232,15 @@ fn orbit_centers_and_separates_controls_at_both_scales() {
         }
     }
 }
+
+#[test]
+fn unsupported_scales_have_no_dock_targets_or_pixels() {
+    for scale in [3, 0, u32::MAX] {
+        let orbit = Orbit::new(1920, 1080, scale);
+        assert_eq!(orbit, Orbit::default());
+        let mut pixels = [0x123456; 16];
+        let mut c = Canvas::new(Rect::new(0, 0, 4, 4), &mut pixels).unwrap();
+        orbit.draw(&mut c, None, &[], "", "");
+        assert_eq!(pixels, [0x123456; 16]);
+    }
+}

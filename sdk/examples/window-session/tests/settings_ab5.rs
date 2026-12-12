@@ -163,3 +163,42 @@ fn contrast_from_token_values_in_all_themes() {
         }
     }
 }
+
+#[test]
+fn settings_search_keeps_the_same_action_for_both_languages() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+
+    let state = Settings::new();
+    for (index, aliases) in [
+        (0, [ENGLISH.system, DUTCH.system]),
+        (1, [ENGLISH.devices, DUTCH.devices]),
+        (2, ["network", "NETWERK"]),
+        (3, [ENGLISH.display, DUTCH.display]),
+        (4, ["Apps", "apps"]),
+        (5, [ENGLISH.users, DUTCH.users]),
+        (6, ["storage", "opslag"]),
+        (7, ["language", "taal"]),
+        (8, [ENGLISH.accessibility, DUTCH.accessibility]),
+        (9, ["security", "beveiliging"]),
+        (10, ["Updates", "updates"]),
+    ] {
+        for query in aliases {
+            assert_eq!(state.first_match(query), Some(index), "{query}");
+            let entry = state.controls(
+                Rect::new(0, 0, 960, 690),
+                1,
+                View {
+                    query,
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )[1]
+            .unwrap();
+            assert_eq!(entry.target, Target::Category(index), "{query}");
+            assert_eq!(entry.label, settings::CATEGORIES[index].0);
+        }
+    }
+    assert_eq!(state.first_match("no such category"), None);
+}
