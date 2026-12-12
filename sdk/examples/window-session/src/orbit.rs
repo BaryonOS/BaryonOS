@@ -48,7 +48,14 @@ impl Orbit {
         let bar_width = (BAR_W - 2 * (BTN + GAP) + count * (BTN + GAP)) * scale;
         let s = scale as i32;
         let x = (width as i32 - bar_width as i32) / 2;
-        let y = height as i32 - (MARGIN_B + BAR_H) as i32 * s;
+        // Keep the board inset when there is room. On short screens reserve a
+        // full 16 px move below the 114 + 620 px client and its 6 px frame.
+        let margin = if height / scale < 114 + 620 + 6 + 16 + BAR_H + MARGIN_B {
+            PAD
+        } else {
+            MARGIN_B
+        };
+        let y = height as i32 - (margin + BAR_H) as i32 * s;
         let bar = Rect::new(x, y, bar_width, BAR_H * scale);
         let button = |n: u32, gaps: u32, w: u32| {
             Rect::new(
@@ -218,10 +225,15 @@ fn draw_mark(c: &mut Canvas<'_>, r: Rect, scale: u32) {
 
 #[test]
 fn orbit_centers_and_separates_controls_at_both_scales() {
-    for scale in [1, 2] {
-        let o = Orbit::new(960 * scale, 540 * scale, scale);
-        assert_eq!(2 * o.bar.x as u32 + o.bar.width, 960 * scale);
-        assert_eq!(o.bar.y as u32 + o.bar.height, 518 * scale);
+    for (width, height, bottom, scale) in [
+        (1440, 900, 878, 1),
+        (1280, 720, 712, 1),
+        (960, 540, 532, 1),
+        (960, 540, 532, 2),
+    ] {
+        let o = Orbit::new(width * scale, height * scale, scale);
+        assert_eq!(2 * o.bar.x as u32 + o.bar.width, width * scale);
+        assert_eq!(o.bar.y as u32 + o.bar.height, bottom * scale);
         assert_eq!(
             o.status.x as u32 + o.status.width + 8 * scale,
             o.bar.x as u32 + o.bar.width

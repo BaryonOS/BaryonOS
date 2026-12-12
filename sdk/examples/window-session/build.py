@@ -42,7 +42,7 @@ def main() -> int:
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-window-session-rust190"))
     target = Path(env["CARGO_TARGET_DIR"])
     env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
-    features = ["native", "nieuw-os-graphics/inter-atlas"]
+    features = ["native"]
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
     if "--hid-probe" in sys.argv: features.append("hid-probe")
