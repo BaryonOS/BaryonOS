@@ -457,6 +457,35 @@ fn desktop_home_card_follows_the_real_library_state_and_stays_above_the_bar() {
 }
 
 #[test]
+fn primary_button_has_a_visible_focus_gap() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let viewport = Viewport::new(800, 600, scale, 1).unwrap();
+        let factor = scale.factor();
+        for high_contrast in [true, false] {
+            let theme = if high_contrast {
+                nieuw_os_graphics::theme::HIGH_CONTRAST
+            } else {
+                nieuw_os_graphics::theme::ORBITAAL_DARK
+            };
+            let mut state = view(viewport, &[]);
+            state.high_contrast = high_contrast;
+            let frame = Frame::new(state);
+            let button = frame.layout().new;
+            let x = (button.x + button.width / 2) * factor;
+            // Sample every physical scan line, including both halves at 200%.
+            for distance in 1..=4 * factor {
+                let y = button.y * factor - distance;
+                assert_eq!(
+                    pixel(&frame, x, y) == theme.accent,
+                    distance > 2 * factor,
+                    "distance={distance}, {scale:?}, high_contrast={high_contrast}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn primary_buttons_preserve_accent_and_focus_when_hovered_at_both_scales() {
     for scale in [Scale::Percent100, Scale::Percent200] {
         let viewport = Viewport::new(800, 600, scale, 1).unwrap();

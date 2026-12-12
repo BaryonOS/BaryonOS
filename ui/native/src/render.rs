@@ -1202,7 +1202,7 @@ impl<'a> Frame<'a> {
                     menu_label(index, self.view.tool),
                     menu.selected == index,
                     index != 2 || self.view.can_save,
-                    ButtonStyle::Secondary,
+                    ButtonStyle::MenuItem,
                 );
             }
         }
@@ -2064,6 +2064,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
     }
 }
 enum ButtonStyle {
+    MenuItem,
     Primary,
     Secondary,
     Danger,
@@ -2135,7 +2136,7 @@ impl Paint<'_> {
         let palette = self.palette;
         self.outlined(r, palette.surface, palette.border, d::CONTROL_RADIUS);
         if focused {
-            self.focus(r);
+            self.control_focus(r);
         }
         let shown = if value.is_empty() { placeholder } else { value };
         if selected && !value.is_empty() {
@@ -2800,7 +2801,7 @@ impl Paint<'_> {
                                     }
                                 }
                                 if desktop.focus() == target {
-                                    self.focus_color(r, p.accent);
+                                    self.focus(r);
                                 }
                             }
                         }
@@ -3061,7 +3062,7 @@ impl Paint<'_> {
                             }
                         }
                         if desktop.focus() == target {
-                            self.focus_color(r, p.accent);
+                            self.focus(r);
                         }
                     } else if target == Target::SearchField {
                         self.outlined(r, glass_raised, glass_edge, 12);
@@ -3087,7 +3088,7 @@ impl Paint<'_> {
                             ink,
                         );
                         if desktop.focus() == target {
-                            self.focus_color(r, p.accent);
+                            self.focus(r);
                         }
                     }
                 }
@@ -3181,7 +3182,7 @@ impl Paint<'_> {
                         }
                     }
                     if focused {
-                        self.focus_color(r, p.accent);
+                        self.focus(r);
                     }
                 }
             }
@@ -3224,22 +3225,26 @@ impl Paint<'_> {
         );
     }
     fn focus(&mut self, r: Rect) {
-        self.focus_color(r, self.palette.accent);
+        self.focus_outline(r, d::NAVIGATION_FOCUS_WIDTH, d::NAVIGATION_FOCUS_WIDTH);
     }
-    fn focus_color(&mut self, r: Rect, color: u32) {
-        let gap = d::FOCUS_OFFSET;
-        let r = Rect {
-            x: r.x.saturating_sub(gap),
-            y: r.y.saturating_sub(gap),
-            width: r.width + 2 * gap,
-            height: r.height + 2 * gap,
-        }
-        .physical(self.scale);
+    fn control_focus(&mut self, r: Rect) {
+        self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
+    }
+    fn focus_outline(&mut self, r: Rect, outset: u32, width: u32) {
+        let color = self.palette.accent;
+        let r = r.physical(self.scale);
         let factor = self.scale.factor();
+        // Keep the true origin. Canvas clips the stroke to the tile.
+        let pad = outset * factor;
         self.canvas().stroke_rounded_rect(
-            GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
-            (d::CONTROL_RADIUS + gap) * factor,
-            d::FOCUS_WIDTH * factor,
+            GraphicRect::new(
+                (r.x as i32).saturating_sub(pad as i32),
+                (r.y as i32).saturating_sub(pad as i32),
+                r.width.saturating_add(2 * pad),
+                r.height.saturating_add(2 * pad),
+            ),
+            (d::CONTROL_RADIUS + outset) * factor,
+            width * factor,
             color,
         );
     }
@@ -3414,7 +3419,10 @@ impl Paint<'_> {
             }
         }
         if focused {
-            self.focus(r);
+            match style {
+                ButtonStyle::MenuItem => self.focus(r),
+                _ => self.control_focus(r),
+            }
         }
         let width = self
             .measure(label, Size::Body, Weight::Semibold)
@@ -3455,7 +3463,7 @@ impl Paint<'_> {
             );
         }
         if focused {
-            self.focus(r);
+            self.control_focus(r);
         }
     }
     fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
@@ -3610,4 +3618,36 @@ fn blend(front: u32, back: u32, alpha: u8) -> u32 {
         result |= channel << shift;
     }
     result
+}
+
+#[test]
+fn clipped_focus_matches_an_interior_crop() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let tile = |shift: u32| {
+            let mut pixels = [0; crate::TILE_PIXELS];
+            let mut paint = Paint {
+                palette: theme::ORBITAAL_DARK,
+                high_contrast: false,
+                rect: Rect {
+                    x: (shift + 24) * scale.factor(),
+                    y: (shift + 23) * scale.factor(),
+                    width: 32,
+                    height: 8,
+                },
+                pixels: &mut pixels,
+                scale,
+                cursor: None,
+            };
+            paint.control_focus(Rect {
+                x: shift,
+                y: shift + 1,
+                width: 38,
+                height: 25,
+            });
+            pixels
+        };
+        let interior = tile(8);
+        assert!(interior.iter().any(|&pixel| pixel != 0));
+        assert_eq!(tile(0), interior, "{scale:?}");
+    }
 }
