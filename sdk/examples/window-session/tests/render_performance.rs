@@ -129,45 +129,57 @@ fn title_control_damage_follows_ownership_even_without_motion() {
 }
 
 #[test]
-fn rounded_body_corners() {
-    // Distinct solid synthetic backing: every app pixel is exactly this color.
+fn rounded_frame_preserves_the_full_app_surface_and_owns_its_margins() {
     const APP: u32 = 0x00ff_00ff;
     let backing = vec![APP; MAX_PIXELS];
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
         scene.select(0).unwrap();
+        scene.pointer = (0, 0);
         let body = scene.windows[0].body;
+        let frame = scene.frame(0);
+        let mut pixels = vec![0; (body.width * body.height) as usize];
+        scene.render_reference(body, &mut pixels, &backing).unwrap();
+        assert!(pixels.iter().all(|&pixel| pixel == APP));
         let bottom = body.y + body.height as i32 - 1;
-        let tiles = [
-            (body.x, bottom),
-            (body.x + body.width as i32 - 1, bottom),
-            (body.x + body.width as i32 / 2, bottom),
-        ];
-        for (index, &(cx, cy)) in tiles.iter().enumerate() {
-            let rect = Rect::new(cx, cy, 1, 1);
+        let right = body.x + body.width as i32 - 1;
+        for x in [body.x, (body.x + right) / 2, right] {
+            for y in [body.y, bottom] {
+                scene.pointer = (0, 0);
+                compare(&scene, Rect::new(x, y, 1, 1), &backing);
+                assert_eq!(
+                    scene.mouse(x as u32, y as u32, true, true).unwrap(),
+                    Some(0)
+                );
+                scene.mouse(x as u32, y as u32, false, false).unwrap();
+            }
+        }
+        // A transparent corner or a painted margin must never send an
+        // out-of-bounds press, even with a second window underneath.
+        let edge = frame.y + frame.height as i32 - 1;
+        let original = scene.windows[1].body;
+        for (x, y) in [
+            (frame.x, edge),
+            (frame.x + frame.width as i32 - 1, edge),
+            (frame.x, bottom - 40),
+            ((body.x + right) / 2, edge),
+        ] {
+            scene.pointer = (0, 0);
+            let rect = Rect::new(x, y, 1, 1);
             compare(&scene, rect, &backing);
             let mut tile = [0];
             scene.render(rect, &mut tile, &backing).unwrap();
-            let color = tile[0];
-            if index < 2 {
-                assert_ne!(color, APP, "app pixel at extreme corner {rect:?}");
-            } else {
-                assert_eq!(color, APP, "bottom centre changed at {rect:?}");
+            assert_ne!(tile[0], APP, "app pixel at frame edge {rect:?}");
+            let peer = &mut scene.windows[1].body;
+            peer.x = (x - peer.width as i32 / 2).max(8);
+            peer.y = edge + 2 - peer.height as i32;
+            assert!(peer.contains(x, y));
+            for (down, held) in [(true, true), (false, true), (false, false)] {
+                assert_eq!(scene.mouse(x as u32, y as u32, down, held).unwrap(), None);
+                assert_eq!(scene.focused, 0);
             }
+            scene.windows[1].body = original;
         }
-        // A transparent corner must neither target the app nor pass the
-        // press through to an overlapping window behind it.
-        scene.windows[1].body.x = body.x - 8;
-        scene.windows[1].body.y = bottom + 16 - scene.windows[1].body.height as i32;
-        assert!(scene.windows[1].body.contains(body.x, bottom));
-        let x = body.x as u32;
-        let y = bottom as u32;
-        for (down, held) in [(true, true), (false, true), (false, false)] {
-            assert_eq!(scene.mouse(x, y, down, held).unwrap(), None);
-            assert_eq!(scene.focused, 0);
-        }
-        let centre = (body.x + body.width as i32 / 2) as u32;
-        assert_eq!(scene.mouse(centre, y, true, true).unwrap(), Some(0));
     }
 }
 
