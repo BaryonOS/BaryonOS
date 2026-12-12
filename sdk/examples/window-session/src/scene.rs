@@ -1576,7 +1576,15 @@ impl Scene {
         {
             return false;
         }
-        self.shell.finish_unlock()
+        if !self.shell.finish_unlock() {
+            return false;
+        }
+        // A clean exit under the lock could not open Search at close time.
+        // Leave minimized peers hidden and preserve the retired-app fallback.
+        if self.shell.closed[self.focused] {
+            self.shell.open(crate::shell::Page::Search);
+        }
+        true
     }
 
     pub fn is_retired(&self, index: usize) -> bool {
