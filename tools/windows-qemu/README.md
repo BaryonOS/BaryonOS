@@ -110,6 +110,10 @@ limitations for legacy VGA and SIMD access to MMIO; the launcher does not
 disable security measures to work around them. A more modern GPU driver and
 fewer rendering transactions remain separate improvements.
 
+Bundles with Photos include the original image decoder notices in
+`licenses/image-codec-NOTICE.md`. The launcher verifies this file against
+the bundle manifest before creating VM state.
+
 The firmware files are supplied with their corresponding copyright notices
 under `licenses\`. The Open Sans Regular/Semibold 1.10 atlas is embedded in
 the native code. `licenses\OpenSans-NOTICE.md`,

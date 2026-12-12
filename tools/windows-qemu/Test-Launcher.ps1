@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ("Baryon OS launcher test " + [guid]::NewGuid())
+$codecNotice = "licenses/image-codec-NOTICE.md"
 $notoNotices = @(
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",
     "licenses/noto-sans-mono-bitmap-MIT.txt"
@@ -16,7 +17,7 @@ $files = @(
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
     "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
-) + $notoNotices
+) + $notoNotices + $codecNotice
 $passed = 0
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
@@ -159,10 +160,16 @@ try {
         if (-not $rejected) { throw "Unsupported window profile was accepted." }
         $passed++
     }
-    foreach ($profile in @("native-system-materiaal", "native-window-session")) {
+    foreach ($profile in @("native-system-materiaal", "native-window-session", "native-window-session-apps")) {
         $manifest.kernel_feature = $profile
+        $notices = $notoNotices
+        if ($profile -eq "native-window-session-apps") {
+            $manifest.session.initial_processes = 10
+            $manifest.session.app_count = 3
+            $notices += $codecNotice
+        }
         $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-        foreach ($relative in $notoNotices) {
+        foreach ($relative in $notices) {
             $notice = Join-Path $root $relative
             $noticeOriginal = [System.IO.File]::ReadAllBytes($notice)
             Remove-Item -LiteralPath $notice

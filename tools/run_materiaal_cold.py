@@ -71,6 +71,8 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     files = manifest.get("files")
     if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:
         raise ValueError("Product manifest lacks a bounded file inventory")
+    if manifest["kernel_feature"] == "native-window-session-apps" and "licenses/image-codec-NOTICE.md" not in files:
+        raise ValueError("Photos requires the image-codec notice")
     if {name for name in files if name.startswith("esp/")} != set(PRODUCT_INPUTS[:2]):
         raise ValueError("Product ESP contains an unreviewed loadable path")
     names, total = set(), 0

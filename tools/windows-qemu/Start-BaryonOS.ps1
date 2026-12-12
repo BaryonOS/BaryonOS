@@ -77,6 +77,7 @@ $requiredFiles = @(
     "licenses/noto-sans-mono-bitmap-MIT.txt",
     "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
 )
+if ($viewer) { $requiredFiles += "licenses/image-codec-NOTICE.md" }
 foreach ($relative in $requiredFiles) {
     $entry = $manifest.files.PSObject.Properties[$relative]
     if (-not $entry -or $entry.Value.sha256 -notmatch "^[0-9a-f]{64}$") {

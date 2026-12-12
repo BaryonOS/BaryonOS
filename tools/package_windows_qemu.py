@@ -244,7 +244,10 @@ def package_bundle(
         payload[name] = data
         hashes[name] = record
 
-    for source_name, package_name in PACKAGE_FILES + GRAPHICS_FILES:
+    package_files = PACKAGE_FILES + GRAPHICS_FILES
+    if manifest["kernel_feature"] == WINDOW_APPS_PROFILE:
+        package_files += (("services/image-codec/THIRD-PARTY.md", "licenses/image-codec-NOTICE.md"),)
+    for source_name, package_name in package_files:
         path = ROOT / source_name
         data, record = file_record(path, source_name, MAX_LICENSE_BYTES)
         payload[package_name] = data
