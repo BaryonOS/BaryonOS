@@ -164,6 +164,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.package_to(output)
         with zipfile.ZipFile(output) as archive:
             manifest = json.loads(archive.read("manifest.json"))
+        self.assertNotIn("licenses/image-codec-NOTICE.md", manifest["files"])
         self.assertEqual(manifest["kernel_feature"], package.WINDOW_NET_PROFILE)
         self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1)
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
@@ -180,6 +181,13 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.package_to(output)
         with zipfile.ZipFile(output) as archive:
             manifest = json.loads(archive.read("manifest.json"))
+            notice = "licenses/image-codec-NOTICE.md"
+            expected = (package.ROOT / "services/image-codec/THIRD-PARTY.md").read_bytes()
+            self.assertEqual(archive.read(notice), expected)
+            self.assertEqual(manifest["files"][notice], {
+                "sha256": hashlib.sha256(expected).hexdigest(),
+                "size_bytes": len(expected),
+            })
         self.assertEqual(manifest["kernel_feature"], "native-window-session-apps")
         self.assertEqual(manifest["session"]["app_count"], 3)
         self.assertEqual(manifest["session"]["initial_processes"], 10)

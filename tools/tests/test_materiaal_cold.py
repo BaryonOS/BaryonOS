@@ -476,10 +476,19 @@ class ProductBundleTests(unittest.TestCase):
     def validate(self):
         return runner.validate_product_bundle(self.bundle, **self.pins)
 
+    def add_codec_notice(self):
+        name = "licenses/image-codec-NOTICE.md"
+        path = self.bundle / name
+        path.parent.mkdir(exist_ok=True)
+        data = b"Synthetic decoder notices"
+        path.write_bytes(data)
+        self.manifest["files"][name] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+
     def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
         for profile in runner.PRODUCT_FEATURES:
             self.manifest["kernel_feature"] = profile
             if profile == "native-window-session-apps":
+                self.add_codec_notice()
                 self.manifest["session"].update(classification="public-workspace-research",
                                                 authentication_integrated=False, app_count=3, initial_processes=10)
             self.write_manifest()
@@ -490,6 +499,10 @@ class ProductBundleTests(unittest.TestCase):
         session = self.manifest["session"]
         session.update(classification="public-workspace-research", authentication_integrated=False,
                        app_count=3, initial_processes=10)
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "image-codec"):
+            self.validate()
+        self.add_codec_notice()
         self.write_manifest()
         self.assertEqual(self.validate(), self.manifest)
         for key, value in (("app_count", 2), ("app_count", 3.0), ("initial_processes", 9),
