@@ -63,7 +63,10 @@ Quantum is an explicit third research track: post-quantum protection, local quan
 
 ## Working agreements
 
-- Use clear, professional English for active public repository documentation, code comments, issues, pull requests, discussions and other shared project text. Keep technical identifiers unchanged. Explain unfamiliar technical terms briefly. Use the user's preferred language in direct conversation. Ask at most one necessary clarification; make routine decisions autonomously within the assignment.
+- English is the canonical repository and default UI language. Use English for new source identifiers, comments, file and directory names, architecture documents, ADRs, specifications, design tokens, component and icon identifiers, commits, issues, pull requests and other shared text. Supply Dutch and other translations through localization resources. Keep source quotations and historical decisions and evidence intact.
+- Use **Orbital v2** for the design identity. The approved board remains at `ui/design/concepts/orbitaal-v2/index.html`. Use BaryonOS, Desktop, Files, Projects, Search, Settings, Menu, Orbit, Haven, Calculator, Notes and Notifications in English. Projects are optional within Files. Omit the redundant Workspace header. Apply `ADR-P-NAMES-1-20261119`, [Naming and IA](docs/design/NAMING-AND-IA.md) and the [3 December owner decision](docs/design/FILES-AND-PROJECTS-NAMING.md) to visible and accessible names.
+- Migrate existing technical terms incrementally during relevant product work. Preserve references, existing APIs, persisted data, protocols, tests and integrations. Keep compatibility mappings where needed. A terminology change alone does not authorize rewriting history or replacing a visual acceptance reference.
+- Explain unfamiliar technical terms briefly. Use the user's preferred language in direct conversation. Ask at most one necessary clarification; make routine decisions autonomously within the assignment.
 - Keep design, implementation, executed tests and unproven assumptions separate.
 - Do not silently switch the kernel to Linux/BSD/XNU/seL4. Standards, tools and reviewed libraries are permitted.
 - Prefer Rust `no_std` in the kernel, minimal assembly and explicitly justified `unsafe`. Design the security invariant first, then the interface, implementation and negative tests.
