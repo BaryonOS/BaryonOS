@@ -3618,3 +3618,35 @@ fn blend(front: u32, back: u32, alpha: u8) -> u32 {
     }
     result
 }
+
+#[test]
+fn clipped_focus_matches_an_interior_crop() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let tile = |shift: u32| {
+            let mut pixels = [0; crate::TILE_PIXELS];
+            let mut paint = Paint {
+                palette: theme::ORBITAAL_DARK,
+                high_contrast: false,
+                rect: Rect {
+                    x: (shift + 24) * scale.factor(),
+                    y: (shift + 23) * scale.factor(),
+                    width: 32,
+                    height: 8,
+                },
+                pixels: &mut pixels,
+                scale,
+                cursor: None,
+            };
+            paint.control_focus(Rect {
+                x: shift,
+                y: shift + 1,
+                width: 38,
+                height: 25,
+            });
+            pixels
+        };
+        let interior = tile(8);
+        assert!(interior.iter().any(|&pixel| pixel != 0));
+        assert_eq!(tile(0), interior, "{scale:?}");
+    }
+}
