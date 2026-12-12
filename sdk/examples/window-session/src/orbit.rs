@@ -34,6 +34,10 @@ impl Orbit {
 
     pub(crate) fn with_apps(width: u32, height: u32, scale: u32, closed: &[bool]) -> Self {
         const { assert!(crate::apps::MAX_APPS <= u8::BITS as usize) };
+        // The native scene and the exported mark support exactly these scales.
+        if !matches!(scale, 1 | 2) {
+            return Self::default();
+        }
         let mut open_apps = 0u8;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
@@ -198,7 +202,11 @@ fn draw_mark(c: &mut Canvas<'_>, r: Rect, scale: u32) {
     static MARK: &[u8; 31 * 31 * 4 * 5] =
         include_bytes!("../../../../ui/graphics/assets/orbital-mark.rgba");
     let (one, two) = MARK.split_at(31 * 31 * 4);
-    let pixels = if scale == 2 { two } else { one };
+    let pixels = match scale {
+        1 => one,
+        2 => two,
+        _ => return,
+    };
     let side = 31 * scale as i32;
     let offset = (r.width as i32 - side - 1) / 2;
     for (i, p) in pixels.as_chunks::<4>().0.iter().enumerate() {

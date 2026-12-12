@@ -209,7 +209,7 @@ catalog! {
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
     resume_work: "OPEN WINDOWS", "VERDER MET JE WERK";
-    find_window: "Search open windows", "Zoek materiaal of gereedschap";
+    find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen open werk met deze naam";
     enter_key: "Enter", "Enter";
     choose_window: "Arrow keys to select · Enter to open", "Pijltjes kiezen · Enter activeren";

@@ -5,7 +5,7 @@
 //! or persistence acknowledgements. Appearance is local to this settings
 //! surface until a trusted settings service is connected.
 use crate::apps::window_slot;
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 
 /// Logical size of the ab5 settings window body.
@@ -84,19 +84,23 @@ pub fn colors(theme: Theme) -> Colors {
 }
 
 /// Categories retain the approved ab5 order.
-pub const CATEGORIES: [(&str, Icon); 11] = [
-    (UI.system, Icon::Settings),
-    (UI.devices, Icon::Apps),
-    (UI.internet, Icon::Network),
-    (UI.display, Icon::Maximize),
-    ("Apps", Icon::Apps),
-    (UI.users, Icon::User),
-    (UI.storage, Icon::Folder),
-    (UI.time_language, Icon::Refresh),
-    (UI.accessibility, Icon::User),
-    (UI.privacy, Icon::Shield),
-    ("Updates", Icon::Refresh),
-];
+pub const CATEGORIES: [(&str, Icon); 11] = categories(&UI);
+
+const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
+    [
+        (labels.system, Icon::Settings),
+        (labels.devices, Icon::Apps),
+        (labels.internet, Icon::Network),
+        (labels.display, Icon::Maximize),
+        ("Apps", Icon::Apps),
+        (labels.users, Icon::User),
+        (labels.storage, Icon::Folder),
+        (labels.time_language, Icon::Refresh),
+        (labels.accessibility, Icon::User),
+        (labels.privacy, Icon::Shield),
+        ("Updates", Icon::Refresh),
+    ]
+}
 pub const SELECTED: usize = 9;
 pub const MAX_CONTROLS: usize = 32;
 const BAR: u32 = 44;
@@ -265,11 +269,11 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
         logical.height * scale,
     )
 }
-fn category_matches(name: &str, query: &str) -> bool {
-    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
-    matches(name, query)
-        || (name == UI.display
-            && (matches(DUTCH.display, query) || matches(ENGLISH.display, query)))
+fn category_matches(index: usize, query: &str) -> bool {
+    // Match either language by stable category index. Display only the active locale.
+    const EN: [(&str, Icon); 11] = categories(&ENGLISH);
+    const NL: [(&str, Icon); 11] = categories(&DUTCH);
+    matches(EN[index].0, query) || matches(NL[index].0, query)
 }
 fn matches(text: &str, query: &str) -> bool {
     query.is_empty()
@@ -349,9 +353,7 @@ impl Settings {
         }
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
-        CATEGORIES
-            .iter()
-            .position(|(name, _)| category_matches(name, query))
+        (0..CATEGORIES.len()).find(|&index| category_matches(index, query))
     }
     fn content(&self, app_count: usize) -> [Option<Target>; 8] {
         let mut out = [None; 8];
@@ -404,8 +406,8 @@ impl Settings {
         };
         add(Target::Search, 0, 0);
         let mut row = 0;
-        for (index, (name, _)) in CATEGORIES.iter().enumerate() {
-            if category_matches(name, view.query) {
+        for index in 0..CATEGORIES.len() {
+            if category_matches(index, view.query) {
                 add(Target::Category(index), row, 0);
                 row += 1;
             }
