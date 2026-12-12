@@ -663,7 +663,7 @@ fn run() -> ! {
         degrade: false,
         offline: false,
     };
-    let mut leased: Option<u64> = None;
+    let mut leased = None;
     let mut pending: [Option<wire::Packet>; 2] = [None, None];
     let mut disabled = [false; 2];
     let mut drain = false;
