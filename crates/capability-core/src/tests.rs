@@ -1172,8 +1172,11 @@ fn k05_observe_only_process_handle_cannot_kill_or_widen() {
             e.check_process(1, observe, OBSERVE).unwrap().state,
             PROCESS_RUNNING
         );
-        assert!(e.check_process(1, observe, KILL).is_err());
-        assert!(e.derive(1, observe, OBSERVE).is_err());
+        assert_atomic(e, Error::Access, |e| e.check_process(1, observe, KILL));
+        // Process objects never support DERIVE, even for an equal-rights copy.
+        for rights in [OBSERVE, OBSERVE | KILL, OBSERVE | DERIVE] {
+            assert_atomic(e, Error::Invalid, |e| e.derive(1, observe, rights));
+        }
         // Still one live Process object per child, whatever its rights.
         assert_atomic(e, Error::Invalid, |e| e.create_process(1, 2));
         assert!(e.process_died(2, PROCESS_EXITED, 7));
