@@ -2135,7 +2135,7 @@ impl Paint<'_> {
         let palette = self.palette;
         self.outlined(r, palette.surface, palette.border, d::CONTROL_RADIUS);
         if focused {
-            self.focus(r);
+            self.control_focus(r);
         }
         let shown = if value.is_empty() { placeholder } else { value };
         if selected && !value.is_empty() {
@@ -3226,20 +3226,25 @@ impl Paint<'_> {
     fn focus(&mut self, r: Rect) {
         self.focus_color(r, self.palette.accent);
     }
+    fn control_focus(&mut self, r: Rect) {
+        self.focus_outline(r, self.palette.accent, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
+    }
     fn focus_color(&mut self, r: Rect, color: u32) {
-        let gap = d::FOCUS_OFFSET;
+        self.focus_outline(r, color, 3, 3);
+    }
+    fn focus_outline(&mut self, r: Rect, color: u32, outset: u32, width: u32) {
         let r = Rect {
-            x: r.x.saturating_sub(gap),
-            y: r.y.saturating_sub(gap),
-            width: r.width + 2 * gap,
-            height: r.height + 2 * gap,
+            x: r.x.saturating_sub(outset),
+            y: r.y.saturating_sub(outset),
+            width: r.width + 2 * outset,
+            height: r.height + 2 * outset,
         }
         .physical(self.scale);
         let factor = self.scale.factor();
         self.canvas().stroke_rounded_rect(
             GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
-            (d::CONTROL_RADIUS + gap) * factor,
-            d::FOCUS_WIDTH * factor,
+            (d::CONTROL_RADIUS + outset) * factor,
+            width * factor,
             color,
         );
     }
@@ -3414,7 +3419,7 @@ impl Paint<'_> {
             }
         }
         if focused {
-            self.focus(r);
+            self.control_focus(r);
         }
         let width = self
             .measure(label, Size::Body, Weight::Semibold)
@@ -3455,7 +3460,7 @@ impl Paint<'_> {
             );
         }
         if focused {
-            self.focus(r);
+            self.control_focus(r);
         }
     }
     fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
