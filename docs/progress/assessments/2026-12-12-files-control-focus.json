@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-12",
+  "source_commit": "7f3135c95f105d58573b8684c90ad0567060dc36",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/orbital-files-focus",
+  "task": "Separate the keyboard outline from Files buttons and inputs using the Orbital v2 focus dimensions. Preserve row and document menu focus.",
+  "previous_score": 46,
+  "criteria": ["U04"],
+  "summary": "46/100 unchanged. The new scan-line test failed on the previous ring and passed at both scales in both contrast modes. The English and Dutch release suites passed 189 tests each. A comparison of 144 host frames found changes only around the two focused buttons. The native window-session probe passed 66 workspace and clipboard phases with raw exit 33 at 100 percent. This does not establish full native accessibility, human acceptance or visual parity across the desktop."
+}
