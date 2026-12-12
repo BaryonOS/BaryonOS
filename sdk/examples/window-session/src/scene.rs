@@ -591,6 +591,38 @@ impl Scene {
         }
         Ok(())
     }
+    /// The title control under the pointer, if any. The flag is true only while
+    /// this window's close press is captured. Topmost visible frame only.
+    fn title_hover(&self) -> Option<(usize, Rect, bool)> {
+        if self.shell.blocks_apps()
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+            || self.drag.is_some()
+            || self.switcher_mouse_capture
+            || (self.overlay_pointer && self.close_press.is_none())
+        {
+            return None;
+        }
+        let (x, y) = (self.pointer.0 as i32, self.pointer.1 as i32);
+        let &index = self
+            .stacking_order()
+            .iter()
+            .rev()
+            .find(|&&i| self.visible(i) && self.frame(i).contains(x, y))?;
+        let bounds = [
+            self.window_menu_button(index),
+            self.minimize_button(index),
+            self.close_button(index),
+        ]
+        .into_iter()
+        .find(|button| button.contains(x, y))?;
+        let close = bounds == self.close_button(index);
+        if close && self.is_retired(index) {
+            return None;
+        }
+        let pressed = close && self.close_press == Some(index);
+        (!self.overlay_pointer || pressed).then_some((index, bounds, pressed))
+    }
     /// The compositor owns these Orbital title controls. Paint and hit testing
     /// share a 40 × 32 logical box with 2 px gaps and an 8 px outer inset.
     fn title_button(&self, index: usize, from_right: u32) -> Rect {
@@ -1430,6 +1462,7 @@ impl Scene {
         damage.mark(self.pointer_bounds());
         let recipient = self.mouse(x, y, down, held)?;
         damage.mark(self.pointer_bounds());
+        damage.track_title_controls(self);
         // Both task buttons can change appearance when hover moves or vanishes.
         if hover != self.hovered_task() {
             for index in [hover, self.hovered_task()].into_iter().flatten() {
@@ -1494,6 +1527,7 @@ impl Scene {
         damage.mark(self.pointer_bounds());
         self.pointer = (x, y);
         damage.mark(self.pointer_bounds());
+        damage.track_title_controls(self);
         if hover != self.hovered_task() {
             for index in [hover, self.hovered_task()].into_iter().flatten() {
                 damage.mark(self.task_button(index));
@@ -2153,6 +2187,7 @@ impl Scene {
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
+        let title_hover = self.title_hover();
         for &index in self.stacking_order() {
             let body = self.windows[index].body;
             let frame = self.frame(index);
@@ -2180,15 +2215,12 @@ impl Scene {
                     palette.border
                 },
             );
-            c.rounded_rect(
-                frame,
-                FRAME_RADIUS * s,
-                if index == self.focused {
-                    palette.surface
-                } else {
-                    palette.background
-                },
-            );
+            let title_background = if index == self.focused {
+                palette.surface
+            } else {
+                palette.background
+            };
+            c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
             let ink = if index == self.focused {
                 palette.text
             } else {
@@ -2222,6 +2254,24 @@ impl Scene {
                 (self.minimize_button(index), Symbol::Minimize),
                 (self.close_button(index), Symbol::Close),
             ] {
+                let control_ink = if let Some((_, _, pressed)) =
+                    title_hover.filter(|&(i, button, _)| i == index && button == bounds)
+                {
+                    use nieuw_os_graphics::tokens::dark;
+                    let tint = if pressed {
+                        dark::COLOR_SELECTION
+                    } else {
+                        dark::COLOR_HOVER_STRONG
+                    };
+                    c.rounded_rect(
+                        bounds,
+                        10 * s,
+                        nieuw_os_graphics::blend(tint, title_background, (tint >> 24) as u8),
+                    );
+                    palette.text
+                } else {
+                    ink
+                };
                 c.symbol(
                     Rect::new(
                         bounds.x + (12 * s) as i32,
@@ -2230,7 +2280,7 @@ impl Scene {
                         16 * s,
                     ),
                     symbol,
-                    ink,
+                    control_ink,
                 );
             }
             // Trusted app identity and focus marker live outside app bounds.
@@ -2744,6 +2794,7 @@ impl Scene {
 /// Fixed-capacity set of 32-by-8 physical-pixel regions awaiting repaint.
 pub struct Damage {
     bits: [u64; 128],
+    title_control: Option<(usize, Rect, bool)>,
     width: u32,
     height: u32,
     cursor: usize,
@@ -2761,10 +2812,23 @@ impl Damage {
         }
         Ok(Self {
             bits: [0; 128],
+            title_control: None,
             width,
             height,
             cursor: 0,
         })
+    }
+
+    /// Recheck before painting as keyboard overlays can change pointer ownership
+    /// without a mouse packet. Repaint both targets, including a press in place.
+    pub fn track_title_controls(&mut self, scene: &Scene) {
+        let next = scene.title_hover();
+        if self.title_control != next {
+            for (_, bounds, _) in [self.title_control, next].into_iter().flatten() {
+                self.mark(bounds);
+            }
+            self.title_control = next;
+        }
     }
 
     /// Mark every damage tile intersecting `r`; clip the rectangle to the viewport.

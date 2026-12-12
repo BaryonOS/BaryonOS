@@ -133,6 +133,7 @@ fn repaint(
     damage: &mut Damage,
     count: usize,
 ) -> Result<(), ()> {
+    damage.track_title_controls(scene);
     for _ in 0..count {
         let Some(rect) = damage.next_tile() else {
             break;
