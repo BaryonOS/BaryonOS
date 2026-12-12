@@ -313,6 +313,9 @@ impl Default for Model {
 }
 impl Model {
     pub const fn new() -> Self {
+        Self::with_focus(true)
+    }
+    pub(crate) const fn with_focus(active: bool) -> Self {
         Self {
             high_contrast: false,
             bytes: [0; MAX_INPUT],
@@ -326,7 +329,7 @@ impl Model {
             current: false,
             notice: Notice::None,
             focus: 0,
-            active: true,
+            active,
             hover: None,
             pressed: None,
             generation: 1,
@@ -346,7 +349,7 @@ impl Model {
                 current: false,
                 notice: Notice::None,
                 focus: 0,
-                active: true,
+                active,
                 hover: None,
                 pressed: None,
                 status: "",
