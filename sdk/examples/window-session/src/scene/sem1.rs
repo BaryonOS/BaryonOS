@@ -212,7 +212,7 @@ impl Scene {
                 states: States::ENABLED | States::MODAL,
                 label: match (lock, shell.clock_valid()) {
                     (true, true) => shell.clock(),
-                    (true, false) => "Welkom",
+                    (true, false) => UI.lock_welcome,
                     (false, _) => shell.heading(),
                 },
                 description: Some(shell.detail()).filter(|d| !lock && !d.is_empty()),

@@ -190,10 +190,10 @@ impl<const N: usize> Drop for TextBuf<N> {
     }
 }
 const CAPABILITY_LINES: [&str; 4] = [UI.app_files, UI.selected_file, UI.read_action, UI.once];
-const STORAGE_LINE: &str = "Opslag: lokaal op dit apparaat";
+const STORAGE_LINE: &str = UI.device_storage;
 const LANGUAGE_LINE: &str = UI.language;
 const INPUT_LINE: &str = UI.input;
-const UNAVAILABLE: &str = "Aanmelden is nu niet beschikbaar.";
+const UNAVAILABLE: &str = UI.sign_in_unavailable;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -445,12 +445,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Capability => CAPABILITY_LINES,
             Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
             Page::Storage => [STORAGE_LINE, "", "", ""],
-            Page::Summary => [
-                self.summary.as_str(),
-                "Taal: Nederlands · toetsenbord en muis",
-                STORAGE_LINE,
-                "",
-            ],
+            Page::Summary => [self.summary.as_str(), UI.language_input, STORAGE_LINE, ""],
             _ => ["", "", "", ""],
         }
     }
@@ -498,19 +493,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Panel title of the current page (not drawn on the lock page).
     pub fn heading(&self) -> &'static str {
         match self.page {
-            Page::Users => "Wie gaat er werken?",
-            Page::Auth => "Aanmelden",
+            Page::Users => UI.select_user,
+            Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
             Page::Search => UI.search,
             Page::Settings => self.settings.heading(self.query()),
-            Page::Session => "Sessie",
+            Page::Session => UI.session,
             Page::Capability => UI.files_access,
             Page::Welcome => UI.welcome,
-            Page::Language => "Taal en bediening",
-            Page::ProfileName => "Profielnaam",
-            Page::Password => "Wachtwoord",
-            Page::Storage => "Opslag",
-            Page::Summary => "Samenvatting",
+            Page::Language => UI.setup_language,
+            Page::ProfileName => UI.profile_name,
+            Page::Password => UI.password,
+            Page::Storage => UI.setup_storage,
+            Page::Summary => UI.summary,
             Page::Launcher => UI.menu,
             _ => UI.product,
         }
@@ -518,30 +513,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
         match self.page {
-            Page::Users => "Kies een profiel op dit apparaat.",
+            Page::Users => UI.pick_local_profile,
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
-                "Openbare VM-gast · geen persoonlijke sleutels"
+                UI.guest_no_keys
             }
             Page::Auth if self.password_available() => self
                 .accounts
                 .iter()
                 .find(|p| Some(p.id) == self.local_account())
-                .map_or("Lokaal profiel op dit apparaat", |p| p.name),
-            Page::Auth => "Nog geen accountdienst. Voer geen wachtwoord in.",
-            Page::Welcome => "Maak een lokaal profiel op dit apparaat.",
-            Page::Language => "Deze testversie heeft één taal en één bediening.",
-            Page::ProfileName => "Hoe heet dit profiel?",
-            Page::Password => "Kies een wachtwoord en bevestig het.",
-            Page::Storage => "Geen leveranciersaccount nodig.",
-            Page::Summary => "Controleer de keuzes en maak het profiel aan.",
+                .map_or(UI.local_profile, |p| p.name),
+            Page::Auth => UI.no_account_service,
+            Page::Welcome => UI.create_here,
+            Page::Language => UI.single_language,
+            Page::ProfileName => UI.name_prompt,
+            Page::Password => UI.choose_password,
+            Page::Storage => UI.no_vendor,
+            Page::Summary => UI.verify_choices,
             Page::Unlocking => UI.desktop_ready,
             Page::Search => UI.search_detail,
             Page::Settings if self.settings.category() == 2 && self.query().is_empty() => {
                 self.network_detail()
             }
             Page::Settings => self.settings.detail(self.query()),
-            Page::Session => "Openbare VM-testsessie",
-            Page::Capability => "Systeemoppervlak · aanvraagvoorbeeld, geen grant",
+            Page::Session => UI.public_session,
+            Page::Capability => UI.permission_example,
             Page::Launcher => UI.launcher_hint,
             _ => "",
         }
@@ -741,7 +736,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn submit(&mut self) {
         match self.flow.submit_at(&mut self.broker, self.now_ms) {
-            Ok(_) => self.notice.set("Even controleren…"),
+            Ok(_) => self.notice.set(UI.checking),
             Err(error) => self.show_failure(error),
         }
     }
@@ -752,9 +747,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.countdown = true;
                 return self.refresh_countdown();
             }
-            FlowError::Auth(AuthFailure::Denied) => "Onjuist wachtwoord",
-            FlowError::Auth(AuthFailure::TimedOut) => "Het duurde te lang. Probeer het opnieuw.",
-            FlowError::EmptyPassword => "Voer je wachtwoord in.",
+            FlowError::Auth(AuthFailure::Denied) => UI.wrong_password,
+            FlowError::Auth(AuthFailure::TimedOut) => UI.sign_in_timeout,
+            FlowError::EmptyPassword => UI.enter_password,
             FlowError::WrongPhase | FlowError::StaleReply => return,
             _ => UNAVAILABLE,
         };
@@ -770,7 +765,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .div_ceil(1000);
                 let _ = write!(
                     self.notice,
-                    "Te veel pogingen. Probeer het over {seconds} s opnieuw."
+                    "{}{seconds}{}",
+                    UI.retry_prefix, UI.retry_suffix
                 );
             }
             None => self.countdown = false,
@@ -781,20 +777,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Welcome => self.open(Page::Language),
             Page::Language => self.open(Page::ProfileName),
             Page::ProfileName if self.name.as_str().trim().is_empty() => {
-                self.notice.set("Voer een profielnaam in.")
+                self.notice.set(UI.enter_profile_name)
             }
             Page::ProfileName => self.open(Page::Password),
-            Page::Password if self.secret.len == 0 => self.notice.set("Voer een wachtwoord in."),
+            Page::Password if self.secret.len == 0 => self.notice.set(UI.set_password),
             Page::Password if self.secret.as_bytes() != self.confirm.as_bytes() => {
                 self.secret.clear();
                 self.confirm.clear();
                 self.focus = 0;
-                self.notice.set("Wachtwoorden komen niet overeen");
+                self.notice.set(UI.password_mismatch);
             }
             Page::Password => self.open(Page::Storage),
             Page::Storage => {
                 self.open(Page::Summary);
-                self.summary.set("Profielnaam: ");
+                self.summary.set(UI.profile_prefix);
                 let _ = self.summary.write_str(self.name.as_str().trim());
             }
             _ => {}
@@ -827,16 +823,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
                 self.open(if selected { Page::Auth } else { Page::Users });
-                self.notice.set("Profiel aangemaakt. Meld je aan.");
+                self.notice.set(UI.profile_created);
             }
-            Err(EnrolFailure::Unavailable) => self
-                .notice
-                .set("Profiel aanmaken is in deze testversie nog niet gekoppeld."),
-            Err(EnrolFailure::Rejected) => self.notice.set("Profiel aanmaken is niet gelukt."),
+            Err(EnrolFailure::Unavailable) => self.notice.set(UI.setup_unavailable),
+            Err(EnrolFailure::Rejected) => self.notice.set(UI.setup_failed),
         }
     }
     /// Rows below the guest: listed profiles, or the unlinked placeholder
-    /// and "Nieuw profiel" when the adapter lists none.
+    /// and the new profile action when the adapter lists none.
     fn user_rows(&self) -> usize {
         if self.accounts.is_empty() {
             2
@@ -929,26 +923,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             });
         };
         match self.page {
-            Page::Lock => add(
-                0,
-                (p.height / scale) as i32 - 68,
-                "Aanmelden",
-                Icon::User,
-                1,
-            ),
+            Page::Lock => add(0, (p.height / scale) as i32 - 68, UI.sign_in, Icon::User, 1),
             Page::Users => {
-                add(0, 112, "VM-gast · openbare testsessie", Icon::User, 2);
+                add(0, 112, UI.guest_entry, Icon::User, 2);
                 if self.accounts.is_empty() {
                     // Kept at index 1: the native session route (K) reaches the
                     // unavailable personal sign-in with Tab, Enter.
-                    add(
-                        1,
-                        168,
-                        "Lokale gebruiker · nog niet gekoppeld",
-                        Icon::User,
-                        3,
-                    );
-                    add(2, 224, "Nieuw profiel", Icon::Add, 15);
+                    add(1, 168, UI.no_linked_user, Icon::User, 3);
+                    add(2, 224, UI.new_profile, Icon::Add, 15);
                 }
                 for (i, profile) in self.accounts.iter().take(MAX_LISTED_PROFILES).enumerate() {
                     add(
@@ -962,58 +944,52 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(
                     self.user_rows() + 1,
                     self.users_back_y(),
-                    "Terug naar vergrendelscherm",
+                    UI.back_to_lock,
                     Icon::ChevronLeft,
                     4,
                 );
             }
             Page::Auth => {
                 if self.flow.selected_account() == Some(Account::VmGuest) {
-                    add(0, 168, "Open testsessie", Icon::ChevronRight, 5);
-                    add(1, 232, "Andere gebruiker", Icon::User, 1);
+                    add(0, 168, UI.open_guest, Icon::ChevronRight, 5);
+                    add(1, 232, UI.switch_user, Icon::User, 1);
                 } else {
                     // Enter in the field submits; rows 2 and 3 stay on this
                     // page, which the native session route relies on.
-                    add(0, 112, "Wachtwoord", Icon::Key, 23);
-                    add(1, 168, "Aanmelden", Icon::ChevronRight, 22);
-                    add(
-                        2,
-                        224,
-                        "Vingerafdruk · sensor niet beschikbaar",
-                        Icon::Fingerprint,
-                        7,
-                    );
-                    add(3, 280, "FIDO2-sleutel · geen apparaatdienst", Icon::Key, 8);
-                    add(4, 352, "Andere gebruiker", Icon::ChevronLeft, 1);
+                    add(0, 112, UI.password, Icon::Key, 23);
+                    add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
+                    add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
+                    add(3, 280, UI.fido_missing, Icon::Key, 8);
+                    add(4, 352, UI.switch_user, Icon::ChevronLeft, 1);
                 }
             }
             Page::Welcome => {
-                add(0, 112, "Volgende", Icon::ChevronRight, 16);
-                add(1, 168, "Terug", Icon::ChevronLeft, 17);
-                add(2, 224, "Annuleren", Icon::Close, 18);
+                add(0, 112, UI.setup_next, Icon::ChevronRight, 16);
+                add(1, 168, UI.editor_back, Icon::ChevronLeft, 17);
+                add(2, 224, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Language | Page::Storage => {
-                add(0, 200, "Volgende", Icon::ChevronRight, 16);
-                add(1, 256, "Terug", Icon::ChevronLeft, 17);
-                add(2, 312, "Annuleren", Icon::Close, 18);
+                add(0, 200, UI.setup_next, Icon::ChevronRight, 16);
+                add(1, 256, UI.editor_back, Icon::ChevronLeft, 17);
+                add(2, 312, UI.editor_cancel, Icon::Close, 18);
             }
             Page::ProfileName => {
-                add(0, 112, "Profielnaam", Icon::User, 24);
-                add(1, 168, "Volgende", Icon::ChevronRight, 16);
-                add(2, 224, "Terug", Icon::ChevronLeft, 17);
-                add(3, 280, "Annuleren", Icon::Close, 18);
+                add(0, 112, UI.profile_name, Icon::User, 24);
+                add(1, 168, UI.setup_next, Icon::ChevronRight, 16);
+                add(2, 224, UI.editor_back, Icon::ChevronLeft, 17);
+                add(3, 280, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Password => {
-                add(0, 112, "Wachtwoord", Icon::Key, 25);
-                add(1, 168, "Bevestig wachtwoord", Icon::Key, 26);
-                add(2, 224, "Volgende", Icon::ChevronRight, 16);
-                add(3, 280, "Terug", Icon::ChevronLeft, 17);
-                add(4, 336, "Annuleren", Icon::Close, 18);
+                add(0, 112, UI.password, Icon::Key, 25);
+                add(1, 168, UI.confirm_password, Icon::Key, 26);
+                add(2, 224, UI.setup_next, Icon::ChevronRight, 16);
+                add(3, 280, UI.editor_back, Icon::ChevronLeft, 17);
+                add(4, 336, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Summary => {
-                add(0, 232, "Profiel aanmaken", Icon::Check, 19);
-                add(1, 288, "Terug", Icon::ChevronLeft, 17);
-                add(2, 344, "Annuleren", Icon::Close, 18);
+                add(0, 232, UI.create_profile, Icon::Check, 19);
+                add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
+                add(2, 344, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Search => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
@@ -1049,14 +1025,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(4, 320, UI.restart, Icon::Refresh, 13);
             }
             Page::Capability => {
-                add(0, 296, "Annuleren", Icon::Close, 0);
-                add(
-                    1,
-                    352,
-                    "Toegang verlenen · broker ontbreekt",
-                    Icon::Shield,
-                    10,
-                );
+                add(0, 296, UI.editor_cancel, Icon::Close, 0);
+                add(1, 352, UI.broker_missing, Icon::Shield, 10);
             }
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
@@ -1196,17 +1166,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             7 | 8 => {
                 self.flow.clear_password();
-                self.notice
-                    .set("Niet beschikbaar. Er wordt geen sessie ontsloten.");
+                self.notice.set(UI.method_unavailable);
             }
             9 => {
                 self.reduced_motion = true;
-                self.notice
-                    .set("Deze native slice gebruikt geen animaties.");
+                self.notice.set(UI.animations_off);
             }
-            10 => self
-                .notice
-                .set("Deze functie is nog niet met een systeemdienst verbonden."),
+            10 => self.notice.set(UI.service_missing),
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
@@ -1637,7 +1603,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let text = if self.clock_valid {
                 self.clock()
             } else {
-                "Welkom"
+                UI.lock_welcome
             };
             let clock_y = p.y + 40 * s;
             let date_y = clock_y + clock.height() as i32 + 16 * s;
@@ -1646,9 +1612,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 p.x + 28 * s,
                 date_y + 30 * s,
                 if self.clock_valid {
-                    "Systeemtijd · UTC"
+                    UI.clock_utc
                 } else {
-                    "Datum en tijd nog niet beschikbaar"
+                    UI.clock_missing
                 },
                 body,
                 P.muted,
@@ -1659,7 +1625,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(
                 p.x + 28 * s,
                 date_y + 74 * s,
-                "Je werk heeft een eigen plek.",
+                UI.lock_caption,
                 title,
                 P.text,
             );

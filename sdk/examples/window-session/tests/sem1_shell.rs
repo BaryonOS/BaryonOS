@@ -111,7 +111,14 @@ fn every_shell_page_round_trips_at_every_size() {
 fn lock_title_search_query_and_notice_follow_shell_state() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     scene.shell.open(Page::Lock);
-    assert_eq!(find(&nodes(&scene), sem1::PANEL).unwrap().label, "Welkom");
+    assert_eq!(
+        find(&nodes(&scene), sem1::PANEL).unwrap().label,
+        match nieuw_os_graphics::text::labels::UI.language_tag {
+            "en" => "Welcome",
+            "nl" => "Welkom",
+            tag => panic!("Missing lock heading for {tag}"),
+        }
+    );
     scene.shell.set_clock(Some(951_825_600));
     let clock = scene.shell.clock();
     let tree = nodes(&scene);
