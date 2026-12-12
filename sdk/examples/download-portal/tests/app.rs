@@ -1,0 +1,345 @@
+use nieuw_os_download_portal::{status, Action, App, Error, Failure, Phase, URL_MAX};
+use nieuw_os_input_core::{CancelReason, Event};
+use nieuw_os_surface_protocol::{Geometry, Rectangle};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
+
+const ACCENT: u32 = 0x14655e;
+
+fn geometry(width: u16, height: u16) -> Geometry {
+    Geometry {
+        width: u32::from(width) + 40,
+        height: u32::from(height) + 20,
+        assigned: Rectangle {
+            x: 40,
+            y: 20,
+            width,
+            height,
+        },
+        epoch: 7,
+    }
+}
+fn app() -> App {
+    App::new(geometry(320, 484), 1).unwrap()
+}
+fn key(app: &mut App, key: PhysicalKey, shift: bool) -> Action {
+    let modifiers = KeyboardModifiers {
+        left_shift: shift,
+        ..KeyboardModifiers::default()
+    };
+    app.input(Event::Key(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers,
+    }))
+    .unwrap()
+}
+fn type_text(app: &mut App, text: &str) {
+    use PhysicalKey::*;
+    for byte in text.bytes() {
+        let (k, shift) = match byte {
+            b'a'..=b'z' => (
+                [
+                    A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+                ][usize::from(byte - b'a')],
+                false,
+            ),
+            b'0'..=b'9' => (
+                [
+                    Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+                ][usize::from(byte - b'0')],
+                false,
+            ),
+            b'.' => (Period, false),
+            b'/' => (Slash, false),
+            b'?' => (Slash, true),
+            b':' => (Semicolon, true),
+            b'=' => (Equal, false),
+            b'-' => (Minus, false),
+            _ => panic!("untyped {byte}"),
+        };
+        assert_eq!(key(app, k, shift), Action::None);
+    }
+}
+fn clear(app: &mut App) {
+    for _ in 0..URL_MAX {
+        key(app, PhysicalKey::Backspace, false);
+    }
+}
+fn click(app: &mut App, x: u32, y: u32) -> Action {
+    app.input(Event::Mouse {
+        input: MouseEvent {
+            dx: 0,
+            dy: 0,
+            buttons: MouseButtons::checked(1).unwrap(),
+            changed: MouseButtons::checked(1).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+        x: 40 + x,
+        y: 20 + y,
+    })
+    .unwrap()
+}
+/// Every pixel of the current frame, row-major in the assigned rectangle.
+fn frame(app: &mut App) -> Vec<u32> {
+    frame_sized(app, 320, 484)
+}
+
+fn frame_sized(app: &mut App, w: usize, h: usize) -> Vec<u32> {
+    let mut out = vec![0u32; w * h];
+    let mut index = 0;
+    let mut pixels = [0u32; 256];
+    while let Ok(tile) = app.render_tile(index, &mut pixels) {
+        let r = tile.rectangle();
+        for row in 0..usize::from(r.height) {
+            for col in 0..usize::from(r.width) {
+                let (x, y) = (r.x as usize + col, r.y as usize + row);
+                out[y * w + x] = pixels[row * usize::from(r.width) + col];
+            }
+        }
+        app.acknowledge(tile).unwrap();
+        index += 1;
+    }
+    assert!(app.semantics().presented);
+    out
+}
+
+#[test]
+fn starts_labelled_with_an_http_prefix() {
+    let app = app();
+    let s = app.semantics();
+    assert_eq!(s.label, "Downloadportaal, geen browser");
+    assert_eq!(
+        (s.url, s.phase, s.action),
+        ("http://", Phase::Editing, "Ophalen")
+    );
+    assert!(!s.presented && !s.focused);
+}
+
+#[test]
+fn the_label_band_is_in_every_frame() {
+    let mut app = app();
+    let mut frames = vec![frame(&mut app)];
+    type_text(&mut app, "example.org/file.zip");
+    frames.push(frame(&mut app));
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
+    frames.push(frame(&mut app));
+    app.fetched(12_345).unwrap();
+    frames.push(frame(&mut app));
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Save);
+    app.saved().unwrap();
+    frames.push(frame(&mut app));
+    for f in &frames {
+        // The band's accent edge at the left, under the header.
+        assert!((60..108).all(|y| f[y * 320 + 1] == ACCENT));
+    }
+    for pair in frames.windows(2) {
+        assert_ne!(pair[0], pair[1]);
+    }
+}
+
+#[test]
+fn typing_builds_an_ascii_address_and_backspace_trims_it() {
+    let mut app = app();
+    type_text(&mut app, "host.test:8080/a?b=1");
+    assert_eq!(app.url(), "http://host.test:8080/a?b=1");
+    key(&mut app, PhysicalKey::Backspace, false);
+    assert_eq!(app.url(), "http://host.test:8080/a?b=");
+    // Upper case with shift; keys without a URL character change nothing.
+    key(&mut app, PhysicalKey::X, true);
+    let generation = app.generation();
+    key(&mut app, PhysicalKey::F5, false);
+    key(&mut app, PhysicalKey::Tab, false);
+    assert_eq!(
+        (app.url().ends_with('X'), app.generation()),
+        (true, generation)
+    );
+}
+
+#[test]
+fn chords_and_releases_do_not_type() {
+    let mut app = app();
+    for (action, modifiers) in [
+        (KeyAction::Release, KeyboardModifiers::default()),
+        (
+            KeyAction::Press,
+            KeyboardModifiers {
+                left_control: true,
+                ..KeyboardModifiers::default()
+            },
+        ),
+        (
+            KeyAction::Press,
+            KeyboardModifiers {
+                left_alt: true,
+                ..KeyboardModifiers::default()
+            },
+        ),
+    ] {
+        app.input(Event::Key(KeyboardEvent {
+            key: PhysicalKey::A,
+            action,
+            modifiers,
+        }))
+        .unwrap();
+    }
+    assert_eq!(app.url(), "http://");
+}
+
+#[test]
+fn the_address_is_bounded() {
+    let mut app = app();
+    for _ in 0..URL_MAX + 10 {
+        key(&mut app, PhysicalKey::A, false);
+    }
+    assert_eq!(app.url().len(), URL_MAX);
+}
+
+#[test]
+fn long_address_tail_and_caret_refresh_after_erasing_at_both_scales() {
+    for scale in [1, 2] {
+        let (width, height) = (320 * scale, 484 * scale);
+        let mut app = App::new(geometry(width, height), u32::from(scale)).unwrap();
+        let initial = frame_sized(&mut app, usize::from(width), usize::from(height));
+        for _ in 0..URL_MAX {
+            key(&mut app, PhysicalKey::W, false);
+        }
+        let long = frame_sized(&mut app, usize::from(width), usize::from(height));
+        assert_ne!(initial, long);
+        clear(&mut app);
+        assert_eq!(app.url(), "");
+        type_text(&mut app, "http://");
+        // A stale clipped tail or caret must not survive the shorter address.
+        assert_eq!(
+            initial,
+            frame_sized(&mut app, usize::from(width), usize::from(height))
+        );
+    }
+}
+
+#[test]
+fn https_and_invalid_addresses_are_refused_visibly() {
+    let mut app = app();
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::None);
+    assert_eq!(app.phase(), Phase::Failed(Failure::Url));
+    clear(&mut app);
+    type_text(&mut app, "https://example.org/");
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::None);
+    assert_eq!(app.phase(), Phase::Failed(Failure::Https));
+    assert!(status(app.phase()).contains("niet teruggevallen"));
+    // Typing again starts a new address from the failed one.
+    key(&mut app, PhysicalKey::A, false);
+    assert_eq!(app.phase(), Phase::Editing);
+}
+
+#[test]
+fn fetch_then_explicit_save() {
+    let mut app = app();
+    type_text(&mut app, "example.org/f");
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
+    assert_eq!(app.phase(), Phase::Fetching);
+    // The address is fixed while fetching.
+    key(&mut app, PhysicalKey::B, false);
+    assert_eq!(app.url(), "http://example.org/f");
+    assert_eq!(app.saved(), Err(Error::Unexpected));
+    app.fetched(42).unwrap();
+    assert_eq!(app.phase(), Phase::Fetched { bytes: 42 });
+    assert_eq!(app.semantics().action, "Opslaan in Bestanden");
+    key(&mut app, PhysicalKey::B, false);
+    assert_eq!(app.url(), "http://example.org/f");
+    assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Save);
+    assert_eq!(app.phase(), Phase::Saving { bytes: 42 });
+    assert_eq!(app.fetched(1), Err(Error::Unexpected));
+    app.saved().unwrap();
+    assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
+    assert_eq!(status(app.phase()), "Opgeslagen in Bestanden.");
+    assert_eq!(app.failed(Failure::Network), Err(Error::Unexpected));
+}
+
+#[test]
+fn a_failed_save_is_never_shown_as_saved() {
+    let mut app = app();
+    type_text(&mut app, "example.org/f");
+    key(&mut app, PhysicalKey::Enter, false);
+    app.fetched(9).unwrap();
+    key(&mut app, PhysicalKey::Enter, false);
+    app.failed(Failure::SaveUnavailable).unwrap();
+    assert_eq!(app.phase(), Phase::Failed(Failure::SaveUnavailable));
+    assert_eq!(app.saved(), Err(Error::Unexpected));
+}
+
+#[test]
+fn escape_cancels_and_then_returns_to_editing() {
+    let mut app = app();
+    type_text(&mut app, "example.org/f");
+    key(&mut app, PhysicalKey::Enter, false);
+    assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::Discard);
+    assert_eq!(app.phase(), Phase::Failed(Failure::Cancelled));
+    assert_eq!(app.fetched(1), Err(Error::Unexpected));
+    assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::None);
+    assert_eq!(app.phase(), Phase::Editing);
+    // A held body is dropped by Escape as well.
+    key(&mut app, PhysicalKey::Enter, false);
+    app.fetched(3).unwrap();
+    assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::Discard);
+}
+
+#[test]
+fn fetch_errors_map_to_visible_failures() {
+    use net_fetch::{Error as E, SinkError as S, TransportError as T};
+    for (error, failure) in [
+        (E::Unsupported, Failure::Https),
+        (E::Transport(T::Denied), Failure::Denied),
+        (E::Denied, Failure::Denied),
+        (E::Transport(T::NotFound), Failure::NotFound),
+        (E::Sink(S::Full), Failure::TooLarge),
+        (E::Sink(S::Quota), Failure::Quota),
+        (E::Redirect(301), Failure::Redirect(301)),
+        (E::Status(404), Failure::Status(404)),
+        (E::Transport(T::Closed), Failure::Network),
+    ] {
+        assert_eq!(Failure::from(error), failure);
+        assert!(!status(Phase::Failed(failure)).is_empty());
+    }
+}
+
+#[test]
+fn the_button_activates_and_clicks_elsewhere_do_not() {
+    let mut app = app();
+    type_text(&mut app, "example.org/f");
+    assert_eq!(click(&mut app, 100, 30), Action::None);
+    assert_eq!(app.phase(), Phase::Editing);
+    // Button row: FIELD (152) + 36 + 12 = 200 .. 236.
+    assert_eq!(click(&mut app, 100, 210), Action::Fetch);
+}
+
+#[test]
+fn cancel_events_only_drop_focus() {
+    let mut app = app();
+    key(&mut app, PhysicalKey::A, false);
+    let generation = app.generation();
+    app.input(Event::Cancel(CancelReason::Resync)).unwrap();
+    assert!(!app.semantics().focused);
+    assert_eq!(app.generation(), generation);
+}
+
+#[test]
+fn tiles_are_acknowledged_in_order_for_the_current_frame_only() {
+    let mut app = app();
+    let mut pixels = [0u32; 256];
+    let first = app.render_tile(0, &mut pixels).unwrap();
+    let second = app.render_tile(1, &mut pixels).unwrap();
+    assert_eq!(app.acknowledge(second), Err(Error::ObsoleteFrame));
+    app.acknowledge(first).unwrap();
+    key(&mut app, PhysicalKey::A, false);
+    assert_eq!(app.acknowledge(second), Err(Error::ObsoleteFrame));
+    assert_eq!(app.render_tile(0, &mut [0u32; 8]), Err(Error::Capacity));
+}
+
+#[test]
+fn small_or_invalid_configurations_are_refused() {
+    assert!(App::new(geometry(319, 484), 1).is_err());
+    assert!(App::new(geometry(320, 200), 1).is_err());
+    assert!(App::new(geometry(640, 968), 3).is_err());
+    assert!(App::new(geometry(640, 968), 2).is_ok());
+}
