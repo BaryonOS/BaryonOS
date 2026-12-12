@@ -3225,23 +3225,24 @@ impl Paint<'_> {
         );
     }
     fn focus(&mut self, r: Rect) {
-        self.focus_outline(r, 3, 3);
+        self.focus_outline(r, d::NAVIGATION_FOCUS_WIDTH, d::NAVIGATION_FOCUS_WIDTH);
     }
     fn control_focus(&mut self, r: Rect) {
         self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
     }
     fn focus_outline(&mut self, r: Rect, outset: u32, width: u32) {
         let color = self.palette.accent;
-        let r = Rect {
-            x: r.x.saturating_sub(outset),
-            y: r.y.saturating_sub(outset),
-            width: r.width + 2 * outset,
-            height: r.height + 2 * outset,
-        }
-        .physical(self.scale);
+        let r = r.physical(self.scale);
         let factor = self.scale.factor();
+        // Keep the true origin. Canvas clips the stroke to the tile.
+        let pad = outset * factor;
         self.canvas().stroke_rounded_rect(
-            GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
+            GraphicRect::new(
+                (r.x as i32).saturating_sub(pad as i32),
+                (r.y as i32).saturating_sub(pad as i32),
+                r.width.saturating_add(2 * pad),
+                r.height.saturating_add(2 * pad),
+            ),
             (d::CONTROL_RADIUS + outset) * factor,
             width * factor,
             color,

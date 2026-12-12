@@ -71,6 +71,8 @@ pub const SURFACE_RADIUS: u32 = pixels(b"--radius-surface");
 // separate color/token table. No animation is introduced in this slice.
 pub const LINE_HEIGHT: u32 = 24;
 pub const CONTROL_HEIGHT: u32 = 44;
+// Shell, dock and menu navigation retain their continuous outline.
+pub const NAVIGATION_FOCUS_WIDTH: u32 = 3;
 // Canvas strokes inward. Include the 2 px gap in the total outset.
 pub const FOCUS_WIDTH: u32 = 2;
 pub const FOCUS_OFFSET: u32 = FOCUS_WIDTH + 2;
