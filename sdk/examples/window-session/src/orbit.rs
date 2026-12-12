@@ -65,16 +65,26 @@ impl Orbit {
                 BTN * scale,
             )
         };
-        Self {
+        let mut orbit = Self {
             bar,
             open_apps,
             menu: button(0, 0, BTN),
             search: button(1, 0, BTN),
-            files: button(2, 1, BTN),
-            calculator: button(3, 1, BTN),
             settings: button(2 + count, 1, BTN),
             status: button(3 + count, 2, STATUS_W),
-        }
+            ..Self::default()
+        };
+        orbit.files = orbit.app(0);
+        orbit.calculator = orbit.app(1);
+        orbit
+    }
+
+    fn app_slot(&self, position: u32) -> Rect {
+        // Settings immediately follows the last open app, even if none remain.
+        let mut r = self.settings;
+        let stride = self.search.x - self.menu.x;
+        r.x -= (self.open_apps.count_ones() - position) as i32 * stride;
+        r
     }
 
     pub(crate) fn app(&self, index: usize) -> Rect {
@@ -85,9 +95,7 @@ impl Orbit {
             return Rect::default();
         }
         let position = (self.open_apps & (bit - 1)).count_ones();
-        let mut r = self.files;
-        r.x += position as i32 * (self.calculator.x - self.files.x);
-        r
+        self.app_slot(position)
     }
 
     /// The original shortcut index 2 is Search, independent of app slot 2.
@@ -120,7 +128,7 @@ impl Orbit {
             c.rounded_rect(b, 22 * scale, DOCK_BAR);
         }
         c.stroke_rounded_rect(b, 22 * scale, scale, 0x414962);
-        for before in [self.files, self.status] {
+        for before in [self.app_slot(0), self.status] {
             c.fill_rect(
                 Rect::new(before.x - 9 * s, b.y + 18 * s, scale, 28 * scale),
                 DOCK_MARKER,

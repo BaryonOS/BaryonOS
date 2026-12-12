@@ -996,7 +996,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // The field spans the header. Each result owns its whole row,
                 // without extending the hit target into the preview.
                 out[0] = Some(Control {
-                    bounds: Rect::new(p.x + 12 * s, p.y + 12 * s, p.width - 24 * scale, 44 * scale),
+                    bounds: Rect::new(
+                        p.x + 12 * s,
+                        p.y + 12 * s,
+                        p.width.saturating_sub(24 * scale),
+                        44 * scale,
+                    ),
                     label: UI.search_apps,
                     icon: Icon::Search,
                     action: 14,
@@ -1007,7 +1012,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         bounds: Rect::new(
                             p.x + 12 * s,
                             p.y + (112 + gap * i as u32) as i32 * s,
-                            column - 24 * scale,
+                            column.saturating_sub(24 * scale),
                             44 * scale,
                         ),
                         label,
