@@ -2,10 +2,11 @@
 //! the native adapter. No input envelope, PID or grant can be forged here.
 use crate::decimal::{self, Evaluation, MAX_INPUT};
 use crate::render::{Layout, Rect, Viewport};
+use nieuw_os_graphics::text::labels::UI;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 pub const LABELS: [&str; 20] = [
-    "7", "8", "9", "/", "C", "4", "5", "6", "*", "Wis", "1", "2", "3", "-", "(", "0", ",", "=",
+    "7", "8", "9", "/", "C", "4", "5", "6", "*", UI.delete, "1", "2", "3", "-", "(", "0", ",", "=",
     "+", ")",
 ];
 pub const RECENT_CAPACITY: usize = 8;
@@ -56,19 +57,19 @@ impl Notice {
         use decimal::Kind;
         match self {
             Self::None => "",
-            Self::TooLong => "Maximaal 256 tekens.",
-            Self::InputLost => "Invoerverbinding verbroken.",
-            Self::ClipboardCopied => "Tekst gekopieerd.",
-            Self::ClipboardEmpty => "Het klembord is leeg.",
-            Self::ClipboardSelection => "Selecteer eerst tekst.",
-            Self::ClipboardTooLong => "Deze selectie past nog niet op het klembord.",
-            Self::ClipboardUnavailable => "Kopiëren of plakken onderbroken. Probeer opnieuw.",
-            Self::ClipboardUnsupported => "Plak cijfers, + - * / ( ) en een komma of punt.",
+            Self::TooLong => UI.calc_limit,
+            Self::InputLost => UI.calc_lost,
+            Self::ClipboardCopied => UI.clipboard_copied,
+            Self::ClipboardEmpty => UI.clipboard_empty,
+            Self::ClipboardSelection => UI.clipboard_selection,
+            Self::ClipboardTooLong => UI.clipboard_too_long,
+            Self::ClipboardUnavailable => UI.clipboard_unavailable,
+            Self::ClipboardUnsupported => UI.calc_paste,
             Self::Arithmetic(error) => match error.kind {
-                Kind::Range => "Maximaal 10 gehele cijfers.",
-                Kind::Nesting => "Maximaal 32 geneste tekens.",
-                Kind::Unsupported => "Dit teken kan hier niet.",
-                Kind::TooLong => "Maximaal 256 tekens.",
+                Kind::Range => UI.calc_digits,
+                Kind::Nesting => UI.calc_depth,
+                Kind::Unsupported => UI.calc_character,
+                Kind::TooLong => UI.calc_limit,
                 _ => error.label(),
             },
         }
@@ -464,20 +465,20 @@ impl Model {
         if self.notice != Notice::None {
             self.notice.label()
         } else if self.result_selected {
-            "Resultaat: Ctrl+C om te kopiëren"
+            UI.copy_hint
         } else if self.answer.is_some_and(|answer| answer.rounded) && self.current {
-            "Afgerond op 9 decimalen."
+            UI.rounded
         } else if self.current {
-            "Klik resultaat of Ctrl+R: selecteren"
+            UI.select_hint
         } else if self.recalling() && self.focus == 0 {
-            "Omlaag: volgende of eigen invoer"
+            UI.next
         } else if self.recent_count() != 0 && self.length == 0 {
-            "Omhoog: eerdere berekening"
+            UI.previous
         } else {
             match (self.can_undo(), self.can_redo()) {
-                (true, true) => "Ctrl+Z: ongedaan | Ctrl+Y: opnieuw",
-                (true, false) => "Ctrl+Z: ongedaan",
-                (false, true) => "Ctrl+Y: opnieuw",
+                (true, true) => UI.undo_redo,
+                (true, false) => UI.undo,
+                (false, true) => UI.redo,
                 (false, false) => "",
             }
         }

@@ -6,6 +6,14 @@ use nieuw_os_calculator::{
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
+fn localized(en: &'static str, nl: &'static str) -> &'static str {
+    if cfg!(feature = "locale-nl") {
+        nl
+    } else {
+        en
+    }
+}
+
 fn text(model: &mut Model, value: &str) {
     model.command(Command::SelectAll);
     model.paste_clipboard(value).unwrap();
@@ -110,7 +118,13 @@ fn redo_while_recalling_without_redo_branch_still_leaves_recall_visibly() {
     assert!(!model.recalling());
     assert_eq!(model.expression(), "2+3");
     assert!(model.generation() > generation);
-    assert_ne!(model.status(), "Omlaag: volgende of eigen invoer");
+    assert_ne!(
+        model.status(),
+        localized(
+            "Down for next or current input",
+            "Omlaag: volgende of eigen invoer"
+        )
+    );
 }
 
 #[test]
@@ -120,7 +134,13 @@ fn recall_and_undo_drop_result_selection_and_a_stale_result_cannot_be_selected()
     key(&mut model, PhysicalKey::R, true);
     assert!(model.result_selected());
     assert_eq!(model.clipboard_selection(), "3,5");
-    assert_eq!(model.status(), "Resultaat: Ctrl+C om te kopiëren");
+    assert_eq!(
+        model.status(),
+        localized(
+            "Ctrl+C to copy the result",
+            "Resultaat: Ctrl+C om te kopiëren"
+        )
+    );
     key(&mut model, PhysicalKey::Up, false);
     assert!(!model.result_selected());
     assert_eq!(model.expression(), "7/2");
@@ -143,22 +163,58 @@ fn one_status_line_prefers_the_most_relevant_hint() {
     let mut model = Model::new();
     assert_eq!(model.status(), "");
     text(&mut model, "2+3");
-    assert_eq!(model.status(), "Ctrl+Z: ongedaan");
+    assert_eq!(
+        model.status(),
+        localized("Undo · Ctrl+Z", "Ctrl+Z: ongedaan")
+    );
     model.command(Command::Evaluate);
-    assert_eq!(model.status(), "Klik resultaat of Ctrl+R: selecteren");
+    assert_eq!(
+        model.status(),
+        localized(
+            "Select result · Ctrl+R",
+            "Klik resultaat of Ctrl+R: selecteren"
+        )
+    );
     model.command(Command::SelectResult);
-    assert_eq!(model.status(), "Resultaat: Ctrl+C om te kopiëren");
+    assert_eq!(
+        model.status(),
+        localized(
+            "Ctrl+C to copy the result",
+            "Resultaat: Ctrl+C om te kopiëren"
+        )
+    );
     model.command(Command::Cancel);
-    assert_eq!(model.status(), "Omhoog: eerdere berekening");
+    assert_eq!(
+        model.status(),
+        localized("Up for previous calculation", "Omhoog: eerdere berekening")
+    );
     model.command(Command::RecallOlder);
-    assert_eq!(model.status(), "Omlaag: volgende of eigen invoer");
+    assert_eq!(
+        model.status(),
+        localized(
+            "Down for next or current input",
+            "Omlaag: volgende of eigen invoer"
+        )
+    );
     model.command(Command::RecallNewer);
-    assert_eq!(model.status(), "Omhoog: eerdere berekening");
+    assert_eq!(
+        model.status(),
+        localized("Up for previous calculation", "Omhoog: eerdere berekening")
+    );
     model.command(Command::Undo);
     assert_eq!(model.expression(), "2+3");
-    assert_eq!(model.status(), "Ctrl+Z: ongedaan | Ctrl+Y: opnieuw");
+    assert_eq!(
+        model.status(),
+        localized(
+            "Ctrl+Z Undo · Ctrl+Y Redo",
+            "Ctrl+Z: ongedaan | Ctrl+Y: opnieuw"
+        )
+    );
     calculate(&mut model, "1/3");
-    assert_eq!(model.status(), "Afgerond op 9 decimalen.");
+    assert_eq!(
+        model.status(),
+        localized("Rounded to 9 decimal places.", "Afgerond op 9 decimalen.")
+    );
 }
 
 fn frame(model: &Model, view: Viewport) -> Vec<u32> {
