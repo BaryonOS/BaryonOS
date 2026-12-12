@@ -49,17 +49,24 @@ fn render(scene: &Scene, backing: &[u32]) -> Vec<u32> {
 }
 
 #[test]
-fn slot_table_holds_tekst_and_a_missing_afbeeldingen_only() {
+fn slot_metadata_names_only_manifest_addressable_apps() {
     let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label).collect();
-    assert_eq!(labels, ["Tekst", "Afbeeldingen"]);
-    assert_eq!(APP_SLOTS[0].launch, Launch::Window(0));
-    assert!(matches!(APP_SLOTS[1].launch, Launch::Missing { .. }));
+    assert_eq!(
+        labels,
+        [
+            "Materiaal",
+            "Rekenmachine",
+            "Afbeeldingen",
+            "Tabellen",
+            "Diagnostiek",
+            "Downloads"
+        ]
+    );
     for (i, slot) in APP_SLOTS.iter().enumerate() {
         assert!(!slot.id.is_empty() && !slot.row().is_empty());
         assert!(APP_SLOTS[..i].iter().all(|other| other.id != slot.id));
-        if let Launch::Window(index) = slot.launch {
-            assert!(index < WINDOWS);
-        }
+        assert_eq!(slot.launch, Launch::Window(i));
+        assert!(i < WINDOWS);
     }
     // Action codes 40..=47 address the slots.
     assert!(APP_SLOTS.len() <= 8);
@@ -78,22 +85,15 @@ fn launcher_keyboard_flow_activates_once_and_escape_closes() {
         .flatten()
         .map(|c| c.label)
         .collect();
-    assert_eq!(
-        rows,
-        [
-            "Tekst",
-            "Afbeeldingen · niet in deze testversie",
-            "Terug naar werkruimte"
-        ]
-    );
-    // The missing app: a notice, no command, still on the launcher.
+    assert_eq!(rows, ["Materiaal", "Rekenmachine", "Terug naar werkruimte"]);
+    // Both rows identify active manifest apps; no placeholder row is exposed.
     press(&mut shell, PhysicalKey::Tab);
-    assert_eq!(press(&mut shell, PhysicalKey::Space), Command::None);
-    assert_eq!(shell.page(), Page::Launcher);
-    assert!(!shell.notice().is_empty());
+    assert_eq!(press(&mut shell, PhysicalKey::Space), Command::Activate(1));
+    assert_eq!(shell.page(), Page::Desktop);
+    super_a(&mut shell);
     assert_eq!(press(&mut shell, PhysicalKey::Escape), Command::None);
     assert_eq!(shell.page(), Page::Desktop);
-    // Tekst activates Materiaal (window 0) once per physical press.
+    // Materiaal activates window 0 once per physical press.
     shell.hidden[0] = true;
     super_a(&mut shell);
     assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(0));
@@ -253,7 +253,7 @@ fn semantics_name_the_dock_button_and_launcher_rows() {
     let tree = &out[..count];
     let panel = tree.iter().find(|n| n.id == sem1::PANEL).unwrap();
     assert_eq!((panel.role, panel.label), (Role::Dialog, "Apps"));
-    for (i, slot) in APP_SLOTS.iter().enumerate() {
+    for (i, slot) in APP_SLOTS.iter().take(scene.active_count()).enumerate() {
         let row = tree
             .iter()
             .find(|n| n.id == sem1::CONTROL + i as u32)
@@ -261,6 +261,33 @@ fn semantics_name_the_dock_button_and_launcher_rows() {
         assert_eq!((row.role, row.label), (Role::Button, slot.row()));
     }
     assert!(tree.iter().all(|n| n.id != sem1::LAUNCHER));
+}
+
+#[test]
+fn third_app_launcher_row_exists_only_when_present_in_the_manifest() {
+    for (width, height, scale) in [(800, 500, 1), (1600, 1000, 2)] {
+        let mut shell = Shell::new(false);
+        for count in [2, 3] {
+            assert!(shell.configure_apps(count));
+            shell.open(Page::Launcher);
+            let controls = shell.controls(width, height, scale);
+            let rows: Vec<_> = controls.into_iter().flatten().collect();
+            assert_eq!(rows.len(), count + 1);
+            assert_eq!(
+                rows.iter().any(|row| row.label == "Afbeeldingen"),
+                count == 3
+            );
+            assert!(rows.iter().all(|row| row.bounds.height >= 24 * scale));
+            if count == 3 {
+                let row = rows[2].bounds;
+                let point = ((row.x + 8) as u32, (row.y + 8) as u32);
+                shell.mouse(point, true, true, width, height, scale);
+                let effect = shell.mouse(point, false, false, width, height, scale);
+                assert_eq!(effect.command, Command::Activate(2));
+                assert_eq!(shell.page(), Page::Desktop);
+            }
+        }
+    }
 }
 
 /// `cargo test --release --test dock_launcher -- --ignored --nocapture`

@@ -680,3 +680,135 @@ fn zoom_direction_from_fit_uses_actual_ratio_including_limits_and_ui_scale() {
         );
     }
 }
+
+#[test]
+fn detach_rebind_preserves_image_selection_zoom_and_pan_at_both_scales() {
+    for scale in [1, 2] {
+        let old_geometry = geometry(64, 48);
+        let mut viewer = Viewer::new(old_geometry, scale).unwrap();
+        let ticket = viewer.begin(selection()).unwrap();
+        viewer
+            .decode(ticket, selection(), PNG, limits(), &Cancellation::default())
+            .unwrap();
+        viewer.command(Command::Actual).unwrap();
+        viewer.command(Command::ZoomIn).unwrap();
+        viewer.command(Command::Pan { x: 7, y: -3 }).unwrap();
+        let pixels_address = match &viewer.image().unwrap().pixels {
+            Pixels::Rgba8(pixels) => pixels.as_ptr() as usize,
+            Pixels::Rgba16(_) => panic!("the real PNG is RGBA8"),
+        };
+        let pan = viewer.pan();
+        let zoom = viewer.semantics().zoom;
+        let selected = viewer.selection();
+        let mut pixels = [0; 256];
+        let stale = viewer.render_tile(0, 0x202020, &mut pixels).unwrap();
+        for index in 0..old_geometry.tiles() {
+            let tile = viewer.render_tile(index, 0x202020, &mut pixels).unwrap();
+            viewer.acknowledge(tile).unwrap();
+        }
+        assert!(viewer.semantics().presented);
+        viewer.input(mouse(120, 100, true, true)).unwrap();
+        assert!(viewer.semantics().focused);
+        viewer.detach_presentation().unwrap();
+        let detached_generation = viewer.generation();
+        viewer.detach_presentation().unwrap();
+        assert_eq!(
+            viewer.generation(),
+            detached_generation,
+            "loss followed by [7] is idempotent"
+        );
+        assert_eq!(viewer.state(), State::Ready);
+        assert!(!viewer.semantics().focused);
+        assert!(!viewer.semantics().presented);
+        assert_eq!(viewer.acknowledge(stale), Err(Error::ObsoleteFrame));
+        assert_eq!(viewer.render_tile(0, 0, &mut pixels), Err(Error::Detached));
+        assert_eq!(
+            viewer.input(key(PhysicalKey::Escape, KeyAction::Press)),
+            Err(Error::Detached)
+        );
+        let next = Geometry {
+            epoch: old_geometry.epoch + 1,
+            ..old_geometry
+        };
+        viewer.rebind_presentation(next).unwrap();
+        assert_eq!(viewer.selection(), selected);
+        assert_eq!(viewer.pan(), pan);
+        assert_eq!(viewer.semantics().zoom, zoom);
+        assert_eq!(viewer.image().unwrap().source.as_ptr(), PNG.as_ptr());
+        match &viewer.image().unwrap().pixels {
+            Pixels::Rgba8(pixels) => assert_eq!(pixels.as_ptr() as usize, pixels_address),
+            Pixels::Rgba16(_) => unreachable!(),
+        }
+        // A held button across detach is not a new press and cannot revive drag.
+        viewer.input(mouse(116, 96, true, false)).unwrap();
+        assert_eq!(viewer.pan(), pan);
+        assert_eq!(viewer.acknowledge(stale), Err(Error::ObsoleteFrame));
+        for index in 0..next.tiles() {
+            let tile = viewer.render_tile(index, 0x202020, &mut pixels).unwrap();
+            viewer.acknowledge(tile).unwrap();
+        }
+        assert!(viewer.semantics().presented);
+    }
+}
+
+#[test]
+fn rebind_requires_detach_valid_fresh_geometry_and_never_reopens_a_closed_viewer() {
+    let mut viewer = loaded();
+    let mut next = geometry(128, 96);
+    next.epoch += 1;
+    assert_eq!(viewer.rebind_presentation(next), Err(Error::Configuration));
+    viewer.detach_presentation().unwrap();
+    let before = viewer.generation();
+    assert_eq!(
+        viewer.rebind_presentation(geometry(128, 96)),
+        Err(Error::Configuration)
+    );
+    for invalid in [
+        Geometry { epoch: 0, ..next },
+        Geometry { width: 0, ..next },
+        Geometry {
+            assigned: Rectangle {
+                width: 0,
+                ..next.assigned
+            },
+            ..next
+        },
+    ] {
+        assert_eq!(
+            viewer.rebind_presentation(invalid),
+            Err(Error::Configuration)
+        );
+        assert_eq!(viewer.generation(), before);
+        assert!(viewer.image().is_some());
+    }
+    viewer.close().unwrap();
+    assert_eq!(viewer.detach_presentation(), Err(Error::Closed));
+    assert_eq!(viewer.rebind_presentation(next), Err(Error::Closed));
+    assert_eq!(viewer.state(), State::Closed);
+    assert!(viewer.image().is_none());
+    assert_eq!(viewer.selection(), None);
+}
+
+#[test]
+fn rebind_clamps_pan_only_when_a_larger_viewport_requires_it() {
+    let mut viewer = Viewer::new(geometry(32, 24), 1).unwrap();
+    let ticket = viewer.begin(selection()).unwrap();
+    viewer
+        .decode(ticket, selection(), PNG, limits(), &Cancellation::default())
+        .unwrap();
+    viewer.command(Command::Actual).unwrap();
+    viewer
+        .command(Command::Pan {
+            x: i32::MAX,
+            y: i32::MAX,
+        })
+        .unwrap();
+    assert_eq!(viewer.pan(), (96, 72));
+    viewer.detach_presentation().unwrap();
+    let mut larger = geometry(96, 80);
+    larger.epoch += 1;
+    viewer.rebind_presentation(larger).unwrap();
+    assert_eq!(viewer.pan(), (32, 16));
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(100));
+    assert_eq!(viewer.selection(), Some(selection()));
+}

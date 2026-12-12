@@ -337,20 +337,36 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 8);
                 continue;
             }
-            if message.payload() != [5] {
+            if message.payload() == [12] {
+                // control() authenticated init, SYSTEM, one byte and no caps.
+                // Dirty work stays in the ordinary input/save loop. A refused
+                // request is not a supervisor shutdown refusal or an exit.
+                let _ = app.request_app_close();
+            } else if message.payload() == [5] {
+                match app.stop_clean() {
+                    Ok(()) => {
+                        send(config.registry_send, 3);
+                        native::exit(0);
+                    }
+                    Err(nieuw_os_materiaal_app::Error::Unsaved) => {
+                        support::put(496, 1);
+                        send(config.registry_send, 6);
+                    }
+                    Err(_) => fail(13),
+                }
+            } else {
                 fail(12);
             }
-            match app.stop_clean() {
-                Ok(()) => {
-                    send(config.registry_send, 3);
-                    native::exit(0);
-                }
-                Err(nieuw_os_materiaal_app::Error::Unsaved) => {
-                    support::put(496, 1);
-                    send(config.registry_send, 6);
-                }
-                Err(_) => fail(13),
+        }
+        if app.app_close_ready() {
+            app.stop_clean().unwrap_or_else(|_| fail(13));
+            let control = native::close(config.control_receive.handle());
+            let registry = native::close(config.registry_send.handle());
+            if control.is_err() || registry.is_err() {
+                fail(23);
             }
+            // Init observes the real process exit. Only global STOP sends DONE.
+            native::exit(0);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));

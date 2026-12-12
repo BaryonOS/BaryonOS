@@ -87,7 +87,7 @@ fn opaque_shortcut_preserves_every_page_scale_focus_pointer_and_hidden_backing()
             let panel = scene.shell.panel(w, h, scale);
             for focus in 0..2 {
                 scene.select(focus).unwrap();
-                scene.shell.hidden = [focus == 1, focus == 0];
+                scene.shell.hidden[..2].copy_from_slice(&[focus == 1, focus == 0]);
                 for pointer in [(0, 0), (w - 1, h - 1), (w / 2, h / 2)] {
                     scene.pointer = pointer;
                     for r in [

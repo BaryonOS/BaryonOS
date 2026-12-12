@@ -155,7 +155,7 @@ fn fallback_text_fits_both_compact_native_scales_with_text_contrast() {
     for (width, height, scale) in [(800, 500, 1), (1600, 1000, 2)] {
         let scene = Scene::new(width, height, scale, [1, 2]).unwrap();
         let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        for window in scene.windows {
+        for window in &scene.windows[..scene.active_count()] {
             assert!(font.measure("Dit venster reageert niet") + 32 * scale <= window.body.width);
             assert!(font.height() + 40 * scale <= window.body.height);
         }

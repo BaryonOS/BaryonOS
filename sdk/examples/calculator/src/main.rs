@@ -64,8 +64,10 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
-fn done(config: &Bootstrap) -> ! {
-    send(config.registry, 3);
+fn done(config: &Bootstrap, supervisor_stop: bool) -> ! {
+    if supervisor_stop {
+        send(config.registry, 3);
+    }
     let control = native::close(config.control.handle());
     let registry = native::close(config.registry.handle());
     if control.is_err() || registry.is_err() {
@@ -89,7 +91,7 @@ pub extern "C" fn calculator_main() -> ! {
                 config
                     .close_unstarted(native::close)
                     .unwrap_or_else(|_| fail(10));
-                done(&config);
+                done(&config, true);
             }
             if message.payload() != [2] {
                 fail(3)
@@ -267,11 +269,16 @@ pub extern "C" fn calculator_main() -> ! {
                 send(config.registry, 8);
                 continue;
             }
+            if message.payload() == [12] {
+                // Authenticated init UI-close, not a supervisor STOP or Escape.
+                app.stop_clean().unwrap_or_else(|_| fail(10));
+                done(&config, false);
+            }
             if message.payload() != [5] {
                 fail(9)
             }
             app.stop_clean().unwrap_or_else(|_| fail(10));
-            done(&config);
+            done(&config, true);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));

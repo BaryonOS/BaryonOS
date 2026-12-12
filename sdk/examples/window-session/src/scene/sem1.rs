@@ -11,7 +11,7 @@
 //!   instead of describing a screen without the overlay that is on top.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
-use super::{Scene, APP_NAMES, WINDOWS, WORK_NAMES};
+use super::{app_name, Scene, WORK_NAMES};
 use crate::shell::{Field, Page, DOCK_ITEMS, DOCK_LAUNCHER};
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
@@ -45,7 +45,7 @@ pub const NOTICE: u32 = 50;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
-pub const MAX_SHELL_NODES: usize = 24;
+pub const MAX_SHELL_NODES: usize = 48;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -116,7 +116,7 @@ impl Scene {
                 live: Live::Polite,
                 ..Node::default()
             })?;
-            for index in [1 - self.focused, self.focused] {
+            for &index in self.stacking_order() {
                 if !self.visible(index) {
                     continue;
                 }
@@ -130,7 +130,7 @@ impl Scene {
                         States::ENABLED
                     },
                     label: WORK_NAMES[index],
-                    description: Some(APP_NAMES[index]),
+                    description: Some(app_name(index)),
                     bounds: rect(self.frame(index))?,
                     ..Node::default()
                 })?;
@@ -145,7 +145,12 @@ impl Scene {
                 ..Node::default()
             })?;
             for (x, width, label, _, index) in DOCK_ITEMS {
-                let active = index < WINDOWS && self.focused == index && !shell.hidden[index];
+                if index < 2 && shell.closed[index] {
+                    continue;
+                }
+                // Index 2 identifies the fixed Search control, even when the
+                // boot manifest also contains application slot 2.
+                let active = index < 2 && self.focused == index && !shell.hidden[index];
                 out.push(Node {
                     id: DOCK_ITEM + index as u32,
                     parent: DOCK,
@@ -250,7 +255,7 @@ impl Scene {
                     }
                 }
                 out.push(Node {
-                    id: CONTROL + index as u32,
+                    id: shell.control_id(index),
                     parent: PANEL,
                     role: match field {
                         Some(Field::Text(_)) => Role::TextField,

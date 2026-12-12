@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Cold reopen of the ordinary seven-process guest, with no controller or masks."""
+"""Cold reopen of ordinary Materiaal, or opt-in packaged product UI persistence."""
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import shutil
 import stat
 import subprocess
@@ -14,6 +16,471 @@ import uuid
 
 import materiaal_cold as cold
 import run_materiaal_preview as preview
+from soak_check import soak_check
+import volume_disk
+
+
+PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release")
+PRODUCT_TEXT = b"baryon 2026"
+PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
+PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
+PRODUCT_INPUTS = (
+    "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "OVMF_CODE.fd",
+    "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom", "volume.empty.img",
+)
+
+
+def validate_product_bundle(directory: Path, *, expected_source: str, manifest_sha256: str,
+                            kernel_sha256: str, loader_sha256: str) -> dict:
+    """Verify external pins, every declared file and the exact loadable inventory."""
+    directory = preview.private_path(directory).resolve(strict=True)
+    for label, digest, width in (("source", expected_source, 40), ("manifest", manifest_sha256, 64),
+                                ("kernel", kernel_sha256, 64), ("loader", loader_sha256, 64)):
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{" + str(width) + "}", digest) is None:
+            raise ValueError(f"Invalid expected product {label} pin")
+    path = preview.private_path(directory / "manifest.json", regular=True)
+    if path.stat().st_size > 1024 * 1024 or preview.sha256(path) != manifest_sha256:
+        raise ValueError("Product manifest differs from its explicit pin")
+    manifest = preview.load_json(path, "product manifest", 1024 * 1024)
+    if (type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1
+            or manifest.get("source_commit") != expected_source
+            or type(manifest.get("source_fingerprint_version")) is not int
+            or manifest["source_fingerprint_version"] != 3
+            or not isinstance(manifest.get("source_sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", manifest["source_sha256"]) is None
+            or manifest.get("kernel_feature") not in PRODUCT_FEATURES
+            or manifest.get("loader_feature") != "desktop-mode"):
+        raise ValueError("Product source/profile contract differs (probe builds are forbidden)")
+    session, qemu = manifest.get("session"), manifest.get("qemu")
+    if (not isinstance(session, dict) or type(session.get("width")) is not int
+            or type(session.get("height")) is not int or (session["width"], session["height"]) != (1280, 720)
+            or type(session.get("initial_processes")) is not int or not 8 <= session["initial_processes"] <= 32
+            or not isinstance(qemu, dict) or qemu.get("acceptance_acceleration") != "tcg,thread=single"
+            or qemu.get("required_rng_backend") != "rng-builtin"
+            or not isinstance(qemu.get("machine"), str)
+            or not isinstance(qemu.get("minimum_version"), str)
+            or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", qemu["minimum_version"]) is None):
+        raise ValueError("Product session/QEMU contract differs")
+    preview.qemu_machine(qemu.get("machine"))
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:
+        raise ValueError("Product manifest lacks a bounded file inventory")
+    if {name for name in files if name.startswith("esp/")} != set(PRODUCT_INPUTS[:2]):
+        raise ValueError("Product ESP contains an unreviewed loadable path")
+    names, total = set(), 0
+    for relative, item in files.items():
+        if (not isinstance(relative, str) or not re.fullmatch(r"[A-Za-z0-9._/-]+", relative)
+                or PurePosixPath(relative).is_absolute() or PurePosixPath(relative).as_posix() != relative
+                or any(part in (".", "..") for part in relative.split("/"))
+                or relative.casefold() in names or relative.casefold() == "manifest.json"):
+            raise ValueError("Noncanonical or duplicate product file path")
+        names.add(relative.casefold())
+        if (not isinstance(item, dict) or set(item) != {"sha256", "size_bytes"}
+                or type(item["size_bytes"]) is not int or not 0 < item["size_bytes"] <= 128 * 1024 * 1024
+                or not isinstance(item["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])):
+            raise ValueError("Invalid product file size/hash record")
+        total += item["size_bytes"]
+        if total > 256 * 1024 * 1024:
+            raise ValueError("Product bundle exceeds validation bound")
+        source = preview.private_path(directory / relative, regular=True)
+        if source.stat().st_size != item["size_bytes"] or preview.sha256(source) != item["sha256"]:
+            raise ValueError("Product file differs from manifest: " + relative)
+    actual = set()
+    for entry in directory.rglob("*"):
+        preview.private_path(entry)
+        if entry.is_file():
+            actual.add(entry.relative_to(directory).as_posix())
+    if actual != set(files) | {"manifest.json"}:
+        raise ValueError("Product bundle has undeclared or missing files")
+    if (files["esp/kernel.elf"]["sha256"] != kernel_sha256
+            or files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"] != loader_sha256):
+        raise ValueError("Product executable differs from its explicit pin")
+    if (directory / "volume.empty.img").read_bytes() != volume_disk.empty_image_bytes():
+        raise ValueError("Product volume is not the canonical empty disposable image")
+    return manifest
+
+
+def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
+    """Only complete, ordered production ACK triples count; content is verified off-VM."""
+    if not isinstance(raw, bytes) or len(raw) > preview.SERIAL_LIMIT:
+        raise ValueError("Invalid product serial transcript")
+    text = raw.decode("utf-8", "strict")
+    if "FAIL" in text or "PANIC" in text:
+        raise ValueError("Product guest reported a failure")
+    if final and text and not text.endswith("\n"):
+        raise ValueError("Truncated final product transcript")
+    lines = text.splitlines() if text.endswith("\n") else text.splitlines()[:-1]
+    records, pending = [], {}
+    for line in lines:
+        if not line.startswith("SAVE:ACK:"):
+            if pending:
+                raise ValueError("Interrupted product SAVE:ACK triple")
+            continue
+        field = ("COUNT", "OBJECT", "LENGTH")[len(pending)]
+        match = re.fullmatch("SAVE:ACK:" + field + r":([0-9]{1,20})", line)
+        if match is None:
+            raise ValueError("Malformed or out-of-order product SAVE:ACK")
+        pending[field.lower()] = int(match[1])
+        if len(pending) == 3:
+            if (pending["count"] != len(records) + 1 or not 0 <= pending["object"] < volume_disk.OBJECTS
+                    or not 0 < pending["length"] <= volume_disk.MAX_LENGTH):
+                raise ValueError("Skipped, repeated or invalid product SAVE:ACK")
+            records.append(pending)
+            pending = {}
+    if final and pending:
+        raise ValueError("Incomplete final product SAVE:ACK")
+    return records
+
+
+def product_ready(raw: bytes) -> bool:
+    product_acks(raw)
+    lines = raw.decode("utf-8", "strict").splitlines()
+    markers = (*preview.BOOT, "WINDOW:MANIFEST:PASS")
+    observed = [line for line in lines if line in markers]
+    if observed != list(markers[:len(observed)]):
+        raise ValueError("Product boot sequence is duplicated or out of order")
+    return (observed == list(markers)
+            and "WINDOW:INITMASK:00000000000000000031" in lines
+            and lines.count("WINDOW:INIT:SNAPSHOT:END") > 0)
+
+
+def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:
+    if (not isinstance(ack, dict) or any(type(value) is not int for value in ack.values())
+            or ack != {"count": 1, "object": 0, "length": len(expected)}):
+        raise ValueError("Product ACK does not describe the ordinary UI save")
+    state = soak_check(raw, previous, [{"object": 0, "length": len(expected),
+                                       "content_sum": volume_disk.fnv(expected)}])
+    item = state["objects"][0]
+    if (bytes.fromhex(item["versions"][0]["content_hex"]) != expected
+            or item["revision"] <= previous["objects"][0]["revision"]
+            or state["generation"] <= previous["generation"]):
+        raise ValueError("Product stopped disk lacks the exact new UI content/revision")
+    return state
+
+
+def product_frame(raw: bytes, *, editor: bool = False, content: bool = False) -> dict:
+    result = preview.verify_frame(raw, (1280, 720))
+    width, _, pixels = preview.ppm(raw)
+    # INITMASK is bootstrap readiness, not app paint. The default product layout
+    # assigns Materiaal x=28..908/y=114..624. Observe its control area, excluding
+    # shell chrome and pointer; a colorful shell around a blank app is insufficient.
+    colors = {}
+    for y in range(138, 300):
+        for x in range(52, 884):
+            offset = (y * width + x) * 3
+            color = pixels[offset:offset + 3]
+            colors[color] = colors.get(color, 0) + 1
+    varied = sum(colors.values()) - max(colors.values())
+    if len(colors) < 32 or varied < 4000:
+        raise ValueError("Product Materiaal controls have not painted")
+
+    def pixel(x: int, y: int) -> bytes:
+        at = (y * width + x) * 3
+        return pixels[at:at + 3]
+
+    # Default Orbitaal palette and Layout::new in ui/native/src/render.rs.
+    # These are state/paint observations, not visual acceptance or ignored pixels.
+    if any(pixel(x, 615) != b"\x0d\x10\x20" for x in (60, 884)):
+        raise ValueError("Product Materiaal pane is still partially painted")
+    if editor and (any(pixel(x, 148) != b"\xee\xf1\xf8" for x in (780, 870))
+                   or pixel(300, 350) != b"\x12\x16\x2a"):
+        raise ValueError("Product editor controls/body are not observable yet")
+    ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232))
+    if content and ink < 100:
+        raise ValueError("Product editor text has not painted")
+    return {**result, "material_control_colors": len(colors), "material_control_varied_pixels": varied,
+            "editor_observed": editor, "editor_text_ink_pixels": ink}
+
+
+def product_search_frame(raw: bytes, *, matched: bool) -> dict:
+    """Observe the actual product result area before any Enter/open action.
+
+    Layout::new at 880x510 places the first row at desktop (220,318),
+    while an empty query result draws its title/body at (272,358)/(272,390).
+    These fixed palette/paint checks exclude the search field and the default
+    pointer at (640,360). They establish these two result states, not visual
+    design acceptance or OCR of arbitrary user content.
+    """
+    result = product_frame(raw)
+    width, _, pixels = preview.ppm(raw)
+
+    def pixel(x: int, y: int) -> bytes:
+        at = (y * width + x) * 3
+        return pixels[at:at + 3]
+
+    def ink(x: int, y: int, w: int, h: int) -> int:
+        return sum(sum(pixel(col, row)) > 450 for row in range(y, y + h) for col in range(x, x + w))
+
+    row_ink = ink(276, 324, 324, 24)
+    empty_title_ink = ink(272, 358, 328, 28)
+    empty_body_ink = ink(272, 390, 328, 24)
+    if matched:
+        if (any(pixel(x, y) != b"\x12\x16\x2a" for x, y in ((228, 322), (580, 322), (580, 381)))
+                or pixel(580, 382) != b"\x23\x2a\x47" or row_ink < 100):
+            raise ValueError("Product search match row has not painted")
+    else:
+        clear = all(pixels[(y * width + 276) * 3:(y * width + 600) * 3] == b"\x0d\x10\x20" * 324
+                    for y in range(324, 348))
+        if (not clear or any(pixel(x, y) != b"\x0d\x10\x20" for x, y in ((228, 322), (580, 322), (580, 382)))
+                or empty_title_ink < 100 or empty_body_ink < 100):
+            raise ValueError("Product search empty-result banner has not painted or a result row remains")
+    return {**result, "search_result_rows_observed": int(matched), "search_row_ink_pixels": row_ink,
+            "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
+
+
+def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: str,
+                     manifest_sha256: str, kernel_sha256: str, loader_sha256: str,
+                     timeout: int = 180) -> dict:
+    """Two fresh product boots: create/save, then content-search/reopen/append/save."""
+    build = preview.private_path(build_directory)
+    build.mkdir(parents=True, exist_ok=True)
+    latest = preview.private_path(build / "product-cold-result.json")
+    if latest.exists():
+        latest.unlink()
+    if os.name != "posix" or type(timeout) is not int or not 30 <= timeout <= 900:
+        raise ValueError("Product cold workflow requires Linux and a 30..900 second deadline")
+    root = preview.private_path(build / "run")
+    root.mkdir(exist_ok=True)
+    directory = preview.private_path(root / ("product-cold-" + uuid.uuid4().hex))
+    directory.mkdir(mode=0o700)
+    start, process, control = time.monotonic(), None, None
+    deadline = start + timeout
+    report = {
+        "schema_version": 1, "passed": False, "run_directory": str(directory), "boots": [],
+        "started_utc": datetime.now(timezone.utc).isoformat(), "timeout_s": timeout,
+        "scope": "Packaged native product: ordinary UI create/save, full VM exit, content-search/reopen/append/save. "
+                 "Exact independently decoded stopped-disk bytes and unchanged unrelated objects. "
+                 "Two functional boots only; no visual acceptance, 100-start, endurance, performance, "
+                 "hardware, Windows launcher, encryption or full-release acceptance.",
+        "stop_method": "host QMP quit, not guest clean shutdown or abrupt power loss",
+        "guest_clean_shutdown": False, "guest_network": "no NIC or network backend",
+        "qmp_transport": "stdio", "expected_source_commit": expected_source,
+        "expected_manifest_sha256": manifest_sha256, "expected_kernel_sha256": kernel_sha256,
+        "expected_loader_sha256": loader_sha256,
+        "cold_search_query": PRODUCT_QUERY,
+        "cold_negative_search_query": PRODUCT_NEGATIVE_QUERY,
+        "cold_search_scope": "Visible empty result for a query absent from title/body, then a visible "
+                             "body-only match before open; positive query absent from the default document name",
+    }
+    preview.publish_json(latest, report)
+    pins = dict(expected_source=expected_source, manifest_sha256=manifest_sha256,
+                kernel_sha256=kernel_sha256, loader_sha256=loader_sha256)
+    try:
+        manifest = validate_product_bundle(bundle, **pins)
+        frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
+                  for name, value in manifest["files"].items()}}
+        for name, digest in frozen.items():
+            target = preview.private_path(directory / name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            preview.publish(target, preview.private_path(bundle / name, regular=True).read_bytes())
+            if preview.sha256(target) != digest:
+                raise ValueError("Product input changed while copying: " + name)
+        env = preview.environment()
+        qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
+        if qemu is None:
+            raise RuntimeError("Missing QEMU")
+        qemu_hash = preview.sha256(Path(qemu))
+        version = subprocess.run([qemu, "--version"], env=env, capture_output=True,
+                                 text=True, timeout=10, check=True).stdout.strip()
+        match = re.search(r"version ([0-9]+\.[0-9]+\.[0-9]+)", version)
+        if match is None:
+            raise ValueError("Unrecognized QEMU version")
+        minimum = manifest["qemu"]["minimum_version"]
+        report.update(
+            source_commit=manifest["source_commit"], source_sha256=manifest["source_sha256"],
+            source_fingerprint_version=manifest["source_fingerprint_version"],
+            kernel_feature=manifest["kernel_feature"], loader_feature=manifest["loader_feature"],
+            session=manifest["session"], frozen_artifacts=frozen, qemu_version=version,
+            qemu_entry_sha256=qemu_hash, bundle_qemu_minimum_version=minimum,
+            qemu_meets_bundle_minimum=tuple(map(int, match[1].split("."))) >= tuple(map(int, minimum.split("."))),
+            machine=manifest["qemu"]["machine"], memory_mib=256, acceleration="tcg,thread=single",
+            runner_source_commit=subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10).strip(),
+            runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
+                "run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+                "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py")},
+        )
+        empty = (directory / "volume.empty.img").read_bytes()
+        preview.publish(directory / "volume.img", empty)
+        previous = soak_check(empty, None, [])
+        implementation_hash = None
+        for boot_number, expected in ((1, PRODUCT_TEXT), (2, PRODUCT_TEXT + b"x")):
+            boot = directory / f"boot-{boot_number}"
+            boot.mkdir(mode=0o700)
+            process = control = None
+            entry = {"boot": boot_number, "passed": False, "stages": [], "started_s": time.monotonic() - start,
+                     "disk_before_sha256": preview.sha256(directory / "volume.img")}
+            report["boots"].append(entry)
+            preview.publish(boot / "OVMF_VARS.fd", (directory / "OVMF_VARS.template.fd").read_bytes())
+            entry["firmware_vars_before_sha256"] = preview.sha256(boot / "OVMF_VARS.fd")
+            command = [
+                qemu, "-L", ".", "-machine", report["machine"], "-accel", "tcg,thread=single",
+                "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none",
+                "-monitor", "none", "-serial", f"file:boot-{boot_number}/serial.txt", "-nic", "none",
+                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
+                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                "-object", "rng-builtin,id=rng0",
+                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                "-drive", "if=none,id=volume,format=raw,cache=writeback,readonly=off,file=volume.img",
+                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
+            ]
+            preview.publish_json(boot / "command.json", command)
+
+            def observe() -> bytes:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise TimeoutError("Product guest exited or shared deadline expired")
+                raw = preview.read_serial(boot / "serial.txt")
+                product_acks(raw)
+                return raw
+
+            def pause(seconds: float) -> None:
+                end = time.monotonic() + seconds
+                while time.monotonic() < end:
+                    observe()
+                    time.sleep(min(0.05, max(0, end - time.monotonic())))
+
+            def keys(*codes: str) -> None:
+                observe()
+                control.command("send-key", {"keys": [{"type": "qcode", "data": code} for code in codes],
+                                             "hold-time": 30})
+                pause(0.2)
+
+            def screenshot(stage: str) -> str:
+                # Every attempt has its own file: never overwrite an unready/failed frame.
+                attempt = 0
+                while True:
+                    observe()
+                    path = preview.private_path(boot / f"{stage}-{attempt:04d}.ppm")
+                    control.command("screendump", {"filename": str(path)})
+                    raw = preview.private_path(path, regular=True).read_bytes()
+                    digest = hashlib.sha256(raw).hexdigest()
+                    record = {"stage": stage, "file": str(path.relative_to(directory)),
+                              "sha256": digest, "qmp_index": len(control.trace), "elapsed_s": time.monotonic() - start}
+                    entry["stages"].append(record)
+                    try:
+                        if stage in ("search-empty", "search-match"):
+                            record.update(product_search_frame(raw, matched=stage == "search-match"))
+                        else:
+                            record.update(product_frame(raw, editor=stage != "ready", content=stage in ("reopened", "saved")))
+                        return digest
+                    except ValueError as error:
+                        record["unready"] = str(error)
+                    attempt += 1
+                    if attempt >= 80:
+                        raise ValueError("Product did not paint a visible desktop")
+                    pause(0.5)
+
+            try:
+                with (boot / "stderr.txt").open("xb") as stderr:
+                    process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
+                                               stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+                    control = preview.QmpPipe(process, deadline)
+                    implementation = Path(os.readlink(f"/proc/{process.pid}/exe"))
+                    actual_hash = preview.sha256(implementation)
+                    if implementation_hash is not None and actual_hash != implementation_hash:
+                        raise ValueError("Product cold boot changed QEMU implementation")
+                    implementation_hash = actual_hash
+                    entry["qemu_implementation_sha256"] = actual_hash
+                    while not product_ready(observe()):
+                        pause(0.05)
+                    if product_acks(observe()):
+                        raise ValueError("Product reported a save before user input")
+                    screenshot("ready")
+                    if boot_number == 1:
+                        keys("ret")
+                        pause(0.5)
+                        screenshot("new-document")
+                        for char in PRODUCT_TEXT.decode("ascii"):
+                            keys("spc" if char == " " else char)
+                    else:
+                        keys("ctrl", "f")
+                        for char in PRODUCT_NEGATIVE_QUERY:
+                            keys(char)
+                        # Search is live on each changed field. Observe its
+                        # empty result before Enter could open an unfiltered row.
+                        screenshot("search-empty")
+                        for _ in PRODUCT_NEGATIVE_QUERY:
+                            keys("backspace")
+                        for char in PRODUCT_QUERY:
+                            keys(char)
+                        screenshot("search-match")
+                        keys("ret")
+                        pause(0.5)
+                        screenshot("reopened")
+                        keys("end")
+                        keys("x")
+                    if product_acks(observe()):
+                        raise ValueError("Product reported a save before Ctrl+S")
+                    entry["save_input_s"] = time.monotonic() - start
+                    keys("ctrl", "s")
+                    while not product_acks(observe()):
+                        pause(0.05)
+                    acks = product_acks(observe())
+                    if acks != [{"count": 1, "object": 0, "length": len(expected)}]:
+                        raise ValueError("Product SAVE:ACK differs from the intended UI save")
+                    entry["confirmed_s"] = time.monotonic() - start
+                    pause(0.25)
+                    screenshot("saved")
+                    control.command("quit")
+                    entry["raw_qemu_exit"] = process.wait(timeout=max(0.1, deadline - time.monotonic()))
+                if entry["raw_qemu_exit"] != 0 or time.monotonic() >= deadline:
+                    raise ValueError("Product QMP quit did not exit raw0 within deadline")
+                serial = preview.read_serial(boot / "serial.txt")
+                if not product_ready(serial) or product_acks(serial, final=True) != acks:
+                    raise ValueError("Product final serial changed readiness or confirmed saves")
+                disk_path = preview.private_path(directory / "volume.img", regular=True)
+                if disk_path.stat().st_size != len(empty):
+                    raise ValueError("Product writable disk size changed")
+                disk = disk_path.read_bytes()  # Never read the mutable image while QEMU is running.
+                preview.publish(boot / "volume.after.img", disk)
+                previous = verify_product_disk(disk, previous, acks[0], expected)
+                preview.publish_json(boot / "disk-check.json", previous)
+                entry.update(passed=True, save_ack=acks[0], disk_after_sha256=hashlib.sha256(disk).hexdigest(),
+                             content_sha256=hashlib.sha256(expected).hexdigest(), exact_content_hex=expected.hex(),
+                             generation=previous["generation"], unrelated_objects_unchanged=True)
+                if preview.sha256(implementation) != actual_hash:
+                    raise ValueError("Product QEMU implementation changed during execution")
+            except Exception as error:
+                entry.update(passed=False, error=f"{type(error).__name__}: {error}")
+                raise
+            finally:
+                if control is not None:
+                    preview.publish_json(boot / "qmp.json", control.trace)
+                    control.close()
+                if process is not None and process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+                if process is not None:
+                    entry["raw_qemu_exit"] = process.poll()
+                entry["finished_s"] = time.monotonic() - start
+                entry["evidence_sha256"] = {path.name: preview.sha256(preview.private_path(path, regular=True))
+                                            for path in boot.iterdir() if path.is_file()}
+                preview.publish_json(boot / "result.json", entry)
+            for name, digest in frozen.items():
+                if preview.sha256(preview.private_path(directory / name, regular=True)) != digest:
+                    raise ValueError("Frozen product artifact changed: " + name)
+        if (validate_product_bundle(bundle, **pins) != manifest or preview.sha256(Path(qemu)) != qemu_hash
+                or any(preview.sha256(preview.ROOT / "tools" / name) != digest
+                       for name, digest in report["runner_files_sha256"].items())
+                or report["boots"][1]["disk_before_sha256"] != report["boots"][0]["disk_after_sha256"]):
+            raise ValueError("Product bundle, runner, emulator or cold disk binding changed")
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Product final verification exceeded the shared deadline")
+        report.update(passed=True, independent_disk_verification=True, ordinary_ui_reopen_verified=True)
+    except Exception as error:
+        report["error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        report["duration_s"] = time.monotonic() - start
+        preview.publish_json(directory / "result.json", report)
+        preview.publish_json(latest, report)
+    return report
 
 
 def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
@@ -216,14 +683,35 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("build-dir", "parent-run", "reference-run", "bios-rom", "vga-rom"):
-        parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--machine", required=True)
+    parser.add_argument("--build-dir", type=Path, required=True)
+    for name in ("parent-run", "reference-run", "bios-rom", "vga-rom"):
+        parser.add_argument("--" + name, type=Path)
+    parser.add_argument("--machine")
+    parser.add_argument("--product-bundle", type=Path, help="Opt in to two fresh packaged-product UI boots")
+    for name in ("expected-source", "manifest-sha256", "kernel-sha256", "loader-sha256"):
+        parser.add_argument("--" + name, help="Required explicit pin for --product-bundle")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
-    result = run_cold(
-        build_directory=args.build_dir, parent_run=args.parent_run,
-        reference_run=args.reference_run, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
-        machine=args.machine, timeout=args.timeout,
-    )
-    print(f"Ordinary cold reopen: passed={result['passed']}; {result['run_directory']}")
+    if args.product_bundle is not None:
+        if any(value is not None for value in (args.parent_run, args.reference_run, args.bios_rom,
+                                               args.vga_rom, args.machine)):
+            parser.error("--product-bundle uses bundled firmware/machine; legacy cold options cannot be combined")
+        if not all((args.expected_source, args.manifest_sha256, args.kernel_sha256, args.loader_sha256)):
+            parser.error("--product-bundle requires --expected-source and manifest/kernel/loader --*-sha256 pins")
+        result = run_product_cold(
+            build_directory=args.build_dir, bundle=args.product_bundle, expected_source=args.expected_source,
+            manifest_sha256=args.manifest_sha256, kernel_sha256=args.kernel_sha256,
+            loader_sha256=args.loader_sha256, timeout=args.timeout,
+        )
+        print(f"Packaged product cold UI workflow: passed={result['passed']}; {result['run_directory']}")
+    else:
+        if not all((args.parent_run, args.reference_run, args.bios_rom, args.vga_rom, args.machine)):
+            parser.error("Legacy cold proof requires --parent-run --reference-run --bios-rom --vga-rom --machine")
+        if any((args.expected_source, args.manifest_sha256, args.kernel_sha256, args.loader_sha256)):
+            parser.error("Product pins require --product-bundle")
+        result = run_cold(
+            build_directory=args.build_dir, parent_run=args.parent_run,
+            reference_run=args.reference_run, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
+            machine=args.machine, timeout=args.timeout,
+        )
+        print(f"Ordinary cold reopen: passed={result['passed']}; {result['run_directory']}")

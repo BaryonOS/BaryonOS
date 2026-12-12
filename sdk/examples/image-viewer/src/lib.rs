@@ -84,6 +84,7 @@ pub enum State {
 pub enum Error {
     Configuration,
     Closed,
+    Detached,
     ObsoleteLoad,
     Exhausted,
     NoImage,
@@ -159,6 +160,7 @@ pub struct Viewer<'a> {
     focused: bool,
     next_ack: u64,
     presented: bool,
+    attached: bool,
 }
 
 impl<'a> Viewer<'a> {
@@ -182,6 +184,7 @@ impl<'a> Viewer<'a> {
             focused: false,
             next_ack: 0,
             presented: false,
+            attached: true,
         })
     }
 
@@ -199,6 +202,41 @@ impl<'a> Viewer<'a> {
     }
     pub fn image(&self) -> Option<&Image<'a>> {
         self.image.as_ref()
+    }
+
+    /// Withdraw old frame acknowledgements and pointer/focus state while the
+    /// native owner retires its channels. Image bytes, selection, zoom and pan
+    /// stay owned by this viewer; this method grants no replacement channels.
+    pub fn detach_presentation(&mut self) -> Result<(), Error> {
+        self.live()?;
+        if self.attached {
+            self.changed()?;
+            self.attached = false;
+        }
+        self.drag = None;
+        self.focused = false;
+        Ok(())
+    }
+
+    /// Reattach only after detach, using authenticated INFO from a new SUR1
+    /// epoch. A closed viewer is terminal and can never regain its image.
+    pub fn rebind_presentation(&mut self, geometry: Geometry) -> Result<(), Error> {
+        self.live()?;
+        if self.attached || geometry.epoch == self.geometry.epoch {
+            return Err(Error::Configuration);
+        }
+        geometry.validate().map_err(|_| Error::Configuration)?;
+        self.changed()?;
+        self.geometry = geometry;
+        if self.image.is_some() {
+            let (max_x, max_y) = self.pan_limits()?;
+            self.pan_x = self.pan_x.min(max_x);
+            self.pan_y = self.pan_y.min(max_y);
+        }
+        self.drag = None;
+        self.focused = false;
+        self.attached = true;
+        Ok(())
     }
 
     fn changed(&mut self) -> Result<(), Error> {
@@ -500,6 +538,9 @@ impl<'a> Viewer<'a> {
     /// sequence, ACK and superseded-offer handling; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
         self.live()?;
+        if !self.attached {
+            return Err(Error::Detached);
+        }
         match event {
             Event::PointerLeave => self.drag = None,
             Event::Cancel(_) => {
@@ -569,6 +610,9 @@ impl<'a> Viewer<'a> {
         if self.state != State::Ready {
             return Err(Error::NoImage);
         }
+        if !self.attached {
+            return Err(Error::Detached);
+        }
         if background & 0xff00_0000 != 0 {
             return Err(Error::Configuration);
         }
@@ -628,6 +672,7 @@ impl<'a> Viewer<'a> {
 
     pub fn acknowledge(&mut self, tile: Tile) -> Result<(), Error> {
         if self.state != State::Ready
+            || !self.attached
             || tile.generation != self.generation
             || tile.epoch != self.geometry.epoch
             || tile.index != self.next_ack

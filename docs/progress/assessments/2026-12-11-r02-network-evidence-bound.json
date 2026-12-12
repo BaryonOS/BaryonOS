@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "069f5f78d3c349f3b02010f5eefd26814f801726",
+  "assessment_basis": "source_parent_and_scoped_working_tree_review_repairs",
+  "branch": "r/native-product-integration-20261211",
+  "task": "D2 follow-up: refuse truncated network evidence and preserve existing CI time budget under #530 / PR #1115",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Two meaningful bounded-reader counterexamples fail on the original reader (run-993nclu6 exit1): a4MiB valid prefix must never hide a later failure. The reader now inspects at most limit+1 bytes and rejects excess. Both product and TEST final verdicts preserve a failed JSON report on read errors; fake-process tests cover overflow during execution and after live settle. Network, viewer-runner and workflow suites pass157 tests (run-5c1d0e1i exit0). The first combined run exposed the old30-minute workflow expectation; it was restored to the existing20-minute contract rather than raising the budget. The workflow retains20 minutes, both catalogues exactly match origin/main877556e revision35, catalogue validate exits0 (run-b_q08w24), and the existing host step now executes the6 viewer-runner counterexamples. No new job, authority, check name, test waiver or accepted criterion. Local namespace-isolated network execution remains unavailable (EPERM); hosted exact-final-head network and workflow verification plus independent D2 remain required. Actionlint is not installed locally. Native viewer recovery evidence is recorded separately in the group-recovery assessment; host runner tests are not product acceptance."
+}

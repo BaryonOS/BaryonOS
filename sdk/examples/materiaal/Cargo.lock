@@ -23,6 +23,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nieuw-os-display-client"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
 name = "nieuw-os-document-session"
 version = "0.1.0"
 dependencies = [
@@ -84,8 +91,19 @@ dependencies = [
  "nieuw-os-materiaal",
  "nieuw-os-sdk-runtime",
  "nieuw-os-surface-protocol",
+ "nieuw-os-window-session",
  "ui-core",
  "volume-core",
+]
+
+[[package]]
+name = "nieuw-os-native-input-service"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-display-client",
+ "nieuw-os-input-core",
+ "nieuw-os-sdk-runtime",
+ "nieuw-os-usb-core",
 ]
 
 [[package]]
@@ -106,6 +124,21 @@ dependencies = [
 [[package]]
 name = "nieuw-os-usb-core"
 version = "0.1.0"
+
+[[package]]
+name = "nieuw-os-window-session"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-display-client",
+ "nieuw-os-graphics",
+ "nieuw-os-input-client",
+ "nieuw-os-input-core",
+ "nieuw-os-native-input-service",
+ "nieuw-os-sdk-runtime",
+ "nieuw-os-surface-protocol",
+ "ui-core",
+ "zeroize",
+]
 
 [[package]]
 name = "noto-sans-mono-bitmap"

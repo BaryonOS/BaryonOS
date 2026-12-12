@@ -133,7 +133,6 @@ try {
         "-display", "sdl",
         "-monitor", "none",
         "-serial", "file:state/serial.txt",
-        "-no-reboot",
         "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
         "-object", "rng-builtin,id=rng0",
         "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
@@ -169,6 +168,7 @@ try {
         memory_mib = 256
         kernel_feature = $manifest.kernel_feature
         network = if ($network) { "qemu-user-networking" } else { "none" }
+        guest_restart = "reset-and-boot"
         source_sha256 = $manifest.source_sha256
         started_at_utc = [DateTime]::UtcNow.ToString("o")
     }

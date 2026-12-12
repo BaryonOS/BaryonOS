@@ -67,7 +67,7 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 # FR-N01 Friday candidate: the window session plus the resident DHCP network service.
 # C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
-WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_NET_CLIENT_FEATURES)
+WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate",)
@@ -656,6 +656,16 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         format_app = {"name": "image-viewer-app", "slot": "calculator",
                       "sha256": sha256(viewer), "elf": inspect_user(viewer)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
+    if kernel_feature == "native-window-session-apps":
+        # K extra app slots (#614): the FR-A03 image viewer runs in its own slot
+        # after the roles; the calculator keeps its slot.
+        from build_users import inspect_user
+        viewer_target = TARGET / "window-apps-image-viewer"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
+                   "build-window-apps-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
+        viewer = viewer_target / "x86_64-unknown-none/release/image-viewer-app"
+        extra_env["NOS_IMAGE_VIEWER_ELF"] = str(viewer.resolve())
+        qsim_report["apps"].append({"name": "image-viewer-app", "sha256": sha256(viewer), "elf": inspect_user(viewer)})
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
         from build_users import build_users
