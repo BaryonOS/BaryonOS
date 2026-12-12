@@ -1,4 +1,4 @@
-//! Bounded Orbitaal calculator surface. The immutable proportional UI atlas is
+//! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
 use crate::{
     decimal::Value,
@@ -7,6 +7,10 @@ use crate::{
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{dark, RADIUS_KEYCAP};
 use nieuw_os_graphics::{Canvas, Font, Rect as GraphicRect, Size, Weight};
+
+/// Compatibility path for SDK clients that still import the original palette.
+#[path = "../../../../ui/native/src/design.rs"]
+pub mod design;
 
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff

@@ -5,6 +5,17 @@ use nieuw_os_calculator::{
 };
 use nieuw_os_graphics::{theme::ORBITAAL_DARK, Font, Size, Weight};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+#[test]
+fn public_design_import_keeps_the_original_palette() {
+    use nieuw_os_calculator::render::design;
+    use nieuw_os_graphics::theme::MATERIAAL;
+
+    assert_eq!(design::BACKGROUND, MATERIAAL.background);
+    assert_eq!(design::TEXT, MATERIAAL.text);
+    assert_eq!(design::ACCENT, MATERIAAL.accent);
+}
+
 fn type_text(model: &mut Model, text: &str) {
     for byte in text.bytes() {
         model.command(Command::Insert(byte));
