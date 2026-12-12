@@ -45,10 +45,15 @@ NATIVE_PROFILES = {
 }
 
 
+def git_environment() -> dict[str, str]:
+    # The physical checkout is selected by the caller, never by inherited Git state.
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
 def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], text=True,
+    result = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], text=True,
                             capture_output=True, check=False,
-                            env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+                            env=dict(git_environment(), GIT_OPTIONAL_LOCKS="0"))
     if result.returncode:
         raise ValueError(f"cannot inspect checkout: git {' '.join(args)} exited {result.returncode}")
     return result.stdout.strip()
@@ -115,6 +120,12 @@ def source_record(root: Path, fingerprint, expected_source: str | None = None,
         raise ValueError("source must name the physical Git checkout root")
 
     def identity():
+        if expected_source is not None:
+            # -v lowercases assume-unchanged entries. S marks skip-worktree.
+            # Both can hide changed bytes from an otherwise clean status.
+            entries = git(root, "ls-files", "--cached", "-v", "-z")
+            if any(row and not row.startswith("H ") for row in entries.split("\0")):
+                raise ValueError("canonical source has unverifiable Git index entries")
         details = root.stat()
         return (git(root, "rev-parse", "--verify", "HEAD"),
                 git(root, "status", "--porcelain", "--untracked-files=normal"),
@@ -141,7 +152,7 @@ def build_once(build: Path, target: Path, *, source_root: Path | None = None,
     if canonical:
         native_output(build, source_root)
         native_output(target, source_root)
-    env = dict(os.environ, NOS_BUILD_DIR=str(build), NOS_TARGET_DIR=str(target),
+    env = dict(git_environment(), NOS_BUILD_DIR=str(build), NOS_TARGET_DIR=str(target),
                CARGO_TARGET_DIR=str(target))
     command = [sys.executable, "-B", str(source_root / "tools/build.py")]
     if kernel_feature is not None:

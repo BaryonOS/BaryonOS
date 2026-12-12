@@ -275,10 +275,7 @@ class CanonicalSourceTests(unittest.TestCase):
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
 
-    @staticmethod
-    def git(root, *args):
-        return subprocess.check_output(["git", "-C", str(root), *args], text=True,
-                                       stderr=subprocess.STDOUT).strip()
+    git = staticmethod(repro.git)
 
     def repository(self, name):
         root = self.directory / name
@@ -358,6 +355,34 @@ class CanonicalSourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "clean"):
             self.compare()
         self.assertEqual(self.calls, [])
+
+    def test_canonical_source_refuses_hidden_worktree_edits(self):
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                path = self.source / "Cargo.toml"
+                original = path.read_bytes()
+                self.git(self.source, "update-index", "--" + flag, "Cargo.toml")
+                try:
+                    path.write_bytes(original + b"# uncommitted input\n")
+                    self.assertEqual(self.git(self.source, "status", "--porcelain"), "")
+                    with self.assertRaisesRegex(ValueError, "index"):
+                        repro.source_record(self.source, lambda: repro.source_hash(self.source), self.expected)
+                    self.assertEqual(self.calls, [])
+                finally:
+                    path.write_bytes(original)
+                    self.git(self.source, "update-index", "--no-" + flag, "Cargo.toml")
+
+    def test_fixture_and_source_inspection_ignore_foreign_git_environment(self):
+        foreign = self.repository("foreign")
+        tip = self.git(foreign, "rev-parse", "HEAD")
+        with patch.dict(os.environ, {"GIT_DIR": str(foreign / ".git"),
+                                     "GIT_WORK_TREE": str(foreign),
+                                     "GIT_INDEX_FILE": str(foreign / ".git" / "index")}):
+            fresh = self.repository("independent")
+            self.assertTrue((fresh / ".git").is_dir())
+            self.assertEqual(repro.git(self.source, "rev-parse", "HEAD"), self.expected)
+        self.assertEqual(self.git(foreign, "rev-parse", "HEAD"), tip)
+        self.assertEqual(self.git(foreign, "status", "--porcelain"), "")
 
     def test_canonical_source_rejects_root_and_ancestor_symlinks(self):
         direct = self.directory / "alias"
