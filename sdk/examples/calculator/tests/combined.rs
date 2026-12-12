@@ -113,17 +113,23 @@ fn redo_while_recalling_without_redo_branch_still_leaves_recall_visibly() {
     text(&mut model, "1");
     key(&mut model, PhysicalKey::Up, false);
     assert!(model.recalling());
-    let generation = model.generation();
-    key(&mut model, PhysicalKey::Y, true);
-    assert!(!model.recalling());
-    assert_eq!(model.expression(), "2+3");
-    assert!(model.generation() > generation);
-    assert_ne!(
+    assert_eq!(
         model.status(),
         localized(
             "Down for next or current input",
             "Omlaag: volgende of huidige invoer"
         )
+    );
+    let generation = model.generation();
+    key(&mut model, PhysicalKey::Y, true);
+    assert!(!model.recalling());
+    assert_eq!(model.expression(), "2+3");
+    assert!(model.generation() > generation);
+    assert!(model.can_undo());
+    assert!(!model.can_redo());
+    assert_eq!(
+        model.status(),
+        localized("Undo · Ctrl+Z", "Ctrl+Z: ongedaan")
     );
 }
 
