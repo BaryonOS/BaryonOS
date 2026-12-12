@@ -128,11 +128,6 @@ fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
         }
     }
 }
-fn send(to: SendEndpoint, op: u8) {
-    if !try_send(to, &[op]) {
-        fail(6)
-    }
-}
 /// The compositor kind (0 clean, 1 abnormal) once app `i` has ended.
 fn ended(boot: &Boot, i: usize) -> Option<u8> {
     app_exit::kind(native::status(boot.observe[i]).unwrap_or_else(|_| fail(19)))
@@ -371,7 +366,12 @@ fn run() -> ! {
                 Stop::Done => {
                     // Preserve the requested restart through the app-stop sequence.
                     support::put(544, u64::from(restart));
-                    send(boot.comp, 5);
+                    let sent = try_send(boot.comp, &[5]);
+                    if !app_exit::compositor_stop_complete(sent, || native::status(boot.process))
+                        .unwrap_or_else(|_| fail(9))
+                    {
+                        fail(6)
+                    }
                     support::put(504, 1);
                     native::exit(0);
                 }
