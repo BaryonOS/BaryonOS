@@ -482,6 +482,22 @@ class ProductBundleTests(unittest.TestCase):
             self.write_manifest()
             self.assertEqual(self.validate(), self.manifest)
 
+    def test_apps_bundle_binds_three_apps_and_ten_processes(self):
+        self.manifest["kernel_feature"] = "native-window-session-apps"
+        session = self.manifest["session"]
+        session.update(classification="public-workspace-research", authentication_integrated=False,
+                       app_count=3, initial_processes=10)
+        self.write_manifest()
+        self.assertEqual(self.validate(), self.manifest)
+        for key, value in (("app_count", 2), ("app_count", 3.0), ("initial_processes", 9),
+                           ("classification", "other"), ("authentication_integrated", True)):
+            old = session[key]
+            session[key] = value
+            self.write_manifest()
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                self.validate()
+            session[key] = old
+
     def test_wrong_external_pins_cannot_be_replaced_with_manifest_claims(self):
         for key in self.pins:
             old = self.pins[key]
