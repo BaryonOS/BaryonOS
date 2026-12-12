@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod idle;
 pub mod input;
 pub mod network;
+pub mod orbit;
 #[cfg(any(test, feature = "test-window-session-issue"))]
 pub mod principal;
 pub mod recovery;

@@ -12,7 +12,8 @@
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{app_name, Scene, WORK_NAMES};
-use crate::shell::{Field, Page, DOCK_ITEMS, DOCK_LAUNCHER};
+use crate::shell::{Field, Page};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
@@ -38,6 +39,8 @@ pub const DOCK_ITEM: u32 = 21;
 pub const SYSTEM: u32 = 24;
 /// Icon-only dock button that opens the app launcher.
 pub const LAUNCHER: u32 = 25;
+/// Additional boot slots start after the fixed Search, Settings and Menu ids.
+pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
@@ -89,7 +92,7 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: "Baryon OS",
+            label: UI.product,
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -98,6 +101,8 @@ impl Scene {
             parent: ROOT,
             role: Role::Timer,
             label: self.shell.clock(),
+            description: (!self.shell.blocks_apps() && self.shell.clock_valid())
+                .then(|| self.shell.orbit_date()),
             bounds: rect(self.clock_bounds())?,
             ..Node::default()
         })?;
@@ -110,7 +115,7 @@ impl Scene {
                 label: if self.notification_is_present() {
                     self.clipboard_notice.label()
                 } else {
-                    "Meldingen · Alt+N"
+                    UI.notifications
                 },
                 bounds: rect(self.clipboard_notice_bounds())?,
                 live: Live::Polite,
@@ -135,24 +140,37 @@ impl Scene {
                     ..Node::default()
                 })?;
             }
-            let dock = self.dock();
+            let orbit = self.orbit();
+            let dock = orbit.bar;
             out.push(Node {
                 id: DOCK,
                 parent: ROOT,
                 role: Role::Toolbar,
+                label: UI.orbit,
                 states: States::ENABLED,
                 bounds: rect(dock)?,
                 ..Node::default()
             })?;
-            for (x, width, label, _, index) in DOCK_ITEMS {
-                if index < 2 && shell.closed[index] {
+            out.push(Node {
+                id: DOCK_ITEM + 2,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.search,
+                bounds: rect(orbit.search)?,
+                ..Node::default()
+            })?;
+            for index in 0..self.active_count {
+                if shell.closed[index] {
                     continue;
                 }
-                // Index 2 identifies the fixed Search control, even when the
-                // boot manifest also contains application slot 2.
-                let active = index < 2 && self.focused == index && !shell.hidden[index];
+                let active = self.focused == index && !shell.hidden[index];
                 out.push(Node {
-                    id: DOCK_ITEM + index as u32,
+                    id: if index < 2 {
+                        DOCK_ITEM + index as u32
+                    } else {
+                        EXTRA_DOCK_ITEM + (index - 2) as u32
+                    },
                     parent: DOCK,
                     role: Role::Button,
                     states: if active {
@@ -160,45 +178,28 @@ impl Scene {
                     } else {
                         States::ENABLED
                     },
-                    label,
-                    bounds: rect(Rect::new(
-                        x * s as i32,
-                        dock.y + 8 * s as i32,
-                        width * s,
-                        48 * s,
-                    ))?,
+                    label: app_name(index),
+                    bounds: rect(orbit.app(index))?,
                     ..Node::default()
                 })?;
             }
-            let (x, width) = DOCK_LAUNCHER;
             out.push(Node {
                 id: LAUNCHER,
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: "Apps",
+                label: UI.menu,
                 description: Some("Super+A"),
-                bounds: rect(Rect::new(
-                    x * s as i32,
-                    dock.y + 8 * s as i32,
-                    width * s,
-                    48 * s,
-                ))?,
+                bounds: rect(orbit.menu)?,
                 ..Node::default()
             })?;
-            // The drawn label has no box; its hit region is the right dock end.
             out.push(Node {
                 id: SYSTEM,
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: "Systeem",
-                bounds: rect(Rect::new(
-                    (self.width - 180 * s) as i32,
-                    dock.y,
-                    180 * s,
-                    dock.height,
-                ))?,
+                label: UI.settings,
+                bounds: rect(orbit.settings)?,
                 ..Node::default()
             })?;
         } else {
@@ -246,6 +247,9 @@ impl Scene {
                 let mut states = States::ENABLED;
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
+                }
+                if shell.selected_result(index) {
+                    states = states | States::SELECTED;
                 }
                 // INV-7: a secret field exposes neither value nor length.
                 if let Some(Field::Secure { filled }) = field {

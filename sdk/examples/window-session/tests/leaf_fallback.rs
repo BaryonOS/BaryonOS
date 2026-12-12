@@ -157,6 +157,7 @@ fn fallback_text_fits_both_compact_native_scales_with_text_contrast() {
         let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
         for window in &scene.windows[..scene.active_count()] {
             assert!(font.measure("Dit venster reageert niet") + 32 * scale <= window.body.width);
+            assert!(font.measure("Window not responding") + 32 * scale <= window.body.width);
             assert!(font.height() + 40 * scale <= window.body.height);
         }
     }

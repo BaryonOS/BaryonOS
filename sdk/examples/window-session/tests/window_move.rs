@@ -134,7 +134,8 @@ fn movement_is_bounded_repeatable_and_counter_failure_is_atomic() {
             }
             let b = scene.windows[0].body;
             assert!(b.x >= 0 && b.x + b.width as i32 <= w as i32);
-            assert!(b.y >= 94 * s as i32 && b.y + b.height as i32 <= (h - 72 * s) as i32);
+            assert!(scene.frame(0).y >= 52 * s as i32);
+            assert!(b.y + b.height as i32 <= scene.dock().y);
         }
         let before = scene.windows[0].body;
         scene.moves = u64::MAX;

@@ -24,6 +24,49 @@ fn compare(scene: &Scene, rectangle: Rect, backing: &[u32]) {
 }
 
 #[test]
+fn rounded_body_corners() {
+    // Distinct solid synthetic backing: every app pixel is exactly this color.
+    const APP: u32 = 0x00ff_00ff;
+    let backing = vec![APP; MAX_PIXELS];
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        scene.select(0).unwrap();
+        let body = scene.windows[0].body;
+        let bottom = body.y + body.height as i32 - 1;
+        let tiles = [
+            (body.x, bottom),
+            (body.x + body.width as i32 - 1, bottom),
+            (body.x + body.width as i32 / 2, bottom),
+        ];
+        for (index, &(cx, cy)) in tiles.iter().enumerate() {
+            let rect = Rect::new(cx, cy, 1, 1);
+            compare(&scene, rect, &backing);
+            let mut tile = [0];
+            scene.render(rect, &mut tile, &backing).unwrap();
+            let color = tile[0];
+            if index < 2 {
+                assert_ne!(color, APP, "app pixel at extreme corner {rect:?}");
+            } else {
+                assert_eq!(color, APP, "bottom centre changed at {rect:?}");
+            }
+        }
+        // A transparent corner must neither target the app nor pass the
+        // press through to an overlapping window behind it.
+        scene.windows[1].body.x = body.x - 8;
+        scene.windows[1].body.y = bottom + 16 - scene.windows[1].body.height as i32;
+        assert!(scene.windows[1].body.contains(body.x, bottom));
+        let x = body.x as u32;
+        let y = bottom as u32;
+        for (down, held) in [(true, true), (false, true), (false, false)] {
+            assert_eq!(scene.mouse(x, y, down, held).unwrap(), None);
+            assert_eq!(scene.focused, 0);
+        }
+        let centre = (body.x + body.width as i32 / 2) as u32;
+        assert_eq!(scene.mouse(centre, y, true, true).unwrap(), Some(0));
+    }
+}
+
+#[test]
 fn opaque_tiles_match_composite_at_both_scales_focuses_and_overlaps() {
     let pixels = backing();
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {

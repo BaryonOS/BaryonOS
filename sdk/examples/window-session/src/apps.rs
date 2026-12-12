@@ -1,6 +1,7 @@
 //! Launcher app slots (S2). A slot only names what the trusted shell can
 //! already reach: a window of a process that init spawned from this boot
 //! image. The launcher never spawns a process, so it adds no capability use.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Icon;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,7 +15,7 @@ pub enum Launch {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AppSlot {
-    /// Stable identifier, independent of the Dutch label.
+    /// Stable identifier, independent of the localized label.
     pub id: &'static str,
     pub label: &'static str,
     pub icon: Icon,
@@ -40,31 +41,31 @@ pub const MAX_APPS: usize = 8;
 pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
         id: "materiaal",
-        label: "Materiaal",
+        label: UI.files,
         icon: Icon::Material,
         launch: Launch::Window(0),
     },
     AppSlot {
         id: "rekenmachine",
-        label: "Rekenmachine",
+        label: UI.calculator,
         icon: Icon::Apps,
         launch: Launch::Window(1),
     },
     AppSlot {
         id: "afbeeldingen",
-        label: "Afbeeldingen",
+        label: UI.photos,
         icon: Icon::Apps,
         launch: Launch::Window(2),
     },
     AppSlot {
         id: "tabellen",
-        label: "Tabellen",
+        label: UI.sheets,
         icon: Icon::Apps,
         launch: Launch::Window(3),
     },
     AppSlot {
         id: "diagnostiek",
-        label: "Diagnostiek",
+        label: UI.diagnostics,
         icon: Icon::Settings,
         launch: Launch::Window(4),
     },
@@ -78,4 +79,17 @@ pub const APP_SLOTS: [AppSlot; 6] = [
 
 pub fn window_slot(index: usize) -> Option<&'static AppSlot> {
     APP_SLOTS.get(index)
+}
+
+pub(crate) fn symbol(index: usize) -> nieuw_os_graphics::icon::orbital::Symbol {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    match index {
+        0 => Symbol::Files,
+        1 => Symbol::Calculator,
+        2 => Symbol::Image,
+        3 => Symbol::Sheet,
+        4 => Symbol::Settings,
+        5 => Symbol::Download,
+        _ => Symbol::Apps,
+    }
 }

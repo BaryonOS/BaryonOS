@@ -5,6 +5,7 @@
 //! or persistence acknowledgements. Appearance is local to this settings
 //! surface until a trusted settings service is connected.
 use crate::apps::window_slot;
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 
 /// Logical size of the ab5 settings window body.
@@ -84,16 +85,16 @@ pub fn colors(theme: Theme) -> Colors {
 
 /// Categories retain the approved ab5 order.
 pub const CATEGORIES: [(&str, Icon); 11] = [
-    ("Systeem", Icon::Settings),
-    ("Apparaten", Icon::Apps),
-    ("Netwerk en internet", Icon::Network),
-    ("Weergave", Icon::Maximize),
+    (UI.system, Icon::Settings),
+    (UI.devices, Icon::Apps),
+    (UI.internet, Icon::Network),
+    (UI.display, Icon::Maximize),
     ("Apps", Icon::Apps),
-    ("Gebruikers", Icon::User),
-    ("Opslag en NAS", Icon::Folder),
-    ("Tijd en taal", Icon::Refresh),
-    ("Toegankelijkheid", Icon::User),
-    ("Privacy en beveiliging", Icon::Shield),
+    (UI.users, Icon::User),
+    (UI.storage, Icon::Folder),
+    (UI.time_language, Icon::Refresh),
+    (UI.accessibility, Icon::User),
+    (UI.privacy, Icon::Shield),
     ("Updates", Icon::Refresh),
 ];
 pub const SELECTED: usize = 9;
@@ -156,24 +157,24 @@ impl Target {
     }
     pub fn label(self, theme: Theme, reduced_motion: bool) -> &'static str {
         match self {
-            Self::Search => "Zoek in Instellingen",
+            Self::Search => UI.find_settings,
             Self::Category(i) => CATEGORIES[i].0,
-            Self::About => "Over Baryon OS",
+            Self::About => UI.about,
             Self::Theme => match theme {
-                Theme::Dark => "Instellingen: donker",
-                Theme::Light => "Instellingen: licht",
-                Theme::Contrast => "Instellingen: hoog contrast",
+                Theme::Dark => UI.dark,
+                Theme::Light => UI.light,
+                Theme::Contrast => UI.contrast,
             },
-            Self::Motion if reduced_motion => "Beweging verminderen · aan",
-            Self::Motion => "Beweging verminderen",
-            Self::Access => "Toegangsrechten bekijken",
-            Self::Recovery => "Herstelinstellingen",
-            Self::Lock => "Scherm vergrendelen",
-            Self::Users => "Gebruiker wisselen",
-            Self::OpenApp(i) => window_slot(i).map_or("App niet beschikbaar", |a| a.label),
-            Self::Shutdown => "Afsluiten",
-            Self::Restart => "Opnieuw opstarten",
-            Self::Back => "Sluiten",
+            Self::Motion if reduced_motion => UI.reduce_on,
+            Self::Motion => UI.reduce,
+            Self::Access => UI.permissions,
+            Self::Recovery => UI.recovery,
+            Self::Lock => UI.lock,
+            Self::Users => UI.switch_user,
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label),
+            Self::Shutdown => UI.shutdown,
+            Self::Restart => UI.restart,
+            Self::Back => UI.close,
         }
     }
     pub fn icon(self) -> Icon {
@@ -264,6 +265,12 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
         logical.height * scale,
     )
 }
+fn category_matches(name: &str, query: &str) -> bool {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+    matches(name, query)
+        || (name == UI.display
+            && (matches(DUTCH.display, query) || matches(ENGLISH.display, query)))
+}
 fn matches(text: &str, query: &str) -> bool {
     query.is_empty()
         || text
@@ -317,32 +324,34 @@ impl Settings {
     }
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
-            "Instellingen zoeken"
+            UI.find_settings
         } else if self.category == CATEGORIES.len() {
-            "Over Baryon OS"
+            UI.about
         } else {
             CATEGORIES[self.category].0
         }
     }
     pub fn detail(&self, query: &str) -> &'static str {
         if !query.is_empty() {
-            return "Kies een gevonden categorie of pas je zoekopdracht aan.";
+            return UI.choose_category;
         }
         match self.category {
-            0 => "Bediening van de huidige sessie.",
-            3 => "Deze weergavekeuze geldt alleen voor Instellingen.",
-            4 => "Apps in de huidige opstartimage.",
-            5 => "Een profiel wordt alleen via de accountdienst geopend.",
-            6 => "Open je materiaal in de bestandsapp.",
-            7 => "Taal: Nederlands · toetsenbord en muis.",
-            8 => "Deze keuzes worden niet na een herstart bewaard.",
-            9 => "Toegangsgegevens zijn nu niet beschikbaar.",
-            11 => "Baryon OS · Orbitaal · native Rust-systeem",
-            _ => "Deze instellingen zijn nu niet beschikbaar.",
+            0 => UI.session_controls,
+            3 => UI.display_scope,
+            4 => UI.apps_scope,
+            5 => UI.profile_scope,
+            6 => UI.storage_scope,
+            7 => UI.input_scope,
+            8 => UI.temporary,
+            9 => UI.no_access,
+            11 => UI.identity,
+            _ => UI.no_settings,
         }
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
-        CATEGORIES.iter().position(|(name, _)| matches(name, query))
+        CATEGORIES
+            .iter()
+            .position(|(name, _)| category_matches(name, query))
     }
     fn content(&self, app_count: usize) -> [Option<Target>; 8] {
         let mut out = [None; 8];
@@ -396,12 +405,12 @@ impl Settings {
         add(Target::Search, 0, 0);
         let mut row = 0;
         for (index, (name, _)) in CATEGORIES.iter().enumerate() {
-            if matches(name, view.query) {
+            if category_matches(name, view.query) {
                 add(Target::Category(index), row, 0);
                 row += 1;
             }
         }
-        if matches("Over Baryon OS", view.query) {
+        if matches(UI.about, view.query) {
             add(Target::About, 0, 0);
         }
         if view.query.is_empty() {
@@ -430,13 +439,7 @@ impl Settings {
         );
         c.fill_rect(r(l.nav as i32, BAR as i32, 1, l.height - BAR), k.line);
         c.icon(r(16, 12, 20, 20), Icon::Settings, k.text, scale);
-        c.text(
-            area.x + 48 * s,
-            area.y + 10 * s,
-            "Instellingen",
-            bold,
-            k.text,
-        );
+        c.text(area.x + 48 * s, area.y + 10 * s, UI.settings, bold, k.text);
         c.text(
             area.x + (l.nav as i32 + 24) * s,
             area.y + 68 * s,
@@ -461,7 +464,7 @@ impl Settings {
             c.text(
                 area.x + (l.nav as i32 + 24) * s,
                 area.y + 216 * s,
-                "Niet opgeslagen na opnieuw opstarten.",
+                UI.unsaved,
                 body,
                 k.muted,
             );
@@ -471,7 +474,7 @@ impl Settings {
             c.text(
                 area.x + (l.nav as i32 + 24) * s,
                 area.y + 160 * s,
-                "Geen instellingen gevonden.",
+                UI.no_results,
                 body,
                 k.text,
             );

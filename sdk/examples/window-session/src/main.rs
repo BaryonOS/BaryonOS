@@ -292,9 +292,6 @@ fn run() -> ! {
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
     backing.fill(0xf2f1ec);
-    // Screen size, scale and wallpaper are fixed for this process, so the
-    // dock Frost is computed once here and every frame copies the cache.
-    scene.refresh_frost(backing).unwrap_or_else(|_| fail(41));
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene.shell.set_clock(wall_clock());
@@ -345,6 +342,8 @@ fn run() -> ! {
             }
         }
     }
+    // Restored clean exits affect the dock width before the first frame.
+    scene.refresh_frost(backing).unwrap_or_else(|_| fail(41));
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
@@ -857,6 +856,7 @@ fn run() -> ! {
                             scene
                                 .close_leaf(index, &mut damage)
                                 .unwrap_or_else(|_| fail(41));
+                            scene.refresh_frost(backing).unwrap_or_else(|_| fail(41));
                         } else if !scene.is_retired(index) {
                             record_retirement(index, boot.app_count);
                             retire_rejected(
