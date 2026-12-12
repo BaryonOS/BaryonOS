@@ -155,3 +155,45 @@ fn wallpaper_handles_screen_heights_smaller_than_fade_divisors() {
         );
     }
 }
+
+#[test]
+fn binding_is_clipped_and_independent_of_tile_origin_and_scale() {
+    use nieuw_os_graphics::theme::{wallpaper, ORBITAAL_DARK};
+    for scale in [1, 2] {
+        let screen = Rect::new(-16, 11, 1440 * scale, 900 * scale);
+        for (x, y, core) in [
+            (878, 198, 0xffe9e5),
+            (1296, 477, 0xeaf3ff),
+            (605, 630, 0xe8fff1),
+        ] {
+            let tile = Rect::new(
+                screen.x + x * scale as i32 - 16,
+                screen.y + y * scale as i32 - 4,
+                32,
+                8,
+            );
+            let mut pixels = [0; 256];
+            wallpaper(
+                &mut Canvas::new(tile, &mut pixels).unwrap(),
+                screen,
+                ORBITAAL_DARK,
+            );
+            assert_eq!(pixels[4 * 32 + 16], core);
+            for (i, p) in pixels.iter().enumerate() {
+                let one = Rect::new(tile.x + i as i32 % 32, tile.y + i as i32 / 32, 1, 1);
+                let mut sample = [0];
+                wallpaper(
+                    &mut Canvas::new(one, &mut sample).unwrap(),
+                    screen,
+                    ORBITAAL_DARK,
+                );
+                assert_eq!(*p, sample[0]);
+            }
+        }
+    }
+    let mut pixels = [0xdead_beef; 4];
+    let mut c = Canvas::new(Rect::new(-1, -1, 2, 2), &mut pixels).unwrap();
+    wallpaper(&mut c, Rect::new(0, 0, 1, 1), ORBITAAL_DARK);
+    assert_eq!(&pixels[..3], &[0xdead_beef; 3]);
+    assert_ne!(pixels[3], 0xdead_beef);
+}

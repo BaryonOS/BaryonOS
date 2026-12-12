@@ -1,7 +1,11 @@
-//! Shared warm paper, ink and iris colors. The desktop wallpaper is a horizon.
+//! Shared palettes and clipped wallpaper for the native desktop.
 //! Consumers may pass different palettes; these do not confer trusted UI rights.
 use crate::{blend, tokens, Canvas, Rect};
-#[derive(Clone, Copy, Debug)]
+
+#[path = "binding.rs"]
+mod binding;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Palette {
     pub desktop_start: u32,
     pub desktop_end: u32,
@@ -86,7 +90,7 @@ macro_rules! orbitaal {
         }
     };
 }
-/// Orbitaal dark (default) theme; not yet used by any shell (palette swap is S1).
+/// Orbital dark (default) theme.
 pub const ORBITAAL_DARK: Palette = orbitaal!(dark);
 /// Orbitaal light theme.
 pub const ORBITAAL_LIGHT: Palette = orbitaal!(light);
@@ -105,10 +109,13 @@ fn glow(x: i64, y: i64, cx: i64, cy: i64, radius2: i64, max: i64) -> u8 {
     let d = (x - cx).pow(2) + (y - cy).pow(2);
     ((radius2 - d).max(0) * max / radius2) as u8
 }
-/// Horizon: a dark sky over the lit rim of a planet, with atmosphere light,
-/// an iris haze and sparse stars. Integer-only, so every tile is identical.
+/// Draw Binding for Orbital dark. Other palettes retain the original horizon.
 pub fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, p: Palette) {
     if screen.width == 0 || screen.height == 0 {
+        return;
+    }
+    if p == ORBITAAL_DARK {
+        binding::wallpaper(canvas, screen);
         return;
     }
     let (w, h) = (i64::from(screen.width), i64::from(screen.height));
