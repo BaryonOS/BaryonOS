@@ -5,6 +5,9 @@
 
 extern crate alloc;
 
+pub mod editor;
+pub mod render;
+
 use alloc::{string::String, vec::Vec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +51,8 @@ pub enum Error {
     BareCarriageReturn,
     CellOutOfBounds,
     OutOfMemory,
+    /// Removing the only column would leave rows that CSV cannot represent.
+    LastColumn,
 }
 
 fn reserve<T>(vector: &mut Vec<T>, additional: usize) -> Result<(), Error> {
@@ -178,6 +183,70 @@ impl Table {
         let replacement = text(value, self.limits.field_bytes)?;
         self.rows[row][column] = replacement;
         self.text_bytes = next_bytes;
+        Ok(())
+    }
+
+    /// Insert an empty row before `at` (`at == rows()` appends). A table without
+    /// columns gets one, because a zero-cell record cannot be written as CSV.
+    /// Fails without change at the row limit or on allocation failure.
+    pub fn insert_row(&mut self, at: usize) -> Result<(), Error> {
+        if at > self.rows.len() {
+            return Err(Error::CellOutOfBounds);
+        }
+        if self.rows.len() == self.limits.rows {
+            return Err(Error::RowLimit);
+        }
+        let columns = self.columns.max(1);
+        let mut row = Vec::new();
+        reserve(&mut row, columns)?;
+        row.resize(columns, String::new());
+        reserve(&mut self.rows, 1)?;
+        self.rows.insert(at, row);
+        self.columns = columns;
+        Ok(())
+    }
+
+    /// Remove row `at` and return its text budget.
+    pub fn delete_row(&mut self, at: usize) -> Result<(), Error> {
+        if at >= self.rows.len() {
+            return Err(Error::CellOutOfBounds);
+        }
+        let row = self.rows.remove(at);
+        self.text_bytes -= row.iter().map(String::len).sum::<usize>();
+        Ok(())
+    }
+
+    /// Insert an empty column before `at` in every row. All row capacity is
+    /// reserved first, so an allocation failure leaves the table unchanged.
+    pub fn insert_column(&mut self, at: usize) -> Result<(), Error> {
+        if at > self.columns {
+            return Err(Error::CellOutOfBounds);
+        }
+        if self.columns == self.limits.columns {
+            return Err(Error::ColumnLimit);
+        }
+        for row in &mut self.rows {
+            reserve(row, 1)?;
+        }
+        for row in &mut self.rows {
+            row.insert(at, String::new());
+        }
+        self.columns += 1;
+        Ok(())
+    }
+
+    /// Remove column `at` from every row; the last column of a non-empty table stays.
+    pub fn delete_column(&mut self, at: usize) -> Result<(), Error> {
+        if at >= self.columns {
+            return Err(Error::CellOutOfBounds);
+        }
+        if self.columns == 1 && !self.rows.is_empty() {
+            return Err(Error::LastColumn);
+        }
+        for row in &mut self.rows {
+            self.text_bytes -= row.remove(at).len();
+        }
+        self.columns -= 1;
         Ok(())
     }
 

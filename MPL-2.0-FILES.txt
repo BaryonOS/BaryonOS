@@ -434,10 +434,17 @@ sdk/examples/system/src/protocol.rs
 sdk/examples/system/src/support.rs
 sdk/examples/system/src/worker.rs
 sdk/examples/table-editor/Cargo.toml
+sdk/examples/table-editor/build.py
+sdk/examples/table-editor/linker.ld
+sdk/examples/table-editor/src/app.rs
+sdk/examples/table-editor/src/editor.rs
 sdk/examples/table-editor/src/lib.rs
 sdk/examples/table-editor/src/main.rs
+sdk/examples/table-editor/src/render.rs
 sdk/examples/table-editor/tests/cli.rs
+sdk/examples/table-editor/tests/editor.rs
 sdk/examples/table-editor/tests/interop.py
+sdk/examples/table-editor/tests/native_fixture.rs
 sdk/examples/table-editor/tests/table.rs
 sdk/examples/task-grant-broker/Cargo.toml
 sdk/examples/task-grant-broker/build.py
