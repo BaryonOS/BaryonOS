@@ -21,6 +21,7 @@ use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_surface_protocol::{self as surface, client::Session as Surface, Geometry, Rectangle};
+use nieuw_os_window_session::{clipboard::Broker, input::Queue};
 use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     self as volume,
@@ -107,6 +108,18 @@ enum ClipboardTrace {
     AckSendClosed,
     ReceiveClosed,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum InputFault {
+    #[default]
+    None,
+    FocusAfterOffer,
+    PeerExitAfterOffer,
+    LoseAcceptedAckReply,
+}
+struct WindowInput {
+    queue: Queue,
+    clipboard: Broker,
+}
 impl Disk for Ram {
     fn read(&mut self, n: u64, out: &mut [u8; SECTOR]) -> Result<(), VolumeStatus> {
         *out = *self.sectors.get(n as usize).ok_or(VolumeStatus::Invalid)?;
@@ -151,15 +164,24 @@ struct Host {
     drop_commit: bool,
     drop_input: bool,
     fail_blit: bool,
+    /// The blit of this one tile fails (a per-tile rejection).
+    fail_tile: Option<u64>,
     /// Tick clock of a surface transport that blocks on replies (the native
     /// `ipc_wait` path); `None` keeps nonblocking yield polling.
     reply_wait: Option<u64>,
     surface_waits: u64,
+    /// Batched tiles the receiver blitted without a reply.
+    deferred: u64,
     closed: Vec<u64>,
     clipboard_fault: ClipboardFault,
     clipboard_request: Option<clip::Header>,
     clipboard_trace: Vec<ClipboardTrace>,
     input_acknowledged: u64,
+    input_fault: InputFault,
+    input_fault_triggered: bool,
+    input_fault_sequence: u64,
+    input_ack_statuses: Vec<(u64, u64)>,
+    window_input: Option<WindowInput>,
 }
 impl Host {
     fn new() -> Rc<RefCell<Self>> {
@@ -226,13 +248,20 @@ impl Host {
             drop_commit: false,
             drop_input: false,
             fail_blit: false,
+            fail_tile: None,
             reply_wait: None,
             surface_waits: 0,
+            deferred: 0,
             closed: vec![],
             clipboard_fault: ClipboardFault::None,
             clipboard_request: None,
             clipboard_trace: vec![],
             input_acknowledged: 0,
+            input_fault: InputFault::None,
+            input_fault_triggered: false,
+            input_fault_sequence: 0,
+            input_ack_statuses: vec![],
+            window_input: None,
         }));
         {
             let mut h = host.borrow_mut();
@@ -240,6 +269,38 @@ impl Host {
             h.actor(false, Operation::Focus, 101, 0);
         }
         host
+    }
+    fn new_window() -> Rc<RefCell<Self>> {
+        let host = Self::new();
+        let mut queue = Queue::new(APP, 101, INPUT_EPOCH).unwrap();
+        queue.cancel(input::CancelReason::Resync).unwrap();
+        host.borrow_mut().window_input = Some(WindowInput {
+            queue,
+            clipboard: Broker::new(),
+        });
+        host
+    }
+    fn window_key(&mut self, key: ui_core::KeyboardEvent) {
+        let window = self.window_input.as_mut().unwrap();
+        // The real compositor clears the old item before forwarding Copy.
+        if nieuw_os_window_session::clipboard::copy_gesture(key) {
+            window
+                .clipboard
+                .clear(core::slice::from_ref(&window.queue))
+                .unwrap();
+        }
+        window.queue.push(input::Event::Key(key)).unwrap();
+    }
+    fn cancel_input(&mut self) {
+        if let Some(window) = self.window_input.as_mut() {
+            window.queue.cancel(input::CancelReason::FocusLost).unwrap();
+            window
+                .clipboard
+                .revoke(core::slice::from_ref(&window.queue))
+                .unwrap();
+        } else {
+            self.actor(false, Operation::Focus, 0, 0);
+        }
     }
     fn actor(&mut self, source: bool, operation: Operation, arg0: u64, arg1: u64) {
         let (index, pid, channel, id) = if source {
@@ -315,6 +376,30 @@ impl Host {
             }
             1 => {
                 if m.tag == clip::TAG {
+                    if let Some(window) = self.window_input.as_mut() {
+                        // Production Queue/Broker over the actual capability
+                        // engine; no invented CLP success or action grant.
+                        let request = clip::Request::decode(payload).unwrap();
+                        let operation = request.header.operation;
+                        self.clipboard_request = Some(request.header);
+                        self.clipboard_trace.push(ClipboardTrace::Request);
+                        let pending =
+                            window
+                                .clipboard
+                                .accept(0, 0, m.sender_pid, &window.queue, request);
+                        let reply = window.clipboard.reply(&pending, 0, &window.queue);
+                        let status = reply.status;
+                        let outgoing = reply.outgoing().unwrap();
+                        self.engine
+                            .send(
+                                p.server,
+                                p.reply,
+                                &Message::decode(outgoing.as_bytes()).unwrap(),
+                            )
+                            .unwrap();
+                        window.clipboard.delivered(operation, status);
+                        return;
+                    }
                     // A minimal test-only CLP peer on the SAME owned input
                     // pair. This is not the native compositor/broker proof.
                     let request = clip::Request::decode(payload).unwrap();
@@ -344,17 +429,24 @@ impl Host {
                 }
                 assert_eq!(m.tag, iw::TAG);
                 self.input_requests += 1;
-                let received = Received::from_bytes(m.encode(), m.len as u64).unwrap();
-                let prepared = match self.input.handle(recv(p.ingress), &received) {
-                    Ok(r) => r,
-                    Err(e) => self
-                        .input
-                        .error_reply(recv(p.ingress), &received, e)
-                        .unwrap(),
+                let prepared = if let Some(window) = self.window_input.as_mut() {
+                    window.queue.handle(m.sender_pid, payload).unwrap()
+                } else {
+                    let received = Received::from_bytes(m.encode(), m.len as u64).unwrap();
+                    let reply = match self.input.handle(recv(p.ingress), &received) {
+                        Ok(r) => r,
+                        Err(e) => self
+                            .input
+                            .error_reply(recv(p.ingress), &received, e)
+                            .unwrap(),
+                    };
+                    assert!(self.input.reply_is_current(&reply));
+                    *reply.payload()
                 };
-                assert!(self.input.reply_is_current(&prepared));
                 if u16::from_le_bytes(payload[6..8].try_into().unwrap()) == Operation::Ack as u16 {
-                    let status = u64::from_le_bytes(prepared.payload()[24..32].try_into().unwrap());
+                    let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
+                    let sequence = u64::from_le_bytes(payload[24..32].try_into().unwrap());
+                    self.input_ack_statuses.push((sequence, status));
                     if status == 0 {
                         self.input_acknowledged += 1;
                     }
@@ -368,20 +460,34 @@ impl Host {
                             ClipboardTrace::AckSuperseded
                         });
                     }
+                    if self.input_fault == InputFault::LoseAcceptedAckReply {
+                        assert_eq!(status, 0, "the service really handled this ACK");
+                        self.input_fault = InputFault::None;
+                        self.input_fault_triggered = true;
+                        return; // Real ACK consumed; no reply reaches the app.
+                    }
                 }
                 if self.drop_input {
                     return;
                 }
-                Some(prepared.payload().to_vec())
+                Some(prepared.to_vec())
             }
-            2 => {
+            2 => 'surface: {
                 assert_eq!(m.tag, surface::TAG);
                 self.now += 1;
-                match self
-                    .surface
-                    .accept(m.sender_pid, self.now, payload)
-                    .unwrap()
-                {
+                let action = match self.surface.accept(m.sender_pid, self.now, payload) {
+                    Ok(action) => action,
+                    // Only an injected tile failure may retire the receiver
+                    // while the rest of a batch is still on its way.
+                    Err(error) if self.fail_tile.is_some() => {
+                        break 'surface self
+                            .surface
+                            .reject(m.sender_pid, payload, error)
+                            .map(|reply| reply.bytes().to_vec());
+                    }
+                    Err(error) => panic!("surface refused a message: {error:?}"),
+                };
+                match action {
                     surface::Action::Staged => None,
                     surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
                     surface::Action::Retain(reply) => {
@@ -391,12 +497,15 @@ impl Host {
                         Some(reply.bytes().to_vec())
                     }
                     surface::Action::Commit(token) => {
-                        let fail = self.fail_blit;
+                        let tile = surface::Header::decode_versioned(payload).unwrap().0.tile;
+                        let fail = self.fail_blit || self.fail_tile == Some(tile);
                         let framebuffer = &mut self.framebuffer;
                         let blits = &mut self.blits;
+                        // Identical to `commit_with` for version 1; `None` is a
+                        // deferred tile of a batch, which gets no reply.
                         let reply = self
                             .surface
-                            .commit_with(token, self.now, |r, b| {
+                            .commit_batched(token, self.now, |r, b| {
                                 if fail {
                                     return Err(());
                                 }
@@ -410,6 +519,10 @@ impl Host {
                                 Ok(())
                             })
                             .unwrap();
+                        let Some(reply) = reply else {
+                            self.deferred += 1;
+                            return;
+                        };
                         if self.drop_blit {
                             return;
                         }
@@ -486,12 +599,34 @@ impl Transport for Port {
             .engine
             .receive(APP, from.handle().raw())
             .map_err(|e| RuntimeError::Kernel(e.code()))?;
+        if self.1 == 1
+            && m.tag == iw::TAG
+            && u16::from_le_bytes(m.data[6..8].try_into().unwrap())
+                == (Operation::Peek as u16 | iw::REPLY)
+            && matches!(m.data[40], 1 | 2)
+            && h.input_fault != InputFault::None
+        {
+            h.input_fault_sequence = u64::from_le_bytes(m.data[48..56].try_into().unwrap());
+            match h.input_fault {
+                InputFault::FocusAfterOffer => {
+                    h.input_fault = InputFault::None;
+                    h.input_fault_triggered = true;
+                    h.cancel_input();
+                }
+                InputFault::PeerExitAfterOffer => {
+                    h.input_fault = InputFault::None;
+                    h.input_fault_triggered = true;
+                    h.engine.exit(POLICY).unwrap();
+                }
+                _ => {}
+            }
+        }
         if self.1 == 1 && m.tag == clip::TAG {
             h.clipboard_trace.push(ClipboardTrace::Received);
             if h.clipboard_fault == ClipboardFault::CancelAfterReceive {
                 // Real compositor-authorized Focus(0) clears the input
                 // service's outstanding offer before the app publishes ACK.
-                h.actor(false, Operation::Focus, 0, 0);
+                h.cancel_input();
                 h.clipboard_trace.push(ClipboardTrace::FocusCancelled);
             }
         }
@@ -811,6 +946,234 @@ fn silent_surface_reply_deadline() {
     assert_eq!(h.borrow().surface_waits, 1);
     assert_eq!(h.borrow().blits, blits);
     assert_eq!(a.evidence().errors, before.errors + 1);
+}
+/// B5: a batched session whose surface never answers fails once at the batch
+/// deadline, read before the first Begin, with the version-1 outcome above.
+fn batched_silent_surface_reply_deadline() {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = surface::Receiver::new_retained_batched(APP, geometry(), 100).unwrap();
+        h.reply_wait = Some(1000);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    a.enable_batched().unwrap();
+    new_text(&h, &mut a);
+    let before = a.evidence();
+    let pairs = h.borrow().pairs;
+    let deferred = h.borrow().deferred;
+    h.borrow_mut().drop_blit = true;
+    assert!(matches!(
+        a.step_interactive(),
+        Err(Error::Surface(surface::client::Error::Interrupted {
+            delivery: nieuw_os_catalog_client::Delivery::Enqueued,
+            runtime: None,
+            ..
+        }))
+    ));
+    {
+        let h = h.borrow();
+        assert!(h.deferred > deferred, "a multi-tile batch was sent");
+        assert_eq!(h.surface_waits, 1);
+        assert_eq!(
+            h.reply_wait,
+            Some(1000 + surface::client::REPLY_DEADLINE_TICKS)
+        );
+        assert_graphics_closed(&h, pairs);
+    }
+    assert!(!a.is_visible());
+    assert!(!a.can_idle());
+    assert_eq!(a.evidence().errors, before.errors + 1);
+    assert_eq!(a.evidence().frames, 0);
+    assert_eq!(a.evidence().save_acks, 0);
+    assert!(a.controller().view().dirty);
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    assert!(!a.controller().document().is_closed());
+    let blits = h.borrow().blits;
+    for _ in 0..5 {
+        a.step_interactive().unwrap();
+    }
+    assert_eq!(h.borrow().surface_waits, 1);
+    assert_eq!(h.borrow().blits, blits);
+    assert_eq!(a.evidence().errors, before.errors + 1);
+}
+/// Types "hia" with `step_interactive` in a retained session and returns the
+/// framebuffer, the surface counts and the deferred tiles.
+fn interactive_typing(batched: bool, cached: bool) -> (Vec<u32>, [u64; 5], u64) {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = retained_receiver(batched, geometry());
+        h.reply_wait = Some(1000);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        cached.then_some(&mut cache[..]),
+    );
+    a.enable_retained().unwrap();
+    if batched {
+        a.enable_batched().unwrap();
+    }
+    finish_interactive_paint(&mut a);
+    // New text "hi", painted completely; then "a" has narrow controller damage.
+    for keys in [&[0x1c, 0x9c, 0x23, 0xa3, 0x17, 0x97][..], &[0x1e, 0x9e]] {
+        for &b in keys {
+            h.borrow_mut().key(b);
+            a.step_interactive().unwrap();
+        }
+        finish_interactive_paint(&mut a);
+    }
+    assert_eq!(a.controller().view().contents, Some("hia"));
+    assert_retained_material_pixels(&a, &h.borrow());
+    let c = a.surface_counts();
+    let h = h.borrow();
+    (
+        h.framebuffer.clone(),
+        [
+            c.committed_tiles,
+            c.solid_tiles,
+            c.retained_runs,
+            c.retained_tiles,
+            c.completed_frames,
+        ],
+        h.deferred,
+    )
+}
+/// I2: a batch stops wherever version 1 sends RETAIN, for controller damage
+/// (no digest cache) and for digest-proven runs, so both versions paint the
+/// same pixels with the same tile work; only the replies are fewer.
+fn batched_paint_matches_version_1() {
+    for cached in [false, true] {
+        let (pixels, counts, deferred) = interactive_typing(false, cached);
+        let (batched_pixels, batched_counts, batched_deferred) = interactive_typing(true, cached);
+        assert_eq!(deferred, 0);
+        assert!(batched_deferred > 0, "multi-tile batches were sent");
+        assert!(
+            counts[3] > 0,
+            "the edit exercised RETAIN (cached: {cached})"
+        );
+        assert_eq!(batched_counts, counts, "cached: {cached}");
+        assert!(
+            batched_pixels == pixels,
+            "framebuffers differ (cached: {cached})"
+        );
+    }
+}
+fn retained_receiver(batched: bool, g: Geometry) -> surface::Receiver {
+    if batched {
+        surface::Receiver::new_retained_batched(APP, g, 100)
+    } else {
+        surface::Receiver::new_retained(APP, g, 100)
+    }
+    .unwrap()
+}
+/// A first frame whose tile 2 is rejected. Returns the framebuffer after the
+/// failure, the confirmed and the deferred tiles, the first four digest-cache
+/// entries and, with `rebind`, the framebuffer after rebind and repaint.
+fn rejected_middle_tile(batched: bool, rebind: bool) -> (Vec<u32>, u64, u64, Vec<u64>, Vec<u32>) {
+    let h = Host::new();
+    {
+        let mut h = h.borrow_mut();
+        h.surface = retained_receiver(batched, geometry());
+        h.reply_wait = Some(1000);
+        h.fail_tile = Some(2);
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [u64::MAX; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        Some(&mut cache[..]),
+    );
+    a.enable_retained().unwrap();
+    if batched {
+        a.enable_batched().unwrap();
+    }
+    assert!(matches!(
+        a.step_interactive(),
+        Err(Error::Surface(surface::client::Error::Service { .. }))
+    ));
+    let failed = h.borrow().framebuffer.clone();
+    let (tiles, deferred) = (a.evidence().tiles, h.borrow().deferred);
+    let mut repainted = vec![];
+    if rebind {
+        h.borrow_mut().fail_tile = None;
+        // The failed surface session is already closed; only the state matters.
+        let _ = a.detach_presentation();
+        let r = replace_services(&h, [COMP, SOURCE, POLICY], 7, INPUT_EPOCH + 1, geometry());
+        h.borrow_mut().surface = retained_receiver(batched, r.geometry);
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_interactive_paint(&mut a);
+        assert_eq!(
+            h.borrow().surface.completed_frame(),
+            Some(a.controller().view().generation)
+        );
+        assert_retained_material_pixels(&a, &h.borrow());
+        repainted = h.borrow().framebuffer.clone();
+    }
+    drop(a);
+    (failed, tiles, deferred, cache[..4].to_vec(), repainted)
+}
+/// A3: the rejected middle tile of a batch confirms no tile of that batch and
+/// records none in the digest cache (I4), no later tile is blitted (I3), and
+/// after the rebind the frame equals that of a version-1 run.
+fn rejected_middle_tile_confirms_none_of_its_batch() {
+    let (failed, tiles, deferred, cache, _) = rejected_middle_tile(false, false);
+    let (batched_failed, batched_tiles, batched_deferred, batched_cache, _) =
+        rejected_middle_tile(true, false);
+    // Version 1 confirmed and recorded tiles 0 and 1 one by one: the probe
+    // sees cache writes. The batch [0, 1, 2, 3] confirmed none.
+    assert_eq!((tiles, deferred), (2, 0));
+    assert!(cache[..2].iter().all(|&digest| digest != u64::MAX));
+    assert_eq!(cache[2..], [u64::MAX; 2]);
+    assert_eq!((batched_tiles, batched_deferred), (0, 2));
+    assert_eq!(batched_cache, [u64::MAX; 4]);
+    // Tiles 0 and 1 were blitted in both runs, tile 2 failed, tile 3 never ran.
+    assert!(
+        batched_failed == failed,
+        "visible result differs from version 1"
+    );
+    let g = geometry();
+    for tile in [2, 3] {
+        let r = g.rectangle(tile).unwrap();
+        for row in 0..u32::from(r.height) {
+            for col in 0..u32::from(r.width) {
+                let x = g.assigned.x + r.x + col;
+                let y = g.assigned.y + r.y + row;
+                assert_eq!(batched_failed[(y * 800 + x) as usize], 0, "tile {tile}");
+            }
+        }
+    }
+    let repainted = rejected_middle_tile(false, true).4;
+    let batched_repainted = rejected_middle_tile(true, true).4;
+    assert!(
+        batched_repainted == repainted,
+        "repainted frame differs from version 1"
+    );
 }
 fn lost_commit_reply() {
     let h = Host::new();
@@ -1190,6 +1553,18 @@ scenario!(
 scenario!(
     silent_blocking_surface_fails_at_the_reply_deadline_and_keeps_the_draft,
     silent_surface_reply_deadline
+);
+scenario!(
+    batched_silent_surface_fails_at_the_batch_deadline_and_keeps_the_draft,
+    batched_silent_surface_reply_deadline
+);
+scenario!(
+    batched_paint_equals_version_1_pixels_and_tile_work,
+    batched_paint_matches_version_1
+);
+scenario!(
+    batched_rejected_middle_tile_confirms_none_and_repaints_after_rebind,
+    rejected_middle_tile_confirms_none_of_its_batch
 );
 scenario!(lost_document_commit_never_claims_saved, lost_commit_reply);
 scenario!(
@@ -2839,4 +3214,435 @@ fn damage_cache_rebind_requires_dense_frame() {
 scenario!(
     damage_cache_is_invalidated_by_compositor_replacement,
     damage_cache_rebind_requires_dense_frame
+);
+
+#[derive(Clone, Copy, Debug)]
+enum UnacknowledgedAction {
+    Edit,
+    Save,
+    Discard,
+    MouseSave,
+}
+fn rejected_input_cannot_change_document(fault: InputFault, action: UnacknowledgedAction) {
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    new_text(&h, &mut a);
+    match action {
+        UnacknowledgedAction::Save => keys(&h, &mut a, &[0x1d]),
+        UnacknowledgedAction::Discard => {
+            keys(&h, &mut a, &[0x01, 0x81, 0x0f, 0x8f]);
+            assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+            assert_eq!(
+                a.controller().view().focus,
+                nieuw_os_materiaal::controller::Focus::Discard
+            );
+        }
+        UnacknowledgedAction::MouseSave => {
+            let r = nieuw_os_materiaal::render::Layout::new(a.controller().view().viewport).save;
+            let g = geometry().assigned;
+            h.borrow_mut().mouse(g.x + r.x + 8, g.y + r.y + 8, 0);
+            a.step().unwrap();
+            h.borrow_mut().packet(1, 0, 0);
+            a.step().unwrap(); // Real accepted press before the tested release.
+        }
+        UnacknowledgedAction::Edit => {}
+    }
+    let before = a.observation();
+    let evidence = a.evidence();
+    let caret = (a.controller().view().caret, a.controller().view().anchor);
+    let requests = h.borrow().requests.len();
+    let acknowledged = h.borrow().input_acknowledged;
+    h.borrow_mut().input_fault = fault;
+    match action {
+        UnacknowledgedAction::Edit => h.borrow_mut().key(0x12),
+        UnacknowledgedAction::Save => h.borrow_mut().key(0x1f),
+        UnacknowledgedAction::Discard => h.borrow_mut().key(0x1c),
+        UnacknowledgedAction::MouseSave => h.borrow_mut().packet(0, 0, 0),
+    }
+    let result = a.step();
+    let host = h.borrow();
+    assert!(
+        host.input_fault_triggered,
+        "fault must reach the real IPC boundary"
+    );
+    let sequence = host.input_fault_sequence;
+    assert_ne!(sequence, 0);
+    match fault {
+        InputFault::FocusAfterOffer => {
+            result.unwrap();
+            assert!(host
+                .input_ack_statuses
+                .contains(&(sequence, input::Error::StaleAck as u64)));
+            // The independently offered FocusLost cancellation is ACKed, not
+            // synthesized from the stale key/mouse envelope by the caller.
+            assert!(host
+                .input_ack_statuses
+                .iter()
+                .any(|&(later, status)| later > sequence && status == 0));
+            assert_eq!(a.evidence().superseded, evidence.superseded + 1);
+            assert_eq!(
+                a.evidence().input_acks - evidence.input_acks,
+                host.input_acknowledged - acknowledged
+            );
+            assert!(!a.input_failed());
+        }
+        InputFault::PeerExitAfterOffer | InputFault::LoseAcceptedAckReply => {
+            assert!(matches!(result, Err(Error::Input(_))));
+            assert!(a.input_failed());
+            assert_eq!(a.evidence().input_acks, evidence.input_acks);
+            assert_eq!(
+                host.input_acknowledged - acknowledged,
+                u64::from(fault == InputFault::LoseAcceptedAckReply)
+            );
+            if fault == InputFault::LoseAcceptedAckReply {
+                assert!(host.input_ack_statuses.contains(&(sequence, 0)));
+            }
+        }
+        InputFault::None => unreachable!(),
+    }
+    drop(host);
+    assert_eq!(
+        a.observation(),
+        before,
+        "unacknowledged {action:?} changed the document"
+    );
+    assert_eq!(
+        (a.controller().view().caret, a.controller().view().anchor),
+        caret
+    );
+    assert!(!a.controller().document().is_saving());
+    assert_eq!(a.evidence().keys, evidence.keys);
+    assert_eq!(a.evidence().mice, evidence.mice);
+    assert_eq!(a.evidence().save_acks, evidence.save_acks);
+    assert_eq!(h.borrow().requests.len(), requests);
+    a.step().unwrap();
+    assert_eq!(a.observation(), before, "a later step replayed old input");
+    assert_eq!(h.borrow().requests.len(), requests);
+    assert!(h.borrow().engine.check_invariants());
+}
+macro_rules! rejected_input_scenario {
+    ($name:ident, $fault:ident, $action:ident) => {
+        #[test]
+        fn $name() {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn(|| {
+                    rejected_input_cannot_change_document(
+                        InputFault::$fault,
+                        UnacknowledgedAction::$action,
+                    )
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    };
+}
+rejected_input_scenario!(ack_focus_loss_cannot_edit, FocusAfterOffer, Edit);
+rejected_input_scenario!(ack_focus_loss_cannot_save, FocusAfterOffer, Save);
+rejected_input_scenario!(ack_focus_loss_cannot_discard, FocusAfterOffer, Discard);
+rejected_input_scenario!(ack_focus_loss_cannot_click_save, FocusAfterOffer, MouseSave);
+rejected_input_scenario!(ack_peer_exit_cannot_edit, PeerExitAfterOffer, Edit);
+rejected_input_scenario!(ack_peer_exit_cannot_save, PeerExitAfterOffer, Save);
+rejected_input_scenario!(ack_peer_exit_cannot_discard, PeerExitAfterOffer, Discard);
+rejected_input_scenario!(
+    ack_peer_exit_cannot_click_save,
+    PeerExitAfterOffer,
+    MouseSave
+);
+rejected_input_scenario!(ack_lost_reply_cannot_edit, LoseAcceptedAckReply, Edit);
+rejected_input_scenario!(ack_lost_reply_cannot_save, LoseAcceptedAckReply, Save);
+rejected_input_scenario!(ack_lost_reply_cannot_discard, LoseAcceptedAckReply, Discard);
+rejected_input_scenario!(
+    ack_lost_reply_cannot_click_save,
+    LoseAcceptedAckReply,
+    MouseSave
+);
+
+fn window_key(
+    h: &Rc<RefCell<Host>>,
+    a: &mut App<'_, Port, Port, Port>,
+    key: ui_core::PhysicalKey,
+    control: bool,
+) {
+    for action in [ui_core::KeyAction::Press, ui_core::KeyAction::Release] {
+        h.borrow_mut().window_key(ui_core::KeyboardEvent {
+            key,
+            action,
+            modifiers: ui_core::KeyboardModifiers {
+                left_control: control,
+                ..ui_core::KeyboardModifiers::default()
+            },
+        });
+        a.step().unwrap();
+    }
+}
+fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    for key in [PhysicalKey::Enter, PhysicalKey::H, PhysicalKey::I] {
+        window_key(&h, &mut a, key, false);
+    }
+    window_key(&h, &mut a, PhysicalKey::A, true);
+    assert_eq!(a.controller().clipboard_selection(), Some("hi"));
+    window_key(&h, &mut a, PhysicalKey::C, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+    assert_eq!(
+        h.borrow().clipboard_trace,
+        vec![
+            ClipboardTrace::Request,
+            ClipboardTrace::Received,
+            ClipboardTrace::AckAccepted
+        ]
+    );
+    window_key(&h, &mut a, PhysicalKey::End, false);
+    let before = a.observation();
+    let evidence = a.evidence();
+    let requests = h.borrow().requests.len();
+    h.borrow_mut().input_fault = fault;
+    if cancel_paste {
+        h.borrow_mut().clipboard_fault = ClipboardFault::CancelAfterReceive;
+    }
+    h.borrow_mut().window_key(KeyboardEvent {
+        key: PhysicalKey::V,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            ..KeyboardModifiers::default()
+        },
+    });
+    let result = a.step();
+    if fault == InputFault::LoseAcceptedAckReply {
+        assert!(matches!(result, Err(Error::Input(_))));
+        assert!(a.input_failed());
+        assert!(h.borrow().input_fault_triggered);
+        assert_eq!(a.evidence().input_acks, evidence.input_acks);
+        assert_eq!(a.observation(), before);
+    } else if cancel_paste {
+        result.unwrap();
+        assert_eq!(a.observation(), before);
+        assert_eq!(a.evidence().superseded, evidence.superseded + 1);
+        assert_eq!(
+            h.borrow().clipboard_trace.last(),
+            Some(&ClipboardTrace::AckSuperseded)
+        );
+    } else {
+        result.unwrap();
+        assert_eq!(a.controller().view().contents, Some("hihi"));
+        assert_eq!(a.evidence().input_acks, evidence.input_acks + 1);
+        assert_eq!(
+            h.borrow().clipboard_trace.last(),
+            Some(&ClipboardTrace::AckAccepted)
+        );
+        assert_eq!(
+            h.borrow().window_input.as_ref().unwrap().clipboard.notice(),
+            nieuw_os_window_session::clipboard::Notice::Offered
+        );
+    }
+    assert_eq!(a.evidence().save_acks, evidence.save_acks);
+    assert_eq!(h.borrow().requests.len(), requests);
+    assert!(h.borrow().engine.check_invariants());
+}
+fn actual_copy_paste() {
+    actual_clipboard_ack_contract(InputFault::None, false);
+}
+fn actual_paste_focus_loss() {
+    actual_clipboard_ack_contract(InputFault::None, true);
+}
+fn actual_paste_lost_ack() {
+    actual_clipboard_ack_contract(InputFault::LoseAcceptedAckReply, false);
+}
+scenario!(
+    ack_preserves_real_compositor_copy_and_paste,
+    actual_copy_paste
+);
+scenario!(
+    ack_drops_real_compositor_paste_after_focus_loss,
+    actual_paste_focus_loss
+);
+scenario!(
+    ack_drops_real_compositor_paste_after_lost_reply,
+    actual_paste_lost_ack
+);
+
+#[derive(Clone, Copy)]
+enum CloseCase {
+    Clean,
+    CancelThenDiscard,
+    Save,
+    Busy,
+    SaveIoFailure,
+    LostCommitReply,
+}
+fn app_close_contract(case: CloseCase) {
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    assert!(!a.app_close_ready());
+    if matches!(case, CloseCase::Clean) {
+        let requests = h.borrow().requests.len();
+        a.request_app_close().unwrap();
+        assert!(a.app_close_ready());
+        assert_eq!(h.borrow().requests.len(), requests);
+    } else {
+        // These edits have real accepted INP1 ACKs before the init close
+        // request is delivered, matching the native step-before-control order.
+        new_text(&h, &mut a);
+        assert!(a.evidence().input_acks > 0);
+        let saved = a.evidence().save_acks;
+        if matches!(case, CloseCase::Busy) {
+            keys(&h, &mut a, &[0x1d, 0x1f]);
+            assert!(a.controller().document().is_saving());
+            let requests = h.borrow().requests.len();
+            assert_eq!(
+                a.request_app_close(),
+                Err(nieuw_os_materiaal::controller::Error::Storage(
+                    nieuw_os_document_session::volume::Error::Busy
+                ))
+            );
+            assert!(!a.app_close_ready());
+            assert_eq!(h.borrow().requests.len(), requests);
+        } else {
+            a.request_app_close().unwrap();
+            assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+            assert_eq!(a.controller().view().contents, Some("hi"));
+            assert!(!a.app_close_ready());
+            assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+            assert!(h.borrow().closed.is_empty());
+            if matches!(case, CloseCase::CancelThenDiscard) {
+                let requests = h.borrow().requests.len();
+                keys(&h, &mut a, &[0x01, 0x81]);
+                assert_eq!(a.controller().view().screen, Screen::Editor);
+                assert_eq!(a.controller().view().contents, Some("hi"));
+                assert!(!a.app_close_ready());
+                assert_eq!(h.borrow().requests.len(), requests);
+                a.request_app_close().unwrap();
+                keys(&h, &mut a, &[0x0f, 0x8f, 0x1c]);
+                assert!(a.app_close_ready());
+                assert!(!a.controller().document().is_dirty());
+                assert_eq!(a.evidence().save_acks, saved);
+                assert_eq!(h.borrow().requests.len(), requests);
+            } else {
+                // KeepEditing -> Discard -> SaveAndBack, using actual input.
+                keys(&h, &mut a, &[0x0f, 0x8f, 0x0f, 0x8f]);
+                assert_eq!(
+                    a.controller().view().focus,
+                    nieuw_os_materiaal::controller::Focus::SaveAndBack
+                );
+                h.borrow_mut().disk.fail = matches!(case, CloseCase::SaveIoFailure);
+                h.borrow_mut().drop_commit = matches!(case, CloseCase::LostCommitReply);
+                keys(&h, &mut a, &[0x1c]);
+            }
+        }
+        if !matches!(case, CloseCase::CancelThenDiscard) {
+            for _ in 0..32 {
+                if !a.controller().document().is_saving() {
+                    break;
+                }
+                assert!(!a.app_close_ready());
+                a.step().unwrap();
+            }
+            assert!(!a.controller().document().is_saving());
+            if matches!(case, CloseCase::SaveIoFailure | CloseCase::LostCommitReply) {
+                assert!(!a.app_close_ready());
+                assert_eq!(a.controller().view().contents, Some("hi"));
+                assert!(a.controller().document().is_dirty());
+                assert_eq!(a.evidence().save_acks, saved);
+                assert!(a.evidence().errors > 0);
+                assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+                if matches!(case, CloseCase::LostCommitReply) {
+                    // Persistence alone is not a validated save response or
+                    // permission for the adapter to exit and drop the draft.
+                    assert!(a.controller().document().is_uncertain());
+                    assert_eq!(h.borrow_mut().contents(), b"hi");
+                }
+                assert!(h.borrow().engine.check_invariants());
+                return;
+            }
+            assert_eq!(a.evidence().save_acks, saved + 1);
+            assert_eq!(h.borrow_mut().contents(), b"hi");
+            if matches!(case, CloseCase::Busy) {
+                assert!(
+                    !a.app_close_ready(),
+                    "a refused request cannot become ready later"
+                );
+                a.request_app_close().unwrap();
+            }
+            assert!(a.app_close_ready());
+        }
+    }
+    let requests = h.borrow().requests.len();
+    a.stop_clean().unwrap();
+    assert_eq!(
+        h.borrow().requests.len(),
+        requests,
+        "cleanup must not save or abort"
+    );
+    let expected: Vec<_> = h
+        .borrow()
+        .pairs
+        .iter()
+        .flat_map(|p| [p.app_send, p.app_receive])
+        .collect();
+    let mut closed = h.borrow().closed.clone();
+    closed.sort_unstable();
+    let mut expected = expected;
+    expected.sort_unstable();
+    assert_eq!(closed, expected);
+    assert!(a.controller().document().is_closed());
+    assert!(!a.can_idle());
+    assert!(h.borrow().engine.check_invariants());
+}
+macro_rules! app_close_scenario {
+    ($name:ident, $case:ident) => {
+        #[test]
+        fn $name() {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn(|| app_close_contract(CloseCase::$case))
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    };
+}
+app_close_scenario!(app_close_clean_stops_all_owned_app_channels, Clean);
+app_close_scenario!(
+    app_close_preserves_acked_edits_until_cancel_or_discard,
+    CancelThenDiscard
+);
+app_close_scenario!(app_close_waits_for_actual_validated_save, Save);
+app_close_scenario!(app_close_busy_refusal_cannot_become_a_later_exit, Busy);
+app_close_scenario!(
+    app_close_io_failure_preserves_work_and_refuses_exit,
+    SaveIoFailure
+);
+app_close_scenario!(
+    app_close_lost_commit_reply_never_authorizes_exit,
+    LostCommitReply
 );

@@ -1380,7 +1380,7 @@ struct Retired {
 }
 
 pub(super) fn execute(
-    controller: &Controller,
+    controller: &'static Controller,
     discovery: &boot_protocol::acpi::Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
@@ -1425,7 +1425,12 @@ pub(super) fn execute(
     });
     let references: [&device::DmaGrant; COUNT] =
         core::array::from_fn(|i| grants[i].as_ref().unwrap());
-    let mut domain = iommu::establish(discovery, frames, paging, &lease, &references)
+    // The session keeps the domain alive, so its lease needs the same lifetime.
+    #[cfg(feature = "session-xhci-hid")]
+    let lease = live::keep_lease(lease);
+    #[cfg(not(feature = "session-xhci-hid"))]
+    let lease = &lease;
+    let mut domain = iommu::establish(discovery, frames, paging, lease, &references)
         .map_err(|_| Error::Isolation)?;
     let mut io = [0; COUNT];
     for (index, value) in io.iter_mut().enumerate() {
@@ -1447,6 +1452,8 @@ pub(super) fn execute(
         input_next: [0; 2],
         port_events: 0,
     };
+    #[cfg(feature = "session-xhci-hid")]
+    let mut live_hids: Option<[Hid; 2]> = None;
     let outcome = (|| {
         controller.enable_dma(&domain)?;
         serial::write(b"USB:BUS_MASTER:CONTAINED\n");
@@ -1519,6 +1526,14 @@ pub(super) fn execute(
                 engine.attach(&mut ports, 1, 2, io[OUTPUT_CONTEXT + 1], report(1), None)?;
             announce(&mouse);
             serial::write(b"USB:PROTOCOL:PASS\n");
+            #[cfg(feature = "session-xhci-hid")]
+            {
+                let _ = (keyboard_ticket, mouse_ticket);
+                engine.submit(&mut keyboard)?;
+                engine.submit(&mut mouse)?;
+                live_hids = Some([keyboard, mouse]);
+            }
+            #[cfg(not(feature = "session-xhci-hid"))]
             let retired = engine.reports(&mut keyboard, &mut mouse)?;
             #[cfg(feature = "native-usb-hid-reattach")]
             {
@@ -1555,7 +1570,7 @@ pub(super) fn execute(
                     (pages[SPARE], io[SPARE]),
                 )?;
             }
-            #[cfg(not(feature = "usb-hid-reattach-core"))]
+            #[cfg(not(any(feature = "usb-hid-reattach-core", feature = "session-xhci-hid")))]
             let _ = (keyboard_ticket, mouse_ticket, retired);
         }
         if domain.fault().map_err(|_| Error::Isolation)?.is_some() {
@@ -1563,6 +1578,22 @@ pub(super) fn execute(
         }
         Ok(())
     })();
+    #[cfg(feature = "session-xhci-hid")]
+    if let (Ok(()), Some(hids)) = (&outcome, live_hids.take()) {
+        // Only a clean fault read installs; a read error falls through to quarantine.
+        if matches!(domain.fault(), Ok(None)) {
+            serial::write(b"USB:SESSION:READY\n");
+            live::install(live::Live {
+                engine,
+                domain,
+                hids,
+                _grants: grants,
+                faults: 0,
+                quiesced: false,
+            });
+            return Ok(());
+        }
+    }
     // Quarantine on every outcome, including protocol errors or bounded timeout.
     // Clear BME before invalidating, and retain all pages even if either fails.
     let halted = controller.stop();
@@ -1570,6 +1601,10 @@ pub(super) fn execute(
     outcome?;
     halted?;
     denied?;
+    // Session: reaching quarantine after a clean outcome means the fault read failed or reported.
+    if cfg!(feature = "session-xhci-hid") {
+        return Err(Error::Isolation);
+    }
     // Detection only: the retired generation-1 output context and report pages
     // stayed mapped in the fixed domain until bus mastering was cleared.
     #[cfg(feature = "usb-hid-reattach-core")]
@@ -1589,4 +1624,91 @@ pub(super) fn execute(
     }
     serial::write(b"USB:GUARD:UNCHANGED\nUSB:QUIESCE:PASS\nUSB:PAGES:RETAINED\nUSB:PASS\n");
     Ok(())
+}
+
+/// Session-lifetime HID state (H-F2): one init-once slot, touched only under
+/// KERNEL at IF=0 after M2 wrote it and before M3 started user processes.
+#[cfg(feature = "session-xhci-hid")]
+mod live {
+    use super::*;
+    use core::mem::MaybeUninit;
+
+    pub(super) struct Live {
+        pub(super) engine: Engine<'static>,
+        pub(super) domain: iommu::Domain<'static>,
+        pub(super) hids: [Hid; 2],
+        /// Never dropped: the pages stay `Owner::Dma` while the device lives.
+        pub(super) _grants: [Option<device::DmaGrant>; COUNT],
+        pub(super) faults: u64,
+        pub(super) quiesced: bool,
+    }
+    static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
+    static mut LIVE: Option<Live> = None;
+    static LEASED: AtomicBool = AtomicBool::new(false);
+
+    pub(super) fn keep_lease(lease: device::DeviceLease) -> &'static device::DeviceLease {
+        assert!(
+            !LEASED.swap(true, Ordering::AcqRel),
+            "xHCI lease kept twice"
+        );
+        // SAFETY: M2 bootstrap, single BSP at IF=0; LEASED admits one write and
+        // the slot is never moved, dropped or written again.
+        unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) }
+    }
+    pub(super) fn install(live: Live) {
+        // SAFETY: Same single-threaded M2 window as `keep_lease`; M3 has not
+        // started, so no `slot()` reference can exist yet.
+        let slot = unsafe { &mut *ptr::addr_of_mut!(LIVE) };
+        assert!(slot.is_none(), "xHCI session installed twice");
+        *slot = Some(live);
+    }
+    pub(super) fn slot() -> Option<&'static mut Live> {
+        // SAFETY: M3 calls this only from the 0x85 arm with KERNEL held at IF=0;
+        // the reference never outlives that call.
+        unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
+    }
+}
+
+/// At most one Transfer Event per call. Any isolation or protocol fault
+/// quiesces the controller (BME cleared, domain denied), is counted, and the
+/// device stays gone; there is no remap or passthrough fallback.
+#[cfg(feature = "session-xhci-hid")]
+pub(super) fn poll() -> Option<(u8, [u8; 8])> {
+    let live = live::slot()?;
+    if live.quiesced {
+        return None;
+    }
+    let result = (|| {
+        if live.domain.fault().map_err(|_| Error::Isolation)?.is_some() {
+            return Err(Error::Isolation);
+        }
+        let Some(event) = live.engine.poll()? else {
+            return Ok(None);
+        };
+        // shortcut: port-change events are ignored (no hotplug in the session
+        // slice); upgrade with the reattach engine when FR-H01 needs replug.
+        let Some(hid) = live.hids.iter_mut().find(|hid| event.slot() == hid.slot) else {
+            return Ok(None);
+        };
+        let pending = hid.pending.ok_or_else(|| bad(22))?;
+        live.engine.complete(hid, event)?;
+        let actual = (pending.length - event.remaining()).min(REPORT_BYTES);
+        let mut report = [0; 8];
+        report[..actual]
+            .copy_from_slice(&bytes::<REPORT_BYTES>(hid.report.page, hid.report.offset)[..actual]);
+        let tag = match hid.session.binding().protocol {
+            Protocol::Keyboard => 1,
+            Protocol::Mouse => 2,
+        };
+        live.engine.submit(hid)?;
+        Ok(Some((tag, report)))
+    })();
+    result.unwrap_or_else(|error| {
+        let _ = live.engine.controller.stop();
+        let _ = live.domain.deny_all();
+        live.faults = live.faults.saturating_add(1);
+        live.quiesced = true;
+        serial::hex(b"XHCI:SESSION:QUIESCED:", error as u64);
+        None
+    })
 }

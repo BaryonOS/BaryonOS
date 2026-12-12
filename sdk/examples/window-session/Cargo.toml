@@ -13,6 +13,8 @@ native = []
 fault-injection = []
 session-preview = []
 hid-probe = ["native"]
+# A03 box 4: labelled TEST session service (spec 4.6); never a product build.
+test-window-session-issue = []
 
 [dependencies]
 nieuw-os-graphics = { path = "../../../ui/graphics" }

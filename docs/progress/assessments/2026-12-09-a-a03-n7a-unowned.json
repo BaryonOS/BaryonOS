@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "92d6302a0fa3314bd4573f02f4fd13f009b76820",
+  "assessment_basis": "parent_commit",
+  "branch": "a/a03-n7a-n9-markers",
+  "task": "A03 N7a (#536, B1): native unowned-domain ask denial, stacked on #853 handover head eb36360d.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. On source commit 92d6302a the TEST leaf test-task-grant-volume-ask-unowned changes only broker word 472 (DOMAIN_OWNER = 0, rechecked by the kernel gate). volume-ask-unowned passed raw 33 with N7A_UNOWNED_DENIED and its exclusive case marker: both owner asks logged prompted 0, the dialog stub counted 0 prompts, no READ reached the volume and disk reads stayed at the startup count; the N7 helper session_of count stayed 5. B's admits-0 mutant (local patch to DomainOwner::admits, never committed) turned the case red with raw 35 and FAIL:ASK_LOG. Regression volume, volume-ask and volume-ask-denied passed raw 33; 19 host oracle tests passed. Admin-owned N7a, N9, volume-ask-timeout regression, hosted CI and B exact-head review remain open. A03 remains open; this assessment claims no criterion.",
+  "criteria": [
+    "A03"
+  ]
+}

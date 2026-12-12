@@ -9,26 +9,34 @@ use nieuw_os_sdk_runtime::{
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_ENDED},
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
+    apps::MAX_APPS,
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
-    recovery::{ready_bit, Group, Recovery},
+    recovery::{app_mask, ready_bit_with_apps, ready_mask, Group, Recovery},
 };
 #[derive(Clone, Copy)]
 struct Boot {
     generation: u64,
     registry: ReceiveEndpoint,
-    apps: [SendEndpoint; 2],
+    apps: [SendEndpoint; MAX_APPS],
+    app_count: usize,
     comp: SendEndpoint,
-    pids: [u64; 5],
+    pids: [u64; MAX_APPS + 3],
     surface_epoch: u64,
     input_epoch: u64,
     launch: LaunchImage,
     process: ChildProcess,
     /// OBSERVE-only status handles for `apps`, startup words 192 + 8 * i.
-    observe: [ChildProcess; 2],
+    observe: [ChildProcess; MAX_APPS],
 }
 impl Boot {
+    fn app_mask(&self) -> u8 {
+        app_mask(self.app_count).unwrap_or_else(|| fail(3))
+    }
+    fn ready_mask(&self) -> u16 {
+        ready_mask(self.app_count).unwrap_or_else(|| fail(3))
+    }
     fn group(self) -> Group {
         Group {
             generation: self.generation,
@@ -48,27 +56,52 @@ fn read() -> Boot {
     if support::word(32) != u64::from_le_bytes(*b"WININIT1") {
         fail(2);
     }
+    let app_count = match support::word(176) {
+        0 => 2, // Legacy two-app image.
+        n if (2..=MAX_APPS as u64).contains(&n) => n as usize,
+        _ => fail(3),
+    };
     let boot = Boot {
         generation: support::word(40),
         registry: ReceiveEndpoint::from_handle(handle(48)),
-        apps: [
-            SendEndpoint::from_handle(handle(56)),
-            SendEndpoint::from_handle(handle(64)),
-        ],
+        apps: core::array::from_fn(|i| {
+            let at = if i >= app_count {
+                56
+            } else if i < 2 {
+                56 + 8 * i as u64
+            } else {
+                256 + 8 * (i as u64 - 2)
+            };
+            SendEndpoint::from_handle(handle(at))
+        }),
+        app_count,
         comp: SendEndpoint::from_handle(handle(72)),
-        pids: core::array::from_fn(|i| support::word(80 + i as u64 * 8)),
+        pids: core::array::from_fn(|i| {
+            if i < app_count {
+                support::word(if i < 2 {
+                    80 + 8 * i as u64
+                } else {
+                    304 + 8 * (i as u64 - 2)
+                })
+            } else if i < app_count + 3 {
+                support::word(96 + 8 * (i - app_count) as u64)
+            } else {
+                0
+            }
+        }),
         surface_epoch: support::word(120),
         input_epoch: support::word(128),
         launch: LaunchImage::from_handle(handle(136)),
         process: ChildProcess::from_handle(handle(144)),
-        observe: [192, 200].map(|at| ChildProcess::from_handle(handle(at))),
+        observe: core::array::from_fn(|i| {
+            ChildProcess::from_handle(handle(192 + 8 * if i < app_count { i as u64 } else { 0 }))
+        }),
     };
     if boot.generation == 0
         || boot.surface_epoch == 0
         || boot.input_epoch == 0
-        || boot.pids.contains(&0)
-        || boot
-            .pids
+        || boot.pids[..app_count + 3].contains(&0)
+        || boot.pids[..app_count + 3]
             .iter()
             .enumerate()
             .any(|(i, p)| boot.pids[..i].contains(p))
@@ -121,13 +154,14 @@ fn run() -> ! {
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
     let mut boot = read();
-    let mut mask = 0u8;
+    let mut mask = 0u16;
     let mut running = false;
     let mut pause = 0u8;
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
     let mut rebound = 0u8;
     let mut stopping = false;
+    let mut restart = false;
     let mut stopped = 0u8;
     let mut asked = 0u8;
     // Apps that ended on their own, and those the current compositor was told.
@@ -154,28 +188,47 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             }
-            let index = boot.pids.iter().position(|p| *p == m.sender());
+            let index = boot.pids[..boot.app_count + 3]
+                .iter()
+                .position(|p| *p == m.sender());
+            if let Some(slot) = app_exit::close_request(
+                index,
+                m.tag(),
+                m.payload(),
+                boot.app_count,
+                running && !recovering && !stopping,
+            ) {
+                if gone & (1 << slot) == 0 && ended(&boot, slot).is_none() {
+                    send_app(&boot, gone, slot, APP_CLOSE_REQUEST);
+                }
+                continue;
+            }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
-                    (Some(i), 1) if i < 2 && !running && !recovering => mask |= 1 << i,
+                    (Some(i), 1) if i < boot.app_count && !running && !recovering => mask |= 1 << i,
                     (Some(i), 7)
-                        if i < 2 && recovery.as_ref().is_some_and(Recovery::awaiting_pause) =>
+                        if i < boot.app_count
+                            && recovery.as_ref().is_some_and(Recovery::awaiting_pause) =>
                     {
                         pause |= 1 << i
                     }
                     (Some(i), 8)
-                        if i < 2
+                        if i < boot.app_count
                             && recovery.as_ref().is_some_and(Recovery::awaiting_rebind_ack) =>
                     {
                         rebound |= 1 << i
                     }
-                    (Some(i), 3) if i < 2 && stopping => stopped |= 1 << i,
-                    (Some(i), 6) if i < 2 && stopping => {
+                    (Some(i), 3) if i < boot.app_count && stopping => stopped |= 1 << i,
+                    (Some(i), 6) if i < boot.app_count && stopping => {
                         stopping = false;
                         stopped = 0;
                         support::put(496, 1);
                     }
-                    (Some(2), 9) if running && !recovering && !stopping => {
+                    // [10] restarts: the same save/discard/cancel flow as [9].
+                    (Some(i), op @ (9 | 10))
+                        if i == boot.app_count && running && !recovering && !stopping =>
+                    {
+                        restart = op == 10;
                         stopping = true;
                         stopped = 0;
                         asked = 0;
@@ -190,19 +243,21 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             }
-            let Some(bit) = ready_bit(boot.group(), index, m.tag(), m.payload()) else {
+            let Some(bit) =
+                ready_bit_with_apps(boot.group(), index, m.tag(), m.payload(), boot.app_count)
+            else {
                 rejected += 1;
                 continue;
             };
             mask |= bit;
         }
-        for i in 0..boot.apps.len() {
+        for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {
                 gone |= 1 << i;
             }
         }
-        if !running && !recovering && (mask | gone) == 31 {
-            for i in 0..boot.apps.len() {
+        if !running && !recovering && (mask | u16::from(gone)) == boot.ready_mask() {
+            for i in 0..boot.app_count {
                 send_app(&boot, gone, i, 2);
             }
             running = true;
@@ -218,12 +273,15 @@ fn run() -> ! {
                     native::retire_service_group_presentation(boot.launch, boot.process)
                         .unwrap_or_else(|_| fail(17));
                     recovering = true;
-                    recovery = Some(Recovery::begin(boot.group()).unwrap_or_else(|_| fail(18)));
-                    mask = 3;
+                    recovery = Some(
+                        Recovery::begin_with_apps(boot.group(), boot.app_count)
+                            .unwrap_or_else(|_| fail(18)),
+                    );
+                    mask = u16::from(boot.app_mask());
                     pause = 0;
                     rebound = 0;
                     start = tick();
-                    for i in 0..boot.apps.len() {
+                    for i in 0..boot.app_count {
                         send_app(&boot, gone, i, 7);
                     }
                 }
@@ -239,8 +297,11 @@ fn run() -> ! {
             let updated = read();
             if updated.process != process
                 || updated.generation <= boot.generation
-                || updated.pids[..2] != boot.pids[..2]
-                || updated.pids[2..].iter().any(|p| boot.pids[2..].contains(p))
+                || updated.app_count != boot.app_count
+                || updated.pids[..boot.app_count] != boot.pids[..boot.app_count]
+                || updated.pids[boot.app_count..boot.app_count + 3]
+                    .iter()
+                    .any(|p| boot.pids[boot.app_count..boot.app_count + 3].contains(p))
                 || updated.surface_epoch == boot.surface_epoch
                 || updated.input_epoch == boot.input_epoch
                 || updated.observe != boot.observe
@@ -253,9 +314,9 @@ fn run() -> ! {
                 .installed(updated.group(), pause | gone)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
-            // The replacement compositor has not heard of ended apps yet.
+            // Reconcile all ends, including exits after the kernel snapshot.
             reported = 0;
-            mask = 3;
+            mask = u16::from(boot.app_mask());
             pause = 0;
             rebound = 0;
             restarts = restarts.checked_add(1).unwrap_or_else(|| fail(14));
@@ -269,7 +330,7 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(18))
                 .rebind_sent(boot.group(), mask, pause)
                 .unwrap_or_else(|_| fail(18));
-            for i in 0..boot.apps.len() {
+            for i in 0..boot.app_count {
                 send_app(&boot, gone, i, 8);
             }
             pause = 4;
@@ -286,7 +347,7 @@ fn run() -> ! {
             fail(15);
         }
         if running && !recovering && !stopping {
-            for i in 0..boot.apps.len() {
+            for i in 0..boot.app_count {
                 if (gone & !reported) & 1 << i == 0 {
                     continue;
                 }
@@ -301,13 +362,15 @@ fn run() -> ! {
             }
         }
         if stopping {
-            match app_exit::next_stop(stopped | gone, asked, boot.apps.len()) {
+            match app_exit::next_stop(stopped | gone, asked, boot.app_count) {
                 Stop::Ask(i) => {
                     asked |= 1 << i;
                     send_app(&boot, gone, i, 5);
                 }
                 Stop::Wait => {}
                 Stop::Done => {
+                    // Preserve the requested restart through the app-stop sequence.
+                    support::put(544, u64::from(restart));
                     send(boot.comp, 5);
                     support::put(504, 1);
                     native::exit(0);
@@ -327,12 +390,12 @@ fn run() -> ! {
             registry_empty,
             received: received_this_pass,
             running,
-            ready_mask: mask | gone,
+            ready_mask: mask | u16::from(gone),
             recovering,
             recovery_pending: recovery.is_some(),
             stopping,
         }
-        .quiescent();
+        .quiescent_with_apps(boot.app_count);
         idle.pause(quiescent, boot.registry, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }

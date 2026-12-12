@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "0c1a0375409d978c3db5b54136a46ce4f1f20b97",
+  "assessment_basis": "parent_commit",
+  "branch": "k/vmfr2-unmapped-loader",
+  "task": "K-VMFR2 (#939 follow-up): the M2 kernel no longer identity-maps the retained loader image, so a loader placed above 1 GiB by firmware no longer stops M2+ in map_kind. The range stays retained and is never reused. Local native-smp run_smp profile (1/2/4/8/9 vCPUs and duplicate MADT) and the M2 smoke pass with raw 33.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. A one-line M2 mapping change. K01 and K06 stay accepted: the local M2 smoke and the native-smp run_smp profile show no regression. For R01/R02 this is VM-FR input only (FR-R01, FR-R02, FR-R04). The at least 2 GiB run needs #939 and #929 on main first.",
+  "criteria": [
+    "K01",
+    "K06",
+    "R01",
+    "R02"
+  ]
+}

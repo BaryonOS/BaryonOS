@@ -400,6 +400,30 @@ class NativeTpmTranscriptTests(unittest.TestCase):
 
 
 class NativeTpmBackendTests(unittest.TestCase):
+    def test_refused_terminate_stops_the_child_through_its_control_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "local/swtpm-native/usr/bin/swtpm"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"test executable identity")
+            report = {}
+            with patch.object(probe, "ROOT", root), \
+                    patch.object(probe, "LOCAL", root / "local"), \
+                    patch.object(probe, "BUILD", root / "build"), \
+                    patch.object(probe, "environment", return_value={"PATH": ""}), \
+                    patch.object(probe.subprocess, "check_output", return_value="swtpm 0.7.3"), \
+                    patch.object(probe.subprocess, "Popen") as start, \
+                    patch.object(probe.tpm_seed, "shutdown") as shutdown, \
+                    patch.object(Path, "is_socket", return_value=True):
+                child = start.return_value
+                child.poll.return_value = None
+                child.terminate.side_effect = PermissionError(13, "Permission denied")
+                child.wait.return_value = 0
+                with probe.backend(report) as control:
+                    pass
+                shutdown.assert_called_once_with(control)
+                self.assertEqual(report["backend"]["exit_status"], 0)
+
     def test_private_state_uses_portable_options_and_terminates_its_child(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

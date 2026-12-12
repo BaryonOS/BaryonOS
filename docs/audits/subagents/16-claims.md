@@ -3,6 +3,8 @@
 **Repository:** `simonvanieperen/nieuw-os`. **Rapportdatum:** 3 november 2026,
 Europe/Amsterdam.
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`

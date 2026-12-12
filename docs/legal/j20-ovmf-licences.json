@@ -1,0 +1,3204 @@
+{
+ "schema": "baryonos.j20-ovmf-licences.v1",
+ "source_map": "docs/legal/j20-ovmf-source-map.json",
+ "source_map_sha256": "eddd063aa9be21fce8270c3fed22c8ef3a9b12e49b6e01f05781f5a698d22b1b",
+ "source_tar_sha256": "3986e42620845cf799ed2cc863fe97603a433e64842e335fe8f4746d9b3b5b21",
+ "debian_tar_sha256": "590bbf0244e81e689ce325304c45fe20ac2d5ad9682470e3bc84352e2b1970fd",
+ "debian_copyright_sha256": "0169b5aef666c83efdb7cedab33425a9c17b4937d2cdbd053e87eedd9aa4b645",
+ "evidence_limit": "Source headers and licence files only; linked library instances unresolved; Debian patches not applied; no human legal review.",
+ "module_status_counts": {
+  "consistent": 126
+ },
+ "modules": [
+  {
+   "inf": "FatPkg/EnhancedFatDxe/Fat.inf",
+   "package": "FatPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 21,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Application/UiApp/UiApp.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 12,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Ata/AtaAtapiPassThru/AtaAtapiPassThru.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Ata/AtaBusDxe/AtaBusDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Isa/Ps2KeyboardDxe/Ps2KeyboardDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 15,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 29,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/PciHostBridgeDxe/PciHostBridgeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/PciSioSerialDxe/PciSioSerialDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/SataControllerDxe/SataControllerDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/UhciDxe/UhciDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 15,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 12,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 13,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Core/Dxe/DxeMain.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 42,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Core/DxeIplPeim/DxeIpl.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Core/Pei/PeiMain.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 18,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Logo/LogoDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [
+    "MdeModulePkg/Logo/Logo.bmp"
+   ],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Acpi/BootScriptExecutorDxe/BootScriptExecutorDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Acpi/S3SaveStateDxe/S3SaveStateDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/BdsDxe/BdsDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Disk/UdfDxe/UdfDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/DriverHealthManagerDxe/DriverHealthManagerDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/EbcDxe/EbcDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 9,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 10,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Metronome/Metronome.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/PCD/Dxe/Pcd.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/PCD/Pei/Pcd.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/ReportStatusCodeRouter/Pei/ReportStatusCodeRouterPei.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/ReportStatusCodeRouter/RuntimeDxe/ReportStatusCodeRouterRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/StatusCodeHandler/Pei/StatusCodeHandlerPei.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/StatusCodeHandler/RuntimeDxe/StatusCodeHandlerRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 18,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf",
+   "package": "MdeModulePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/ArpDxe/ArpDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Dhcp4Dxe/Dhcp4Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 10,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Dhcp6Dxe/Dhcp6Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 10,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/DnsDxe/DnsDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 9,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/DpcDxe/DpcDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/HttpBootDxe/HttpBootDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 20,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/HttpDxe/HttpDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 13,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/HttpUtilitiesDxe/HttpUtilitiesDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/IScsiDxe/IScsiDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 27,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Ip4Dxe/Ip4Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 29,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Ip6Dxe/Ip6Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 31,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/MnpDxe/MnpDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Mtftp4Dxe/Mtftp4Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 12,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Mtftp6Dxe/Mtftp6Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 12,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/SnpDxe/SnpDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 19,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/TcpDxe/TcpDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 20,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/TlsAuthConfigDxe/TlsAuthConfigDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/TlsDxe/TlsDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Udp4Dxe/Udp4Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/Udp6Dxe/Udp6Dxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/UefiPxeBcDxe/UefiPxeBcDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 16,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "NetworkPkg/VlanConfigDxe/VlanConfigDxe.inf",
+   "package": "NetworkPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/AcpiPlatformDxe/AcpiPlatformDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/AmdSevDxe/AmdSevDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/EmuVariableFvbRuntimeDxe/Fvb.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/IncompatiblePciDeviceSupportDxe/IncompatiblePciDeviceSupport.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/IoMmuDxe/IoMmuDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/LinuxInitrdDynamicShellCommand/LinuxInitrdDynamicShellCommand.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/LocalApicTimerDxe/LocalApicTimerDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/PciHotPlugInitDxe/PciHotPlugInit.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/PlatformDxe/Platform.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 7,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/PlatformPei/PlatformPei.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 10,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FvbServicesRuntimeDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {
+    "OvmfPkg/QemuVideoDxe/VbeShim.h": "OvmfPkg/QemuVideoDxe/VbeShim.sh"
+   },
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/ResetVector/ResetVector.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/Sec/SecMain.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/SioBusDxe/SioBusDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/SmbiosPlatformDxe/SmbiosPlatformDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/Tcg/Tcg2Config/Tcg12ConfigPei.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/Tcg/TpmMmioSevDecryptPei/TpmMmioSevDecryptPei.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/TdxDxe/TdxDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/Virtio10Dxe/Virtio10.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioBlkDxe/VirtioBlk.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioFsDxe/VirtioFsDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 32,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioGpuDxe/VirtioGpu.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioNetDxe/VirtioNet.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 17,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioPciDeviceDxe/VirtioPciDeviceDxe.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioRngDxe/VirtioRng.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioScsiDxe/VirtioScsi.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "OvmfPkg/VirtioSerialDxe/VirtioSerial.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "PcAtChipsetPkg/PcatRealTimeClockRuntimeDxe/PcatRealTimeClockRuntimeDxe.inf",
+   "package": "PcAtChipsetPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/Tcg2Config/Tcg2ConfigDxe.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 8,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/Tcg2Dxe/Tcg2Dxe.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/Tcg2Pei/Tcg2Pei.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/Tcg2PlatformDxe/Tcg2PlatformDxe.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/Tcg2PlatformPei/Tcg2PlatformPei.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/TcgDxe/TcgDxe.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/TcgPei/TcgPei.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 2,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "SecurityPkg/Tcg/TdTcg2Dxe/TdTcg2Dxe.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "ShellPkg/Application/Shell/Shell.inf",
+   "package": "ShellPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 19,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "ShellPkg/DynamicCommand/HttpDynamicCommand/HttpDynamicCommand.inf",
+   "package": "ShellPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "ShellPkg/DynamicCommand/TftpDynamicCommand/TftpDynamicCommand.inf",
+   "package": "ShellPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "UefiCpuPkg/CpuDxe/CpuDxe.inf",
+   "package": "UefiCpuPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 11,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "UefiCpuPkg/CpuIo2Dxe/CpuIo2Dxe.inf",
+   "package": "UefiCpuPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "UefiCpuPkg/CpuMpPei/CpuMpPei.inf",
+   "package": "UefiCpuPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 6,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  },
+  {
+   "inf": "UefiCpuPkg/Universal/Acpi/S3Resume2Pei/S3Resume2Pei.inf",
+   "package": "UefiCpuPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 3,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true
+  }
+ ],
+ "components": [
+  {
+   "component": "OpenSSL (CryptoPkg/Library/OpensslLib/openssl)",
+   "linked_into": "TlsDxe (version string 3.0.9, source map)",
+   "licence_file": "CryptoPkg/Library/OpensslLib/openssl/LICENSE.txt",
+   "licence_file_sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+   "upstream_licence": "Apache-2.0",
+   "c_and_h_files": 1780,
+   "spdx_header_counts": {
+    "(none)": 1780
+   },
+   "debian_copyright": "OpenSSL",
+   "status": "mismatch",
+   "wrapper": {
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ],
+    "debian_copyright": [
+     "BSD-2-Clause-Patent"
+    ],
+    "status": "consistent",
+    "files_checked": 2,
+    "missing_sources": [],
+    "files_without_spdx_header": [],
+    "binary_files_by_path_licence": [],
+    "generated_files": {}
+   }
+  }
+ ],
+ "patched_libraries": [
+  {
+   "inf": "MdePkg/Library/BasePeCoffLib/BasePeCoffLib.inf",
+   "package": "MdePkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true,
+   "patch": "CVE-2024-38796.patch"
+  },
+  {
+   "inf": "OvmfPkg/Library/PlatformInitLib/PlatformInitLib.inf",
+   "package": "OvmfPkg",
+   "package_licence": {
+    "file": "OvmfPkg/License.txt",
+    "sha256": "7e194e33a79425bfdc3814511b0bddb58823c90ddc95dfb54e8a9a23f4a7dc0a",
+    "spdx": [
+     "BSD-2-Clause-Patent",
+     "MIT"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 5,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true,
+   "patch": "0001-OvmfPkg-Use-user-specified-opt-ovmf-X-PciMmio64Mb-va.patch"
+  },
+  {
+   "inf": "SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true,
+   "patch": "CVE-2024-38797-1.patch"
+  },
+  {
+   "inf": "SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf",
+   "package": "SecurityPkg",
+   "package_licence": {
+    "file": "License.txt",
+    "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+    "spdx": [
+     "BSD-2-Clause-Patent"
+    ]
+   },
+   "spdx": [
+    "BSD-2-Clause-Patent"
+   ],
+   "debian_copyright": [
+    "BSD-2-Clause-Patent"
+   ],
+   "status": "consistent",
+   "files_checked": 4,
+   "missing_sources": [],
+   "files_without_spdx_header": [],
+   "binary_files_by_path_licence": [],
+   "generated_files": {},
+   "package_licence_agrees": true,
+   "patch": "CVE-2024-38797-2.patch"
+  }
+ ]
+}

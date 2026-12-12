@@ -1,3 +1,5 @@
+# Build and temporary output at any depth (cargo target/, test tmp/).
+**/tmp/
 /target/
 /sdk/target/
 /sdk/keyring-client/target/
@@ -10,13 +12,12 @@
 **/target/
 /drivers/rtc/target/
 /services/net-protocol/target/
+/services/network-service/target/
 /services/nas/*/target/
 /build/
 /out/
 /artifacts/
 /.tools/
-/experiments/quantum/target/
-/experiments/quantum/job-protocol/target/
 *.qcow2
 *.img
 *.iso
@@ -24,8 +25,12 @@
 .env
 .env.*
 !.env.example
+# Private-key and certificate material at any depth.
+*.der
 *.pem
 *.key
+*.p8
+*.pk8
 *.p12
 *.pfx
 .DS_Store

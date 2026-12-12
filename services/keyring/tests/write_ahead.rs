@@ -1055,3 +1055,95 @@ fn failed_export_before_binding_leaves_instance_unbound() {
     );
     assert_eq!(s.snapshot_info(), before);
 }
+
+fn freeze(
+    s: &mut Service,
+    store: &mut Store,
+    e: &mut Entropy,
+) -> Result<SnapshotInfo, WriteAheadError> {
+    s.freeze_for_lock(&VOLUME, &SECRET, store, e)
+}
+
+/// O5: the freeze refuses every mutation, keeps key use, and commits a
+/// pending revocation, so a cold instance loses no allocation or revocation.
+#[test]
+fn freeze_refuses_mutations_and_commits_pending_state_for_lock() {
+    let (mut s, mut e, mut store, sealed) = committed_base();
+    assert_eq!(generate(&mut s, &mut store, &mut e), Ok(1));
+    let kept = seal(&mut s, 1, &mut e).unwrap();
+    store.mode = Mode::Fail;
+    assert_eq!(
+        revoke(&mut s, 0, &mut store, &mut e),
+        Err(WriteAheadError::Failed)
+    );
+    store.mode = Mode::Ok;
+    let generation = store.durable_generation;
+    assert!(!s.lock_ready());
+    let info = freeze(&mut s, &mut store, &mut e).unwrap();
+    assert!(s.lock_ready());
+    assert!(store.durable_generation > generation, "generation reused");
+    assert_eq!((info.created[0], info.revoked[0]), (2, 1));
+    let calls = store.calls;
+    let not_ready = Err(WriteAheadError::Key(Status::NotReady));
+    assert_eq!(generate(&mut s, &mut store, &mut e), not_ready);
+    assert_eq!(revoke(&mut s, 1, &mut store, &mut e), not_ready.map(|_| ()));
+    assert_eq!(revoke(&mut s, 0, &mut store, &mut e), not_ready.map(|_| ()));
+    assert_eq!(store.calls, calls, "a frozen mutation reached the store");
+    assert_eq!(s.generate(0, &mut e), Err(Status::Invalid));
+    assert_eq!(s.revoke(0, 1), Err(Status::Invalid));
+    assert_eq!(unseal(&mut s, 1, &kept, &mut e).unwrap(), PLAINTEXT);
+    let (mut cold, mut ce, _) = reopen(&store);
+    assert_eq!(unseal(&mut cold, 0, &sealed, &mut ce), Err(Status::Revoked));
+    assert_eq!(unseal(&mut cold, 1, &kept, &mut ce).unwrap(), PLAINTEXT);
+}
+
+/// O5 in legacy mode: in-memory allocations become durable at the freeze.
+#[test]
+fn freeze_makes_legacy_state_durable_and_refuses_legacy_mutations() {
+    let (mut s, mut e) = ready(0x2222);
+    let mut store = Store::new();
+    assert_eq!(s.generate(0, &mut e), Ok(0));
+    assert_eq!(
+        freeze(&mut s, &mut store, &mut e).map(|i| i.created[0]),
+        Ok(1)
+    );
+    assert!(s.lock_ready());
+    assert_eq!(s.generate(0, &mut e), Err(Status::Invalid));
+    let (_, _, info) = reopen(&store);
+    assert_eq!(info.created[0], 1);
+}
+
+/// O5 fail closed: `Failed` keeps the freeze and allows a retry; `Unknown`
+/// never becomes ready for LOCK, also after a retry.
+#[test]
+fn freeze_commit_failure_stays_frozen_and_unknown_is_never_lock_ready() {
+    let (mut s, mut e, mut store, _) = committed_base();
+    store.mode = Mode::Fail;
+    assert_eq!(
+        freeze(&mut s, &mut store, &mut e),
+        Err(WriteAheadError::Failed)
+    );
+    assert!(!s.lock_ready());
+    assert_eq!(
+        generate(&mut s, &mut store, &mut e),
+        Err(WriteAheadError::Key(Status::NotReady))
+    );
+    store.mode = Mode::Ok;
+    assert!(freeze(&mut s, &mut store, &mut e).is_ok());
+    assert!(s.lock_ready());
+
+    for mode in [Mode::UnknownLost, Mode::UnknownLanded] {
+        let (mut s, mut e, mut store, _) = committed_base();
+        store.mode = mode;
+        assert_eq!(
+            freeze(&mut s, &mut store, &mut e),
+            Err(WriteAheadError::Unknown)
+        );
+        store.mode = Mode::Ok;
+        assert_eq!(
+            freeze(&mut s, &mut store, &mut e),
+            Err(WriteAheadError::Unknown)
+        );
+        assert!(!s.lock_ready(), "{mode:?}");
+    }
+}

@@ -1,7 +1,104 @@
 //! Pure policy regressions used by the real native init for apps that end on
 //! their own. They do not replace the native app-exit run.
+use nieuw_os_input_core::{
+    wire::{Operation, Request},
+    CancelReason, Event,
+};
 use nieuw_os_sdk_runtime::process::ProcessStatus;
-use nieuw_os_window_session::app_exit::{kind, next_stop, Stop};
+use nieuw_os_window_session::app_exit::{
+    close_request, kind, next_stop, CloseRequests, Stop, APP_CLOSE_REQUEST,
+};
+use nieuw_os_window_session::{apps::MAX_APPS, boot::CONTROL, input::Queue};
+
+#[test]
+fn close_requests_require_current_compositor_exact_shape_and_active_phase() {
+    for apps in 2..=MAX_APPS {
+        for slot in 0..apps {
+            let payload = [APP_CLOSE_REQUEST, slot as u8];
+            assert_eq!(
+                close_request(Some(apps), CONTROL, &payload, apps, true),
+                Some(slot)
+            );
+            for sender in (0..apps + 3).map(Some).chain([None]) {
+                if sender != Some(apps) {
+                    assert_eq!(close_request(sender, CONTROL, &payload, apps, true), None);
+                }
+            }
+            assert_eq!(
+                close_request(Some(apps), CONTROL + 1, &payload, apps, true),
+                None
+            );
+            assert_eq!(
+                close_request(Some(apps), CONTROL, &payload, apps, false),
+                None
+            );
+        }
+        for payload in [
+            &[][..],
+            &[APP_CLOSE_REQUEST],
+            &[APP_CLOSE_REQUEST, apps as u8],
+            &[APP_CLOSE_REQUEST, 0, 0],
+            &[11, 0],
+            &[5, 0],
+        ] {
+            assert_eq!(
+                close_request(Some(apps), CONTROL, payload, apps, true),
+                None
+            );
+        }
+    }
+}
+
+fn request(op: Operation, id: u64, sequence: u64) -> [u8; nieuw_os_input_core::wire::SIZE] {
+    Request {
+        operation: op,
+        id,
+        epoch: 7,
+        arg0: sequence,
+        arg1: 0,
+    }
+    .encode()
+}
+fn sequence(reply: &[u8]) -> u64 {
+    u64::from_le_bytes(reply[48..56].try_into().unwrap())
+}
+
+#[test]
+fn close_waits_for_actual_input_ack_and_for_its_reply_to_leave_the_compositor() {
+    let mut queue = Queue::new(42, 1, 7).unwrap();
+    queue.push(Event::Cancel(CancelReason::Resync)).unwrap();
+    let mut closing = CloseRequests::default();
+    closing.request(0).unwrap();
+    assert!(!closing.take_ready(0, &queue, false, true));
+    let offer = queue.handle(42, &request(Operation::Peek, 1, 0)).unwrap();
+    assert!(!closing.take_ready(0, &queue, false, true));
+    let reply = queue
+        .handle(42, &request(Operation::Ack, 2, sequence(&offer)))
+        .unwrap();
+    assert_eq!(u64::from_le_bytes(reply[24..32].try_into().unwrap()), 0);
+    assert!(!closing.take_ready(0, &queue, true, true));
+    assert!(closing.has_pending());
+    assert!(closing.take_ready(0, &queue, false, true));
+    assert!(!closing.has_pending());
+    assert!(!closing.take_ready(0, &queue, false, true));
+}
+
+#[test]
+fn superseded_offer_does_not_open_close_barrier_and_ended_apps_clear_requests() {
+    let mut queue = Queue::new(42, 1, 7).unwrap();
+    queue.push(Event::Cancel(CancelReason::Resync)).unwrap();
+    let old = queue.handle(42, &request(Operation::Peek, 1, 0)).unwrap();
+    let mut closing = CloseRequests::default();
+    closing.request(0).unwrap();
+    queue.cancel(CancelReason::FocusLost).unwrap();
+    queue
+        .handle(42, &request(Operation::Ack, 2, sequence(&old)))
+        .unwrap();
+    assert!(!closing.take_ready(0, &queue, false, true));
+    assert!(!closing.take_ready(0, &queue, false, false));
+    assert!(!closing.has_pending());
+    assert!(closing.request(MAX_APPS).is_err());
+}
 
 #[test]
 fn only_exit_code_zero_is_a_clean_end() {

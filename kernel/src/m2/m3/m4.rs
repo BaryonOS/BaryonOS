@@ -28,7 +28,7 @@ mod snapshot_wipe;
     not(feature = "native-display-probe"),
     not(feature = "native-fpu")
 ))]
-const MSG: u64 = 0x40011000;
+const MSG: u64 = 0x40021000;
 #[cfg(all(
     not(feature = "milestone-m5"),
     not(feature = "native-qsim-job"),
@@ -39,7 +39,7 @@ const MSG: u64 = 0x40011000;
     not(feature = "native-display-probe"),
     not(feature = "native-fpu")
 ))]
-const OUT: u64 = 0x40012000;
+const OUT: u64 = 0x40022000;
 #[cfg(all(
     not(feature = "milestone-m5"),
     not(feature = "native-qsim-job"),
@@ -317,6 +317,8 @@ fn dispatch(
                 assert!(bytes[64 + length as usize..].iter().all(|byte| *byte == 0));
                 #[cfg(all(feature = "milestone-m6a", not(feature = "native-system")))]
                 super::m5::received(state, slot, args[0], &message);
+                #[cfg(feature = "test-task-grant-volume-ask")]
+                super::system::n7_received(slot, &message);
                 Ok(length)
             }
         }
@@ -833,7 +835,7 @@ mod acceptance {
                 }
                 a.call(s, 0x20, main, MSG + 1, 320, 0, 0, 0);
                 a.call(s, 0x21, main, OUT + 1, 320, 0, 4, 0);
-                a.call(s, 0x20, main, 0x40013000, 320, 0, 0, 0);
+                a.call(s, 0x20, main, 0x40023000, 320, 0, 0, 0);
                 a.call(s, 0x21, main, OUT + 1, 320, 0, 0, 0);
                 a.check(s, OUT + 65, 0);
             }

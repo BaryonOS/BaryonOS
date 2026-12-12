@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "f9f3e60f131e9d3e9575320b2bc7a8a0878cd29c",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-orbitaal-s2-dock",
+  "task": "UI-U native Orbitaal shell: S1 palette and product name, S5 first-use onboarding and broker-backed sign-in, session-menu restart via CONTROL [10], S2 dock Frost and app launcher",
+  "previous_score": 46,
+  "criteria": [
+    "U01",
+    "U05"
+  ],
+  "summary": "46/100 unchanged. The window-session shell uses the Orbitaal palette and shows the product name Baryon OS (S1); first-use onboarding creates a profile through a fail-closed enrolment trait and signs in through the auth broker, with secure text fields that expose no value or length in the semantics tree (S5); the Session page offers Opnieuw opstarten, sent to init as CONTROL [10] (K's reset path, native restart leg pending with K); the dock draws a cached Frost backdrop (ui/graphics blur from #991, factor 4 downsample, recomputed only when size or scale changes, opaque path for a later U05 setting) and a launcher (Super+A or the dock button) with slots Tekst (activates Materiaal) and Afbeeldingen (shown as not in this test version; nothing is started). Host evidence on f9f3e60f: window-session fmt, test, clippy -D warnings (1.90.0 and 1.100.0), tools/test_window_session.py and gen_design_tokens --check exit 0. Native evidence on f9f3e60f: run_window_session at scale 1 (native, workspace, clipboard, trusted-lock gates) and scale 2 (native_scale200 and workspace gates) both passed with raw QEMU exit 33. Not run natively: launcher and onboarding flows (runner does not drive them), restart leg, library and switcher legs. No criterion is accepted by this change."
+}

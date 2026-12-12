@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "7db521a8d037ab8de1b626e7a7d65288c1dda450",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/test-bundle-retention",
+  "task": "Keep a manually dispatched Windows QEMU test-version ZIP for 14 days so the owner's feedback period is covered (#494).",
+  "previous_score": 46,
+  "criteria": [
+    "R03"
+  ],
+  "summary": "46/100 unchanged. Delivery plumbing only: the preserve-evidence package upload keeps the verified ZIP for 14 days on workflow_dispatch runs and one day on pull request and push runs. No build, test, gate, runner or trigger changes; R03 stays open."
+}

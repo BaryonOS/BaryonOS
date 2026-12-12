@@ -21,6 +21,31 @@ NS_BYTES = 4288
 CORE_GENERATION = 11
 # Eleven snapshot publications; all but the first also purge old volume history.
 VOLUME_GENERATION = 21
+# ADR-P02-GUEST-VOLUME-20261209: the guest's volume domain 1 (objects 8..15).
+GUEST_OBJECTS = range(volume_disk.PER_DOMAIN, volume_disk.OBJECTS)
+# Bounds analyse's fixture search over guest objects; far above two checkpoint
+# generations plus staging per boot.
+GUEST_CLOCK_LIMIT = 64
+
+
+def check_clocks(table: dict, generation: int, label: str) -> None:
+    """Domain 0 holds exactly `generation` NAS publications; domain 1 is bounded."""
+    clocks = table["clocks"]
+    if clocks[0] != generation or not 0 <= clocks[1] <= GUEST_CLOCK_LIMIT:
+        raise ValueError(f"unexpected {label} volume publication count or domain")
+
+
+def untouched_or_sealed(decoded: dict) -> bool:
+    """Domain-0 objects 1..7 untouched; domain-1 objects ciphertext only.
+    shortcut: rejects any plaintext fixture only; check the sealed record
+    framing once the guest writes its checkpoint (ADR item 5c)."""
+    objects = decoded["objects"]
+    return (
+        all(obj["revision"] == 0 for obj in objects[1:volume_disk.PER_DOMAIN])
+        and all(v["content_revision"] is None
+                for obj in objects[volume_disk.PER_DOMAIN:] for v in obj["versions"])
+        and all(c["revision"] == 0 for c in decoded["collections"])
+    )
 
 
 def principal(pid: int) -> bytes:
@@ -94,11 +119,10 @@ def check_image(
         (volume_disk.FIRST + volume_disk.VOLUME_SECTORS) * volume_disk.SECTOR
     ]
     table = volume_disk.choose(volume)
-    if table["generation"] != VOLUME_GENERATION or table["clocks"] != [VOLUME_GENERATION, 0]:
-        raise ValueError("unexpected fixed-probe volume publication count or domain")
+    check_clocks(table, VOLUME_GENERATION, "fixed-probe")
     # Bound revisions before analyse's fixture search; arbitrary u64 revisions
     # must not turn a malicious image into an effectively unbounded host loop.
-    decoded = volume_disk.analyse(image, opaque=frozenset({0}))
+    decoded = volume_disk.analyse(image, opaque=frozenset({0, *GUEST_OBJECTS}))
     authority = decoded["objects"][0]
     if (
         not authority["present"]
@@ -107,8 +131,7 @@ def check_image(
         or authority["collection"] != 0
         or authority["tags"] != 0
         or authority["kind"] != 0
-        or any(obj["revision"] != 0 for obj in decoded["objects"][1:])
-        or any(c["revision"] != 0 for c in decoded["collections"])
+        or not untouched_or_sealed(decoded)
     ):
         raise ValueError("authority object history or unrelated volume state changed")
     current = authority["versions"][0]
@@ -214,9 +237,8 @@ def authority_versions(image: bytes, generation: int, history: int, label: str) 
         (volume_disk.FIRST + volume_disk.VOLUME_SECTORS) * volume_disk.SECTOR
     ]
     table = volume_disk.choose(volume)
-    if table["generation"] != generation or table["clocks"] != [generation, 0]:
-        raise ValueError(f"unexpected {label} volume publication count or domain")
-    decoded = volume_disk.analyse(image, opaque=frozenset({0}))
+    check_clocks(table, generation, label)
+    decoded = volume_disk.analyse(image, opaque=frozenset({0, *GUEST_OBJECTS}))
     authority = decoded["objects"][0]
     if (
         not authority["present"]
@@ -225,8 +247,7 @@ def authority_versions(image: bytes, generation: int, history: int, label: str) 
         or authority["collection"] != 0
         or authority["tags"] != 0
         or authority["kind"] != 0
-        or any(obj["revision"] != 0 for obj in decoded["objects"][1:])
-        or any(c["revision"] != 0 for c in decoded["collections"])
+        or not untouched_or_sealed(decoded)
     ):
         raise ValueError(f"{label} authority history or unrelated volume state differs")
     if any(v["name"] != "nas-authority-v1" or v["length"] != SNAPSHOT_BYTES

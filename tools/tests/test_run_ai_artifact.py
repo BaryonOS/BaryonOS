@@ -208,6 +208,7 @@ class PinnedImageCommand(unittest.TestCase):
 
     def check(self, report: dict) -> str:
         import run_fpu
+        run_fpu.BUILD.mkdir(parents=True, exist_ok=True)  # a fresh checkout has no build/ yet
         with tempfile.TemporaryDirectory(dir=run_fpu.BUILD) as build:
             run = Path(build) / "run" / "native-ai-artifact-load-x"
             run.mkdir(parents=True)

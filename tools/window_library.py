@@ -17,13 +17,17 @@ TITLE = "Reisnotities"
 # U03 writable rename: still matches the "reis" search of the cold and read-only legs.
 RENAMED = "Reisverslag"
 COLLECTION = "Reis"
+# FR-O07: occurs in ORIGINAL only, never in a document name.
+BODY_WORD = "duinen"
 ORIGINAL = b"een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee"
 EDITED = b"een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee"
 WRITE_PHASES = ("library-empty", "library-named-draft", "library-saved",
                 "library-organized", "library-edited", "library-revision-saved",
                 "library-history", "library-restored", "library-search", "library-opened",
                 "library-renamed-saved")
-COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history")
+# FR-O07: the last two search a body-only word after the cold reopen (SEARCH 24).
+COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history",
+               "library-cold-content-search", "library-cold-content-opened")
 PHASES = WRITE_PHASES + COLD_PHASES
 # U03-T3 part 2: the read-only profile boots the library image and every write is
 # refused by the volume service. Frames come from the host controller over the
@@ -33,12 +37,11 @@ READONLY_PHASES = ("readonly-list", "readonly-opened", "readonly-organize-denied
                    "readonly-renamed", "readonly-rename-save-denied", "readonly-rename-restored")
 READONLY_FEATURE = "test-window-session-readonly"
 # U03 client read-only mode (#889): the client refuses edits itself, so no write
-# reaches the service. F2 and Ctrl+G refusals present no new frame, so their
-# ERRORS (3, 4) first appear on the frame after Esc (U trace, #494 c7547113082).
+# reaches the service. Since #915, F2 and Ctrl+G refusals each present a visible
+# read-only explanation, so ERRORS 3 and 4 are frame-checked phases (#902 c7547179262).
 READONLY_MODE_PHASES = ("readonly-mode-list", "readonly-mode-opened",
-                        "readonly-mode-typing-refused", "readonly-mode-save-refused")
-# No host frame exists for the list after Esc; it is checked by counters only.
-READONLY_MODE_ERRORS = 4
+                        "readonly-mode-typing-refused", "readonly-mode-save-refused",
+                        "readonly-mode-rename-refused", "readonly-mode-organize-refused")
 READONLY_MODE_FEATURE = "test-window-session-readonly-mode"
 WRITABLE_FEATURE = "native-window-session-probe"
 # One refused organize, one refused content save and one refused rename-then-save,
@@ -87,9 +90,10 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
         checkpoint("readonly-mode-typing-refused", contents=ORIGINAL, dirty=0, saves=0, errors=1)
         key("ctrl", "s")
         checkpoint("readonly-mode-save-refused", contents=ORIGINAL, dirty=0, saves=0, errors=2)
-        key("f2"); key("ctrl", "g"); key("esc")
-        checkpoint("readonly-mode-rename-organize-refused", dirty=0, saves=0,
-                   errors=READONLY_MODE_ERRORS, oracle=False)
+        key("f2")
+        checkpoint("readonly-mode-rename-refused", contents=ORIGINAL, dirty=0, saves=0, errors=3)
+        key("ctrl", "g")
+        checkpoint("readonly-mode-organize-refused", contents=ORIGINAL, dirty=0, saves=0, errors=4)
         return
     if readonly:
         # Every write below is a real keystroke the volume service must refuse; the
@@ -123,7 +127,14 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
         checkpoint("library-cold-opened", contents=ORIGINAL, dirty=0, saves=0)
         key("alt", "h")
         checkpoint("library-cold-history", contents=ORIGINAL, dirty=0, saves=0)
-        key("esc")
+        # The search field keeps "reis"; clear it as a user would.
+        key("esc"); key("esc"); key("ctrl", "f")
+        for _ in "reis":
+            key("backspace")
+        text(BODY_WORD)
+        checkpoint("library-cold-content-search", dirty=0, saves=0)
+        key("ret")
+        checkpoint("library-cold-content-opened", contents=ORIGINAL, dirty=0, saves=0)
         return
     checkpoint("library-empty", dirty=0, saves=0)
     key("ret"); key("f2"); text(TITLE); key("ret")

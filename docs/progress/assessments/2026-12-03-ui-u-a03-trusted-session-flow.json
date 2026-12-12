@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-03",
+  "source_commit": "de8cdd0e6e95da47ccc935a281bb044b5c4b48c2",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a03-trusted-session-flow",
+  "task": "GOLF A03 box 4 (owner U): host-first trusted session flow in window-session that binds the kernel session principal after authentication and retires it on sign-out and replacement",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. Host code only: sdk/examples/window-session/src/principal.rs, behind the TEST feature test-window-session-issue, binds a session through session_open (0xD2) only inside AuthBroker::activate after authentication, locks and unlocks the same key through session_set_state (0xD3), and retires through session_retire (0xD4) on sign-out and replacement. Eleven host tests against a model of the kernel session table cover stale generations, kernel-retired sessions, forged or unauthenticated identity (zero kernel calls) and a full table; four mutation controls go red. No kernel profile, native run or hosted evidence exists yet, so A03 stays open."
+}

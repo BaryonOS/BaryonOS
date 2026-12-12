@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -73,7 +74,36 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertIn("-S", arguments)
         self.assertEqual(arguments[arguments.index("-nic") + 1], "none")
 
-    def window_profile(self):
+    def test_launcher_attaches_user_networking_only_for_the_net_profile(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        start = launcher.index("$arguments = @(")
+        split = launcher.index("    if ($network) {", start)
+        base = launcher[start:split]
+        self.assertNotIn("-nic", base)
+        self.assertNotIn("-netdev", base)
+        self.assertIn('$network = $manifest.kernel_feature -eq "native-window-session-net"', launcher)
+        self.assertIn('$expectedProcesses = if ($network) { 9 } else { 8 }', launcher)
+        branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
+        network, offline = branch.split("} else {")
+        # Tested equals delivered: the exact argument list of the native runner's NETWORK.
+        self.assertEqual(re.findall(r'"([^"]+)"', network[network.index("@("):]), [
+            "-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
+            "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",
+            "-netdev", "user,id=net0,restrict=off,ipv6=off",
+            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile=",
+        ])
+        self.assertIn('@("-nic", "none")', offline)
+
+    def test_interactive_launcher_allows_the_guest_restart_to_boot_again(self):
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        base = launcher[launcher.index("$arguments = @("):launcher.index("$configuration = [ordered]@{")]
+        # The guest's successful reset must not be changed into host QEMU exit.
+        self.assertNotIn('"-no-reboot"', base)
+        self.assertNotIn('"-action", "reboot=shutdown"', base)
+        self.assertIn('guest_restart = "reset-and-boot"', launcher)
+
+    def window_profile(self, feature=None):
         kernel = bytearray(b"window-kernel")
         apps = []
         for name in package.WINDOW_APP_NAMES:
@@ -81,8 +111,15 @@ class WindowsQemuPackageTests(unittest.TestCase):
             kernel.extend(data)
             (self.apps_dir / (name + ".elf")).write_bytes(data)
             apps.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "elf": {"name": name}})
+        if feature == package.WINDOW_NET_PROFILE:
+            service = b"network-service"
+            kernel.extend(service)
+            (self.build / "users/network-service").mkdir(parents=True)
+            (self.build / "users/network-service/network-service.elf").write_bytes(service)
+            self.manifest["materiaal"]["network_service"] = {
+                "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": "network-service"}}
         (self.esp / "kernel.elf").write_bytes(kernel)
-        self.manifest.update(kernel_feature=package.WINDOW_PROFILE, loader_feature="desktop-mode")
+        self.manifest.update(kernel_feature=feature or package.WINDOW_PROFILE, loader_feature="desktop-mode")
         self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
         self.manifest["materiaal"]["apps"] = apps
         self.save_manifest()
@@ -116,6 +153,41 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertEqual(result["kernel_feature"], package.WINDOW_PROFILE)
         self.assertEqual(result["loader_feature"], "desktop-mode")
         self.assertEqual([app["name"] for app in result["materiaal"]["apps"]], list(package.WINDOW_APP_NAMES))
+
+    def test_network_window_profile_packages_with_its_service_and_limitation(self):
+        self.window_profile(package.WINDOW_NET_PROFILE)
+        output = self.root / "window-net.zip"
+        self.package_to(output)
+        with zipfile.ZipFile(output) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+        self.assertEqual(manifest["kernel_feature"], package.WINDOW_NET_PROFILE)
+        self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1)
+        self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
+
+    def test_network_window_profile_requires_its_bound_service(self):
+        expected = {"missing": "exact non-probe", "not-embedded": "Network service ELF",
+                    "foreign-profile": "exact non-probe"}
+        for case in expected:
+            with self.subTest(case=case):
+                self.manifest["materiaal"].pop("network_service", None)
+                service_dir = self.build / "users/network-service"
+                if service_dir.exists():
+                    for child in service_dir.iterdir():
+                        child.unlink()
+                    service_dir.rmdir()
+                self.window_profile(package.WINDOW_NET_PROFILE)
+                if case == "missing":
+                    del self.manifest["materiaal"]["network_service"]
+                elif case == "not-embedded":
+                    kernel = (self.esp / "kernel.elf").read_bytes().replace(b"network-service", b"")
+                    (self.esp / "kernel.elf").write_bytes(kernel)
+                    self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
+                else:
+                    self.manifest["kernel_feature"] = package.WINDOW_PROFILE
+                self.save_manifest()
+                with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
+                    with self.assertRaisesRegex(ValueError, expected[case]):
+                        package.validate_build(self.build, verify_source=False)
 
     def test_actual_builder_metadata_remains_compatible_with_ordinary_packages(self):
         # Exercise the producer and consumer together: an extra false-valued
@@ -205,7 +277,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             self.assertEqual(manifest["loader_feature"], "desktop-mode")
             self.assertEqual(manifest["session"], {
                 "classification": "public-workspace-research", "authentication_integrated": False,
-                "initial_processes": 8, "width": 1280, "height": 720,
+                "initial_processes": 8, "app_count": 2, "width": 1280, "height": 720,
             })
             for source, name in package.GRAPHICS_FILES:
                 data = archive.read(name)

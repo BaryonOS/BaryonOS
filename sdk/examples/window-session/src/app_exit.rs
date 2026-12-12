@@ -1,10 +1,77 @@
 //! Init's handling of apps that end on their own (app-close contract on #1041):
 //! init tells the compositor once per compositor with CONTROL
 //! `[APP_ENDED, slot, kind]` and stops waiting for that app.
+use crate::{
+    apps::MAX_APPS,
+    boot::{Invalid, CONTROL},
+    input::Queue,
+};
 use nieuw_os_sdk_runtime::process::ProcessStatus;
 
 /// CONTROL opcode init sends the compositor for an ended app.
 pub const APP_ENDED: u8 = 11;
+/// A user close request, compositor -> init `[12, slot]`, init -> app `[12]`.
+/// This request grants no authority and is not an app-end acknowledgement.
+pub const APP_CLOSE_REQUEST: u8 = 12;
+
+/// Decode only the current compositor's bounded request in an ordinary session.
+/// The caller rejects transferred capabilities before dispatching any control.
+pub fn close_request(
+    sender_index: Option<usize>,
+    tag: u64,
+    payload: &[u8],
+    app_count: usize,
+    active: bool,
+) -> Option<usize> {
+    let &[APP_CLOSE_REQUEST, slot] = payload else {
+        return None;
+    };
+    let index = usize::from(slot);
+    (active
+        && (2..=MAX_APPS).contains(&app_count)
+        && sender_index == Some(app_count)
+        && tag == CONTROL
+        && index < app_count)
+        .then_some(index)
+}
+
+/// Preserve input ordering across the separate app-input and init-control paths.
+#[derive(Default)]
+pub struct CloseRequests {
+    pending: u8,
+}
+impl CloseRequests {
+    pub fn request(&mut self, slot: usize) -> Result<(), Invalid> {
+        if slot >= MAX_APPS {
+            return Err(Invalid);
+        }
+        self.pending |= 1 << slot;
+        Ok(())
+    }
+    pub fn has_pending(&self) -> bool {
+        self.pending != 0
+    }
+    pub fn take_ready(
+        &mut self,
+        slot: usize,
+        input: &Queue,
+        reply_pending: bool,
+        live: bool,
+    ) -> bool {
+        if slot >= MAX_APPS || self.pending & (1 << slot) == 0 {
+            return false;
+        }
+        if !live {
+            self.pending &= !(1 << slot);
+            return false;
+        }
+        if input.has_pending() || reply_pending {
+            return false;
+        }
+        self.pending &= !(1 << slot);
+        true
+    }
+}
 
 /// `kind` for the compositor: 0 for a clean exit with code 0, 1 for any other
 /// end (non-zero code, fault, kill). `None` while the app runs.

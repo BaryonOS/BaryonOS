@@ -74,7 +74,7 @@ pub struct InitState {
     pub registry_empty: bool,
     pub received: bool,
     pub running: bool,
-    pub ready_mask: u8,
+    pub ready_mask: u16,
     pub recovering: bool,
     /// Any retained recovery phase must finish before the supervisor parks.
     pub recovery_pending: bool,
@@ -82,10 +82,13 @@ pub struct InitState {
 }
 impl InitState {
     pub fn quiescent(self) -> bool {
+        self.quiescent_with_apps(2)
+    }
+    pub fn quiescent_with_apps(self, apps: usize) -> bool {
         self.registry_empty
             && !self.received
             && self.running
-            && self.ready_mask == 31
+            && Some(self.ready_mask) == crate::recovery::ready_mask(apps)
             && !self.recovering
             && !self.recovery_pending
             && !self.stopping

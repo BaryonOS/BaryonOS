@@ -1,0 +1,81 @@
+//! Launcher app slots (S2). A slot only names what the trusted shell can
+//! already reach: a window of a process that init spawned from this boot
+//! image. The launcher never spawns a process, so it adds no capability use.
+use nieuw_os_graphics::Icon;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Launch {
+    /// Activates boot-image window `index` (the existing dock path).
+    Window(usize),
+    /// The app is not in this boot image: the launcher shows `row` and a
+    /// notice, and never starts or activates anything.
+    Missing { row: &'static str },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AppSlot {
+    /// Stable identifier, independent of the Dutch label.
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: Icon,
+    pub launch: Launch,
+}
+
+impl AppSlot {
+    /// Launcher row text: the label, or the missing-app explanation.
+    pub const fn row(&self) -> &'static str {
+        match self.launch {
+            Launch::Window(_) => self.label,
+            Launch::Missing { row } => row,
+        }
+    }
+}
+
+/// Maximum app records in WINCOMP1. Capacity does not mean installed apps.
+pub const MAX_APPS: usize = 8;
+
+/// Canonical window order shared with the kernel image manifest. The shell
+/// exposes only the active prefix supplied by the validated boot record.
+/// A catalogue entry alone grants no capability and launches no process.
+pub const APP_SLOTS: [AppSlot; 6] = [
+    AppSlot {
+        id: "materiaal",
+        label: "Materiaal",
+        icon: Icon::Material,
+        launch: Launch::Window(0),
+    },
+    AppSlot {
+        id: "rekenmachine",
+        label: "Rekenmachine",
+        icon: Icon::Apps,
+        launch: Launch::Window(1),
+    },
+    AppSlot {
+        id: "afbeeldingen",
+        label: "Afbeeldingen",
+        icon: Icon::Apps,
+        launch: Launch::Window(2),
+    },
+    AppSlot {
+        id: "tabellen",
+        label: "Tabellen",
+        icon: Icon::Apps,
+        launch: Launch::Window(3),
+    },
+    AppSlot {
+        id: "diagnostiek",
+        label: "Diagnostiek",
+        icon: Icon::Settings,
+        launch: Launch::Window(4),
+    },
+    AppSlot {
+        id: "downloads",
+        label: "Downloads",
+        icon: Icon::Apps,
+        launch: Launch::Window(5),
+    },
+];
+
+pub fn window_slot(index: usize) -> Option<&'static AppSlot> {
+    APP_SLOTS.get(index)
+}

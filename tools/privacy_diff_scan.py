@@ -8,6 +8,7 @@ a file outside the repository); no public workflow sets it.
 """
 
 import argparse
+import ast
 import difflib
 import fnmatch
 import ipaddress
@@ -183,11 +184,139 @@ def load_denylist() -> list[str]:
             if line.strip() and not line.strip().startswith("#")]
 
 
-def scan_line(path: str, text: str, entries: list[dict], denylist: list[str]) -> list[str]:
+def _literal_console_buffer(value: ast.expr) -> bool:
+    """Only fixed manifest-pass markers qualify, never opaque or unknown expressions."""
+    if not isinstance(value, ast.Constant) or not isinstance(value.value, (str, bytes)):
+        return False
+    try:
+        text = value.value.decode("ascii") if isinstance(value.value, bytes) else value.value
+    except UnicodeError:
+        return False
+    return bool(text.endswith("\n")
+                and all(re.fullmatch(r"[A-Z][A-Z_]*:MANIFEST:PASS", line) for line in text.splitlines())
+                and not scan_line("", text, [], []))
+
+
+def _rhs_data_literals(value: ast.expr) -> bool:
+    """Nested literals remain data; only the fixed status-truncation bound is exempt."""
+    literals = {node for node in ast.walk(value) if isinstance(node, (ast.Constant, ast.JoinedStr))}
+    for node in ast.walk(value):
+        if not (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice)
+                and node.slice.lower is None and node.slice.step is None
+                and isinstance(node.slice.upper, ast.UnaryOp) and isinstance(node.slice.upper.op, ast.USub)):
+            continue
+        bound = node.slice.upper.operand
+        if not (isinstance(bound, ast.Call) and isinstance(bound.func, ast.Name) and bound.func.id == "len"
+                and len(bound.args) == 1 and not bound.keywords):
+            continue
+        marker = bound.args[0]
+        if isinstance(marker, ast.Constant) and marker.value == b"NET:STATUS:END\n":
+            literals.discard(marker)  # Only this node, never an equal literal elsewhere in the RHS.
+    return bool(literals)
+
+
+# Visible namespace, execution and reflection access disables the optional syntax exemption.
+# This is a conservative fallback, not an analysis of arbitrary Python runtime effects.
+PYTHON_DYNAMIC_NAMES = {
+    "globals", "locals", "vars", "exec", "eval", "compile", "getattr", "setattr", "delattr",
+    "builtins", "__builtins__", "__import__", "import_module", "__dict__", "__globals__",
+    "__getattr__", "__getattribute__", "__setattr__", "__delattr__", "attrgetter", "methodcaller",
+    "modules", "f_globals", "f_locals", "f_builtins", "f_back", "tb_frame", "__traceback__",
+    "gi_frame", "cr_frame", "ag_frame", "_getframe", "_current_frames", "currentframe",
+    "getouterframes", "getinnerframes", "getframeinfo", "getmodule", "getclosurevars", "stack", "trace",
+    "getattr_static", "getmembers", "getmembers_static",
+}
+
+
+def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]]]:
+    """Exact name spans that satisfy the conservative Python syntax exception.
+
+    Parse the whole blob so comments and multiline strings cannot impersonate code. Only a
+    simple assignment to `serial` with an Add expression qualifies. Its first name must have
+    one module-level literal marker buffer binding and no other syntactic binding of that
+    name anywhere in the blob.
+    Visible dynamic namespace access, including aliases and passed references, cancels it.
+    Standalone opaque values and unsupported syntax/encoding retain the ordinary text scan.
+    """
+    if not path.endswith(".py"):
+        return {}
+    try:
+        source = data.decode("utf-8")
+        tree = ast.parse(source)
+    except (UnicodeError, SyntaxError, ValueError, RecursionError):
+        return {}
+    # str.splitlines (the text scanner) recognises more separators than Python's parser.
+    if any(char in source for char in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
+        return {}
+    lines = source.splitlines()
+    declarations = {node.targets[0].id: node for node in tree.body
+                    if isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and _literal_console_buffer(node.value)}
+    for node in ast.walk(tree):
+        names = ()
+        if isinstance(node, ast.Name):
+            names = (node.id,)
+        elif isinstance(node, ast.Attribute):
+            names = (node.attr,)
+        elif isinstance(node, ast.alias):
+            names = (*node.name.split("."), node.asname)
+        elif isinstance(node, ast.ImportFrom):
+            names = (node.module or "").split(".")
+        if any(name in PYTHON_DYNAMIC_NAMES for name in names):
+            return {}
+        rebound = ()
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            declaration = declarations.get(node.id)
+            if declaration is not None and node is declaration.targets[0]:
+                continue
+            rebound = (node.id,)
+        elif isinstance(node, ast.arg):
+            rebound = (node.arg,)
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                return {}  # A star import can bind any name.
+            rebound = (node.asname or node.name.split(".")[0],)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                               ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            rebound = (node.name,)
+        elif isinstance(node, ast.MatchMapping):
+            rebound = (node.rest,)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            rebound = node.names
+        elif type(node).__name__ in ("TypeVar", "ParamSpec", "TypeVarTuple"):
+            rebound = (node.name,)
+        for name in rebound:
+            declarations.pop(name, None)
+    spans = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "serial"
+                and isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Add)):
+            continue
+        if _rhs_data_literals(node.value):
+            continue
+        first = node.value
+        while isinstance(first, ast.BinOp) and isinstance(first.op, ast.Add):
+            first = first.left
+        declaration = declarations.get(first.id) if isinstance(first, ast.Name) else None
+        if declaration is None or declaration.lineno >= node.lineno:
+            continue
+        # AST columns count UTF-8 bytes; regex spans count Unicode characters.
+        line = lines[first.lineno - 1].encode("utf-8")
+        start = len(line[:first.col_offset].decode("utf-8"))
+        end = len(line[:first.end_col_offset].decode("utf-8"))
+        spans.setdefault(first.lineno, set()).add((start, end))
+    return spans
+
+
+def scan_line(path: str, text: str, entries: list[dict], denylist: list[str],
+              python_names: set[tuple[int, int]] | tuple = ()) -> list[str]:
     found = []
     for rule, patterns in RULES.items():
         for match in (m for pattern in patterns for m in pattern.finditer(text)):
             value = match.group(1) if match.groups() else match.group(0)
+            if rule == "serial-field" and match.span(1) in python_names:
+                continue
             # The allowlist names its reviewed CIDRs on cidr lines only; its other lines are scanned in full.
             if rule == "private-ip" and path == ALLOWLIST and re.fullmatch(r"\s*cidr\s*=\s*\"[^\"#]*\"\s*", text):
                 continue
@@ -360,8 +489,13 @@ def main(argv=None) -> int:
 
     def scan_pair(base: str, head: str) -> set[tuple[str, int, str]]:
         files = []
-        found = {(path, line, rule) for path, line, text in added_lines(base, head, ROOT, files)
-                 for rule in scan_line(path, text, entries, denylist)}
+        lines = added_lines(base, head, ROOT, files)
+        candidates = {path for path, line, text in lines if line > 0 and path.endswith(".py")
+                      and any(pattern.search(text) for pattern in RULES["serial-field"])}
+        # Select on added lines only, but parse the full commit blob for strings and rebinding.
+        names = {path: python_serial_names(path, data) for path, data, _ in files if path in candidates}
+        found = {(path, line, rule) for path, line, text in lines
+                 for rule in scan_line(path, text, entries, denylist, names.get(path, {}).get(line, ()))}
         return found | {(path, 0, rule) for path, data, added in files
                         for rule in file_findings(path, data, added, entries)}
 

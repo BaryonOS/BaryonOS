@@ -137,7 +137,7 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             open_menu(&mut scene, &mut damage);
             assert_eq!(
                 scene.window_menu_bounds(),
-                Rect::new(menus[index].0, menus[index].1, 300 * s, 184 * s)
+                Rect::new(menus[index].0, menus[index].1, 300 * s, 228 * s)
             );
             tap(&mut scene, &mut damage, PhysicalKey::Escape);
         }
@@ -282,6 +282,8 @@ fn modal_keyboard_navigation_cancellation_and_owned_keys_do_not_leak() {
         .unwrap());
 
     open_menu(&mut scene, &mut damage);
+    // Close is now the fourth row; the third row still changes workspace mode.
+    tap(&mut scene, &mut damage, PhysicalKey::Up);
     tap(&mut scene, &mut damage, PhysicalKey::Up);
     for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
         assert!(scene
@@ -292,7 +294,7 @@ fn modal_keyboard_navigation_cancellation_and_owned_keys_do_not_leak() {
     assert!(!scene.visible(1));
     open_menu(&mut scene, &mut damage);
     let mut backtab = Set1Keyboard::new();
-    for byte in [0x2a, 0x0f, 0x8f, 0xaa] {
+    for byte in [0x2a, 0x0f, 0x8f, 0x0f, 0x8f, 0xaa] {
         let event = backtab.feed(byte).unwrap().unwrap();
         assert!(scene.palette_key(event, &mut damage).unwrap());
     }

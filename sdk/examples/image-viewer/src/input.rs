@@ -1,0 +1,25 @@
+//! The native input boundary, also exercised through the real INP1 service.
+use nieuw_os_image_viewer::Viewer;
+use nieuw_os_input_client::{AckOutcome, CancelReason, Event, Offer, Session, Transport};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Session(nieuw_os_input_client::Error),
+    Viewer(nieuw_os_image_viewer::Error),
+}
+
+pub fn apply<T: Transport>(
+    viewer: &mut Viewer<'_>,
+    session: &mut Session<T>,
+    offer: &Offer,
+) -> Result<AckOutcome, Error> {
+    // ACK borrows the offer. Lost focus, a retired service or an uncertain
+    // response must never commit the old zoom, drag or close action.
+    let outcome = session.ack(offer).map_err(Error::Session)?;
+    let event = match outcome {
+        AckOutcome::Acknowledged => offer.event(),
+        AckOutcome::Superseded => Event::Cancel(CancelReason::Resync),
+    };
+    viewer.input(event).map_err(Error::Viewer)?;
+    Ok(outcome)
+}
