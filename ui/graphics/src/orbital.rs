@@ -58,6 +58,32 @@ pub enum Symbol {
     EmptyFiles,
 }
 
+impl super::Icon {
+    /// Resolve existing action identifiers without changing their wire values.
+    pub fn symbol(self) -> Symbol {
+        match self {
+            Self::Folder => Symbol::Files,
+            Self::Material => Symbol::Document,
+            Self::Apps => Symbol::Apps,
+            Self::Search => Symbol::Search,
+            Self::Close => Symbol::Close,
+            Self::Minimize => Symbol::Minimize,
+            Self::Maximize => Symbol::Maximize,
+            Self::Lock | Self::Shield => Symbol::Lock,
+            Self::User | Self::Fingerprint => Symbol::User,
+            Self::Key => Symbol::Access,
+            Self::ChevronLeft => Symbol::Back,
+            Self::ChevronRight => Symbol::Forward,
+            Self::Check => Symbol::Check,
+            Self::Settings => Symbol::Settings,
+            Self::Power => Symbol::Power,
+            Self::Add => Symbol::Add,
+            Self::Refresh => Symbol::Versions,
+            Self::Network => Symbol::Internet,
+        }
+    }
+}
+
 impl Canvas<'_> {
     /// Render a tinted design symbol in absolute coordinates, including its particle.
     pub fn symbol(&mut self, r: Rect, symbol: Symbol, color: u32) {

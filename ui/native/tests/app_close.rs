@@ -2,6 +2,7 @@
 //! service. RAM sectors are host regression evidence, not native persistence.
 #[allow(dead_code)]
 mod common;
+use nieuw_os_graphics::text::labels::UI;
 
 use common::{controller, Host, Port, INPUT_EPOCH};
 use nieuw_os_document_session::{
@@ -134,7 +135,7 @@ fn dirty_close_has_safe_focus_named_dialog_and_no_implicit_transaction() {
             .iter()
             .find(|node| node.id == SemanticId::CloseDialog)
             .unwrap();
-        assert_eq!(dialog.label, "Programma sluiten");
+        assert_eq!(dialog.label, UI.editor_close_app);
         for id in [
             SemanticId::SaveAndBack,
             SemanticId::KeepEditing,
@@ -355,7 +356,7 @@ fn ordinary_back_save_and_discard_do_not_close_the_app() {
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             assert!(nodes[..count]
                 .iter()
-                .any(|n| n.id == SemanticId::CloseDialog && n.label == "Onopgeslagen wijzigingen"));
+                .any(|n| n.id == SemanticId::CloseDialog && n.label == UI.editor_unsaved));
             if discard {
                 activate(ui, SemanticId::Discard).unwrap();
             } else {

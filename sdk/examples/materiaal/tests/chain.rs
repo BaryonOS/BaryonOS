@@ -791,8 +791,8 @@ fn complete_chain() {
             staging: &mut s,
         },
     );
-    assert_semantic_node(&a, Role::Heading, "Nebula", None, false, true, false);
-    assert_semantic_node(&a, Role::Button, "Nieuw document", None, true, true, false);
+    assert_semantic_node(&a, Role::Heading, "Files", None, false, true, false);
+    assert_semantic_node(&a, Role::Button, "New document", None, true, true, false);
     undersized_semantics_buffer_is_atomic(&a);
     finish_paint(&mut a);
     assert!(a.evidence().ready);
@@ -835,7 +835,7 @@ fn complete_chain() {
     assert_semantic_node(
         &a,
         Role::Status,
-        "Op dit apparaat opgeslagen.",
+        "Saved to this device.",
         None,
         false,
         true,
@@ -1877,7 +1877,7 @@ fn readonly_ctrl_s_is_refused_visibly() {
     assert_semantic_node(
         &a,
         Role::Status,
-        "Alleen lezen: wijzigen is niet toegestaan.",
+        "Read-only. Changes are not allowed.",
         None,
         false,
         true,
