@@ -259,11 +259,10 @@ impl Desktop {
                     height: 44,
                 };
                 [
-                    // The horizon mark opens Zenit; deliberately no "Start".
                     Some((Target::Start, button(dock.x + 6), UI.menu)),
                     Some((Target::Search, button(dock.x + 58), UI.search)),
                     Some((Target::Pinned, button(pinned_x), UI.files)),
-                    Some((Target::SignOut, button(power_x), "Afmelden")),
+                    Some((Target::SignOut, button(power_x), UI.sign_out)),
                     if self.page == Page::Search {
                         Some((
                             Target::SearchField,

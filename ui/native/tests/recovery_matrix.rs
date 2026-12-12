@@ -57,7 +57,7 @@ use volume_core::{
     wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
 
-const GENERIC: &str = "Action failed. Your text stays open.";
+const GENERIC: &str = nieuw_os_graphics::text::labels::UI.fs_failed;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fault {

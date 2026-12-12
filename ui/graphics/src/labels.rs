@@ -91,6 +91,7 @@ catalog! {
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
+    sign_out: "Sign out", "Afmelden";
     files: "Files", "Bestanden";
     projects: "Projects", "Projecten";
     menu: "Menu", "Menu";

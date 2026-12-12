@@ -2902,7 +2902,7 @@ impl Paint<'_> {
                                     width: 28,
                                     height: 32,
                                 },
-                                Icon::Material,
+                                Icon::Folder,
                                 private,
                                 1,
                             );
@@ -2960,7 +2960,7 @@ impl Paint<'_> {
                                     width: if compact { 24 } else { 40 },
                                     height: if compact { 30 } else { 44 },
                                 },
-                                Icon::Material,
+                                Icon::Folder,
                                 ON_TILE,
                                 2,
                             );
@@ -3147,7 +3147,7 @@ impl Paint<'_> {
                                     width: 18,
                                     height: 20,
                                 },
-                                Icon::Material,
+                                Icon::Folder,
                                 ON_TILE,
                                 1,
                             );
