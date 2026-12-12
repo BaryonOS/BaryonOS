@@ -64,6 +64,37 @@ This is a qualitative budget. No source supports a magic percentage of innovatio
 
 **Technical regression:** later implementation requires state/broker tests, build/type/lint checks where applicable, real keyboard/focus/screenreader trials, contrast and scaling/reduced motion, responsive layout and recovery after interruption. At present, only document consistency, source routes, matrix coverage and repository scope have been checked; there is no user measurement or new native acceptance.
 
+### Migration checks for Orbital v2 (12 December 2026)
+
+These proposed checks exercise the [existing release matrix](../FULL-TEST-RELEASE.md).
+The [switching research](../research/2026-11-02/european-adoption-barriers.md)
+identifies risks. I. Himmelbauer reported formatting, revision and usability
+problems in a Danish office pilot and separate German mail disruption
+([Tweakers, 11 December 2026](https://tweakers.net/reviews/15600/europese-overheden-willen-af-van-microsoft-maar-overstappen-blijkt-lastig.html)).
+The [Schleswig-Holstein State Chancellery, 19 September 2026](https://www.schleswig-holstein.de/DE/landesregierung/ministerien-behoerden/I/Presse/PI/2026/cds/260919_cds_linux_stk?nn=b4ed605e-4477-4f97-a655-d88c5b339666)
+reported over 200 Linux users and about 20 workstations with remaining dependencies.
+Separate OS defects, application or format limitations, external dependencies and training gaps.
+
+| Existing scope | Repeatable check and failure condition |
+|---|---|
+| UX-13, FR-A01/A02/A14/A15, FR-O01/O04/O06 | Hash a read-only synthetic source. Include Unicode names, denied items, duplicate names, comments, tracked edits, fonts, pagination, formulas and an inert macro. Import a copy, edit one item, interrupt export, recover and reopen in the originating app. Compare content, layout, revisions and access. Fail on source mutation, silent loss, macro execution or broadened grants. Report unsupported formats before conversion. Refusal protects data but cannot pass a required interchange task. |
+| UX-05/06/09, FR-U01–U05, FR-A08 | With a document open, find Calculator, enter `8/0`, correct only the denominator and obtain `4` from `8/2`. Drag a close press outside and release, then close deliberately. Check focus, spoken error, preserved text and no unintended close at 100% and 200%. Repeat by keyboard using the equivalent cancellation path. |
+| UX-08/14, FR-A03–A07/A11–A13, FR-H01–H03, FR-B03 | Pin each supported app, device and driver version. Install, open the fixture, update, disconnect, restore and repeat. Check print and scan separately on any claimed multifunction device. Check media output and editable project fidelity separately. Record unsupported games or specialist dependencies explicitly under the [roadmap](../ROADMAP.md). |
+| UX-13/14, FR-N01–N04, FR-P01–P04, FR-R01 | Test a second permitted client, offline edits, conflict resolution, revocation and export without the original provider. For organisational pilots inventory identity, mail, calendar invitations, contacts and shared access. Log exceptions, support time, training, licences, dual operation and rollback costs separately. New connectors require a scope decision. |
+
+Reports of [Pages export trouble on macOS, Apple Community, 2023](https://discussions.apple.com/thread/255046039),
+[Windows 11 scanning problems, Microsoft Q&A, 7 February 2025](https://learn.microsoft.com/en-us/answers/questions/2186824/printer-scanner-no-longer-working-in-win-11)
+and [Ubuntu upgrade issues, Ask Ubuntu, 23 October 2025](https://askubuntu.com/questions/1557749/scanner-problems-after-ubuntu-upgrade)
+supply regression scenarios only. Their frequency and causes remain unknown.
+
+For an independent comparison alongside [U06](../implementation/U06-USABILITY-PROTOCOL.md)
+CT01–CT05 and CT10, freeze fixtures, permissions, versions, device class and assistive settings.
+Counterbalance platform order across Windows, macOS, BaryonOS and relevant Linux desktops.
+Stratify by prior platform, experience, age, access needs and workload. Report unsupported
+tasks, completion, time, errors, prompts, recovery and repeat performance separately from
+preference, following the distinction in [*The Force of Habit*, IEEE Access 13, 24 September 2025](https://doi.org/10.1109/ACCESS.2025.3614018).
+Keep the original U06 tasks and thresholds intact. A guest recording cannot establish usability parity.
+
 <a id="besluit-en-open-risicos"></a>
 
 ## Decision and open risks
