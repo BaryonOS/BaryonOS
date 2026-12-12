@@ -21,6 +21,7 @@ use nieuw_os_document_session::{
     },
     EditMode, SaveOutcome,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use volume_core::PER_DOMAIN;
@@ -645,7 +646,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         }) else {
             return Err(self.failed(Error::NoFreeObject));
         };
-        if let Err(error) = self.document.create(object as u64, b"Nieuw document") {
+        if let Err(error) = self
+            .document
+            .create(object as u64, UI.new_document.as_bytes())
+        {
             return Err(self.failed(Error::Storage(error)));
         }
         self.undo.clear();

@@ -167,15 +167,28 @@ fn default_source_fingerprints() {
     // Product integration (11 Dec 2026): the search hint now states its real
     // name/content scope. Reverting only that hint reproduced all six previous
     // hashes; the role-pair, focus, selection and error contrast checks stay on.
-    // Binding changes the exposed default desktop in all six viewports.
-    let expected = [
-        0x85c07f7e50d5dc97,
-        0xc1fdcff43de0fe0a,
-        0xf36d14a230236b89,
-        0xc6ce6ca60b047790,
-        0x0c6e08cbf418ca50,
-        0xad26e1ca730371b3,
-    ];
+    // Binding (#1123, 12 Dec 2026) changed the exposed desktop at all six sizes.
+    // Orbital v2 Files uses localized navigation, labels and symbols. Both
+    // locales cover the same states at both scales, including text pixels.
+    let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => [
+            0xf9aaf8665ff5e74e,
+            0xa65c3fcac63ded19,
+            0x83f5ae10be521a2e,
+            0xf54c794a4a3e4b92,
+            0x41e7f30e66ec93ae,
+            0xeda45924ffbe30b4,
+        ],
+        "nl" => [
+            0x122bad80a792a373,
+            0xe9613bee6e57a244,
+            0xc702aad9c9d5d408,
+            0x2e9b9e036667a384,
+            0xeb215962efce3a88,
+            0xecd33b2d112e2f0f,
+        ],
+        tag => panic!("Missing default render fingerprints for {tag}"),
+    };
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
         let mut hash = 0xcbf29ce484222325u64;

@@ -1,5 +1,8 @@
 use nieuw_os_document_session::volume::{Error as StorageError, ListEntry};
-use nieuw_os_graphics::{Font, Size, Weight};
+use nieuw_os_graphics::{
+    text::labels::{DUTCH, ENGLISH, UI},
+    Font, Size, Weight,
+};
 use nieuw_os_materiaal::{
     controller::{Error as UiError, Focus, Screen, Status, View},
     design,
@@ -125,14 +128,20 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
 
 #[test]
 fn library_search_scope_is_visible_and_accessible_at_both_scales() {
+    assert_eq!(ENGLISH.search_hint, "Search by name or content · Ctrl+F");
+    assert_eq!(DUTCH.search_hint, "Zoek op naam en inhoud · Ctrl+F");
+    assert_eq!(ENGLISH.search_files, "Search by name or content");
+    assert_eq!(DUTCH.search_files, "Zoek op naam en inhoud");
+    assert_eq!(ENGLISH.search_compact, "Name/content");
+    assert_eq!(DUTCH.search_compact, "Naam/inhoud");
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(|| {
             for (width, height, scale, expected) in [
-                (1280, 720, Scale::Percent100, "Zoek op naam en inhoud"),
-                (1920, 1080, Scale::Percent200, "Zoek op naam en inhoud"),
-                (320, 300, Scale::Percent100, "Naam/inhoud"),
-                (640, 600, Scale::Percent200, "Naam/inhoud"),
+                (1280, 720, Scale::Percent100, UI.search_files),
+                (1920, 1080, Scale::Percent200, UI.search_files),
+                (320, 300, Scale::Percent100, UI.search_compact),
+                (640, 600, Scale::Percent200, UI.search_compact),
             ] {
                 let host = common::Host::new();
                 let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -161,7 +170,7 @@ fn library_search_scope_is_visible_and_accessible_at_both_scales() {
                     let mut nodes = [SemanticNode::EMPTY; 16];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let search = nodes[..count].iter().find(|node| node.id == SemanticId::LibrarySearch).unwrap();
-                    assert_eq!(search.label, "Zoek op naam en inhoud · Ctrl+F");
+                    assert_eq!(search.label, UI.search_hint);
                     assert!(search.actions.set_value);
                     let placeholder = image(&frame, width, height);
                     // Enter the expected hint through the real controller. Its
@@ -388,7 +397,7 @@ fn desktop_home_card_follows_the_real_library_state_and_stays_above_the_bar() {
                 && inside != above,
             "home paint follows the same compact layout as hit testing"
         );
-        assert_eq!(start_label, "Zenit");
+        assert_eq!(start_label, "Menu");
     }
 
     let viewport = Viewport::new(768, 536, Scale::Percent100, 1).unwrap();

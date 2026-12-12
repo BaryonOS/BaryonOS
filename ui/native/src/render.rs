@@ -3,6 +3,7 @@ use crate::{
     controller::{DocumentTool, Error as UiError, Focus, Screen, Status, View},
     design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
@@ -440,20 +441,20 @@ impl<'a> Frame<'a> {
     fn empty_library_copy(&self, available: u32) -> (&'static str, &'static str) {
         if !self.view.workspace.query().is_empty() {
             (
-                "Geen resultaten",
+                UI.fs_no_matches,
                 if available >= 360 {
-                    "Pas je zoekopdracht aan of wis deze."
+                    UI.fs_change_query
                 } else {
-                    "Pas je zoektekst aan."
+                    UI.fs_change_query_short
                 },
             )
         } else {
             (
-                "Nog geen documenten",
+                UI.empty,
                 if available >= 360 {
-                    "Maak een document om aan de slag te gaan."
+                    UI.create_first
                 } else {
-                    "Maak je eerste document."
+                    UI.fs_create_short
                 },
             )
         }
@@ -512,9 +513,9 @@ impl<'a> Frame<'a> {
             Screen::Editor => layout.editor.y + layout.editor.height,
             Screen::Material if !view.list_loaded => {
                 let label = if matches!(view.status, Status::Failed(_)) {
-                    "Je materiaal kon niet worden geladen."
+                    UI.load_failed
                 } else {
-                    "Je materiaal wordt geladen."
+                    UI.loading
                 };
                 layout.list_top + lines(label, width(layout.content_left)) * d::LINE_HEIGHT
             }
@@ -546,7 +547,7 @@ impl<'a> Frame<'a> {
                             .name
                             .get(..object.name_length)
                             .and_then(|b| core::str::from_utf8(b).ok())
-                            .unwrap_or("Naam niet leesbaar");
+                            .unwrap_or(UI.fs_unreadable_name);
                         rect.y + 6 + lines(name, rect.width.saturating_sub(96)) * d::LINE_HEIGHT
                     })
                     .max()
@@ -668,9 +669,9 @@ impl<'a> Frame<'a> {
             Screen::Material | Screen::Filter => {
                 paint.material_chrome(layout, viewport);
                 if viewport.logical_height() < 360 {
-                    paint.medium(layout.content_left, 12, "Nebula", p.text);
+                    paint.medium(layout.content_left, 12, UI.files, p.text);
                 } else {
-                    paint.title(layout.content_left, layout.title_y, "Nebula");
+                    paint.title(layout.content_left, layout.title_y, UI.files);
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
                     paint.arrow(
@@ -689,9 +690,9 @@ impl<'a> Frame<'a> {
                 paint.button(
                     layout.new,
                     if viewport.logical_width() < 560 {
-                        "Nieuw"
+                        UI.new
                     } else {
-                        "Nieuw document"
+                        UI.new_document
                     },
                     self.view.focus == Focus::New,
                     self.view.editable,
@@ -707,19 +708,19 @@ impl<'a> Frame<'a> {
                 } else {
                     paint.button(
                         layout.refresh,
-                        "Vernieuwen",
+                        UI.fs_refresh,
                         self.view.focus == Focus::Refresh,
                         true,
                         ButtonStyle::Secondary,
                     );
                 }
-                let search_hint = "Zoek op naam en inhoud";
+                let search_hint = UI.search_files;
                 let search_hint = if paint.measure(search_hint, Size::Body, Weight::Regular)
                     <= layout.search.width.saturating_sub(24)
                 {
                     search_hint
                 } else {
-                    "Naam/inhoud"
+                    UI.search_compact
                 };
                 paint.field(
                     layout.search,
@@ -730,7 +731,7 @@ impl<'a> Frame<'a> {
                 );
                 paint.button(
                     layout.filter,
-                    "Collecties",
+                    UI.projects,
                     self.view.focus == Focus::Filter,
                     true,
                     ButtonStyle::Secondary,
@@ -740,9 +741,9 @@ impl<'a> Frame<'a> {
                         layout.content_left,
                         layout.list_top,
                         if matches!(self.view.status, Status::Failed(_)) {
-                            "Je materiaal kon niet worden geladen."
+                            UI.load_failed
                         } else {
-                            "Je materiaal wordt geladen."
+                            UI.loading
                         },
                         viewport.logical_width() - layout.content_left - d::PAD,
                         p.muted,
@@ -832,7 +833,7 @@ impl<'a> Frame<'a> {
                             .name
                             .get(..object.name_length)
                             .and_then(|b| core::str::from_utf8(b).ok())
-                            .unwrap_or("Naam niet leesbaar");
+                            .unwrap_or(UI.fs_unreadable_name);
                         paint.wrapped(
                             row.x + 56,
                             row.y + 6,
@@ -846,7 +847,7 @@ impl<'a> Frame<'a> {
                             paint.small(
                                 row.x + 56,
                                 row.y + 36,
-                                "Document · Op dit apparaat",
+                                UI.fs_item,
                                 paint.selected(selected, p.muted),
                             );
                         }
@@ -877,8 +878,8 @@ impl<'a> Frame<'a> {
                     layout.tool,
                     if layout.tool.width < 156 {
                         match self.view.tool {
-                            DocumentTool::Write => "Lezen",
-                            DocumentTool::Read => "Schrijven",
+                            DocumentTool::Write => UI.editor_read,
+                            DocumentTool::Read => UI.editor_write,
                         }
                     } else {
                         tool_action(self.view.tool)
@@ -888,9 +889,9 @@ impl<'a> Frame<'a> {
                     ButtonStyle::Secondary,
                 );
                 let label = if self.view.saving {
-                    "Annuleren"
+                    UI.editor_cancel
                 } else {
-                    "Opslaan"
+                    UI.editor_save
                 };
                 let focus = if self.view.saving {
                     Focus::CancelSave
@@ -911,27 +912,27 @@ impl<'a> Frame<'a> {
                 if viewport.logical_width() >= 700 {
                     paint.button(
                         layout.rename,
-                        "Hernoemen",
+                        UI.editor_rename,
                         self.view.focus == Focus::Rename,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.organize,
-                        "Ordenen",
+                        UI.editor_organize,
                         self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.history,
-                        "Geschiedenis",
+                        UI.editor_history,
                         self.view.focus == Focus::History,
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                 }
-                let title = core::str::from_utf8(self.view.title).unwrap_or("Naam niet leesbaar");
+                let title = core::str::from_utf8(self.view.title).unwrap_or(UI.fs_unreadable_name);
                 // shortcut: compact 700..783 keeps its frozen y 76 overlap with
                 // the Rename row until its frames may change.
                 let place = layout.editor_title();
@@ -962,14 +963,16 @@ impl<'a> Frame<'a> {
                     use core::fmt::Write;
                     let _ = write!(
                         &mut metadata,
-                        "Op dit apparaat  ·  {}  ·  Revisie {}",
+                        "{}  ·  {}  ·  {} {}",
+                        UI.editor_on_device,
                         if self.view.tool == DocumentTool::Read {
-                            "Lezen, zonder bewerken"
+                            UI.editor_read_mode
                         } else if self.view.editable {
-                            "Lezen en bewerken"
+                            UI.editor_edit_mode
                         } else {
-                            "Alleen lezen"
+                            UI.editor_read_only
                         },
+                        UI.editor_revision,
                         self.view.revision
                     );
                     paint.small(
@@ -1135,9 +1138,9 @@ impl<'a> Frame<'a> {
                 layout.modal.x + 16,
                 layout.modal.y + 16,
                 if self.view.app_close_requested {
-                    "Programma sluiten"
+                    UI.editor_close_app
                 } else {
-                    "Nog niet opgeslagen"
+                    UI.editor_unsaved
                 },
                 p.text,
             );
@@ -1145,30 +1148,30 @@ impl<'a> Frame<'a> {
                 layout.modal.x + 16,
                 layout.modal.y + 48,
                 if self.view.app_close_requested {
-                    "Bewaar of verwerp je wijzigingen."
+                    UI.editor_save_or_discard
                 } else {
-                    "Bewaar je wijzigingen of ga terug."
+                    UI.editor_save_or_return
                 },
                 layout.modal.width - 32,
                 p.text,
             );
             paint.button(
                 layout.modal_save,
-                "Bewaren",
+                UI.editor_save,
                 self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
             );
             paint.button(
                 layout.modal_cancel,
-                "Annuleren",
+                UI.editor_cancel,
                 self.view.focus == Focus::KeepEditing,
                 true,
                 ButtonStyle::Secondary,
             );
             paint.button(
                 layout.modal_discard,
-                "Wijzigingen verwerpen",
+                UI.editor_discard,
                 self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
@@ -1246,7 +1249,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "Baryon OS",
+                label: "BaryonOS",
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1304,7 +1307,7 @@ impl<'a> Frame<'a> {
             visit(SemanticNode {
                 id: SemanticId::Window,
                 role: Role::Window,
-                label: "Materiaal",
+                label: UI.files,
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1313,7 +1316,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::DocumentMenuDialog,
                 parent: Some(SemanticId::Window),
                 role: Role::Dialog,
-                label: "Documentacties",
+                label: UI.editor_actions,
                 bounds: menu.bounds.physical(self.view.viewport.scale()),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1402,7 +1405,7 @@ impl<'a> Frame<'a> {
             SemanticId::Window,
             None,
             Role::Window,
-            "Nebula",
+            UI.files,
             None,
             self.view.viewport.bounds(),
             None,
@@ -1414,7 +1417,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Heading,
                     Some(SemanticId::Window),
                     Role::Heading,
-                    "Nebula",
+                    UI.files,
                     None,
                     Rect {
                         x: l.content_left,
@@ -1431,7 +1434,7 @@ impl<'a> Frame<'a> {
                         SemanticId::PreviousPage,
                         Some(SemanticId::Window),
                         Role::Button,
-                        "Vorige materialen",
+                        UI.fs_previous,
                         None,
                         l.list_previous,
                         Some(Focus::Previous),
@@ -1441,7 +1444,7 @@ impl<'a> Frame<'a> {
                         SemanticId::NextPage,
                         Some(SemanticId::Window),
                         Role::Button,
-                        "Volgende materialen",
+                        UI.fs_next,
                         None,
                         l.list_next,
                         Some(Focus::Next),
@@ -1452,7 +1455,7 @@ impl<'a> Frame<'a> {
                     SemanticId::NewDocument,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Nieuw document",
+                    UI.new_document,
                     None,
                     l.new,
                     Some(Focus::New),
@@ -1462,7 +1465,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Refresh,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Vernieuwen",
+                    UI.fs_refresh,
                     None,
                     l.refresh,
                     Some(Focus::Refresh),
@@ -1472,7 +1475,7 @@ impl<'a> Frame<'a> {
                     SemanticId::LibrarySearch,
                     Some(SemanticId::Window),
                     Role::TextEditor,
-                    "Zoek op naam en inhoud · Ctrl+F",
+                    UI.search_hint,
                     Some(self.view.workspace.query()),
                     l.search,
                     Some(Focus::Search),
@@ -1482,7 +1485,7 @@ impl<'a> Frame<'a> {
                     SemanticId::CollectionFilter,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Collectie kiezen",
+                    UI.choose_project,
                     None,
                     l.filter,
                     Some(Focus::Filter),
@@ -1496,9 +1499,9 @@ impl<'a> Frame<'a> {
                         && self.view.objects.is_empty()
                         && !self.view.workspace.query().is_empty()
                     {
-                        "Geen resultaten"
+                        UI.fs_no_matches
                     } else {
-                        "Materialen"
+                        UI.files
                     },
                     None,
                     Rect {
@@ -1526,7 +1529,7 @@ impl<'a> Frame<'a> {
                         .name
                         .get(..entry.name_length)
                         .and_then(|b| core::str::from_utf8(b).ok())
-                        .unwrap_or("Naam niet leesbaar");
+                        .unwrap_or(UI.fs_unreadable_name);
                     push(
                         SemanticId::Object(entry.object),
                         Some(SemanticId::MaterialList),
@@ -1546,7 +1549,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Back,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Terug naar materiaal",
+                    UI.back_files,
                     None,
                     l.back,
                     Some(Focus::Back),
@@ -1567,9 +1570,9 @@ impl<'a> Frame<'a> {
                     Some(SemanticId::Window),
                     Role::Button,
                     if self.view.saving {
-                        "Opslaan annuleren"
+                        UI.editor_cancel_save
                     } else {
-                        "Opslaan"
+                        UI.editor_save
                     },
                     None,
                     l.save,
@@ -1586,19 +1589,19 @@ impl<'a> Frame<'a> {
                             SemanticId::Rename,
                             Focus::Rename,
                             l.rename,
-                            "Naam wijzigen · F2",
+                            UI.editor_rename_hint,
                         ),
                         (
                             SemanticId::Organize,
                             Focus::Organize,
                             l.organize,
-                            "Ordenen in collectie · Ctrl+G",
+                            UI.move_project,
                         ),
                         (
                             SemanticId::History,
                             Focus::History,
                             l.history,
-                            "Versiegeschiedenis · Alt+H",
+                            UI.editor_history_hint,
                         ),
                     ] {
                         push(
@@ -1621,7 +1624,7 @@ impl<'a> Frame<'a> {
                     SemanticId::DocumentMenu,
                     Some(SemanticId::Window),
                     Role::Button,
-                    "Documentacties openen",
+                    UI.editor_open_actions,
                     None,
                     l.context_menu,
                     Some(Focus::ContextMenu),
@@ -1631,7 +1634,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Document,
                     Some(SemanticId::Window),
                     Role::TextEditor,
-                    "Document",
+                    UI.editor_document,
                     self.view.contents,
                     l.editor,
                     Some(Focus::Document),
@@ -1647,9 +1650,9 @@ impl<'a> Frame<'a> {
                         parent,
                         Role::TextEditor,
                         if self.view.screen == Screen::Rename {
-                            "Documentnaam"
+                            UI.editor_name
                         } else {
-                            "Collectienaam"
+                            UI.project_name
                         },
                         Some(workspace.form()),
                         l.form_input,
@@ -1660,13 +1663,13 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::Organize {
                     for i in 0..volume_core::COLLECTIONS {
                         let name = core::str::from_utf8(workspace.collections()[i].name())
-                            .unwrap_or("Naam niet leesbaar");
+                            .unwrap_or(UI.fs_unreadable_name);
                         push(
                             SemanticId::CollectionSlot(i),
                             parent,
                             Role::Button,
                             if name.is_empty() {
-                                "Nieuwe collectie"
+                                UI.new_project
                             } else {
                                 name
                             },
@@ -1685,9 +1688,9 @@ impl<'a> Frame<'a> {
                                 parent,
                                 Role::Button,
                                 if i == 1 {
-                                    "Vorige versie"
+                                    UI.editor_previous
                                 } else {
-                                    "Eerdere versie"
+                                    UI.editor_earlier
                                 },
                                 None,
                                 l.history_slot(i),
@@ -1700,7 +1703,7 @@ impl<'a> Frame<'a> {
                         SemanticId::HistoryPreview,
                         parent,
                         Role::Status,
-                        "Eerdere inhoud",
+                        UI.editor_content,
                         workspace.preview(),
                         l.preview,
                         None,
@@ -1710,15 +1713,15 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::Filter {
                     for i in 0..volume_core::COLLECTIONS + 2 {
                         let label = if i == 0 {
-                            "Alle documenten"
+                            UI.editor_all
                         } else if i == 1 {
-                            "Zonder collectie"
+                            UI.no_project
                         } else {
                             if !workspace.collections()[i - 2].present {
                                 continue;
                             }
                             core::str::from_utf8(workspace.collections()[i - 2].name())
-                                .unwrap_or("Naam niet leesbaar")
+                                .unwrap_or(UI.fs_unreadable_name)
                         };
                         push(
                             SemanticId::FilterSlot(i),
@@ -1736,7 +1739,7 @@ impl<'a> Frame<'a> {
                     SemanticId::FormCancel,
                     parent,
                     Role::Button,
-                    "Terug zonder wijzigen",
+                    UI.editor_return,
                     None,
                     l.form_cancel,
                     Some(Focus::FormCancel),
@@ -1748,7 +1751,7 @@ impl<'a> Frame<'a> {
                         SemanticId::RestoreHistory,
                         parent,
                         Role::Button,
-                        "Herstel als nieuwe versie",
+                        UI.editor_restore,
                         None,
                         l.form_confirm,
                         Some(Focus::RestoreHistory),
@@ -1761,9 +1764,9 @@ impl<'a> Frame<'a> {
                         parent,
                         Role::Button,
                         if self.view.screen == Screen::Rename {
-                            "Naam toepassen"
+                            UI.editor_apply_name
                         } else {
-                            "Bewaren in collectie"
+                            UI.save_project
                         },
                         None,
                         l.form_confirm,
@@ -1778,9 +1781,9 @@ impl<'a> Frame<'a> {
                     Some(SemanticId::Window),
                     Role::Dialog,
                     if self.view.app_close_requested {
-                        "Programma sluiten"
+                        UI.editor_close_app
                     } else {
-                        "Onopgeslagen wijzigingen"
+                        UI.editor_unsaved
                     },
                     None,
                     l.modal,
@@ -1791,7 +1794,7 @@ impl<'a> Frame<'a> {
                     SemanticId::SaveAndBack,
                     Some(SemanticId::CloseDialog),
                     Role::Button,
-                    "Bewaren",
+                    UI.editor_save,
                     None,
                     l.modal_save,
                     Some(Focus::SaveAndBack),
@@ -1801,7 +1804,7 @@ impl<'a> Frame<'a> {
                     SemanticId::KeepEditing,
                     Some(SemanticId::CloseDialog),
                     Role::Button,
-                    "Annuleren",
+                    UI.editor_cancel,
                     None,
                     l.modal_cancel,
                     Some(Focus::KeepEditing),
@@ -1811,7 +1814,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Discard,
                     Some(SemanticId::CloseDialog),
                     Role::Button,
-                    "Wijzigingen verwerpen",
+                    UI.editor_discard,
                     None,
                     l.modal_discard,
                     Some(Focus::Discard),
@@ -1959,91 +1962,71 @@ impl SemanticNode<'_> {
 
 fn tool_action(tool: DocumentTool) -> &'static str {
     match tool {
-        DocumentTool::Write => "Lezen · F4",
-        DocumentTool::Read => "Schrijven · F4",
+        DocumentTool::Write => UI.editor_read_f4,
+        DocumentTool::Read => UI.editor_write_f4,
     }
 }
 
 fn menu_label(index: usize, tool: DocumentTool) -> &'static str {
     match index {
-        0 => "Alles selecteren",
+        0 => UI.editor_select_all,
         1 => match tool {
-            DocumentTool::Write => "Lezen",
-            DocumentTool::Read => "Schrijven",
+            DocumentTool::Write => UI.editor_read,
+            DocumentTool::Read => UI.editor_write,
         },
-        2 => "Opslaan",
-        _ => "Annuleren",
+        2 => UI.editor_save,
+        _ => UI.editor_cancel,
     }
 }
 
 pub fn status_label(status: Status) -> &'static str {
     use nieuw_os_document_session::volume::Error as S;
     match status {
-        Status::Ready => "Je materiaal op dit apparaat.",
-        Status::ReadOnly => "Alleen lezen op dit apparaat.",
-        Status::Opened => "Document geopend.",
-        Status::Dirty => "Wijzigingen nog niet opgeslagen.",
-        Status::Saving { .. } => "Opslaan...",
-        Status::Saved { .. } => "Op dit apparaat opgeslagen.",
-        Status::Renamed => "Naam gewijzigd. Bewaar om de wijziging vast te leggen.",
-        Status::Organized { .. } => "Document in de collectie bewaard.",
-        Status::Restored { .. } => "Eerdere inhoud als nieuwe revisie bewaard.",
-        Status::RestoreRefreshFailed { .. } => {
-            "Herstel bewaard; opnieuw lezen mislukt. Bewerk deze oude weergave niet."
-        }
-        Status::NeedsSave => "Bewaar eerst je wijzigingen of ga verder met bewerken.",
-        Status::CollectionSavedAssignmentFailed => "Collectie bewaard; document niet verplaatst. Heropen het document voordat je opnieuw ordent.",
-        Status::PreviewUnavailable => {
-            "Geen volledige tekstpreview beschikbaar; er is niets hersteld."
-        }
-        Status::SearchNamesOnly => {
-            "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd."
-        }
-        Status::Cancelled => "Opslaan geannuleerd. Je tekst blijft open.",
-        Status::InputLost => "Invoer onderbroken. Je tekst blijft open.",
-        Status::ClipboardCopied => "Tekst gekopieerd.",
-        Status::ClipboardEmpty => "Het klembord is leeg.",
-        Status::ClipboardSelection => "Selecteer eerst tekst.",
-        Status::ClipboardTooLong => "Deze selectie past nog niet op het klembord.",
-        Status::ClipboardUnavailable => "Kopiëren of plakken onderbroken. Probeer opnieuw.",
-        Status::Failed(UiError::InvalidUtf8) => "Dit bestand is geen geldige UTF-8-tekst.",
-        Status::Failed(UiError::NoFreeObject) => "Er is geen ruimte voor een nieuw document.",
-        Status::Failed(UiError::Storage(S::ReadOnly)) => {
-            "Alleen lezen: wijzigen is niet toegestaan."
-        }
-        Status::Failed(UiError::Storage(S::ContentTooLarge)) => {
-            "Tekst past niet in de beschikbare ruimte."
-        }
-        Status::Failed(UiError::Storage(S::Conflict)) => {
-            "Er is een nieuwe versie. Je tekst blijft open."
-        }
-        Status::Failed(UiError::Storage(S::Uncertain)) => "Opslag onzeker. Je tekst blijft open.",
-        Status::Failed(UiError::Storage(S::Closed)) => {
-            "Opslagverbinding verbroken. Tekst blijft open."
-        }
-        Status::Failed(UiError::Storage(S::Busy)) => "Opslaan loopt al. Je tekst blijft open.",
+        Status::Ready => UI.ready,
+        Status::ReadOnly => UI.fs_readonly_device,
+        Status::Opened => UI.fs_document_opened,
+        Status::Dirty => UI.fs_unsaved_changes,
+        Status::Saving { .. } => UI.fs_saving,
+        Status::Saved { .. } => UI.fs_saved_device,
+        Status::Renamed => UI.fs_renamed_pending_save,
+        Status::Organized { .. } => UI.saved_project,
+        Status::Restored { .. } => UI.fs_restored_revision,
+        Status::RestoreRefreshFailed { .. } => UI.fs_restore_refresh_failed,
+        Status::NeedsSave => UI.fs_needs_save,
+        Status::CollectionSavedAssignmentFailed => UI.assignment_failed,
+        Status::PreviewUnavailable => UI.fs_preview_unavailable,
+        Status::SearchNamesOnly => UI.fs_search_names_only,
+        Status::Cancelled => UI.fs_cancelled,
+        Status::InputLost => UI.fs_input_lost,
+        Status::ClipboardCopied => UI.clipboard_copied,
+        Status::ClipboardEmpty => UI.clipboard_empty,
+        Status::ClipboardSelection => UI.clipboard_selection,
+        Status::ClipboardTooLong => UI.fs_clipboard_too_long,
+        Status::ClipboardUnavailable => UI.fs_clipboard_unavailable,
+        Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8,
+        Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object,
+        Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied,
+        Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large,
+        Status::Failed(UiError::Storage(S::Conflict)) => UI.fs_conflict,
+        Status::Failed(UiError::Storage(S::Uncertain)) => UI.fs_storage_uncertain,
+        Status::Failed(UiError::Storage(S::Closed)) => UI.fs_storage_closed,
+        Status::Failed(UiError::Storage(S::Busy)) => UI.fs_busy,
         // UX-SR07 copy from UX-MATERIAAL-SAVE-RECOVERY.md.
         // Access is a service refusal (read-only grant, cross-domain object or
         // foreign upload session). It also reaches here from READ, so the copy
         // names the document and that nothing changed, not a failed save.
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Access))) => {
-            "Geen toestemming voor dit document. Er is niets gewijzigd."
+            UI.fs_access_denied
         }
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => {
-            "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open."
-        }
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Quota))) => {
-            "Je opslagruimte is opgebruikt. Niet opgeslagen. Je tekst blijft open."
-        }
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => UI.fs_full,
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Quota))) => UI.fs_quota,
         // Io also reaches here from READ (open, metadata), so the copy must not
         // claim a save happened; Full and Quota only arise from writes.
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Io))) => {
-            "Lezen of opslaan mislukt. Er is niets bevestigd."
-        }
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Io))) => UI.fs_io_failed,
         Status::Failed(_) => FAILED,
     }
 }
-const FAILED: &str = "Handeling mislukt. Je tekst blijft open.";
+const FAILED: &str = UI.fs_failed;
 
 /// One-line copy for a status rect with no room to wrap (ADR-U-OWNER-20261127),
 /// at most 272 logical px wide (the narrowest status width). It keeps the
@@ -2055,34 +2038,28 @@ pub fn compact_status_label(status: Status) -> &'static str {
     use nieuw_os_document_session::volume::Error as S;
     use volume_core::Status as V;
     match status {
-        Status::Restored { .. } => "Hersteld als nieuwe revisie.",
-        Status::RestoreRefreshFailed { .. } => "Hersteld; heropen voor je bewerkt.",
-        Status::Renamed => "Naam gewijzigd; nog bewaren.",
-        Status::NeedsSave => "Bewaar eerst, of bewerk verder.",
-        Status::CollectionSavedAssignmentFailed => "Niet verplaatst; heropen en orden.",
-        Status::PreviewUnavailable => "Geen preview; niets hersteld.",
-        Status::SearchNamesOnly => "Inhoud zoeken mislukt; herhaal.",
-        Status::Cancelled => "Opslaan gestopt. Tekst blijft open.",
-        Status::InputLost => "Invoer onderbroken; tekst open.",
-        Status::ClipboardTooLong => "Selectie te groot voor klembord.",
-        Status::ClipboardUnavailable => "Klembordfout. Probeer opnieuw.",
-        Status::Failed(UiError::InvalidUtf8) => "Geen geldige UTF-8-tekst.",
-        Status::Failed(UiError::NoFreeObject) => "Geen ruimte voor nieuw document.",
-        Status::Failed(UiError::Storage(S::ReadOnly)) => "Alleen lezen: wijzigen kan niet.",
-        Status::Failed(UiError::Storage(S::ContentTooLarge)) => "Tekst past niet in de ruimte.",
-        Status::Failed(UiError::Storage(S::Conflict)) => "Nieuwe versie. Je tekst blijft open.",
-        Status::Failed(UiError::Storage(S::Closed)) => "Opslag verbroken. Tekst blijft open.",
-        Status::Failed(UiError::Storage(S::Service(V::Full))) => "Opslag vol. Tekst niet bewaard.",
-        Status::Failed(UiError::Storage(S::Service(V::Quota))) => {
-            "Je ruimte is op. Tekst niet bewaard."
-        }
-        Status::Failed(UiError::Storage(S::Service(V::Io))) => {
-            "Lees- of opslagfout. Niets bevestigd."
-        }
-        Status::Failed(UiError::Storage(S::Service(V::Access))) => {
-            "Geen toestemming. Niets gewijzigd."
-        }
-        _ if status_label(status) == FAILED => "Mislukt. Je tekst blijft open.",
+        Status::Restored { .. } => UI.fs_restored_compact,
+        Status::RestoreRefreshFailed { .. } => UI.fs_restore_refresh_failed_compact,
+        Status::Renamed => UI.fs_renamed_pending_save_compact,
+        Status::NeedsSave => UI.fs_needs_save_compact,
+        Status::CollectionSavedAssignmentFailed => UI.fs_assignment_failed_compact,
+        Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
+        Status::SearchNamesOnly => UI.fs_search_names_only_compact,
+        Status::Cancelled => UI.fs_cancelled_compact,
+        Status::InputLost => UI.fs_input_lost_compact,
+        Status::ClipboardTooLong => UI.fs_clipboard_too_long_compact,
+        Status::ClipboardUnavailable => UI.fs_clipboard_unavailable_compact,
+        Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8_compact,
+        Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object_compact,
+        Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied_compact,
+        Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large_compact,
+        Status::Failed(UiError::Storage(S::Conflict)) => UI.fs_conflict_compact,
+        Status::Failed(UiError::Storage(S::Closed)) => UI.fs_storage_closed_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Full))) => UI.fs_full_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Quota))) => UI.fs_quota_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Io))) => UI.fs_io_failed_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Access))) => UI.fs_access_denied_compact,
+        _ if status_label(status) == FAILED => UI.fs_failed_compact,
         _ => status_label(status),
     }
 }
@@ -2218,22 +2195,10 @@ impl Paint<'_> {
         let panel = l.workspace_panel;
         self.surface(panel, palette.surface, 12);
         let (heading, explanation) = match view.screen {
-            Screen::Rename => (
-                "Een naam voor je document",
-                "De naam wordt samen met je tekst bewaard.",
-            ),
-            Screen::Organize => (
-                "Bewaren in een collectie",
-                "Kies een collectie of geef een lege plek een naam.",
-            ),
-            Screen::History => (
-                "Versiegeschiedenis",
-                "Herstellen bewaart eerdere inhoud als een nieuwe revisie.",
-            ),
-            Screen::Filter => (
-                "Je materiaal ordenen",
-                "Bekijk alles, losse documenten of een eigen collectie.",
-            ),
+            Screen::Rename => (UI.editor_rename_title, UI.editor_rename_help),
+            Screen::Organize => (UI.save_project, UI.pick_project),
+            Screen::History => (UI.editor_versions, UI.editor_restore_help),
+            Screen::Filter => (UI.organize, UI.browse),
             _ => return,
         };
         let compact = view.viewport.logical_height() < 360;
@@ -2265,9 +2230,9 @@ impl Paint<'_> {
                     l.form_input,
                     workspace.form(),
                     if view.screen == Screen::Rename {
-                        "Documentnaam"
+                        UI.editor_name
                     } else {
-                        "Naam van collectie"
+                        UI.project_name
                     },
                     view.focus == Focus::FormInput,
                     workspace.form_selected(),
@@ -2275,11 +2240,11 @@ impl Paint<'_> {
                 if view.screen == Screen::Organize {
                     for i in 0..volume_core::COLLECTIONS {
                         let collection = workspace.collections()[i];
-                        let name =
-                            core::str::from_utf8(collection.name()).unwrap_or("Naam niet leesbaar");
+                        let name = core::str::from_utf8(collection.name())
+                            .unwrap_or(UI.fs_unreadable_name);
                         self.button(
                             l.collection_slot(i),
-                            if name.is_empty() { "Nieuw" } else { name },
+                            if name.is_empty() { UI.new } else { name },
                             view.focus == Focus::CollectionSlot(i),
                             true,
                             if workspace.selected_collection() == i {
@@ -2291,9 +2256,9 @@ impl Paint<'_> {
                     }
                 }
                 let (full_label, compact_label) = if view.screen == Screen::Rename {
-                    ("Naam toepassen", "Toepassen")
+                    (UI.editor_apply_name, UI.editor_apply)
                 } else {
-                    ("Bewaren in collectie", "Bewaren")
+                    (UI.save_project, UI.editor_save)
                 };
                 let label = if self.measure(full_label, Size::Body, Weight::Semibold)
                     > l.form_confirm.width.saturating_sub(16)
@@ -2313,15 +2278,15 @@ impl Paint<'_> {
             Screen::Filter => {
                 for i in 0..volume_core::COLLECTIONS + 2 {
                     let label = if i == 0 {
-                        "Alle documenten"
+                        UI.editor_all
                     } else if i == 1 {
-                        "Zonder collectie"
+                        UI.no_project
                     } else {
                         if !workspace.collections()[i - 2].present {
                             continue;
                         }
                         core::str::from_utf8(workspace.collections()[i - 2].name())
-                            .unwrap_or("Naam niet leesbaar")
+                            .unwrap_or(UI.fs_unreadable_name)
                     };
                     self.button(
                         l.filter_slot(i),
@@ -2336,7 +2301,12 @@ impl Paint<'_> {
                 if let Some(stat) = workspace.metadata() {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
-                        let _ = write!(&mut label, "Revisie {}", stat.history[i - 1].revision);
+                        let _ = write!(
+                            &mut label,
+                            "{} {}",
+                            UI.editor_revision,
+                            stat.history[i - 1].revision
+                        );
                         self.button(
                             l.history_slot(i),
                             label.as_str(),
@@ -2383,17 +2353,21 @@ impl Paint<'_> {
                         let mut range = Label::new();
                         let _ = write!(
                             &mut range,
-                            "Regels {}-{} van {} · PgUp/PgDn",
+                            "{} {}-{} {} {} · PgUp/PgDn",
+                            UI.editor_lines,
                             scroll + 1,
                             (scroll + rows as usize).min(total_rows),
+                            UI.editor_of,
                             total_rows
                         );
                         if workspace.preview_truncated() {
                             range = Label::new();
                             let _ = write!(
                                 &mut range,
-                                "Verkorte preview · {} van {} bytes · PgUp/PgDn",
+                                "{} · {} {} {} bytes · PgUp/PgDn",
+                                UI.editor_truncated,
                                 text.len(),
+                                UI.editor_of,
                                 workspace.preview_total()
                             );
                         }
@@ -2409,7 +2383,7 @@ impl Paint<'_> {
                         self.wrapped(
                             l.preview.x + 12,
                             l.preview.y + 12,
-                            "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.",
+                            UI.editor_no_preview,
                             l.preview.width - 24,
                             palette.muted,
                         );
@@ -2417,7 +2391,7 @@ impl Paint<'_> {
                 }
                 self.button(
                     l.form_confirm,
-                    "Herstel als nieuwe versie",
+                    UI.editor_restore,
                     view.focus == Focus::RestoreHistory,
                     workspace.preview().is_some() && view.can_save,
                     ButtonStyle::Primary,
@@ -2427,7 +2401,7 @@ impl Paint<'_> {
         }
         self.button(
             l.form_cancel,
-            "Terug · Esc",
+            UI.esc_back,
             view.focus == Focus::FormCancel,
             true,
             ButtonStyle::Secondary,
@@ -2505,38 +2479,43 @@ impl Paint<'_> {
                 },
                 self.divider(),
             );
-            self.small(24, 28, "MIJN WERK", p.muted);
-            self.fill(
+            // The selected location is persistent. Hover alone must never
+            // select another location or hide high-contrast selection.
+            let nav = Rect {
+                x: 12,
+                y: 20,
+                width: layout.sidebar_width - 24,
+                height: 32,
+            };
+            self.rounded(nav, p.accent_soft, 9);
+            self.rounded(
                 Rect {
-                    x: 0,
-                    y: 80,
-                    width: layout.sidebar_width,
-                    height: 44,
-                },
-                p.accent_soft,
-            );
-            self.fill(
-                Rect {
-                    x: 0,
-                    y: 80,
+                    x: nav.x,
+                    y: nav.y + 5,
                     width: 3,
-                    height: 44,
+                    height: nav.height - 10,
                 },
                 self.selected(true, p.accent),
+                1,
             );
             self.icon(
                 Rect {
-                    x: 24,
-                    y: 92,
+                    x: nav.x + 10,
+                    y: nav.y + 6,
                     width: 20,
                     height: 20,
                 },
                 Icon::Folder,
-                self.selected(true, p.accent),
+                self.selected(true, p.text),
                 1,
             );
-            self.medium(56, 90, "Documenten", self.selected(true, p.text));
-            self.small(24, h.saturating_sub(34), "Dit apparaat", p.muted);
+            self.medium(
+                nav.x + 41,
+                nav.y + 5,
+                UI.documents,
+                self.selected(true, p.text),
+            );
+            self.small(24, h.saturating_sub(34), UI.device, p.muted);
         }
     }
     fn icon_button(&mut self, r: Rect, icon: Icon, focused: bool, enabled: bool) {
@@ -2868,7 +2847,7 @@ impl Paint<'_> {
                         x,
                         y + 370,
                         if desktop.page() == Page::Accounts {
-                            "Baryon OS · Horizon"
+                            UI.desktop_title
                         } else if desktop.is_guest() {
                             "Gast (VM-test) · uitsluitend testgegevens"
                         } else {
@@ -2882,10 +2861,10 @@ impl Paint<'_> {
                 if desktop.page() == Page::Home {
                     let card = controls[5].map_or(Rect::default(), |(_, r, _)| r);
                     if compact {
-                        self.title_color(32, 8, "Horizon", ink);
+                        self.title_color(32, 8, UI.desktop, ink);
                     } else {
-                        let eyebrow = "HORIZON";
-                        let title = "Verder waar je was";
+                        let eyebrow = UI.desktop;
+                        let title = UI.resume_desktop;
                         let eyebrow_w = self.measure(eyebrow, Size::Small, Weight::Regular);
                         let title_w = self.measure(title, Size::Title, Weight::Semibold);
                         self.small((w - eyebrow_w) / 2, card.y - 92, eyebrow, private);
@@ -2898,7 +2877,7 @@ impl Paint<'_> {
                         };
                         self.glass(badge, glass, 176, 18);
                         self.orb(badge.x + 14, badge.y + 13, 10, private);
-                        self.small(badge.x + 34, badge.y + 11, "Gast · VM-test", shell_muted);
+                        self.small(badge.x + 34, badge.y + 11, UI.vm_guest, shell_muted);
                     }
                 } else {
                     let panel_width = w.saturating_sub(48).min(620);
@@ -2930,14 +2909,14 @@ impl Paint<'_> {
                             self.medium(
                                 r.x + 60,
                                 r.y + 8,
-                                "Nebula",
+                                UI.files,
                                 if high { p.background } else { ink },
                             );
                             if !compact {
                                 self.small(
                                     r.x + 60,
                                     r.y + 40,
-                                    "Documenten op dit apparaat",
+                                    UI.device_documents,
                                     if high { p.background } else { shell_muted },
                                 );
                             }
@@ -2987,8 +2966,8 @@ impl Paint<'_> {
                             );
                             let text_x = r.x + if compact { 76 } else { 112 };
                             let text_y = r.y + if compact { 19 } else { 28 };
-                            self.small(text_x, text_y, "NEBULA", shell_muted);
-                            self.medium(text_x, text_y + 22, "Documenten", ink);
+                            self.small(text_x, text_y, UI.files, shell_muted);
+                            self.medium(text_x, text_y + 22, UI.documents, ink);
                             if compact {
                                 self.icon(
                                     Rect {
@@ -3002,7 +2981,7 @@ impl Paint<'_> {
                                     1,
                                 );
                             } else {
-                                self.label(text_x, text_y + 52, "Je bibliotheek", shell_muted);
+                                self.label(text_x, text_y + 52, UI.library, shell_muted);
                                 let pill = Rect {
                                     x: r.x + r.width - 176,
                                     y: r.y + (r.height - 48) / 2,
@@ -3010,7 +2989,7 @@ impl Paint<'_> {
                                     height: 48,
                                 };
                                 self.rounded(pill, private, 24);
-                                let label = "Openen";
+                                let label = UI.open_action;
                                 let label_w = self.measure(label, Size::Body, Weight::Semibold);
                                 self.medium(
                                     pill.x + (pill.width - label_w) / 2,
@@ -3026,9 +3005,9 @@ impl Paint<'_> {
                             let message = if matches!(view.status, Status::Failed(_)) {
                                 Some(if compact {
                                     match view.status {
-                                        Status::Failed(UiError::Storage(_)) => "Opslagfout",
-                                        Status::Failed(UiError::NoFreeObject) => "Geen ruimte",
-                                        _ => "Mislukt.",
+                                        Status::Failed(UiError::Storage(_)) => UI.storage_error,
+                                        Status::Failed(UiError::NoFreeObject) => UI.no_space,
+                                        _ => UI.failed,
                                     }
                                 } else {
                                     status_label(view.status)
@@ -3036,21 +3015,17 @@ impl Paint<'_> {
                             } else if view.list_loaded && view.objects.is_empty() {
                                 Some(if !view.workspace.query().is_empty() {
                                     if compact {
-                                        "Geen resultaten"
+                                        UI.fs_no_matches
                                     } else {
-                                        "Geen documenten voor deze zoekopdracht."
+                                        UI.no_matching_documents
                                     }
                                 } else if compact {
-                                    "Nog leeg"
+                                    UI.empty_short
                                 } else {
-                                    "Nog geen documenten. Maak je eerste in Nebula."
+                                    UI.empty_files
                                 })
                             } else if !view.list_loaded {
-                                Some(if compact {
-                                    "Open app"
-                                } else {
-                                    "Open Nebula om je bibliotheek te laden."
-                                })
+                                Some(if compact { UI.open_app } else { UI.open_files })
                             } else {
                                 None
                             };
@@ -3072,12 +3047,12 @@ impl Paint<'_> {
                                     .name
                                     .get(..first.name_length)
                                     .and_then(|bytes| core::str::from_utf8(bytes).ok())
-                                    .unwrap_or("Naam niet leesbaar");
+                                    .unwrap_or(UI.fs_unreadable_name);
                                 if compact {
                                     self.label(
                                         content_x,
                                         content_y,
-                                        "Document gereed",
+                                        UI.document_ready,
                                         shell_muted,
                                     );
                                 } else {
@@ -3105,7 +3080,7 @@ impl Paint<'_> {
                             r.x + 44,
                             r.y + 10,
                             if desktop.query().is_empty() {
-                                "Zoek met Signaal…"
+                                UI.search_prompt
                             } else {
                                 desktop.query()
                             },
@@ -3121,7 +3096,7 @@ impl Paint<'_> {
                     self.label(
                         (w - panel_width) / 2 + 24,
                         if compact { 120 } else { 228 },
-                        "Geen programma gevonden",
+                        UI.no_app_found,
                         shell_muted,
                     );
                 }
@@ -3472,7 +3447,12 @@ impl Paint<'_> {
             1,
         );
         if r.width >= 100 {
-            self.medium(r.x + 30, r.y + 10, "Terug", self.control_text(r, true));
+            self.medium(
+                r.x + 30,
+                r.y + 10,
+                UI.editor_back,
+                self.control_text(r, true),
+            );
         }
         if focused {
             self.focus(r);
@@ -3544,18 +3524,13 @@ impl Paint<'_> {
     fn medium(&mut self, x: u32, y: u32, label: &str, color: u32) {
         self.ui_text(x, y, label, Size::Body, Weight::Semibold, color);
     }
-    fn icon(&mut self, r: Rect, icon: Icon, color: u32, stroke: u32) {
+    fn icon(&mut self, r: Rect, icon: Icon, color: u32, _stroke: u32) {
         let r = r.physical(self.scale);
         if !r.intersects(self.rect) {
             return;
         }
-        let f = self.scale.factor();
-        self.canvas().icon(
-            GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
-            icon,
-            color,
-            stroke * f,
-        );
+        let bounds = GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height);
+        self.canvas().symbol(bounds, icon.symbol(), color);
     }
     fn wrapped(&mut self, x: u32, mut y: u32, label: &str, width: u32, color: u32) {
         let mut rest = label;

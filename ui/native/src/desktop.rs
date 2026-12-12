@@ -5,6 +5,7 @@ use crate::{
     session::{Account, AccountId, SessionFlow, UnavailableBroker},
     Rect, Viewport,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -100,7 +101,7 @@ impl Desktop {
     }
     pub fn matches_material(&self) -> bool {
         let needle = self.query();
-        "nebula materiaal bestanden documenten"
+        "nebula materiaal bestanden documenten files documents folders mappen"
             .as_bytes()
             .windows(needle.len().max(1))
             .any(|candidate| candidate.eq_ignore_ascii_case(needle.as_bytes()))
@@ -204,7 +205,7 @@ impl Desktop {
                         width: 44,
                         height: 44,
                     },
-                    "Terug",
+                    UI.editor_back,
                 )),
                 Some((
                     Target::Password,
@@ -259,9 +260,9 @@ impl Desktop {
                 };
                 [
                     // The horizon mark opens Zenit; deliberately no "Start".
-                    Some((Target::Start, button(dock.x + 6), "Zenit")),
-                    Some((Target::Search, button(dock.x + 58), "Signaal")),
-                    Some((Target::Pinned, button(pinned_x), "Nebula")),
+                    Some((Target::Start, button(dock.x + 6), UI.menu)),
+                    Some((Target::Search, button(dock.x + 58), UI.search)),
+                    Some((Target::Pinned, button(pinned_x), UI.files)),
                     Some((Target::SignOut, button(power_x), "Afmelden")),
                     if self.page == Page::Search {
                         Some((
@@ -272,7 +273,7 @@ impl Desktop {
                                 width: panel_width - 32,
                                 height: 44,
                             },
-                            "Signaal: zoeken",
+                            UI.search_prompt,
                         ))
                     } else {
                         None
@@ -304,7 +305,7 @@ impl Desktop {
                                     },
                                 }
                             },
-                            "Nebula",
+                            UI.files,
                         ))
                     } else {
                         None

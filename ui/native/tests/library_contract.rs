@@ -6,6 +6,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
@@ -68,6 +69,35 @@ fn mutations(host: &Host) -> usize {
 }
 
 #[test]
+fn localized_creation_preserves_the_title_and_contents_of_an_existing_document() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut()
+            .seed_named(0, b"Nieuw document", b"Original");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        saved(&mut ui, "Second");
+        assert_eq!(ui.document().draft().unwrap().object, 1);
+        ui.request_back().unwrap();
+        ui.open(1).unwrap();
+        assert_eq!(ui.view().title, UI.new_document.as_bytes());
+        assert_eq!(ui.view().contents, Some("Second"));
+        ui.request_back().unwrap();
+        ui.open(0).unwrap();
+        assert_eq!(ui.view().title, b"Nieuw document");
+        assert_eq!(ui.view().contents, Some("Original"));
+    });
+}
+
+#[test]
 fn cancelled_names_and_stale_semantic_actions_preserve_document_and_disk() {
     run(|| {
         let host = Host::new();
@@ -90,7 +120,7 @@ fn cancelled_names_and_stale_semantic_actions_preserve_document_and_disk() {
         let mut seq = 0;
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().title, b"Nieuw document");
+        assert_eq!(ui.view().title, UI.new_document.as_bytes());
         assert_eq!(ui.view().contents, Some("Werk blijft bewaard."));
         assert_eq!(
             ui.activate_semantic(SemanticId::FormConfirm, generation),
@@ -271,7 +301,7 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content()
                 .find(|node| node.id == SemanticId::MaterialList)
                 .unwrap()
                 .label,
-            "Geen resultaten"
+            UI.fs_no_matches
         );
         ui.set_search_query("").unwrap();
         assert_eq!(ui.view().objects.len(), 1);
@@ -314,7 +344,16 @@ fn a_failed_content_search_shows_name_matches_and_says_so() {
         let first = ui.view().objects[0];
         assert_eq!(&first.name[..first.name_length], b"Reisnotities");
         assert_eq!(ui.view().status, Status::SearchNamesOnly);
-        assert!(nieuw_os_materiaal::render::status_label(ui.view().status).contains("alleen namen"));
+        assert_eq!(
+            nieuw_os_materiaal::render::status_label(ui.view().status),
+            UI.fs_search_names_only
+        );
+        assert!(nieuw_os_graphics::text::labels::ENGLISH
+            .fs_search_names_only
+            .contains("Only names"));
+        assert!(nieuw_os_graphics::text::labels::DUTCH
+            .fs_search_names_only
+            .contains("alleen namen"));
         // A later search that works finds the content match and clears the notice.
         host.borrow_mut().disk.fail_reads = false;
         ui.set_search_query("reis").unwrap();
