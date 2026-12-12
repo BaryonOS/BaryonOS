@@ -3,7 +3,8 @@
 
 With no options, compare the default profile in this checkout or source archive.
 Archives without Git metadata report no commit or clean-status claim. Native profiles
-require --canonical-source and --expected-source (a full Git commit). The caller
+require --canonical-source and --expected-source (a full Git commit). Canonical
+comparisons also require the checker itself to run from a Git checkout. The caller
 must prepare that clean private physical checkout; this tool neither moves source nor
 activates a sandbox. Use the same real path as the build being reproduced, as in
 docs/verification/j-cargo-candidates-2026-12-09/rebuild.sh. This is path-pinned
@@ -90,6 +91,8 @@ def selected_source(kernel_feature: str | None, canonical_source: Path | None,
         return ROOT
     if expected_source is None or re.fullmatch(r"[0-9a-f]{40}", expected_source) is None:
         raise ValueError("--canonical-source requires a full --expected-source commit")
+    if not git_metadata_present(ROOT):
+        raise ValueError("--canonical-source requires a Git checkout root for the checker")
     return physical_directory(canonical_source)
 
 

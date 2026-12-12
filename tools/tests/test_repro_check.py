@@ -326,6 +326,20 @@ class CanonicalSourceTests(unittest.TestCase):
             self.compare()
         self.assertEqual(self.calls, [])
 
+    def test_cli_rejects_archive_checker_before_creating_canonical_output(self):
+        (self.checker / ".git").rename(self.directory / "saved-checker-git")
+        output = self.source / "build/new-comparison"
+        flags = ["repro_check.py", "--kernel-feature", "native-window-session-net",
+                 "--canonical-source", str(self.source), "--expected-source", self.expected]
+        with patch.object(sys, "argv", flags), patch.dict(os.environ, {"NOS_BUILD_DIR": str(output)}), \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(repro.main(), 2)
+        report = json.loads(stdout.getvalue())
+        self.assertFalse(output.exists())
+        self.assertIsNone(report["report"])
+        self.assertIn("checker", report["error"])
+        self.assertFalse(report["passed"])
+
     def test_default_git_checkout_retains_real_identity(self):
         output = self.directory / "default-git"
         output.mkdir()
