@@ -42,6 +42,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         can_inspect: false,
         saving: false,
         document_dirty: false,
+        app_close_requested: false,
         cursor: None,
         document_menu: None,
     }

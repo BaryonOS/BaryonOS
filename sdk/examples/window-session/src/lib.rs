@@ -3,11 +3,13 @@
 #![forbid(unsafe_code)]
 #[cfg(test)]
 extern crate std;
+pub mod app_exit;
 pub mod apps;
 pub mod boot;
 pub mod clipboard;
 pub mod idle;
 pub mod input;
+pub mod network;
 #[cfg(any(test, feature = "test-window-session-issue"))]
 pub mod principal;
 pub mod recovery;
@@ -18,4 +20,5 @@ pub mod surface;
 // not an authentication provider and confers no kernel authority.
 #[path = "../../../../ui/native/src/session.rs"]
 pub mod session;
+pub mod settings;
 pub mod shell;

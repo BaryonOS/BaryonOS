@@ -96,7 +96,7 @@ pub struct Pending {
 pub struct Broker {
     text: Text,
     revision: u64,
-    used_through: [u64; 2],
+    used_through: [u64; crate::apps::MAX_APPS],
     notice: Notice,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,7 +111,7 @@ impl Broker {
         Self {
             text: Text::empty(),
             revision: 1,
-            used_through: [0; 2],
+            used_through: [0; crate::apps::MAX_APPS],
             notice: Notice::None,
         }
     }
@@ -121,7 +121,10 @@ impl Broker {
     /// Focus loss, source cancellation, queue overflow and explicit clear
     /// revoke every earlier gesture. Text survives focus switching so copying
     /// in one app and pasting in the other remains possible.
-    pub fn revoke(&mut self, queues: &[Queue; 2]) -> Result<(), Exhausted> {
+    pub fn revoke(&mut self, queues: &[Queue]) -> Result<(), Exhausted> {
+        if queues.len() > crate::apps::MAX_APPS {
+            return Err(Exhausted);
+        }
         self.revision = self.revision.checked_add(1).ok_or(Exhausted)?;
         for (used, queue) in self.used_through.iter_mut().zip(queues) {
             *used = (*used).max(queue.sequence_watermark());
@@ -130,7 +133,7 @@ impl Broker {
     }
     /// The trusted copy key clears the previous item before the application
     /// inspects selection/size. Failed or absent COPY never falls back to it.
-    pub fn clear(&mut self, queues: &[Queue; 2]) -> Result<(), Exhausted> {
+    pub fn clear(&mut self, queues: &[Queue]) -> Result<(), Exhausted> {
         self.text = Text::empty();
         self.notice = Notice::Cleared;
         self.revoke(queues)
@@ -149,7 +152,10 @@ impl Broker {
             status: Status::Denied,
             grant: None,
         };
-        if index >= 2 || focused != index || !queue.authorizes_clipboard(sender, header) {
+        if index >= crate::apps::MAX_APPS
+            || focused != index
+            || !queue.authorizes_clipboard(sender, header)
+        {
             return denied;
         }
         if header.sequence <= self.used_through[index] {

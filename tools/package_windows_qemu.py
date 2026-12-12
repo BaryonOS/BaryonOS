@@ -271,8 +271,9 @@ def package_bundle(
         "scope": (
             f"Own x86_64 UEFI kernel; {manifest['kernel_feature']}; one q35-8.2 CPU, "
             "automatic WHPX initialization probe with explicit TCG fallback, 256 MiB RAM; "
-            "network disabled; read-only ESP directory exposed "
-            "via fat:esp; no direct host disk or other host directories configured."
+            + ("QEMU user networking for the resident service; "
+               if manifest["kernel_feature"] == WINDOW_NET_PROFILE else "network disabled; ")
+            + "read-only ESP directory exposed via fat:esp; no direct host disk or other host directories configured."
         ),
         "source_commit": git_commit(),
         "source_fingerprint_version": manifest["source_fingerprint_version"],
@@ -310,6 +311,7 @@ def package_bundle(
             "classification": "public-workspace-research",
             "authentication_integrated": False,
             "initial_processes": len(WINDOW_APP_NAMES) + network,
+            "app_count": 2,
             "width": 1280,
             "height": 720,
         }

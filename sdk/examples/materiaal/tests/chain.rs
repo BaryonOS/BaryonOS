@@ -21,6 +21,7 @@ use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_surface_protocol::{self as surface, client::Session as Surface, Geometry, Rectangle};
+use nieuw_os_window_session::{clipboard::Broker, input::Queue};
 use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     self as volume,
@@ -107,6 +108,18 @@ enum ClipboardTrace {
     AckSendClosed,
     ReceiveClosed,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum InputFault {
+    #[default]
+    None,
+    FocusAfterOffer,
+    PeerExitAfterOffer,
+    LoseAcceptedAckReply,
+}
+struct WindowInput {
+    queue: Queue,
+    clipboard: Broker,
+}
 impl Disk for Ram {
     fn read(&mut self, n: u64, out: &mut [u8; SECTOR]) -> Result<(), VolumeStatus> {
         *out = *self.sectors.get(n as usize).ok_or(VolumeStatus::Invalid)?;
@@ -164,6 +177,11 @@ struct Host {
     clipboard_request: Option<clip::Header>,
     clipboard_trace: Vec<ClipboardTrace>,
     input_acknowledged: u64,
+    input_fault: InputFault,
+    input_fault_triggered: bool,
+    input_fault_sequence: u64,
+    input_ack_statuses: Vec<(u64, u64)>,
+    window_input: Option<WindowInput>,
 }
 impl Host {
     fn new() -> Rc<RefCell<Self>> {
@@ -239,6 +257,11 @@ impl Host {
             clipboard_request: None,
             clipboard_trace: vec![],
             input_acknowledged: 0,
+            input_fault: InputFault::None,
+            input_fault_triggered: false,
+            input_fault_sequence: 0,
+            input_ack_statuses: vec![],
+            window_input: None,
         }));
         {
             let mut h = host.borrow_mut();
@@ -246,6 +269,38 @@ impl Host {
             h.actor(false, Operation::Focus, 101, 0);
         }
         host
+    }
+    fn new_window() -> Rc<RefCell<Self>> {
+        let host = Self::new();
+        let mut queue = Queue::new(APP, 101, INPUT_EPOCH).unwrap();
+        queue.cancel(input::CancelReason::Resync).unwrap();
+        host.borrow_mut().window_input = Some(WindowInput {
+            queue,
+            clipboard: Broker::new(),
+        });
+        host
+    }
+    fn window_key(&mut self, key: ui_core::KeyboardEvent) {
+        let window = self.window_input.as_mut().unwrap();
+        // The real compositor clears the old item before forwarding Copy.
+        if nieuw_os_window_session::clipboard::copy_gesture(key) {
+            window
+                .clipboard
+                .clear(core::slice::from_ref(&window.queue))
+                .unwrap();
+        }
+        window.queue.push(input::Event::Key(key)).unwrap();
+    }
+    fn cancel_input(&mut self) {
+        if let Some(window) = self.window_input.as_mut() {
+            window.queue.cancel(input::CancelReason::FocusLost).unwrap();
+            window
+                .clipboard
+                .revoke(core::slice::from_ref(&window.queue))
+                .unwrap();
+        } else {
+            self.actor(false, Operation::Focus, 0, 0);
+        }
     }
     fn actor(&mut self, source: bool, operation: Operation, arg0: u64, arg1: u64) {
         let (index, pid, channel, id) = if source {
@@ -321,6 +376,30 @@ impl Host {
             }
             1 => {
                 if m.tag == clip::TAG {
+                    if let Some(window) = self.window_input.as_mut() {
+                        // Production Queue/Broker over the actual capability
+                        // engine; no invented CLP success or action grant.
+                        let request = clip::Request::decode(payload).unwrap();
+                        let operation = request.header.operation;
+                        self.clipboard_request = Some(request.header);
+                        self.clipboard_trace.push(ClipboardTrace::Request);
+                        let pending =
+                            window
+                                .clipboard
+                                .accept(0, 0, m.sender_pid, &window.queue, request);
+                        let reply = window.clipboard.reply(&pending, 0, &window.queue);
+                        let status = reply.status;
+                        let outgoing = reply.outgoing().unwrap();
+                        self.engine
+                            .send(
+                                p.server,
+                                p.reply,
+                                &Message::decode(outgoing.as_bytes()).unwrap(),
+                            )
+                            .unwrap();
+                        window.clipboard.delivered(operation, status);
+                        return;
+                    }
                     // A minimal test-only CLP peer on the SAME owned input
                     // pair. This is not the native compositor/broker proof.
                     let request = clip::Request::decode(payload).unwrap();
@@ -350,17 +429,24 @@ impl Host {
                 }
                 assert_eq!(m.tag, iw::TAG);
                 self.input_requests += 1;
-                let received = Received::from_bytes(m.encode(), m.len as u64).unwrap();
-                let prepared = match self.input.handle(recv(p.ingress), &received) {
-                    Ok(r) => r,
-                    Err(e) => self
-                        .input
-                        .error_reply(recv(p.ingress), &received, e)
-                        .unwrap(),
+                let prepared = if let Some(window) = self.window_input.as_mut() {
+                    window.queue.handle(m.sender_pid, payload).unwrap()
+                } else {
+                    let received = Received::from_bytes(m.encode(), m.len as u64).unwrap();
+                    let reply = match self.input.handle(recv(p.ingress), &received) {
+                        Ok(r) => r,
+                        Err(e) => self
+                            .input
+                            .error_reply(recv(p.ingress), &received, e)
+                            .unwrap(),
+                    };
+                    assert!(self.input.reply_is_current(&reply));
+                    *reply.payload()
                 };
-                assert!(self.input.reply_is_current(&prepared));
                 if u16::from_le_bytes(payload[6..8].try_into().unwrap()) == Operation::Ack as u16 {
-                    let status = u64::from_le_bytes(prepared.payload()[24..32].try_into().unwrap());
+                    let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
+                    let sequence = u64::from_le_bytes(payload[24..32].try_into().unwrap());
+                    self.input_ack_statuses.push((sequence, status));
                     if status == 0 {
                         self.input_acknowledged += 1;
                     }
@@ -374,11 +460,17 @@ impl Host {
                             ClipboardTrace::AckSuperseded
                         });
                     }
+                    if self.input_fault == InputFault::LoseAcceptedAckReply {
+                        assert_eq!(status, 0, "the service really handled this ACK");
+                        self.input_fault = InputFault::None;
+                        self.input_fault_triggered = true;
+                        return; // Real ACK consumed; no reply reaches the app.
+                    }
                 }
                 if self.drop_input {
                     return;
                 }
-                Some(prepared.payload().to_vec())
+                Some(prepared.to_vec())
             }
             2 => 'surface: {
                 assert_eq!(m.tag, surface::TAG);
@@ -507,12 +599,34 @@ impl Transport for Port {
             .engine
             .receive(APP, from.handle().raw())
             .map_err(|e| RuntimeError::Kernel(e.code()))?;
+        if self.1 == 1
+            && m.tag == iw::TAG
+            && u16::from_le_bytes(m.data[6..8].try_into().unwrap())
+                == (Operation::Peek as u16 | iw::REPLY)
+            && matches!(m.data[40], 1 | 2)
+            && h.input_fault != InputFault::None
+        {
+            h.input_fault_sequence = u64::from_le_bytes(m.data[48..56].try_into().unwrap());
+            match h.input_fault {
+                InputFault::FocusAfterOffer => {
+                    h.input_fault = InputFault::None;
+                    h.input_fault_triggered = true;
+                    h.cancel_input();
+                }
+                InputFault::PeerExitAfterOffer => {
+                    h.input_fault = InputFault::None;
+                    h.input_fault_triggered = true;
+                    h.engine.exit(POLICY).unwrap();
+                }
+                _ => {}
+            }
+        }
         if self.1 == 1 && m.tag == clip::TAG {
             h.clipboard_trace.push(ClipboardTrace::Received);
             if h.clipboard_fault == ClipboardFault::CancelAfterReceive {
                 // Real compositor-authorized Focus(0) clears the input
                 // service's outstanding offer before the app publishes ACK.
-                h.actor(false, Operation::Focus, 0, 0);
+                h.cancel_input();
                 h.clipboard_trace.push(ClipboardTrace::FocusCancelled);
             }
         }
@@ -3100,4 +3214,435 @@ fn damage_cache_rebind_requires_dense_frame() {
 scenario!(
     damage_cache_is_invalidated_by_compositor_replacement,
     damage_cache_rebind_requires_dense_frame
+);
+
+#[derive(Clone, Copy, Debug)]
+enum UnacknowledgedAction {
+    Edit,
+    Save,
+    Discard,
+    MouseSave,
+}
+fn rejected_input_cannot_change_document(fault: InputFault, action: UnacknowledgedAction) {
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    new_text(&h, &mut a);
+    match action {
+        UnacknowledgedAction::Save => keys(&h, &mut a, &[0x1d]),
+        UnacknowledgedAction::Discard => {
+            keys(&h, &mut a, &[0x01, 0x81, 0x0f, 0x8f]);
+            assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+            assert_eq!(
+                a.controller().view().focus,
+                nieuw_os_materiaal::controller::Focus::Discard
+            );
+        }
+        UnacknowledgedAction::MouseSave => {
+            let r = nieuw_os_materiaal::render::Layout::new(a.controller().view().viewport).save;
+            let g = geometry().assigned;
+            h.borrow_mut().mouse(g.x + r.x + 8, g.y + r.y + 8, 0);
+            a.step().unwrap();
+            h.borrow_mut().packet(1, 0, 0);
+            a.step().unwrap(); // Real accepted press before the tested release.
+        }
+        UnacknowledgedAction::Edit => {}
+    }
+    let before = a.observation();
+    let evidence = a.evidence();
+    let caret = (a.controller().view().caret, a.controller().view().anchor);
+    let requests = h.borrow().requests.len();
+    let acknowledged = h.borrow().input_acknowledged;
+    h.borrow_mut().input_fault = fault;
+    match action {
+        UnacknowledgedAction::Edit => h.borrow_mut().key(0x12),
+        UnacknowledgedAction::Save => h.borrow_mut().key(0x1f),
+        UnacknowledgedAction::Discard => h.borrow_mut().key(0x1c),
+        UnacknowledgedAction::MouseSave => h.borrow_mut().packet(0, 0, 0),
+    }
+    let result = a.step();
+    let host = h.borrow();
+    assert!(
+        host.input_fault_triggered,
+        "fault must reach the real IPC boundary"
+    );
+    let sequence = host.input_fault_sequence;
+    assert_ne!(sequence, 0);
+    match fault {
+        InputFault::FocusAfterOffer => {
+            result.unwrap();
+            assert!(host
+                .input_ack_statuses
+                .contains(&(sequence, input::Error::StaleAck as u64)));
+            // The independently offered FocusLost cancellation is ACKed, not
+            // synthesized from the stale key/mouse envelope by the caller.
+            assert!(host
+                .input_ack_statuses
+                .iter()
+                .any(|&(later, status)| later > sequence && status == 0));
+            assert_eq!(a.evidence().superseded, evidence.superseded + 1);
+            assert_eq!(
+                a.evidence().input_acks - evidence.input_acks,
+                host.input_acknowledged - acknowledged
+            );
+            assert!(!a.input_failed());
+        }
+        InputFault::PeerExitAfterOffer | InputFault::LoseAcceptedAckReply => {
+            assert!(matches!(result, Err(Error::Input(_))));
+            assert!(a.input_failed());
+            assert_eq!(a.evidence().input_acks, evidence.input_acks);
+            assert_eq!(
+                host.input_acknowledged - acknowledged,
+                u64::from(fault == InputFault::LoseAcceptedAckReply)
+            );
+            if fault == InputFault::LoseAcceptedAckReply {
+                assert!(host.input_ack_statuses.contains(&(sequence, 0)));
+            }
+        }
+        InputFault::None => unreachable!(),
+    }
+    drop(host);
+    assert_eq!(
+        a.observation(),
+        before,
+        "unacknowledged {action:?} changed the document"
+    );
+    assert_eq!(
+        (a.controller().view().caret, a.controller().view().anchor),
+        caret
+    );
+    assert!(!a.controller().document().is_saving());
+    assert_eq!(a.evidence().keys, evidence.keys);
+    assert_eq!(a.evidence().mice, evidence.mice);
+    assert_eq!(a.evidence().save_acks, evidence.save_acks);
+    assert_eq!(h.borrow().requests.len(), requests);
+    a.step().unwrap();
+    assert_eq!(a.observation(), before, "a later step replayed old input");
+    assert_eq!(h.borrow().requests.len(), requests);
+    assert!(h.borrow().engine.check_invariants());
+}
+macro_rules! rejected_input_scenario {
+    ($name:ident, $fault:ident, $action:ident) => {
+        #[test]
+        fn $name() {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn(|| {
+                    rejected_input_cannot_change_document(
+                        InputFault::$fault,
+                        UnacknowledgedAction::$action,
+                    )
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    };
+}
+rejected_input_scenario!(ack_focus_loss_cannot_edit, FocusAfterOffer, Edit);
+rejected_input_scenario!(ack_focus_loss_cannot_save, FocusAfterOffer, Save);
+rejected_input_scenario!(ack_focus_loss_cannot_discard, FocusAfterOffer, Discard);
+rejected_input_scenario!(ack_focus_loss_cannot_click_save, FocusAfterOffer, MouseSave);
+rejected_input_scenario!(ack_peer_exit_cannot_edit, PeerExitAfterOffer, Edit);
+rejected_input_scenario!(ack_peer_exit_cannot_save, PeerExitAfterOffer, Save);
+rejected_input_scenario!(ack_peer_exit_cannot_discard, PeerExitAfterOffer, Discard);
+rejected_input_scenario!(
+    ack_peer_exit_cannot_click_save,
+    PeerExitAfterOffer,
+    MouseSave
+);
+rejected_input_scenario!(ack_lost_reply_cannot_edit, LoseAcceptedAckReply, Edit);
+rejected_input_scenario!(ack_lost_reply_cannot_save, LoseAcceptedAckReply, Save);
+rejected_input_scenario!(ack_lost_reply_cannot_discard, LoseAcceptedAckReply, Discard);
+rejected_input_scenario!(
+    ack_lost_reply_cannot_click_save,
+    LoseAcceptedAckReply,
+    MouseSave
+);
+
+fn window_key(
+    h: &Rc<RefCell<Host>>,
+    a: &mut App<'_, Port, Port, Port>,
+    key: ui_core::PhysicalKey,
+    control: bool,
+) {
+    for action in [ui_core::KeyAction::Press, ui_core::KeyAction::Release] {
+        h.borrow_mut().window_key(ui_core::KeyboardEvent {
+            key,
+            action,
+            modifiers: ui_core::KeyboardModifiers {
+                left_control: control,
+                ..ui_core::KeyboardModifiers::default()
+            },
+        });
+        a.step().unwrap();
+    }
+}
+fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    for key in [PhysicalKey::Enter, PhysicalKey::H, PhysicalKey::I] {
+        window_key(&h, &mut a, key, false);
+    }
+    window_key(&h, &mut a, PhysicalKey::A, true);
+    assert_eq!(a.controller().clipboard_selection(), Some("hi"));
+    window_key(&h, &mut a, PhysicalKey::C, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+    assert_eq!(
+        h.borrow().clipboard_trace,
+        vec![
+            ClipboardTrace::Request,
+            ClipboardTrace::Received,
+            ClipboardTrace::AckAccepted
+        ]
+    );
+    window_key(&h, &mut a, PhysicalKey::End, false);
+    let before = a.observation();
+    let evidence = a.evidence();
+    let requests = h.borrow().requests.len();
+    h.borrow_mut().input_fault = fault;
+    if cancel_paste {
+        h.borrow_mut().clipboard_fault = ClipboardFault::CancelAfterReceive;
+    }
+    h.borrow_mut().window_key(KeyboardEvent {
+        key: PhysicalKey::V,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            ..KeyboardModifiers::default()
+        },
+    });
+    let result = a.step();
+    if fault == InputFault::LoseAcceptedAckReply {
+        assert!(matches!(result, Err(Error::Input(_))));
+        assert!(a.input_failed());
+        assert!(h.borrow().input_fault_triggered);
+        assert_eq!(a.evidence().input_acks, evidence.input_acks);
+        assert_eq!(a.observation(), before);
+    } else if cancel_paste {
+        result.unwrap();
+        assert_eq!(a.observation(), before);
+        assert_eq!(a.evidence().superseded, evidence.superseded + 1);
+        assert_eq!(
+            h.borrow().clipboard_trace.last(),
+            Some(&ClipboardTrace::AckSuperseded)
+        );
+    } else {
+        result.unwrap();
+        assert_eq!(a.controller().view().contents, Some("hihi"));
+        assert_eq!(a.evidence().input_acks, evidence.input_acks + 1);
+        assert_eq!(
+            h.borrow().clipboard_trace.last(),
+            Some(&ClipboardTrace::AckAccepted)
+        );
+        assert_eq!(
+            h.borrow().window_input.as_ref().unwrap().clipboard.notice(),
+            nieuw_os_window_session::clipboard::Notice::Offered
+        );
+    }
+    assert_eq!(a.evidence().save_acks, evidence.save_acks);
+    assert_eq!(h.borrow().requests.len(), requests);
+    assert!(h.borrow().engine.check_invariants());
+}
+fn actual_copy_paste() {
+    actual_clipboard_ack_contract(InputFault::None, false);
+}
+fn actual_paste_focus_loss() {
+    actual_clipboard_ack_contract(InputFault::None, true);
+}
+fn actual_paste_lost_ack() {
+    actual_clipboard_ack_contract(InputFault::LoseAcceptedAckReply, false);
+}
+scenario!(
+    ack_preserves_real_compositor_copy_and_paste,
+    actual_copy_paste
+);
+scenario!(
+    ack_drops_real_compositor_paste_after_focus_loss,
+    actual_paste_focus_loss
+);
+scenario!(
+    ack_drops_real_compositor_paste_after_lost_reply,
+    actual_paste_lost_ack
+);
+
+#[derive(Clone, Copy)]
+enum CloseCase {
+    Clean,
+    CancelThenDiscard,
+    Save,
+    Busy,
+    SaveIoFailure,
+    LostCommitReply,
+}
+fn app_close_contract(case: CloseCase) {
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    assert!(!a.app_close_ready());
+    if matches!(case, CloseCase::Clean) {
+        let requests = h.borrow().requests.len();
+        a.request_app_close().unwrap();
+        assert!(a.app_close_ready());
+        assert_eq!(h.borrow().requests.len(), requests);
+    } else {
+        // These edits have real accepted INP1 ACKs before the init close
+        // request is delivered, matching the native step-before-control order.
+        new_text(&h, &mut a);
+        assert!(a.evidence().input_acks > 0);
+        let saved = a.evidence().save_acks;
+        if matches!(case, CloseCase::Busy) {
+            keys(&h, &mut a, &[0x1d, 0x1f]);
+            assert!(a.controller().document().is_saving());
+            let requests = h.borrow().requests.len();
+            assert_eq!(
+                a.request_app_close(),
+                Err(nieuw_os_materiaal::controller::Error::Storage(
+                    nieuw_os_document_session::volume::Error::Busy
+                ))
+            );
+            assert!(!a.app_close_ready());
+            assert_eq!(h.borrow().requests.len(), requests);
+        } else {
+            a.request_app_close().unwrap();
+            assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+            assert_eq!(a.controller().view().contents, Some("hi"));
+            assert!(!a.app_close_ready());
+            assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+            assert!(h.borrow().closed.is_empty());
+            if matches!(case, CloseCase::CancelThenDiscard) {
+                let requests = h.borrow().requests.len();
+                keys(&h, &mut a, &[0x01, 0x81]);
+                assert_eq!(a.controller().view().screen, Screen::Editor);
+                assert_eq!(a.controller().view().contents, Some("hi"));
+                assert!(!a.app_close_ready());
+                assert_eq!(h.borrow().requests.len(), requests);
+                a.request_app_close().unwrap();
+                keys(&h, &mut a, &[0x0f, 0x8f, 0x1c]);
+                assert!(a.app_close_ready());
+                assert!(!a.controller().document().is_dirty());
+                assert_eq!(a.evidence().save_acks, saved);
+                assert_eq!(h.borrow().requests.len(), requests);
+            } else {
+                // KeepEditing -> Discard -> SaveAndBack, using actual input.
+                keys(&h, &mut a, &[0x0f, 0x8f, 0x0f, 0x8f]);
+                assert_eq!(
+                    a.controller().view().focus,
+                    nieuw_os_materiaal::controller::Focus::SaveAndBack
+                );
+                h.borrow_mut().disk.fail = matches!(case, CloseCase::SaveIoFailure);
+                h.borrow_mut().drop_commit = matches!(case, CloseCase::LostCommitReply);
+                keys(&h, &mut a, &[0x1c]);
+            }
+        }
+        if !matches!(case, CloseCase::CancelThenDiscard) {
+            for _ in 0..32 {
+                if !a.controller().document().is_saving() {
+                    break;
+                }
+                assert!(!a.app_close_ready());
+                a.step().unwrap();
+            }
+            assert!(!a.controller().document().is_saving());
+            if matches!(case, CloseCase::SaveIoFailure | CloseCase::LostCommitReply) {
+                assert!(!a.app_close_ready());
+                assert_eq!(a.controller().view().contents, Some("hi"));
+                assert!(a.controller().document().is_dirty());
+                assert_eq!(a.evidence().save_acks, saved);
+                assert!(a.evidence().errors > 0);
+                assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+                if matches!(case, CloseCase::LostCommitReply) {
+                    // Persistence alone is not a validated save response or
+                    // permission for the adapter to exit and drop the draft.
+                    assert!(a.controller().document().is_uncertain());
+                    assert_eq!(h.borrow_mut().contents(), b"hi");
+                }
+                assert!(h.borrow().engine.check_invariants());
+                return;
+            }
+            assert_eq!(a.evidence().save_acks, saved + 1);
+            assert_eq!(h.borrow_mut().contents(), b"hi");
+            if matches!(case, CloseCase::Busy) {
+                assert!(
+                    !a.app_close_ready(),
+                    "a refused request cannot become ready later"
+                );
+                a.request_app_close().unwrap();
+            }
+            assert!(a.app_close_ready());
+        }
+    }
+    let requests = h.borrow().requests.len();
+    a.stop_clean().unwrap();
+    assert_eq!(
+        h.borrow().requests.len(),
+        requests,
+        "cleanup must not save or abort"
+    );
+    let expected: Vec<_> = h
+        .borrow()
+        .pairs
+        .iter()
+        .flat_map(|p| [p.app_send, p.app_receive])
+        .collect();
+    let mut closed = h.borrow().closed.clone();
+    closed.sort_unstable();
+    let mut expected = expected;
+    expected.sort_unstable();
+    assert_eq!(closed, expected);
+    assert!(a.controller().document().is_closed());
+    assert!(!a.can_idle());
+    assert!(h.borrow().engine.check_invariants());
+}
+macro_rules! app_close_scenario {
+    ($name:ident, $case:ident) => {
+        #[test]
+        fn $name() {
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn(|| app_close_contract(CloseCase::$case))
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    };
+}
+app_close_scenario!(app_close_clean_stops_all_owned_app_channels, Clean);
+app_close_scenario!(
+    app_close_preserves_acked_edits_until_cancel_or_discard,
+    CancelThenDiscard
+);
+app_close_scenario!(app_close_waits_for_actual_validated_save, Save);
+app_close_scenario!(app_close_busy_refusal_cannot_become_a_later_exit, Busy);
+app_close_scenario!(
+    app_close_io_failure_preserves_work_and_refuses_exit,
+    SaveIoFailure
+);
+app_close_scenario!(
+    app_close_lost_commit_reply_never_authorizes_exit,
+    LostCommitReply
 );

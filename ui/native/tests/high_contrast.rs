@@ -54,6 +54,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         can_inspect: false,
         saving: false,
         document_dirty: false,
+        app_close_requested: false,
         cursor: None,
         document_menu: None,
     }
@@ -163,14 +164,17 @@ fn default_source_fingerprints() {
     // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
     // calculator dev-dependency enables `inter-atlas` in test builds) and the
     // removed dock "Lokaal" chip.
+    // Product integration (11 Dec 2026): the search hint now states its real
+    // name/content scope. Reverting only that hint reproduced all six previous
+    // hashes; the role-pair, focus, selection and error contrast checks stay on.
     // Binding changes the exposed default desktop in all six viewports.
     let expected = [
-        0x69d33ec0e78a7f57,
-        0x41e34645b182609a,
-        0x1df61a9d913e0459,
-        0xb9cb74935bf70928,
-        0xb2a56dc343c5ee68,
-        0xb9ac236af8afc33f,
+        0x85c07f7e50d5dc97,
+        0xc1fdcff43de0fe0a,
+        0xf36d14a230236b89,
+        0xc6ce6ca60b047790,
+        0x0c6e08cbf418ca50,
+        0xad26e1ca730371b3,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {

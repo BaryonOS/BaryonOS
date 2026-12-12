@@ -13,7 +13,7 @@ use nieuw_os_sdk_runtime::{
 use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
-    service::Service,
+    service::{Binding, Service},
     table::{self, Table},
     upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
 };
@@ -55,6 +55,8 @@ impl Disk for MemoryDisk {
 pub struct Host {
     pub engine: Engine,
     pub service: Service,
+    /// Authority selected by the trusted test adapter, never by request data.
+    pub binding: Binding,
     pub disk: MemoryDisk,
     pub request_root: u64,
     request_receive: u64,
@@ -90,6 +92,7 @@ impl Host {
         Rc::new(RefCell::new(Self {
             engine,
             service: Service::new(EPOCH, Table::EMPTY, false),
+            binding: Binding::Full,
             disk,
             request_root,
             request_receive,
@@ -116,9 +119,13 @@ impl Host {
         assert_eq!(u16::from_le_bytes([body[0], body[1]]), upload::VERSION);
         let header = wire::header(&body);
         self.requests.push(header);
-        let reply = self
-            .service
-            .handle_for(0, request.sender_pid, &body, &mut self.disk);
+        let reply = self.service.handle_for_bound(
+            0,
+            request.sender_pid,
+            self.binding,
+            &body,
+            &mut self.disk,
+        );
         if self.drop_commit && header.operation == wire::COMMIT {
             return;
         }

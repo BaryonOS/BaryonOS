@@ -17,13 +17,15 @@ use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    boot::{Bootstrap, CONTROL},
+    app_exit::{CloseRequests, APP_CLOSE_REQUEST},
+    apps::MAX_APPS,
+    boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::Queue,
-    retirement,
+    network, retirement,
     scene::{Damage, Scene, MAX_PIXELS},
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
@@ -35,7 +37,7 @@ struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // entry. There is no shared mapping or callback that can reenter this code.
 unsafe impl Sync for Backing {}
 static BACKING: Backing = Backing(UnsafeCell::new([0; MAX_PIXELS]));
-// Exactly two inline slots, no allocator. The enum keeps plaintext Outgoing
+// Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
 enum ReplyWork {
@@ -168,7 +170,7 @@ fn focus(boot: &Bootstrap) {
     }
 }
 fn mark_focus(scene: &Scene, damage: &mut Damage) {
-    for index in 0..2 {
+    for index in 0..scene.active_count() {
         damage.mark(scene.paint_bounds(index));
     }
     damage.mark(scene.dock());
@@ -241,17 +243,29 @@ fn flush_reply(
         }
     };
     if failed {
-        surface.retire();
-        queue.retire();
-        let _ = native::close(context.boot.apps[index].surface_reply.handle());
-        let _ = native::close(context.boot.apps[index].input_reply.handle());
-        // The private startup page is zero-initialized and has one writer.
-        // This mask is observational only and confers no recovery authority.
-        let mask = retirement::record(support::word(retirement::MASK_OFFSET), index)
-            .unwrap_or_else(|| fail(40));
-        support::put(retirement::MASK_OFFSET, mask);
+        release_app(context.boot, index, surface, queue);
+        record_retirement(index, context.boot.app_count);
     }
     failed
+}
+/// Retire one app's surface and input queue and close both reply handles.
+fn release_app(boot: &Bootstrap, index: usize, surface: &mut Receiver, queue: &mut Queue) {
+    surface.retire();
+    queue.retire();
+    for endpoint in [boot.apps[index].surface_reply, boot.apps[index].input_reply]
+        .into_iter()
+        .flatten()
+    {
+        let _ = native::close(endpoint.handle());
+    }
+}
+fn record_retirement(index: usize, app_count: usize) {
+    // The private startup page is zero-initialized and has one writer.
+    // This mask is observational only and confers no recovery authority.
+    let mask =
+        retirement::record_for_apps(support::word(retirement::MASK_OFFSET), index, app_count)
+            .unwrap_or_else(|| fail(40));
+    support::put(retirement::MASK_OFFSET, mask);
 }
 #[no_mangle]
 #[link_section = ".text.entry"]
@@ -266,11 +280,12 @@ fn run() -> ! {
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
     let mut display = DisplayClient::new(NativeTransport, boot.display);
     let geometry = display.geometry().unwrap_or_else(|_| fail(8));
-    let mut scene = Scene::new(
+    let epochs = boot.apps.map(|a| a.surface_epoch);
+    let mut scene = Scene::with_apps(
         geometry.width,
         geometry.height,
         boot.scale,
-        boot.apps.map(|a| a.surface_epoch),
+        &epochs[..boot.app_count],
     )
     .unwrap_or_else(|_| fail(9));
     // SAFETY: Sole access for this process lifetime; no other reference to the
@@ -283,13 +298,19 @@ fn run() -> ! {
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene.shell.set_clock(wall_clock());
-    let mut surfaces = boot.apps.map(|app| {
-        let index = usize::from(app.pid == boot.apps[1].pid);
-        Receiver::new(app.pid, scene.windows[index].geometry, 200).unwrap_or_else(|_| fail(10))
+    // Inactive capacity uses an inert copy of the first constructor input;
+    // only the validated active prefix is ever polled, matched or presented.
+    let mut surface_slots: [Receiver; MAX_APPS] = core::array::from_fn(|i| {
+        let index = if i < boot.app_count { i } else { 0 };
+        Receiver::new(boot.apps[index].pid, scene.windows[index].geometry, 200)
+            .unwrap_or_else(|_| fail(10))
     });
-    let mut queues = boot
-        .apps
-        .map(|app| Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11)));
+    let surfaces = &mut surface_slots[..boot.app_count];
+    let mut queue_slots: [Queue; MAX_APPS] = core::array::from_fn(|i| {
+        let app = boot.apps[if i < boot.app_count { i } else { 0 }];
+        Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11))
+    });
+    let queues = &mut queue_slots[..boot.app_count];
     let mut input = Input::new(
         nieuw_os_input_client::NativeTransport,
         Binding {
@@ -305,6 +326,25 @@ fn run() -> ! {
     )
     .unwrap_or_else(|_| fail(12));
     let mut damage = Damage::new(geometry.width, geometry.height).unwrap_or_else(|_| fail(36));
+    // Replacement compositors inherit trusted process-end records before the
+    // first frame/readiness. No endpoint or first app frame exists for them.
+    for (index, app) in boot.active_apps().iter().enumerate() {
+        if let Some(ended) = app.ended {
+            surfaces[index].retire();
+            queues[index].retire();
+            match ended {
+                AppEnd::Clean => scene
+                    .close_leaf(index, &mut damage)
+                    .unwrap_or_else(|_| fail(41)),
+                AppEnd::Abnormal => {
+                    scene
+                        .retire_leaf(index, &mut damage)
+                        .unwrap_or_else(|_| fail(40));
+                    record_retirement(index, boot.app_count);
+                }
+            }
+        }
+    }
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
@@ -318,7 +358,9 @@ fn run() -> ! {
     send(boot.registry, &ready);
     support::put(472, 1);
     let mut io = NativeIpc;
-    let mut pending: [PendingReply; 2] = core::array::from_fn(|_| None);
+    let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
+    let pending = &mut pending_slots[..boot.app_count];
+    let mut close_requests = CloseRequests::default();
     let mut clipboard = Clipboard::new();
     let mut clear_chord = ClearChord::default();
     let mut received = 0u64;
@@ -336,6 +378,12 @@ fn run() -> ! {
         // second one below covers SUR1 expiry and the ingress batch. Every
         // monotonic_ticks call is a scheduler switch point on the single-CPU path.
         let turn_now = tick();
+        if let Some(status) = network::read(support::word) {
+            if scene.shell.set_network_status(status) {
+                // The record may be shown in both the status area and Settings.
+                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+            }
+        }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
             clock_tick = turn_now;
             if scene.shell.set_clock(wall_clock()) {
@@ -344,7 +392,9 @@ fn run() -> ! {
         }
         if scene.finish_unlock(
             damage.has_pending(),
-            surfaces.each_ref().map(Receiver::completed_frame),
+            core::array::from_fn::<_, MAX_APPS, _>(|i| {
+                surfaces.get(i).and_then(Receiver::completed_frame)
+            }),
         ) {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
         }
@@ -374,18 +424,20 @@ fn run() -> ! {
                     scene.cancel_pointer();
                     scene.shell.cancel_pointer();
                     clear_chord = ClearChord::default();
-                    for q in &mut queues {
+                    for q in queues.iter_mut() {
                         q.cancel(CancelReason::Resync).unwrap_or_else(|_| fail(20));
                     }
-                    clipboard.revoke(&queues).unwrap_or_else(|_| fail(39));
+                    clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                     continue;
                 }
                 let previous = scene.focused;
                 let previous_mode = scene.workspace_mode();
                 let previous_bodies = scene.windows.map(|window| window.body);
                 let previous_visible =
-                    core::array::from_fn::<_, 2, _>(|index| scene.visible(index));
-                let queue_generations = queues.each_ref().map(Queue::generation);
+                    core::array::from_fn::<_, MAX_APPS, _>(|index| scene.visible(index));
+                let queue_generations = core::array::from_fn::<_, MAX_APPS, _>(|i| {
+                    queues.get(i).map_or(0, Queue::generation)
+                });
                 let event = offer.event();
                 let was_blocked = scene.shell.blocks_apps();
                 let was_hidden = scene.shell.hidden;
@@ -406,7 +458,7 @@ fn run() -> ! {
                     app_pointer_capture = None;
                     scene.shell.cancel_pointer();
                     clear_chord = ClearChord::default();
-                    for queue in &mut queues {
+                    for queue in queues.iter_mut() {
                         queue
                             .cancel(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
@@ -500,7 +552,7 @@ fn run() -> ! {
                     match event {
                         Event::Key(_) if clear != ClearAction::Pass => {
                             if clear == ClearAction::Clear {
-                                clipboard.clear(&queues).unwrap_or_else(|_| fail(39));
+                                clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                             }
                         }
                         Event::Key(key) if key.key == PhysicalKey::F6 => {
@@ -538,7 +590,7 @@ fn run() -> ! {
                         Event::Key(key) => {
                             if scene.focused_visible() {
                                 if copy_gesture(key) {
-                                    clipboard.clear(&queues).unwrap_or_else(|_| fail(39));
+                                    clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                                 }
                                 queues[scene.focused]
                                     .push(event)
@@ -551,7 +603,7 @@ fn run() -> ! {
                             app_pointer_hover = None;
                             scene.cancel_palette_input(&mut damage);
                             scene.cancel_pointer();
-                            for q in &mut queues {
+                            for q in queues.iter_mut() {
                                 q.cancel(reason).unwrap_or_else(|_| fail(20));
                             }
                         }
@@ -617,6 +669,9 @@ fn run() -> ! {
                         }
                     }
                 }
+                if let Some(index) = scene.take_close_request() {
+                    close_requests.request(index).unwrap_or_else(|_| fail(41));
+                }
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
                     // overlay, release a swallowed overlay press and revoke
@@ -630,11 +685,11 @@ fn run() -> ! {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_pointer();
-                    for q in &mut queues {
+                    for q in queues.iter_mut() {
                         q.cancel(CancelReason::FocusLost)
                             .unwrap_or_else(|_| fail(23));
                     }
-                    clipboard.clear(&queues).unwrap_or_else(|_| fail(39));
+                    clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                 } else if was_hidden != scene.shell.hidden {
                     // Hiding an inactive window can restore the original
                     // focused index, so focus-damage alone cannot erase it.
@@ -647,7 +702,7 @@ fn run() -> ! {
                     app_pointer_hover = None;
                     scene.shell.cancel_pointer();
                     clear_chord = ClearChord::default();
-                    for queue in &mut queues {
+                    for queue in queues.iter_mut() {
                         queue
                             .cancel(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
@@ -673,7 +728,7 @@ fn run() -> ! {
                     queues[previous]
                         .cancel(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
-                    clipboard.revoke(&queues).unwrap_or_else(|_| fail(39));
+                    clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
                 if scene.workspace_mode() != previous_mode
                     || scene.windows.map(|window| window.body) != previous_bodies
@@ -703,8 +758,12 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(23));
                     mark_focus(&scene, &mut damage);
                 }
-                if queue_generations != queues.each_ref().map(Queue::generation) {
-                    clipboard.revoke(&queues).unwrap_or_else(|_| fail(39));
+                if queue_generations
+                    != core::array::from_fn::<_, MAX_APPS, _>(|i| {
+                        queues.get(i).map_or(0, Queue::generation)
+                    })
+                {
+                    clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
             }
         }
@@ -712,12 +771,15 @@ fn run() -> ! {
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
-        for index in 0..2 {
-            if pending[index].is_none() {
+        for index in 0..scene.active_count() {
+            if let Some(to) = boot.apps[index]
+                .surface_reply
+                .filter(|_| pending[index].is_none())
+            {
                 if let Some(reply) = surfaces[index].expire(now).unwrap_or_else(|_| fail(30)) {
                     rejected += 1;
                     pending[index] = Some(ReplyWork::Message(
-                        boot.apps[index].surface_reply,
+                        to,
                         Outgoing::new(sur::TAG, reply.bytes()).unwrap_or_else(|_| fail(31)),
                         now,
                     ));
@@ -765,13 +827,55 @@ fn run() -> ! {
                 && message.tag() == CONTROL
                 && message.payload() == [5]
             {
-                clipboard.clear(&queues).unwrap_or_else(|_| fail(39));
-                for reply in &mut pending {
+                clipboard.clear(queues).unwrap_or_else(|_| fail(39));
+                for reply in pending.iter_mut() {
                     *reply = None;
                 }
                 native::exit(0);
             }
-            let Some(index) = boot.apps.iter().position(|a| a.pid == message.sender()) else {
+            // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
+            if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if let &[11, slot, kind @ (0 | 1)] = message.payload() {
+                    let index = usize::from(slot);
+                    if index < boot.app_count {
+                        // Init reconciles ends after replacement readiness,
+                        // including those already in the kernel boot record.
+                        if scene.shell.closed[index] {
+                            continue;
+                        }
+                        pending[index] = None;
+                        if !scene.is_retired(index) {
+                            // Every retirement path already released the app once.
+                            release_app(&boot, index, &mut surfaces[index], &mut queues[index]);
+                        }
+                        if kind == 0 {
+                            for owner in [&mut app_pointer_capture, &mut app_pointer_hover] {
+                                if *owner == Some(index) {
+                                    *owner = None;
+                                }
+                            }
+                            scene
+                                .close_leaf(index, &mut damage)
+                                .unwrap_or_else(|_| fail(41));
+                        } else if !scene.is_retired(index) {
+                            record_retirement(index, boot.app_count);
+                            retire_rejected(
+                                index,
+                                &mut rejected,
+                                [&mut app_pointer_capture, &mut app_pointer_hover],
+                                &mut scene,
+                                &mut damage,
+                            );
+                        }
+                        continue;
+                    }
+                }
+            }
+            let Some(index) = boot
+                .active_apps()
+                .iter()
+                .position(|a| a.ended.is_none() && a.pid == message.sender())
+            else {
                 rejected += 1;
                 continue;
             };
@@ -779,6 +883,12 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             }
+            let (Some(surface_reply), Some(input_reply)) =
+                (boot.apps[index].surface_reply, boot.apps[index].input_reply)
+            else {
+                rejected += 1;
+                continue;
+            };
             if message.tag() == clip::TAG {
                 let request = match clip::Request::decode(message.payload()) {
                     Ok(request) => request,
@@ -794,11 +904,7 @@ fn run() -> ! {
                     &queues[index],
                     request,
                 );
-                pending[index] = Some(ReplyWork::Clipboard(
-                    boot.apps[index].input_reply,
-                    reply,
-                    now,
-                ));
+                pending[index] = Some(ReplyWork::Clipboard(input_reply, reply, now));
                 if flush_reply(
                     index,
                     now,
@@ -871,7 +977,7 @@ fn run() -> ! {
                 (
                     sur::TAG,
                     Outgoing::new(sur::TAG, reply.bytes()).unwrap_or_else(|_| fail(31)),
-                    boot.apps[index].surface_reply,
+                    surface_reply,
                 )
             } else if message.tag() == wire::TAG {
                 let reply = match queues[index].handle(message.sender(), message.payload()) {
@@ -884,7 +990,7 @@ fn run() -> ! {
                 (
                     wire::TAG,
                     Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(32)),
-                    boot.apps[index].input_reply,
+                    input_reply,
                 )
             } else {
                 rejected += 1;
@@ -914,6 +1020,20 @@ fn run() -> ! {
                     [&mut app_pointer_capture, &mut app_pointer_hover],
                     &mut scene,
                     &mut damage,
+                );
+            }
+        }
+        for index in 0..boot.app_count {
+            if close_requests.take_ready(
+                index,
+                &queues[index],
+                pending[index].is_some(),
+                !scene.is_retired(index) && !scene.shell.closed[index],
+            ) {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[APP_CLOSE_REQUEST, index as u8])
+                        .unwrap_or_else(|_| fail(18)),
                 );
             }
         }
@@ -952,7 +1072,7 @@ fn run() -> ! {
             ingress_empty,
             received: received_this_pass,
             reply_pending: pending.iter().any(Option::is_some),
-            input_pending: queues.iter().any(Queue::has_pending),
+            input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),
             damage_pending: damage.has_pending(),

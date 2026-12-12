@@ -12,8 +12,9 @@ extern crate alloc;
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
-#[allow(dead_code)] // `self_pid` is only needed for the later rebind ([8]) check.
 mod bootstrap;
+mod input;
+mod lifecycle;
 
 use bootstrap::Bootstrap;
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -107,8 +108,10 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
-fn done(config: &Bootstrap) -> ! {
-    send(config.registry, 3);
+fn done(config: &Bootstrap, requested: bool) -> ! {
+    if requested {
+        send(config.registry, 3);
+    }
     let control = native::close(config.control.handle());
     let registry = native::close(config.registry.handle());
     if control.is_err() || registry.is_err() {
@@ -124,16 +127,16 @@ pub extern "C" fn viewer_main() -> ! {
     // allocator takes exclusive ownership of this private RW/NX BSS range.
     let arena = unsafe { &mut *addr_of_mut!(ARENA) };
     ALLOCATOR.initialize(arena).unwrap_or_else(|_| fail(1));
-    let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {
         if let Some(message) = control(&config) {
-            if message.payload() == [5] {
+            if let Some(stop) = lifecycle::Stop::from_control(message.payload()) {
                 config
                     .close_unstarted(native::close)
                     .unwrap_or_else(|_| fail(10));
-                done(&config);
+                done(&config, stop.notify_supervisor());
             }
             if message.payload() != [2] {
                 fail(3)
@@ -156,7 +159,8 @@ pub extern "C" fn viewer_main() -> ! {
     )
     .unwrap_or_else(|_| fail(5));
     let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
-    if support::word(656) == 1 {
+    let window_session = support::word(656) == 1;
+    if window_session {
         // Window-session peer profile; enables solid letterbox tiles only.
         surface.enable_retained().unwrap_or_else(|_| fail(6));
     }
@@ -181,34 +185,128 @@ pub extern "C" fn viewer_main() -> ! {
         .unwrap_or_else(|_| fail(21));
     let (mut frame, mut next_tile) = (0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks, mut presented) = (0, 0, 0, 0, 0, 0);
+    let mut paused = false;
+    let mut lost = false;
     loop {
+        // Control precedes new RPCs: the supervisor may already have retired
+        // the exact old leaves to unblock an in-flight call after peer death.
+        if let Some(message) = control(&config) {
+            if let Some(stop) = lifecycle::Stop::from_control(message.payload()) {
+                lifecycle::stop(&mut viewer, &mut input, &mut surface).unwrap_or_else(|_| fail(10));
+                done(&config, stop.notify_supervisor());
+            }
+            match message.payload() {
+                [7] if window_session && !paused => {
+                    lifecycle::pause(&mut viewer, &mut input, &mut surface)
+                        .unwrap_or_else(|_| fail(60));
+                    paused = true;
+                    lost = false;
+                    presented = 0;
+                    support::put(400, 0);
+                    send(config.registry, 7);
+                    continue;
+                }
+                [8] if window_session && paused => {
+                    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
+                    lifecycle::replacement(&config, &next).unwrap_or_else(|_| fail(62));
+                    let mut replacement_surface = Surface::new(
+                        NativeTransport,
+                        next.compositor_pid,
+                        next.surface_epoch,
+                        next.surface_send,
+                        next.surface_receive,
+                        POLLS,
+                    )
+                    .unwrap_or_else(|_| fail(63));
+                    let geometry = replacement_surface.geometry().unwrap_or_else(|_| fail(64));
+                    replacement_surface
+                        .enable_retained()
+                        .unwrap_or_else(|_| fail(64));
+                    let mut replacement_input = Input::new(
+                        NativeTransport,
+                        Binding {
+                            epoch: next.input_epoch,
+                            service_pid: next.policy_pid,
+                            client_id: next.input_client,
+                            width: geometry.width,
+                            height: geometry.height,
+                            send: next.input_send,
+                            receive: next.input_receive,
+                        },
+                        POLLS,
+                    )
+                    .unwrap_or_else(|_| fail(65));
+                    if lifecycle::resume(&mut viewer, &next, geometry, replacement_input.binding())
+                        .is_err()
+                    {
+                        let _ = replacement_input.close();
+                        let _ = replacement_surface.close();
+                        fail(66)
+                    }
+                    input = replacement_input;
+                    surface = replacement_surface;
+                    config = next;
+                    paused = false;
+                    lost = false;
+                    frame = 0;
+                    next_tile = 0;
+                    presented = 0;
+                    send(config.registry, 8);
+                    continue;
+                }
+                _ => fail(9),
+            }
+        }
         // At most four input offers per turn, like the calculator slot.
         for _ in 0..4 {
+            if paused || lost {
+                break;
+            }
             let offer = match input.peek() {
                 Ok(Peek::Empty) => break,
                 Ok(Peek::Offer(offer)) => offer,
+                Err(
+                    nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
+                    | nieuw_os_input_client::Error::Closed,
+                ) if window_session => {
+                    viewer.detach_presentation().unwrap_or_else(|_| fail(32));
+                    lost = true;
+                    presented = 0;
+                    break;
+                }
                 Err(_) => fail(30),
             };
-            match offer.event() {
-                nieuw_os_input_client::Event::Key(_) => keys += 1,
-                nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
-                _ => {}
-            }
-            // A closed viewer ignores further input; it never fails the slot.
-            let _ = viewer.input(offer.event());
-            match input.ack(&offer) {
-                Ok(AckOutcome::Acknowledged) => acks += 1,
-                Ok(AckOutcome::Superseded) => {
-                    let _ = viewer.input(nieuw_os_input_client::Event::Cancel(
-                        nieuw_os_input_client::CancelReason::Resync,
-                    ));
+            match input::apply(&mut viewer, &mut input, &offer) {
+                Ok(AckOutcome::Acknowledged) => {
+                    acks += 1;
+                    match offer.event() {
+                        nieuw_os_input_client::Event::Key(_) => keys += 1,
+                        nieuw_os_input_client::Event::Mouse { .. } => mice += 1,
+                        _ => {}
+                    }
+                }
+                Ok(AckOutcome::Superseded) => {}
+                Err(input::Error::Session(
+                    nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
+                    | nieuw_os_input_client::Error::Closed,
+                )) if window_session => {
+                    viewer.detach_presentation().unwrap_or_else(|_| fail(32));
+                    lost = true;
+                    presented = 0;
+                    break;
                 }
                 Err(_) => fail(31),
+            }
+            if viewer.state() == State::Closed {
+                // Escape is an acknowledged user close. Release all owners and
+                // exit; init observes the typed process exit, not an app word.
+                lifecycle::stop(&mut viewer, &mut input, &mut surface).unwrap_or_else(|_| fail(10));
+                done(&config, false);
             }
         }
         // At most eight tile transactions; ACK only after the real COMMIT reply.
         for _ in 0..8 {
-            if viewer.state() != State::Ready || viewer.semantics().presented {
+            if paused || lost || viewer.state() != State::Ready || viewer.semantics().presented {
                 break;
             }
             if frame != viewer.generation() {
@@ -224,9 +322,19 @@ pub extern "C" fn viewer_main() -> ! {
             for (pixel, chunk) in pixels.iter().zip(bytes[..r.bytes()].as_chunks_mut::<4>().0) {
                 chunk.copy_from_slice(&pixel.to_le_bytes());
             }
-            surface
-                .blit(frame, next_tile, r, &bytes[..r.bytes()])
-                .unwrap_or_else(|_| fail(41));
+            match surface.blit(frame, next_tile, r, &bytes[..r.bytes()]) {
+                Ok(()) => {}
+                Err(
+                    nieuw_os_surface_protocol::client::Error::Interrupted { .. }
+                    | nieuw_os_surface_protocol::client::Error::Closed,
+                ) if window_session => {
+                    viewer.detach_presentation().unwrap_or_else(|_| fail(32));
+                    lost = true;
+                    presented = 0;
+                    break;
+                }
+                Err(_) => fail(41),
+            }
             viewer.acknowledge(tile).unwrap_or_else(|_| fail(42));
             tiles += 1;
             next_tile += 1;
@@ -235,7 +343,8 @@ pub extern "C" fn viewer_main() -> ! {
                 presented = frame;
             }
         }
-        let ready = viewer.semantics().presented && presented == viewer.generation();
+        let ready =
+            !paused && !lost && viewer.semantics().presented && presented == viewer.generation();
         // Slot evidence words read by the kernel observer (calculator layout);
         // diagnostics only, never authority or a framebuffer oracle.
         support::put(400, 0);
@@ -251,19 +360,6 @@ pub extern "C" fn viewer_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        if let Some(message) = control(&config) {
-            // shortcut: no detach/rebind ([7]/[8]) yet, so a compositor
-            // recovery stops this app; add it before the recovery gate.
-            if message.payload() != [5] {
-                fail(9)
-            }
-            let closed = input.close().is_ok() & surface.close().is_ok();
-            let _ = viewer.close();
-            if !closed {
-                fail(10)
-            }
-            done(&config);
-        }
         native::yield_now().unwrap_or_else(|_| fail(97));
     }
 }

@@ -52,7 +52,9 @@ CLIPBOARD_PHASES = ("clipboard-copied", "clipboard-numeric", "clipboard-back",
 CALCULATOR_CLIPBOARD_PHASES = ("clipboard-unsupported", "clipboard-pasted", "clipboard-calculator-copied",
                               "calculator-high-contrast", "calculator-contrast-restored")
 CALCULATOR_BODY = (932, 140, 320, 484)
-SWITCHER_MAX_PIXELS = 1_400_000
+# Complete scene backing, including the inactive slots and frost tail.
+# Must match scene::MAX_PIXELS; the Rust oracle rejects a different byte length.
+SWITCHER_MAX_PIXELS = 1_750_000
 WINDOW_MOVE_OFFSETS = {
     "move-open": (0, 0), "move-coarse": (16, 16), "move-fine": (17, 15),
     "move-committed": (17, 15), "move-cancel-open": (17, 15),
