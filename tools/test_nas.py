@@ -249,7 +249,7 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:RECOVER_OTHER_USER:PASS", "NAS:OVERVIEW_GRANT:PASS",
         "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
         "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
-        "NAS:CASE:INVITE_REFUSAL:PASS",
+        "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS",
     }
     failures = {
         "REPLAY_INPUT_ZERO", "REPLAY_INPUT", "REPLAY_INPUT_IN_NORMAL",
@@ -261,7 +261,7 @@ def safe_serial_evidence(serial: str) -> str:
         "SESSION_ISSUE_CLOSED", "SESSION_OBSERVE", "SESSION_BOOTSTRAP", "SESSION_TARGET",
         "ENGINE_CLEANUP", "REFUSAL_EXITED", "SESSION_REFUSAL", "REFUSAL_UNRUN", "CLIENT_AUTHORITY",
         "SCREEN_PID_ORDER", "SCREEN_REGISTER", "OVERVIEW_GRANT", "SCREEN_RESULT",
-        "SCREEN_SESSION",
+        "SCREEN_SESSION", "KEY_CUSTODY", "KEY_SERVICE_STATE",
     }
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
@@ -347,10 +347,12 @@ def evaluate(case, serial, raw_exit, timed_out):
     # P04 box 1: the session bootstrap closes the manifest; the kernel's own
     # session call log is judged right after the brokers (B5). P04 box 2:
     # the screen's grant is checked before the bootstrap, its session calls
-    # before the target check.
+    # before the target check. ADR-P02-GUEST-VOLUME-20261209 item 5(d): the
+    # KEY1 custody check runs after every grant, before the bootstrap.
     grant = ("NAS:OVERVIEW_GRANT:PASS",) if case in SCREEN else ()
     middle = tuple(marker for line in middle for marker in (
-        (*grant, "NAS:SESSION_BOOTSTRAP:PASS", line) if line == "NAS:MANIFEST:PASS" else (line,)))
+        (*grant, "NAS:KEY_CUSTODY:PASS", "NAS:SESSION_BOOTSTRAP:PASS", line)
+        if line == "NAS:MANIFEST:PASS" else (line,)))
     screen = ("NAS:SCREEN_SESSION:PASS",) if case in SCREEN else ()
     expected = (*BOOT, *middle, "NAS:BROKERS:PASS", *screen, "NAS:SESSION_TARGET:PASS",
                 "NAS:CLEANUP:PASS", f"NAS:CASE:{STAGE_OF.get(case, case).upper()}:PASS", "M1:PASS")
@@ -360,7 +362,7 @@ def evaluate(case, serial, raw_exit, timed_out):
                                       "NAS:REPLAY_", "NAS:GUEST_OFFLINE:", "NAS:PURGE_",
                                       "NAS:NAS_OFFLINE:", "NAS:REVOKE_", "NAS:VOLUME_",
                                       "NAS:SESSION_", "NAS:ADMIN_REFUSED:", "NAS:OVERVIEW_",
-                                      "NAS:SCREEN_"))]
+                                      "NAS:SCREEN_", "NAS:KEY_"))]
     if controlled != list(expected):
         raise ValueError("NAS marker sequence differs")
     numbers = []

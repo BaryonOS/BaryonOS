@@ -44,6 +44,16 @@ def build_users(volume_fault=False):
             raise ValueError(f"NAS report differs from actual ELF: {name}")
     probe = str((output / "nas-probe.elf").resolve())
     volume = str((output / "nas-volume.elf").resolve())
+    # ADR-P02-GUEST-VOLUME-20261209 item 4: the unmodified Key Service ELF
+    # (default features) for the queue-only instance, in its own target dir.
+    keyring_target = private_path(TARGET / "nas-keyring")
+    for suffix in ("stdout.txt", "stderr.txt", "json"):
+        private_path(BUILD / f"logs/build-nas-keyring.{suffix}")
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/keyring/build.py")],
+               "build-nas-keyring", extra_env={"CARGO_TARGET_DIR": str(keyring_target)})
+    key_service = private_path(keyring_target / "x86_64-unknown-none/release/keyring-service",
+                               regular=True, cargo_output=True)
+    report["key_service"] = {"sha256": sha256(key_service), "elf": inspect_user(key_service)}
     # Existing slot bindings are reused; the opt-in module supplies only the
     # NAS role policy, not the default keyring or system-service policy.
     return {
@@ -51,4 +61,5 @@ def build_users(volume_fault=False):
         "NOS_SYSTEM_APP_ELF": probe,
         "NOS_KEYRING_SERVICE_ELF": probe,
         "NOS_VOLUME_SERVICE_ELF": volume,
+        "NOS_NAS_KEY_SERVICE_ELF": str(key_service.resolve()),
     }, report
