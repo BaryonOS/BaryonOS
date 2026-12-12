@@ -1,0 +1,4544 @@
+--- a/hayro-0.10.0/Cargo.toml
++++ b/hayro-0.10.0/Cargo.toml
+@@ -29,11 +29,22 @@
+ 
+ [features]
+ default = [
++    "std",
+     "embed-fonts",
+     "embed-cmaps",
+ ]
+ embed-cmaps = ["hayro-interpret/embed-cmaps"]
+ embed-fonts = ["hayro-interpret/embed-fonts"]
++std = [
++    "dep:pic-scale",
++    "hayro-interpret/std",
++    "ab_glyph_rasterizer/std",
++    "fearless_simd/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "vello_cpu/std",
++    "vello_cpu/png",
++]
+ 
+ [lib]
+ name = "hayro"
+@@ -45,15 +56,20 @@
+ 
+ [dependencies.ab_glyph_rasterizer]
+ version = "0.1.10"
+-features = ["std"]
++features = ["libm"]
+ default-features = false
+ 
+ [dependencies.bytemuck]
+ version = "1"
+ features = ["bytemuck_derive"]
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.fearless_simd]
+ version = "1.0.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.hayro-interpret]
+ version = "0.10.0"
+@@ -61,6 +77,8 @@
+ 
+ [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.pic-scale]
+ version = "0.7.12"
+@@ -69,16 +87,17 @@
+     "sse",
+     "avx",
+ ]
++optional = true
+ default-features = false
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.vello_cpu]
+ version = "0.4"
+ features = [
+-    "std",
+-    "png",
++    "libm",
+     "u8_pipeline",
+ ]
+ default-features = false
+--- a/hayro-0.10.0/src/glyph.rs
++++ b/hayro-0.10.0/src/glyph.rs
+@@ -1,9 +1,10 @@
++use crate::prelude::*;
+ use crate::{Renderer, convert_fill_rule};
+ use hayro_interpret::font::{Glyph, GlyphRun, OutlineGlyph};
+ use hayro_interpret::hayro_cmap::WritingMode;
+ use hayro_interpret::{DrawMode, DrawProps, FillRule, Paint, StrokeProps};
+ use kurbo::{Affine, BezPath, Rect, Shape};
+-use std::rc::Rc;
++use alloc::rc::Rc;
+ use vello_cpu::color::AlphaColor;
+ 
+ const MIN_HINTING_PPEM: f64 = 4.0;
+--- a/hayro-0.10.0/src/glyph_cache.rs
++++ b/hayro-0.10.0/src/glyph_cache.rs
+@@ -1,8 +1,9 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use ab_glyph_rasterizer::{Rasterizer, point};
+ use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape};
+-use rustc_hash::FxHashMap;
+-use std::sync::Arc;
++use crate::FxHashMap;
++use alloc::sync::Arc;
+ use vello_cpu::color::palette::css::BLACK;
+ use vello_cpu::color::{AlphaColor, Srgb};
+ use vello_cpu::peniko::{self, ImageAlphaType, ImageQuality, ImageSampler};
+@@ -14,6 +15,7 @@
+ pub(crate) type GlyphCache = FxHashMap<GlyphKey, Option<Arc<CachedGlyph>>>;
+ 
+ #[derive(Clone, Copy, PartialEq, Eq, Hash)]
++#[cfg_attr(not(feature = "std"), derive(PartialOrd, Ord))]
+ pub(crate) struct GlyphKey {
+     glyph: u128,
+     hinted: bool,
+--- a/hayro-0.10.0/src/image.rs
++++ b/hayro-0.10.0/src/image.rs
+@@ -1,17 +1,24 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use fearless_simd::{Level, Select, Simd, SimdBase, SimdInto, mask8x32, u8x32, u16x16};
+ use hayro_interpret::util::x_y_advances;
+ use hayro_interpret::{FillRule, ImageData, ImageDrawProps, LumaData, Paint, RgbData};
+ use kurbo::{Affine, Rect};
++#[cfg(feature = "std")]
+ use pic_scale::{
+     ImageSize, ImageStore, ImageStoreMut, PicScaleError, Resampling, ResamplingFunction, Scaler,
+ };
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ use vello_cpu::peniko::{Compose, Fill, ImageQuality, ImageSampler, Mix};
+ use vello_cpu::{Image, ImageSource, Mask, PixelMetadata, Pixmap, peniko};
+ 
+ // Hermite has no negative weights, so resampled premultiplied color never exceeds alpha.
++#[cfg(feature = "std")]
+ pub(super) const RESAMPLING_FUNCTION: ResamplingFunction = ResamplingFunction::Hermite;
++
++/// Fork (no_std): `pic-scale` needs std; images are resized with [`box_resize`] instead.
++#[cfg(not(feature = "std"))]
++pub(crate) struct Scaler;
+ 
+ #[derive(Clone, Copy)]
+ enum ImagePixelFormat {
+@@ -71,6 +78,30 @@
+             Self::Luma(d) => d.interpolate,
+             Self::Solid(d) => d.interpolate,
+         }
++    }
++}
++
++// Fork (limits): the axis scales of a transform, as `prepare_image` takes them.
++fn scales(transform: &Affine) -> (f32, f32) {
++    let (x, y) = x_y_advances(transform);
++    (x.length() as f32, y.length() as f32)
++}
++
++// Fork (limits): the working size of an image: downscaled to the drawn size when that is
++// smaller, otherwise the source size. Every buffer `prepare_image` builds fits in it.
++fn working_size(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
++    if x_scale < 1.0 || y_scale < 1.0 {
++        let w = (width as f32 * x_scale)
++            .ceil()
++            .max(1.0)
++            .min((u16::MAX / 2) as f32) as u32;
++        let h = (height as f32 * y_scale)
++            .ceil()
++            .max(1.0)
++            .min((u16::MAX / 2) as f32) as u32;
++        (w, h)
++    } else {
++        (width, height)
+     }
+ }
+ 
+@@ -91,9 +122,31 @@
+             interpolate: alpha_data.interpolate,
+         };
+ 
++        // Fork (limits): reserve the image and its alpha together before either is
++        // allocated. If either is refused, draw neither (fail closed): never the image
++        // without its alpha. A refused pair charges nothing to the cumulative total.
++        let (image_w, image_h) = working_size(img_width, img_height, scales(&image_transform));
++        let (mask_w, mask_h) =
++            working_size(alpha_data.width, alpha_data.height, scales(&mask_transform));
++        let reserved = self.global.image_pixels.get();
++        if !(self.reserve_image(image_w, image_h) && self.reserve_image(mask_w, mask_h)) {
++            self.global.image_pixels.set(reserved);
++            return;
++        }
++        // No recursion: the solid image's size and interpolation always match `alpha_data`.
++        self.ctx.set_transform(image_transform);
++        let image = self.prepare_image(image_data, None, false);
++        self.ctx.set_transform(mask_transform);
++        let mask = self.prepare_image(RenderImageData::Solid(mask_image), Some(alpha_data), false);
++        self.ctx.set_transform(image_transform);
++        let (Some((image, image_quality, image_at)), Some((mask, mask_quality, mask_at))) =
++            (image, mask)
++        else {
++            return;
++        };
++
+         self.ctx.push_layer(None, None, None, None, None);
+-        self.ctx.set_transform(image_transform);
+-        self.draw_image(image_data, None);
++        self.draw_pixmap(image, image_quality, image_at);
+ 
+         self.ctx.push_layer(
+             None,
+@@ -102,9 +155,7 @@
+             None,
+             None,
+         );
+-        self.ctx.set_transform(mask_transform);
+-        // No recursion: the solid image's size and interpolation always match `alpha_data`.
+-        self.draw_image(RenderImageData::Solid(mask_image), Some(alpha_data));
++        self.draw_pixmap(mask, mask_quality, mask_at);
+         self.ctx.pop_layer();
+         self.ctx.pop_layer();
+         self.ctx.set_transform(image_transform);
+@@ -112,6 +163,30 @@
+ 
+     fn draw_image(&mut self, image_data: impl Into<RenderImageData>, alpha_data: Option<LumaData>) {
+         let image_data = image_data.into();
++        let interpolate = image_data.interpolate() || self.global.force_image_interpolation;
++        if let Some(a) = &alpha_data
++            && (a.width != image_data.width()
++                || a.height != image_data.height()
++                || (a.interpolate || self.global.force_image_interpolation) != interpolate)
++        {
++            return self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
++        }
++        if let Some((pixmap, quality, transform)) = self.prepare_image(image_data, alpha_data, true)
++        {
++            self.draw_pixmap(pixmap, quality, transform);
++        }
++    }
++
++    // Fork (limits): build the pixmap of an image without drawing it. With `reserve` the
++    // budget is checked here; without it the caller has reserved the working size.
++    // `draw_image` sends an alpha that differs in size or interpolation to
++    // `draw_image_with_alpha_mask` first, so the branch for it below is not reached.
++    fn prepare_image(
++        &mut self,
++        image_data: RenderImageData,
++        alpha_data: Option<LumaData>,
++        reserve: bool,
++    ) -> Option<(Arc<Pixmap>, ImageQuality, Affine)> {
+         let cur_transform = *self.ctx.transform();
+         let mut additional_transform = Affine::IDENTITY;
+ 
+@@ -128,7 +203,8 @@
+                 || a.height != img_height
+                 || (a.interpolate || self.global.force_image_interpolation) != interpolate)
+         {
+-            return self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
++            self.draw_image_with_alpha_mask(image_data, alpha_data.unwrap());
++            return None;
+         }
+ 
+         let mut quality = if interpolate {
+@@ -140,22 +216,25 @@
+         let has_alpha = alpha_data.is_some();
+         let mut may_have_transparency = has_alpha;
+         let needs_resize = x_scale < 1.0 || y_scale < 1.0;
+-        let (new_width, new_height) = if needs_resize {
+-            let w = (img_width as f32 * x_scale)
+-                .ceil()
+-                .max(1.0)
+-                .min((u16::MAX / 2) as f32) as u32;
+-            let h = (img_height as f32 * y_scale)
+-                .ceil()
+-                .max(1.0)
+-                .min((u16::MAX / 2) as f32) as u32;
+-            if self.in_type3_glyph {
+-                quality = ImageQuality::High;
+-            }
+-            (w, h)
+-        } else {
+-            (img_width, img_height)
+-        };
++        if needs_resize && self.in_type3_glyph {
++            quality = ImageQuality::High;
++        }
++        let (new_width, new_height) = working_size(img_width, img_height, (x_scale, y_scale));
++        // Fork (limits): bound the resize work as well as its output.
++        if needs_resize
++            && !self
++                .global
++                .resize_fits((img_width, img_height), (new_width, new_height))
++        {
++            return None;
++        }
++
++        // Fork (limits): every buffer below is at most `new_width`×`new_height` pixels of
++        // RGBA8, plus the Type3 border (see `reserve_image`); an image over the budget is
++        // skipped and counted.
++        if reserve && !self.reserve_image(new_width, new_height) {
++            return None;
++        }
+ 
+         let mut needs_premultiplication = has_alpha;
+         let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
+@@ -387,11 +466,24 @@
+             },
+         );
+ 
+-        self.draw_pixmap(
++        Some((
+             Arc::new(pixmap),
+             quality,
+             cur_transform * additional_transform,
+-        );
++        ))
++    }
++
++    // Fork (limits): reserve an image working buffer, with the 2-pixel border on each side
++    // that a Type3 glyph image gets (see the padding in `prepare_image`). An axis that does
++    // not fit the pixmap's `u16` size is refused and counted like an image over the budget.
++    fn reserve_image(&self, width: u32, height: u32) -> bool {
++        let pad = if self.in_type3_glyph { 4 } else { 0 };
++        let (width, height) = (width.saturating_add(pad), height.saturating_add(pad));
++        if width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
++            self.global.count(|r| r.images += 1);
++            return false;
++        }
++        self.global.image_fits(width, height)
+     }
+ 
+     fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {
+@@ -430,11 +522,15 @@
+         let (x, y) = x_y_advances(&transform);
+         let target_width = (x.length() * image.width() as f64).ceil() as u32;
+         let target_height = (y.length() * image.height() as f64).ceil() as u32;
++        // Fork (limits): the decoders return nothing for a refused or invalid image, and
++        // the closures below then never run; count that so the page reports it.
++        let mut decoded = false;
+ 
+         match image {
+             hayro_interpret::Image::Stencil(s) => {
+                 s.with_stencil(
+                     |stencil, paint| {
++                        decoded = true;
+                         transform *= Affine::scale_non_uniform(
+                             stencil.scale_factors.0 as f64,
+                             stencil.scale_factors.1 as f64,
+@@ -479,6 +575,13 @@
+                             }
+                             Paint::Pattern(_) => {
+                                 let (width, height) = (self.ctx.width(), self.ctx.height());
++                                // Fork (limits): the RGB copy of the stencil and the mask
++                                // pixmap are both budgeted; a refusal skips this stencil.
++                                if !self.global.image_fits(stencil.width, stencil.height)
++                                    || !self.global.reserve_sub_pixmap(width, height)
++                                {
++                                    return;
++                                }
+                                 let stencil_rect = Rect::new(
+                                     0.0,
+                                     0.0,
+@@ -537,6 +640,7 @@
+             hayro_interpret::Image::Raster(r) => {
+                 r.with_rgba(
+                     |image, alpha| {
++                        decoded = true;
+                         let (sx, sy) = image.scale_factors();
+                         transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
+                         self.ctx.set_transform(transform);
+@@ -545,6 +649,9 @@
+                     Some((target_width, target_height)),
+                 );
+             }
++        }
++        if !decoded {
++            self.global.count(|r| r.undecoded += 1);
+         }
+ 
+         self.ctx
+@@ -569,6 +676,7 @@
+     }
+ }
+ 
++#[cfg(feature = "std")]
+ fn resize_image_data(
+     scaler: &Scaler,
+     data: Vec<u8>,
+@@ -613,6 +721,7 @@
+     }
+ }
+ 
++#[cfg(feature = "std")]
+ fn resize_image_data_impl<const N: usize>(
+     scaler: &Scaler,
+     data: Vec<u8>,
+@@ -632,6 +741,67 @@
+             .unwrap();
+     let plan = plan(scaler, source_size, target_size).unwrap();
+     plan.resample(&src, &mut dst).unwrap();
++    out
++}
++
++#[cfg(not(feature = "std"))]
++fn resize_image_data(
++    _scaler: &Scaler,
++    data: Vec<u8>,
++    src_width: u32,
++    src_height: u32,
++    new_width: u32,
++    new_height: u32,
++    pixel_format: ImagePixelFormat,
++) -> Vec<u8> {
++    let channels = match pixel_format {
++        ImagePixelFormat::Luma => 1,
++        ImagePixelFormat::Rgb => 3,
++        ImagePixelFormat::PremultipliedRgba => 4,
++    };
++    box_resize(&data, channels, src_width, src_height, new_width, new_height)
++}
++
++/// Fork (no_std): area average over the source pixels that each target pixel covers.
++/// Like Hermite it has no negative weights, so premultiplied colour never exceeds alpha.
++/// Panics on a length mismatch, as the upstream `pic-scale` path does through `unwrap`.
++#[cfg(any(test, not(feature = "std")))]
++fn box_resize(
++    data: &[u8],
++    channels: usize,
++    src_width: u32,
++    src_height: u32,
++    new_width: u32,
++    new_height: u32,
++) -> Vec<u8> {
++    let (sw, sh) = (src_width as usize, src_height as usize);
++    let (dw, dh) = (new_width as usize, new_height as usize);
++    assert_eq!(data.len(), sw * sh * channels, "image data does not match its size");
++    let mut out = vec![0; dw * dh * channels];
++    if sw == 0 || sh == 0 {
++        return out;
++    }
++    // Source range [start, end) covered by target index `i`; never empty.
++    let span = |i: usize, src: usize, dst: usize| {
++        let start = (i * src / dst).min(src - 1);
++        (start, ((i + 1) * src / dst).clamp(start + 1, src))
++    };
++    for dy in 0..dh {
++        let (y0, y1) = span(dy, sh, dh);
++        for dx in 0..dw {
++            let (x0, x1) = span(dx, sw, dw);
++            let count = ((y1 - y0) * (x1 - x0)) as u64;
++            for c in 0..channels {
++                let mut sum = 0_u64;
++                for y in y0..y1 {
++                    for x in x0..x1 {
++                        sum += u64::from(data[(y * sw + x) * channels + c]);
++                    }
++                }
++                out[(dy * dw + dx) * channels + c] = ((sum + count / 2) / count) as u8;
++            }
++        }
++    }
+     out
+ }
+ 
+@@ -810,3 +980,31 @@
+ const fn div_255(value: u16) -> u16 {
+     (value + 255) >> 8
+ }
++
++#[cfg(test)]
++mod box_resize_tests {
++    use super::box_resize;
++
++    #[test]
++    fn halving_averages_each_block_per_channel() {
++        let data = [0, 100, 10, 100, 20, 100, 30, 100, 40, 0, 50, 0, 60, 0, 70, 0];
++        // 4x2 two-channel image to 2x1: each target pixel averages a 2x2 block.
++        assert_eq!(box_resize(&data, 2, 4, 2, 2, 1), [25, 50, 45, 50]);
++    }
++
++    #[test]
++    fn one_axis_may_grow_while_the_other_shrinks() {
++        assert_eq!(box_resize(&[10, 20, 30, 40], 1, 2, 2, 4, 1), [20, 20, 30, 30]);
++    }
++
++    #[test]
++    fn an_empty_source_gives_a_cleared_target() {
++        assert_eq!(box_resize(&[], 3, 0, 5, 2, 1), [0; 6]);
++    }
++
++    #[test]
++    #[should_panic(expected = "image data does not match its size")]
++    fn a_length_mismatch_panics_like_upstream() {
++        let _ = box_resize(&[0; 3], 1, 2, 2, 1, 1);
++    }
++}
+--- a/hayro-0.10.0/src/lib.rs
++++ b/hayro-0.10.0/src/lib.rs
+@@ -26,10 +26,34 @@
+ This crate has two default features:
+ - `embed-fonts`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
+ - `embed-cmaps`: See the description of [`hayro-interpret`](https://docs.rs/hayro-interpret/latest/hayro_interpret/#cargo-features) for more information.
++- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only:
++  `hayro-interpret` runs without `std` (no ICC colour management), images are resized with a
++  box filter instead of `pic-scale`, and SIMD uses the baseline level instead of runtime detection.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
++
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    pub(crate) use core_maths::CoreFloat;
++}
++
++use prelude::*;
++
++// Fork (no_std): the same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
++#[cfg(feature = "std")]
++pub(crate) use rustc_hash::FxHashMap;
++#[cfg(not(feature = "std"))]
++pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
+ 
+ use fearless_simd::Level;
+ use glyph_cache::GlyphCache;
+@@ -44,11 +68,14 @@
+ use hayro_interpret::{BlendMode, Context, DrawMode, DrawProps, ImageDrawProps, SoftMask};
+ use hayro_interpret::{ClipPath, interpret_page};
+ use kurbo::{Affine, BezPath, Rect};
++#[cfg(not(feature = "std"))]
++use image::Scaler;
++#[cfg(feature = "std")]
+ use pic_scale::Scaler;
+-use rustc_hash::FxHashMap;
+-use std::cell::RefCell;
+-use std::ops::RangeInclusive;
+-use std::rc::Rc;
++use core::cell::{Cell, RefCell};
++use core::num::NonZeroU64;
++use core::ops::RangeInclusive;
++use alloc::rc::Rc;
+ 
+ pub use hayro_interpret;
+ pub use hayro_interpret::hayro_syntax;
+@@ -81,29 +108,157 @@
+     aliasing_threshold: Option<u8>,
+     hinting: bool,
+     glyph_caching: bool,
++    // Fork (limits): pixel budget of one image buffer, and of all of them in this render.
++    image_pixel_max: Option<u64>,
++    image_pixel_cap: Option<u64>,
++    image_pixels: Cell<u64>,
++    // Fork (limits): pixel budget of one sub-pixmap, and of all of them in this render.
++    sub_pixel_max: Option<u64>,
++    sub_pixel_cap: Option<u64>,
++    sub_pixels: Cell<u64>,
++    refusals: Rc<Cell<Refusals>>,
+ }
+ 
+ impl GlobalState {
+     pub(crate) fn new(cache: &RenderCache<'_>, settings: &RenderSettings) -> Self {
++        let max = settings.max_pixels.map(NonZeroU64::get);
+         Self {
++            #[cfg(feature = "std")]
+             level: Level::new(),
++            // Fork (no_std): no runtime CPU detection without std; a caller-supplied level is a
++            // later step.
++            #[cfg(not(feature = "std"))]
++            level: Level::baseline(),
+             outline_cache: cache.outline_cache.clone(),
+             glyph_cache: cache.glyph_cache.clone(),
+             hinting_cache: cache.hinting_cache.clone(),
++            #[cfg(feature = "std")]
+             scaler: Scaler::new(image::RESAMPLING_FUNCTION),
++            #[cfg(not(feature = "std"))]
++            scaler: Scaler,
+             force_image_interpolation: settings.force_image_interpolation,
+             aliasing_threshold: settings.aliasing_threshold,
+             hinting: settings.hinting,
+             glyph_caching: settings.glyph_caching,
+-        }
+-    }
++            image_pixel_max: max,
++            image_pixel_cap: max.map(|m| m.saturating_mul(BUDGET_FACTOR)),
++            image_pixels: Cell::new(0),
++            sub_pixel_max: max,
++            sub_pixel_cap: max.map(|m| m.saturating_mul(BUDGET_FACTOR)),
++            sub_pixels: Cell::new(0),
++            refusals: cache.refusals.clone(),
++        }
++    }
++
++    /// Fork (limits): reserve an image buffer of `width`×`height` pixels. Each one must fit
++    /// `max_pixels`, and all of them together, counted cumulatively over the render, must
++    /// fit `BUDGET_FACTOR` times it. The cap is not the page area: an image larger than the
++    /// render target (a zoomed crop) is legitimate. A refusal is counted; the caller then
++    /// skips the image.
++    /// Fork (limits): whether resizing `src` to `dst` stays within the resize work bound;
++    /// an image over it is counted in `Refusals::images`.
++    pub(crate) fn resize_fits(&self, (sw, sh): (u32, u32), (dw, dh): (u32, u32)) -> bool {
++        let Some(cap) = self.image_pixel_cap else {
++            return true;
++        };
++        let visits = u64::from(sw.max(dw)) * u64::from(sh.max(dh));
++        let fits = visits <= cap.saturating_mul(RESIZE_FACTOR);
++        if !fits {
++            self.count(|r| r.images += 1);
++        }
++        fits
++    }
++
++    pub(crate) fn image_fits(&self, width: u32, height: u32) -> bool {
++        let (Some(max), Some(cap)) = (self.image_pixel_max, self.image_pixel_cap) else {
++            return true;
++        };
++        // u32 × u32 cannot overflow u64.
++        let pixels = u64::from(width) * u64::from(height);
++        match self.image_pixels.get().checked_add(pixels) {
++            Some(total) if pixels <= max && total <= cap => {
++                self.image_pixels.set(total);
++                true
++            }
++            _ => {
++                self.count(|r| r.images += 1);
++                false
++            }
++        }
++    }
++
++    /// Fork (limits): reserve a sub-pixmap (soft mask, tiling cell, stencil-pattern mask).
++    /// Each one must fit the per-buffer budget, and all of them together, counted
++    /// cumulatively over the render, must fit `BUDGET_FACTOR` times it. Cumulative is
++    /// never below the live total, because the vello command list keeps every mask and
++    /// paint referenced until the final render. A refusal is counted.
++    pub(crate) fn reserve_sub_pixmap(&self, width: u16, height: u16) -> bool {
++        let (Some(max), Some(cap)) = (self.sub_pixel_max, self.sub_pixel_cap) else {
++            return true;
++        };
++        let pixels = u64::from(width) * u64::from(height);
++        match self.sub_pixels.get().checked_add(pixels) {
++            Some(total) if pixels <= max && total <= cap => {
++                self.sub_pixels.set(total);
++                true
++            }
++            _ => {
++                self.count(|r| r.sub_pixmaps += 1);
++                false
++            }
++        }
++    }
++
++    fn count(&self, f: impl FnOnce(&mut Refusals)) {
++        let mut r = self.refusals.get();
++        f(&mut r);
++        self.refusals.set(r);
++    }
++}
++
++/// Fork (limits): the image total and the sub-pixmap total of one render are each at most
++/// this many times `max_pixels`.
++const BUDGET_FACTOR: u64 = 4;
++
++/// Fork (limits): one image resize visits at most this many times the image total of
++/// source pixels (with the 4096² default: 2^28). The no_std box resize visits
++/// max(source, target) width × max(source, target) height pixels, which a mixed resize
++/// (one axis up, the other down) turns into a CPU bomb with a small output.
++const RESIZE_FACTOR: u64 = 4;
++
++/// Fork (limits): what a render skipped because of [`RenderSettings::max_pixels`].
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct Refusals {
++    /// Images whose working buffer was over the budget, alone or with the images drawn
++    /// before it in the same render, whose axis does not fit the pixmap, or whose resize
++    /// is over the work bound; they are not drawn.
++    pub images: u32,
++    /// Soft masks, tiling cells and stencil-pattern masks over the budget. Content under a
++    /// refused soft mask is not drawn (fail closed: a mask may hide content), a refused
++    /// tiling cell paints nothing, and a refused stencil pattern is not drawn.
++    pub sub_pixmaps: u32,
++    /// Images, stencil masks, soft-mask forms, Form XObjects, annotation appearance
++    /// streams and Type3 glyph procedures that did not decode, so nothing was drawn for
++    /// them or under them: over the decode budget (the image, its mask stream or its RGB
++    /// copy, the mask form or its `/TR` transfer function, the form, the appearance stream,
++    /// the glyph procedure, or a shading or shading pattern), or invalid data. A soft mask with any refusal inside it
++    /// is refused as a whole (content under it is not drawn); that inner refusal is the
++    /// one counted.
++    pub undecoded: u32,
++    /// Pages whose content was refused: a `/Contents` stream over the decode budget or
++    /// with invalid data, a `/Contents` array whose streams together exceed that budget,
++    /// or a `/Contents` entry that is not a stream. Nothing of that
++    /// page's content is drawn (fail closed: a missing stream may drop a clip or an
++    /// overlay); counted once per render of the page.
++    pub contents: u32,
+ }
+ 
+ pub(crate) struct Renderer<'a> {
+     global: &'a GlobalState,
+     pub(crate) ctx: &'a mut RenderContext,
+     pub(crate) inside_pattern: bool,
+-    pub(crate) soft_mask_cache: FxHashMap<u128, Mask>,
++    // Fork (limits): `None` caches a refused soft mask.
++    pub(crate) soft_mask_cache: FxHashMap<u128, Option<Mask>>,
+     pub(crate) in_type3_glyph: bool,
+ }
+ 
+@@ -146,7 +301,14 @@
+ }
+ 
+ impl<'a, 'r> Device<'a> for Renderer<'r> {
++    fn refused_form(&mut self) {
++        self.global.count(|r| r.undecoded += 1);
++    }
++
+     fn draw_image(&mut self, image: hayro_interpret::Image<'a, '_>, props: ImageDrawProps<'a>) {
++        if self.soft_mask_refused(props.soft_mask.as_ref()) {
++            return;
++        }
+         Self::draw_pdf_image(self, image, props);
+     }
+ 
+@@ -178,10 +340,16 @@
+     }
+ 
+     fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
++        if self.soft_mask_refused(props.soft_mask.as_ref()) {
++            return;
++        }
+         Self::draw_path(self, path, props, draw_mode);
+     }
+ 
+     fn draw_rect(&mut self, rect: &Rect, props: DrawProps<'a>, draw_mode: &DrawMode) {
++        if self.soft_mask_refused(props.soft_mask.as_ref()) {
++            return;
++        }
+         Self::draw_rect(self, rect, props, draw_mode);
+     }
+ 
+@@ -191,6 +359,9 @@
+         props: DrawProps<'a>,
+         draw_mode: &DrawMode,
+     ) {
++        if self.soft_mask_refused(props.soft_mask.as_ref()) {
++            return;
++        }
+         Self::draw_glyph_run(self, glyph_run, props, draw_mode);
+     }
+ }
+@@ -203,9 +374,15 @@
+     pub(crate) outline_cache: Rc<RefCell<OutlineCache>>,
+     pub(crate) glyph_cache: Rc<RefCell<GlyphCache>>,
+     pub(crate) hinting_cache: HintingCache,
++    pub(crate) refusals: Rc<Cell<Refusals>>,
+ }
+ 
+ impl<'a> RenderCache<'a> {
++    /// Fork (limits): return the refusals counted since the last call and reset them.
++    pub fn take_refusals(&self) -> Refusals {
++        self.refusals.take()
++    }
++
+     /// Create a new render cache.
+     pub fn new() -> Self {
+         Self {
+@@ -213,6 +390,7 @@
+             outline_cache: Rc::new(RefCell::new(FxHashMap::default())),
+             glyph_cache: Rc::new(RefCell::new(GlyphCache::default())),
+             hinting_cache: HintingCache::new(),
++            refusals: Rc::new(Cell::new(Refusals::default())),
+         }
+     }
+ }
+@@ -228,6 +406,14 @@
+     pub hinting: bool,
+     /// Whether rasterized glyphs should be cached and reused.
+     pub glyph_caching: bool,
++    /// Fork (limits): the most pixels one image buffer or sub-pixmap may have, or `None`
++    /// (the default) for no limit, as upstream. Every guarded buffer holds at most 4 bytes
++    /// per pixel (RGBA8), so a budget of `n` pixels bounds each buffer at `4·n` bytes. All
++    /// image buffers of one render together, and separately all its sub-pixmaps, must fit
++    /// 4 times this budget; the page area is not a cap. Over-budget items are skipped and
++    /// counted; see [`RenderCache::take_refusals`]. The page pixmap itself is the caller's
++    /// to bound before calling [`render`].
++    pub max_pixels: Option<NonZeroU64>,
+ }
+ 
+ impl Default for RenderSettings {
+@@ -237,6 +423,7 @@
+             aliasing_threshold: None,
+             hinting: true,
+             glyph_caching: true,
++            max_pixels: None,
+         }
+     }
+ }
+@@ -338,6 +525,10 @@
+         device.ctx.push_clip_rect(&crop_box);
+     }
+ 
++    // Fork (limits): a refused page content draws nothing and is counted once.
++    if page.contents_refused() {
++        global.count(|r| r.contents += 1);
++    }
+     interpret_page(page, &mut state, &mut device);
+ 
+     if clip_crop_box {
+@@ -418,3 +609,714 @@
+ 
+     peniko::BlendMode::new(mix, Compose::SrcOver)
+ }
++
++// Fork (limits): each budgeted path, with dimensions just within and far over the budget.
++#[cfg(test)]
++mod fork_limit_tests {
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
++    use super::{GlobalState, PixmapSettings, Refusals, RenderCache, RenderSettings, render};
++    use alloc::string::String;
++    use core::num::NonZeroU64;
++    use hayro_interpret::InterpreterSettings;
++    use hayro_interpret::hayro_syntax::Pdf;
++
++    /// A one-page 10×10 PDF; `objects` are (number, body) pairs from object 5 on.
++    fn pdf(resources: &str, content: &str, objects: &[(u32, Vec<u8>)]) -> Pdf {
++        let mut data = format!(
++            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
++2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
++3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << {resources} >> /Contents 4 0 R >>\nendobj\n\
++4 0 obj\n<< /Length {} >>\nstream\n{content}\nendstream\nendobj\n",
++            content.len()
++        )
++        .into_bytes();
++        for (num, body) in objects {
++            data.extend(format!("{num} 0 obj\n").as_bytes());
++            data.extend(body);
++            data.extend(b"\nendobj\n");
++        }
++        data.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
++        Pdf::new(data).unwrap()
++    }
++
++    fn stream(dict: &str, body: &[u8]) -> Vec<u8> {
++        let mut s = format!("<< {dict} /Length {} >>\nstream\n", body.len()).into_bytes();
++        s.extend(body);
++        s.extend(b"\nendstream");
++        s
++    }
++
++    fn refusals(pdf: &Pdf, max_pixels: u64) -> Refusals {
++        rendered(pdf, max_pixels).1
++    }
++
++    fn rendered(pdf: &Pdf, max_pixels: u64) -> (vello_cpu::Pixmap, Refusals) {
++        let pages = pdf.pages();
++        let page = &pages[0];
++        let cache = RenderCache::new();
++        let settings = RenderSettings {
++            max_pixels: NonZeroU64::new(max_pixels),
++            ..Default::default()
++        };
++        let pixmap = render(
++            page,
++            &cache,
++            &InterpreterSettings::default(),
++            &settings,
++            &PixmapSettings::default(),
++        );
++        assert_eq!((pixmap.width(), pixmap.height()), (10, 10));
++        let refusals = cache.take_refusals();
++        (pixmap, refusals)
++    }
++
++    /// The centre pixel of a 10×10 render.
++    fn centre(pdf: &Pdf, max_pixels: u64) -> ([u8; 4], Refusals) {
++        let (pixmap, refusals) = rendered(pdf, max_pixels);
++        let p = pixmap.sample(5, 5);
++        ([p.r, p.g, p.b, p.a], refusals)
++    }
++
++    fn gray_image(side: u32) -> Vec<u8> {
++        stream(
++            &format!(
++                "/Type /XObject /Subtype /Image /Width {side} /Height {side} \
++                 /ColorSpace /DeviceGray /BitsPerComponent 8"
++            ),
++            &vec![0; (side * side) as usize],
++        )
++    }
++
++    #[test]
++    fn an_image_larger_than_the_page_is_bounded_by_max_pixels_only() {
++        let doc = |side: u32| {
++            pdf(
++                "/XObject << /Im0 5 0 R >>",
++                &format!("q {side} 0 0 {side} 0 0 cm /Im0 Do Q"),
++                &[(5, gray_image(side))],
++            )
++        };
++        // 11×11 at scale 1 on a 10×10 page: larger than the page, but not capped at it.
++        assert_eq!(refusals(&doc(11), 121), Refusals::default());
++        assert_eq!(refusals(&doc(11), 120).images, 1);
++        // Without a budget (0 gives `None`) nothing is refused, as upstream.
++        assert_eq!(refusals(&doc(11), 0), Refusals::default());
++    }
++
++    #[test]
++    fn an_image_is_never_drawn_without_its_alpha() {
++        // A 5×5 black image with a 10×10 opaque soft mask: the sizes differ, so hayro draws
++        // the image and then its alpha. At scale 2 the image works at 5×5, the alpha at 10×10.
++        let alpha = stream(
++            "/Type /XObject /Subtype /Image /Width 10 /Height 10 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8",
++            &vec![0xff; 100],
++        );
++        let image = stream(
++            "/Type /XObject /Subtype /Image /Width 5 /Height 5 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
++            &vec![0; 25],
++        );
++        let doc = pdf(
++            "/XObject << /Im0 5 0 R >>",
++            "q 10 0 0 10 0 0 cm /Im0 Do Q",
++            &[(5, image), (6, alpha)],
++        );
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        let (drawn, ok) = centre(&doc, 100);
++        assert_eq!(ok, Refusals::default());
++        assert_ne!(drawn, blank);
++        // The image (25 pixels) fits, its alpha (100 pixels) does not: neither is drawn.
++        let (skipped, refused) = centre(&doc, 99);
++        assert!(refused.images >= 1);
++        assert_eq!(skipped, blank);
++    }
++
++    #[test]
++    fn images_share_one_cumulative_total_per_render() {
++        let images = 5;
++        let mut objects = vec![];
++        let mut xobjects = String::new();
++        let mut content = String::new();
++        for i in 0..images {
++            objects.push((10 + i, gray_image(10)));
++            xobjects.push_str(&format!("/Im{i} {} 0 R ", 10 + i));
++            content.push_str(&format!("q 10 0 0 10 0 0 cm /Im{i} Do Q "));
++        }
++        let doc = pdf(&format!("/XObject << {xobjects}>>"), &content, &objects);
++        // Each image is 10×10 = 100 pixels; the total of one render is 4 × max_pixels.
++        assert_eq!(refusals(&doc, 100).images, 1);
++        assert_eq!(refusals(&doc, 125).images, 0);
++    }
++
++    #[test]
++    fn a_refused_image_and_alpha_pair_charges_nothing() {
++        // A 10×10 image (100 pixels, fits) whose 11×11 alpha (121) does not, drawn at scale
++        // 2 so neither is downscaled, then four plain 10×10 images: exactly the 4 × 100
++        // cumulative total if the refused pair returned its image reservation.
++        let alpha = stream(
++            "/Type /XObject /Subtype /Image /Width 11 /Height 11 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8",
++            &vec![0xff; 121],
++        );
++        let image = stream(
++            "/Type /XObject /Subtype /Image /Width 10 /Height 10 \
++             /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
++            &vec![0; 100],
++        );
++        let mut objects = vec![(5, image), (6, alpha)];
++        let mut xobjects = String::from("/Im0 5 0 R ");
++        let mut content = String::from("q 20 0 0 20 0 0 cm /Im0 Do Q ");
++        for i in 1..=4 {
++            objects.push((10 + i, gray_image(10)));
++            xobjects.push_str(&format!("/Im{i} {} 0 R ", 10 + i));
++            content.push_str(&format!("q 10 0 0 10 0 0 cm /Im{i} Do Q "));
++        }
++        let doc = pdf(&format!("/XObject << {xobjects}>>"), &content, &objects);
++        assert_eq!(refusals(&doc, 100).images, 1, "only the alpha is refused");
++    }
++
++    fn masked(content: &str, extra: &[(u32, Vec<u8>)]) -> Pdf {
++        let mut objects = vec![
++            (
++                10,
++                b"<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R >> >>".to_vec(),
++            ),
++            (
++                11,
++                stream(
++                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                    b"0 0 10 10 re f",
++                ),
++            ),
++        ];
++        objects.extend_from_slice(extra);
++        pdf(
++            "/ExtGState << /G0 10 0 R >> /XObject << /Fm0 12 0 R >>",
++            content,
++            &objects,
++        )
++    }
++
++    #[test]
++    fn content_under_a_refused_soft_mask_is_not_drawn() {
++        let doc = masked("/G0 gs 1 0 0 rg 0 0 10 10 re f", &[]);
++        let (blank, none) = centre(&pdf("", "", &[]), 0);
++        assert_eq!(none, Refusals::default());
++        // The mask (10×10 = 100 pixels) fits: the red fill shows through it.
++        let (drawn, ok) = centre(&doc, 100);
++        assert_eq!(ok, Refusals::default());
++        assert_ne!(drawn, blank);
++        // The mask is refused: fail closed, the fill is not drawn unmasked.
++        let (skipped, refused) = centre(&doc, 99);
++        assert_eq!(refused.sub_pixmaps, 1);
++        assert_eq!(skipped, blank);
++    }
++
++    #[test]
++    fn a_group_under_a_refused_soft_mask_is_not_drawn() {
++        let form = (
++            12,
++            stream(
++                "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                b"1 0 0 rg 0 0 10 10 re f",
++            ),
++        );
++        let doc = masked("/G0 gs /Fm0 Do", &[form]);
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        let (drawn, ok) = centre(&doc, 100);
++        assert_eq!(ok, Refusals::default());
++        assert_ne!(drawn, blank);
++        let (skipped, refused) = centre(&doc, 99);
++        assert!(refused.sub_pixmaps >= 1);
++        assert_eq!(skipped, blank);
++    }
++
++    #[test]
++    fn a_soft_mask_with_a_refused_image_inside_is_refused() {
++        // Codex P1: a white luminosity mask covered by a black 11×11 image. At max_pixels
++        // 100 the mask (10×10) fits but the image (121) does not; the half-drawn white mask
++        // would show the red fill that the image hides, so the whole mask is refused.
++        let doc = |cover: &str| {
++            pdf(
++                "/ExtGState << /G0 10 0 R >>",
++                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++                &[
++                    (
++                        10,
++                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                    ),
++                    (
++                        11,
++                        stream(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /XObject << /Im0 12 0 R >> >>",
++                            format!("1 g 0 0 10 10 re f {cover}").as_bytes(),
++                        ),
++                    ),
++                    (12, gray_image(11)),
++                ],
++            )
++        };
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        // The white mask alone shows the fill.
++        let (drawn, ok) = centre(&doc(""), 100);
++        assert_eq!(ok, Refusals::default());
++        assert_ne!(drawn, blank);
++        // Without a budget the black image hides the fill.
++        let cover = "q 11 0 0 11 0 0 cm /Im0 Do Q";
++        assert_eq!(centre(&doc(cover), 0), (blank, Refusals::default()));
++        let (skipped, refused) = centre(&doc(cover), 100);
++        assert_eq!(
++            refused,
++            Refusals {
++                images: 1,
++                ..Refusals::default()
++            }
++        );
++        assert_eq!(skipped, blank);
++    }
++
++    fn tiling(step: &str, fill: &str) -> Pdf {
++        pdf(
++            "/Pattern << /P0 5 0 R >>",
++            &format!("/Pattern cs /P0 scn 0 0 {fill} {fill} re f"),
++            &[(
++                5,
++                stream(
++                    &format!(
++                        "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 \
++                         /BBox [0 0 {step} {step}] /XStep {step} /YStep {step} /Resources << >>"
++                    ),
++                    format!("0 0 {step} {step} re f").as_bytes(),
++                ),
++            )],
++        )
++    }
++
++    #[test]
++    fn a_tiling_cell_over_the_budget_paints_nothing_and_is_counted() {
++        // hayro sizes the cell from the visible area, so here it is 10×10 = 100 pixels.
++        assert_eq!(refusals(&tiling("10", "10"), 100), Refusals::default());
++        assert_eq!(refusals(&tiling("10", "10"), 99).sub_pixmaps, 1);
++        // An absurd step and fill area still give a cell clipped to the page; no panic.
++        assert_eq!(refusals(&tiling("1000000000", "10000000000"), 99).sub_pixmaps, 1);
++    }
++
++    #[test]
++    fn soft_masks_share_one_cumulative_total_per_render() {
++        let masks = 5;
++        let mut objects = vec![];
++        let mut gs = String::new();
++        let mut content = String::new();
++        for i in 0..masks {
++            objects.push((
++                10 + i,
++                format!("<< /Type /ExtGState /SMask << /S /Alpha /G {} 0 R >> >>", 20 + i)
++                    .into_bytes(),
++            ));
++            objects.push((
++                20 + i,
++                stream(
++                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                    format!("0 0 {} 10 re f", 1 + i).as_bytes(),
++                ),
++            ));
++            gs.push_str(&format!("/G{i} {} 0 R ", 10 + i));
++            content.push_str(&format!("/G{i} gs 0 0 10 10 re f "));
++        }
++        let doc = pdf(&format!("/ExtGState << {gs}>>"), &content, &objects);
++        // Each mask is 10×10 = 100 pixels; the total of one render is 4 × 100.
++        assert_eq!(refusals(&doc, 100).sub_pixmaps, 1);
++        assert_eq!(refusals(&doc, 125).sub_pixmaps, 0);
++    }
++
++    #[test]
++    fn the_counter_refuses_on_overflow_instead_of_wrapping() {
++        let cache = RenderCache::new();
++        let settings = RenderSettings {
++            max_pixels: NonZeroU64::new(u64::MAX),
++            ..Default::default()
++        };
++        let global = GlobalState::new(&cache, &settings);
++        global.sub_pixels.set(u64::MAX - 1);
++        assert!(!global.reserve_sub_pixmap(2, 1));
++        assert!(global.image_fits(u32::MAX, u32::MAX));
++        assert_eq!(cache.take_refusals().sub_pixmaps, 1);
++        assert_eq!(cache.take_refusals(), Refusals::default());
++    }
++
++    /// A one-page 10×10 PDF with the given `/Contents` value (none if empty); objects
++    /// from 4 on.
++    fn page_with_contents(contents: &str, objects: &[(u32, Vec<u8>)]) -> Pdf {
++        let contents = if contents.is_empty() {
++            String::new()
++        } else {
++            format!("/Contents {contents}")
++        };
++        let mut data = format!(
++            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
++2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
++3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] {contents} >>\nendobj\n"
++        )
++        .into_bytes();
++        for (num, body) in objects {
++            data.extend(format!("{num} 0 obj\n").as_bytes());
++            data.extend(body);
++            data.extend(b"\nendobj\n");
++        }
++        data.extend(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
++        Pdf::new(data).unwrap()
++    }
++
++    const RED: [u8; 4] = [255, 0, 0, 255];
++    const NOTHING: [u8; 4] = [0, 0, 0, 0];
++
++    /// A content stream that fills the page red.
++    fn red_fill() -> Vec<u8> {
++        stream("", b"1 0 0 rg 0 0 10 10 re f")
++    }
++
++    /// A RunLength content stream that fills the page red and then decodes to one byte
++    /// past the 64 MiB filter cap with spaces, so the whole stream is refused.
++    fn red_fill_over_the_cap() -> Vec<u8> {
++        red_fill_over_the_cap_as("")
++    }
++
++    /// [`red_fill_over_the_cap`] with `dict` in front of its filter, e.g. a form's.
++    fn red_fill_over_the_cap_as(dict: &str) -> Vec<u8> {
++        over_the_cap_as(dict, b"1 0 0 rg 0 0 10 10 re f ")
++    }
++
++    /// A RunLength stream with `dict` that decodes to `ops` (at most 128 bytes) followed by
++    /// spaces up to one byte past the 64 MiB filter cap.
++    fn over_the_cap_as(dict: &str, ops: &[u8]) -> Vec<u8> {
++        let mut data = vec![(ops.len() - 1) as u8];
++        data.extend(ops);
++        // Each [129, b' '] pair repeats a space 128 times; the ops push the total over.
++        data.extend([129, b' '].repeat(64 * 1024 * 1024 / 128));
++        data.push(128);
++        stream(&format!("{dict} /Filter /RunLengthDecode"), &data)
++    }
++
++    fn contents_refused() -> Refusals {
++        Refusals {
++            contents: 1,
++            ..Refusals::default()
++        }
++    }
++
++    #[test]
++    fn a_content_stream_over_the_decode_cap_draws_nothing_and_is_counted() {
++        let doc = page_with_contents("4 0 R", &[(4, red_fill_over_the_cap())]);
++        assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()));
++        // The same page within the cap draws, refusing nothing.
++        let ok = page_with_contents("4 0 R", &[(4, red_fill())]);
++        assert_eq!(centre(&ok, 0), (RED, Refusals::default()));
++    }
++
++    #[test]
++    fn one_refused_stream_in_a_contents_array_refuses_the_whole_page() {
++        // First, middle and last: the valid streams around it are not drawn either.
++        for contents in [
++            "[4 0 R 5 0 R 6 0 R]",
++            "[5 0 R 4 0 R 6 0 R]",
++            "[5 0 R 6 0 R 4 0 R]",
++        ] {
++            let doc = page_with_contents(
++                contents,
++                &[
++                    (4, red_fill_over_the_cap()),
++                    (5, red_fill()),
++                    (6, red_fill()),
++                ],
++            );
++            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
++        }
++    }
++
++    #[test]
++    fn a_contents_array_over_the_cap_in_total_refuses_the_whole_page() {
++        // J's F8: one stream that decodes to 32 MiB, referenced three times, passes the
++        // per-stream cap but not the cap on the whole page content.
++        let mut data = [129, b' '].repeat(32 * 1024 * 1024 / 128);
++        data.push(128);
++        let doc = page_with_contents(
++            "[4 0 R 4 0 R 4 0 R 5 0 R]",
++            &[
++                (4, stream("/Filter /RunLengthDecode", &data)),
++                (5, red_fill()),
++            ],
++        );
++        assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()));
++    }
++
++    #[test]
++    fn a_contents_array_element_that_is_not_a_stream_refuses_the_whole_page() {
++        for contents in ["[4 0 R 7]", "[4 0 R 9 0 R]", "[4 0 R 5 0 R]"] {
++            // 9 0 R does not exist; 5 0 R is a dictionary, not a stream.
++            let doc = page_with_contents(
++                contents,
++                &[(4, red_fill()), (5, b"<< /Type /Foo >>".to_vec())],
++            );
++            assert_eq!(centre(&doc, 0), (NOTHING, contents_refused()), "{contents}");
++        }
++    }
++
++    #[test]
++    fn an_unfiltered_content_stream_over_the_cap_refuses_the_page() {
++        // Codex P2: with no filter no filter stage runs, so the page checks the length.
++        let unfiltered = |len: usize| {
++            let mut body = b"1 0 0 rg 0 0 10 10 re f".to_vec();
++            body.resize(len, b' ');
++            page_with_contents("4 0 R", &[(4, stream("", &body))])
++        };
++        let cap = 64 * 1024 * 1024;
++        assert_eq!(centre(&unfiltered(cap + 1), 0), (NOTHING, contents_refused()));
++        assert_eq!(centre(&unfiltered(cap), 0), (RED, Refusals::default()));
++    }
++
++    const FORM: &str = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
++
++    fn undecoded() -> Refusals {
++        Refusals {
++            undecoded: 1,
++            ..Refusals::default()
++        }
++    }
++
++    #[test]
++    fn a_form_over_the_decode_cap_is_counted_as_undecoded() {
++        // Codex P2: a form that does not decode draws nothing and is counted.
++        let doc = |form| pdf("/XObject << /Fm0 5 0 R >>", "/Fm0 Do", &[(5, form)]);
++        assert_eq!(
++            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
++            (RED, Refusals::default())
++        );
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
++            (NOTHING, undecoded())
++        );
++    }
++
++    #[test]
++    fn an_annotation_appearance_over_the_decode_cap_is_counted_as_undecoded() {
++        let doc = |appearance| {
++            page_with_contents(
++                "4 0 R /Annots [5 0 R]",
++                &[
++                    (4, stream("", b"")),
++                    (
++                        5,
++                        b"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP << /N 6 0 R >> >>"
++                            .to_vec(),
++                    ),
++                    (6, appearance),
++                ],
++            )
++        };
++        assert_eq!(
++            centre(&doc(stream(FORM, b"1 0 0 rg 0 0 10 10 re f")), 0),
++            (RED, Refusals::default())
++        );
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as(FORM)), 0),
++            (NOTHING, undecoded())
++        );
++    }
++
++    /// A Type3 font whose one glyph `a` (procedure `proc`, object 6) fills its 10×10 cell.
++    fn type3_font(proc: Vec<u8>) -> [(u32, Vec<u8>); 2] {
++        [
++            (
++                5,
++                b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] \
++                  /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << /a 6 0 R >> \
++                  /Encoding << /Type /Encoding /Differences [97 /a] >> \
++                  /FirstChar 97 /LastChar 97 /Widths [100] >>"
++                    .to_vec(),
++            ),
++            (6, proc),
++        ]
++    }
++
++    /// A shape glyph that fills its cell; [`red_fill_over_the_cap_as`] for the refused one.
++    fn glyph() -> Vec<u8> {
++        stream("", b"100 0 0 0 100 100 d1 0 0 100 100 re f")
++    }
++
++    #[test]
++    fn a_type3_glyph_over_the_decode_cap_is_counted_as_undecoded() {
++        // Codex P1 r4876702201: a glyph procedure that does not decode was dropped silently.
++        let doc = |proc| {
++            pdf(
++                "/Font << /F0 5 0 R >>",
++                "1 0 0 rg BT /F0 1 Tf (a) Tj ET",
++                &type3_font(proc),
++            )
++        };
++        assert_eq!(centre(&doc(glyph()), 0), (RED, Refusals::default()));
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as("")), 0),
++            (NOTHING, undecoded())
++        );
++    }
++
++    #[test]
++    fn a_soft_mask_with_an_undecodable_type3_glyph_inside_is_refused() {
++        // Codex P1 r4876702201: a white luminosity mask covered by a black Type3 glyph. If
++        // the glyph were dropped silently, the half-drawn white mask would show the red
++        // fill that the glyph hides; the refusal now refuses the whole mask.
++        let doc = |proc| {
++            let [font, proc] = type3_font(proc);
++            pdf(
++                "/ExtGState << /G0 10 0 R >>",
++                "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++                &[
++                    font,
++                    proc,
++                    (
++                        10,
++                        b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                    ),
++                    (
++                        11,
++                        stream(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /Font << /F0 5 0 R >> >>",
++                            b"1 g 0 0 10 10 re f 0 g BT /F0 1 Tf (a) Tj ET",
++                        ),
++                    ),
++                ],
++            )
++        };
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        // The black glyph hides the fill.
++        assert_eq!(centre(&doc(glyph()), 0), (blank, Refusals::default()));
++        assert_eq!(
++            centre(&doc(red_fill_over_the_cap_as("")), 0),
++            (blank, undecoded())
++        );
++    }
++
++    const TR_FN: &str = "/FunctionType 4 /Domain [0 1] /Range [0 1]";
++
++    /// A red fill under an opaque alpha mask with transfer function `tr` (object 12).
++    fn alpha_mask_with_transfer(tr: &str, function: Option<Vec<u8>>) -> Pdf {
++        let mut objects = vec![
++            (
++                10,
++                format!("<< /Type /ExtGState /SMask << /S /Alpha /G 11 0 R /TR {tr} >> >>")
++                    .into_bytes(),
++            ),
++            (
++                11,
++                stream(
++                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>",
++                    b"0 0 10 10 re f",
++                ),
++            ),
++        ];
++        objects.extend(function.map(|f| (12, f)));
++        pdf(
++            "/ExtGState << /G0 10 0 R >>",
++            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++            &objects,
++        )
++    }
++
++    #[test]
++    fn a_soft_mask_whose_transfer_function_does_not_decode_is_refused() {
++        // Codex P1 r4876819868: `{ pop 0 }` makes the opaque mask transparent. A rejected
++        // transfer function was treated as absent, which exposed the fill.
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("/Identity", None), 0),
++            (RED, Refusals::default())
++        );
++        let hides = stream(TR_FN, b"{ pop 0 }");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(hides)), 0),
++            (blank, Refusals::default())
++        );
++        let refused = over_the_cap_as(TR_FN, b"{ pop 0 } ");
++        assert_eq!(
++            centre(&alpha_mask_with_transfer("12 0 R", Some(refused)), 0),
++            (blank, undecoded())
++        );
++    }
++
++    /// A red fill under a luminosity mask that paints white and then darkens itself with
++    /// `draw`, an axial shading (as `sh` or as a pattern) whose Type0 function has `samples`.
++    fn mask_darkened_by_shading(draw: &str, samples: &[u8]) -> Pdf {
++        let shading = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 10 0] \
++                       /Function 12 0 R >>";
++        let function = format!(
++            "/FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [{}]",
++            samples.len()
++        );
++        pdf(
++            "/ExtGState << /G0 10 0 R >>",
++            "/G0 gs 1 0 0 rg 0 0 10 10 re f",
++            &[
++                (
++                    10,
++                    b"<< /Type /ExtGState /SMask << /S /Luminosity /G 11 0 R >> >>".to_vec(),
++                ),
++                (
++                    11,
++                    stream(
++                        &format!(
++                            "/Type /XObject /Subtype /Form /BBox [0 0 10 10] \
++                             /Group << /S /Transparency /CS /DeviceGray >> \
++                             /Resources << /Shading << /Sh0 {shading} >> \
++                             /Pattern << /P0 << /PatternType 2 /Shading {shading} >> >> >>"
++                        ),
++                        format!("1 g 0 0 10 10 re f {draw}").as_bytes(),
++                    ),
++                ),
++                (12, stream(&function, samples)),
++            ],
++        )
++    }
++
++    #[test]
++    fn a_soft_mask_with_a_refused_shading_inside_is_refused() {
++        // Codex P1 r4876908885 (B c7595773608): a shading whose function is over the sample
++        // budget was skipped silently, so the half-drawn white mask showed the red fill
++        // that the black shading hides. 16 MiB + 1 samples are over the f32 budget.
++        let (blank, _) = centre(&pdf("", "", &[]), 0);
++        let over = vec![0_u8; 16 * 1024 * 1024 + 1];
++        for draw in ["/Sh0 sh", "/Pattern cs /P0 scn 0 0 10 10 re f"] {
++            assert_eq!(
++                centre(&mask_darkened_by_shading(draw, &[0, 0]), 0),
++                (blank, Refusals::default()),
++                "{draw}"
++            );
++            assert_eq!(
++                centre(&mask_darkened_by_shading(draw, &over), 0),
++                (blank, undecoded()),
++                "{draw}"
++            );
++        }
++    }
++
++    #[test]
++    fn a_valid_multi_stream_page_and_a_page_without_contents_are_unchanged() {
++        let doc = page_with_contents(
++            "[4 0 R 5 0 R]",
++            &[
++                (4, stream("", b"1 0 0 rg")),
++                (5, stream("", b"0 0 10 10 re f")),
++            ],
++        );
++        assert_eq!(centre(&doc, 0), (RED, Refusals::default()));
++        // An absent /Contents is an empty page, as upstream: nothing refused.
++        let empty = page_with_contents("", &[]);
++        assert_eq!(rendered(&empty, 0).1, Refusals::default());
++    }
++}
+--- a/hayro-0.10.0/src/mask.rs
++++ b/hayro-0.10.0/src/mask.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::{GlobalState, Renderer, convert_blend_mode, derive_settings};
+ use hayro_interpret::{BlendMode, CacheKey, MaskType, SoftMask};
+ use kurbo::Rect;
+@@ -6,18 +7,27 @@
+ use vello_cpu::{Mask, Pixmap, RenderSettings};
+ 
+ impl Renderer<'_> {
+-    pub(super) fn apply_soft_mask(&mut self, mask: Option<&SoftMask<'_>>) {
++    // Fork (limits): the rendered mask, or `None` if it was refused (cached either way).
++    fn soft_mask(&mut self, m: &SoftMask<'_>) -> Option<Mask> {
+         let settings = *self.ctx.render_settings();
+         let global = self.global;
+-        let mask = mask.map(|m| {
+-            let width = self.ctx.width();
+-            let height = self.ctx.height();
++        let width = self.ctx.width();
++        let height = self.ctx.height();
++        self.soft_mask_cache
++            .entry(m.cache_key())
++            .or_insert_with(|| draw_soft_mask(m, settings, width, height, global))
++            .clone()
++    }
+ 
+-            self.soft_mask_cache
+-                .entry(m.cache_key())
+-                .or_insert_with(|| draw_soft_mask(m, settings, width, height, global))
+-                .clone()
+-        });
++    /// Fork (limits): whether content drawn under `mask` must be skipped because the mask
++    /// was refused. Fail closed: a soft mask may hide or redact content, so content is
++    /// never drawn without its mask.
++    pub(super) fn soft_mask_refused(&mut self, mask: Option<&SoftMask<'_>>) -> bool {
++        mask.is_some_and(|m| self.soft_mask(m).is_none())
++    }
++
++    pub(super) fn apply_soft_mask(&mut self, mask: Option<&SoftMask<'_>>) {
++        let mask = mask.and_then(|m| self.soft_mask(m));
+ 
+         if let Some(mask) = mask {
+             self.ctx.set_mask(mask);
+@@ -32,22 +42,19 @@
+         mask: Option<SoftMask<'_>>,
+         blend_mode: BlendMode,
+     ) {
+-        let settings = *self.ctx.render_settings();
+-        let global = self.global;
++        let rendered = mask.as_ref().and_then(|m| self.soft_mask(m));
++        // Fork (limits): a group whose mask was refused is pushed fully transparent, so
++        // nothing in it shows (fail closed) and the push/pop pairing is kept.
++        let opacity = if mask.is_some() && rendered.is_none() {
++            0.0
++        } else {
++            opacity
++        };
+         self.ctx.push_layer(
+             None,
+             Some(convert_blend_mode(blend_mode)),
+             Some(opacity),
+-            // TODO: Deduplicate
+-            mask.map(|m| {
+-                let width = self.ctx.width();
+-                let height = self.ctx.height();
+-
+-                self.soft_mask_cache
+-                    .entry(m.cache_key())
+-                    .or_insert_with(|| draw_soft_mask(&m, settings, width, height, global))
+-                    .clone()
+-            }),
++            rendered,
+             None,
+         );
+     }
+@@ -63,7 +70,15 @@
+     width: u16,
+     height: u16,
+     global: &GlobalState,
+-) -> Mask {
++) -> Option<Mask> {
++    // Fork (limits): a mask whose form did not decode is refused like one over the budget.
++    if mask.is_refused() {
++        global.count(|r| r.undecoded += 1);
++        return None;
++    }
++    if !global.reserve_sub_pixmap(width, height) {
++        return None;
++    }
+     let mut ctx = vello_cpu::RenderContext::new_with(width, height, derive_settings(&settings));
+     ctx.set_aliasing_threshold(global.aliasing_threshold);
+     let mut renderer = Renderer::new(&mut ctx, global);
+@@ -81,7 +96,14 @@
+         renderer.ctx.push_layer(None, None, None, None, None);
+     }
+ 
++    // Fork (limits): content inside the mask that was refused (an image over the budget,
++    // a form that did not decode) leaves a half-drawn mask, which may expose what the
++    // mask hides. Refuse the whole mask instead; the inner refusal stays counted.
++    let before = global.refusals.get();
+     mask.interpret(&mut renderer);
++    if global.refusals.get() != before {
++        return None;
++    }
+ 
+     if apply_bg {
+         renderer.ctx.pop_layer();
+@@ -113,5 +135,5 @@
+         rendered_mask = Mask::from_parts(map, rendered_mask.width(), rendered_mask.height());
+     }
+ 
+-    rendered_mask
++    Some(rendered_mask)
+ }
+--- a/hayro-0.10.0/src/paint.rs
++++ b/hayro-0.10.0/src/paint.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::Renderer;
+ use hayro_interpret::Paint;
+ use hayro_interpret::encode::{EncodedShadingType, texture_dimensions};
+@@ -5,7 +6,7 @@
+ use hayro_interpret::pattern::Pattern;
+ use hayro_interpret::util::x_y_advances;
+ use kurbo::{Affine, BezPath, Rect};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ use vello_cpu::color::{AlphaColor, DynamicColor, Srgb};
+ use vello_cpu::peniko::{ColorStop, Gradient, ImageQuality, ImageSampler};
+ use vello_cpu::{Image, ImageSource, PaintType, PixelMetadata, Pixmap, peniko};
+--- a/hayro-0.10.0/src/path.rs
++++ b/hayro-0.10.0/src/path.rs
+@@ -1,7 +1,8 @@
++use crate::prelude::*;
+ use crate::{Renderer, convert_fill_rule};
+ use hayro_interpret::{DrawMode, DrawProps, FillRule, StrokeProps};
+ use kurbo::{Affine, BezPath, Point, Rect, Shape};
+-use std::f64::consts::SQRT_2;
++use core::f64::consts::SQRT_2;
+ 
+ const MIN_DASH_PERIOD: f32 = 0.1;
+ 
+--- a/hayro-0.10.0/src/tiling.rs
++++ b/hayro-0.10.0/src/tiling.rs
+@@ -1,9 +1,13 @@
++// Only CoreFloat is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use crate::Renderer;
+ use hayro_interpret::pattern::TilingPattern;
+ use hayro_interpret::util::x_y_advances;
+ use kurbo::{Affine, Rect};
+-use std::ops::{Range, RangeInclusive};
+-use std::sync::Arc;
++use core::ops::{Range, RangeInclusive};
++use alloc::sync::Arc;
+ use vello_cpu::peniko::{ImageQuality, ImageSampler};
+ use vello_cpu::{Image, ImageSource, Pixmap, peniko};
+ 
+@@ -45,6 +49,11 @@
+     }
+ 
+     fn render_tiling(&self, t: &TilingPattern<'_>, x: &TileAxis, y: &TileAxis) -> Pixmap {
++        // Fork (limits): a refused cell becomes one transparent pixel, so the pattern paints
++        // nothing.
++        if !self.global.reserve_sub_pixmap(x.size, y.size) {
++            return Pixmap::new(1, 1);
++        }
+         let to_texture =
+             Affine::scale_non_uniform(x.scale, y.scale) * Affine::translate((-x.start, -y.start));
+         let mut ctx = self.child_context(x.size, y.size);
+--- a/hayro-interpret-0.10.0/Cargo.toml
++++ b/hayro-interpret-0.10.0/Cargo.toml
+@@ -29,11 +29,20 @@
+ 
+ [features]
+ default = [
++    "std",
+     "embed-fonts",
+     "embed-cmaps",
+ ]
+ embed-cmaps = ["hayro-cmap/embed-cmaps"]
+ embed-fonts = ["hayro-font/embed-fonts"]
++std = [
++    "dep:moxcms",
++    "hayro-font/std",
++    "hayro-syntax/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "siphasher/std",
++]
+ 
+ [lib]
+ name = "hayro_interpret"
+@@ -50,6 +59,9 @@
+ [dependencies.bitflags]
+ version = "2.10"
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.hayro-cmap]
+ version = "0.1.2"
+ default-features = false
+@@ -64,25 +76,26 @@
+ 
+ [dependencies.hayro-syntax]
+ version = "0.10.0"
+-features = [
+-    "std",
+-    "images",
+-    "unsafe",
+-]
++features = ["images"]
+ default-features = false
+ 
+ [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.moxcms]
+ version = "0.8.1"
+ features = ["in_place"]
++optional = true
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.siphasher]
+ version = "1"
++default-features = false
+ 
+ [dependencies.smallvec]
+ version = "1"
+--- a/hayro-interpret-0.10.0/Cargo.toml.orig
++++ b/hayro-interpret-0.10.0/Cargo.toml.orig
+@@ -13,7 +13,7 @@
+ hayro-cmap = { workspace = true }
+ hayro-font = { workspace = true }
+ hayro-postscript = { workspace = true }
+-hayro-syntax = { workspace = true, features = ["std", "images", "unsafe"] }
++hayro-syntax = { workspace = true, features = ["images"] }
+ kurbo = { workspace = true }
+ smallvec = { workspace = true }
+ moxcms = { workspace = true, features = ["in_place"] }
+--- a/hayro-interpret-0.10.0/src/cache.rs
++++ b/hayro-interpret-0.10.0/src/cache.rs
+@@ -1,13 +1,27 @@
++use crate::prelude::*;
+ use crate::util::hash128;
+ use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Null, ObjRef, Object, Stream};
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, Rect};
+-use rustc_hash::FxHashMap;
+-use std::any::Any;
++use crate::sync::{FxHashMap, MaybeSendSync};
++#[cfg(not(feature = "std"))]
++use alloc::collections::btree_map::Entry;
++#[cfg(not(feature = "std"))]
++use alloc::rc::Rc as Arc;
++use core::any::Any;
++#[cfg(not(feature = "std"))]
++use core::cell::RefCell as Mutex;
++#[cfg(feature = "std")]
+ use std::collections::hash_map::Entry;
++#[cfg(feature = "std")]
+ use std::sync::{Arc, Mutex};
+ 
+-type CacheMap = FxHashMap<u128, Option<Box<dyn Any + Send + Sync>>>;
++// Fork (no_std): without std the cache is single-threaded, as in hayro-syntax.
++#[cfg(feature = "std")]
++type CacheValue = Box<dyn Any + Send + Sync>;
++#[cfg(not(feature = "std"))]
++type CacheValue = Box<dyn Any>;
++type CacheMap = FxHashMap<u128, Option<CacheValue>>;
+ #[derive(Clone)]
+ pub(crate) struct Cache(Arc<Mutex<CacheMap>>);
+ 
+@@ -22,12 +36,22 @@
+         Self(Arc::new(Mutex::new(FxHashMap::default())))
+     }
+ 
+-    pub(crate) fn get_or_insert_with<T: Clone + Send + Sync + 'static>(
++    #[cfg(feature = "std")]
++    fn lock(&self) -> std::sync::MutexGuard<'_, CacheMap> {
++        self.0.lock().unwrap()
++    }
++
++    #[cfg(not(feature = "std"))]
++    fn lock(&self) -> core::cell::RefMut<'_, CacheMap> {
++        self.0.borrow_mut()
++    }
++
++    pub(crate) fn get_or_insert_with<T: Clone + MaybeSendSync + 'static>(
+         &self,
+         id: u128,
+         f: impl FnOnce() -> Option<T>,
+     ) -> Option<T> {
+-        let mut locked = self.0.lock().unwrap();
++        let mut locked = self.lock();
+ 
+         // `get_or_insert_with` would deadlock if the closure accesses the cache.
+         match locked.entry(id) {
+@@ -38,11 +62,8 @@
+             Entry::Vacant(_) => {
+                 drop(locked);
+                 let val = f();
+-                self.0.lock().unwrap().insert(
+-                    id,
+-                    val.clone()
+-                        .map(|val| Box::new(val) as Box<dyn Any + Send + Sync>),
+-                );
++                self.lock()
++                    .insert(id, val.clone().map(|val| Box::new(val) as CacheValue));
+ 
+                 val
+             }
+@@ -190,3 +211,31 @@
+         hash128(self)
+     }
+ }
++
++// Fork (no_std): the cache is `Rc<RefCell<_>>` without std, so a closure that
++// re-enters the cache must not hit a second borrow.
++#[cfg(test)]
++mod fork_tests {
++    use super::Cache;
++    use core::cell::Cell;
++
++    #[test]
++    fn a_reentrant_closure_and_cached_results_do_not_rerun() {
++        let cache = Cache::new();
++        let calls = Cell::new(0);
++        let outer = cache.get_or_insert_with(1, || {
++            calls.set(calls.get() + 1);
++            cache.get_or_insert_with(2, || Some(7_u32)).map(|v| v + 1)
++        });
++        assert_eq!(outer, Some(8));
++        let again = cache.get_or_insert_with(1, || {
++            calls.set(calls.get() + 1);
++            Some(0_u32)
++        });
++        assert_eq!(again, Some(8));
++        assert_eq!(calls.get(), 1);
++        // A miss is cached too.
++        assert_eq!(cache.get_or_insert_with::<u32>(3, || None), None);
++        assert_eq!(cache.get_or_insert_with(3, || Some(5_u32)), None);
++    }
++}
+--- a/hayro-interpret-0.10.0/src/canvas.rs
++++ b/hayro-interpret-0.10.0/src/canvas.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use kurbo::{Point, Rect};
+ 
+ pub(crate) struct Canvas {
+--- a/hayro-interpret-0.10.0/src/color/cal_gray.rs
++++ b/hayro-interpret-0.10.0/src/color/cal_gray.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use super::{ToLuma, ToRgb, U8Lookup};
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, WHITE_POINT};
+--- a/hayro-interpret-0.10.0/src/color/cal_rgb.rs
++++ b/hayro-interpret-0.10.0/src/color/cal_rgb.rs
+@@ -1,3 +1,7 @@
++// Only `CoreFloat` is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use super::ToRgb;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, GAMMA, MATRIX, WHITE_POINT};
+--- a/hayro-interpret-0.10.0/src/color/device_cmyk.rs
++++ b/hayro-interpret-0.10.0/src/color/device_cmyk.rs
+@@ -1,16 +1,27 @@
+ use super::ToRgb;
++#[cfg(feature = "std")]
+ use super::icc::ICCProfile;
++#[cfg(feature = "std")]
+ use std::sync::LazyLock;
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct DeviceCmyk;
+ 
+ impl ToRgb for DeviceCmyk {
++    #[cfg(feature = "std")]
+     fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
+         CMYK_TRANSFORM.convert(input, output)
+     }
++
++    // Fork (no_std): the CGATS ICC profile needs `moxcms`; convert by formula instead.
++    #[cfg(not(feature = "std"))]
++    fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
++        cmyk_to_rgb(input, output);
++        Some(())
++    }
+ }
+ 
++#[cfg(feature = "std")]
+ static CMYK_TRANSFORM: LazyLock<ICCProfile> = LazyLock::new(|| {
+     ICCProfile::new(
+         include_bytes!("../../assets/CGATS001Compat-v2-micro.icc"),
+@@ -18,3 +29,27 @@
+     )
+     .unwrap()
+ });
++
++/// Fork (no_std): not colour-managed. `channel = (255 - c) * (255 - k) / 255`, rounded.
++#[cfg(any(test, not(feature = "std")))]
++fn cmyk_to_rgb(input: &[u8], output: &mut [u8]) {
++    for (src, dst) in input.chunks_exact(4).zip(output.chunks_exact_mut(3)) {
++        let k = 255 - u16::from(src[3]);
++        for (channel, &value) in dst.iter_mut().zip(&src[..3]) {
++            *channel = (((255 - u16::from(value)) * k + 127) / 255) as u8;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::cmyk_to_rgb;
++
++    #[test]
++    fn formula_maps_the_corners() {
++        let input = [0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 255, 0];
++        let mut output = [0; 12];
++        cmyk_to_rgb(&input, &mut output);
++        assert_eq!(output, [255, 255, 255, 0, 0, 0, 0, 255, 255, 255, 255, 0]);
++    }
++}
+--- a/hayro-interpret-0.10.0/src/color/device_n.rs
++++ b/hayro-interpret-0.10.0/src/color/device_n.rs
+@@ -1,8 +1,9 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
+ use crate::cache::Cache;
+ use crate::function::{Function, MAX_COMPONENTS};
+ use hayro_syntax::object::{Array, Name, Object};
+-use rustc_hash::FxHashMap;
++use crate::sync::FxHashMap;
+ 
+ const MAX_CACHED_COLORS: usize = 1 << 18;
+ 
+--- a/hayro-interpret-0.10.0/src/color/indexed.rs
++++ b/hayro-interpret-0.10.0/src/color/indexed.rs
+@@ -1,7 +1,8 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToLuma, ToRgb, U8Lookup};
+ use crate::cache::Cache;
+ use hayro_syntax::object::{self, Array, Name, Object, Stream};
+-use std::borrow::Cow;
++use alloc::borrow::Cow;
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct Indexed {
+--- a/hayro-interpret-0.10.0/src/color/lab.rs
++++ b/hayro-interpret-0.10.0/src/color/lab.rs
+@@ -1,13 +1,24 @@
+ use super::ToRgb;
++#[cfg(feature = "std")]
+ use super::icc::ICCProfile;
++// Only `CoreFloat` is used; std's inherent float methods win when std is in the graph.
++#[cfg(not(feature = "std"))]
++#[allow(unused_imports)]
++use crate::prelude::*;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{BLACK_POINT, RANGE, WHITE_POINT};
++#[cfg(feature = "std")]
+ use moxcms::{ColorProfile, Xyzd};
+ 
+ #[derive(Debug, Clone)]
+ pub(crate) struct Lab {
+     pub(super) range: [f32; 4],
++    #[cfg(feature = "std")]
+     profile: ICCProfile,
++    #[cfg(not(feature = "std"))]
++    to_srgb: [[f32; 3]; 3],
++    #[cfg(not(feature = "std"))]
++    white_point: [f32; 3],
+ }
+ 
+ impl Lab {
+@@ -18,26 +29,160 @@
+             .get::<[f32; 4]>(RANGE)
+             .unwrap_or([-100.0, 100.0, -100.0, 100.0]);
+ 
+-        let mut profile =
+-            ColorProfile::new_from_slice(include_bytes!("../../assets/LAB.icc")).ok()?;
+-        profile.white_point = Xyzd::new(
+-            white_point[0] as f64,
+-            white_point[1] as f64,
+-            white_point[2] as f64,
+-        );
++        #[cfg(feature = "std")]
++        let profile = {
++            let mut profile =
++                ColorProfile::new_from_slice(include_bytes!("../../assets/LAB.icc")).ok()?;
++            profile.white_point = Xyzd::new(
++                white_point[0] as f64,
++                white_point[1] as f64,
++                white_point[2] as f64,
++            );
+ 
+-        let profile = ICCProfile::new_from_src_profile(profile, false, 3)?;
++            ICCProfile::new_from_src_profile(profile, false, 3)?
++        };
+ 
+-        Some(Self { range, profile })
++        Some(Self {
++            range,
++            #[cfg(feature = "std")]
++            profile,
++            #[cfg(not(feature = "std"))]
++            to_srgb: xyz_to_linear_srgb(white_point)?,
++            #[cfg(not(feature = "std"))]
++            white_point,
++        })
+     }
+ }
+ 
+ impl ToRgb for Lab {
++    #[cfg(feature = "std")]
+     fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
+         self.profile.convert(input, output)
+     }
+ 
++    #[cfg(feature = "std")]
+     fn convert_in_place(&self, input: &mut [u8]) -> Option<()> {
+         self.profile.convert_in_place(input)
+     }
++
++    // Fork (no_std): `LAB.icc` needs `moxcms`; convert by formula instead.
++    #[cfg(not(feature = "std"))]
++    fn convert(&self, input: &[u8], output: &mut [u8]) -> Option<()> {
++        lab_to_srgb(&self.to_srgb, self.white_point, input, output);
++        Some(())
++    }
+ }
++
++/// Fork (no_std): the XYZ (relative to `white_point`) to linear sRGB matrix, with a Bradford
++/// adaptation from `white_point` to D65. `None` for a white point that is not positive.
++#[cfg(any(test, not(feature = "std")))]
++fn xyz_to_linear_srgb(white_point: [f32; 3]) -> Option<[[f32; 3]; 3]> {
++    const BRADFORD: [[f32; 3]; 3] = [
++        [0.8951, 0.2664, -0.1614],
++        [-0.7502, 1.7135, 0.0367],
++        [0.0389, -0.0685, 1.0296],
++    ];
++    const BRADFORD_INVERSE: [[f32; 3]; 3] = [
++        [0.986_993, -0.147_054, 0.159_963],
++        [0.432_305, 0.518_360, 0.049_291],
++        [-0.008_529, 0.040_043, 0.968_487],
++    ];
++    // XYZ (D65) to linear sRGB, IEC 61966-2-1.
++    const SRGB: [[f32; 3]; 3] = [
++        [3.240_454, -1.537_139, -0.498_531],
++        [-0.969_266, 1.876_011, 0.041_556],
++        [0.055_643, -0.204_026, 1.057_225],
++    ];
++    const D65: [f32; 3] = [0.950_47, 1.0, 1.088_83];
++
++    if white_point.iter().any(|v| v.is_nan() || *v <= 0.0) {
++        return None;
++    }
++    let apply = |m: &[[f32; 3]; 3], v: [f32; 3]| {
++        [0, 1, 2].map(|r| m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2])
++    };
++    let multiply =
++        |a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]| [0, 1, 2].map(|r| [0, 1, 2].map(|c| {
++            a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c]
++        }));
++    let source = apply(&BRADFORD, white_point);
++    let target = apply(&BRADFORD, D65);
++    if source.iter().any(|v| v.abs() < f32::EPSILON) {
++        return None;
++    }
++    let scale = [0, 1, 2].map(|r| BRADFORD[r].map(|v| v * target[r] / source[r]));
++    Some(multiply(&SRGB, &multiply(&BRADFORD_INVERSE, &scale)))
++}
++
++/// Fork (no_std): 8-bit Lab (L in 0..=100 scaled to 0..=255, a and b offset by 128) to sRGB.
++#[cfg(any(test, not(feature = "std")))]
++fn lab_to_srgb(to_srgb: &[[f32; 3]; 3], white_point: [f32; 3], input: &[u8], output: &mut [u8]) {
++    const DELTA: f32 = 6.0 / 29.0;
++    let inverse = |t: f32| {
++        if t > DELTA {
++            t * t * t
++        } else {
++            3.0 * DELTA * DELTA * (t - 4.0 / 29.0)
++        }
++    };
++    let encode = |linear: f32| {
++        let linear = linear.clamp(0.0, 1.0);
++        let gamma = if linear <= 0.003_130_8 {
++            12.92 * linear
++        } else {
++            1.055 * linear.powf(1.0 / 2.4) - 0.055
++        };
++        (gamma * 255.0 + 0.5) as u8
++    };
++
++    for (src, dst) in input.chunks_exact(3).zip(output.chunks_exact_mut(3)) {
++        let l = f32::from(src[0]) * 100.0 / 255.0;
++        let a = f32::from(src[1]) - 128.0;
++        let b = f32::from(src[2]) - 128.0;
++        let fy = (l + 16.0) / 116.0;
++        let xyz = [
++            white_point[0] * inverse(fy + a / 500.0),
++            white_point[1] * inverse(fy),
++            white_point[2] * inverse(fy - b / 200.0),
++        ];
++        for (channel, row) in dst.iter_mut().zip(to_srgb) {
++            *channel = encode(row[0] * xyz[0] + row[1] * xyz[1] + row[2] * xyz[2]);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{lab_to_srgb, xyz_to_linear_srgb};
++
++    const D50: [f32; 3] = [0.9642, 1.0, 0.8249];
++    const D65: [f32; 3] = [0.950_47, 1.0, 1.088_83];
++
++    fn convert(white_point: [f32; 3], lab: [u8; 3]) -> [u8; 3] {
++        let mut out = [0; 3];
++        lab_to_srgb(&xyz_to_linear_srgb(white_point).unwrap(), white_point, &lab, &mut out);
++        out
++    }
++
++    #[test]
++    fn white_and_black_map_to_white_and_black_for_d50_and_d65() {
++        for white_point in [D50, D65] {
++            for (channel, expected) in convert(white_point, [255, 128, 128]).iter().zip([255; 3]) {
++                assert!(channel.abs_diff(expected) <= 1, "{white_point:?}");
++            }
++            assert_eq!(convert(white_point, [0, 128, 128]), [0, 0, 0]);
++        }
++    }
++
++    #[test]
++    fn positive_a_is_reddish() {
++        let [r, g, b] = convert(D50, [128, 200, 128]);
++        assert!(r > g && r > b);
++    }
++
++    #[test]
++    fn a_non_positive_white_point_is_refused() {
++        assert!(xyz_to_linear_srgb([0.0, 1.0, 1.0]).is_none());
++        assert!(xyz_to_linear_srgb([f32::NAN, 1.0, 1.0]).is_none());
++    }
++}
+--- a/hayro-interpret-0.10.0/src/color/mod.rs
++++ b/hayro-interpret-0.10.0/src/color/mod.rs
+@@ -6,12 +6,54 @@
+ mod device_gray;
+ mod device_n;
+ mod device_rgb;
++#[cfg(feature = "std")]
+ mod icc;
++#[cfg(not(feature = "std"))]
++mod icc {
++    //! Fork (no_std): no ICC colour management without `moxcms`. `new` always fails, so every
++    //! `ICCBased` colour space falls back to `/Alternate` or the N-component device space.
++    use super::{ToLuma, ToRgb};
++
++    /// Uninhabited: no ICC profile can exist without `std`.
++    #[derive(Debug, Clone)]
++    pub(crate) enum ICCProfile {}
++
++    impl ICCProfile {
++        pub(super) fn new(_profile: &[u8], _number_components: usize) -> Option<Self> {
++            None
++        }
++
++        pub(super) fn number_components(&self) -> usize {
++            match *self {}
++        }
++
++        pub(super) fn is_srgb(&self) -> bool {
++            match *self {}
++        }
++
++        pub(super) fn is_lab(&self) -> bool {
++            match *self {}
++        }
++    }
++
++    impl ToRgb for ICCProfile {
++        fn convert(&self, _input: &[u8], _output: &mut [u8]) -> Option<()> {
++            match *self {}
++        }
++    }
++
++    impl ToLuma for ICCProfile {
++        fn to_luma(&self, _input: &mut [u8]) -> Option<()> {
++            match *self {}
++        }
++    }
++}
+ mod indexed;
+ mod lab;
+ mod pattern;
+ mod separation;
+ 
++use crate::prelude::*;
+ use self::cal_gray::CalGray;
+ use self::cal_rgb::CalRgb;
+ use self::device_cmyk::DeviceCmyk;
+@@ -30,8 +72,9 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+ use smallvec::{SmallVec, smallvec};
+-use std::ops::Deref;
+-use std::sync::{Arc, OnceLock};
++use core::ops::Deref;
++use crate::sync::OnceLock;
++use alloc::sync::Arc;
+ 
+ const MAX_COLOR_SPACE_DEPTH: u8 = 32;
+ 
+@@ -47,8 +90,8 @@
+     }
+ }
+ 
+-impl<T> std::fmt::Debug for U8Lookup<T> {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++impl<T> core::fmt::Debug for U8Lookup<T> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         f.write_str("U8Lookup")
+     }
+ }
+@@ -646,7 +689,11 @@
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{ColorSpace, MAX_COLOR_SPACE_DEPTH};
++    // Fork (no_std): what the std prelude would otherwise provide to these tests.
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
++    use super::{ColorSpace, ColorSpaceType, MAX_COLOR_SPACE_DEPTH};
+     use crate::cache::Cache;
+     use hayro_syntax::Pdf;
+     use hayro_syntax::object::{Object, ObjectIdentifier};
+@@ -691,4 +738,33 @@
+     fn deep_color_space_chain_fails() {
+         assert!(color_space_of_chain(20_000).is_none());
+     }
+-}
++
++    // Fork (no_std): without std every ICC profile is refused, so ICCBased
++    // always takes this fallback; an unreadable profile takes it with std too.
++    fn icc_based(dict: &str) -> ColorSpaceType {
++        let data = format!(
++            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
++2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n\
++10 0 obj\n[/ICCBased 11 0 R]\nendobj\n\
++11 0 obj\n<< {dict} /Length 4 >>\nstream\nABCD\nendstream\nendobj\n\
++trailer\n<< /Root 1 0 R >>\n%%EOF\n"
++        );
++        let pdf = Pdf::new(data.into_bytes()).unwrap();
++        let object = pdf
++            .xref()
++            .get::<Object<'_>>(ObjectIdentifier::new(10, 0))
++            .unwrap();
++        let space = ColorSpace::new(object, &Cache::new()).unwrap();
++        (*space.0).clone()
++    }
++
++    #[test]
++    fn icc_based_falls_back_to_alternate_then_to_n() {
++        assert!(matches!(
++            icc_based("/N 3 /Alternate /DeviceGray"),
++            ColorSpaceType::DeviceGray(_)
++        ));
++        assert!(matches!(icc_based("/N 4"), ColorSpaceType::DeviceCmyk(_)));
++        assert!(matches!(icc_based("/N 1"), ColorSpaceType::DeviceGray(_)));
++    }
++}
+--- a/hayro-interpret-0.10.0/src/color/separation.rs
++++ b/hayro-interpret-0.10.0/src/color/separation.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
+ use crate::cache::Cache;
+ use crate::function::{Function, MAX_COMPONENTS};
+--- a/hayro-interpret-0.10.0/src/context.rs
++++ b/hayro-interpret-0.10.0/src/context.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::cache::{Cache, CacheKey};
+ use crate::color::{Color, ColorSpace};
+ use crate::convert::convert_transform;
+--- a/hayro-interpret-0.10.0/src/device.rs
++++ b/hayro-interpret-0.10.0/src/device.rs
+@@ -48,6 +48,10 @@
+     fn begin_marked_content(&mut self, _tag: &[u8], _properties: Option<&Dict<'_>>) {}
+     /// Called at the end of a marked content sequence (EMC).
+     fn end_marked_content(&mut self) {}
++    /// Fork (limits): a Form XObject, an annotation appearance stream, a Type3 glyph
++    /// procedure, a shading (`sh`) or a shading pattern was not drawn because it did not
++    /// decode or build (over the filter output cap or a sample budget, or invalid data).
++    fn refused_form(&mut self) {}
+ }
+ 
+ /// A device that discards all drawing operations.
+--- a/hayro-interpret-0.10.0/src/encode.rs
++++ b/hayro-interpret-0.10.0/src/encode.rs
+@@ -1,5 +1,6 @@
+ //! Encoding shading patterns for easy sampling.
+ 
++use crate::prelude::*;
+ use crate::canvas::Canvas;
+ use crate::color::{AlphaColor, ColorSpace};
+ use crate::function::MAX_COMPONENTS;
+@@ -11,7 +12,7 @@
+ use crate::shading::{ShadingFunction, ShadingType};
+ use crate::util::x_y_advances;
+ use kurbo::{Affine, Point, Rect};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ /// A shading pattern that was encoded so it can be sampled.
+ #[derive(Clone, Debug)]
+--- a/hayro-interpret-0.10.0/src/font/mod.rs
++++ b/hayro-interpret-0.10.0/src/font/mod.rs
+@@ -1,5 +1,6 @@
+ //! Interacting with the different kinds of PDF fonts.
+ 
++use crate::prelude::*;
+ use crate::context::Context;
+ use crate::context::InterpreterCache;
+ use crate::device::Device;
+@@ -10,7 +11,7 @@
+ use hayro_syntax::page::Resources;
+ use hayro_syntax::xref::XRef;
+ use kurbo::{Affine, Rect};
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ mod type3;
+ 
+--- a/hayro-interpret-0.10.0/src/font/type3.rs
++++ b/hayro-interpret-0.10.0/src/font/type3.rs
+@@ -34,7 +34,13 @@
+     state.text_state = TextState::default();
+ 
+     let program = glyph.glyph.program()?;
+-    let decoded = program.decoded_data().ok()?;
++    let Ok(decoded) = program.decoded_data() else {
++        // Fork (limits): a glyph procedure that does not decode (or is over the filter cap)
++        // is reported like a refused form, so an enclosing soft mask is refused and the
++        // consumer learns the render is incomplete.
++        device.refused_form();
++        return None;
++    };
+     let iter = TypedIter::new(decoded.as_ref());
+ 
+     let is_shape_glyph = {
+@@ -122,6 +128,10 @@
+ 
+     fn pop_transparency_group(&mut self) {}
+ 
++    fn refused_form(&mut self) {
++        self.0.refused_form();
++    }
++
+     fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+         if matches!(image, Image::Stencil(_)) {
+             self.0.draw_image(image, props);
+--- a/hayro-interpret-0.10.0/src/function/mod.rs
++++ b/hayro-interpret-0.10.0/src/function/mod.rs
+@@ -3,6 +3,7 @@
+ mod type3;
+ mod type4;
+ 
++use crate::prelude::*;
+ use crate::function::type0::Type0;
+ use crate::function::type2::Type2;
+ use crate::function::type3::Type3;
+@@ -10,7 +11,8 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::dict::keys::{DOMAIN, FUNCTION_TYPE, RANGE};
+ use hayro_syntax::object::{Object, dict_or_stream};
+-use std::sync::{Arc, OnceLock};
++use crate::sync::OnceLock;
++use alloc::sync::Arc;
+ 
+ pub(crate) const MAX_COMPONENTS: usize = 32;
+ 
+@@ -241,7 +243,7 @@
+             let mut output = [0.0; MAX_COMPONENTS];
+             let output = &mut output[..self.function.num_outputs()];
+ 
+-            std::array::from_fn(|sample| {
++            core::array::from_fn(|sample| {
+                 match self.function.eval(&[sample as f32 / 255.0], output) {
+                     Some(()) => (output[0] * 255.0 + 0.5) as u8,
+                     None => sample as u8,
+@@ -267,6 +269,10 @@
+ 
+ #[cfg(test)]
+ mod tests {
++    // Fork (no_std): what the std prelude would otherwise provide to these tests.
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
+     use super::{Function, MAX_FUNCTION_DEPTH};
+     use hayro_syntax::Pdf;
+     use hayro_syntax::object::{Object, ObjectIdentifier};
+--- a/hayro-interpret-0.10.0/src/function/type0.rs
++++ b/hayro-interpret-0.10.0/src/function/type0.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::function::{Interval, MAX_COMPONENTS, read_intervals};
+ use hayro_syntax::bit_reader::BitReader;
+ use hayro_syntax::object::Array;
+@@ -83,6 +84,13 @@
+                 stride,
+             });
+             stride = stride.checked_mul(size as usize)?;
++        }
++
++        // Fork (limits): every sample becomes an `f32`, so a 64 MiB stream of 1-bit samples
++        // would expand to 2 GiB. Refuse more than the decode budget in `f32` bytes before
++        // decoding.
++        if !u32::try_from(stride).is_ok_and(|n| hayro_syntax::decode_fits(n, 1, 4)) {
++            return None;
+         }
+ 
+         let decoded = stream.decoded_data().ok()?;
+--- a/hayro-interpret-0.10.0/src/function/type2.rs
++++ b/hayro-interpret-0.10.0/src/function/type2.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Number;
+ use hayro_syntax::object::dict::keys::{C0, C1, N};
+@@ -42,6 +43,10 @@
+ 
+ #[cfg(test)]
+ mod tests {
++    // Fork (no_std): what the std prelude would otherwise provide to these tests.
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
+     use crate::function::Function;
+ 
+     use hayro_syntax::object::Object;
+--- a/hayro-interpret-0.10.0/src/function/type3.rs
++++ b/hayro-interpret-0.10.0/src/function/type3.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::function::{Function, Interval, interpolate, read_intervals};
+ use hayro_syntax::object::Array;
+ use hayro_syntax::object::Dict;
+--- a/hayro-interpret-0.10.0/src/function/type4.rs
++++ b/hayro-interpret-0.10.0/src/function/type4.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use hayro_postscript::{Procedure, Scanner, Token};
+ use hayro_syntax::object::Stream;
+ 
+@@ -382,12 +383,16 @@
+ 
+ #[cfg(test)]
+ mod tests {
++    // Fork (no_std): what the std prelude would otherwise provide to these tests.
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
+     use crate::function::type4::{
+         MAX_PROCEDURE_DEPTH, PostScriptOp, Stack, Type4, execute, parse_procedure,
+     };
+     use crate::function::{Function, FunctionType, Interval, Repr};
+-    use std::f32::consts::LN_10;
+-    use std::sync::Arc;
++    use core::f32::consts::LN_10;
++    use alloc::sync::Arc;
+ 
+     fn nested_program(depth: usize) -> Vec<u8> {
+         let mut program = "{ true ".repeat(depth - 1);
+--- a/hayro-interpret-0.10.0/src/function_shading.rs
++++ b/hayro-interpret-0.10.0/src/function_shading.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::canvas::{Canvas, bounds};
+ use crate::color::{color_error, lerp_color};
+ use crate::encode::EncodedShadingPattern;
+--- a/hayro-interpret-0.10.0/src/gradient.rs
++++ b/hayro-interpret-0.10.0/src/gradient.rs
+@@ -1,5 +1,6 @@
+ //! SVG-like gradient approximations of encoded shadings.
+ 
++use crate::prelude::*;
+ use crate::color::{color_error, lerp_color};
+ use crate::encode::{EncodedRadialAxialShading, EncodedShadingPattern, RadialAxialParams};
+ use crate::shading::ShadingFunction;
+--- a/hayro-interpret-0.10.0/src/interpret/mod.rs
++++ b/hayro-interpret-0.10.0/src/interpret/mod.rs
+@@ -19,9 +19,9 @@
+ use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
+ use hayro_syntax::page::{Page, Resources};
+ use kurbo::{Affine, Point, Shape};
+-use rustc_hash::FxHashMap;
++use crate::sync::FxHashMap;
+ use smallvec::smallvec;
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ pub(crate) mod path;
+ pub(crate) mod stack;
+@@ -127,7 +127,13 @@
+         return;
+     }
+ 
+-    if let Some(apx) = appearance_stream(annot).and_then(|o| FormXObject::new(&o)) {
++    let appearance = appearance_stream(annot);
++    let form = appearance.as_ref().and_then(FormXObject::new);
++    // Fork (limits): an appearance stream that did not decode is reported, not dropped.
++    if appearance.is_some() && form.is_none() {
++        device.refused_form();
++    }
++    if let Some(apx) = form {
+         let Some(rect) = annot.get::<Rect>(RECT) else {
+             return;
+         };
+@@ -408,19 +414,29 @@
+             TypedInstruction::RenderingIntent(_) => {}
+             TypedInstruction::NonStrokeColorNamed(n) => {
+                 context.fill_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
+-                context.fill_paint_mut().pattern = n.1.and_then(|name| {
+-                    resources
+-                        .get_pattern(name)
+-                        .and_then(|d| Pattern::new(d, context, context.fill_paint()))
+-                });
++                let object = n.1.and_then(|name| resources.get_pattern(name));
++                let pattern = object
++                    .clone()
++                    .and_then(|d| Pattern::new(d, context, context.fill_paint()));
++                // Fork (limits): a shading pattern whose shading does not build (over a
++                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
++                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
++                    device.refused_form();
++                }
++                context.fill_paint_mut().pattern = pattern;
+             }
+             TypedInstruction::StrokeColorNamed(n) => {
+                 context.stroke_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
+-                context.stroke_paint_mut().pattern = n.1.and_then(|name| {
+-                    resources
+-                        .get_pattern(name)
+-                        .and_then(|d| Pattern::new(d, context, context.stroke_paint()))
+-                });
++                let object = n.1.and_then(|name| resources.get_pattern(name));
++                let pattern = object
++                    .clone()
++                    .and_then(|d| Pattern::new(d, context, context.stroke_paint()));
++                // Fork (limits): a shading pattern whose shading does not build (over a
++                // budget, or invalid) is reported, so an enclosing soft mask fails closed.
++                if pattern.is_none() && matches!(object, Some(Object::Dict(_))) {
++                    device.refused_form();
++                }
++                context.stroke_paint_mut().pattern = pattern;
+             }
+             TypedInstruction::BeginMarkedContentWithProperties(bdc) => {
+                 let properties = bdc
+@@ -583,9 +599,10 @@
+                 let cache = context.interpreter_cache.object_cache.clone();
+                 let warning_sink = context.settings.warning_sink.clone();
+                 let transfer_function = context.compositing().transfer_function.clone();
+-                if let Some(x_object) = resources.get_x_object(x.0).and_then(|s| {
++                let stream = resources.get_x_object(x.0);
++                if let Some(x_object) = stream.as_ref().and_then(|s| {
+                     XObject::new(
+-                        &s,
++                        s,
+                         |name| context.get_color_space(resources, name),
+                         &warning_sink,
+                         &cache,
+@@ -593,6 +610,9 @@
+                     )
+                 }) {
+                     x_object.draw(resources, context, device);
++                } else if stream.as_ref().is_some_and(crate::x_object::is_form) {
++                    // Fork (limits): a form that did not decode is reported, not dropped.
++                    device.refused_form();
+                 }
+             }
+             TypedInstruction::InlineImage(i) => {
+@@ -619,10 +639,17 @@
+ 
+                 let transfer_function = context.compositing().transfer_function.clone();
+ 
+-                if let Some(mut shading) = resources.get_shading(s.0).and_then(|o| {
+-                    let (dict, stream) = dict_or_stream(&o)?;
++                let object = resources.get_shading(s.0);
++                let shading = object.as_ref().and_then(|o| {
++                    let (dict, stream) = dict_or_stream(o)?;
+                     Shading::new(dict, stream, &context.interpreter_cache.object_cache)
+-                }) {
++                });
++                // Fork (limits): a shading that does not build (over a budget, or invalid) is
++                // reported, so an enclosing soft mask fails closed (Codex P1 r4876908885).
++                if object.is_some() && shading.is_none() {
++                    device.refused_form();
++                }
++                if let Some(mut shading) = shading {
+                     shading.background = None;
+ 
+                     let mut bbox = context.bbox();
+--- a/hayro-interpret-0.10.0/src/interpret/stack.rs
++++ b/hayro-interpret-0.10.0/src/interpret/stack.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::StrokeProps;
+ use crate::interpret::state::{ClipType, CompositingState, PaintState, State, TextState};
+ use kurbo::Affine;
+--- a/hayro-interpret-0.10.0/src/interpret/state.rs
++++ b/hayro-interpret-0.10.0/src/interpret/state.rs
+@@ -14,7 +14,7 @@
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, BezPath, Vec2};
+ use smallvec::smallvec;
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ /// A transfer function.
+ #[derive(Clone, Debug)]
+--- a/hayro-interpret-0.10.0/src/lib.rs
++++ b/hayro-interpret-0.10.0/src/lib.rs
+@@ -25,10 +25,57 @@
+   will add around ~240KB to your binary.
+ - `embed-cmaps`: Embed the 61 predefined cmaps, so that you don't have to implement your custom
+   cmap loading logic. This will add around ~250KB to your binary.
++- `std` (fork): enabled by default. Without it the crate builds with `core` and `alloc` only,
++  and ICC-based colour management (`moxcms`) is not available: `ICCBased` colour spaces fall
++  back to `/Alternate` or the device space with the same number of components, and `DeviceCMYK`
++  and `Lab` are converted by formula.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
++
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::borrow::ToOwned;
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::string::{String, ToString};
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
++    pub(crate) use core_maths::CoreFloat;
++}
++
++// Fork (no_std): the same choices as hayro-syntax without std. With std nothing changes.
++#[allow(unused_imports)]
++mod sync {
++    #[cfg(feature = "std")]
++    pub(crate) use rustc_hash::FxHashMap;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use alloc::collections::BTreeMap as FxHashMap;
++    #[cfg(feature = "std")]
++    pub(crate) use std::collections::HashSet;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use alloc::collections::BTreeSet as HashSet;
++    #[cfg(feature = "std")]
++    pub(crate) use std::sync::OnceLock;
++    #[cfg(not(feature = "std"))]
++    pub(crate) use core::cell::OnceCell as OnceLock;
++
++    /// `Send + Sync` with std; no bound without std, where hayro-syntax objects use `Rc`.
++    #[cfg(feature = "std")]
++    pub(crate) trait MaybeSendSync: Send + Sync {}
++    #[cfg(feature = "std")]
++    impl<T: Send + Sync> MaybeSendSync for T {}
++    #[cfg(not(feature = "std"))]
++    pub(crate) trait MaybeSendSync {}
++    #[cfg(not(feature = "std"))]
++    impl<T> MaybeSendSync for T {}
++}
+ 
+ mod cache;
+ mod canvas;
+--- a/hayro-interpret-0.10.0/src/mesh.rs
++++ b/hayro-interpret-0.10.0/src/mesh.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::canvas::{Canvas, bounds};
+ use crate::color::ColorComponents;
+ use crate::encode::EncodedShadingPattern;
+--- a/hayro-interpret-0.10.0/src/ocg.rs
++++ b/hayro-interpret-0.10.0/src/ocg.rs
+@@ -1,6 +1,7 @@
++use crate::prelude::*;
+ use hayro_syntax::object::dict::keys::{BASE_STATE, D, OCGS, OCMD, OCPROPERTIES, OFF, ON, P, TYPE};
+ use hayro_syntax::object::{Array, Dict, Name, ObjectIdentifier};
+-use std::collections::HashSet;
++use crate::sync::HashSet;
+ 
+ pub(crate) struct OcgState {
+     inactive_ocgs: HashSet<ObjectIdentifier>,
+--- a/hayro-interpret-0.10.0/src/pattern.rs
++++ b/hayro-interpret-0.10.0/src/pattern.rs
+@@ -1,5 +1,6 @@
+ //! PDF patterns.
+ 
++use crate::prelude::*;
+ use crate::cache::Cache;
+ use crate::color::{Color, ColorSpace};
+ use crate::context::{Context, InterpreterCache};
+@@ -21,8 +22,8 @@
+ use hayro_syntax::page::Resources;
+ use hayro_syntax::xref::XRef;
+ use kurbo::{Affine, BezPath, Rect, Shape};
+-use std::fmt::{Debug, Formatter};
+-use std::sync::Arc;
++use core::fmt::{Debug, Formatter};
++use alloc::sync::Arc;
+ 
+ /// A PDF pattern.
+ #[derive(Debug, Clone)]
+@@ -153,7 +154,7 @@
+ }
+ 
+ impl Debug for TilingPattern<'_> {
+-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+         f.write_str("TilingPattern")
+     }
+ }
+@@ -320,4 +321,8 @@
+     }
+ 
+     fn pop_transparency_group(&mut self) {}
+-}
++
++    fn refused_form(&mut self) {
++        self.inner.refused_form();
++    }
++}
+--- a/hayro-interpret-0.10.0/src/shading.rs
++++ b/hayro-interpret-0.10.0/src/shading.rs
+@@ -2,6 +2,7 @@
+ 
+ #![allow(clippy::needless_range_loop)]
+ 
++use crate::prelude::*;
+ use crate::CacheKey;
+ use crate::cache::Cache;
+ use crate::color::{ColorComponents, ColorSpace};
+@@ -19,7 +20,7 @@
+ };
+ use kurbo::{Affine, BezPath, Point, Shape};
+ use smallvec::{SmallVec, smallvec};
+-use std::sync::Arc;
++use alloc::sync::Arc;
+ 
+ /// The function supplied to a shading.
+ #[derive(Debug, Clone)]
+@@ -49,7 +50,7 @@
+                 }
+ 
+                 for (function, output) in functions.iter().zip(output.iter_mut()) {
+-                    function.eval(input, std::slice::from_mut(output))?;
++                    function.eval(input, core::slice::from_mut(output))?;
+                 }
+ 
+                 Some(())
+--- a/hayro-interpret-0.10.0/src/types.rs
++++ b/hayro-interpret-0.10.0/src/types.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::CacheKey;
+ use crate::color::Color;
+ use crate::pattern::Pattern;
+@@ -19,7 +20,12 @@
+ 
+ impl CacheKey for ClipPath {
+     fn cache_key(&self) -> u128 {
+-        hash128(&(&self.path.to_svg(), &self.fill))
++        #[cfg(feature = "std")]
++        let path = self.path.to_svg();
++        // Fork (no_std): `to_svg` needs kurbo/std; the element list is an equally exact key.
++        #[cfg(not(feature = "std"))]
++        let path = format!("{:?}", self.path.elements());
++        hash128(&(&path, &self.fill))
+     }
+ }
+ 
+--- a/hayro-interpret-0.10.0/src/util.rs
++++ b/hayro-interpret-0.10.0/src/util.rs
+@@ -2,8 +2,8 @@
+ 
+ use kurbo::{BezPath, PathEl, Rect};
+ use siphasher::sip128::{Hasher128, SipHasher13};
+-use std::hash::Hash;
+-use std::ops::Sub;
++use core::hash::Hash;
++use core::ops::Sub;
+ 
+ const SCALAR_NEARLY_ZERO: f32 = 1.0 / (1 << 8) as f32;
+ 
+--- a/hayro-interpret-0.10.0/src/x_object/decode/image.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/image.rs
+@@ -1,5 +1,9 @@
++use crate::prelude::*;
+ use super::mask::decode_mask;
+-use super::{DecodeContext, decode_context, decode_u8_samples, fix_image_length, unpack_samples};
++use super::{
++    DecodeContext, decode_context, decode_u8_samples, fix_image_length, narrow_borrowed,
++    unpack_samples,
++};
+ use crate::color::{ColorComponents, ToLuma, ToRgb};
+ use crate::interpret::state::ActiveTransferFunction;
+ use crate::x_object::image::ImageXObject;
+@@ -26,6 +30,8 @@
+     target_dimension: Option<(u32, u32)>,
+     color_key_mask: Option<SmallVec<[u16; 4]>>,
+     decoded_color_key_mask: Option<LumaData>,
++    // Fork (limits): a mask stream was present but did not decode.
++    mask_refused: bool,
+ }
+ 
+ impl<'a, 'b> ImageDecoder<'a, 'b> {
+@@ -39,12 +45,19 @@
+             target_dimension,
+             color_key_mask,
+             decoded_color_key_mask: None,
++            mask_refused: false,
+         })
+     }
+ 
+     fn decode(mut self) -> Option<DecodedImage> {
+         let mut image = self.decode_image()?;
+         let alpha = self.decode_alpha(&mut image);
++        // Fork (limits): fail closed. A mask may hide or redact content, so an image whose
++        // mask stream is over the decode budget (or otherwise does not decode) is not drawn,
++        // never drawn without its mask.
++        if self.mask_refused {
++            return None;
++        }
+ 
+         Some(DecodedImage { image, alpha })
+     }
+@@ -87,6 +100,12 @@
+         };
+ 
+         let mut components = if let Some(invert) = direct_invert {
++            narrow_borrowed(
++                &mut self.ctx.decoded.data,
++                self.ctx.width,
++                self.ctx.height,
++                num_components,
++            );
+             fix_image_length(
+                 self.ctx.decoded.data.to_mut(),
+                 self.ctx.width,
+@@ -161,6 +180,13 @@
+             .convert_in_place(&mut decoded)
+             .is_none()
+         {
++            // Fork (limits): the RGB copy is three bytes per pixel whatever the source
++            // component count (a 1-component Separation image triples), so it gets its own
++            // check against the decode budget before it is allocated.
++            if !hayro_syntax::decode_fits(self.ctx.width, self.ctx.height, 3) {
++                (self.obj.warning_sink)(crate::InterpreterWarning::ImageDecodeFailure);
++                return None;
++            }
+             let mut output = vec![0; self.ctx.width as usize * self.ctx.height as usize * 3];
+             self.ctx.color_space.convert(&decoded, &mut output)?;
+             decoded = output;
+@@ -215,9 +241,12 @@
+             .get::<Stream<'_>>(SMASK)
+             .or_else(|| dict.get::<Stream<'_>>(MASK))
+         {
+-            let obj = ImageXObject::new_mask(&s_mask, &self.obj.warning_sink, &self.obj.cache)?;
+-
+-            decode_mask(&obj, self.target_dimension).map(|decoded| decoded.luma)
++            let luma = ImageXObject::new_mask(&s_mask, &self.obj.warning_sink, &self.obj.cache)
++                .and_then(|obj| decode_mask(&obj, self.target_dimension))
++                .map(|decoded| decoded.luma);
++            self.mask_refused = luma.is_none();
++
++            luma
+         } else if self.color_key_mask.is_some() {
+             self.decoded_color_key_mask
+                 .take()
+--- a/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/mask.rs
+@@ -1,20 +1,24 @@
+-use super::{DecodeContext, decode_context, fix_image_length, unpack_samples};
++use crate::prelude::*;
++use super::{DecodeContext, decode_context, fix_image_length, narrow_borrowed, unpack_samples};
+ use crate::LumaData;
+ use crate::function::interpolate;
+ use crate::x_object::image::{ImageKind, ImageXObject};
+-use std::sync::LazyLock;
+-
+-static BILEVEL_MASK_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
+-    let mut lut = Box::new([0; 256]);
+-    for (byte, expanded) in lut.iter_mut().enumerate() {
++// Fork (no_std): a compile-time table instead of a `LazyLock`; same 256 entries in both builds.
++static BILEVEL_MASK_LUT: [u64; 256] = {
++    let mut lut = [0; 256];
++    let mut byte = 0;
++    while byte < 256 {
+         let mut pixels = [0; 8];
+-        for (bit, pixel) in pixels.iter_mut().enumerate() {
+-            *pixel = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
++        let mut bit = 0;
++        while bit < 8 {
++            pixels[bit] = if byte & (0x80 >> bit) != 0 { 255 } else { 0 };
++            bit += 1;
+         }
+-        *expanded = u64::from_ne_bytes(pixels);
++        lut[byte] = u64::from_ne_bytes(pixels);
++        byte += 1;
+     }
+     lut
+-});
++};
+ 
+ pub(crate) struct DecodedMask {
+     pub(crate) luma: LumaData,
+@@ -66,6 +70,12 @@
+         )
+     } else if fast_path {
+         let mut decoded = ctx.decoded.data;
++        narrow_borrowed(
++            &mut decoded,
++            ctx.width,
++            ctx.height,
++            ctx.color_space.num_components() as usize,
++        );
+         let should_invert = invert ^ (ctx.decode_arr.as_slice() == inverted_default.as_slice());
+         if should_invert {
+             for byte in decoded.to_mut() {
+@@ -119,7 +129,7 @@
+     let xor_mask = if should_invert { u64::MAX } else { 0 };
+     let full_bytes = width / 8;
+     let tail_bits = width % 8;
+-    let lut = &**BILEVEL_MASK_LUT;
++    let lut = &BILEVEL_MASK_LUT;
+     let mut out = Vec::with_capacity(width * height);
+     // Buffered because repeated `extend` calls are expensive.
+     let mut buffer = [[0; 8]; 32];
+--- a/hayro-interpret-0.10.0/src/x_object/decode/mod.rs
++++ b/hayro-interpret-0.10.0/src/x_object/decode/mod.rs
+@@ -4,6 +4,7 @@
+ pub(crate) use image::{DecodedImage, decode_image};
+ pub(crate) use mask::{DecodedMask, decode_mask};
+ 
++use crate::prelude::*;
+ use crate::InterpreterWarning;
+ use crate::color::ColorSpace;
+ use crate::function::interpolate;
+@@ -13,7 +14,8 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
+ use smallvec::SmallVec;
+-use std::iter;
++use alloc::borrow::Cow;
++use core::iter;
+ 
+ struct DecodeContext<'a> {
+     decoded: FilterResult<'a>,
+@@ -100,6 +102,17 @@
+         .map(|a| a.iter::<(f32, f32)>().collect::<SmallVec<_>>())
+         .unwrap_or(color_space.default_decode_arr(bits_per_component as f32));
+ 
++    // Fork (limits): the sample decoders below allocate `width`×`height`×components
++    // samples from the dictionary size, also for raw or Flate streams that no codec
++    // checked, and pad missing data. Refuse before that, against the same budget as the
++    // codecs (`hayro_syntax::decode_fits`, one byte per sample). `unpack_samples` holds
++    // `u16` samples, so it may use up to twice the budget; the RGB conversion in
++    // `image.rs` checks its own three bytes per pixel.
++    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
++        (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
++        return None;
++    }
++
+     Some(DecodeContext {
+         decoded,
+         width,
+@@ -109,6 +122,25 @@
+         bits_per_component,
+         decode_arr,
+     })
++}
++
++/// Fork (limits): an unfiltered stream is a borrowed view of the raw data, which no filter
++/// stage bounds. Before the first copy of 8-bit samples, narrow it to the
++/// `width × height × components` samples the dictionary allows (checked), so the owned copy
++/// is never larger than the sample budget already checked (Codex P2 r4876043179).
++fn narrow_borrowed(data: &mut Cow<'_, [u8]>, width: u32, height: u32, components: usize) {
++    let Cow::Borrowed(raw) = data else {
++        return;
++    };
++    let raw: &[u8] = raw;
++    let samples = (width as usize)
++        .checked_mul(height as usize)
++        .and_then(|n| n.checked_mul(components));
++    if let Some(samples) = samples
++        && raw.len() > samples
++    {
++        *data = Cow::Borrowed(&raw[..samples]);
++    }
+ }
+ 
+ #[must_use]
+--- a/hayro-interpret-0.10.0/src/x_object/form.rs
++++ b/hayro-interpret-0.10.0/src/x_object/form.rs
+@@ -8,7 +8,7 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::page::Resources;
+ use kurbo::{Affine, Rect, Shape};
+-use std::borrow::Cow;
++use alloc::borrow::Cow;
+ 
+ pub(crate) struct FormXObject<'a> {
+     pub(crate) decoded: Cow<'a, [u8]>,
+@@ -86,8 +86,8 @@
+         if self.is_transparency_group {
+             device.push_transparency_group(
+                 context.fill_paint().alpha,
+-                std::mem::take(&mut context.compositing_mut().soft_mask),
+-                std::mem::take(&mut context.compositing_mut().blend_mode),
++                core::mem::take(&mut context.compositing_mut().soft_mask),
++                core::mem::take(&mut context.compositing_mut().blend_mode),
+                 self.isolated,
+                 self.knockout,
+             );
+--- a/hayro-interpret-0.10.0/src/x_object/image.rs
++++ b/hayro-interpret-0.10.0/src/x_object/image.rs
+@@ -154,8 +154,8 @@
+ 
+         let has_alpha = self.has_mask();
+ 
+-        let mut soft_mask = std::mem::take(&mut context.compositing_mut().soft_mask);
+-        let blend_mode = std::mem::take(&mut context.compositing_mut().blend_mode);
++        let mut soft_mask = core::mem::take(&mut context.compositing_mut().soft_mask);
++        let blend_mode = core::mem::take(&mut context.compositing_mut().blend_mode);
+ 
+         if has_alpha {
+             soft_mask = None;
+@@ -163,7 +163,7 @@
+ 
+         device.push_transparency_group(
+             context.fill_paint().alpha,
+-            std::mem::take(&mut soft_mask),
++            core::mem::take(&mut soft_mask),
+             blend_mode,
+             false,
+             false,
+--- a/hayro-interpret-0.10.0/src/x_object/mod.rs
++++ b/hayro-interpret-0.10.0/src/x_object/mod.rs
+@@ -17,11 +17,19 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::page::Resources;
+-use std::ops::Deref;
++use core::ops::Deref;
+ 
+ pub(crate) enum XObject<'a> {
+     FormXObject(FormXObject<'a>),
+     ImageXObject(ImageXObject<'a>),
++}
++
++/// Fork (limits): whether `stream` is a Form XObject, so a failure to build it is reported.
++pub(crate) fn is_form(stream: &Stream<'_>) -> bool {
++    stream
++        .dict()
++        .get::<Name<'_>>(SUBTYPE)
++        .is_some_and(|subtype| subtype.deref() == FORM)
+ }
+ 
+ impl<'a> XObject<'a> {
+--- a/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
++++ b/hayro-interpret-0.10.0/src/x_object/soft_mask.rs
+@@ -14,10 +14,10 @@
+ use hayro_syntax::xref::XRef;
+ use kurbo::Affine;
+ use smallvec::smallvec;
+-use std::fmt::Debug;
+-use std::hash::{Hash, Hasher};
+-use std::ops::Deref;
+-use std::rc::Rc;
++use core::fmt::Debug;
++use core::hash::{Hash, Hasher};
++use core::ops::Deref;
++use alloc::rc::Rc;
+ 
+ /// The type of a soft mask.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -31,7 +31,9 @@
+ struct Repr<'a> {
+     dict_key: u128,
+     parent_resources_key: Option<u128>,
+-    group: FormXObject<'a>,
++    // Fork (limits): `None` when the `/G` form did not decode (over the filter cap, or
++    // invalid): a refused mask, under which nothing is drawn.
++    group: Option<FormXObject<'a>>,
+     mask_type: MaskType,
+     parent_resources: Resources<'a>,
+     root_transform: Affine,
+@@ -58,7 +60,7 @@
+ pub struct SoftMask<'a>(Rc<Repr<'a>>);
+ 
+ impl Debug for SoftMask<'_> {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         write!(f, "SoftMask({:032x})", self.0.dict_key)
+     }
+ }
+@@ -84,21 +86,37 @@
+         parent_resources: Resources<'a>,
+     ) -> Option<Self> {
+         let group_stream = dict.get::<Stream<'_>>(G)?;
+-        let group = FormXObject::new(&group_stream)?;
++        // Fork (limits): keep a mask whose form does not decode as a refused mask rather
++        // than dropping it, so the content under it fails closed.
+         let transfer_function = dict
+             .get::<Object<'_>>(TR)
+             .and_then(|o| Function::new(&o))
+             .map(TransferFunction::new);
++        // Fork (limits): a `/TR` that is present, not `/Identity`, and does not build (over
++        // the filter cap or the sample budget, or invalid) refuses the mask instead of
++        // applying no transfer function, which could expose what the mask hides.
++        let transfer_refused = transfer_function.is_none()
++            && dict.get::<Object<'_>>(TR).is_some()
++            && dict
++                .get::<Name<'_>>(TR)
++                .is_none_or(|name| name.deref() != IDENTITY);
++        let group = FormXObject::new(&group_stream).filter(|_| !transfer_refused);
+         let (mask_type, background) = match dict.get::<Name<'_>>(S)?.deref() {
+             LUMINOSITY => {
+-                let cs = ColorSpace::new(
+-                    group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
+-                    &context.interpreter_cache.object_cache,
+-                )?;
+-                let color = dict
+-                    .get::<ColorComponents>(BC)
+-                    .map(|c| Color::new(cs, c, 1.0))
+-                    .unwrap_or(Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0));
++                let black = Color::new(ColorSpace::device_gray(), smallvec![0.0], 1.0);
++                let color = match &group {
++                    Some(group) => {
++                        let cs = ColorSpace::new(
++                            group.dict.get::<Dict<'_>>(GROUP)?.get::<Object<'_>>(CS)?,
++                            &context.interpreter_cache.object_cache,
++                        )?;
++                        dict.get::<ColorComponents>(BC)
++                            .map(|c| Color::new(cs, c, 1.0))
++                            .unwrap_or(black)
++                    }
++                    // A refused mask is never drawn, so its background does not matter.
++                    None => black,
++                };
+ 
+                 (MaskType::Luminosity, color)
+             }
+@@ -111,8 +129,8 @@
+         };
+         let nesting_depth = context.nesting_depth().saturating_add(1);
+         let parent_resources_key = group
+-            .resources
+-            .is_none()
++            .as_ref()
++            .is_some_and(|group| group.resources.is_none())
+             .then(|| parent_resources.cache_key());
+ 
+         Some(Self(Rc::new(Repr {
+@@ -144,9 +162,16 @@
+             state,
+             self.0.nesting_depth,
+         );
+-        self.0
+-            .group
+-            .draw(&self.0.parent_resources, &mut ctx, device);
++        if let Some(group) = &self.0.group {
++            group.draw(&self.0.parent_resources, &mut ctx, device);
++        }
++    }
++
++    /// Fork (limits): whether the mask's `/G` form or its `/TR` transfer function did not
++    /// decode. Content under a refused
++    /// mask must not be drawn (fail closed: a mask may hide or redact content).
++    pub fn is_refused(&self) -> bool {
++        self.0.group.is_none()
+     }
+ 
+     /// Return the underlying mask type.
+--- a/hayro-font-0.6.0/Cargo.toml
++++ b/hayro-font-0.6.0/Cargo.toml
+@@ -28,8 +28,19 @@
+ resolver = "2"
+ 
+ [features]
+-default = ["embed-fonts"]
++default = [
++    "std",
++    "embed-fonts",
++]
+ embed-fonts = []
++std = [
++    "hayro-syntax/std",
++    "kurbo/std",
++    "rustc-hash/std",
++    "siphasher/std",
++    "skrifa/std",
++    "skrifa/autohint_shaping",
++]
+ 
+ [lib]
+ name = "hayro_font"
+@@ -38,17 +49,21 @@
+ [dependencies.bitflags]
+ version = "2.10"
+ 
++[dependencies.core_maths]
++version = "0.1.1"
++
+ [dependencies.hayro-cmap]
+ version = "0.1.2"
+ default-features = false
+ 
+ [dependencies.hayro-syntax]
+ version = "0.10.0"
+-features = ["std"]
+ default-features = false
+ 
+ [dependencies.kurbo]
+ version = "0.13.0"
++features = ["libm"]
++default-features = false
+ 
+ [dependencies.phf]
+ version = "0.13.1"
+@@ -57,13 +72,19 @@
+ 
+ [dependencies.rustc-hash]
+ version = "2"
++default-features = false
+ 
+ [dependencies.siphasher]
+ version = "1"
++default-features = false
+ 
+ [dependencies.skrifa]
+ version = "0.50.0"
+-features = ["type1"]
++features = [
++    "type1",
++    "libm",
++]
++default-features = false
+ 
+ [lints.clippy]
+ collection_is_never_read = "warn"
+--- a/hayro-font-0.6.0/Cargo.toml.orig
++++ b/hayro-font-0.6.0/Cargo.toml.orig
+@@ -12,7 +12,7 @@
+ [dependencies]
+ bitflags = { workspace = true }
+ hayro-cmap = { workspace = true }
+-hayro-syntax = { workspace = true, features = ["std"] }
++hayro-syntax = { workspace = true }
+ kurbo = { workspace = true }
+ phf = { workspace = true, features = ["macros"] }
+ rustc-hash = { workspace = true }
+--- a/hayro-font-0.6.0/src/cid.rs
++++ b/hayro-font-0.6.0/src/cid.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::CMapResolverFn;
+ use crate::CharCode;
+ use crate::FontLoader;
+@@ -16,9 +17,9 @@
+ use hayro_syntax::object::dict::keys::*;
+ use hayro_syntax::object::{Array, Object};
+ use kurbo::Vec2;
+-use rustc_hash::FxHashMap;
+-use std::collections::BTreeMap;
+-use std::ops::Deref;
++use crate::FxHashMap;
++use alloc::collections::BTreeMap;
++use core::ops::Deref;
+ 
+ #[derive(Debug)]
+ pub(crate) struct Type0Font {
+@@ -375,6 +376,8 @@
+ 
+             let mut inverse = FxHashMap::default();
+             if with_inverse {
++                // Fork (no_std): capacity hint only; the BTreeMap fallback has none.
++                #[cfg(feature = "std")]
+                 inverse.reserve(forward.len());
+                 for (cid, gid) in forward.iter().enumerate() {
+                     inverse.insert(GlyphId::new(u32::from(*gid)), cid as u16);
+@@ -555,7 +558,9 @@
+     matches!(u32::from(c), 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
+ }
+ 
+-#[cfg(test)]
++// Fork (no_std): these tests need the embedded fonts and record queries through
++// std's Mutex inside a Send + Sync resolver, so they run only with both features.
++#[cfg(all(test, feature = "std", feature = "embed-fonts"))]
+ mod tests {
+     use crate::standard_font::StandardFont;
+     use crate::{CMapResolverFn, FontCache, FontQuery, FontResolverFn};
+--- a/hayro-font-0.6.0/src/lib.rs
++++ b/hayro-font-0.6.0/src/lib.rs
+@@ -12,9 +12,32 @@
+   substitute for the 14 PDF standard fonts.
+ */
+ 
++#![cfg_attr(not(feature = "std"), no_std)]
+ #![forbid(unsafe_code)]
+ #![deny(missing_docs)]
+ 
++extern crate alloc;
++
++// Fork (no_std): heap items that the std prelude would otherwise provide.
++#[allow(unused_imports)]
++mod prelude {
++    pub(crate) use alloc::borrow::ToOwned;
++    pub(crate) use alloc::boxed::Box;
++    pub(crate) use alloc::string::{String, ToString};
++    pub(crate) use alloc::vec::Vec;
++    pub(crate) use alloc::{format, vec};
++    #[cfg(not(feature = "std"))]
++    // `kurbo::common::FloatFuncs` disappears once any crate enables `kurbo/std`.
++    pub(crate) use core_maths::CoreFloat;
++}
++
++// Fork (no_std): same choice as hayro-syntax, a BTreeMap without std (keys must be Ord).
++#[cfg(feature = "std")]
++pub(crate) use rustc_hash::FxHashMap;
++#[cfg(not(feature = "std"))]
++pub(crate) type FxHashMap<K, V> = alloc::collections::BTreeMap<K, V>;
++
++use crate::prelude::*;
+ use crate::cid::Type0Font;
+ use crate::generated::{
+     glyph_names, mac_expert, mac_os_roman, mac_roman, standard, tex_glyph_names, win_ansi,
+@@ -33,14 +56,13 @@
+ use kurbo::{BezPath, Vec2};
+ use outline::OutlineFont;
+ use program::FontProgram;
+-use rustc_hash::FxHashMap;
+ use skrifa::ScalerFont;
+-use std::borrow::Cow;
+-use std::cell::RefCell;
+-use std::fmt::Debug;
+-use std::ops::Deref;
+-use std::rc::Rc;
+-use std::sync::Arc;
++use alloc::borrow::Cow;
++use core::cell::RefCell;
++use core::fmt::Debug;
++use core::ops::Deref;
++use alloc::rc::Rc;
++use alloc::sync::Arc;
+ 
+ mod cid;
+ mod generated;
+@@ -779,6 +801,10 @@
+ 
+ #[cfg(test)]
+ mod tests {
++    // Fork (no_std): what the std prelude would otherwise provide to these tests.
++    #[cfg(not(feature = "std"))]
++    #[allow(unused_imports)]
++    use crate::prelude::*;
+     use super::glyph_name_to_unicode;
+     use hayro_cmap::BfString;
+ 
+--- a/hayro-font-0.6.0/src/outline.rs
++++ b/hayro-font-0.6.0/src/outline.rs
+@@ -1,10 +1,11 @@
++use crate::prelude::*;
+ use crate::CharCode;
+ use crate::cid::Type0Font;
+ use crate::program::FontProgram;
+ use crate::true_type::TrueTypeFont;
+ use crate::type1::Type1Font;
+ use hayro_cmap::BfString;
+-use std::rc::Rc;
++use alloc::rc::Rc;
+ 
+ /// The data and metadata of an outline font.
+ #[derive(Clone)]
+--- a/hayro-font-0.6.0/src/program/mod.rs
++++ b/hayro-font-0.6.0/src/program/mod.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::FontData;
+ use crate::GlyphId;
+ use crate::{HintingCache, UNITS_PER_EM};
+@@ -12,10 +13,10 @@
+     DrawMemory, Font, GlyphSource, GlyphSourceOrder, HintOptions, OutlineSource, RasterTarget,
+     ScalerFont, Tag,
+ };
+-use std::fmt::{Debug, Formatter};
+-use std::hash::{Hash, Hasher};
+-use std::ops::Range;
+-use std::sync::Arc;
++use core::fmt::{Debug, Formatter};
++use core::hash::{Hash, Hasher};
++use core::ops::Range;
++use alloc::sync::Arc;
+ 
+ mod pen;
+ 
+@@ -240,7 +241,7 @@
+ }
+ 
+ impl Debug for FontProgram {
+-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
++    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+         write!(f, "FontProgram {{ .. }}")
+     }
+ }
+@@ -341,7 +342,7 @@
+     }
+ 
+     let sid = cff.charset()?.string_id(glyph)?;
+-    std::str::from_utf8(cff.string(sid)?).ok()
++    core::str::from_utf8(cff.string(sid)?).ok()
+ }
+ 
+ pub(crate) fn content_hash(data: &[u8], index: u32) -> u128 {
+--- a/hayro-font-0.6.0/src/standard_font.rs
++++ b/hayro-font-0.6.0/src/standard_font.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::ProgramLoader;
+ use crate::generated::{glyph_names, metrics, standard, symbol, zapf_dings};
+@@ -11,7 +12,7 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Name;
+ use hayro_syntax::object::dict::keys::{BASE_FONT, FONT_DESC, FONT_WEIGHT, ITALIC_ANGLE};
+-use rustc_hash::FxHashMap;
++use crate::FxHashMap;
+ 
+ /// The 14 standard fonts of PDF.
+ #[derive(Copy, Clone, Debug, Hash)]
+@@ -70,7 +71,7 @@
+     /// Return the embedded substitute font data and its collection index for the standard font.
+     #[cfg(feature = "embed-fonts")]
+     pub fn get_font_data(&self) -> (crate::FontData, u32) {
+-        use std::sync::Arc;
++        use alloc::sync::Arc;
+ 
+         let data = match self {
+             Self::Helvetica => &include_bytes!("../assets/FoxitSans.pfb")[..],
+@@ -214,7 +215,7 @@
+             fallback,
+             encoding,
+         };
+-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| kind.lookup_glyph(code as u8)));
++        kind.code_to_glyph = Box::new(core::array::from_fn(|code| kind.lookup_glyph(code as u8)));
+ 
+         Some(kind)
+     }
+--- a/hayro-font-0.6.0/src/true_type.rs
++++ b/hayro-font-0.6.0/src/true_type.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::FontLoader;
+ use crate::GlyphId;
+ use crate::generated::{glyph_names, mac_os_roman, mac_roman, standard};
+@@ -14,8 +15,8 @@
+ use hayro_syntax::object::Object;
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::*;
+-use rustc_hash::FxHashMap;
+-use std::ops::Deref;
++use crate::FxHashMap;
++use core::ops::Deref;
+ 
+ #[derive(Debug)]
+ pub(crate) struct TrueTypeFont {
+@@ -218,7 +219,7 @@
+         };
+         let base_font = kind.base_font.clone();
+         let subtables = base_font.cmap_subtables();
+-        kind.code_to_glyph = Box::new(std::array::from_fn(|code| {
++        kind.code_to_glyph = Box::new(core::array::from_fn(|code| {
+             kind.lookup_glyph(code as u8, &subtables)
+         }));
+ 
+--- a/hayro-font-0.6.0/src/type1.rs
++++ b/hayro-font-0.6.0/src/type1.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::program::FontProgram;
+ use crate::standard_font::{StandardFont, StandardKind, select_standard_font};
+@@ -10,7 +11,7 @@
+ use hayro_syntax::object::Dict;
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::{FONT_DESC, FONT_FILE, FONT_FILE3};
+-use rustc_hash::FxHashMap;
++use crate::FxHashMap;
+ 
+ #[derive(Debug)]
+ pub(crate) struct Type1Font(Kind, Option<CMap>);
+--- a/hayro-font-0.6.0/src/type3.rs
++++ b/hayro-font-0.6.0/src/type3.rs
+@@ -1,3 +1,4 @@
++use crate::prelude::*;
+ use crate::GlyphId;
+ use crate::true_type::{Width, read_encoding, read_widths};
+ use crate::util::{CacheKey, hash128};
+@@ -7,8 +8,8 @@
+ use hayro_syntax::object::Stream;
+ use hayro_syntax::object::dict::keys::{CHAR_PROCS, FONT_MATRIX, RESOURCES};
+ use kurbo::Affine;
+-use rustc_hash::FxHashMap;
+-use std::rc::Rc;
++use crate::FxHashMap;
++use alloc::rc::Rc;
+ 
+ /// A glyph of a Type 3 font, defined by a content stream of the font.
+ #[derive(Clone, Debug)]
+--- a/hayro-font-0.6.0/src/util.rs
++++ b/hayro-font-0.6.0/src/util.rs
+@@ -1,6 +1,6 @@
+ use hayro_syntax::object::{Dict, Stream};
+ use siphasher::sip128::{Hasher128, SipHasher13};
+-use std::hash::Hash;
++use core::hash::Hash;
+ 
+ pub(crate) fn hash128<T: Hash + ?Sized>(value: &T) -> u128 {
+     let mut state = SipHasher13::new();
+--- a/hayro-syntax-0.10.0/src/filter/ascii_85.rs
++++ b/hayro-syntax-0.10.0/src/filter/ascii_85.rs
+@@ -47,6 +47,10 @@
+             .checked_add(digits[3].checked_mul(POW_85[3])?)?
+             .checked_add(digits[4])?;
+ 
++        // Fork (limits): refuse output past `MAX_OUTPUT`.
++        if !crate::filter::output_fits(decoded.len(), output_len) {
++            return None;
++        }
+         decoded.extend_from_slice(&value.to_be_bytes()[..output_len]);
+         group.clear();
+         Some(())
+@@ -73,6 +77,9 @@
+             }
+             b'z' => {
+                 flush_group(&mut group, &mut decoded)?;
++                if !crate::filter::output_fits(decoded.len(), 4) {
++                    return None;
++                }
+                 decoded.extend_from_slice(&[0, 0, 0, 0]);
+             }
+             b'~' => {
+--- a/hayro-syntax-0.10.0/src/filter/ascii_hex.rs
++++ b/hayro-syntax-0.10.0/src/filter/ascii_hex.rs
+@@ -22,19 +22,33 @@
+     }
+ 
+     let data = &data[..end];
+-    let mut decoded = B::with_capacity(data.len().div_ceil(2));
++    // Fork (limits): output past `MAX_OUTPUT` is refused while decoding, before it is
++    // allocated. Only the exact output size of whitespace-free input is reserved up front;
++    // input with whitespace grows on demand, so padding cannot reserve memory.
++    let mut len = 0_usize;
++    let mut push = |decoded: &mut B, byte: u8| -> Option<()> {
++        len += 1;
++        (len <= crate::filter::MAX_OUTPUT).then(|| decoded.push(byte))
++    };
+ 
++    let mut decoded;
+     if !has_whitespace {
++        let size = data.len().div_ceil(2);
++        if size > crate::filter::MAX_OUTPUT {
++            return None;
++        }
++        decoded = B::with_capacity(size);
+         let (chunks, remainder) = data.as_chunks::<2>();
+ 
+         for &[hi, lo] in chunks {
+-            decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
++            push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
+         }
+ 
+         if let [hi] = remainder {
+-            decoded.push(decode_hex_digit(*hi)? << 4);
++            push(&mut decoded, decode_hex_digit(*hi)? << 4)?;
+         }
+     } else {
++        decoded = B::default();
+         let mut iter = data.iter().copied();
+         let mut read_byte = || -> Option<u8> {
+             loop {
+@@ -48,10 +62,10 @@
+         loop {
+             match (read_byte(), read_byte()) {
+                 (Some(hi), Some(lo)) => {
+-                    decoded.push(decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?);
++                    push(&mut decoded, decode_hex_digit(hi)? << 4 | decode_hex_digit(lo)?)?;
+                 }
+                 (Some(hi), None) => {
+-                    decoded.push(decode_hex_digit(hi)? << 4);
++                    push(&mut decoded, decode_hex_digit(hi)? << 4)?;
+ 
+                     break;
+                 }
+--- a/hayro-syntax-0.10.0/src/filter/ccitt.rs
++++ b/hayro-syntax-0.10.0/src/filter/ccitt.rs
+@@ -23,6 +23,11 @@
+         params.get::<u32>(ROWS).unwrap_or(0)
+     };
+     let output_len = (columns as usize).checked_mul(rows as usize)?;
++    // Fork (limits): with known rows, the decoded size before any allocation; with unknown
++    // rows (0), the decoders stop growing at `MAX_OUTPUT` and the image is refused.
++    if !crate::filter::decode_fits(columns, rows, 1) {
++        return None;
++    }
+ 
+     let settings = DecodeSettings {
+         columns,
+@@ -55,6 +60,8 @@
+             white: u8,
+             last_byte_mask: u8,
+             decoded_rows: u32,
++            // Fork (limits): a row would have grown the output past `MAX_OUTPUT`.
++            over: bool,
+         }
+ 
+         impl Decoder for BitPackDecoder {
+@@ -62,6 +69,10 @@
+                 let start = self.decoded_rows as usize * self.stride;
+                 let end = start + self.stride;
+ 
++                if self.over || end > crate::filter::MAX_OUTPUT {
++                    self.over = true;
++                    return;
++                }
+                 if self.output.len() < end {
+                     self.output.resize(end, self.white);
+                 }
+@@ -99,11 +110,12 @@
+             white,
+             last_byte_mask: 0xFF_u8 << ((8 - columns % 8) % 8),
+             decoded_rows: 0,
++            over: false,
+         };
+         let result = hayro_ccitt::decode(data, &mut decoder, &settings);
+ 
+         // Lenient: return partial output if at least one row decoded (0001763.pdf).
+-        if result.is_err() && decoder.decoded_rows == 0 {
++        if decoder.over || result.is_err() && decoder.decoded_rows == 0 {
+             return None;
+         }
+ 
+@@ -118,6 +130,8 @@
+             columns: u32,
+             white: u8,
+             decoded_rows: u32,
++            // Fork (limits): a row would have grown the output past `MAX_OUTPUT`.
++            over: bool,
+         }
+ 
+         impl Decoder for Luma8Decoder {
+@@ -125,6 +139,10 @@
+                 let start = self.decoded_rows as usize * self.columns as usize;
+                 let end = start + self.columns as usize;
+ 
++                if self.over || end > crate::filter::MAX_OUTPUT {
++                    self.over = true;
++                    return;
++                }
+                 if self.output.len() < end {
+                     self.output.resize(end, self.white);
+                 }
+@@ -144,10 +162,11 @@
+             columns,
+             white,
+             decoded_rows: 0,
++            over: false,
+         };
+         let result = hayro_ccitt::decode(data, &mut decoder, &settings);
+ 
+-        if result.is_err() && decoder.decoded_rows == 0 {
++        if decoder.over || result.is_err() && decoder.decoded_rows == 0 {
+             return None;
+         }
+ 
+--- a/hayro-syntax-0.10.0/src/filter/dct.rs
++++ b/hayro-syntax-0.10.0/src/filter/dct.rs
+@@ -54,6 +54,13 @@
+     // In case image had APP14 marker, we might have to override the colorspace.
+     if input_color_space == CMYK && decoder.info().unwrap().components == 3 {
+         out_colorspace = ColorSpace::RGB;
++    }
++
++    // Fork (limits): the decoded size from the JPEG header, before the decoder allocates.
++    let (width, height) = decoder.dimensions()?;
++    let channels = u32::try_from(out_colorspace.num_components()).ok()?;
++    if !crate::filter::decode_fits(width as u32, height as u32, channels) {
++        return None;
+     }
+ 
+     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
+--- a/hayro-syntax-0.10.0/src/filter/jbig2.rs
++++ b/hayro-syntax-0.10.0/src/filter/jbig2.rs
+@@ -4,6 +4,15 @@
+ use crate::object::stream::{FilterResult, ImageColorSpace, ImageData, ImageDecodeParams};
+ use alloc::borrow::Cow;
+ use alloc::vec::Vec;
++
++/// Fork (limits): hayro-jbig2's own budget for what one decode holds at once (page, regions,
++/// dictionaries), for the globals and the page. `MAX_OUTPUT` instead of upstream's 1 GiB.
++pub(crate) fn settings() -> hayro_jbig2::DecodeSettings {
++    hayro_jbig2::DecodeSettings {
++        memory_limit: Some(crate::filter::MAX_OUTPUT),
++        ..Default::default()
++    }
++}
+ 
+ pub(crate) fn decode(
+     data: &[u8],
+@@ -14,12 +23,17 @@
+         .get::<Stream<'_>>(JBIG2_GLOBALS)
+         .and_then(|g| g.decoded_data().ok());
+ 
+-    let settings = hayro_jbig2::DecodeSettings::default();
++    let settings = settings();
+     let globals = globals
+         .map(|globals| hayro_jbig2::Globals::new(&globals, &settings))
+         .transpose()
+         .ok()?;
+     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
++    // Fork (limits): the page size from the segment headers (one byte per pixel once
++    // expanded), before the decoder allocates the page bitmap.
++    if !crate::filter::decode_fits(page.width(), page.height(), 1) {
++        return None;
++    }
+     let bitmap = page.decode().ok()?;
+ 
+     // Expand to 8 bpc unless indexed, for easier RGBA8 conversion.
+--- a/hayro-syntax-0.10.0/src/filter/jpx.rs
++++ b/hayro-syntax-0.10.0/src/filter/jpx.rs
+@@ -15,6 +15,72 @@
+             Self::Unknown(num) => *num,
+         }
+     }
++}
++
++/// Fork (limits): the image size and component count from the SIZ marker of the codestream
++/// hayro-jpeg2000 decodes: a bare codestream, or the one `jp2c` box of a JP2 file. `None`
++/// (refused) when there is none.
++pub(crate) fn codestream_size(data: &[u8]) -> Option<(u32, u32, u16)> {
++    let codestream = if data.starts_with(&[0xFF, 0x4F]) {
++        data
++    } else {
++        only_jp2c(data)?
++    };
++    // SOC, then SIZ: marker, Lsiz, Rsiz, Xsiz, Ysiz, XOsiz, YOsiz, four tile fields, Csiz.
++    let siz = codestream.get(2..42)?;
++    if siz[..2] != [0xFF, 0x51] {
++        return None;
++    }
++    let word = |at: usize| u32::from_be_bytes([siz[at], siz[at + 1], siz[at + 2], siz[at + 3]]);
++    let width = word(6).checked_sub(word(14))?;
++    let height = word(10).checked_sub(word(18))?;
++    Some((width, height, u16::from_be_bytes([siz[38], siz[39]])))
++}
++
++/// Fork (limits): the body of the only `jp2c` box, with the boxes read as hayro-jpeg2000 reads
++/// them without `strict`: a box longer than the file runs to its end, and a box whose header
++/// cannot be read ends the file. Upstream decodes the last `jp2c` box, so a file with more than
++/// one is refused rather than guessing which one is decoded.
++fn only_jp2c(mut data: &[u8]) -> Option<&[u8]> {
++    let mut found = None;
++    while !data.is_empty() {
++        let word = |at: usize| {
++            let bytes = data.get(at..at + 4)?;
++            Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
++        };
++        let (Some(length), Some(kind)) = (word(0), word(4)) else {
++            break;
++        };
++        let (header, body_length) = match length {
++            0 => (8, None),
++            1 => {
++                let (Some(high), Some(low)) = (word(8), word(12)) else {
++                    break;
++                };
++                let Some(body) = (u64::from(high) << 32 | u64::from(low)).checked_sub(16) else {
++                    break;
++                };
++                (16, Some(body))
++            }
++            _ => {
++                let Some(body) = length.checked_sub(8) else {
++                    break;
++                };
++                (8, Some(u64::from(body)))
++            }
++        };
++        let rest = &data[header..];
++        let body_length = body_length
++            .and_then(|body| usize::try_from(body).ok())
++            .filter(|&body| body <= rest.len())
++            .unwrap_or(rest.len());
++        let (body, next) = rest.split_at(body_length);
++        if kind == u32::from_be_bytes(*b"jp2c") && found.replace(body).is_some() {
++            return None;
++        }
++        data = next;
++    }
++    found
+ }
+ 
+ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterResult<'static>> {
+@@ -56,6 +122,21 @@
+         },
+     };
+     let has_alpha = image.has_alpha();
++    // Fork (limits): the decoded size from the codestream header (8 bits per channel, alpha
++    // included), before the decoder allocates. The full size is checked even when a
++    // smaller target resolution is requested.
++    let channels = u32::from(cs.num_components()) + u32::from(has_alpha);
++    if !crate::filter::decode_fits(width, height, channels) {
++        return None;
++    }
++    // Fork (limits): the decoder's working memory, which its API does not expose: one `f32`
++    // plane per codestream component at the full image size, plus per tile an `f32`
++    // coefficient plane, the IDWT output and the IDWT scratch (about a quarter), bounded here
++    // by three more full-size planes.
++    let (full_width, full_height, components) = codestream_size(data)?;
++    if !crate::filter::working_fits(full_width, full_height, u32::from(components) + 3) {
++        return None;
++    }
+     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
+     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8().ok()?;
+ 
+--- a/hayro-syntax-0.10.0/src/filter/lzw_flate.rs
++++ b/hayro-syntax-0.10.0/src/filter/lzw_flate.rs
+@@ -6,9 +6,11 @@
+     pub(crate) fn decode(data: &[u8], params: &Dict<'_>) -> Option<Vec<u8>> {
+         let data = zlib_body(data).unwrap_or(data);
+         // Broken encoders can refer to data before the start, which should read as zeros.
+-        let decoded = inflate(data, false)
+-            .or_else(|_| inflate(data, true))
+-            .unwrap_or_else(|partial| partial);
++        // Fork (limits): `None` from `inflate` means the output passed `MAX_OUTPUT`.
++        let decoded = match inflate(data, false)? {
++            Ok(decoded) => decoded,
++            Err(_) => inflate(data, true)?.unwrap_or_else(|partial| partial),
++        };
+         predictor::apply(decoded, params)
+     }
+ 
+@@ -26,7 +28,8 @@
+     }
+ 
+     #[cfg(feature = "unsafe")]
+-    fn inflate(mut data: &[u8], zero_window: bool) -> Result<Vec<u8>, Vec<u8>> {
++    fn inflate(mut data: &[u8], zero_window: bool) -> Option<Result<Vec<u8>, Vec<u8>>> {
++        use crate::filter::MAX_OUTPUT;
+         use zlib_rs::{Inflate, InflateFlush, Status};
+ 
+         static ZEROS: [u8; WINDOW_SIZE] = [0; WINDOW_SIZE];
+@@ -41,7 +44,12 @@
+         let initial = data.len().clamp(512, WINDOW_SIZE);
+ 
+         loop {
+-            out.resize((out.len() * 2).max(initial), 0);
++            // Fork (limits): grow up to `MAX_OUTPUT`; a full buffer at the cap is refused.
++            let target = (out.len() * 2).max(initial).min(MAX_OUTPUT);
++            if written == target {
++                return None;
++            }
++            out.resize(target, 0);
+ 
+             let (total_in, total_out) = (inflate.total_in(), inflate.total_out());
+             let result = inflate.decompress(data, &mut out[written..], InflateFlush::Finish);
+@@ -54,18 +62,19 @@
+                 Ok(Status::Ok | Status::BufError) if consumed != 0 || produced != 0 => {}
+                 Ok(_) => {
+                     out.truncate(written);
+-                    return Ok(out);
++                    return Some(Ok(out));
+                 }
+                 Err(_) => {
+                     out.truncate(written);
+-                    return Err(out);
++                    return Some(Err(out));
+                 }
+             }
+         }
+     }
+ 
+     #[cfg(not(feature = "unsafe"))]
+-    fn inflate(mut data: &[u8], zero_window: bool) -> Result<Vec<u8>, Vec<u8>> {
++    fn inflate(mut data: &[u8], zero_window: bool) -> Option<Result<Vec<u8>, Vec<u8>>> {
++        use crate::filter::MAX_OUTPUT;
+         use alloc::boxed::Box;
+         use alloc::vec;
+         use miniz_oxide::inflate::TINFLStatus;
+@@ -78,8 +87,16 @@
+         let mut written = start;
+         let initial = data.len().clamp(512, WINDOW_SIZE);
+ 
++        // Fork (limits): the output after the zero window may hold at most `MAX_OUTPUT`.
++        let limit = start + MAX_OUTPUT;
++
+         loop {
+-            out.resize((out.len() * 2).max(initial), 0);
++            // Fork (limits): grow up to the limit; a full buffer at the limit is refused.
++            let target = (out.len() * 2).max(initial).min(limit);
++            if written == target {
++                return None;
++            }
++            out.resize(target, 0);
+ 
+             let (status, consumed, produced) = decompress(
+                 &mut decompressor,
+@@ -95,10 +112,10 @@
+                 out.truncate(written);
+                 out.drain(..start);
+ 
+-                return match status {
++                return Some(match status {
+                     TINFLStatus::Done | TINFLStatus::FailedCannotMakeProgress => Ok(out),
+                     _ => Err(out),
+-                };
++                });
+             }
+         }
+     }
+@@ -157,6 +174,10 @@
+                     if new < table.size() {
+                         let entry = table.get(new)?;
+                         let first_byte = entry[0];
++                        // Fork (limits): refuse output past `MAX_OUTPUT`.
++                        if !crate::filter::output_fits(decoded.len(), entry.len()) {
++                            return None;
++                        }
+                         decoded.extend_from_slice(entry);
+ 
+                         if let Some(prev_code) = prev {
+@@ -168,6 +189,9 @@
+                         let first_byte = prev_entry[0];
+ 
+                         let new_entry = table.register(prev_code, first_byte)?;
++                        if !crate::filter::output_fits(decoded.len(), new_entry.len()) {
++                            return None;
++                        }
+                         decoded.extend_from_slice(new_entry);
+                     } else {
+                         return None;
+--- a/hayro-syntax-0.10.0/src/filter/mod.rs
++++ b/hayro-syntax-0.10.0/src/filter/mod.rs
+@@ -18,6 +18,53 @@
+ use crate::object::dict::keys::*;
+ use crate::object::stream::{DecodeFailure, FilterResult, ImageDecodeParams};
+ use core::ops::Deref;
++
++/// Fork (limits): the most bytes one filter stage, or one decoded image, may produce
++/// (64 MiB). A small compressed stream cannot inflate past it; over it the stream or image
++/// is refused, not truncated.
++pub(crate) const MAX_OUTPUT: usize = 64 * 1024 * 1024;
++
++/// Fork (limits): whether `more` bytes still fit after `have` bytes of filter output.
++pub(crate) fn output_fits(have: usize, more: usize) -> bool {
++    have.checked_add(more)
++        .is_some_and(|total| total <= MAX_OUTPUT)
++}
++
++/// Fork (limits): whether a decoded image of `width`×`height`×`channels` bytes fits the
++/// decode budget. Called with the dimensions from the codec header, before the decoder
++/// allocates; `checked_mul` in `u64`, so an absurd header is refused, never wrapped.
++/// Public for hayro-interpret, which checks its sample expansion against the same budget.
++pub fn decode_fits(width: u32, height: u32, channels: u32) -> bool {
++    let fits = u64::from(width)
++        .checked_mul(u64::from(height))
++        .and_then(|pixels| pixels.checked_mul(u64::from(channels)))
++        .is_some_and(|bytes| bytes <= MAX_OUTPUT as u64);
++    #[cfg(all(test, feature = "std"))]
++    if !fits {
++        fork_limit_tests::BUDGET_REFUSALS.with(|n| n.set(n.get() + 1));
++    }
++    fits
++}
++
++/// Fork (limits): the working memory a decoder may hold besides its output, 4 × `MAX_OUTPUT`
++/// (256 MiB), the same factor as the renderer's cumulative budgets.
++pub(crate) const MAX_WORKING: u64 = 4 * MAX_OUTPUT as u64;
++
++/// Fork (limits): whether `planes` planes of `f32` samples at `width`×`height` fit
++/// `MAX_WORKING`; `checked_mul` in `u64`, like `decode_fits`.
++#[cfg_attr(not(feature = "images"), allow(dead_code))]
++pub(crate) fn working_fits(width: u32, height: u32, planes: u32) -> bool {
++    let fits = u64::from(width)
++        .checked_mul(u64::from(height))
++        .and_then(|pixels| pixels.checked_mul(u64::from(planes)))
++        .and_then(|samples| samples.checked_mul(4))
++        .is_some_and(|bytes| bytes <= MAX_WORKING);
++    #[cfg(all(test, feature = "std"))]
++    if !fits {
++        fork_limit_tests::BUDGET_REFUSALS.with(|n| n.set(n.get() + 1));
++    }
++    fits
++}
+ 
+ /// A data filter.
+ #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+@@ -62,6 +109,24 @@
+     }
+ 
+     pub(crate) fn apply(
++        &self,
++        data: &[u8],
++        params: &Dict<'_>,
++        #[cfg_attr(not(feature = "images"), allow(unused))] image_params: &ImageDecodeParams,
++    ) -> Result<FilterResult<'static>, DecodeFailure> {
++        // Fork (limits): no stage may return more than `MAX_OUTPUT` bytes. The decoders
++        // stop earlier; this is the check for every stage, including the shrinking ones.
++        self.apply_unbounded(data, params, image_params)
++            .and_then(|result| {
++                if result.data.len() <= MAX_OUTPUT {
++                    Ok(result)
++                } else {
++                    Err(DecodeFailure::StreamDecode)
++                }
++            })
++    }
++
++    fn apply_unbounded(
+         &self,
+         data: &[u8],
+         params: &Dict<'_>,
+@@ -105,3 +170,341 @@
+         }
+     }
+ }
++
++// Fork (limits): the filter-output cap and the per-codec decode budget, each just within and
++// over the limit. A refusal counted by `decode_fits` (per test thread) shows the budget, not
++// another decode failure, refused the image.
++#[cfg(all(test, feature = "std"))]
++mod fork_limit_tests {
++    use super::{MAX_OUTPUT, decode_fits, lzw_flate::flate, output_fits, run_length, working_fits};
++    use crate::object::Dict;
++    use crate::object::stream::ImageDecodeParams;
++    use alloc::vec;
++    use alloc::vec::Vec;
++    use core::cell::Cell;
++
++    std::thread_local! {
++        pub(crate) static BUDGET_REFUSALS: Cell<u32> = const { Cell::new(0) };
++    }
++
++    fn refusals() -> u32 {
++        BUDGET_REFUSALS.with(Cell::get)
++    }
++
++    #[test]
++    fn the_budget_helpers_refuse_overflow_instead_of_wrapping() {
++        assert!(decode_fits(8192, 8192, 1));
++        assert!(!decode_fits(8193, 8192, 1));
++        assert!(!decode_fits(u32::MAX, u32::MAX, u32::MAX));
++        assert!(working_fits(4096, 4096, 4));
++        assert!(!working_fits(4096, 4097, 4));
++        assert!(!working_fits(u32::MAX, u32::MAX, u32::MAX));
++        assert!(output_fits(MAX_OUTPUT - 1, 1));
++        assert!(!output_fits(MAX_OUTPUT, 1));
++        assert!(!output_fits(usize::MAX, 1));
++    }
++
++    #[test]
++    fn a_flate_bomb_is_refused_past_the_output_cap() {
++        let at_cap = miniz_oxide::deflate::compress_to_vec(&vec![0; MAX_OUTPUT], 6);
++        assert_eq!(
++            flate::decode(&at_cap, &Dict::default()).map(|d| d.len()),
++            Some(MAX_OUTPUT)
++        );
++        let over = miniz_oxide::deflate::compress_to_vec(&vec![0; MAX_OUTPUT + 1], 6);
++        // A small stream that would inflate one byte past the cap.
++        assert!(over.len() < 1 << 20);
++        assert_eq!(flate::decode(&over, &Dict::default()), None);
++    }
++
++    #[test]
++    fn run_length_output_is_refused_past_the_cap() {
++        let runs = |n: usize| {
++            let mut data: Vec<u8> = [129, 0].repeat(n);
++            data.push(128);
++            data
++        };
++        // Each [129, 0] pair repeats 0 for 128 bytes.
++        assert_eq!(
++            run_length::decode(&runs(MAX_OUTPUT / 128)).map(|d| d.len()),
++            Some(MAX_OUTPUT)
++        );
++        assert_eq!(run_length::decode(&runs(MAX_OUTPUT / 128 + 1)), None);
++    }
++
++    fn params(width: u32, height: u32, num_components: Option<u8>) -> ImageDecodeParams {
++        ImageDecodeParams {
++            is_indexed: false,
++            bpc: None,
++            num_components,
++            target_dimension: None,
++            width,
++            height,
++        }
++    }
++
++    /// A baseline greyscale JPEG with one all-grey block per 8×8 of its declared size; for
++    /// a large declared size the scan data runs out after the header.
++    #[cfg(feature = "images")]
++    fn jpeg(width: u16, height: u16) -> Vec<u8> {
++        let [h1, h0] = height.to_be_bytes();
++        let [w1, w0] = width.to_be_bytes();
++        let mut data = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
++        data.extend([1; 64]);
++        data.extend([
++            0xFF, 0xC0, 0x00, 0x0B, 0x08, h1, h0, w1, w0, 0x01, 0x01, 0x11, 0x00,
++        ]);
++        for class in [0x00, 0x10] {
++            // One Huffman code of length 1 for symbol 0 (DC difference 0, or AC end of block).
++            data.extend([0xFF, 0xC4, 0x00, 0x14, class, 1]);
++            data.extend([0; 15]);
++            data.push(0);
++        }
++        data.extend([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]);
++        data.extend([0x3F, 0xFF, 0xD9]);
++        data
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn dct_checks_the_header_size_before_decoding() {
++        let before = refusals();
++        let small = super::dct::decode(&jpeg(8, 8), &Dict::default(), &params(8, 8, None));
++        assert_eq!(small.map(|r| r.data.len()), Some(64));
++        assert_eq!(refusals(), before);
++        // 16384×16384 grey = 256 MiB, declared in the header and the dictionary: refused.
++        let large = params(16384, 16384, None);
++        assert!(super::dct::decode(&jpeg(16384, 16384), &Dict::default(), &large).is_none());
++        assert_eq!(refusals(), before + 1);
++        // A small dictionary patches the oversized header down first (upstream), so the
++        // decoder allocates only the dictionary size.
++        let patched =
++            super::dct::decode(&jpeg(16384, 16384), &Dict::default(), &params(8, 8, None));
++        assert_eq!(patched.map(|r| r.data.len()), Some(64));
++        assert_eq!(refusals(), before + 1);
++    }
++
++    /// An embedded JBIG2 stream with only a page information segment.
++    #[cfg(feature = "images")]
++    fn jbig2(width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0, 0, 0, 0, 0x30, 0x00, 0x01, 0, 0, 0, 19];
++        data.extend(width.to_be_bytes());
++        data.extend(height.to_be_bytes());
++        data.extend([0; 8]);
++        data.extend([0, 0, 0]);
++        data
++    }
++
++    /// An immediate generic region (MMR) of `width`×`height` placed at the page origin.
++    #[cfg(feature = "images")]
++    fn jbig2_region(width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0, 0, 0, 1, 0x26, 0x00, 0x01, 0, 0, 0, 22];
++        data.extend(width.to_be_bytes());
++        data.extend(height.to_be_bytes());
++        data.extend([0; 9]);
++        data.extend([0x01, 0, 0, 0, 0]);
++        data
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jbig2_bounds_what_a_decode_holds_with_its_own_budget() {
++        // An 8×8 page with a 32768×16385 region: 64 MiB of packed bitmap words plus the
++        // bitmap header, just over hayro-jbig2's budget, which the fork sets to `MAX_OUTPUT`
++        // (upstream: 1 GiB). The page itself passes `decode_fits`.
++        let mut data = jbig2(8, 8);
++        data.extend(jbig2_region(32768, 16385));
++        let page = hayro_jbig2::Page::new_embedded(&data, None, &super::jbig2::settings());
++        assert_eq!(
++            page.and_then(|page| page.decode()).err(),
++            Some(hayro_jbig2::DecodeError::MemoryLimitExceeded)
++        );
++        let before = refusals();
++        assert!(super::jbig2::decode(&data, &Dict::default(), &params(8, 8, None)).is_none());
++        assert_eq!(refusals(), before);
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jbig2_checks_the_page_size_before_decoding() {
++        let before = refusals();
++        let _ = super::jbig2::decode(&jbig2(8, 8), &Dict::default(), &params(8, 8, None));
++        assert_eq!(refusals(), before);
++        // 16384×16384 one byte per pixel = 256 MiB from the segment header, under JBIG2's own
++        // 65535² limit, with a small dictionary: refused by the budget.
++        let large =
++            super::jbig2::decode(&jbig2(16384, 16384), &Dict::default(), &params(8, 8, None));
++        assert!(large.is_none());
++        assert_eq!(refusals(), before + 1);
++    }
++
++    /// A JPEG 2000 codestream main header (one greyscale component, one tile) and an empty
++    /// tile part.
++    #[cfg(feature = "images")]
++    fn jpx(width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0xFF, 0x4F, 0xFF, 0x51, 0x00, 0x29, 0x00, 0x00];
++        for value in [width, height, 0, 0, width, height, 0, 0] {
++            data.extend(value.to_be_bytes());
++        }
++        data.extend([0x00, 0x01, 0x07, 0x01, 0x01]);
++        data.extend([
++            0xFF, 0x52, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x04, 0x00, 0x01,
++        ]);
++        data.extend([0xFF, 0x5C, 0x00, 0x04, 0x00, 0x40]);
++        data.extend([
++            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x01,
++        ]);
++        data.extend([0xFF, 0x93, 0xFF, 0xD9]);
++        data
++    }
++
++    /// `codestream` wrapped in a minimal JP2 file (signature, file type, greyscale header).
++    #[cfg(feature = "images")]
++    fn jp2(codestream: &[u8], width: u32, height: u32) -> Vec<u8> {
++        let mut data = vec![0, 0, 0, 12, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A];
++        data.extend([0, 0, 0, 20]);
++        data.extend(*b"ftypjp2 \0\0\0\0jp2 ");
++        data.extend([0, 0, 0, 45]);
++        data.extend(*b"jp2h");
++        data.extend([0, 0, 0, 22]);
++        data.extend(*b"ihdr");
++        data.extend(height.to_be_bytes());
++        data.extend(width.to_be_bytes());
++        data.extend([0, 1, 7, 7, 0, 0]);
++        data.extend([0, 0, 0, 15]);
++        data.extend(*b"colr");
++        data.extend([1, 0, 0, 0, 0, 0, 17]);
++        data.extend(jp2_box(b"jp2c", codestream));
++        data
++    }
++
++    /// A JP2 box of `kind` around `body`.
++    #[cfg(feature = "images")]
++    fn jp2_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
++        let mut data = u32::try_from(body.len() + 8)
++            .unwrap()
++            .to_be_bytes()
++            .to_vec();
++        data.extend(kind);
++        data.extend(body);
++        data
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_reads_the_component_count_from_the_decoded_codestream() {
++        use super::jpx::codestream_size;
++        assert_eq!(codestream_size(&jpx(8, 8)), Some((8, 8, 1)));
++        assert_eq!(
++            codestream_size(&jp2(&jpx(300, 200), 300, 200)),
++            Some((300, 200, 1))
++        );
++        // An XL box length, a box that runs to the end, and a box longer than the file (as
++        // upstream without `strict`: its body runs to the end).
++        let mut xl = vec![0, 0, 0, 1, b'j', b'p', b'2', b'c', 0, 0, 0, 0, 0, 0, 0, 0];
++        xl.extend(jpx(5, 6));
++        let len = xl.len() as u64;
++        xl[8..16].copy_from_slice(&len.to_be_bytes());
++        assert_eq!(codestream_size(&xl), Some((5, 6, 1)));
++        let mut open = vec![0, 0, 0, 0, b'j', b'p', b'2', b'c'];
++        open.extend(jpx(7, 9));
++        assert_eq!(codestream_size(&open), Some((7, 9, 1)));
++        let mut overlong = vec![0, 0, 0x10, 0, b'j', b'p', b'2', b'c'];
++        overlong.extend(jpx(3, 4));
++        assert_eq!(codestream_size(&overlong), Some((3, 4, 1)));
++        // An unreadable box header ends the file, as upstream; the codestream before it counts.
++        let mut trailing = jp2_box(b"jp2c", &jpx(6, 2));
++        trailing.extend([0, 0, 0, 4, b'f', b'r']);
++        assert_eq!(codestream_size(&trailing), Some((6, 2, 1)));
++        // Upstream decodes the last of several `jp2c` boxes: more than one is refused.
++        let mut two = jp2_box(b"jp2c", &jpx(8, 8));
++        two.extend(jp2_box(b"jp2c", &jpx(8192, 4097)));
++        assert_eq!(codestream_size(&two), None);
++        // Truncated SIZ and no codestream: refused.
++        assert_eq!(codestream_size(&jpx(8, 8)[..20]), None);
++        assert_eq!(codestream_size(&jp2_box(b"free", &[])), None);
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_refuses_a_file_with_several_codestreams() {
++        // J's probe: a small first `jp2c` and a last one just over the working bound, which
++        // upstream decodes.
++        let mut data = jp2(&jpx(8, 8), 8, 8);
++        data.extend(jp2_box(b"jp2c", &jpx(4096, 4097)));
++        assert!(super::jpx::decode(&data, &params(8, 8, None)).is_none());
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_bounds_its_working_planes_before_decoding() {
++        let before = refusals();
++        // Grey 4096×4097: 16 MiB of output fits `decode_fits`, but one f32 plane for the
++        // component plus three for the tile (coefficients, IDWT output and scratch) is just
++        // over 256 MiB: refused.
++        assert!(super::jpx::decode(&jpx(4096, 4097), &params(8, 8, Some(1))).is_none());
++        assert_eq!(refusals(), before + 1);
++        // The same codestream inside a JP2 file.
++        let wrapped = jp2(&jpx(4096, 4097), 4096, 4097);
++        assert!(super::jpx::decode(&wrapped, &params(8, 8, None)).is_none());
++        assert_eq!(refusals(), before + 2);
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn jpx_checks_the_codestream_size_before_decoding() {
++        let before = refusals();
++        let _ = super::jpx::decode(&jpx(8, 8), &params(8, 8, Some(1)));
++        assert_eq!(refusals(), before);
++        // 16384×16384 grey = 256 MiB from the SIZ marker, with a small dictionary: refused.
++        assert!(super::jpx::decode(&jpx(16384, 16384), &params(8, 8, Some(1))).is_none());
++        assert_eq!(refusals(), before + 1);
++    }
++
++    /// CCITT Group 3 1-D rows that are all white at the default 1728 columns, 17 bits each
++    /// (make-up code 1728 and terminating code 0).
++    #[cfg(feature = "images")]
++    fn white_rows(rows: usize) -> Vec<u8> {
++        let row = "01001101100110101";
++        let bits: Vec<u8> = row.repeat(rows).bytes().map(|b| b - b'0').collect();
++        bits.chunks(8)
++            .map(|chunk| {
++                chunk
++                    .iter()
++                    .enumerate()
++                    .fold(0, |byte, (i, bit)| byte | bit << (7 - i))
++            })
++            .collect()
++    }
++
++    #[cfg(feature = "images")]
++    #[test]
++    fn ccitt_checks_known_rows_and_stops_unknown_rows_at_the_cap() {
++        let before = refusals();
++        // Known rows: 1728 × 40000 bytes is over the budget, refused before allocation.
++        let known = super::ccitt::decode(&white_rows(1), &Dict::default(), &params(0, 40000, None));
++        assert!(known.is_none());
++        assert_eq!(refusals(), before + 1);
++        // Unknown rows (height 0): the output grows per row up to the cap and no further.
++        let within = MAX_OUTPUT / 1728;
++        let at = super::ccitt::decode(&white_rows(within), &Dict::default(), &params(0, 0, None));
++        assert_eq!(at.map(|r| r.data.len()), Some(within * 1728));
++        let over = super::ccitt::decode(
++            &white_rows(within + 1),
++            &Dict::default(),
++            &params(0, 0, None),
++        );
++        assert!(over.is_none());
++        // Indexed images keep one bit per pixel: 216 bytes per row, the same cap.
++        let indexed = |rows| {
++            let params = ImageDecodeParams {
++                is_indexed: true,
++                ..params(0, 0, None)
++            };
++            super::ccitt::decode(&white_rows(rows), &Dict::default(), &params)
++        };
++        let within = MAX_OUTPUT / 216;
++        assert_eq!(indexed(within).map(|r| r.data.len()), Some(within * 216));
++        assert!(indexed(within + 1).is_none());
++    }
++}
+--- a/hayro-syntax-0.10.0/src/filter/run_length.rs
++++ b/hayro-syntax-0.10.0/src/filter/run_length.rs
+@@ -17,11 +17,18 @@
+                     break;
+                 };
+ 
++                // Fork (limits): refuse output past `MAX_OUTPUT`.
++                if !crate::filter::output_fits(decoded.len(), bytes.len()) {
++                    return None;
++                }
+                 decoded.extend(bytes);
+             }
+             _ => {
+                 let length = 257 - length as usize;
+                 let byte = reader.read_byte()?;
++                if !crate::filter::output_fits(decoded.len(), length) {
++                    return None;
++                }
+                 decoded.reserve(length);
+                 decoded.resize(decoded.len() + length, byte);
+             }
+--- a/hayro-syntax-0.10.0/src/page.rs
++++ b/hayro-syntax-0.10.0/src/page.rs
+@@ -185,7 +185,8 @@
+     media_box: Rect,
+     crop_box: Rect,
+     rotation: Rotation,
+-    page_streams: OnceLock<Option<Box<[u8]>>>,
++    // Fork (limits): the decoded content, and whether `/Contents` was refused.
++    page_streams: OnceLock<(Option<Box<[u8]>>, bool)>,
+     resources: Resources<'a>,
+     ctx: ReaderContext<'a>,
+ }
+@@ -245,34 +246,71 @@
+     }
+ 
+     /// Return the decoded content stream of the page.
++    ///
++    /// Fork (limits): `None` when the page content was refused; see
++    /// [`Page::contents_refused`].
+     pub fn page_stream(&self) -> Option<&[u8]> {
++        self.page_streams().0.as_deref()
++    }
++
++    /// Fork (limits): whether the page content was refused: a `/Contents` stream that did
++    /// not decode (over the filter output cap, or invalid data), an array whose streams
++    /// together, with their separators, exceed that cap, an array element that is not a
++    /// stream, or a `/Contents` value that is neither a stream nor an array. A
++    /// refused page has no content at all, never the streams that remain (fail closed: a
++    /// dropped stream may hold a clip, a `Q` or an opaque overlay).
++    pub fn contents_refused(&self) -> bool {
++        self.page_streams().1
++    }
++
++    fn page_streams(&self) -> &(Option<Box<[u8]>>, bool) {
++        // Fork (limits): an unfiltered stream skips the filter-stage cap, so the length is
++        // checked here, before the copy.
+         let convert_single = |s: Stream<'_>| {
+             let data = s.decoded_data().ok()?;
+-            Some(data.into_owned())
+-        };
+-
+-        self.page_streams
+-            .get_or_init(|| {
+-                if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
+-                    convert_single(stream)
+-                } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
+-                    let streams = array.filter_iter::<Stream<'_>>().flat_map(convert_single);
+-
+-                    let mut collected = vec![];
+-
+-                    for stream in streams {
+-                        collected.extend(stream);
+-                        // Streams must have at least one whitespace in-between.
+-                        collected.push(b' ');
++            (data.len() <= crate::filter::MAX_OUTPUT).then(|| data.into_owned())
++        };
++
++        self.page_streams.get_or_init(|| {
++            let decoded = if !self.inner.contains_key(CONTENTS) {
++                // An absent `/Contents` is an empty page, as upstream.
++                return (None, false);
++            } else if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
++                convert_single(stream)
++            } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
++                let mut collected = vec![];
++                let mut streams = 0;
++
++                for stream in array.filter_iter::<Stream<'_>>() {
++                    let Some(data) = convert_single(stream) else {
++                        return (None, true);
++                    };
++                    // The whole page content stays within one filter-output cap: an
++                    // array may reference the same stream any number of times.
++                    let total = collected
++                        .len()
++                        .checked_add(data.len())
++                        .and_then(|n| n.checked_add(1));
++                    if total.is_none_or(|n| n > crate::filter::MAX_OUTPUT) {
++                        return (None, true);
+                     }
+-
+-                    Some(collected)
+-                } else {
+-                    None
++                    collected.extend(data);
++                    // Streams must have at least one whitespace in-between.
++                    collected.push(b' ');
++                    streams += 1;
+                 }
+-                .map(Vec::into_boxed_slice)
+-            })
+-            .as_deref()
++
++                // `filter_iter` skips elements that are not streams; any skipped one refuses.
++                (streams == array.raw_iter().count()).then_some(collected)
++            } else {
++                None
++            };
++
++            match decoded {
++                Some(data) => (Some(data.into_boxed_slice()), false),
++                None => (None, true),
++            }
++        })
+     }
+ 
+     /// Get the resources of the page.
