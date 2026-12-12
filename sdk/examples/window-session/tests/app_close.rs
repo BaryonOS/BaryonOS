@@ -278,3 +278,41 @@ fn closed_dock_item_and_switcher_do_nothing() {
         assert!(!scene.switcher_is_open());
     }
 }
+
+#[test]
+fn closing_the_only_visible_window_under_lock_defers_search_until_unlock() {
+    for gone in 0..2 {
+        let (mut scene, mut damage) = fresh();
+        let hidden = 1 - gone;
+        scene.select(gone).unwrap();
+        scene.minimize(hidden, &mut damage).unwrap();
+        scene.shell.lock();
+        scene.close_leaf(gone, &mut damage).unwrap();
+        let mut frames = [None; 2];
+        frames[hidden] = Some(1);
+        assert!(!scene.finish_unlock(false, frames));
+        assert_eq!(scene.shell.page(), Page::Lock);
+        for _ in 0..3 {
+            scene.shell.key(
+                KeyboardEvent {
+                    key: PhysicalKey::Enter,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                },
+                scene.width,
+                scene.height,
+                scene.scale,
+            );
+        }
+        assert_eq!(scene.shell.page(), Page::Unlocking);
+        assert!(!scene.finish_unlock(true, frames));
+        assert!(!scene.finish_unlock(false, [None; 2]));
+        assert_eq!(scene.shell.page(), Page::Unlocking);
+        assert!(scene.finish_unlock(false, frames));
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert!(scene.shell.closed[gone]);
+        assert!(!scene.shell.closed[hidden]);
+        assert_eq!(scene.window_state(hidden), Some(WindowState::Minimized));
+        assert!(!scene.focused_visible());
+    }
+}
