@@ -27,7 +27,7 @@ catalog! {
     copy_hint: "Ctrl+C to copy the result", "Resultaat: Ctrl+C om te kopiëren";
     select_hint: "Select result · Ctrl+R", "Klik resultaat of Ctrl+R: selecteren";
     rounded: "Rounded to 9 decimal places.", "Afgerond op 9 decimalen.";
-    next: "Down for next or current input", "Omlaag: volgende of eigen invoer";
+    next: "Down for next or current input", "Omlaag: volgende of huidige invoer";
     previous: "Up for previous calculation", "Omhoog: eerdere berekening";
     undo: "Undo · Ctrl+Z", "Ctrl+Z: ongedaan";
     redo: "Redo · Ctrl+Y", "Ctrl+Y: opnieuw";

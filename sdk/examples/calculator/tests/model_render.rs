@@ -846,7 +846,7 @@ fn reverted_partial_scroll_and_noop_focus_regain_still_repaint_changed_pixels() 
 }
 
 #[test]
-fn previous_result_caption_uses_the_active_language_at_both_scales() {
+fn previous_result_caption_matches_the_compiled_locale_at_both_scales() {
     use nieuw_os_graphics::{theme::HIGH_CONTRAST, Canvas, Rect as GraphicRect};
 
     let caption = if cfg!(feature = "locale-nl") {

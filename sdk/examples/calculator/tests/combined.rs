@@ -122,7 +122,7 @@ fn redo_while_recalling_without_redo_branch_still_leaves_recall_visibly() {
         model.status(),
         localized(
             "Down for next or current input",
-            "Omlaag: volgende of eigen invoer"
+            "Omlaag: volgende of huidige invoer"
         )
     );
 }
@@ -193,7 +193,7 @@ fn one_status_line_prefers_the_most_relevant_hint() {
         model.status(),
         localized(
             "Down for next or current input",
-            "Omlaag: volgende of eigen invoer"
+            "Omlaag: volgende of huidige invoer"
         )
     );
     model.command(Command::RecallNewer);
