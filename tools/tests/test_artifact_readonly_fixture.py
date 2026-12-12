@@ -92,6 +92,66 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 run.run_guest(artifact_readonly_image=self.image, **kwargs)
 
+    def test_ai_memory_profile_is_artifact_only(self):
+        # B-R4-5: 1536 MiB never reaches a fixture other than the AI artifact image.
+        for kwargs in ({}, {"m5_case": "read"}, {"xhci_case": "noop"}, {"s3_case": "cycles"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                run.run_guest(memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
+    def test_ai_memory_profile_stays_single_cpu(self):
+        # native-smp stays excluded until the retained-range bounds from #939 are extended.
+        for kwargs in ({"cpus": 2}, {"tcg_threads": "multi"}, {"virtio_rng": True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                run.run_guest(artifact_readonly_image=self.image,
+                              memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
+    def test_weights_profile_memory_stays_single_cpu(self):
+        # L01 R4c: the kernel-filled weights profile may use 1536 MiB without an image, on one CPU only.
+        for kwargs in ({"cpus": 2}, {"tcg_threads": "multi"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "1536 MiB"):
+                run.run_guest("native-ai-artifact-weights", memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
+    def test_weights_profile_memory_refuses_other_fixtures(self):
+        # The weights label alone must not admit 1536 MiB for TPM, M5, RTC, ACPI, reboot or volume runs.
+        for kwargs in ({"tpm_socket": "socket"}, {"m5_case": "read"}, {"m5_seed": 1},
+                       {"rtc_base": "2026-01-01T00:00:00"}, {"acpi_tables": ("t",)},
+                       {"reboot_on_reset": True}, {"volume_variant": "seeded"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "1536 MiB"):
+                run.run_guest("native-ai-artifact-weights", memory_mib=run.AI_MEMORY_MIB, **kwargs)
+
+    def test_other_memory_sizes_refused_with_artifact_image(self):
+        for memory in (128, 512, 1024, 1535, 1537, 2048, True, "1536", 1536.0):
+            with self.subTest(memory=memory), self.assertRaises(ValueError):
+                run.run_guest(artifact_readonly_image=self.image, memory_mib=memory)
+
+    def test_ai_memory_profile_reaches_qemu_and_report(self):
+        esp = self.build / "esp"
+        esp.mkdir()
+        (esp / "kernel.elf").write_bytes(b"kernel")
+        code, variables = self.root / "code.fd", self.root / "vars.fd"
+        code.write_bytes(b"code")
+        variables.write_bytes(b"vars")
+        calls = []
+        def execute(args, **kwargs):
+            if args[0] == "git":
+                return subprocess.CompletedProcess(args, 0, stdout="head\n", stderr="")
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 33, stdout=b"OK\n", stderr=b"")
+        with unittest.mock.patch.object(run, "environment", return_value={"PATH": "/bin"}), \
+             unittest.mock.patch.object(run.shutil, "which", return_value="/bin/qemu-system-x86_64"), \
+             unittest.mock.patch.object(run, "firmware", return_value=(code, variables)), \
+             unittest.mock.patch.object(run, "qemu_machine", return_value="pc-q35-8.2"), \
+             unittest.mock.patch.object(run, "source_hash", return_value="source"), \
+             unittest.mock.patch.object(run.subprocess, "check_output", return_value="qemu test"), \
+             unittest.mock.patch.object(run.subprocess, "run", side_effect=execute):
+            report = run.run_guest(artifact_readonly_image=self.image, required_markers=("OK",),
+                                   memory_mib=run.AI_MEMORY_MIB)
+        args = calls[0]
+        self.assertEqual(args[args.index("-m") + 1], "1536M")
+        self.assertEqual(args[args.index("-smp") + 1], "1")
+        self.assertIn("/1CPU/1536MiB", report["profile"])
+        self.assertTrue(report["passed"])
+
     def test_traversal_label_refused_before_directory_creation(self):
         esp = self.build / "esp"
         esp.mkdir()

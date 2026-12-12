@@ -106,7 +106,7 @@ pub struct Binding {
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 pub struct Artifact {
-    binding: Binding,
+    pub(crate) binding: Binding,
     /// Pinned public reference digest from the manifest descriptor.
     reference: [u8; 32],
     state: State,
@@ -311,7 +311,7 @@ pub struct Registry {
     id: u16,
     /// Generation of the live or last retired object; 0 before the first `create`.
     generation: u32,
-    live: Option<Artifact>,
+    pub(crate) live: Option<Artifact>,
     grants: u16,
     /// Manifest principal of the live generation's single `ARTIFACT_FILL`
     /// grant; never cleared before the next `create` (B F3/F7: no second

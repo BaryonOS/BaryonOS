@@ -201,7 +201,8 @@ KERNEL_FEATURES += ["test-h03-audio-full"]
 KERNEL_FEATURES += ["test-h03-audio-right"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
-ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
+# R4c: the weight-pool profile builds the same users plus its own reference digest.
+ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load", "native-ai-artifact-weights")
 KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 # B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
@@ -428,7 +429,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
     elif kernel_feature in ARTIFACT_FEATURES:
         from run_ai_artifact import build_users as build_artifact_users
-        extra_env, qsim_report = build_artifact_users()
+        extra_env, qsim_report = build_artifact_users(weights=kernel_feature == "native-ai-artifact-weights")
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
         output = BUILD / "users/qsim"
         run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/build.py"),
