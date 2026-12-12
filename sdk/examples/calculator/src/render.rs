@@ -4,6 +4,7 @@ use crate::{
     decimal::Value,
     model::{Model, Notice, LABELS},
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{dark, RADIUS_KEYCAP};
 use nieuw_os_graphics::{Canvas, Font, Rect as GraphicRect, Size, Weight};
@@ -293,7 +294,7 @@ pub fn render_tile(
             paint.text(
                 layout.x,
                 layout.result_y - 18,
-                "Vorig resultaat",
+                UI.previous_result,
                 Size::Small,
                 Weight::Regular,
                 palette.muted,

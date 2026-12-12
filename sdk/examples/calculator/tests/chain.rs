@@ -651,6 +651,8 @@ fn retained_calculator_exact_pixels_work_reduction_and_partial_supersede() {
         let mut a = app(&h, scale);
         a.enable_retained().unwrap();
         finish(&mut a);
+        assert!(!a.model().active(), "empty input cannot establish focus");
+        assert_retained_calculator_pixels(&a, &h.borrow(), scale);
         assert_eq!(a.surface_counts().committed_tiles, geometry().tiles());
         assert_eq!(a.surface_counts().retained_tiles, 0);
         let before = a.surface_counts();
@@ -658,6 +660,7 @@ fn retained_calculator_exact_pixels_work_reduction_and_partial_supersede() {
         finish(&mut a);
         assert_eq!(a.model().expression(), "2");
         assert_eq!(a.model().evaluations(), 0);
+        assert!(a.model().active(), "first key must activate the field");
         let after = a.surface_counts();
         assert!(after.retained_tiles > before.retained_tiles);
         let old_full_sends: u64 = (0..geometry().tiles())
