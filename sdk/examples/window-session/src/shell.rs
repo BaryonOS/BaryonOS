@@ -1954,6 +1954,21 @@ mod visual_interaction_tests {
         .command
     }
     #[test]
+    fn search_controls_collapse_without_wrapping_on_narrow_panels() {
+        let mut shell = Shell::new(false);
+        shell.open(Page::Search);
+        for scale in [1, 2] {
+            for width in [1u32, 48, 71, 72, 73, 120] {
+                let controls = shell.controls(width * scale, 720 * scale, scale);
+                assert!(controls[0].is_some() && controls[1].is_some());
+                for control in controls.into_iter().flatten() {
+                    assert_eq!(control.bounds.width, width.saturating_sub(72) * scale);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn search_field_click_edits_and_enter_launches_current_result() {
         let mut shell = Shell::new(false);
         shell.open(Page::Search);

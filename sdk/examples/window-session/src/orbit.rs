@@ -254,6 +254,35 @@ fn orbit_centers_and_separates_controls_at_both_scales() {
 }
 
 #[test]
+fn dock_shortcuts_follow_open_slots_after_closing_apps() {
+    for scale in [1, 2] {
+        for mask in 0..8 {
+            let closed = [mask & 1 != 0, mask & 2 != 0, mask & 4 != 0];
+            let dock = Orbit::with_apps(1280 * scale, 720 * scale, scale, &closed);
+            assert_eq!(dock.item(0), dock.files);
+            assert_eq!(dock.item(1), dock.calculator);
+            assert_eq!(dock.item(2), dock.search);
+            let mut last = dock.search;
+            for (index, closed) in closed.into_iter().enumerate() {
+                let app = dock.app(index);
+                if index < 2 {
+                    assert_eq!(dock.item(index), app);
+                }
+                if closed {
+                    assert_eq!(app, Rect::default());
+                } else {
+                    assert_eq!(app.width, 48 * scale);
+                    assert!(last.x + (last.width as i32) < app.x);
+                    assert!(app.x + (app.width as i32) < dock.settings.x);
+                    assert!(!app.intersects(dock.status));
+                    last = app;
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn unsupported_scales_have_no_dock_targets_or_pixels() {
     for scale in [3, 0, u32::MAX] {
         let orbit = Orbit::new(1920, 1080, scale);
