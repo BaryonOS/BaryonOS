@@ -275,6 +275,16 @@ fn category_matches(index: usize, query: &str) -> bool {
     const NL: [(&str, Icon); 11] = categories(&DUTCH);
     matches(EN[index].0, query) || matches(NL[index].0, query)
 }
+fn about_matches(query: &str) -> bool {
+    [
+        ENGLISH.about,
+        DUTCH.about,
+        ENGLISH.about_alias,
+        DUTCH.about_alias,
+    ]
+    .into_iter()
+    .any(|label| matches(label, query))
+}
 fn matches(text: &str, query: &str) -> bool {
     query.is_empty()
         || text
@@ -353,7 +363,9 @@ impl Settings {
         }
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
-        (0..CATEGORIES.len()).find(|&index| category_matches(index, query))
+        (0..CATEGORIES.len())
+            .find(|&index| category_matches(index, query))
+            .or_else(|| about_matches(query).then_some(CATEGORIES.len()))
     }
     fn content(&self, app_count: usize) -> [Option<Target>; 8] {
         let mut out = [None; 8];
@@ -412,7 +424,7 @@ impl Settings {
                 row += 1;
             }
         }
-        if matches(UI.about, view.query) {
+        if about_matches(view.query) {
             add(Target::About, 0, 0);
         }
         if view.query.is_empty() {

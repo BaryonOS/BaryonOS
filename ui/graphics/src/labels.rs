@@ -208,7 +208,7 @@ catalog! {
     focus_window: "Focus this window", "Dit werk";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
-    resume_work: "OPEN WINDOWS", "VERDER MET JE WERK";
+    resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen open werk met deze naam";
     enter_key: "Enter", "Enter";
@@ -324,6 +324,7 @@ catalog! {
     privacy: "Privacy and security", "Privacy en beveiliging";
     find_settings: "Search settings", "Zoek in Instellingen";
     about: "About BaryonOS", "Over BaryonOS";
+    about_alias: "About Baryon OS", "Over Baryon OS";
     dark: "Settings · Dark", "Instellingen · Donker";
     light: "Settings · Light", "Instellingen · Licht";
     contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
