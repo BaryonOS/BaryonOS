@@ -794,6 +794,15 @@ class ProductSaveEvidenceTests(unittest.TestCase):
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
 
+    def test_viewer_readiness_requires_all_six_roles(self):
+        full = self.ready.replace(b"31\n", b"63\n")
+        self.assertTrue(runner.product_ready(full, viewer=True))
+        self.assertFalse(runner.product_ready(full))
+        for mask in (7, 31, 39, 55, 127):
+            with self.subTest(mask=mask):
+                partial = self.ready.replace(b"00000000000000000031", f"{mask:020d}".encode())
+                self.assertFalse(runner.product_ready(partial, viewer=True))
+
     def test_complete_real_serial_contract_and_pending_ack(self):
         self.assertTrue(runner.product_ready(self.ready))
         self.assertEqual(runner.product_acks(self.ready + self.ack, final=True),

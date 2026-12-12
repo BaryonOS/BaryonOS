@@ -95,7 +95,8 @@ foreach ($relative in $requiredFiles) {
     }
 }
 if ($windowSession) {
-    Write-Output "Native onderzoeksversie met Materiaal en Rekenmachine: openbare werkruimte zonder gekoppelde authenticatie."
+    $apps = if ($viewer) { "Files, Calculator and Photos" } else { "Files and Calculator" }
+    Write-Output "Public research desktop with $apps. Authentication is not integrated."
 }
 $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "Could not query QEMU accelerators." }

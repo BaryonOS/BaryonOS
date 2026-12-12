@@ -138,15 +138,18 @@ def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
     return records
 
 
-def product_ready(raw: bytes) -> bool:
+def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     product_acks(raw)
     lines = raw.decode("utf-8", "strict").splitlines()
     markers = (*preview.BOOT, "WINDOW:MANIFEST:PASS")
     observed = [line for line in lines if line in markers]
     if observed != list(markers[:len(observed)]):
         raise ValueError("Product boot sequence is duplicated or out of order")
+    # recovery::ready_mask counts the compositor and both input roles in
+    # addition to the apps. Only the pinned Photos profile adds a sixth bit.
+    mask = 63 if viewer else 31
     return (observed == list(markers)
-            and "WINDOW:INITMASK:00000000000000000031" in lines
+            and f"WINDOW:INITMASK:{mask:020d}" in lines
             and lines.count("WINDOW:INIT:SNAPSHOT:END") > 0)
 
 
@@ -273,6 +276,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 kernel_sha256=kernel_sha256, loader_sha256=loader_sha256)
     try:
         manifest = validate_product_bundle(bundle, **pins)
+        viewer = manifest["kernel_feature"] == "native-window-session-apps"
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
         for name, digest in frozen.items():
@@ -389,7 +393,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         raise ValueError("Product cold boot changed QEMU implementation")
                     implementation_hash = actual_hash
                     entry["qemu_implementation_sha256"] = actual_hash
-                    while not product_ready(observe()):
+                    while not product_ready(observe(), viewer=viewer):
                         pause(0.05)
                     if product_acks(observe()):
                         raise ValueError("Product reported a save before user input")
@@ -434,7 +438,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 if entry["raw_qemu_exit"] != 0 or time.monotonic() >= deadline:
                     raise ValueError("Product QMP quit did not exit raw0 within deadline")
                 serial = preview.read_serial(boot / "serial.txt")
-                if not product_ready(serial) or product_acks(serial, final=True) != acks:
+                if not product_ready(serial, viewer=viewer) or product_acks(serial, final=True) != acks:
                     raise ValueError("Product final serial changed readiness or confirmed saves")
                 disk_path = preview.private_path(directory / "volume.img", regular=True)
                 if disk_path.stat().st_size != len(empty):
