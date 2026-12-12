@@ -844,3 +844,44 @@ fn reverted_partial_scroll_and_noop_focus_regain_still_repaint_changed_pixels() 
         }
     }
 }
+
+#[test]
+fn previous_result_caption_uses_the_active_language_at_both_scales() {
+    use nieuw_os_graphics::{theme::HIGH_CONTRAST, Canvas, Rect as GraphicRect};
+
+    let caption = if cfg!(feature = "locale-nl") {
+        "Vorig resultaat"
+    } else {
+        "Previous result"
+    };
+    for scale in [1, 2] {
+        let view = Viewport::new(320 * scale, 484 * scale, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut model = Model::new();
+        model.set_high_contrast(true);
+        type_text(&mut model, "2+3");
+        model.command(Command::Evaluate);
+        assert!(model.current());
+        let current = image(&model, view);
+        model.command(Command::Insert(b'+'));
+        assert!(model.answer().is_some() && !model.current());
+        let stale = image(&model, view);
+
+        let top = (layout.result_y - 18) * scale;
+        let width = view.width();
+        let area = (top * width) as usize..(layout.result_y * scale * width) as usize;
+        let mut expected = current[area.clone()].to_vec();
+        let mut canvas =
+            Canvas::new(GraphicRect::new(0, 0, width, 18 * scale), &mut expected).unwrap();
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        canvas.text(
+            (layout.x * scale) as i32,
+            0,
+            caption,
+            font,
+            HIGH_CONTRAST.muted,
+        );
+        assert!(current[area.clone()] != expected);
+        assert!(stale[area] == expected);
+    }
+}

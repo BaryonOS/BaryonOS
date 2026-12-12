@@ -52,6 +52,21 @@ pub enum PasteError {
     Unsupported,
     Inactive,
 }
+impl decimal::Error {
+    pub const fn label(self) -> &'static str {
+        use decimal::Kind;
+        match self.kind {
+            Kind::Empty => UI.calc_empty,
+            Kind::Syntax => UI.calc_syntax,
+            Kind::DivideByZero => UI.calc_zero,
+            Kind::Range => UI.calc_range,
+            Kind::TooLong => UI.calc_too_long,
+            Kind::Nesting => UI.calc_nesting,
+            Kind::Unsupported => UI.calc_invalid,
+        }
+    }
+}
+
 impl Notice {
     pub const fn label(self) -> &'static str {
         use decimal::Kind;

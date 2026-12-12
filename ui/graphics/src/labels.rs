@@ -22,6 +22,7 @@ catalog! {
     calc_digits: "Max. 10 digits before the decimal point.", "Maximaal 10 cijfers voor de komma.";
     calc_depth: "At most 32 nested levels.", "Maximaal 32 niveaus.";
     calc_character: "This character is not allowed here.", "Dit teken kan hier niet.";
+    previous_result: "Previous result", "Vorig resultaat";
     delete: "Del", "Wis";
     copy_hint: "Ctrl+C to copy the result", "Resultaat: Ctrl+C om te kopiëren";
     select_hint: "Select result · Ctrl+R", "Klik resultaat of Ctrl+R: selecteren";

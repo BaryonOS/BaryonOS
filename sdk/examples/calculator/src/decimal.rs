@@ -2,7 +2,6 @@
 //! literal and operation result must fit +/-9_999_999_999.999999999. With
 //! |raw|<=10^19-1, |a*b|<10^38<i128::MAX and |a*10^9|<10^28.
 //! Checks remain explicit. No float, allocator, libc, host or prepared answer.
-use nieuw_os_graphics::text::labels::UI;
 
 pub const SCALE: i128 = 1_000_000_000;
 pub const MAX_RAW: i128 = 9_999_999_999_999_999_999;
@@ -27,17 +26,6 @@ pub struct Error {
 impl Error {
     const fn new(kind: Kind, position: usize) -> Self {
         Self { kind, position }
-    }
-    pub const fn label(self) -> &'static str {
-        match self.kind {
-            Kind::Empty => UI.calc_empty,
-            Kind::Syntax => UI.calc_syntax,
-            Kind::DivideByZero => UI.calc_zero,
-            Kind::Range => UI.calc_range,
-            Kind::TooLong => UI.calc_too_long,
-            Kind::Nesting => UI.calc_nesting,
-            Kind::Unsupported => UI.calc_invalid,
-        }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
