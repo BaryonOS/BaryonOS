@@ -202,3 +202,62 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
     }
     assert_eq!(state.first_match("no such category"), None);
 }
+
+#[test]
+fn about_aliases_keep_the_active_label_and_open_on_enter() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
+    use nieuw_os_window_session::shell::{Page, Shell};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+
+    let state = Settings::new();
+    for query in [
+        ENGLISH.about,
+        DUTCH.about,
+        "Over Baryon OS",
+        "about",
+        "OVER BARYON",
+    ] {
+        let result = state.controls(
+            Rect::new(0, 0, 960, 690),
+            1,
+            View {
+                query,
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            },
+        )[1]
+        .unwrap();
+        assert_eq!(result.target, Target::About, "{query}");
+        assert_eq!(result.label, UI.about);
+    }
+
+    let mut shell = Shell::new(false);
+    for key in [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+        PhysicalKey::O,
+        PhysicalKey::V,
+        PhysicalKey::E,
+        PhysicalKey::R,
+        PhysicalKey::Enter,
+    ] {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(shell.heading(), UI.about);
+    assert!(shell.query().is_empty());
+}
