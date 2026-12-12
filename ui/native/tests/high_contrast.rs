@@ -168,24 +168,24 @@ fn default_source_fingerprints() {
     // name/content scope. Reverting only that hint reproduced all six previous
     // hashes; the role-pair, focus, selection and error contrast checks stay on.
     // Binding (#1123, 12 Dec 2026) changed the exposed desktop at all six sizes.
-    // Orbital v2 Files uses localized navigation, labels and symbols. Both
+    // Orbital v2 Files (12 Dec 2026) replaces the old app glyph and labels. Both
     // locales cover the same states at both scales, including text pixels.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0xf9aaf8665ff5e74e,
-            0xa65c3fcac63ded19,
-            0x83f5ae10be521a2e,
-            0xf54c794a4a3e4b92,
-            0x41e7f30e66ec93ae,
-            0xeda45924ffbe30b4,
+            0x8fc2ca15b2605c83,
+            0x2ae9729661edd70e,
+            0x92f7bed781b26ff9,
+            0xcde415b4f1516d0a,
+            0x54ee991f175c9fd3,
+            0x121b865f6608efb6,
         ],
         "nl" => [
-            0x122bad80a792a373,
-            0xe9613bee6e57a244,
-            0xc702aad9c9d5d408,
-            0x2e9b9e036667a384,
-            0xeb215962efce3a88,
-            0xecd33b2d112e2f0f,
+            0x324a5fb1e7addd42,
+            0x881681bd4be86464,
+            0x796298933aafe3cd,
+            0x2238720817feb11b,
+            0x7a16a926dd0198a0,
+            0xbd1ee7d381601884,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
