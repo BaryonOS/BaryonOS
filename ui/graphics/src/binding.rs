@@ -1,0 +1,109 @@
+//! Orbital v2 Binding, in the 1440 × 900 coordinate system of the design board.
+//! Only the caller's clipped pixels are visited, including for the Frost strip.
+use crate::{blend, Canvas, Rect};
+
+// Charge positions relative to (926,435), with the corresponding light and core.
+const CHARGES: [(i64, i64, u32, u32); 3] = [
+    (-48, -237, 0xff7a6c, 0xffe9e5),
+    (370, 42, 0x6fb0ff, 0xeaf3ff),
+    (-321, 195, 0x5be095, 0xe8fff1),
+];
+
+// Semi-axes and centres of the bright dashes before the -7 degree rotation.
+const RINGS: [(i64, i64, i64, i64); 3] = [
+    (600, 205, -260, -185),
+    (410, 136, 252, 107),
+    (232, 76, -171, 52),
+];
+
+fn light(back: u32, color: u32, power: i64, distance2: i64, radius: i64) -> u32 {
+    let r2 = radius * radius;
+    if distance2 >= r2 {
+        return back;
+    }
+    let falloff = (r2 - distance2) * 256 / r2;
+    blend(color, back, ((power * falloff * falloff) >> 16) as u8)
+}
+
+fn pixel(px: i64, py: i64) -> u32 {
+    let (x, y) = (px - 926, py - 435);
+    let mut c = blend(0x03040a, 0x080a18, (py * 255 / 900) as u8);
+    c = light(
+        c,
+        0x161c42,
+        138,
+        (px - 115).pow(2) + (py - 54).pow(2) * 2,
+        532,
+    );
+    let centre = x * x + y * y;
+    c = light(c, 0x283074, 132, centre + y * y, 714);
+    c = light(c, 0xdee6ff, 28, centre, 200);
+    let seed = (px as u32).wrapping_mul(2654435761) ^ (py as u32).wrapping_mul(2246822519);
+    if seed % 8191 == 1 {
+        c = blend(0xcfdcff, c, 60);
+    }
+
+    // Inverse rotation. Distance from the implicit ellipse divided by its
+    // local gradient gives a narrow antialiased edge without per-pixel roots.
+    let u = (x * 1016 - y * 125) >> 10;
+    let v = (x * 125 + y * 1016) >> 10;
+    for (rx, ry, bx, by) in RINGS {
+        if u.abs() > rx + 2 || v.abs() > ry + 2 {
+            continue;
+        }
+        let error = (u * u * ry * ry + v * v * rx * rx - rx * rx * ry * ry).abs();
+        let slope = 2 * (u.abs() * ry * ry + v.abs() * rx * rx);
+        if error >= 2 * slope {
+            continue;
+        }
+        let along = (u - bx).abs() + (v - by).abs();
+        let shine = if rx == 232 {
+            (36 - along).max(0) * 2
+        } else {
+            (220 - along).max(0) / 3 + (120 - 3 * along).max(0)
+        };
+        let coverage = (256 + shine - error * 256 / slope).clamp(0, 256);
+        c = blend(0xdce5ff, c, ((28 + shine) * coverage / 256) as u8);
+    }
+    for (i, (cx, cy, col, core)) in CHARGES.into_iter().enumerate() {
+        let d = (x - cx).pow(2) + (y - cy).pow(2);
+        // Quadratic tethers from each charge to the common centre.
+        let (axis, extent, across, bend, radius, opacity) = match i {
+            0 => (-y, -cy, x, 146, 338, 42),
+            1 => (x, cx, y, 208, 388, 54),
+            _ => (-x, -cx, y, -125, 360, 32),
+        };
+        c = light(c, col, opacity, d, radius);
+        if (0..=extent).contains(&axis) {
+            let t = axis * 1024 / extent;
+            let end = if i == 0 { cx } else { cy };
+            let delta = (across * 1024 - end * t - bend * t * (1024 - t) / 1024).abs();
+            if delta < 3072 {
+                let alpha = ((3072 - delta) * t / 24576).min(160);
+                c = blend(col, c, alpha as u8);
+            }
+        }
+        c = light(c, col, 145, d, if i == 1 { 38 } else { 34 });
+        if d <= 9 {
+            c = blend(core, c, if d <= 5 { 255 } else { 152 });
+        }
+    }
+    light(c, 0xffffff, 56, centre, 46)
+}
+
+pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect) {
+    let b = canvas.bounds();
+    for dy in 0..b.height {
+        let y = b.y.saturating_add(dy as i32);
+        for dx in 0..b.width {
+            let x = b.x.saturating_add(dx as i32);
+            if screen.contains(x, y) {
+                // Containment guarantees nonzero extents and bounds every
+                // subsequent product independently of screen origin and size.
+                let px = (i64::from(x) - i64::from(screen.x)) * 1440 / i64::from(screen.width);
+                let py = (i64::from(y) - i64::from(screen.y)) * 900 / i64::from(screen.height);
+                canvas.pixel(x, y, pixel(px, py));
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-12",
+  "source_commit": "fb40b28924234f58da6a73f871d2f75df9ab49c1",
+  "assessment_basis": "pre_change_main",
+  "branch": "codex/orbital-binding",
+  "task": "Render the Orbital v2 Binding backdrop in the native dark compositor and its dock cache (FR-U04).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The integer renderer follows the board geometry with approximate shading and highlights. Full visual, interaction and accessibility acceptance remain open."
+}
