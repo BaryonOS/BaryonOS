@@ -167,13 +167,14 @@ fn default_source_fingerprints() {
     // Product integration (11 Dec 2026): the search hint now states its real
     // name/content scope. Reverting only that hint reproduced all six previous
     // hashes; the role-pair, focus, selection and error contrast checks stay on.
+    // Binding changes the exposed default desktop in all six viewports.
     let expected = [
-        0x7f7cda4ae6ce221d,
-        0x29a5d700da2f6fd1,
-        0x1ca9d38f44b80073,
-        0xc502f2ab19b93e09,
-        0x1951139816cc4934,
-        0x2f2e41c48a14c0a3,
+        0x85c07f7e50d5dc97,
+        0xc1fdcff43de0fe0a,
+        0xf36d14a230236b89,
+        0xc6ce6ca60b047790,
+        0x0c6e08cbf418ca50,
+        0xad26e1ca730371b3,
     ];
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
