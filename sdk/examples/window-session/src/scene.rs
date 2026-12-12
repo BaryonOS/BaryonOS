@@ -25,6 +25,9 @@ pub const MAX_PIXELS: usize = 1_750_000;
 pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = 52;
 const FRAME_RADIUS: u32 = 15;
+// Keep even the outermost app pixel inside the arc: 11² + 9² < 15².
+const FRAME_SIDE: u32 = 4;
+const FRAME_BOTTOM: u32 = 6;
 /// Dock Frost: logical blur radius and downsample factor (ui/graphics bench:
 /// factor 4 fits the frame budget at scale 2).
 pub const FROST_BLUR: u32 = 16;
@@ -209,7 +212,8 @@ fn window_definition(index: usize, width: u32, height: u32) -> (u32, u32, u32, u
         1 => (width - 348, 140, 320, body_height - 26),
         _ => (
             (72 + (index as u32 - 2) * 32).min(width - 348),
-            (144 + (index as u32 - 2) * 24).min(Orbit::new(width, height, 1).bar.y as u32 - 260),
+            (144 + (index as u32 - 2) * 24)
+                .min(Orbit::new(width, height, 1).bar.y as u32 - 260 - FRAME_BOTTOM),
             320,
             260,
         ),
@@ -413,10 +417,10 @@ impl Scene {
         }
         let b = self.windows[index].body;
         Rect::new(
-            b.x,
+            b.x - (FRAME_SIDE * self.scale) as i32,
             b.y - (TITLE_HEIGHT * self.scale) as i32,
-            b.width,
-            b.height + TITLE_HEIGHT * self.scale,
+            b.width + 2 * FRAME_SIDE * self.scale,
+            b.height + (TITLE_HEIGHT + FRAME_BOTTOM) * self.scale,
         )
     }
     pub fn workspace_mode(&self) -> WorkspaceMode {
@@ -578,10 +582,11 @@ impl Scene {
     }
     fn position_window(&mut self, index: usize, x: i32, y: i32) -> Result<(), Invalid> {
         let body = self.windows[index].body;
-        let x = x.clamp(0, (self.width - body.width) as i32);
+        let side = (FRAME_SIDE * self.scale) as i32;
+        let x = x.clamp(side, (self.width - body.width) as i32 - side);
         let y = y.clamp(
             (self.header().height + (TITLE_HEIGHT + 8) * self.scale) as i32,
-            self.dock().y - body.height as i32,
+            self.dock().y - (body.height + FRAME_BOTTOM * self.scale) as i32,
         );
         if (body.x, body.y) != (x, y) {
             let moves = self.moves.checked_add(1).ok_or(Invalid)?;
@@ -624,7 +629,7 @@ impl Scene {
         (!self.overlay_pointer || pressed).then_some((index, bounds, pressed))
     }
     /// The compositor owns these Orbital title controls. Paint and hit testing
-    /// share a 40 × 32 logical box with 2 px gaps and an 8 px outer inset.
+    /// share a 40 × 32 logical box with 2 px gaps and an 8 px inset from the app edge.
     fn title_button(&self, index: usize, from_right: u32) -> Rect {
         if index >= self.active_count {
             return Rect::default();
@@ -632,7 +637,7 @@ impl Scene {
         let frame = self.frame(index);
         let s = self.scale;
         Rect::new(
-            frame.x + frame.width as i32 - ((48 + 42 * from_right) * s) as i32,
+            frame.x + frame.width as i32 - ((48 + FRAME_SIDE + 42 * from_right) * s) as i32,
             frame.y + ((TITLE_HEIGHT - 32) / 2 * s) as i32,
             40 * s,
             32 * s,
@@ -1973,21 +1978,16 @@ impl Scene {
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
                     }
-                    // Title-bar controls stay compositor-owned; a retired body only takes focus.
-                    return Ok((!self.retired[index]).then_some(index));
+                    // Only app-local coordinates may cross the compositor boundary.
+                    let hit = !self.retired[index]
+                        && self.windows[index].body.contains(x as i32, y as i32);
+                    return Ok(hit.then_some(index));
                 }
             }
             return Ok(None);
         }
         let b = self.windows[self.focused].body;
-        let hit = self.focused_visible()
-            && b.contains(x as i32, y as i32)
-            && nieuw_os_graphics::rounded_coverage(
-                self.frame(self.focused),
-                FRAME_RADIUS * self.scale,
-                x as i32,
-                y as i32,
-            ) != 0;
+        let hit = self.focused_visible() && b.contains(x as i32, y as i32);
         Ok(hit.then_some(self.focused))
     }
 
@@ -2115,13 +2115,8 @@ impl Scene {
                 <= i64::from(body.x) + i64::from(body.width)
             && i64::from(rect.y) + i64::from(rect.height)
                 <= i64::from(body.y) + i64::from(body.height);
-        let radius = (FRAME_RADIUS * self.scale) as i32;
         if !self.focused_visible()
             || !inside
-            // Only bottom corners can expose the frame under an app tile.
-            || (rect.y + rect.height as i32 > body.y + body.height as i32 - radius
-                && (rect.x < body.x + radius
-                    || rect.x + rect.width as i32 > body.x + body.width as i32 - radius))
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || rect.intersects(self.pointer_bounds())
@@ -2340,9 +2335,6 @@ impl Scene {
             {
                 return Err(Invalid);
             }
-            let corner = (FRAME_RADIUS * s) as i32;
-            let body_right = body.x + body.width as i32;
-            let body_bottom = body.y + body.height as i32;
             for y in top..bottom {
                 for x in left..right {
                     let color = if self.retired[index] {
@@ -2353,17 +2345,7 @@ impl Scene {
                             + (x - body.x) as usize;
                         backing[at]
                     };
-                    let near_corner = y >= body_bottom - corner
-                        && (x < body.x + corner || x >= body_right - corner);
-                    if near_corner {
-                        let cov =
-                            nieuw_os_graphics::rounded_coverage(frame, FRAME_RADIUS * s, x, y);
-                        if cov > 0 {
-                            c.blend_pixel(x, y, color, cov);
-                        }
-                    } else {
-                        c.pixel(x, y, color);
-                    }
+                    c.pixel(x, y, color);
                 }
             }
             if self.retired[index] {
