@@ -1,5 +1,6 @@
 //! One bounded, volatile text clipboard inside the existing compositor.
 //! No app can read it without its own currently offered real paste gesture.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_client::clipboard::{Header, Operation, Reply, Request, Status, Text};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -18,11 +19,11 @@ impl Notice {
     pub const fn label(self) -> &'static str {
         match self {
             Self::None => "",
-            Self::Copied => "Tekst gekopieerd",
-            Self::Offered => "Plakken aangeboden",
-            Self::Cleared => "Klembord leeg",
-            Self::Empty => "Geen gekopieerde tekst",
-            Self::Denied => "Klembordactie vervallen",
+            Self::Copied => UI.clipboard_copy,
+            Self::Offered => UI.paste_offered,
+            Self::Cleared => UI.clipboard_cleared,
+            Self::Empty => UI.no_copy,
+            Self::Denied => UI.clipboard_cancelled,
         }
     }
 }

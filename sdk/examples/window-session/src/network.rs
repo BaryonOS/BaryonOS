@@ -1,6 +1,7 @@
 //! Read-only connection observations copied into this compositor's private
 //! startup page after its readiness acknowledgement. No NIC, socket, endpoint
 //! or configuration authority is carried by this record.
+use nieuw_os_graphics::text::labels::UI;
 
 pub const MAGIC: u64 = u64::from_le_bytes(*b"BARYNET1");
 pub const OFFSET: u64 = 832;
@@ -19,13 +20,13 @@ pub struct NetworkStatus {
 impl NetworkStatus {
     pub const fn label(self) -> &'static str {
         if !self.available {
-            "Netwerk niet beschikbaar"
+            UI.network_unavailable
         } else if !self.link_up {
-            "Geen netwerk"
+            UI.network_down
         } else if self.ipv4 == 0 {
-            "Adres verkrijgen"
+            UI.network_wait
         } else {
-            "Netwerk verbonden"
+            UI.network_up
         }
     }
 }
@@ -70,17 +71,17 @@ mod tests {
     }
     #[test]
     fn reports_only_link_and_address_without_claiming_internet_access() {
-        assert_eq!(NetworkStatus::default().label(), "Netwerk niet beschikbaar");
+        assert_eq!(NetworkStatus::default().label(), "Network unavailable");
         assert_eq!(
             decode([MAGIC, 2, 0, 0, 0, 0, 0, 0]).unwrap().label(),
-            "Geen netwerk"
+            "No network"
         );
         assert_eq!(
             decode([MAGIC, 2, 1, 0, 0, 0, 0, 0]).unwrap().label(),
-            "Adres verkrijgen"
+            "Getting an address"
         );
         let connected = decode([MAGIC, 2, 1, 0x0a00020f, 0x0a000202, 24, 1, 0]).unwrap();
-        assert_eq!(connected.label(), "Netwerk verbonden");
+        assert_eq!(connected.label(), "Network connected");
         assert_eq!(connected.ipv4.to_be_bytes(), [10, 0, 2, 15]);
     }
     #[test]

@@ -401,7 +401,42 @@ fn search_field_is_a_text_field_whose_enter_launches_the_first_result() {
 }
 
 #[test]
+fn localized_sign_in_and_setup() {
+    // Expected literals per active locale; any other tag is a failure.
+    let tag = nieuw_os_graphics::text::labels::UI.language_tag;
+    let (heading, warning, language) = match tag {
+        "en" => (
+            "Sign in",
+            "No account service yet. Do not enter a password.",
+            "Language: English · keyboard and mouse",
+        ),
+        "nl" => (
+            "Aanmelden",
+            "Nog geen accountdienst. Voer geen wachtwoord in.",
+            "Taal: Nederlands · toetsenbord en muis",
+        ),
+        other => panic!("unsupported language_tag {other:?}"),
+    };
+    for d in DISPLAYS {
+        // Sign-in: password bytes are rejected, nothing is held.
+        let mut s = reach(Start::AuthLocal, d);
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::B]);
+        assert_eq!(s.held_secret_bytes(), 0, "{d:?} {tag:?}");
+        assert_eq!(s.heading(), heading, "{d:?} {tag:?}");
+        assert_eq!(s.detail(), warning, "{d:?} {tag:?}");
+        // Setup summary carries the localized language line.
+        let s = reach(Start::Summary, d);
+        assert_eq!(s.lines()[1], language, "{d:?} {tag:?}");
+    }
+}
+
+#[test]
 fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
+    let dutch = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => false,
+        "nl" => true,
+        tag => panic!("Missing session assertions for {tag}"),
+    };
     for d in DISPLAYS {
         for (start, k) in [
             (Start::AuthLocal, 0),
@@ -426,13 +461,27 @@ fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
         assert_eq!(s.held_secret_bytes(), 0);
         press(&mut s, d, PhysicalKey::Enter, 0);
         assert_eq!(s.page(), Page::Auth);
-        assert_eq!(s.notice(), "Aanmelden is nu niet beschikbaar.");
+        assert_eq!(
+            s.notice(),
+            if dutch {
+                "Aanmelden is nu niet beschikbaar."
+            } else {
+                "Sign-in is unavailable right now."
+            }
+        );
         // Enter with an empty name stays and asks for one; with a name it advances.
         let mut s = reach(Start::ProfileName, d);
         press(&mut s, d, PhysicalKey::Enter, 0);
         assert_eq!(
             (s.page(), s.notice()),
-            (Page::ProfileName, "Voer een profielnaam in.")
+            (
+                Page::ProfileName,
+                if dutch {
+                    "Voer een profielnaam in."
+                } else {
+                    "Enter a profile name."
+                }
+            )
         );
         keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::Enter]);
         assert_eq!(s.page(), Page::Password);
@@ -448,7 +497,14 @@ fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
             ],
         );
         assert_eq!(s.page(), Page::Password);
-        assert_eq!(s.notice(), "Wachtwoorden komen niet overeen");
+        assert_eq!(
+            s.notice(),
+            if dutch {
+                "Wachtwoorden komen niet overeen"
+            } else {
+                "Passwords do not match"
+            }
+        );
         assert_eq!(s.held_secret_bytes(), 0);
     }
 }

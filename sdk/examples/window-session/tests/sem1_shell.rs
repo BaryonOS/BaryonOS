@@ -111,7 +111,14 @@ fn every_shell_page_round_trips_at_every_size() {
 fn lock_title_search_query_and_notice_follow_shell_state() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     scene.shell.open(Page::Lock);
-    assert_eq!(find(&nodes(&scene), sem1::PANEL).unwrap().label, "Welkom");
+    assert_eq!(
+        find(&nodes(&scene), sem1::PANEL).unwrap().label,
+        match nieuw_os_graphics::text::labels::UI.language_tag {
+            "en" => "Welcome",
+            "nl" => "Welkom",
+            tag => panic!("Missing lock heading for {tag}"),
+        }
+    );
     scene.shell.set_clock(Some(951_825_600));
     let clock = scene.shell.clock();
     let tree = nodes(&scene);
@@ -146,6 +153,46 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
 }
 
 #[test]
+fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::orbit::Orbit;
+
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let status = Orbit::new(w, h, s).status;
+        assert_eq!(scene.clock_bounds(), status);
+        assert!(scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
+        assert!(!scene.desktop_control_at(w - 100 * s, 12 * s));
+        for (unix, en, nl) in [
+            (0, "Thu 1 Jan", "do 1 jan"),
+            (86_399, "Thu 1 Jan", "do 1 jan"),
+            (86_400, "Fri 2 Jan", "vr 2 jan"),
+            (951_825_600, "Tue 29 Feb", "di 29 feb"),
+            (253_402_300_799, "Fri 31 Dec", "vr 31 dec"),
+        ] {
+            scene.shell.set_clock(Some(unix));
+            let tree = nodes(&scene);
+            let timer = find(&tree, sem1::CLOCK).unwrap();
+            assert_eq!(timer.label, scene.shell.clock());
+            assert_eq!(timer.bounds.x, status.x as u32);
+            assert_eq!(timer.bounds.y, status.y as u32);
+            assert_eq!(
+                timer.description,
+                Some(if UI.language_tag == "nl" { nl } else { en })
+            );
+            round_trip(&scene);
+        }
+        scene.shell.set_clock(None);
+        assert_eq!(find(&nodes(&scene), sem1::CLOCK).unwrap().description, None);
+        scene.shell.open(Page::Lock);
+        scene.shell.set_clock(Some(0));
+        assert_eq!(scene.clock_bounds().y, 0);
+        assert!(!scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
+        assert_eq!(find(&nodes(&scene), sem1::CLOCK).unwrap().description, None);
+    }
+}
+
+#[test]
 fn desktop_frames_dock_and_header_follow_window_state() {
     for (w, h, s) in SIZES {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
@@ -160,7 +207,7 @@ fn desktop_frames_dock_and_header_follow_window_state() {
         assert!(!other.states.contains(States::SELECTED));
         assert_eq!(
             find(&tree, sem1::HEADER_STATUS).unwrap().label,
-            "Meldingen · Alt+N"
+            "Notifications · Alt+N"
         );
 
         scene.minimize(scene.focused, &mut damage).unwrap();

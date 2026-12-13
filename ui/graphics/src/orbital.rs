@@ -84,13 +84,202 @@ impl super::Icon {
     }
 }
 
+const N: usize = Symbol::EmptyFiles as usize + 1;
+// Keep the full A8 export as the sole source. Omit transparent margins
+// at compile time to fit the compositor's 512 KiB read-only segment.
+const SOURCE: &[u8; N * 48 * 48] = include_bytes!("../assets/orbital-icons.a8");
+#[derive(Clone, Copy)]
+struct Row {
+    start: u16,
+    left: u8,
+    len: u8,
+}
+const ROWS: [Row; N * 48] = {
+    let mut rows = [Row {
+        start: 0,
+        left: 0,
+        len: 0,
+    }; N * 48];
+    let mut pos = 0;
+    let mut n = 0;
+    while n < rows.len() {
+        let mut left = 0;
+        let mut right = 48;
+        while left < right && SOURCE[n * 48 + left] == 0 {
+            left += 1;
+        }
+        while left < right && SOURCE[n * 48 + right - 1] == 0 {
+            right -= 1;
+        }
+        let len = right - left;
+        assert!(pos + len <= u16::MAX as usize);
+        rows[n] = Row {
+            start: pos as u16,
+            left: left as u8,
+            len: len as u8,
+        };
+        pos += len;
+        n += 1;
+    }
+    rows
+};
+const LAST: Row = ROWS[ROWS.len() - 1];
+const SIZE: usize = LAST.start as usize + LAST.len as usize;
+static COVERAGE: [u8; SIZE] = {
+    let mut data = [0; SIZE];
+    let mut n = 0;
+    while n < ROWS.len() {
+        let row = ROWS[n];
+        let mut x = 0;
+        while x < row.len as usize {
+            data[row.start as usize + x] = SOURCE[n * 48 + row.left as usize + x];
+            x += 1;
+        }
+        n += 1;
+    }
+    data
+};
+
+fn mask(index: usize) -> impl Fn(usize, usize) -> u8 {
+    // Index the static table by reference, never copy it onto the guest stack.
+    static INDEX: [Row; N * 48] = ROWS;
+    let rows = &INDEX.as_chunks::<48>().0[index];
+    move |x, y| {
+        let row = rows[y];
+        let dx = x.wrapping_sub(row.left as usize);
+        if dx < row.len as usize {
+            COVERAGE[row.start as usize + dx]
+        } else {
+            0
+        }
+    }
+}
+
+static PARTICLES: &[u8; N * 146] = include_bytes!("../assets/orbital-particles.a8");
+
 impl Canvas<'_> {
+    /// Orbital MF9. Keep the same light source on title, search and Orbit tiles.
+    /// Limit elevation to the owning control, including on partial repaint.
+    pub fn app_tile(&mut self, r: Rect, scale: u32, symbol: Symbol, shadow_clip: Rect) {
+        use crate::{blend, rounded_coverage, tokens::dark};
+
+        if !matches!(scale, 1 | 2) || r.width != r.height || !r.width.is_multiple_of(scale) {
+            return;
+        }
+        let (radius, glyph, offset) = match r.width / scale {
+            28 => (8, 18, 0),
+            32 => (9, 20, 58 * 58),
+            40 => (12, 24, 58 * 58 + 62 * 62),
+            _ => return,
+        };
+        self.tile_shadow(r, scale, shadow_clip, offset);
+        let Some((left, top, right, bottom)) = self.clipped(r) else {
+            return;
+        };
+        let radius = radius * scale;
+        let width = r.width;
+        let inset = |d: u32| {
+            Rect::new(
+                r.x.saturating_add_unsigned(d),
+                r.y.saturating_add_unsigned(d),
+                width - 2 * d,
+                width - 2 * d,
+            )
+        };
+        let inner = inset(scale);
+        let shifted = Rect { y: inner.y, ..r };
+        // Pixel centres in hundredths of a pixel. The radial stop at 55%
+        // of a 120% radius is 66% of the tile width (at most 80 pixels).
+        let stop = 66 * width;
+        let end = 120 * width;
+        for y in top..bottom {
+            let dy = (y - r.y) * 100 + 50;
+            for x in left..right {
+                let coverage = rounded_coverage(r, radius, x, y);
+                if coverage == 0 {
+                    continue;
+                }
+                let dx = (x - r.x) * 100 + 50 - 28 * width as i32;
+                let distance = ((dx * dx + dy * dy) as u32).isqrt().min(end);
+                let mut color = if distance <= stop {
+                    blend(0x131b2f, 0x2d3858, (255 * distance / stop) as u8)
+                } else {
+                    blend(
+                        0x080a12,
+                        0x131b2f,
+                        (255 * (distance - stop) / (end - stop)) as u8,
+                    )
+                };
+                // Combine the two inset layers before applying the outer coverage once.
+                let rim = coverage.saturating_sub(rounded_coverage(inner, radius - scale, x, y));
+                if rim != 0 {
+                    let light = coverage.saturating_sub(rounded_coverage(shifted, radius, x, y));
+                    let alpha =
+                        |v: u8, opacity: u16| (u16::from(v) * opacity / u16::from(coverage)) as u8;
+                    color = blend(0xaabcff, color, alpha(rim, 36));
+                    color = blend(0xffffff, color, alpha(light, 51));
+                }
+                self.blend_pixel(x, y, color, coverage);
+            }
+        }
+        let i = symbol as usize;
+        paint(
+            self,
+            inset((width - glyph * scale) / 2),
+            dark::MATERIAL_TILE_FG & 0x00ff_ffff,
+            mask(symbol as usize),
+            Some(&PARTICLES.as_chunks::<146>().0[i]),
+        );
+    }
+
+    fn tile_shadow(&mut self, r: Rect, scale: u32, clip: Rect, offset: usize) {
+        static MASKS: &[u8; 58 * 58 + 62 * 62 + 70 * 70] =
+            include_bytes!("../assets/orbital-shadow.a8");
+        let Some((l, t, right, bottom)) = self.clipped(clip) else {
+            return;
+        };
+        let stride = (r.width / scale + 30) as usize;
+        let mask = &MASKS[offset..];
+        let half = i64::from(r.width / 2);
+        // Mirror the quadrant about the centre between pixels. Work in i64
+        // until clipped so extreme off-screen origins never wrap on entry.
+        let range = |center: i64, start: i32, end: i32| {
+            let span = stride as i64 * i64::from(scale) / 2;
+            let step = (2 / scale) as usize;
+            (i64::from(start).max(center - span)..i64::from(end).min(center + span)).map(move |v| {
+                (
+                    v as i32,
+                    step * (if v < center {
+                        center - 1 - v
+                    } else {
+                        v - center
+                    }) as usize,
+                )
+            })
+        };
+        let xs = range(i64::from(r.x) + half, l, right);
+        let ys = range(i64::from(r.y) + half + i64::from(4 * scale), t, bottom);
+        for (y, j) in ys {
+            for (x, i) in xs.clone() {
+                let k = j * stride + i;
+                let alpha = if scale == 2 {
+                    mask[k]
+                } else {
+                    ((u16::from(mask[k])
+                        + u16::from(mask[k + 1])
+                        + u16::from(mask[k + stride])
+                        + u16::from(mask[k + stride + 1])
+                        + 2)
+                        / 4) as u8
+                };
+                self.blend_pixel(x, y, 0, alpha);
+            }
+        }
+    }
+
     /// Render a tinted design symbol in absolute coordinates, including its particle.
     pub fn symbol(&mut self, r: Rect, symbol: Symbol, color: u32) {
-        const N: usize = Symbol::EmptyFiles as usize + 1;
-        static ATLAS: &[u8; N * 48 * 48] = include_bytes!("../assets/orbital-icons.a8");
-        let (masks, _) = ATLAS.as_chunks::<{ 48 * 48 }>();
-        paint(self, r, color, &masks[symbol as usize]);
+        paint(self, r, color, mask(symbol as usize), None);
     }
 }
 
@@ -105,7 +294,13 @@ fn spans(pixel: u32, size: u32) -> impl Iterator<Item = (usize, u32)> {
     })
 }
 
-fn paint(c: &mut Canvas<'_>, r: Rect, color: u32, mask: &[u8; 48 * 48]) {
+fn paint(
+    c: &mut Canvas<'_>,
+    r: Rect,
+    color: u32,
+    mask: impl Fn(usize, usize) -> u8,
+    particle: Option<&[u8; 146]>,
+) {
     if r.width == 0 || r.height == 0 || r.width > 256 || r.height > 256 || !r.intersects(c.bounds())
     {
         return;
@@ -124,12 +319,30 @@ fn paint(c: &mut Canvas<'_>, r: Rect, color: u32, mask: &[u8; 48 * 48]) {
     for y in vy0..vy1 {
         for x in vx0..vx1 {
             let mut sum = 0;
+            let mut dot = 0;
             for (sy, h) in spans((y - oy) as u32, side) {
                 for (sx, w) in spans((x - ox) as u32, side) {
-                    sum += u32::from(mask[sy * 48 + sx]) * w * h;
+                    sum += u32::from(mask(sx, sy)) * w * h;
+                    if let Some(pc) = particle {
+                        let dx = sx.wrapping_sub(pc[0] as usize);
+                        let dy = sy.wrapping_sub(pc[1] as usize);
+                        if dx < 12 && dy < 12 {
+                            dot += u32::from(pc[2 + dy * 12 + dx]) * w * h;
+                        }
+                    }
                 }
             }
-            c.blend_pixel(x as i32, y as i32, color, ((sum + 1152) / 2304) as u8);
+            // Preserve the combined alpha at joins and antialiased edges.
+            let ink = if dot != 0 && sum != 0 {
+                crate::blend(
+                    crate::tokens::dark::MATERIAL_TILE_PC & 0x00ff_ffff,
+                    color,
+                    ((dot.min(sum) * 255 + sum / 2) / sum) as u8,
+                )
+            } else {
+                color
+            };
+            c.blend_pixel(x as i32, y as i32, ink, ((sum + 1152) / 2304) as u8);
         }
     }
 }
@@ -137,6 +350,17 @@ fn paint(c: &mut Canvas<'_>, r: Rect, color: u32, mask: &[u8; 48 * 48]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packed_rows_preserve_every_exported_sample() {
+        for (i, glyph) in SOURCE.as_chunks::<2304>().0.iter().enumerate() {
+            let at = mask(i);
+            for (p, &a) in glyph.iter().enumerate() {
+                assert_eq!(at(p % 48, p / 48), a, "symbol {i}, pixel {p}");
+            }
+        }
+        assert!(SIZE + core::mem::size_of_val(&ROWS) < SOURCE.len() / 2);
+    }
 
     #[test]
     fn exact_area_and_centering_even_at_extreme_origins() {
@@ -153,12 +377,19 @@ mod tests {
         let mut pixels = [0; 9];
         let r = Rect::new(i32::MAX - 3, i32::MIN, 3, 3);
         let mut c = Canvas::new(r, &mut pixels).unwrap();
-        paint(&mut c, Rect::new(r.x, r.y, 3, 1), 0xffffff, &[255; 2304]);
+        paint(
+            &mut c,
+            Rect::new(r.x, r.y, 3, 1),
+            0xffffff,
+            |_, _| 255,
+            None,
+        );
         paint(
             &mut c,
             Rect::new(r.x, r.y + 1, 257, 3),
             0xffffff,
-            &[255; 2304],
+            |_, _| 255,
+            None,
         );
         assert_eq!(pixels, [0, 0xffffff, 0, 0, 0, 0, 0, 0, 0]);
     }

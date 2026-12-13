@@ -71,29 +71,30 @@ fn mutations(host: &Host) -> usize {
 #[test]
 fn localized_creation_preserves_the_title_and_contents_of_an_existing_document() {
     run(|| {
-        let host = Host::new();
-        host.borrow_mut()
-            .seed_named(0, b"Nieuw document", b"Original");
-        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
-        let mut ui = controller(
-            &host,
-            EditMode::ReadWrite,
-            Buffers {
-                draft: &mut d,
-                original: &mut o,
-                staging: &mut s,
-            },
-        );
-        saved(&mut ui, "Second");
-        assert_eq!(ui.document().draft().unwrap().object, 1);
-        ui.request_back().unwrap();
-        ui.open(1).unwrap();
-        assert_eq!(ui.view().title, UI.new_document.as_bytes());
-        assert_eq!(ui.view().contents, Some("Second"));
-        ui.request_back().unwrap();
-        ui.open(0).unwrap();
-        assert_eq!(ui.view().title, b"Nieuw document");
-        assert_eq!(ui.view().contents, Some("Original"));
+        for original in [b"Nieuw document".as_slice(), b"Sketch 17".as_slice()] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, original, b"Original");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            saved(&mut ui, "Second");
+            assert_eq!(ui.document().draft().unwrap().object, 1);
+            ui.request_back().unwrap();
+            ui.open(1).unwrap();
+            assert_eq!(ui.view().title, UI.new_document.as_bytes());
+            assert_eq!(ui.view().contents, Some("Second"));
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            assert_eq!(ui.view().title, original);
+            assert_eq!(ui.view().contents, Some("Original"));
+        }
     });
 }
 

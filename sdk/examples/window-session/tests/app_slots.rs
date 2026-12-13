@@ -222,7 +222,7 @@ fn three_apps_have_distinct_owned_backing_at_every_supported_viewport() {
             let frame = scene.frame(index);
             assert!(frame.x >= 0 && frame.y >= (44 * scale) as i32);
             assert!(frame.x as u32 + frame.width <= width);
-            assert!(frame.y as u32 + frame.height <= height - 64 * scale);
+            assert!(frame.y + frame.height as i32 <= scene.dock().y);
             let color = 0x112200 + index as u32;
             let mut tile = [0; 16];
             for pixel in tile.as_chunks_mut::<4>().0 {
@@ -331,7 +331,7 @@ fn third_app_owns_focus_search_switcher_and_semantics_without_inactive_slots() {
                 .find(|node| node.id == sem1::FRAME + 2)
                 .unwrap()
                 .label,
-            "Afbeeldingen"
+            "Photos"
         );
         assert!(!nodes[..count]
             .iter()
@@ -434,4 +434,152 @@ fn six_app_palette_and_switcher_cards_stay_inside_the_smallest_viewport() {
     scene
         .render(Rect::new(0, 0, 800, 500), &mut frame, &backing)
         .unwrap();
+}
+
+#[test]
+fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::{apps::APP_SLOTS, shell::Command};
+
+    for (w, h, s) in DISPLAYS {
+        for n in 2..=if s == 1 { APP_SLOTS.len() } else { 3 } {
+            let mut scene = Scene::with_apps(w, h, s, &[1; MAX_APPS][..n]).unwrap();
+            let mut damage = Damage::new(w, h).unwrap();
+            let dock = scene.dock();
+            assert_eq!(2 * dock.x as u32 + dock.width, w);
+            assert_eq!(dock.width, (414 + 52 * (n as u32 - 2)) * s);
+            assert_eq!(
+                scene.clock_bounds().x + (120 * s) as i32,
+                dock.x + dock.width as i32
+            );
+            for (index, app) in APP_SLOTS.iter().enumerate().take(n) {
+                let r = scene.task_button(index);
+                assert_eq!((r.width, r.height), (48 * s, 48 * s));
+                assert!(dock.contains(r.x, r.y) && !scene.clock_bounds().intersects(r));
+                let x = r.x as u32 + 24 * s;
+                let y = r.y as u32 + 24 * s;
+                scene.minimize(index, &mut damage).unwrap();
+                scene.update_pointer(x, y, &mut damage);
+                assert_eq!(scene.hovered_task(), Some(index));
+                let effect = scene.shell.mouse((x, y), true, true, w, h, s);
+                assert_eq!(effect.command, Command::Activate(index));
+                assert!(!scene.shell.hidden[index]);
+                scene.select(index).unwrap();
+                let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+                let count = scene.sem1_nodes(&mut nodes).unwrap();
+                let buttons = &nodes[..count];
+                let search = buttons
+                    .iter()
+                    .find(|node| node.id == sem1::DOCK_ITEM + 2)
+                    .unwrap();
+                assert_eq!(search.label, UI.search);
+                assert!(!search.states.contains(States::SELECTED));
+                let mut selected = buttons.iter().filter(|node| {
+                    node.parent == sem1::DOCK && node.states.contains(States::SELECTED)
+                });
+                let task = selected.next().unwrap();
+                assert!(selected.next().is_none());
+                assert_eq!(task.label, app.label);
+                assert_eq!((task.bounds.x, task.bounds.y), (r.x as u32, r.y as u32));
+                assert_eq!((task.bounds.width, task.bounds.height), (r.width, r.height));
+            }
+            let gone = n - 1;
+            let r = scene.task_button(gone);
+            scene.close_leaf(gone, &mut damage).unwrap();
+            assert_eq!(scene.task_button(gone), Rect::default());
+            assert_eq!(scene.dock().width + 52 * s, dock.width);
+            assert_eq!(scene.dock().x, dock.x + 26 * s as i32);
+            assert_eq!(scene.hovered_task(), None);
+            let effect = scene.shell.mouse(
+                (r.x as u32 + 24 * s, r.y as u32 + 24 * s),
+                true,
+                true,
+                w,
+                h,
+                s,
+            );
+            assert_eq!(effect.command, Command::None);
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            assert!(!nodes[..count]
+                .iter()
+                .any(|node| node.parent == sem1::DOCK && node.label == APP_SLOTS[gone].label));
+        }
+    }
+}
+
+#[test]
+fn closing_an_earlier_tile_retains_photos_identity_and_refreshes_the_glass() {
+    use nieuw_os_window_session::shell::Command;
+
+    let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+    let mut backing = vec![0; MAX_PIXELS];
+    let mut damage = Damage::new(1280, 720).unwrap();
+    assert!(scene.refresh_frost(&mut backing).unwrap());
+    for gone in [1, 0] {
+        let before = scene.task_button(2);
+        scene.close_leaf(gone, &mut damage).unwrap();
+        assert!(scene.frost_backdrop(&backing).is_none());
+        assert!(scene.refresh_frost(&mut backing).unwrap());
+        assert!(!scene.refresh_frost(&mut backing).unwrap());
+        assert_eq!(scene.frost_backdrop(&backing).unwrap().0, scene.dock());
+        let r = scene.task_button(2);
+        assert_eq!(r.x, before.x - 26);
+        let hit = scene
+            .shell
+            .mouse((r.x as u32 + 1, r.y as u32 + 1), true, true, 1280, 720, 1);
+        assert_eq!(hit.command, Command::Activate(2));
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        let photos = nodes[..count]
+            .iter()
+            .find(|node| node.id == sem1::EXTRA_DOCK_ITEM)
+            .unwrap();
+        assert_eq!(photos.bounds.x, r.x as u32);
+        assert_eq!(photos.label, nieuw_os_graphics::text::labels::UI.photos);
+    }
+}
+
+#[test]
+fn palette_rows_paint_the_approved_symbol_for_the_same_hit_target() {
+    use nieuw_os_graphics::{icon::orbital::Symbol, theme, Canvas};
+
+    let p = theme::ORBITAAL_DARK;
+    let backing = vec![0; MAX_PIXELS];
+    for s in [1, 2] {
+        let mut scene = Scene::with_apps(960 * s, 540 * s, s, &[1, 2, 3]).unwrap();
+        scene.pointer = (0, 0);
+        assert!(scene.palette_open());
+        let panel = scene.palette_bounds();
+        for (i, icon) in [Symbol::Files, Symbol::Calculator, Symbol::Image]
+            .into_iter()
+            .enumerate()
+        {
+            let r = Rect::new(
+                panel.x + 24 * s as i32,
+                panel.y + (104 + 56 * i as i32) * s as i32,
+                32 * s,
+                32 * s,
+            );
+            // The 20px glyph keeps its original origin, 6px inside the MF9 tile.
+            for offset in [0, 6, 31] {
+                assert_eq!(
+                    scene.palette_hit(r.x as u32 + offset * s, r.y as u32 + offset * s),
+                    Some(i)
+                );
+            }
+            let color = if scene.palette_selected() == Some(i) {
+                p.accent_soft
+            } else {
+                p.surface
+            };
+            let mut reference = vec![color; (r.width * r.height) as usize];
+            Canvas::new(r, &mut reference)
+                .unwrap()
+                .app_tile(r, s, icon, r);
+            let mut pixels = vec![0; reference.len()];
+            scene.render(r, &mut pixels, &backing).unwrap();
+            assert!(pixels == reference, "app {i} at {s}x");
+        }
+    }
 }

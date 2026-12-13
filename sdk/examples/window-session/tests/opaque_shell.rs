@@ -197,11 +197,11 @@ fn pending_first_cover_and_hidden_inactive_window_cannot_leave_old_pixels() {
     screen = reference(&scene, &pixels);
     let old_focus = scene.focused;
     let old_hidden = scene.shell.hidden;
-    let inactive = scene.frame(1);
+    let inactive = scene.minimize_button(1);
     scene
         .mouse(
-            (inactive.x + inactive.width as i32 - 30) as u32,
-            (inactive.y + 18) as u32,
+            inactive.x as u32 + inactive.width / 2,
+            inactive.y as u32 + inactive.height / 2,
             true,
             true,
         )
