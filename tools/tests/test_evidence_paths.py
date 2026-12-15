@@ -5,11 +5,13 @@ so this file itself never contains a literal that looks like personal data
 (owner decision of 2 December 2026).
 """
 
+import bz2
 import contextlib
 import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import sys
 import tempfile
@@ -217,6 +219,19 @@ class ArchiveScrub(unittest.TestCase):
                      b"\x7fELF" + log_manifest):
             with self.subTest(size=len(blob)), self.assertRaises(ValueError):
                 ep.scrub_archive({"serial.txt": raw, "manifest": log_manifest, "opaque": blob}, self.scrubber)
+
+    def test_unmarked_interleaved_manifest_cannot_keep_a_raw_digest(self):
+        raw = LINUX_ROOT.encode()
+        for codec in ("utf-16-le", "utf-16-be"):
+            manifest = (sha(raw) + "  serial.txt").encode(codec)
+            with self.subTest(codec=codec), self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+
+    def test_unsupported_archive_formats_are_not_published(self):
+        raw = LINUX_ROOT.encode()
+        for data in (bz2.compress(raw), lzma.compress(raw), b"PK\x03\x04payload", b"\x28\xb5\x2f\xfdpayload"):
+            with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                ep.scrub_archive({"capture": data}, self.scrubber)
 
     def test_utf16_hash_references_are_rebound(self):
         for codec in ("utf-16-le", "utf-16-be"):

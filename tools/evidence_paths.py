@@ -119,13 +119,15 @@ class Scrubber:
 
 # Magic bytes of binary formats that are never rewritten. Everything else is text,
 # including logs that contain NUL or invalid UTF-8 bytes.
-BINARY_MAGIC = (
-    b"\x7fELF",            # ELF
-    b"\x1f\x8b",           # gzip
+UNSUPPORTED_ARCHIVES = (
     b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08",  # zip
-    b"\x89PNG\r\n\x1a\n",  # PNG
     b"\xfd7zXZ\x00",       # xz
     b"\x28\xb5\x2f\xfd",   # zstd
+)
+BINARY_MAGIC = UNSUPPORTED_ARCHIVES + (
+    b"\x7fELF",            # ELF
+    b"\x1f\x8b",           # gzip
+    b"\x89PNG\r\n\x1a\n",  # PNG
     b"QFI\xfb",            # qcow2
 )
 
@@ -181,11 +183,13 @@ def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> N
 
 
 def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None) -> bytes:
+    if data.startswith(UNSUPPORTED_ARCHIVES) or (data.startswith(b"BZh") and data[3:4].isdigit()):
+        raise ValueError("unsupported archive in evidence")
     out = scrubber.data(data)
     if is_binary(data):
         _check_opaque(out, scrubber, hashes)
     elif b"\x00" in out:
-        _check_opaque(out, scrubber, None)
+        _check_opaque(out, scrubber, hashes if _encoding(data) == "utf-8" else None)
     if data.startswith(b"\x1f\x8b"):
         try:
             with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:

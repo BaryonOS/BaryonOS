@@ -356,6 +356,28 @@ class EvidenceDestinationTests(unittest.TestCase):
         self.assertEqual(seen, [True])
         self.assertFalse(target.exists())
 
+    def test_rejected_reports_leave_only_local_diagnostics(self):
+        target = self.root / "rejected-capture"
+        run = self.root.parent / "local"
+        run.mkdir()
+        (run / "serial.txt").write_bytes(b"serial")
+        result = dict(report("signed", "boot", True), run_directory=str(run),
+                      raw_qemu_exit=33, timed_out=False, duration_s=1.0)
+
+        def reject(staged):
+            self.assertTrue((staged / "signed" / "result.json").exists())
+            self.assertEqual(list(target.iterdir()), [])
+            raise ValueError("publication refused")
+
+        with unittest.mock.patch.object(sb, "prepare", return_value=({}, Path("loader"), "f")), \
+                unittest.mock.patch.object(sb, "run_case", return_value=result), \
+                unittest.mock.patch.object(sb, "scrub_tree", side_effect=reject):
+            with self.assertRaisesRegex(ValueError, "publication refused"):
+                sb.main(["--case", "signed", "--evidence", str(target)])
+        self.assertFalse(target.exists())
+        self.assertEqual((run / "serial.txt").read_bytes(), b"serial")
+        self.assertEqual(json.loads((run / "result.json").read_text())["run_directory"], str(run))
+
     def test_crashed_case_keeps_other_reports_and_fails(self):
         target = self.root / "partial-capture"
         runs = self.root.parent / "runs"
