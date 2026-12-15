@@ -83,9 +83,9 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
     require(current["ERRORS"] == 0 if case in WRITABLE_CASES else current["ERRORS"] <= 1,
             "Unexpected app error")
     if current["SAVE_ACKS"]:
-        # A purged slot keeps its revision counter; its exact value is checked on disk.
+        # The fixed chain is create (1), delete (2), purge (3), create again (4).
         require((current["SAVED_BYTES"], current["SAVED_SUM"]) == (len(TEXT), TEXT_SUM)
-                and (current["SAVED_REVISION"] >= 1 if case == "purge" else current["SAVED_REVISION"] == 1),
+                and current["SAVED_REVISION"] == (4 if case == "purge" else 1),
                 "Wrong actual save response")
     else:
         require((current["SAVED_REVISION"], current["SAVED_BYTES"], current["SAVED_SUM"]) == (0, 0, 0),
@@ -371,7 +371,8 @@ def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) 
     require(not others, "Another object changed")
     reused = freed & volume.unique_chunks(new)
     require(reused, "The new save did not reuse a chunk freed by PURGE")
-    return {"case": case, "freed": len(freed), "reused": len(reused)}
+    require(new["current"]["revision"] == 4, "Unexpected revision after PURGE and slot reuse")
+    return {"case": case, "freed": len(freed), "reused": len(reused), "revision": new["current"]["revision"]}
 
 
 def disk_oracle(raw: bytes) -> dict:
@@ -671,6 +672,9 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
             old,new=granted_volume(before.read_bytes()),granted_volume(after.read_bytes())
             oracle=fr_o03_check(case,volume.choose(old),volume.choose(new),
                                 lambda v:volume.content(old,v),lambda v:volume.content(new,v))
+            if case == "purge":
+                revisions = {s["SAVED_REVISION"] for s in parsed["snapshots"] if s["SAVE_ACKS"]}
+                require(revisions == {oracle["revision"]}, "Save response differs from the reused slot on disk")
     else:
         require(report.get("parent_run") is None,"Normal replay cannot reference another run")
         data=before.read_bytes()

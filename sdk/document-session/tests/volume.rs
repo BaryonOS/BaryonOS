@@ -1251,6 +1251,29 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
 }
 
 #[test]
+fn listed_delete_checks_large_content_without_loading_it_into_the_editor() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(1, &[8; 1025]);
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(2));
+            assert_eq!(e.open(1), Err(Error::ContentTooLarge));
+            host.borrow_mut().fault = Fault::ShortRead;
+            assert_eq!(
+                e.delete_listed(&list[1]),
+                Err(Error::Service(Status::Access))
+            );
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(host.borrow().service.table().entries[1].present);
+            host.borrow_mut().fault = Fault::None;
+            assert_eq!(e.delete_listed(&list[1]), Ok(2));
+            assert!(e.draft().is_none());
+            assert!(!host.borrow().service.table().entries[1].present);
+        })
+    });
+}
+
+#[test]
 fn listed_delete_requires_the_exact_revision_and_never_opens_a_refused_row() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
