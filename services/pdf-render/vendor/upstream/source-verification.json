@@ -55,7 +55,7 @@
     },
     "src/image.rs": {
      "upstream_sha256": "5aeb508084a9c3343aa2992f0c87bc615e0af3c9c872b76fa0a8b929460e0b4f",
-     "local_sha256": "e74447e60c33f3b0c636c7dc196feb74c0a07b030a5ab2fdf5d9f4bf8642a27e"
+     "local_sha256": "7fea1f92c2d75bb16dd94611c1838caad8dbc3c14bb983bbe7749296103c7268"
     },
     "src/lib.rs": {
      "upstream_sha256": "53ff66343c3f76e199c5886399d6f2a73c882611b8da2939584fab8f22811fdd",
@@ -248,7 +248,7 @@
     },
     "src/interpret/mod.rs": {
      "upstream_sha256": "e03e18338ec84749bcba700a31f4b5b62bd5008404f30479dacc1a842e969f6c",
-     "local_sha256": "370bfb71c1923518ad156170a700ad4a0188ae67f23307f89c061373c0eaf0b3"
+     "local_sha256": "c753a28f46000a0dda2e95087a19e3af1b9df97007cd807d6bd1232fa6972bbb"
     },
     "src/interpret/path.rs": {
      "upstream_sha256": "816db45fea451c7c07f57f84394fe1874f6a617f512667354ba78ff4412f9018",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "a52cffd4582de0c61a911ea219903399f223767f0cf8d821c373259d249ef8c4"
+ "fork_patch_sha256": "c66968b209e098335e52faaec01ec40ffa8cc608e57801fac5ac349a31fa587b"
 }

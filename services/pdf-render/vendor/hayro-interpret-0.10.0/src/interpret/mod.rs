@@ -381,7 +381,11 @@ pub fn interpret<'a>(
                 } else {
                     context
                         .get_color_space(resources, c.0)
-                        .unwrap_or(ColorSpace::device_gray())
+                        .unwrap_or_else(|| {
+                            // A fallback colour must not make an incomplete mask usable.
+                            device.refused_form();
+                            ColorSpace::device_gray()
+                        })
                 };
 
                 if !cs.is_pattern() {
@@ -396,7 +400,11 @@ pub fn interpret<'a>(
                 } else {
                     context
                         .get_color_space(resources, c.0)
-                        .unwrap_or(ColorSpace::device_gray())
+                        .unwrap_or_else(|| {
+                            // A fallback colour must not make an incomplete mask usable.
+                            device.refused_form();
+                            ColorSpace::device_gray()
+                        })
                 };
 
                 if !cs.is_pattern() {

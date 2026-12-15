@@ -113,6 +113,11 @@ fn resize_target(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u3
 }
 
 impl Renderer<'_> {
+    fn resize_allowed(&self, width: u32, height: u32, scale: (f32, f32)) -> bool {
+        (scale.0 >= 1.0 && scale.1 >= 1.0)
+            || self.global.resize_fits((width, height), resize_target(width, height, scale))
+    }
+
     fn draw_image_with_alpha_mask(&mut self, image_data: RenderImageData, alpha_data: LumaData) {
         let img_width = image_data.width();
         let img_height = image_data.height();
@@ -132,9 +137,15 @@ impl Renderer<'_> {
         // Fork (limits): reserve the image and its alpha together before either is
         // allocated. If either is refused, draw neither (fail closed): never the image
         // without its alpha. A refused pair charges nothing to the cumulative total.
-        let (image_w, image_h) = working_size(img_width, img_height, scales(&image_transform));
-        let (mask_w, mask_h) =
-            working_size(alpha_data.width, alpha_data.height, scales(&mask_transform));
+        let image_scale = scales(&image_transform);
+        let mask_scale = scales(&mask_transform);
+        if !self.resize_allowed(img_width, img_height, image_scale)
+            || !self.resize_allowed(alpha_data.width, alpha_data.height, mask_scale)
+        {
+            return;
+        }
+        let (image_w, image_h) = working_size(img_width, img_height, image_scale);
+        let (mask_w, mask_h) = working_size(alpha_data.width, alpha_data.height, mask_scale);
         let reserved = self.global.image_pixels.get();
         if !(self.reserve_image(image_w, image_h) && self.reserve_image(mask_w, mask_h)) {
             self.global.image_pixels.set(reserved);
@@ -227,15 +238,8 @@ impl Renderer<'_> {
             quality = ImageQuality::High;
         }
         let (new_width, new_height) = working_size(img_width, img_height, (x_scale, y_scale));
-        // Fork (limits): bound the resize work as well as its output.
-        if needs_resize
-            && !self
-                .global
-                .resize_fits(
-                    (img_width, img_height),
-                    resize_target(img_width, img_height, (x_scale, y_scale)),
-                )
-        {
+        // A pair has already passed both work checks before either buffer was reserved.
+        if reserve && !self.resize_allowed(img_width, img_height, (x_scale, y_scale)) {
             return None;
         }
 
