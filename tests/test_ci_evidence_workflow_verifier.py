@@ -76,6 +76,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("net-broker-quality.yml", "native-network-service", "Preserve compact evidence and report archive availability"),
     ("net-broker-quality.yml", "native-network-slirp", "Preserve compact evidence and report archive availability"),
     ("net-broker-quality.yml", "native-network-slirp-faults", "Preserve compact evidence and report archive availability"),
+    ("net-tls-quality.yml", "tls1-native", "Preserve compact evidence and report archive availability"),
     ("process-management.yml", "k05-native-supervisor", "Preserve compact evidence and report archive availability"),
     ("signed-updates.yml", "b03-native-update", "Preserve compact evidence and report archive availability"),
     ("signed-updates.yml", "b04-secure-boot-test", "Preserve B04 secure-boot reports"),
