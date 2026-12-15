@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ebd09c480c38cfe88dba740116cc38298d8bbd81",
+  "assessment_basis": "parent_commit",
+  "branch": "l/k-n3-ai-ipc-refused-20261210",
+  "task": "Check the specific manifest error for both truncated leak reports",
+  "previous_score": 46,
+  "summary": "All 15 net baseline host tests pass. The parser and native guest are unchanged. This test refinement adds no native acceptance points."
+}

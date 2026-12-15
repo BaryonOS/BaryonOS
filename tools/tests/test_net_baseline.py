@@ -141,6 +141,20 @@ class AiLeakSequenceTest(unittest.TestCase):
                           *EXIT("AI", 2), *AFTER(), *(f"NETSVC:AI_FENCE:{k:020d}:{0:020d}" for k in AI_FENCE[:fence]),
                           fail]) + "\n"
 
+    def test_boot_must_be_followed_by_manifest(self):
+        from run_network_service import BOOT, ai_leak_sequence, leak_sequence
+        for parse_leak in (ai_leak_sequence, leak_sequence):
+            with self.subTest(parser=parse_leak.__name__), self.assertRaisesRegex(
+                    ValueError, "^Native boot or manifest order differs$"):
+                parse_leak("\n".join(BOOT))
+
+    def test_extra_counter_fails_the_report(self):
+        from run_network_service import AI_COUNTERS, sequence
+        counters = [N("NETSVC:AI_" + name, 0) for name in AI_COUNTERS]
+        tail = "\n".join([*counters, counters[-1], "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+        with self.assertRaisesRegex(ValueError, "duplicate or early AI fence counter"):
+            sequence(self.serial(fence=12, fail=tail), "ai-deny")
+
     def test_only_the_fence_stop_is_accepted(self):
         from run_network_service import ai_leak_sequence
         self.assertEqual(ai_leak_sequence(self.serial())["failed_fence_word"], 440)
@@ -148,6 +162,10 @@ class AiLeakSequenceTest(unittest.TestCase):
             "persona report stop": self.serial(fail="NETSVC:FAIL:USER_RESULT"),
             "queue stop": self.serial(fail="NETSVC:FAIL:AI_QUEUED"),
             "every fence word printed": self.serial(fence=12),
+            "excess fence word": self.serial(fence=12, fail=(
+                f"NETSVC:AI_FENCE:{416:020d}:{0:020d}\nNETSVC:FAIL:AI_SERVICE_EFFECT")),
+            "earlier fence word failed": self.serial(fence=2),
+            "later fence word failed": self.serial(fence=4),
             "persona skipped an attempt": self.serial(ipc=5),
             "app ran": self.serial().replace("NETSVC:MANIFEST:PASS\n", "NETSVC:MANIFEST:PASS\n" + N("NETSVC:APP_A_EXIT_TICKS", 1) + "\n"),
             "output after the stop": self.serial() + N("NETSVC:AI_RELEASE_TICKS", 3) + "\n",
