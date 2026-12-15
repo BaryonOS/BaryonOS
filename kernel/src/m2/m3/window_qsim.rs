@@ -42,14 +42,28 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
 
 /// Only aggregate reference-suite counters, observed once after the
 /// compositor accepted the reply. Never interpret a report as authority.
-pub(super) fn observe(s: &State) {
+pub(super) fn observe(s: &mut State) {
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static LAST: AtomicU64 = AtomicU64::new(0);
     static SECOND_AT: AtomicU64 = AtomicU64::new(0);
-    if [INIT, COMP, CALLER, SERVICE]
+    // Process teardown runs before this poll. Never read a retired mapping.
+    // The pair is fixed by the manifest. No report can select another slot.
+    if [CALLER, SERVICE]
         .iter()
-        .any(|&i| s.processes[i].status == Status::Dead)
+        .all(|&i| s.processes[i].status == Status::Dead)
     {
+        return;
+    }
+    let stopped = [CALLER, SERVICE]
+        .iter()
+        .any(|&i| s.processes[i].status == Status::Dead || word(s, i, 48) >= 0x100);
+    let expired = s.processes[INIT].status != Status::Dead && word(s, INIT, 584) == 1;
+    if stopped || expired {
+        serial::write(b"QSIMJOB:FAIL:JOB\n");
+        finish(s);
+        return;
+    }
+    if s.processes[INIT].status == Status::Dead || s.processes[COMP].status == Status::Dead {
         return;
     }
     let count = word(s, COMP, 920);
@@ -86,6 +100,12 @@ pub(super) fn observe(s: &State) {
 }
 
 pub(super) fn finish(s: &mut State) {
+    if [CALLER, SERVICE]
+        .iter()
+        .all(|&i| s.processes[i].status == Status::Dead)
+    {
+        return;
+    }
     let free = s.free_count();
     let mut released = 0;
     for slot in [CALLER, SERVICE] {

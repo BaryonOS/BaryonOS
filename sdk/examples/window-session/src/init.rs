@@ -160,6 +160,13 @@ fn lock_before_exit() {
     .unwrap_or_else(|_| fail(20));
 }
 
+fn expire_job(jobs: &mut Jobs) {
+    if jobs.expire(tick()).is_some() {
+        // Sticky for this process pair. Failure delivery can outlive a full registry.
+        support::put(584, 1);
+    }
+}
+
 #[inline(never)]
 fn run() -> ! {
     let mut idle =
@@ -191,7 +198,7 @@ fn run() -> ! {
     };
     loop {
         if jobs.pending() {
-            jobs.expire(tick());
+            expire_job(&mut jobs);
             jobs.deliver(
                 boot.generation,
                 running && !recovering && !stopping,
@@ -222,7 +229,7 @@ fn run() -> ! {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
                     // Time can cross the deadline while draining earlier registry messages.
-                    jobs.expire(tick());
+                    expire_job(&mut jobs);
                     if m.tag() == CONTROL && jobs.finish(m.payload(), boot.generation).is_some() {
                         continue;
                     }

@@ -113,6 +113,15 @@ class DesktopQuantum(unittest.TestCase):
                 with self.subTest(field=field, value=bad), self.assertRaises(ValueError):
                     runner.validate_serial(prefix + f"QSIMJOB:{field}:{bad:020d}" + suffix, 0)
 
+    def test_early_pair_retirement_is_never_successful_job_evidence(self):
+        lines = transcript().splitlines()
+        lock = lines.index("SYSTEM:LOCK:LOCKED")
+        cleanup = lines[lock + 1:lock + 3]
+        del lines[lock + 1:lock + 3]
+        lines[lock:lock] = cleanup
+        with self.assertRaisesRegex(ValueError, "outside the live desktop"):
+            runner.validate_serial("\n".join(lines) + "\n", 0)
+
     def test_cleanup_cannot_follow_window_teardown(self):
         lines = transcript().splitlines()
         lines.remove("QSIMJOB:CLEANUP:PASS")
