@@ -1081,10 +1081,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         // The row is gone even if relisting fails. Keep keyboard focus on
         // a real control until a fresh list supplies a valid row.
         self.focus = Focus::Refresh;
-        if let Err(error) = self.refresh() {
-            self.forget_library();
-            return Err(error);
-        }
+        self.refresh_after_delete()?;
         self.focus = if self.object_count > 0 {
             Focus::Object(index.min(self.object_count - 1))
         } else if self.editable {
@@ -1120,7 +1117,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Refresh
         };
         self.status = Status::Deleted;
-        self.refresh()
+        self.refresh_after_delete()
+    }
+    fn refresh_after_delete(&mut self) -> Result<(), Error> {
+        // The deletion committed. A failed relist cannot make the old rows
+        // actionable again, even if the session itself is still valid.
+        self.refresh().inspect_err(|_| self.forget_library())
     }
     fn load_deleted(&mut self) -> Result<(), Error> {
         match self.document.deleted(&mut self.workspace.deleted) {

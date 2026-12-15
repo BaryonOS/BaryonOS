@@ -983,3 +983,36 @@ fn committed_row_deletion_with_failed_refresh_leaves_no_stale_focus() {
         );
     });
 }
+
+#[test]
+fn editor_delete_with_failed_relist_discards_actions_and_cached_names() {
+    run(|| {
+        let host = seeded();
+        for object in 2..5 {
+            host.borrow_mut().seed(object, b"Initial");
+        }
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.open(1).unwrap();
+        input.press(&mut ui, PhysicalKey::Menu);
+        host.borrow_mut().write_between_list_pages = Some(5);
+        assert_eq!(
+            ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        assert!(!ui.view().list_loaded);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        assert!(!nodes[..count]
+            .iter()
+            .any(|node| matches!(node.id, SemanticId::Object(_))));
+        assert!(names(&ui).is_empty());
+        ui.set_search_query("").unwrap();
+        assert!(names(&ui).is_empty());
+        ui.refresh().unwrap();
+        assert_eq!(names(&ui).len(), 5);
+        assert!(!names(&ui).iter().any(|name| name == "Boodschappen"));
+    });
+}
