@@ -347,6 +347,9 @@ fn load_sealed_checks_lengths_and_the_stored_public_header() {
         assert_eq!(enc_err(r), Error::Input, "byte {at}");
     }
     // The TPM's integrity refusal of a tampered blob surfaces as Integrity.
+    // TPM_RC_INTEGRITY is a format-one error. The low six bits alone are insufficient.
+    assert_eq!(refusal(0x01f), Refusal::Other);
+    assert_eq!(refusal(0x09f), Refusal::Integrity);
     let rc = 0x1df; // TPM_RC_INTEGRITY + RC_P + RC_1
     let refused = head(codec::NO_SESSIONS, rc, &[]);
     assert_eq!(decode(req(), &refused), Err(Error::Tpm(rc)));
