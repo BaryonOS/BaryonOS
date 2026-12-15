@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "7c423d8add283d3236a5a6520da0706b5d59a028",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/launcher-constraints-1215",
+  "task": "Constrain cold-start launcher devices and option keys",
+  "previous_score": 46,
+  "summary": "Seven new refusal cases failed before the change. All 21 cold runner tests passed, with 1951 tooling tests including 15 skips. The pinned development archive on 7c423d8ad booted three times in Linux KVM and shut down by key with raw 0 each time. The runner correctly returned 1 for the unmeasured development series. No C6 or Windows acceptance."
+}
