@@ -8,8 +8,9 @@ use super::{iommu, paging, FRAME_COUNT};
 use crate::serial;
 use core::{
     arch::asm,
-    ptr::NonNull,
-    sync::atomic::{fence, Ordering},
+    mem::MaybeUninit,
+    ptr::{self, NonNull},
+    sync::atomic::{fence, AtomicBool, Ordering},
 };
 use driver_core::PciAddress;
 use kernel_core::{device_execution as device, Frames, Owner, PAGE};
@@ -19,7 +20,20 @@ use pci_core::{ConfigError, PciConfigAccess};
 #[cfg(feature = "native-usb-hid-probe")]
 mod usb;
 
-const MMIO: u64 = 0x3f210000;
+const MMIO: u64 = super::paging::XHCI_MMIO;
+static mut CONTROLLER: MaybeUninit<Controller> = MaybeUninit::uninit();
+static KEPT: AtomicBool = AtomicBool::new(false);
+
+/// Init-once home of the single Controller; it is never moved or dropped.
+fn keep(controller: Controller) -> &'static Controller {
+    assert!(
+        !KEPT.swap(true, Ordering::AcqRel),
+        "xHCI controller kept twice"
+    );
+    // SAFETY: M2 bootstrap, single BSP at IF=0; KEPT admits exactly one write
+    // and no reference to the slot exists before it.
+    unsafe { (*ptr::addr_of_mut!(CONTROLLER)).write(controller) }
+}
 const POLLS: usize = 1_000_000;
 const QEMU_ID: u32 = 0x000d_1b36;
 const COMMAND: u8 = 4;
@@ -265,7 +279,7 @@ fn prepare(
     let bar = found.bar0();
     serial::hex(b"XHCI-DIAG:BAR_BASE:", bar.base());
     serial::hex(b"XHCI-DIAG:BAR_BYTES:", bar.size());
-    if bar.size() > 0x10000 || bar.base() < 0x80000000 {
+    if bar.size() > super::paging::XHCI_BYTES || bar.base() < 0x80000000 {
         return Err(Error::Profile);
     }
     if let Some(unit) = discovery.native_dma_unit(address.device, address.function) {
@@ -532,6 +546,7 @@ pub(super) fn run(
         serial::hex(b"XHCI:FAIL:PREPARE:", error as u64);
         serial::fail(b"XHCI_PREPARE")
     });
+    let controller = keep(controller);
     if cfg!(feature = "test-xhci-no-dmar") {
         assert!(discovery
             .native_dma_unit(controller.address.device, controller.address.function)
@@ -559,7 +574,7 @@ pub(super) fn run(
         serial::exit(0x10);
     }
     #[cfg(feature = "native-usb-hid-probe")]
-    let result = usb::execute(&controller, discovery, frames, paging, function);
+    let result = usb::execute(controller, discovery, frames, paging, function);
     #[cfg(not(feature = "native-usb-hid-probe"))]
     let result = execute(&controller, discovery, frames, paging, function);
     // Both success and error clear BME before a terminal result; failed teardown
@@ -569,4 +584,32 @@ pub(super) fn run(
     stopped.expect("xHCI final halt");
     serial::write(b"XHCI:PASS\n");
     serial::exit(0x10)
+}
+
+/// Session variant of `run`: no probe exit. Any failure leaves no device
+/// (controller halted, domain denied, pages retained) and boot continues.
+#[cfg(feature = "session-xhci-hid")]
+pub(super) fn start_session(
+    discovery: &boot_protocol::acpi::Discovery,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut paging::Paging,
+) {
+    serial::write(b"XHCI:SESSION:BEGIN\n");
+    let (controller, function) = match prepare(discovery, frames, paging) {
+        Ok(found) => found,
+        Err(error) => {
+            serial::hex(b"XHCI:SESSION:NO_DEVICE:", error as u64);
+            return;
+        }
+    };
+    match usb::execute(keep(controller), discovery, frames, paging, function) {
+        Ok(()) => serial::write(b"XHCI:SESSION:LIVE\n"),
+        Err(error) => serial::hex(b"XHCI:SESSION:NO_DEVICE:", error as u64),
+    }
+}
+
+/// One bounded M3 poll (KERNEL held, IF=0): a raw boot report, or nothing.
+#[cfg(feature = "session-xhci-hid")]
+pub(super) fn session_poll() -> Option<(u8, [u8; 8])> {
+    usb::poll()
 }

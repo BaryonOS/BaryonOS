@@ -34,6 +34,23 @@ These are **project-specific requirements**, not a list of legally prescribed im
 
 Use synthetic data in CI and Codex. Release evidence includes version, configuration, tests performed and remaining limitations. This matrix is not exhaustive for later sectors such as healthcare, vehicles or a specific AI application.
 
+### Deployment and evidence review (12 December 2026)
+
+Record the jurisdiction, distribution terms, intended use, responsible actor,
+source revision, test artifact and open exceptions for each deployment scenario.
+Reassess before commercial supply, managed hosting or a public tender.
+The following checks extend the evidence for EU-01–08. Legal applicability and
+independent assessment remain open.
+
+| Actor and trigger | Existing checks and evidence required |
+|---|---|
+| Controller or processor handling personal data under the [GDPR, Regulation 2016/679, Articles 5, 20, 25 and 32](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng) | EU-01/03/04, FR-O05/O06. Verify default denial, minimal local records, deletion and scoped export. Document the legal basis and assess Article 20 separately for each processing purpose. |
+| Commercial manufacturer or qualifying open-source steward under the [CRA, Regulation 2024/2847, Articles 2, 14, 24 and 71](https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng) | EU-06–08, FR-B02/B03. Apply the distinct dates above. Trace a dependency through the SBOM to a signed fix, interrupted installation, recovery and a timed disclosure exercise. Preserve the non-commercial distribution assessment. |
+| Supplier of a covered consumer OS under the [EAA, Directive 2019/882](https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng) and [Dutch implementation guidance, RDI](https://www.rdi.nl/onderwerpen/draadloze-apparatuur/europese-toegankelijkheidsrichtlijn/producten-verplicht-toegankelijk) | EU-05, FR-U05. Compare the earlier baseline with [ETSI EN 301 549 V4.1.1, September 2026, clause 11](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf). Record native assistive interoperability and human findings. Verify the legally or contractually designated edition separately. |
+| In-scope deploying entity or service provider under [NIS2, Directive 2022/2555, Articles 21–23](https://eur-lex.europa.eu/eli/dir/2022/2555/oj/eng), including the [Dutch Cyberbeveiligingswet from 15 August 2026, NCSC](https://www.ncsc.nl/cyberbeveiligingswet-nis2) | EU-03/07/08. Exercise least-privilege fleet updates, incident escalation and restoration. Check redacted audit export without mandatory telemetry. A deployment alone does not classify the OS supplier. |
+| Public body setting covered cross-border requirements under [Regulation 2024/903, Article 3](https://eur-lex.europa.eu/eli/reg/2024/903/oj/eng), or contracting authority under [Directive 2014/24, Article 42](https://eur-lex.europa.eu/eli/dir/2014/24/oj/eng) | EU-04/05, FR-O06. Check assessment duties before establishing binding requirements. Demonstrate equivalent implementations and supplier exit with the same [migration fixtures](../product/interaction-principles.md). The [Commission interoperability initiative of 3 June 2026](https://commission.europa.eu/news-and-media/news/commission-boosts-open-and-interoperable-digital-ecosystems-public-administrations-2026-06-03_en) informs design. Eligibility depends on the tender. |
+| AI system or model provider and deployer under the [AI Act, Regulation 2024/1689, Articles 2, 4, 50, 53 and 113](https://eur-lex.europa.eu/eli/reg/2024/1689) | EU-02, FR-L01–03. Record intended use, risk class and [applicable phase, European Commission](https://digital-strategy.ec.europa.eu/en/faqs/navigating-ai-act). Check literacy and prohibitions from February 2025, applicable model duties from August 2025 and transparency from August 2026. Article 2(12) excludes high-risk, prohibited and Article 50 systems from its open-source exception. Verify clear AI identification, explicit context, cancellation and no network fallback. |
+
 <a id="confirmed-direction-and-licence-review"></a>
 <a id="bevestigde-richting-en-licentiecontrole"></a>
 

@@ -11,16 +11,20 @@
 //! Order rule: Tab/Shift+Tab follow reading order
 //! (docs/implementation/QUIET-SESSION-SPEC.md, "Accessibility and visual
 //! acceptance"); DESKTOP-SHELL.md defines no separate rule. Reading order is
-//! taken as the control bounds sorted by (y, x).
+//! taken as the control bounds sorted by (y, x), except Settings' two-column
+//! navigation. Its column order and keyboard-only ring are covered by
+//! settings_shell.rs; pointer and keyboard intentionally draw different rings.
 //!
 //! Observable effect: page, emitted commands, search query, hidden windows,
 //! reduced motion and a hash of the full rendered shell frame. The frame
 //! carries the private focus ring, caret and notice line, so notice-only
 //! controls are not compared vacuously.
 //!
-//! Deviation by design: the search field (Search control 0) is a text field.
-//! A click focuses it; Enter launches the first result; Space types. Its
-//! contract is asserted separately instead of pointer parity.
+//! Deviation by design: text fields (the search field, the sign-in password
+//! and the onboarding name and password fields) take typed input. A click
+//! focuses one; Enter launches the first search result, submits the password
+//! or goes to the next onboarding step; Space types. Their contract is
+//! asserted separately instead of pointer parity.
 //!
 //! Scene-owned controls: the title-bar minimise and window-menu buttons are
 //! public (`Scene::minimize_button`, `Scene::window_menu_button`) and are
@@ -50,8 +54,14 @@ enum Start {
     Settings,
     Session,
     Capability,
+    Welcome,
+    Language,
+    ProfileName,
+    Password,
+    Storage,
+    Summary,
 }
-const STARTS: [Start; 8] = [
+const STARTS: [Start; 14] = [
     Start::Lock,
     Start::Users,
     Start::AuthGuest,
@@ -60,6 +70,20 @@ const STARTS: [Start; 8] = [
     Start::Settings,
     Start::Session,
     Start::Capability,
+    Start::Welcome,
+    Start::Language,
+    Start::ProfileName,
+    Start::Password,
+    Start::Storage,
+    Start::Summary,
+];
+const ONBOARDING: [Start; 6] = [
+    Start::Welcome,
+    Start::Language,
+    Start::ProfileName,
+    Start::Password,
+    Start::Storage,
+    Start::Summary,
 ];
 
 fn event(key: PhysicalKey, action: KeyAction, shift: bool) -> KeyboardEvent {
@@ -113,6 +137,26 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Settings => (Shell::new(false), &[F3, I, N, S, Enter]),
         Start::Session => (Shell::new(false), &[Menu]),
         Start::Capability => (Shell::new(false), &[]),
+        // Users row 2 is "Nieuw profiel" while no local profile is listed.
+        Start::Welcome => (Shell::new(true), &[Enter, Tab, Tab, Enter]),
+        Start::Language => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter]),
+        Start::ProfileName => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter, Enter]),
+        Start::Password => (
+            Shell::new(true),
+            &[Enter, Tab, Tab, Enter, Enter, Enter, A, Enter],
+        ),
+        Start::Storage => (
+            Shell::new(true),
+            &[
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter,
+            ],
+        ),
+        Start::Summary => (
+            Shell::new(true),
+            &[
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter, Enter,
+            ],
+        ),
     };
     keys(&mut s, d, sequence);
     if start == Start::Capability {
@@ -126,6 +170,12 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Settings => Page::Settings,
         Start::Session => Page::Session,
         Start::Capability => Page::Capability,
+        Start::Welcome => Page::Welcome,
+        Start::Language => Page::Language,
+        Start::ProfileName => Page::ProfileName,
+        Start::Password => Page::Password,
+        Start::Storage => Page::Storage,
+        Start::Summary => Page::Summary,
     };
     assert_eq!(s.page(), expected, "{start:?} route at {d:?}");
     s
@@ -142,7 +192,9 @@ fn controls(s: &Shell, (w, h, sc): Display) -> Vec<Rect> {
         .collect();
     let mut reading = bounds.clone();
     reading.sort_by_key(|r| (r.y, r.x));
-    assert_eq!(bounds, reading, "controls() not in reading order");
+    if s.page() != Page::Settings {
+        assert_eq!(bounds, reading, "controls() not in reading order");
+    }
     assert!(!bounds.is_empty());
     bounds
 }
@@ -163,7 +215,9 @@ struct Obs {
     page: Page,
     commands: Vec<Command>,
     query: String,
-    hidden: [bool; 2],
+    hidden: [bool; nieuw_os_window_session::apps::MAX_APPS],
+    notice: String,
+    settings: Option<(nieuw_os_window_session::settings::Theme, usize, usize)>,
     reduced_motion: bool,
     frame: u64,
 }
@@ -189,8 +243,18 @@ fn observe(s: &Shell, d: Display, commands: Vec<Command>) -> Obs {
             .collect(),
         query: s.query().into(),
         hidden: s.hidden,
+        notice: s.notice().into(),
+        settings: (s.page() == Page::Settings)
+            .then(|| (s.settings().theme(), s.settings().category(), s.focus())),
         reduced_motion: s.reduced_motion,
-        frame: frame(s, d),
+        // Settings has :focus-visible: pointer and keyboard rings differ.
+        // Compare its real state and notice here; settings_shell.rs checks
+        // actual palette pixels and the intentional ring difference.
+        frame: if s.page() == Page::Settings {
+            0
+        } else {
+            frame(s, d)
+        },
     }
 }
 
@@ -210,7 +274,21 @@ fn by_pointer(start: Start, d: Display, k: usize) -> Obs {
 }
 
 fn is_search_field(start: Start, k: usize) -> bool {
-    start == Start::Search && k == 0
+    matches!(start, Start::Search | Start::Settings) && k == 0
+}
+
+fn is_text_field(start: Start, k: usize) -> bool {
+    matches!(
+        (start, k),
+        (
+            Start::Search
+                | Start::Settings
+                | Start::AuthLocal
+                | Start::ProfileName
+                | Start::Password,
+            0
+        ) | (Start::Password, 1)
+    )
 }
 
 #[test]
@@ -245,8 +323,10 @@ fn tab_reaches_every_control_in_reading_order_and_shift_tab_reverses_without_tra
             // Escape leaves every temporary page; Lock is the root cover.
             let mut s = reach(start, d);
             press(&mut s, d, PhysicalKey::Escape, 0);
+            // Escape cancels onboarding back to the profile list.
             let expected = match start {
                 Start::Lock | Start::Users | Start::AuthGuest | Start::AuthLocal => Page::Lock,
+                start if ONBOARDING.contains(&start) => Page::Users,
                 _ => Page::Desktop,
             };
             assert_eq!(s.page(), expected, "{start:?} escape at {d:?}");
@@ -270,11 +350,17 @@ fn tab_click_ordering_matches_pointer_focus_on_each_control() {
                 pointer.cancel_pointer();
                 let mut keyboard = reach(start, d);
                 tabs(&mut keyboard, d, k, false);
-                assert_eq!(
-                    frame(&keyboard, d),
-                    frame(&pointer, d),
-                    "{start:?} control {k} at {d:?}"
-                );
+                if start == Start::Settings {
+                    assert_eq!(keyboard.focus(), pointer.focus());
+                    assert!(keyboard.settings().focus_visible());
+                    assert!(!pointer.settings().focus_visible());
+                } else {
+                    assert_eq!(
+                        frame(&keyboard, d),
+                        frame(&pointer, d),
+                        "{start:?} control {k} at {d:?}"
+                    );
+                }
             }
         }
     }
@@ -286,16 +372,15 @@ fn enter_and_space_activate_each_control_like_a_pointer_click() {
         for start in STARTS {
             let n = controls(&reach(start, d), d).len();
             for k in 0..n {
+                // Text fields type Space; their contract is tested below.
+                if is_text_field(start, k) {
+                    continue;
+                }
                 let click = by_pointer(start, d, k);
-                if !is_search_field(start, k) {
-                    let enter = by_key(start, d, k, PhysicalKey::Enter, 0);
-                    assert_eq!(enter, click, "Enter {start:?} control {k} at {d:?}");
-                }
-                // The search field types Space; its contract is tested below.
-                if !is_search_field(start, k) {
-                    let space = by_key(start, d, k, PhysicalKey::Space, 0);
-                    assert_eq!(space, click, "Space {start:?} control {k} at {d:?}");
-                }
+                let enter = by_key(start, d, k, PhysicalKey::Enter, 0);
+                assert_eq!(enter, click, "Enter {start:?} control {k} at {d:?}");
+                let space = by_key(start, d, k, PhysicalKey::Space, 0);
+                assert_eq!(space, click, "Space {start:?} control {k} at {d:?}");
             }
         }
     }
@@ -316,6 +401,115 @@ fn search_field_is_a_text_field_whose_enter_launches_the_first_result() {
 }
 
 #[test]
+fn localized_sign_in_and_setup() {
+    // Expected literals per active locale; any other tag is a failure.
+    let tag = nieuw_os_graphics::text::labels::UI.language_tag;
+    let (heading, warning, language) = match tag {
+        "en" => (
+            "Sign in",
+            "No account service yet. Do not enter a password.",
+            "Language: English · keyboard and mouse",
+        ),
+        "nl" => (
+            "Aanmelden",
+            "Nog geen accountdienst. Voer geen wachtwoord in.",
+            "Taal: Nederlands · toetsenbord en muis",
+        ),
+        other => panic!("unsupported language_tag {other:?}"),
+    };
+    for d in DISPLAYS {
+        // Sign-in: password bytes are rejected, nothing is held.
+        let mut s = reach(Start::AuthLocal, d);
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::B]);
+        assert_eq!(s.held_secret_bytes(), 0, "{d:?} {tag:?}");
+        assert_eq!(s.heading(), heading, "{d:?} {tag:?}");
+        assert_eq!(s.detail(), warning, "{d:?} {tag:?}");
+        // Setup summary carries the localized language line.
+        let s = reach(Start::Summary, d);
+        assert_eq!(s.lines()[1], language, "{d:?} {tag:?}");
+    }
+}
+
+#[test]
+fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
+    let dutch = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => false,
+        "nl" => true,
+        tag => panic!("Missing session assertions for {tag}"),
+    };
+    for d in DISPLAYS {
+        for (start, k) in [
+            (Start::AuthLocal, 0),
+            (Start::ProfileName, 0),
+            (Start::Password, 0),
+            (Start::Password, 1),
+        ] {
+            // A click only focuses: same page, no command, same frame as Tab×k.
+            let click = by_pointer(start, d, k);
+            let mut tabbed = reach(start, d);
+            tabs(&mut tabbed, d, k, false);
+            assert_eq!(click, observe(&tabbed, d, vec![]), "{start:?} {k} at {d:?}");
+            // Space types into the field instead of activating anything.
+            let space = by_key(start, d, k, PhysicalKey::Space, 0);
+            assert_eq!(space.page, click.page, "{start:?} {k} at {d:?}");
+            assert!(space.commands.is_empty());
+        }
+        // Natively the password service is unavailable: Enter stays on the
+        // page, says so, and the field collects no credential.
+        let mut s = reach(Start::AuthLocal, d);
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::B]);
+        assert_eq!(s.held_secret_bytes(), 0);
+        press(&mut s, d, PhysicalKey::Enter, 0);
+        assert_eq!(s.page(), Page::Auth);
+        assert_eq!(
+            s.notice(),
+            if dutch {
+                "Aanmelden is nu niet beschikbaar."
+            } else {
+                "Sign-in is unavailable right now."
+            }
+        );
+        // Enter with an empty name stays and asks for one; with a name it advances.
+        let mut s = reach(Start::ProfileName, d);
+        press(&mut s, d, PhysicalKey::Enter, 0);
+        assert_eq!(
+            (s.page(), s.notice()),
+            (
+                Page::ProfileName,
+                if dutch {
+                    "Voer een profielnaam in."
+                } else {
+                    "Enter a profile name."
+                }
+            )
+        );
+        keys(&mut s, d, &[PhysicalKey::A, PhysicalKey::Enter]);
+        assert_eq!(s.page(), Page::Password);
+        // Enter in the confirmation field advances only when both match.
+        keys(
+            &mut s,
+            d,
+            &[
+                PhysicalKey::A,
+                PhysicalKey::Tab,
+                PhysicalKey::B,
+                PhysicalKey::Enter,
+            ],
+        );
+        assert_eq!(s.page(), Page::Password);
+        assert_eq!(
+            s.notice(),
+            if dutch {
+                "Wachtwoorden komen niet overeen"
+            } else {
+                "Passwords do not match"
+            }
+        );
+        assert_eq!(s.held_secret_bytes(), 0);
+    }
+}
+
+#[test]
 fn held_enter_or_space_activates_exactly_once() {
     let mut failures = Vec::new();
     for d in DISPLAYS {
@@ -330,6 +524,10 @@ fn held_enter_or_space_activates_exactly_once() {
                             failures
                                 .push(format!("held Space in field at {d:?}: {:?}", held.query));
                         }
+                        continue;
+                    }
+                    if is_text_field(start, k) && key == PhysicalKey::Space {
+                        // Typing repeats in every text field.
                         continue;
                     }
                     let once = by_key(start, d, k, key, 0);

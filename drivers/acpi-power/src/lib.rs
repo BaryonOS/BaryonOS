@@ -24,6 +24,9 @@ const FADT_PM1B_EVT_OFFSET: usize = 60;
 const PM1_EVT_LEN_OFFSET: usize = 88;
 const FADT_X_PM1A_EVT_OFFSET: usize = 148;
 const FADT_X_PM1B_EVT_OFFSET: usize = 160;
+const FADT_RESET_REG_OFFSET: usize = 116;
+const FADT_RESET_VALUE_OFFSET: usize = 128;
+const FADT_RESET_REG_SUP: u32 = 1 << 10;
 /// Real-mode wake entries must lie in conventional memory below the
 /// legacy video/BIOS window and be 16-byte aligned (CS:IP = entry>>4:0).
 const REAL_MODE_WAKE_LIMIT: u64 = 0xa_0000;
@@ -70,6 +73,7 @@ pub enum Error {
     MissingPm1aEventBlock,
     InvalidWakeEntry,
     ExtendedVectorUndefined,
+    ResetUnsupported,
 }
 
 /// One PM1 control-register setting extracted from the validated tables.
@@ -118,6 +122,24 @@ impl S5Plan {
 
     pub const fn pm1b(self) -> Option<Pm1Setting> {
         self.pm1b
+    }
+}
+
+/// The FADT RESET_REG as one System-I/O byte write. Parsed data only: like
+/// `Pm1Setting`, it grants no port access and must not come from IPC.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ResetRegister {
+    port: u16,
+    value: u8,
+}
+
+impl ResetRegister {
+    pub const fn port(self) -> u16 {
+        self.port
+    }
+
+    pub const fn value(self) -> u8 {
+        self.value
     }
 }
 
@@ -587,6 +609,33 @@ fn validate_sdt(bytes: &[u8], signature: [u8; 4]) -> Result<(), Error> {
         return Err(Error::InvalidChecksum);
     }
     Ok(())
+}
+
+/// Validates a raw FADT snapshot and extracts RESET_REG/RESET_VALUE. Only the
+/// System-I/O byte form (q35: ICH9 RST_CNT) is accepted; a memory or PCI
+/// configuration reset register is refused, never guessed.
+pub fn parse_reset(fadt: &[u8]) -> Result<ResetRegister, Error> {
+    validate_sdt(fadt, *b"FACP")?;
+    let flags = read_u32(fadt, FADT_FLAGS_OFFSET).ok_or(Error::InvalidFadtLength)?;
+    // An ACPI 1.0 FADT ends before RESET_VALUE.
+    let value = *fadt
+        .get(FADT_RESET_VALUE_OFFSET)
+        .ok_or(Error::ResetUnsupported)?;
+    if flags & FADT_RESET_REG_SUP == 0 {
+        return Err(Error::ResetUnsupported);
+    }
+    let gas = &fadt[FADT_RESET_REG_OFFSET..FADT_RESET_VALUE_OFFSET];
+    if gas[0] != 1 || gas[1] != 8 || gas[2] != 0 || gas[3] > 1 {
+        return Err(Error::InvalidGas);
+    }
+    let address = read_u64(gas, 4).ok_or(Error::InvalidGas)?;
+    if address == 0 || address > u64::from(u16::MAX) {
+        return Err(Error::InvalidRegisterAddress);
+    }
+    Ok(ResetRegister {
+        port: address as u16,
+        value,
+    })
 }
 
 /// The DSDT address a FADT declares (X_DSDT before DSDT). The kernel uses it
@@ -1120,7 +1169,8 @@ extern crate std;
 #[cfg(test)]
 mod tests {
     use super::{
-        fadt_facs_address, parse_s3, parse_s5, AcpiTableSnapshot, Error, S5Plan, TableSnapshot,
+        fadt_facs_address, parse_reset, parse_s3, parse_s5, AcpiTableSnapshot, Error, S5Plan,
+        TableSnapshot,
     };
     use std::vec;
     use std::vec::Vec;
@@ -1305,6 +1355,54 @@ mod tests {
         let mut bad = facs.clone();
         bad[0] = b'?';
         assert_eq!(s3(&bad, facs_address), Err(Error::InvalidSignature));
+    }
+
+    fn reset_fadt(flags: u32, gas: [u8; 4], address: u64, value: u8) -> Vec<u8> {
+        let mut bytes = fadt(0x404, 0);
+        bytes.resize(129, 0);
+        bytes[112..116].copy_from_slice(&flags.to_le_bytes());
+        bytes[116..120].copy_from_slice(&gas);
+        bytes[120..128].copy_from_slice(&address.to_le_bytes());
+        bytes[128] = value;
+        finish_table(bytes, b"FACP")
+    }
+
+    #[test]
+    fn extracts_only_a_supported_system_io_byte_reset_register() {
+        const SUP: u32 = 1 << 10;
+        let io = [1, 8, 0, 1];
+        let reset = parse_reset(&reset_fadt(SUP, io, 0xcf9, 0x0f)).unwrap();
+        assert_eq!((reset.port(), reset.value()), (0xcf9, 0x0f));
+        assert!(parse_reset(&reset_fadt(SUP, [1, 8, 0, 0], 0xcf9, 6)).is_ok());
+        assert_eq!(parse_reset(&fadt(0x404, 0)), Err(Error::ResetUnsupported));
+        assert_eq!(
+            parse_reset(&reset_fadt(0, io, 0xcf9, 6)),
+            Err(Error::ResetUnsupported)
+        );
+        for gas in [
+            [0, 8, 0, 1],
+            [2, 8, 0, 1],
+            [1, 16, 0, 1],
+            [1, 8, 1, 1],
+            [1, 8, 0, 2],
+        ] {
+            assert_eq!(
+                parse_reset(&reset_fadt(SUP, gas, 0xcf9, 6)),
+                Err(Error::InvalidGas)
+            );
+        }
+        for address in [0, 0x1_0000] {
+            assert_eq!(
+                parse_reset(&reset_fadt(SUP, io, address, 6)),
+                Err(Error::InvalidRegisterAddress)
+            );
+        }
+        let mut bad = reset_fadt(SUP, io, 0xcf9, 6);
+        bad[9] ^= 1;
+        assert_eq!(parse_reset(&bad), Err(Error::InvalidChecksum));
+        bad[9] ^= 1;
+        bad[0] = b'?';
+        assert_eq!(parse_reset(&bad), Err(Error::InvalidSignature));
     }
 
     #[test]

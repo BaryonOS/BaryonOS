@@ -463,17 +463,33 @@ fn nv_write_policy_and_password_sizes_are_bounded() {
     });
     assert_eq!(c.len(), 99);
     assert_eq!(&c[18..31], &pw_area(&[])[..]);
-    // 32-byte password + 64 data = 131 > 128: refused, nothing written.
+    // Largest password (32 B) + 64 data = 131 B, within MAX_COMMAND since
+    // the O2 raise; the field bounds below still refuse anything larger.
     let pw = [1u8; 32];
+    let c = enc(Request::NvWrite {
+        index: index(0x0100_B311),
+        auth: Auth::Password(Password::new(&pw).unwrap()),
+        data: &data,
+        offset: 0,
+    });
+    assert_eq!(c.len(), 131);
+    // The caller's buffer still bounds the command: nothing is written.
+    let mut small = [0xa5u8; 130];
     assert_eq!(
-        enc_err(Request::NvWrite {
-            index: index(0x0100_B311),
-            auth: Auth::Password(Password::new(&pw).unwrap()),
-            data: &data,
-            offset: 0,
-        }),
-        Error::Length
+        codec::encode(
+            Request::NvWrite {
+                index: index(0x0100_B311),
+                auth: Auth::Password(Password::new(&pw).unwrap()),
+                data: &data,
+                offset: 0,
+            },
+            &mut small
+        )
+        .err(),
+        Some(Error::Length)
     );
+    assert!(small.iter().all(|&b| b == 0xa5));
+    assert!(Password::new(&[1u8; 33]).is_err());
     let d = [0u8; 65];
     for n in [0usize, 65] {
         assert_eq!(
@@ -1123,15 +1139,16 @@ fn nv_write_owner_matches_the_swtpm_transcript_and_is_bounded() {
     truncations_fail(req, &good);
     // A policy trailer answers a password session: refused.
     assert!(decode(req(), &rsp_s(&[], &policy_tail())).is_err());
-    // 29-byte ownerAuth + 64 data = 128 fits; 30 bytes exceeds MAX_COMMAND.
-    let pw = [7u8; 30];
+    // 29-byte ownerAuth + 64 data = 128 B; the largest (32 B) is 131 B and
+    // fits since the O2 raise of MAX_COMMAND.
+    let pw = [7u8; 32];
     let at = |n: usize| Request::NvWriteOwner {
         index: index(trial_tpm::NV_HAUTH.handle),
         owner_auth: Password::new(&pw[..n]).unwrap(),
         data: &data,
     };
-    assert_eq!(enc(at(29)).len(), MAX_COMMAND);
-    assert_eq!(enc_err(at(30)), Error::Length);
+    assert_eq!(enc(at(29)).len(), 128);
+    assert_eq!(enc(at(32)).len(), 131);
     let d = [0u8; 65];
     for n in [0usize, 65] {
         assert_eq!(

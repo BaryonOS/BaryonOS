@@ -19,6 +19,8 @@ use volume_core::{service::Service, Status as VolumeStatus};
 const ORIGINAL: &str = "een week aan de kust\n\nwe reizen met de trein en fietsen door de duinen\nhet huisje ligt vlak bij zee";
 /// U03 writable rename; still matches the "reis" search of the later legs.
 const RENAMED: &str = "Reisverslag";
+/// FR-O07: occurs in ORIGINAL only, never in a document name.
+const BODY_WORD: &str = "duinen";
 const EDITED: &str = "een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee";
 
 fn key(
@@ -278,6 +280,26 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 snapshot(&ui, "library-cold-opened", directory.as_deref());
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
                 snapshot(&ui, "library-cold-history", directory.as_deref());
+                // FR-O07: a word that occurs only in the body, never in a name,
+                // finds the document through SEARCH (24) after the cold reopen.
+                plain(&mut ui, &mut seq, PhysicalKey::Escape);
+                plain(&mut ui, &mut seq, PhysicalKey::Escape);
+                ctrl(&mut ui, &mut seq, PhysicalKey::F);
+                // The field keeps the earlier "reis" query; clear it as a user would.
+                for _ in 0..4 {
+                    plain(&mut ui, &mut seq, PhysicalKey::Backspace);
+                }
+                assert_eq!(ui.view().workspace.query(), "");
+                text(&mut ui, &mut seq, BODY_WORD);
+                assert!(
+                    !RENAMED.to_lowercase().contains(BODY_WORD) && ORIGINAL.contains(BODY_WORD)
+                );
+                assert_eq!(ui.view().objects.len(), 1);
+                snapshot(&ui, "library-cold-content-search", directory.as_deref());
+                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().contents, Some(ORIGINAL));
+                assert_eq!(ui.view().title, RENAMED.as_bytes());
+                snapshot(&ui, "library-cold-content-opened", directory.as_deref());
             }
         })
         .unwrap()

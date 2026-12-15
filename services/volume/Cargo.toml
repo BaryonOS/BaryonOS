@@ -8,11 +8,14 @@ publish = false
 path = "src/lib.rs"
 
 [features]
-default = ["l2-install"]
+default = ["l2-install", "content-search"]
 # S09 L2 INSTALL/PROVENANCE_STAT service operations. On in the native
 # volume-docs service (built at opt-level "s" for the 64 KiB text bound);
 # off in the NAS native crates, where those operations answer NoSys.
 l2-install = []
+# SEARCH (24): read-only name and content search. Off in the NAS native
+# crates, where it answers NoSys like on an older peer.
+content-search = []
 
 [dependencies]
 catalog-core = { path = "../catalog" }
@@ -25,3 +28,7 @@ required-features = ["l2-install"]
 [[test]]
 name = "l2_restore"
 required-features = ["l2-install"]
+
+[[test]]
+name = "search"
+required-features = ["content-search"]

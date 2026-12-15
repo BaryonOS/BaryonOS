@@ -1,9 +1,9 @@
-# Nieuw OS - multidisciplinaire audit
+# Baryon OS - multidisciplinaire audit
 
 Datum: 3 november 2026, Europe/Amsterdam.
 
 **Resultaat:** alle zestien specialistische deelonderzoeken zijn opgeleverd.
-Nieuw OS heeft een eigen kernel, native diensten en betekenisvolle historische
+Baryon OS heeft een eigen kernel, native diensten en betekenisvolle historische
 VM-deelbewijzen. Een volledige persoonlijke, verbonden, toegankelijke,
 herstelbare en onderhoudbare productrelease is niet aangetoond. Er is één
 concrete securitybronbevinding met hoog vertrouwen, naast productgaten en
@@ -61,7 +61,7 @@ niet voor de na PR-review gewijzigde rapporten op de huidige head (zie §9).
 Mechanische citatencontrole bevestigt vindbaarheid en regelbereik,
 niet automatisch de inhoudelijke juistheid.
 
-Alle technische bevindingen over Nieuw OS zijn repository-observaties tegen de
+Alle technische bevindingen over Baryon OS zijn repository-observaties tegen de
 hierboven vastgepinde snapshot. Uitspraken over externe standaarden, hardware,
 wetgeving of andere besturingssystemen zijn niet onafhankelijk geverifieerd
 en gelden als `ONBEKEND` of als toetsvraag, niet als vastgestelde feiten.

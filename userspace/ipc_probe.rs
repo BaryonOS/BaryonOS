@@ -31,7 +31,7 @@ global_asm!(r#"
     .type _start,@function
 _start:
     cld
-    mov r12d, 0x40010000
+    mov r12d, 0x40020000
     mov r13, qword ptr [r12 + 16]
     xor r14d, r14d
     mov qword ptr [r12 + 48], 0
@@ -66,7 +66,7 @@ _start:
     jae .Lcomplete
     lea rbp, [r14 + r14*4]
     shl rbp, 4
-    add rbp, 0x40010100
+    add rbp, 0x40020100
     mov rbx, qword ptr [rbp + 72]
     mov rax, 0x0000ffff000001ff
     not rax
@@ -216,26 +216,26 @@ _start:
     mov rax, rdi
     add rax, rcx
     jc .Lfail
-    cmp rdi, 0x40010c00
+    cmp rdi, 0x40020c00
     jb .Lfail
-    cmp rdi, 0x40010e00
+    cmp rdi, 0x40020e00
     jae .Lbuffer_write
-    cmp rax, 0x40010e00
+    cmp rax, 0x40020e00
     ja .Lfail
     ret
 .Lbuffer_write:
-    cmp rdi, 0x40011000
+    cmp rdi, 0x40021000
     jb .Lfail
-    cmp rax, 0x40013000
+    cmp rax, 0x40023000
     ja .Lfail
     ret
 .Lreadable:
     mov rax, rdi
     add rax, rcx
     jc .Lfail
-    cmp rdi, 0x40010000
+    cmp rdi, 0x40020000
     jb .Lfail
-    cmp rax, 0x40014000
+    cmp rax, 0x40024000
     ja .Lfail
     ret
 

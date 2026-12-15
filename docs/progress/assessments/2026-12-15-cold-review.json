@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "605a3390c8c732935820e07b5b2c42cd6348f9ac",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/cold-delivery-1215",
+  "task": "FR-R02 detect guest restarts and early QEMU exits and isolate networked starts",
+  "previous_score": 46,
+  "summary": "Nineteen host tests passed. Three development KVM starts of the efcc149d6 image reached readiness and shut down via F10 in private networks. The runner returned 1 as required for an unmeasured development series. No C3 or C6 result. FR-R02 remains open."
+}

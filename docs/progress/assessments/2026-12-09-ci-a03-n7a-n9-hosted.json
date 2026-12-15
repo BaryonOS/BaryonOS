@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "f0fb0473f4bfd3159b5be719c06aaa2ec80d4277",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/a03-n7a-hosted-20261209",
+  "task": "Hosted nas-core task-grant-volume steps for the A03 N7a and N9 cases of #900 (#494).",
+  "previous_score": 46,
+  "criteria": ["A03"],
+  "summary": "46/100 unchanged. The task-grant-volume job gains two steps with their own build and target directories: volume-ask-unowned (N7a) and volume-helper-same-session (N9), each raw 33 and accepted locally under KVM, about 12 s each on the hosted pattern. Evidence paths are preserved. No acceptance claim; A03 stays open."
+}

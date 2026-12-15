@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "eaa62aac3490644d49ebe455e213696891b9c2a7",
+  "assessment_basis": "parent_commit",
+  "branch": "k/net-link-ab-cd",
+  "task": "K evidence-helper follow-up to #602 (R02-C3): every unguarded cd in the k-sched-continue A/B helpers (ab-k.sh, win-abc-run.sh, net-link-ab-run.sh) now exits on failure, so a failed cd cannot build or run in another side's tree; the README records that the published runs used the earlier form",
+  "previous_score": 46,
+  "criteria": [
+    "R02"
+  ],
+  "summary": "46/100 unchanged. Local helper scripts only; no kernel, gate or evidence result changes. bash -n and shellcheck -S error pass on all four helpers, and a guard check with missing trees stops net-link-ab-run.sh after its first run (script exit 1, exit.txt exit=cd-failed, summary line 'a0 exit=cd-failed stopped'). The helpers themselves were not re-run. No criterion is accepted by this change."
+}

@@ -651,6 +651,8 @@ fn retained_calculator_exact_pixels_work_reduction_and_partial_supersede() {
         let mut a = app(&h, scale);
         a.enable_retained().unwrap();
         finish(&mut a);
+        assert!(!a.model().active(), "empty input cannot establish focus");
+        assert_retained_calculator_pixels(&a, &h.borrow(), scale);
         assert_eq!(a.surface_counts().committed_tiles, geometry().tiles());
         assert_eq!(a.surface_counts().retained_tiles, 0);
         let before = a.surface_counts();
@@ -658,6 +660,7 @@ fn retained_calculator_exact_pixels_work_reduction_and_partial_supersede() {
         finish(&mut a);
         assert_eq!(a.model().expression(), "2");
         assert_eq!(a.model().evaluations(), 0);
+        assert!(a.model().active(), "first key must activate the field");
         let after = a.surface_counts();
         assert!(after.retained_tiles > before.retained_tiles);
         let old_full_sends: u64 = (0..geometry().tiles())
@@ -1406,6 +1409,26 @@ fn input_failure_is_visible_but_cannot_be_a_fake_ready_and_stop_attempts_every_o
     h.borrow_mut().fail_close = true;
     assert!(matches!(a.stop_clean(), Err(Error::Cleanup(_))));
     assert_eq!(h.borrow().closed.len(), 4);
+}
+#[test]
+fn escape_cancel_preserves_input_until_explicit_adapter_stop() {
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    keys(&h, &mut a, &[0x03, 0x83]);
+    assert_eq!(a.model().expression(), "2");
+    keys(&h, &mut a, &[0x01, 0x81]);
+    assert_eq!(a.model().expression(), "");
+    assert!(h.borrow().closed.is_empty());
+    let accepted = a.evidence().input_acks;
+    keys(&h, &mut a, &[0x04, 0x84]);
+    assert_eq!(a.model().expression(), "3");
+    assert_eq!(a.evidence().input_acks, accepted + 2);
+    let pairs = h.borrow().pairs;
+    a.stop_clean().unwrap();
+    assert_closed_pairs(&h.borrow(), pairs);
+    assert_eq!(h.borrow().closed.len(), 4);
+    assert!(!a.can_idle());
+    assert!(h.borrow().engine.check_invariants());
 }
 #[test]
 fn bootstrap_rejects_aliases_hidden_document_metadata_and_unbound_principals() {

@@ -29,7 +29,7 @@ The kernel receives this artifact via `NOS_USER_ELF`; root owns the embed/build 
 
 ## Fixed interface with the kernel
 
-ELF: `ET_EXEC`, AMD64 little-endian, entry/text at `0x40000000` with RO/X; data at `0x40010000` with RW/NX. The linker script bounds the text to before data and keeps the data area exactly 32 bytes. Kernel mapping grants the actual page rights; ELF flags on their own do not.
+ELF: `ET_EXEC`, AMD64 little-endian, entry/text at `0x40000000` with RO/X; data at `0x40020000` with RW/NX. The linker script bounds the text to before data and keeps the data area exactly 32 bytes. Kernel mapping grants the actual page rights; ELF flags on their own do not.
 
 Four little-endian `u64` fields, filled in by the kernel before process start:
 

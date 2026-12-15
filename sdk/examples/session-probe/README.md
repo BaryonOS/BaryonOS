@@ -9,7 +9,7 @@ means the kernel bootstrap opened the first session. No allocator, new
 dependencies, privileged I/O, display, entropy, network or personal data.
 
 The probe reuses `../materiaal/linker.ld` (RX entry at `0x40000000`, private
-RW startup page at `0x40010000`) and the scalar build flags of
+RW startup page at `0x40020000`) and the scalar build flags of
 `../ipc-wait-probe`. `_start` executes `cld`, checks SysV entry
 `RSP % 16 == 8` and jumps to Rust.
 

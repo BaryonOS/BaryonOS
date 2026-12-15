@@ -793,6 +793,46 @@ impl<'a, S: Storage> Service<'a, S> {
         ns.status = NamespaceStatus::Evicted;
         self.persist()
     }
+
+    /// Optional third administrator transaction: remove an `Evicted` tombstone
+    /// so its slot can hold a new offer. Any other status is `Conflict`
+    /// (withdraw first with `evict`). The highest occupied row moves into the
+    /// freed slot, so the snapshot keeps its gap-free canonical form; its RAM
+    /// handles follow it. Afterwards the purged id is `NotFound`, never
+    /// `Denied`. A new offer still gets a new random id, never the old one.
+    pub fn purge(&mut self, caller: Principal, namespace: &[u8; 32]) -> Result<(), Error> {
+        self.admin(caller)?;
+        let index = self.namespace(namespace)?;
+        let evicted = self.work.state.namespaces[index]
+            .is_some_and(|ns| ns.status == NamespaceStatus::Evicted);
+        if !evicted {
+            return Err(Error::Conflict);
+        }
+        let last = self
+            .work
+            .state
+            .namespaces
+            .iter()
+            .rposition(Option::is_some)
+            .ok_or(Error::NotFound)?;
+        self.work.next = self.work.state;
+        self.work.next.namespaces[index] = self.work.next.namespaces[last];
+        self.work.next.namespaces[last] = None;
+        self.persist()?;
+        // Eviction already dropped these; never let one outlive its row.
+        self.drop_handles(index);
+        for session in self.work.sessions.iter_mut().flatten() {
+            if session.namespace == last {
+                session.namespace = index;
+            }
+        }
+        for upload in self.work.uploads.iter_mut().flatten() {
+            if upload.namespace == last {
+                upload.namespace = index;
+            }
+        }
+        Ok(())
+    }
 }
 
 fn random(entropy: &mut impl Entropy) -> Result<[u8; 32], Error> {

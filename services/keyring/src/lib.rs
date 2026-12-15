@@ -34,6 +34,7 @@ const _: fn() = || {
 };
 
 pub mod health;
+pub mod o2;
 pub mod persistent;
 pub mod random;
 pub mod records;
@@ -208,6 +209,10 @@ pub struct Service {
     revoke_pending: [u16; DOMAINS],
     /// A commit returned `Unknown`; no further durable operation is attempted.
     uncertain: bool,
+    /// O5 mutation freeze: set by `freeze_for_lock`, never cleared.
+    frozen: bool,
+    /// The freeze commit returned `Ok`; the final state is durable.
+    lock_committed: bool,
     operations: u32,
     random: random::Pool,
     pub counters: Counters,
@@ -250,6 +255,8 @@ impl Service {
             pending: [0; DOMAINS],
             revoke_pending: [0; DOMAINS],
             uncertain: false,
+            frozen: false,
+            lock_committed: false,
             operations: 0,
             random: random::Pool::new(),
             counters: Counters {
