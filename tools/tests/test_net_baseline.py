@@ -141,6 +141,19 @@ class AiLeakSequenceTest(unittest.TestCase):
                           *EXIT("AI", 2), *AFTER(), *(f"NETSVC:AI_FENCE:{k:020d}:{0:020d}" for k in AI_FENCE[:fence]),
                           fail]) + "\n"
 
+    def test_boot_must_be_followed_by_manifest(self):
+        from run_network_service import BOOT, ai_leak_sequence, leak_sequence
+        for parse_leak in (ai_leak_sequence, leak_sequence):
+            with self.subTest(parser=parse_leak.__name__), self.assertRaises(ValueError):
+                parse_leak("\n".join(BOOT))
+
+    def test_extra_counter_fails_the_report(self):
+        from run_network_service import AI_COUNTERS, sequence
+        counters = [N("NETSVC:AI_" + name, 0) for name in AI_COUNTERS]
+        tail = "\n".join([*counters, counters[-1], "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+        with self.assertRaisesRegex(ValueError, "duplicate or early AI fence counter"):
+            sequence(self.serial(fence=12, fail=tail), "ai-deny")
+
     def test_only_the_fence_stop_is_accepted(self):
         from run_network_service import ai_leak_sequence
         self.assertEqual(ai_leak_sequence(self.serial())["failed_fence_word"], 440)

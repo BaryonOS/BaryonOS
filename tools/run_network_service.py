@@ -379,7 +379,8 @@ def sequence(stdout, case="normal"):
         ai_counter_match = re.fullmatch(r"NETSVC:AI_(TX_SUBMITTED|NET_DENIED|IPC_DENIED|SPAWN_DENIED|QUEUED):([0-9]{20})", line) if ai else None
         if ai_counter_match:
             name, value = ai_counter_match.groups()
-            if (name != AI_COUNTERS[len(ai_counters)] or ai_ticks is not None
+            if (len(ai_counters) >= len(AI_COUNTERS)
+                    or name != AI_COUNTERS[len(ai_counters)] or ai_ticks is not None
                     or set(ai_fence) != set(AI_FENCE)):
                 raise ValueError("Reordered, duplicate or early AI fence counter")
             ai_counters[name] = integer(int(value))
@@ -580,7 +581,7 @@ def leak_sequence(stdout):
         raise ValueError("Missing/duplicate actual EBS marker")
     start = lines.index(BOOT[0])
     if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
-            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+            or tuple(lines[start:start + len(BOOT) + 1]) != BOOT + ("NETSVC:MANIFEST:PASS",)):
         raise ValueError("Native boot or manifest order differs")
     body = lines[start + len(BOOT) + 1:]
     if [line for line in body if "FAIL" in line] != [net_baseline.LEAK] or body[-1] != net_baseline.LEAK:
@@ -618,7 +619,7 @@ def ai_leak_sequence(stdout):
         raise ValueError("Missing/duplicate actual EBS marker")
     start = lines.index(BOOT[0])
     if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
-            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+            or tuple(lines[start:start + len(BOOT) + 1]) != BOOT + ("NETSVC:MANIFEST:PASS",)):
         raise ValueError("Native boot or manifest order differs")
     body = lines[start + len(BOOT) + 1:]
     if [line for line in body if "FAIL" in line] != [AI_LEAK] or body[-1] != AI_LEAK:
