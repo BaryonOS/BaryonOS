@@ -1,0 +1,47 @@
+# GitHub App key broker (#494 c7587658686, B review c7587811356). Installed root-owned by
+# tools/github_app_broker_setup.sh; never run from a checkout (M2).
+[Unit]
+Description=BaryonOS GitHub App key broker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=baryonos-ghapp
+Group=baryonos-ghapp
+SupplementaryGroups=baryonos-ghapp-clients
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/baryonos-ghapp/github_app_broker.py serve
+UMask=0077
+StateDirectory=baryonos-ghapp
+StateDirectoryMode=0700
+RuntimeDirectory=baryonos-ghapp
+RuntimeDirectoryMode=0750
+StandardOutput=journal
+StandardError=journal
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
