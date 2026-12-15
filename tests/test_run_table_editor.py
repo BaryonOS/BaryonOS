@@ -168,6 +168,28 @@ class FormatAppOptIn(unittest.TestCase):
 
 
 class FailedSetupReport(unittest.TestCase):
+    def test_setup_cannot_restart_the_deadline(self):
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            directory = Path(tmp)
+            with (patch.object(table, "BUILD", directory),
+                  patch.object(table.time, "monotonic", side_effect=[10, 41, 42]),
+                  patch.object(table, "source_hash", return_value="a" * 64),
+                  patch.object(table.subprocess, "check_output", return_value="0" * 40),
+                  patch.object(table, "validate_build", return_value={}),
+                  patch.object(table, "environment", return_value={"PATH": ""}),
+                  patch.object(table.shutil, "which", return_value=sys.executable),
+                  patch.object(table, "firmware", return_value=(directory / "code", directory / "vars")),
+                  patch.object(table, "generate_oracle") as oracle,
+                  patch.object(table.subprocess, "Popen") as native):
+                result = table.run(timeout=30, bios_rom=directory / "bios", vga_rom=directory / "vga")
+            self.assertFalse(result["passed"])
+            self.assertIn("TimeoutError", result["error"])
+            self.assertEqual(result["duration_s"], 32)
+            oracle.assert_not_called()
+            native.assert_not_called()
+
     def test_setup_errors_replace_an_old_pass_without_starting_qemu(self):
         """Injected host failures must publish current false, never stale true."""
         parent = Path(table.ROOT) / "build"

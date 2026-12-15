@@ -156,7 +156,7 @@ pub extern "C" fn viewer_main() -> ! {
         mut input,
         mut surface,
         geometry,
-    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step));
+    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     let load = viewer.begin(SELECTION).unwrap_or_else(|_| fail(20));
     viewer
@@ -180,7 +180,10 @@ pub extern "C" fn viewer_main() -> ! {
                 done(&config, stop.notify_supervisor());
             }
             match message.payload() {
-                [7] if window_session && !paused => {
+                // Init was already sent the pause acknowledgement. A repeated
+                // pause cannot retire twice or extend the recovery deadline.
+                [7] if window_session && paused => {}
+                [7] if window_session => {
                     lifecycle::pause(&mut viewer, &mut input, &mut surface)
                         .unwrap_or_else(|_| fail(60));
                     paused = true;
@@ -197,7 +200,7 @@ pub extern "C" fn viewer_main() -> ! {
                         input: mut replacement_input,
                         surface: mut replacement_surface,
                         geometry,
-                    } = open(&next, true, POLLS).unwrap_or_else(|step| fail(58 + step));
+                    } = open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     if lifecycle::resume(&mut viewer, &next, geometry, replacement_input.binding())
                         .is_err()
                     {

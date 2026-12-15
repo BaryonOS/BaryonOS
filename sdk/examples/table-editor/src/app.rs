@@ -134,7 +134,7 @@ pub extern "C" fn table_main() -> ! {
         mut input,
         mut surface,
         mut geometry,
-    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step));
+    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     let mut editor = Editor::sample().unwrap_or_else(|_| fail(8));
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
@@ -155,7 +155,10 @@ pub extern "C" fn table_main() -> ! {
                     }
                     done(&config, message.payload() == [5]);
                 }
-                [7] if window_session && !paused => {
+                // Init was already sent the pause acknowledgement. A repeated
+                // pause cannot retire twice or extend the recovery deadline.
+                [7] if window_session && paused => {}
+                [7] if window_session => {
                     if !(input.retire().is_ok() & surface.retire().is_ok()) {
                         fail(60)
                     }
@@ -168,7 +171,8 @@ pub extern "C" fn table_main() -> ! {
                     if !config.accepts_replacement(&next) {
                         fail(62);
                     }
-                    let channels = open(&next, true, POLLS).unwrap_or_else(|step| fail(58 + step));
+                    let channels =
+                        open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     geometry = channels.geometry;
                     surface = channels.surface;
                     input = channels.input;
