@@ -636,6 +636,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         })
     }
 
+    /// A reused slot may retain a nonzero revision before its first save.
+    pub fn has_saved_document(&self) -> bool {
+        self.loaded.is_some_and(|loaded| !loaded.created)
+    }
+
     pub fn is_dirty(&self) -> bool {
         self.loaded.is_some_and(|l| {
             l.created

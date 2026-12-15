@@ -784,3 +784,39 @@ fn a_confirmed_purge_with_failed_refresh_removes_the_stale_action() {
         );
     });
 }
+
+#[test]
+fn new_draft_can_be_saved_but_not_deleted_until_committed() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.create().unwrap();
+        input.press(&mut ui, PhysicalKey::Menu);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let enabled = |id| {
+            nodes[..count]
+                .iter()
+                .find(|node| node.id == id)
+                .unwrap()
+                .actions
+                .activate
+        };
+        assert!(enabled(SemanticId::Save));
+        assert!(!enabled(SemanticId::DeleteDocument));
+        assert_eq!(
+            ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation),
+            Err(Error::InvalidInput)
+        );
+        input.shift(&mut ui, PhysicalKey::Tab);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().document_menu.unwrap().selected, 2);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
+        input.press(&mut ui, PhysicalKey::Menu);
+        ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
+            .unwrap();
+        assert_eq!(ui.view().status, Status::Deleted);
+    });
+}

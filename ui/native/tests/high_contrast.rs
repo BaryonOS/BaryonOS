@@ -51,6 +51,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         scroll: 0,
         editable: true,
         can_save: false,
+        can_delete: false,
         can_inspect: false,
         saving: false,
         document_dirty: false,
@@ -109,6 +110,9 @@ fn exercise_states(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
     dialog.focus = Focus::SaveAndBack;
     visit("dialog", dialog);
     let mut menu = editor;
+    // Preserve the frozen synthetic menu with both action styles enabled.
+    // The controller tests exercise real read-only and new-draft policy.
+    menu.can_delete = true;
     menu.document_menu = Some(DocumentMenu {
         bounds: nieuw_os_materiaal::Rect {
             x: 24,
@@ -153,6 +157,37 @@ fn viewports() -> impl Iterator<Item = Viewport> {
     ]
     .map(|(w, h, s)| Viewport::new(w, h, s, 1).unwrap())
     .into_iter()
+}
+
+#[test]
+fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
+    for viewport in viewports() {
+        exercise_states(viewport, |name, mut state| {
+            if name != "menu" {
+                return;
+            }
+            let bounds = state
+                .document_menu
+                .unwrap()
+                .item(4)
+                .physical(viewport.scale());
+            state.tool = DocumentTool::Write;
+            state.editable = true;
+            assert!(state.can_save && state.can_delete);
+            let enabled = pixels(state);
+            state.can_delete = false;
+            let disabled = pixels(state);
+            let mut changed = false;
+            for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
+                if *a != b {
+                    let i = i as u32;
+                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        });
+    }
 }
 
 #[test]
