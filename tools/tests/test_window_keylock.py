@@ -49,3 +49,27 @@ class WindowKeylock(unittest.TestCase):
                     patch.object(session, "load_json", return_value=manifest), patch.object(session, "check_esp"), \
                     self.assertRaisesRegex(ValueError, "Wrong native app set"):
                 session.validate_build("fixture", feature)
+
+    def test_auth_elf_inspection_uses_the_compilers_absolute_target(self):
+        import runpy
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import build_users
+        script = Path(__file__).resolve().parents[2] / "sdk/examples/window-session/build.py"
+        with patch.object(sys, "path", sys.path.copy()):
+            build = runpy.run_path(str(script))
+        outputs = [SimpleNamespace(stdout=f"rustc {build['TOOLCHAIN']} test\nhost: test"),
+                   SimpleNamespace(stdout="sysroot"), SimpleNamespace(returncode=0)]
+        env = {"CARGO_TARGET_DIR": "target/session"}
+        with patch.object(sys, "argv", [str(script), "--auth-principal"]), \
+                patch.dict(build["main"].__globals__, toolchain_environment=lambda: env,
+                           sha256=lambda _: "fixture", path_remaps=lambda _: []), \
+                patch.object(build_users, "inspect_user", return_value={}) as inspect, \
+                patch.object(Path, "is_file", return_value=True), patch("builtins.print"), \
+                patch("subprocess.run", side_effect=outputs) as run:
+            self.assertEqual(build["main"](), 0)
+        target = Path(run.call_args.kwargs["env"]["CARGO_TARGET_DIR"])
+        self.assertEqual(target, (script.parents[3] / "target/session").resolve())
+        self.assertEqual({call.args[0] for call in inspect.call_args_list},
+                         {target / "x86_64-unknown-none/release" / name
+                          for name in ("window-init", "window-compositor", "window-auth")})
