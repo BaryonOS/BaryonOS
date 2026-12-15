@@ -158,7 +158,9 @@ def apps_ready(serial: bytes) -> bool:
     """The latest init snapshot must show all six roles before settling."""
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
-    lines = serial.split(b"\n")[:-1]
+    lines = serial.splitlines()
+    if lines and not serial.endswith((b"\r", b"\n")):
+        lines.pop()  # An unterminated END is not evidence of a complete snapshot.
     if begin not in lines:
         return False
     final = lines[len(lines) - lines[::-1].index(begin):]
@@ -171,14 +173,15 @@ def apps_ready(serial: bytes) -> bool:
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
                      feature: str = FEATURES[0]) -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
+    # Report the guest failure even if startup never produced an init snapshot.
+    if failure := FAILURE.search(serial):
+        return False, failure.group().decode(errors="replace")
+    serial = serial.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete six-role window init snapshot"
     if case == "default":
         return evaluate(serial)
     try:
-        failure = FAILURE.search(serial)
-        if failure:
-            raise ValueError(failure.group().decode(errors="replace"))
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
             raise ValueError("missing manifest marker")
         found = records(serial)
