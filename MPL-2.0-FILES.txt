@@ -186,6 +186,7 @@ kernel/src/m2/m3/nas.rs
 kernel/src/m2/m3/network.rs
 kernel/src/m2/m3/network_dhcp.rs
 kernel/src/m2/m3/network_service.rs
+kernel/src/m2/m3/network_tls1.rs
 kernel/src/m2/m3/network_tx.rs
 kernel/src/m2/m3/ps2.rs
 kernel/src/m2/m3/qsim.rs
@@ -245,6 +246,12 @@ sdk/examples/audio-clip/src/lib.rs
 sdk/examples/audio-clip/src/main.rs
 sdk/examples/audio-clip/tests/clip.rs
 sdk/examples/audio-clip/tests/interop.py
+sdk/examples/audio-player/Cargo.toml
+sdk/examples/audio-player/src/broker.rs
+sdk/examples/audio-player/src/lib.rs
+sdk/examples/audio-player/src/wire.rs
+sdk/examples/audio-player/tests/broker.rs
+sdk/examples/audio-player/tests/player.rs
 sdk/examples/calculator/Cargo.toml
 sdk/examples/calculator/build.py
 sdk/examples/calculator/linker.ld
@@ -447,6 +454,14 @@ sdk/examples/tcp-probe/peer.py
 sdk/examples/tcp-probe/src/contract.rs
 sdk/examples/tcp-probe/src/main.rs
 sdk/examples/tcp-probe/test_peer.py
+sdk/examples/tls-principal/Cargo.toml
+sdk/examples/tls-principal/build.py
+sdk/examples/tls-principal/linker.ld
+sdk/examples/tls-principal/src/bin/consumer.rs
+sdk/examples/tls-principal/src/fixture.rs
+sdk/examples/tls-principal/src/lib.rs
+sdk/examples/tls-principal/src/link.rs
+sdk/examples/tls-principal/src/main.rs
 sdk/examples/update/Cargo.toml
 sdk/examples/update/build.py
 sdk/examples/update/linker.ld
@@ -621,6 +636,10 @@ services/net-config/src/time.rs
 services/net-config/tests/dhcp_client.rs
 services/net-config/tests/service.rs
 services/net-config/tests/slaac.rs
+services/net-fetch/Cargo.toml
+services/net-fetch/src/lib.rs
+services/net-fetch/src/native.rs
+services/net-fetch/src/tests.rs
 services/net-protocol/Cargo.toml
 services/net-protocol/src/arp.rs
 services/net-protocol/src/dhcp.rs
@@ -644,6 +663,8 @@ services/net-stack/tests/conversation.rs
 services/net-stack/tests/hostile_ingress.rs
 services/net-stack/tests/withheld_transmission.rs
 services/net-tls/Cargo.toml
+services/net-tls/examples/tls1_test_fixture.rs
+services/net-tls/examples/tls1_test_peer.rs
 services/net-tls/src/lib.rs
 services/net-tls/src/profile.rs
 services/net-tls/src/random.rs
@@ -803,6 +824,7 @@ tools/run_system.py
 tools/run_system_clock.py
 tools/run_task_grant.py
 tools/run_tcp_system.py
+tools/run_tls1.py
 tools/run_tpm.py
 tools/run_update.py
 tools/run_volume.py
@@ -853,6 +875,7 @@ tools/tests/test_network_dhcp_peer.py
 tools/tests/test_package_windows_qemu.py
 tools/tests/test_random.py
 tools/tests/test_rtc.py
+tools/tests/test_run_tls1.py
 tools/tests/test_smp_serial.py
 tools/tests/test_snapshot_wipe.py
 tools/tests/test_system_clock.py
@@ -872,6 +895,7 @@ tools/windows-qemu/Acceleration.ps1
 tools/windows-qemu/Start-NieuwOS.ps1
 tools/windows-qemu/Test-Acceleration.ps1
 tools/windows-qemu/Test-Launcher.ps1
+tools/windows-qemu/VarStore.ps1
 ui/graphics/Cargo.toml
 ui/graphics/scripts/generate_font.py
 ui/graphics/src/damage.rs

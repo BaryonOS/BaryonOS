@@ -77,6 +77,7 @@ OBSERVE, RECALL, CLASSIFY, ABSTRACT, VALIDATE, REMEMBER, APPLY, MEASURE, CORRECT
 |---|---|
 | Decision rules GR-01 to GR-11 | hosted Graphify memory; query "decision rule GR-" |
 | Owner decisions and operational history | issue #503 (PR guard) and #494 (CI) |
+| Owner decision package of 9 December 2026 (A04 Chromium, B05 preparation, J D2–D4, P NAS anchor) and the routed cross-track blocker list | issue #667 (issuecomment-7550151239; blocker list issuecomment-7550544201); each owning track records its part in its own `CURRENT.md` and ADRs |
 | Durable G handoff and newer handoff notes | comments on PR #585 (first: issuecomment-7204907599) |
 | Specialist role contracts | `.agents/roles/specialist_*.md` (G-C1) |
 | Rubric v3 working proposal (not a decision) | `docs/handoffs/G/RUBRIC-V3-PROPOSAL.md` |

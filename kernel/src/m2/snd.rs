@@ -36,8 +36,8 @@ use pci_core::{Mechanism1, PciAddress, PciConfigAccess};
 use virtio_core::{parse_capabilities_for, Bar, Region, Regions};
 
 /// IF0 fixture MMIO window (`if0-device-window`); xHCI is excluded here.
-const WINDOW: u64 = 0x3f200000;
-const WINDOW_PAGES: u64 = 64;
+const WINDOW: u64 = super::paging::SND_MMIO;
+const WINDOW_PAGES: u64 = super::paging::SND_PAGES;
 /// Provisional fixture address (B4); not a VM-FR inventory reservation.
 const FIXTURE: PciAddress = PciAddress {
     segment: 0,

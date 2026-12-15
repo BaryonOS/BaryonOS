@@ -1,5 +1,7 @@
 # AUDIT-03 - reproduceerbaarheid en bewijsbinding
 
+*Redactionele noot (ADR-PRODUCT-NAME-20261209): de huidige zichtbare productnaam is "Baryon OS"; het citaat hieronder behoudt de oorspronkelijke tekst.*
+
 **Bronmetadata:** primaire repositorybron: *Nieuw OS — “Add OS specialist
 agent profiles”*, auteur/organisatie S.W.J.B.M. van Ieperen, 3 november 2026,
 commit `beafdedfc188154fe7285848fbd411e651013f54`
@@ -363,7 +365,7 @@ PY
   Alle conclusies gelden voor de vaste lokale commit.
 - Geen fysieke hardwaretest, echte gegevens, credentials, accountauthenticatie,
   NAS/provider of onafhankelijke menselijke review. Een Windows-host die een
-  VM uitvoert is geen E7-driveracceptatie voor Nieuw OS.
+  VM uitvoert is geen E7-driveracceptatie voor Baryon OS.
 - De source-v3-hash wordt conform de bestaande helper gebruikt. Gelijkheid
   daarvan is geen complete supply-chain-/reproduceerbare-buildgarantie.
   C07 verifieert documentbytes tegen historische Git-objecten; hij voert die

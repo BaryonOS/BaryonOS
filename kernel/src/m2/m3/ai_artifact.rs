@@ -134,7 +134,7 @@ const KAT_INPUT: u64 = 0x300;
 const MSG: u64 = 0x800;
 #[cfg(feature = "native-ai-artifact-load")]
 const MSG_BAD: u64 = 0xA00;
-const OUT: u64 = 0x4001_1000;
+const OUT: u64 = 0x4002_1000;
 // Probe-only commands (>= 0x1000); everything below is a raw `int 0x80`.
 const WRITE8: u64 = 0x1000;
 const EXEC: u64 = 0x1001;
@@ -1478,21 +1478,21 @@ fn step(s: &mut State) -> bool {
             require(cursor() == 0, b"READ_TOO_LONG_CURSOR");
         }
         4 => {
-            let Some(_) = run(s, VERIFIER, FILL, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
+            let Some(_) = run(s, VERIFIER, FILL, [0x4002_3001, 65535, 0xEE, 0, 0, 0]) else {
                 return false;
             };
         }
         // Test 15: an unaligned 64 KiB destination whose 17th page is the
         // read-only guard page is refused before any byte is copied.
         5 => {
-            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_3001, 65536, 0, 0, 0]) else {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4002_3001, 65536, 0, 0, 0]) else {
                 return false;
             };
             expect(r, E_FAULT, b"READ_BAD_LAST_PAGE");
             require(cursor() == 0, b"READ_BAD_LAST_PAGE_CURSOR");
         }
         6 => {
-            let Some(r) = run(s, VERIFIER, COUNTNE, [0x4001_3001, 65535, 0xEE, 0, 0, 0]) else {
+            let Some(r) = run(s, VERIFIER, COUNTNE, [0x4002_3001, 65535, 0xEE, 0, 0, 0]) else {
                 return false;
             };
             require(r[0] == 0, b"READ_BAD_LAST_PAGE_WROTE");
@@ -1523,7 +1523,7 @@ fn step(s: &mut State) -> bool {
         }
         // Test 15: an unaligned 64 KiB read spanning 17 pages succeeds.
         10 => {
-            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4001_2001, 65536, 0, 0, 0]) else {
+            let Some(r) = run(s, VERIFIER, 0xA2, [v, 0x4002_2001, 65536, 0, 0, 0]) else {
                 return false;
             };
             expect(r, 0, b"READ_UNALIGNED");
@@ -1534,19 +1534,19 @@ fn step(s: &mut State) -> bool {
             print_number(b"AIART:READ_PLAN_PAGES:", 17);
         }
         11 => {
-            let Some(r) = run(s, VERIFIER, PATCHECK, [0x4001_2001, 65536, 0, LENGTH, 0, 0]) else {
+            let Some(r) = run(s, VERIFIER, PATCHECK, [0x4002_2001, 65536, 0, LENGTH, 0, 0]) else {
                 return false;
             };
             require(r[0] == 0, b"READ_UNALIGNED_BYTES");
         }
         12 => {
-            // The verifier hashes the first 64 KiB still at 0x4001_2001, then
+            // The verifier hashes the first 64 KiB still at 0x4002_2001, then
             // the rest; exactly one byte differs from the pattern (FLIP_WORD).
             let Some(r) = run(
                 s,
                 VERIFIER,
                 READALL,
-                [v, OUT, 65536, 65536, LENGTH, 0x4001_2001],
+                [v, OUT, 65536, 65536, LENGTH, 0x4002_2001],
             ) else {
                 return false;
             };
@@ -2066,9 +2066,9 @@ fn step(s: &mut State) -> bool {
         61 => {
             let f = store().fill.0;
             let cases = [
-                (FILLER, 0xA4, [f, 0x4002_4000, 64, 0, 0, 0], E_FAULT),
-                (FILLER, 0xA4, [f, 0x4002_3FC0, 128, 0, 0, 0], E_FAULT),
-                (FILLER, 0xA4, [f, 0x4001_4001, 65536, 0, 0, 0], E_FAULT),
+                (FILLER, 0xA4, [f, 0x4003_4000, 64, 0, 0, 0], E_FAULT),
+                (FILLER, 0xA4, [f, 0x4003_3FC0, 128, 0, 0, 0], E_FAULT),
+                (FILLER, 0xA4, [f, 0x4002_4001, 65536, 0, 0, 0], E_FAULT),
                 (FILLER, 0xA4, [f, BASE, 64, 0, 0, 0], E_FAULT),
                 (FILLER, 0xA4, [f, 0x7FFF_FFC0, 128, 0, 0, 0], E_FAULT),
                 (FILLER, 0xA4, [f, 0x3FFF_FFC0, 128, 0, 0, 0], E_FAULT),
@@ -2528,3 +2528,15 @@ fn finish(s: &mut State) -> ! {
     serial::write(b"AIART:CLEANUP:PASS\nAIART:PASS\nM1:PASS\n");
     serial::exit(0x10)
 }
+
+// L01 R4c: the weight-pool profile replaces the three script entry points;
+// every other profile calls the originals (appended: K-R4-5 byte identity).
+#[cfg(not(feature = "native-ai-artifact-weights"))]
+pub(super) use {manifest as manifest_entry, poll as poll_entry, syscall as syscall_entry};
+#[cfg(feature = "native-ai-artifact-weights")]
+#[path = "ai_artifact_weights.rs"]
+mod weights;
+#[cfg(feature = "native-ai-artifact-weights")]
+pub(super) use weights::{
+    manifest as manifest_entry, poll as poll_entry, syscall as syscall_entry,
+};

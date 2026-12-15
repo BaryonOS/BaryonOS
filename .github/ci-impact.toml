@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 35
+revision = 37
 
 [policy]
 mode = "select"
@@ -133,6 +133,12 @@ inputs = ["ui/native/src/design.rs", "ui/prototype/tokens.css"]
 evidence = ["sdk/examples/calculator/src/render.rs:9", "ui/native/src/design.rs:3"]
 
 [[crate_escape]]
+crate = "sdk/examples/tls-principal"
+when = "root"
+inputs = ["sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/tls-principal/src/main.rs:9"]
+
+[[crate_escape]]
 crate = "sdk/examples/calculator"
 when = "root"
 inputs = ["sdk/examples/system/src/support.rs", "sdk/examples/window-session/src/probe.rs"]
@@ -143,6 +149,12 @@ crate = "sdk/examples/image-viewer"
 when = "root"
 inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
 evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+
+[[crate_escape]]
+crate = "sdk/examples/download-portal"
+when = "root"
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/download-portal/src/main.rs:14", "sdk/examples/download-portal/src/main.rs:11"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
@@ -259,6 +271,14 @@ obligation = [{ cite = "AGENTS.md:104", anchor = "define the actual hosted gates
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"] }
 trigger.push = { branches = ["main"] }
 trigger.merge_group = { types = ["checks_requested"] }
+
+[[workflow.job]]
+id = "privacy-commits"
+name = "privacy-commits"
+class = "core"
+activation = "automatic"
+timeout_minutes = 5
+evidence = []
 
 [[workflow.job]]
 id = "host-quality"
@@ -402,6 +422,13 @@ cargo = ["experiments/ai/reference-forward/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
+id = "download-portal"
+check_name = "component-quality (download-portal)"
+matrix = { component = "download-portal", manifest = "sdk/examples/download-portal/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["sdk/examples/download-portal/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
 id = "image-viewer"
 check_name = "component-quality (image-viewer)"
 matrix = { component = "image-viewer", manifest = "sdk/examples/image-viewer/Cargo.toml", toolchain = "1.100.0" }
@@ -499,6 +526,13 @@ id = "net-config"
 check_name = "component-quality (net-config)"
 matrix = { component = "net-config", manifest = "services/net-config/Cargo.toml", toolchain = "1.100.0" }
 cargo = ["services/net-config/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
+id = "net-fetch"
+check_name = "component-quality (net-fetch)"
+matrix = { component = "net-fetch", manifest = "services/net-fetch/Cargo.toml", toolchain = "1.100.0", features = "--features native" }
+cargo = ["services/net-fetch/Cargo.toml"]
 evidence = []
 
 [[workflow]]
@@ -618,18 +652,19 @@ ruleset_required = true
 evidence = []
 
 [[workflow]]
-# Event-driven cleanup of confirmed retired queue groups; never a gate.
+# Event-driven cleanup of confirmed retired queue groups and merge-group priority
+# (defer/resume of pull request runs, scheduled resume check); never a gate.
 path = ".github/workflows/merge-queue-cleanup.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_run"]
+events = ["workflow_run", "schedule"]
 obligation = []
 
 [[workflow.job]]
 id = "cleanup"
 class = "operational"
 activation = "workflow-run"
-condition = "github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository"
+condition = "github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)"
 timeout_minutes = 5
 evidence = []
 
@@ -757,9 +792,9 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 30
+timeout_minutes = 45
 input_sets = ["native"]
-evidence = ["native-ai-artifact-evidence", "native-ai-artifact-load-evidence"]
+evidence = ["native-ai-artifact-evidence", "native-ai-artifact-load-evidence", "native-ai-artifact-weights-evidence"]
 
 [[workflow]]
 path = ".github/workflows/native-hid-input.yml"
@@ -1226,7 +1261,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["host-checks", "native-window-session", "readonly-compile"]
 condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}"
-timeout_minutes = 20
+timeout_minutes = 30
 input_sets = ["native"]
 evidence = []
 variant = [
@@ -1369,9 +1404,42 @@ needs = ["select"]
 condition = "${{ needs.select.outputs.run-net-tls-quality == 'true' }}"
 class = "rwa"
 activation = "automatic"
-timeout_minutes = 15
-cargo = ["services/net-tls/Cargo.toml"]
+timeout_minutes = 20
+cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
 evidence = []
+
+[[workflow.job]]
+# N03 TLS1 slice A (#1017): TEST time and TEST CA in a loopback-only namespace, QEMU only.
+# Advisory like the N02 loopback-only resolver faults; promotion is a separate owner decision.
+id = "tls1-native"
+needs = ["select"]
+condition = "${{ needs.select.outputs.run-tls1-native == 'true' }}"
+name = "tls1-native (${{ matrix.case }})"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 30
+# Narrow on purpose: three QEMU legs on every native-scoped change would compete with merge groups.
+cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
+inputs = ["tools/run_tls1.py", "tools/build.py", "kernel/src/m2/m3/network_tls1.rs", "sdk/examples/network-service/**"]
+evidence = []
+
+[[workflow.job.variant]]
+id = "positive"
+check_name = "tls1-native (positive)"
+matrix = { case = "positive" }
+evidence = ["tls1-native-positive-evidence"]
+
+[[workflow.job.variant]]
+id = "wrong-cert"
+check_name = "tls1-native (wrong-cert)"
+matrix = { case = "wrong-cert" }
+evidence = ["tls1-native-wrong-cert-evidence"]
+
+[[workflow.job.variant]]
+id = "no-time"
+check_name = "tls1-native (no-time)"
+matrix = { case = "no-time" }
+evidence = ["tls1-native-no-time-evidence"]
 
 [[workflow]]
 path = ".github/workflows/private-publication-audit.yml"
@@ -1506,6 +1574,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 60
 input_sets = ["native"]
 evidence = ["b03-update-reports"]
+
+[[workflow.job]]
+id = "b04-secure-boot-test"
+name = "b04-secure-boot-test"
+class = "advisory"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["b04-secure-boot-reports"]
 
 [[workflow]]
 path = ".github/workflows/storage-resilience.yml"

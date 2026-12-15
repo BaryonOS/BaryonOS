@@ -117,6 +117,22 @@ not silently create an empty document. Creation, renaming, deletion, search
 and GUI interaction remain separate app actions through existing catalogue
 interfaces.
 
+## Save portal for fetched downloads
+
+`nieuw_os_document_session::save_portal` is the create-only save step of the
+trusted save portal for downloads (FR-A05). `Body` holds a fetched body in
+caller storage, refuses a declared or delivered length over that storage and
+wipes it on abort. `store` saves it as a new object through
+`DocumentSession::create`, so an occupied slot is reported, never
+overwritten. The app sees only an `Outcome`: `Saved` after COMMIT returned
+`Ok`; `NoSpace` for Full or Quota; `Unconfirmed` for a lost COMMIT reply, now or earlier on the session
+(never retried; read the slot first); `Failed` for Stale, Io or an occupied
+slot; `Unavailable` without a write grant. `abort` is idempotent, and the
+caller wipes the body after `store` whatever the outcome. After a definite
+failure `store` discards the draft it created, so the session takes the next
+save. The portal endpoint and its
+`CreateOnly` binding (VOLUME-ENDPOINT-BINDINGS.md, I3) are not issued here.
+
 ## Checks and limits
 
 Host tests use the actual capability engine for Message320 IPC, G03 transport,

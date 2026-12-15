@@ -10,18 +10,23 @@ from run import is_success
 from common import DEVICE_EXECUTION_MARKER, EXPECTED_ACPI_MARKER
 
 BITS = [(0x3f800000 + 7 * i) & 0xffffffff for i in range(64)]
-ORACLE = {"macs": 4992, "digest": 17951869293258106953, "argmax": [6, 6, 6, 6], "bits": BITS}
+FORWARD = {"tokens": [72, 101, 108, 108, 111, 33], "macs": 164352, "digest": 13890032472379265390,
+           "argmax": [139, 133, 22, 22, 22, 22], "corrupt_digest": 3823736197571620700}
+ORACLE = {"macs": 4992, "digest": 17951869293258106953, "argmax": [6, 6, 6, 6], "bits": BITS, "forward": FORWARD}
 
 
-def run_lines(number, start, end, bits=BITS, irqs=25):
+def run_lines(number, start, end, bits=BITS, irqs=25, forward=None):
     values = {"ITERATIONS": 2101, "START_TICKS": start, "END_TICKS": end, "TIMER_IRQS": irqs, "MACS": 4992,
-              "DIGEST": ORACLE["digest"], "ARGMAX": int.from_bytes(bytes([6, 6, 6, 6]), "little")}
+              "DIGEST": ORACLE["digest"], "ARGMAX": int.from_bytes(bytes([6, 6, 6, 6]), "little"),
+              "FORWARD_DIGEST": FORWARD["digest"], "FORWARD_ARGMAX": int.from_bytes(bytes(FORWARD["argmax"]), "little"),
+              "FORWARD_CORRUPT_DIGEST": FORWARD["corrupt_digest"], "FORWARD_MACS": FORWARD["macs"],
+              "FORWARD_START_TICKS": start - 1, "FORWARD_END_TICKS": start, "FORWARD_REPS": 32, **(forward or {})}
     values.update({f"BITS{i:02d}": bits[2 * i] | (bits[2 * i + 1] << 32) for i in range(32)})
-    return ([f"AIJOB:RUN{number}:{refusal}" for refusal in gate.REFUSALS]
+    return ([f"AIJOB:RUN{number}:{marker}" for marker in gate.RUN_MARKERS]
             + [f"AIJOB:RUN{number}:{name}:{values[name]:020d}" for name in gate.RUN_FIELDS])
 
 
-def fixture(run2_bits=BITS, totals=None, run2_irqs=25):
+def fixture(run2_bits=BITS, totals=None, run2_irqs=25, run2_forward=None):
     boot = list(gate.BOOT)
     at = boot.index("KS-02:PASS") + 1
     boot[at:at] = [EXPECTED_ACPI_MARKER, DEVICE_EXECUTION_MARKER]
@@ -29,7 +34,7 @@ def fixture(run2_bits=BITS, totals=None, run2_irqs=25):
               "SYSCALL_CALLS": 545, "SAVES": 652, "RESTORES": 652, "BASELINE_FRAMES": 49063,
               "FREE_FRAMES": 49063, "CONTEXT_BYTES_WIPED": 8192, **(totals or {})}
     lines = (["noise before handoff"] + boot + ["AIJOB:MANIFEST:PASS"] + run_lines(1, 1, 51)
-             + ["AIJOB:SURVIVOR:PASS", "AIJOB:SLOT_REUSE:PASS"] + run_lines(2, 56, 106, run2_bits, run2_irqs)
+             + ["AIJOB:SURVIVOR:PASS", "AIJOB:SLOT_REUSE:PASS"] + run_lines(2, 56, 106, run2_bits, run2_irqs, run2_forward)
              + [f"AIJOB:{name}:{values[name]:020d}" for name in gate.TOTAL_FIELDS] + list(gate.END))
     return "\n".join(lines) + "\n"
 
@@ -50,6 +55,35 @@ class SerialParser(unittest.TestCase):
     def test_oracle_mismatch_is_rejected(self):
         with self.assertRaises(ValueError):
             gate.validate_sequence(fixture(), {**ORACLE, "digest": ORACLE["digest"] ^ 1})
+
+    def test_forward_pass_reported_and_timed(self):
+        forward = gate.validate_sequence(fixture(), ORACLE)["runs"][1]["forward"]
+        self.assertEqual(forward["argmax"], FORWARD["argmax"])
+        self.assertEqual(forward["ticks"], 1)
+        self.assertEqual(forward["microseconds_per_token"], 10_000 // (32 * 6))
+
+    def test_forward_mismatch_or_missing_corruption_is_rejected(self):
+        # R5a negative cases: native forward output that differs from the host
+        # oracle, a corrupted run equal to the clean one, or a fixed answer.
+        for run2 in ({"FORWARD_DIGEST": FORWARD["digest"] ^ 1},
+                     {"FORWARD_CORRUPT_DIGEST": FORWARD["digest"]},
+                     {"FORWARD_MACS": 0},
+                     {"FORWARD_ARGMAX": int.from_bytes(bytes([139, 133, 22, 22, 22, 23]), "little")},
+                     {"FORWARD_ARGMAX": int.from_bytes(bytes([139, 133, 22, 22, 22, 22, 1]), "little")},
+                     {"FORWARD_REPS": 0},
+                     {"FORWARD_END_TICKS": 57}):
+            with self.subTest(run2=run2), self.assertRaises(ValueError):
+                gate.validate_sequence(fixture(run2_forward=run2), ORACLE)
+        for oracle in ({**ORACLE, "forward": {**FORWARD, "corrupt_digest": FORWARD["digest"]}},
+                       {**ORACLE, "forward": {**FORWARD, "argmax": []}},
+                       {key: value for key, value in ORACLE.items() if key != "forward"}):
+            with self.assertRaises(ValueError):
+                gate.validate_sequence(fixture(), oracle)
+        text = fixture()
+        for bad in (text.replace("AIJOB:RUN2:FORWARD:CORRUPTION_DETECTED\n", ""),
+                    text.replace("AIJOB:FORWARD:PASS\n", "")):
+            with self.subTest(bad=bad[-80:]), self.assertRaises(ValueError):
+                gate.validate_sequence(bad, ORACLE)
 
     def test_failed_unknown_reordered_or_truncated_output_is_rejected(self):
         text = fixture()
@@ -80,7 +114,9 @@ class SerialParser(unittest.TestCase):
     def test_required_markers_include_both_refusals_per_run(self):
         for marker in ("AIJOB:RUN1:REFUSED:CONTEXT_LIMIT", "AIJOB:RUN1:CANCELLED",
                        "AIJOB:RUN2:REFUSED:CONTEXT_LIMIT", "AIJOB:RUN2:CANCELLED",
-                       "AIJOB:RUN1:REFUSED:MEMORY_QUOTA", "AIJOB:RUN2:REFUSED:MEMORY_QUOTA"):
+                       "AIJOB:RUN1:REFUSED:MEMORY_QUOTA", "AIJOB:RUN2:REFUSED:MEMORY_QUOTA",
+                       "AIJOB:RUN1:FORWARD:CORRUPTION_DETECTED", "AIJOB:RUN2:FORWARD:CORRUPTION_DETECTED",
+                       "AIJOB:FORWARD:PASS"):
             self.assertIn(marker, gate.REQUIRED)
         self.assertFalse(any(word in marker for marker in gate.REQUIRED for word in gate.FORBIDDEN))
         # run_guest matches REQUIRED in serial order against the complete fixture.

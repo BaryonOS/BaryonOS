@@ -176,7 +176,7 @@ LOCALAPPDATA=/workspace/nieuw-os/.tools CARGO_TARGET_DIR=/tmp/nieuw-os-tcp-probe
 The helper builds only `tcp-probe` for x86_64-unknown-none and reports
 `extra_env.NOS_TCP_PROBE_ELF` plus `net_probe` ELF/hash metadata. It executes
 no host client or kernel. Absolute worktree paths in app code are remapped
-to `/nieuw-os`; native evidence binds the actually tested ELF hash. The
+to `/baryon-os`; native evidence binds the actually tested ELF hash. The
 central integrator connects `native-system-tcp`/`test-system-tcp-recover`
 and the runner.
 

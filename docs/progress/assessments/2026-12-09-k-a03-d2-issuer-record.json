@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "0c1a0375409d978c3db5b54136a46ce4f1f20b97",
+  "assessment_basis": "parent_commit",
+  "branch": "k/d2-issuer-record",
+  "task": "A03 D2 (#536, owner decision D): move the TEST KS issuer record from task_grant_volume.rs into session.rs, so the session module owns issuer state. Behaviour-preserving: KS host tests and native volume-ks1 give byte-identical serial output on base and head.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Refactor only, with no new native case or criterion evidence. The TEST issuer is still not the product session service. A03 stays open.",
+  "criteria": [
+    "A03"
+  ]
+}

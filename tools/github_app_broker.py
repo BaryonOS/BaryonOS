@@ -16,9 +16,9 @@ Security invariants:
 * Write operations are refused until a root-owned ``write-enabled`` file exists, which the owner
   creates only after B has verified the installed boundary. Validation runs first, so every
   forbidden request is refused and journaled even then.
-* One journal line per request to stdout (journald, S4): time, peer uid, pid and comm (S6: the uid
-  is the shared operator uid, so sessions are told apart only by pid and comm), op, target and
-  result. Never a token, JWT or comment body.
+* One journal line per request with an allowlisted role and result code only.
+  Peer credentials authorize the request but are never logged. A rerun also
+  needs a root-controlled review of the workflow actually executed by that run.
 
 Usage (systemd unit): python3 -I -B /usr/local/lib/baryonos-ghapp/github_app_broker.py serve
 Client: python3 -B tools/github_app_broker.py request '{"op": "status"}'
@@ -26,11 +26,11 @@ Client: python3 -B tools/github_app_broker.py request '{"op": "status"}'
 
 from __future__ import annotations
 
-import calendar
 import collections
 import json
 import os
 import re
+import secrets
 import socket
 import stat
 import struct
@@ -101,7 +101,11 @@ def _number(value) -> int:
 def check_comment(body) -> None:
     if not isinstance(body, str) or not body.startswith(MARKER):
         raise gat.Fail("comment-marker")
-    if len(body.encode("utf-8")) > COMMENT_MAX_BYTES:
+    try:
+        size = len(body.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise gat.Fail("comment-encoding") from exc
+    if size > COMMENT_MAX_BYTES:
         raise gat.Fail("comment-size")
     if MENTION.search(body):
         raise gat.Fail("comment-mention")
@@ -169,6 +173,20 @@ def root_owned_file(path: Path) -> bool:
     return stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022
 
 
+def reviewed_run(run: dict, directory: Path = CONFIG_DIR) -> bool:
+    """Bind the workflow review to the actual hosted run, including its attempt.
+
+    The reviewer must inspect the workflow executed by this run, including the
+    tested merge for PR events. A checkout or head SHA alone cannot establish
+    that. No record is created by a client or by the installer.
+    """
+    path = directory / "reviewed-rerun"
+    if not root_owned_file(path):
+        return False
+    expected = f"{run['id']} {run['run_attempt']} {run['event']} {run['head_sha']} {run['path']}\n"
+    return path.read_bytes() == expected.encode("ascii")
+
+
 def allowed_uids(path: Path = CLIENTS_PATH) -> frozenset[int]:
     if not root_owned_file(path):
         raise gat.Fail("clients-file")
@@ -178,10 +196,12 @@ def allowed_uids(path: Path = CLIENTS_PATH) -> frozenset[int]:
 class Broker:
     def __init__(self, transport=gat.http, signer=gat.sign, now=time.time, key: Path = KEY_PATH,
                  client_id_path: Path = CLIENT_ID_PATH,
-                 write_enabled=lambda: root_owned_file(WRITE_ENABLED_PATH), journal=print) -> None:
+                 write_enabled=lambda: root_owned_file(WRITE_ENABLED_PATH), journal=print,
+                 reviewed=reviewed_run) -> None:
         self.transport, self.signer, self.now = transport, signer, now
         self.key, self.client_id_path = key, client_id_path
         self.write_enabled, self.journal = write_enabled, journal
+        self.reviewed = reviewed
         self.monitor: dict | None = None
         self.writes: collections.deque[float] = collections.deque()
 
@@ -194,16 +214,26 @@ class Broker:
                                        {"repository_ids": [REPOSITORY_ID], "permissions": permissions})
         if status != 201 or not isinstance(token, dict) or "token" not in token:
             raise gat.Fail("token-request", f"HTTP {status}")
-        repos = [(r.get("id"), r.get("full_name")) for r in token.get("repositories", [])]
-        if token.get("permissions") != permissions or repos != [(REPOSITORY_ID, FULL_NAME)]:
-            self._revoke(token["token"])
+        try:
+            token["epoch"] = gat.grant_expiry(token["token"], token.get("expires_at"), self.now())
+        except gat.Fail as exc:
+            if exc.code == "invalid-expiry" and not self._revoke(token["token"]):
+                raise gat.Fail("invalid-expiry-and-revoke-failed") from exc
+            raise
+        repos = token.get("repositories")
+        if (token.get("permissions") != permissions or not isinstance(repos, list) or len(repos) != 1
+                or not isinstance(repos[0], dict) or repos[0].get("id") != REPOSITORY_ID
+                or repos[0].get("full_name") != FULL_NAME):
+            if not self._revoke(token["token"]):
+                raise gat.Fail("permission-mismatch-and-revoke-failed")
             raise gat.Fail("permission-mismatch")
         return token
 
     def _revoke(self, token: str) -> bool:
         try:
             status, _ = self.transport("DELETE", "/installation/token", token)
-        except gat.Fail:
+        except Exception:
+            # Never include transport data in the result. A failed cleanup is a failed operation.
             status = 0
         return status == 204
 
@@ -211,9 +241,10 @@ class Broker:
         role = gat.ROLES["monitor"]
         if self.monitor is None or self.monitor["epoch"] - self.now() < gat.RENEW_MARGIN_SECONDS:
             token = self._mint(role)
-            epoch = calendar.timegm(time.strptime(token["expires_at"], "%Y-%m-%dT%H:%M:%SZ"))
-            self.monitor = {"token": token["token"], "expires_at": token["expires_at"], "epoch": epoch}
-        return {"token": self.monitor["token"], "expires_at": self.monitor["expires_at"], "permissions": role}
+            self.monitor = {"token": token["token"], "expires_at": token["expires_at"], "epoch": token["epoch"],
+                            "generation": secrets.token_hex(16)}
+        return {"token": self.monitor["token"], "expires_at": self.monitor["expires_at"], "permissions": role,
+                "generation": self.monitor["generation"]}
 
     def _rate_ok(self) -> bool:
         now = self.now()
@@ -226,36 +257,56 @@ class Broker:
             raise gat.Fail("write-roles-disabled")
         if not self._rate_ok():
             raise gat.Fail("rate-limited")
-        self.writes.append(self.now())
         if step.run_id is not None:
             reader = self._mint(READ_ACTIONS)
             try:
                 status, run = self.transport("GET", f"/repos/{FULL_NAME}/actions/runs/{step.run_id}",
                                              reader["token"])
+            except Exception:
+                status, run = None, None
             finally:
                 read_revoked = self._revoke(reader["token"])
             if status != 200 or not isinstance(run, dict):
-                raise gat.Fail("rerun-lookup", f"HTTP {status}")
-            check_run(run)
+                raise gat.Fail("rerun-lookup" if read_revoked else "rerun-lookup-and-revoke-failed")
             if not read_revoked:
                 raise gat.Fail("revoke-failed")
+            check_run(run)
+            if (type(run.get("id")) is not int or run["id"] != step.run_id
+                    or not isinstance(run.get("head_sha"), str)
+                    or not re.fullmatch("[0-9a-f]{40}", run["head_sha"]) or not self.reviewed(run)):
+                raise gat.Fail("rerun-unverified")
         token = self._mint(step.permissions)
         try:
+            self.writes.append(self.now())
             status, _ = self.transport(step.method, step.path, token["token"], step.body)
+        except Exception:
+            # The request may have reached GitHub. Keep cleanup and delivery
+            # outcomes distinct without exposing any transport details.
+            status = None
         finally:
             revoked = self._revoke(token["token"])
+        if type(status) is not int or not 100 <= status <= 599:
+            raise gat.Fail("write-outcome-unknown" if revoked else "write-outcome-unknown-and-revoke-failed")
         return {"http": status, "revoked": revoked}
 
-    def handle(self, request, uid: int, pid: int, comm: str, uids: frozenset[int]) -> dict:
+    def handle(self, request, uid: int, uids: frozenset[int]) -> dict:
         op = request.get("op") if isinstance(request, dict) else None
-        entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.now())), "uid": uid, "pid": pid,
-                 "comm": comm[:32], "op": op if isinstance(op, str) else None}
+        known = ("status", "monitor-token", "comment", "label-add", "label-remove", "rerun-failed")
+        entry = {"role": op if op in known else "unknown"}
         try:
             if uid not in uids:
                 raise gat.Fail("peer-not-allowed")
             if not isinstance(op, str):
                 raise gat.Fail("bad-request")
-            if op in ("status", "monitor-token"):
+            if op == "monitor-token" and set(request) == {"op", "rejected_generation"}:
+                # A delayed rejection must not evict a newer read-only grant.
+                generation = request["rejected_generation"]
+                if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{32}", generation):
+                    raise gat.Fail("bad-fields")
+                if self.monitor is not None and generation == self.monitor["generation"]:
+                    self.monitor = None
+                reply = {"ok": True}
+            elif op in ("status", "monitor-token"):
                 if set(request) != {"op"}:
                     raise gat.Fail("bad-fields")
                 token = self.monitor_token()
@@ -263,28 +314,28 @@ class Broker:
                          else {"ok": True, **token})
             else:
                 step = plan(request)
-                entry["target"] = step.target
                 result = self.write(step)
-                entry.update(result)
                 reply = {"ok": 200 <= result["http"] < 300, "http": result["http"]}
+                if not reply["ok"]:
+                    reply["code"] = "http-error"
                 if not result["revoked"]:
                     entry["result"] = "revoke-failed"
+                    reply = {"ok": False, "code": "revoke-failed", "http": result["http"]}
             entry.setdefault("result", "ok" if reply["ok"] else "http-error")
         except gat.Fail as exc:
             entry["result"] = f"refused:{exc.code}"
             reply = {"ok": False, "code": exc.code}
+        except Exception:
+            # One request cannot disclose exception text or terminate the service.
+            entry["result"] = "refused:internal-error"
+            reply = {"ok": False, "code": "internal-error"}
         self.journal(json.dumps(entry, sort_keys=True), flush=True)
         return reply
 
 
-def peer(conn: socket.socket) -> tuple[int, int, str]:
+def peer_uid(conn: socket.socket) -> int:
     creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    pid, uid, _gid = struct.unpack("3i", creds)
-    try:
-        comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip()
-    except OSError:
-        comm = "?"
-    return uid, pid, comm
+    return struct.unpack("3i", creds)[1]
 
 
 def read_request(conn: socket.socket):
@@ -296,7 +347,7 @@ def read_request(conn: socket.socket):
                 break
             raw += chunk
         return json.loads(raw) if len(raw) <= REQUEST_MAX_BYTES else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
@@ -316,12 +367,12 @@ def serve(broker: Broker, path: Path = SOCKET_PATH) -> None:
             conn, _ = server.accept()
             with conn:
                 conn.settimeout(10)
-                uid, pid, comm = peer(conn)
+                uid = peer_uid(conn)
                 try:
                     uids = allowed_uids()
-                except gat.Fail:
+                except (gat.Fail, OSError, ValueError):
                     uids = frozenset()
-                reply = broker.handle(read_request(conn), uid, pid, comm, uids)
+                reply = broker.handle(read_request(conn), uid, uids)
                 try:
                     conn.sendall(json.dumps(reply).encode() + b"\n")
                 except OSError:

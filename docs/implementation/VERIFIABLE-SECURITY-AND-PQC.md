@@ -163,7 +163,7 @@ Baryon OS runtime.
 | `tools/build_users.py` builds probes with direct `rustc` and `#[path]` modules | A new Cargo crate is not automatically connected to ring 3. First create an explicit, reproducible service-build route. |
 | No x87/SSE/AVX in the current profile | Select the portable backend explicitly and inspect generated code; do not enable AVX2 implicitly. |
 | 64 KiB user stack with guards; fixed user heap without a general allocator | Measure stack peaks and heap/allocation requirements, including error paths. An arbitrary new 128 KiB minimum is not evidence. |
-| M6 text at most 64 KiB; rodata at most 4 KiB | Cryptographic code and keys do not necessarily fit. Adjust the ELF layout and its regressions together if required. |
+| M6 text at most 128 KiB; rodata at most 4 KiB | Cryptographic code and keys do not necessarily fit. Adjust the ELF layout and its regressions together if required. |
 | Message320: at most 256 payload bytes; block protocol 192 bytes | Large keys, ciphertexts, and signatures require bounded transfer, explicit ownership, and lifetime; do not pass an arbitrary user pointer. |
 | No Entropy capability/GetRandom | Do not generate native keys until source policy, readiness, failure handling, and the syscall/service boundary have been implemented and tested. |
 | `services/block/` uses FNV in synthetic M5/M6 experiments | This is diagnostics, not cryptographic integrity. Do not present write recovery or the open M6a gate as verified encrypted storage. |

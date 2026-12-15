@@ -14,7 +14,7 @@ use core::arch::global_asm;
 // preserve r12/r13; the private pattern check exercises that across scheduling.
 global_asm!(r#"
     .macro check_preserved expected_rsi
-    cmp r12, 0x40010000
+    cmp r12, 0x40020000
     jne .Labi_error
     cmp r13, qword ptr [r12 + 16]
     jne .Labi_error
@@ -48,7 +48,7 @@ global_asm!(r#"
     .global _start
     .type _start,@function
 _start:
-    mov r12, 0x40010000
+    mov r12, 0x40020000
     mov r13, qword ptr [r12 + 16]
     mov ebx, 0x13579bdf
     mov ebp, 0x2468ace0
@@ -152,6 +152,10 @@ _start:
     je .Lfpu_canary
     cmp rax, 20
     je .Lfpu_canary
+    cmp rax, 21
+    je .Lsyscall_spin
+    cmp rax, 22
+    je .Lagain_spin
     mov edi, 0xe2
     jmp .Lexit
 
@@ -167,6 +171,37 @@ _start:
     test rax, rax
     jne .Labi_error
     test rdx, rdx
+    jne .Labi_error
+    check_preserved 0
+    jmp .Lloop
+
+    // Mode 21: one ordinary ABI-info syscall per loop (R02-C3 continuation).
+.Lsyscall_spin:
+    xor eax, eax
+    xor edi, edi
+    xor esi, esi
+    xor edx, edx
+    xor r10d, r10d
+    xor r8d, r8d
+    xor r9d, r9d
+    int 0x80
+    test rax, rax
+    jne .Labi_error
+    check_preserved 0
+    jmp .Lloop
+
+    // Mode 22: poll a fixture-only call that always returns again (-8); the
+    // kernel must select after every such call (R02-C3 again amendment).
+.Lagain_spin:
+    mov eax, 15
+    xor edi, edi
+    xor esi, esi
+    xor edx, edx
+    xor r10d, r10d
+    xor r8d, r8d
+    xor r9d, r9d
+    int 0x80
+    cmp rax, -8
     jne .Labi_error
     check_preserved 0
     jmp .Lloop

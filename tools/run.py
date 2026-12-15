@@ -32,6 +32,27 @@ MILESTONE_MARKERS = {
 # its runner reserves 60 seconds for measured boot and teardown. Callers still
 # have to opt in explicitly because the ordinary default remains 60 seconds.
 MAX_GUEST_TIMEOUT_S = 660
+# Fixed session-candidate PCI slots, checked with `info pci` on pc-q35-8.2:
+# 00:01 VGA, 00:02 ESP virtio-blk (automatic), 00:05 volume virtio-blk, 00:06 virtio-rng,
+# 00:07 virtio-net (kernel driver fixed at 00:07.0, docs/implementation/VIRTIO-NET.md),
+# 00:08 virtio-snd (kernel/src/m2/snd.rs FIXTURE), 00:09 xHCI (found by class scan), 00:1f ICH9.
+SESSION_FIXED_SLOTS = {0x1: "VGA", 0x2: "ESP virtio-blk", 0x5: "volume virtio-blk",
+                       0x6: "virtio-rng", 0x7: "virtio-net", 0x8: "virtio-snd", 0x9: "xHCI",
+                       0x1f: "ICH9"}
+SESSION_NET_SLOT = 0x7
+SESSION_XHCI_SLOT = 0x9
+SESSION_SND_SLOT = 0x8
+
+
+def session_av_devices(rel):
+    """USB keyboard/mouse behind xHCI plus virtio-snd into `rel`/out.wav (FR-H01/FR-H02)."""
+    from run_virtio_snd import audiodev
+    return ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+            "-device", f"qemu-xhci,id=xhci,bus=pcie.0,addr={SESSION_XHCI_SLOT:#x},p2=2,p3=0",
+            "-device", "usb-kbd,id=hid-kbd,bus=xhci.0,port=1,usb_version=1",
+            "-device", "usb-mouse,id=hid-mouse,bus=xhci.0,port=2,usb_version=1",
+            *audiodev(rel),
+            "-device", f"virtio-sound-pci,addr={SESSION_SND_SLOT:02x}.0,audiodev=snd0,streams=1"]
 
 
 def is_success(returncode, stdout, timed_out=False, *, required_markers=MARKERS,
@@ -146,6 +167,10 @@ def snapshot_artifact_image(image, destination_directory):
         os.close(directory)
 
 
+# L01 R4c (mapping section 9.2): the only size above 256 MiB, for the AI artifact fixture.
+AI_MEMORY_MIB = 1536
+
+
 def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               expected_exit=33, forbidden_markers=FAIL_MARKERS, m5_case=None, m5_seed=None,
               expected_kernel_sha256=None, expected_loader_sha256=None, memory_mib=256,
@@ -197,7 +222,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             or xhci_case is not None or usb_hid_case is not None or s3_case is not None
             or tpm_socket is not None or rtc_base is not None or acpi_tables
             or reboot_on_reset or virtio_rng or cpus != 1 or tcg_threads != "single"
-            or memory_mib != 256):
+            or memory_mib not in (256, AI_MEMORY_MIB)):
         raise ValueError("artifact image requires the isolated single-CPU TEST fixture")
     rtc_arguments = []
     if rtc_base is not None:
@@ -210,8 +235,17 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
     if not 0 < timeout <= MAX_GUEST_TIMEOUT_S:
         raise ValueError(f"guest timeout must be in (0,{MAX_GUEST_TIMEOUT_S}]")
-    if type(memory_mib) is not int or memory_mib not in (128, 256):
+    if type(memory_mib) is not int or memory_mib not in (128, 256, AI_MEMORY_MIB):
         raise ValueError("Choose the explicit 128 MiB OOM or 256 MiB regression profile")
+    # The read-only artifact image or the kernel-filled weight-pool profile (L01 R4c), single CPU only.
+    # Without an image, only the bare weights label qualifies: no other fixture may ride along.
+    if memory_mib == AI_MEMORY_MIB and (cpus != 1 or tcg_threads != "single" or (
+            artifact_readonly_image is None and (
+                label != "native-ai-artifact-weights" or m5_case is not None or m5_seed is not None
+                or volume_variant is not None or hid_input_probe or xhci_case is not None
+                or usb_hid_case is not None or s3_case is not None or tpm_socket is not None
+                or rtc_base is not None or acpi_tables or reboot_on_reset or virtio_rng))):
+        raise ValueError("1536 MiB is reserved for the single-CPU AI artifact profile")
     machine = qemu_machine()
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])

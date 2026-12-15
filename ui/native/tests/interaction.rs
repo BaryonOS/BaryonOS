@@ -4,6 +4,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_materiaal::{
     controller::{Error, Focus, InputEnvelope, Screen, Status},
@@ -301,7 +302,7 @@ fn sr06_failed_save_blocks_actions(modal: bool) {
             )
             .unwrap();
         assert!(rect.width > 0);
-        assert_eq!(tile[0], design::LINE);
+        assert_eq!(tile[0], nieuw_os_graphics::theme::ORBITAAL_DARK.border);
         let mut sequence = 0;
         for reverse in [false, false, true, true] {
             sequence += 1;
@@ -538,10 +539,23 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
                 StorageError::Uncertain
             )))
         );
-        assert!(status.label.contains("onzeker"));
+        match UI.language_tag {
+            "nl" => assert_eq!(status.label, "Opslag onzeker. Je tekst blijft open."),
+            "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
+            tag => panic!("Missing uncertain status for {tag}"),
+        }
+        assert_eq!(status.label, UI.fs_storage_uncertain);
+        assert_eq!(
+            ENGLISH.fs_storage_uncertain,
+            "Save uncertain. Text stays open."
+        );
+        assert_eq!(
+            DUTCH.fs_storage_uncertain,
+            "Opslag onzeker. Je tekst blijft open."
+        );
         assert!(nodes[..count]
             .iter()
-            .all(|node| !node.label.contains("Opnieuw")));
+            .all(|node| !node.label.contains("Opnieuw") && !node.label.contains("Retry")));
         assert_eq!(
             ui.activate_semantic(SemanticId::Save, old_generation),
             Err(Error::StaleInput)
@@ -899,6 +913,7 @@ fn mouse_click_uses_real_ps2_buttons_and_release_must_match_impl() {
 fn readonly_and_unsupported_utf8_do_not_corrupt_bytes_impl() {
     for invalid in [false, true] {
         let host = Host::new();
+        host.borrow_mut().seed(0, b"Earlier");
         host.borrow_mut()
             .seed(0, if invalid { &[0xff, b'a'] } else { b"Text" });
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
@@ -913,6 +928,12 @@ fn readonly_and_unsupported_utf8_do_not_corrupt_bytes_impl() {
         );
         if invalid {
             assert_eq!(ui.open(0), Err(Error::InvalidUtf8));
+            assert_eq!(ui.view().contents, None);
+            assert!(!ui.view().can_save);
+            assert!(ui.view().can_inspect);
+            ui.begin_history().unwrap();
+            assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+            assert!(ui.restore_selected_history().is_err());
             assert_eq!(ui.document().draft().unwrap().contents, &[0xff, b'a']);
         } else {
             ui.open(0).unwrap();
@@ -1108,7 +1129,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let frame = Frame::new(ui.view());
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 8 + volume_core::PER_DOMAIN);
+        assert_eq!(count, 9 + volume_core::PER_DOMAIN);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1128,7 +1149,8 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
     }
 
     // Six visible entries, pagination and the real search/filter fields need
-    // sixteen nodes; short output remains untouched on failure.
+    // sixteen nodes plus "Recent verwijderd" (FR-O03); short output remains
+    // untouched on failure.
     ui.resize(Viewport::new(800, 720, Scale::Percent100, 3).unwrap())
         .unwrap();
     {
@@ -1136,7 +1158,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert_eq!(frame.layout().list_rows(), 6);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 16);
+        assert_eq!(count, 17);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1162,7 +1184,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
         assert_semantic_tree(&nodes, count);
-        assert_eq!(count, 11);
+        assert_eq!(count, 12);
         let previous = nodes[..count]
             .iter()
             .find(|node| node.id == SemanticId::PreviousPage)
@@ -2093,12 +2115,30 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
     assert!(ui
         .set_semantic_value(SemanticId::Desktop(Target::SearchField), generation, "mat")
         .is_err());
-    ui.set_semantic_value(
-        SemanticId::Desktop(Target::SearchField),
-        ui.view().generation,
+    for query in [
+        "Files",
+        "documents",
+        "Folders",
+        "mappen",
+        "Bestanden",
+        "Nebula",
         "mat",
-    )
-    .unwrap();
+    ] {
+        ui.set_semantic_value(
+            SemanticId::Desktop(Target::SearchField),
+            ui.view().generation,
+            query,
+        )
+        .unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        assert!(
+            nodes[..count].iter().any(|n| {
+                n.id == SemanticId::Desktop(Target::Material) && n.label == UI.files && n.enabled
+            }),
+            "{query}"
+        );
+    }
     activate(&mut ui, Target::Material);
     assert_eq!(ui.view().desktop.unwrap().page(), Page::Material);
     assert_eq!(ui.view().objects.len(), 1);

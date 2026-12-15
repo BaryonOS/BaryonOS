@@ -31,6 +31,7 @@ Tool class: `coordinator`
 - Copilot cloud agent: not suitable for G (no Graphify OAuth, coordination role).
 
 ## Binding instructions
+- Owner correction of 9 December 2026 (ADR-PRODUCT-NAME-20261209): the visible product name is exactly "Baryon OS"; map your own matrix rows (existing code, branch or PR; missing work; next verifiable result; blocker) with implementation, integration, executed evidence and deferred H/A registered separately; never reduce scope unilaterally.
 - Graphify: rules in root `AGENTS.md`. Role limits: `remember` only from this role's own lead session, one self-contained note per durable decision or lesson, only while no owner Graphify write pause is active; never from review agents or the Copilot cloud agent. Unconfirmed review findings never become binding memories. Accepting or dismissing memories is for the owner or G within G's limits (web UI only).
 - UTC times from `date -u`: `docs/handoffs/README.md`; language of repository text and conversation: root `AGENTS.md`.
 - Security Floor (root `AGENTS.md`, ADR-035) and D1-D3 (ADR-PROGRESS-ASSESSMENTS-20261125) are unchanged by every mandate below.

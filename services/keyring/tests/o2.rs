@@ -1,0 +1,988 @@
+//! O2 host core, first slice: derivations against independent oracles
+//! (`hkdf` 0.12.4, `sha2` 0.10.9), the hardware session rule, the
+//! recovery-key codec, the domain-2 record formats, the sealed epoch secret
+//! and the recovery protector. Deterministic TEST data only; a host test proves the model,
+//! not a native run.
+use hkdf::Hkdf;
+use keyring_core::o2::epoch::{self, SEALED_E_BYTES};
+use keyring_core::o2::records::{
+    set_digests, Approval, Approvals, Blob, Branch, Mark, Seal, State, NAME_BYTES, PRIVATE_MAX,
+    PUBLIC_MAX, RECORD_MAX,
+};
+use keyring_core::o2::rk::{RecoveryKey, RkError, TEXT_BYTES};
+use keyring_core::o2::{self, recovery, O2Error, Profile, Session};
+use keyring_core::Drbg;
+use sha2::{Digest, Sha256};
+
+fn oracle_hkdf(salt: &[u8], ikm: &[u8], info: &[&[u8]]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    Hkdf::<Sha256>::new(Some(salt), ikm)
+        .expand(&info.concat(), &mut out)
+        .unwrap();
+    out
+}
+
+fn sha(parts: &[&[u8]]) -> [u8; 32] {
+    Sha256::digest(parts.concat()).into()
+}
+
+fn drbg() -> Drbg {
+    Drbg::from_entropy(&[0x5a; 64])
+}
+
+// Test keys come from the DRBG, not from literals (CodeQL: hard-coded cryptographic value).
+// The start value is an index pattern, not a literal: CodeQL does not see `fill` overwrite it.
+fn input32(d: &mut Drbg) -> [u8; 32] {
+    let mut b: [u8; 32] = core::array::from_fn(|i| i as u8);
+    d.fill(&mut b);
+    b
+}
+
+#[test]
+fn derivations_match_independent_hkdf_and_sha256() {
+    let mut d = drbg();
+    let (salt, u, account) = (input32(&mut d), input32(&mut d), 0x0102_0304_0506_0708u64);
+    let acct = account.to_le_bytes();
+    assert_eq!(
+        *o2::pak_auth(&salt, &u, account),
+        oracle_hkdf(&salt, &u, &[b"baryon-o2-pak-v1", &acct])
+    );
+    assert_eq!(
+        *o2::eao_auth(&salt, &u, account),
+        oracle_hkdf(&salt, &u, &[b"baryon-o2-epoch-v1", &acct])
+    );
+    let tss = [6u8; 32];
+    assert_eq!(
+        o2::mark_hash(account, 0x1122, &tss, 0x3344),
+        sha(&[
+            b"baryon-o2-mark-v1",
+            &acct,
+            &0x1122u64.to_le_bytes(),
+            &tss,
+            &0x3344u64.to_le_bytes()
+        ])
+    );
+    assert_eq!(
+        *o2::seal_auth(&salt, b"correct horse", account).unwrap(),
+        oracle_hkdf(&salt, b"correct horse", &[b"baryon-o2-authvalue-v1", &acct])
+    );
+    assert_eq!(&o2::policy_ref(0x0A0B_0C0D), b"baryon-o2-u\x0d\x0c\x0b\x0a");
+    let approved = [3u8; 32];
+    assert_eq!(
+        o2::a_hash(&approved, 7),
+        sha(&[&approved, b"baryon-o2-u\x07\0\0\0"])
+    );
+    assert_eq!(
+        o2::pcr_digest(&[4; 32], &[5; 32]),
+        sha(&[&[4; 32], &[5; 32]])
+    );
+}
+
+#[test]
+fn derivations_are_separated_and_need_a_user_secret() {
+    let mut d = drbg();
+    let (salt, secret, other_salt) = (input32(&mut d), input32(&mut d), input32(&mut d));
+    assert_ne!(
+        *o2::pak_auth(&salt, &secret, 1),
+        *o2::seal_auth(&salt, &secret, 1).unwrap()
+    );
+    assert_ne!(
+        *o2::pak_auth(&salt, &secret, 1),
+        *o2::pak_auth(&salt, &secret, 2)
+    );
+    assert_ne!(
+        *o2::pak_auth(&salt, &secret, 1),
+        *o2::eao_auth(&salt, &secret, 1)
+    );
+    assert_ne!(
+        o2::mark_hash(1, 2, &[3; 32], 4),
+        o2::mark_hash(1, 2, &[3; 32], 5)
+    );
+    assert_ne!(
+        *o2::seal_auth(&salt, b"a", 1).unwrap(),
+        *o2::seal_auth(&other_salt, b"a", 1).unwrap()
+    );
+    assert_eq!(
+        o2::seal_auth(&salt, b"", 1).unwrap_err(),
+        O2Error::EmptySecret
+    );
+    assert_ne!(o2::policy_ref(1), o2::policy_ref(2));
+}
+
+#[test]
+fn hardware_profiles_refuse_password_sessions() {
+    assert_eq!(
+        o2::check_session(Profile::Hardware, Session::Password),
+        Err(O2Error::PasswordSession)
+    );
+    assert_eq!(
+        o2::check_session(Profile::Hardware, Session::SaltedHmac),
+        Ok(())
+    );
+    assert_eq!(
+        o2::check_session(Profile::TestVtpm, Session::Password),
+        Ok(())
+    );
+    assert_eq!(
+        o2::check_session(Profile::TestVtpm, Session::SaltedHmac),
+        Ok(())
+    );
+}
+
+// Vectors from RFC 4648 base32 (Python `base64.b32encode`) remapped to the
+// Crockford alphabet, with the check value from `hashlib.sha256`.
+const VECTORS: [([u8; 16], &[u8; TEXT_BYTES]); 2] = [
+    (
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        b"000G-40R4-0M30-E209-185G-R38E-1ZX6-YBZX",
+    ),
+    ([0xFF; 16], b"ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZY58-BD0M"),
+];
+
+#[test]
+fn recovery_key_encodes_known_vectors_and_round_trips() {
+    for (bytes, text) in VECTORS {
+        assert_eq!(&*RecoveryKey::from_bytes(bytes).encode(), text);
+        let decoded = RecoveryKey::decode(text).unwrap();
+        assert_eq!(&*decoded.encode(), text);
+    }
+    let mut d = drbg();
+    for _ in 0..64 {
+        let rk = RecoveryKey::generate(&mut d);
+        let text = rk.encode();
+        assert_eq!(rk.first_mismatch(&text[..]), None);
+        assert_eq!(&*RecoveryKey::decode(&text[..]).unwrap().encode(), &*text);
+    }
+}
+
+#[test]
+fn recovery_key_decoding_normalises_and_refuses() {
+    let (_, text) = VECTORS[0];
+    let loose: Vec<u8> = text
+        .iter()
+        .filter(|&&c| c != b'-')
+        .map(|&c| match c {
+            b'0' => b'o',
+            b'1' => b'L',
+            c => c.to_ascii_lowercase(),
+        })
+        .flat_map(|c| [c, b' '])
+        .collect();
+    assert_eq!(&*RecoveryKey::decode(&loose).unwrap().encode(), text);
+    for bad in [b'U', b'u', b'*', b'_', 0xC3] {
+        let mut t = *text;
+        t[5] = bad;
+        assert_eq!(RecoveryKey::decode(&t).err(), Some(RkError::Symbol));
+    }
+    assert_eq!(
+        RecoveryKey::decode(&text[..TEXT_BYTES - 1]).err(),
+        Some(RkError::Length)
+    );
+    assert_eq!(
+        RecoveryKey::decode(&[&text[..], b"0"].concat()).err(),
+        Some(RkError::Length)
+    );
+    // An invalid 33rd symbol is reported as the bad character (Graphify r4876026265).
+    assert_eq!(
+        RecoveryKey::decode(&[&text[..], b"U"].concat()).err(),
+        Some(RkError::Symbol)
+    );
+    assert_eq!(RecoveryKey::decode(b"").err(), Some(RkError::Length));
+    // Any single wrong symbol is a typing error, never another valid key.
+    for i in (0..TEXT_BYTES).filter(|&i| text[i] != b'-') {
+        let mut t = *text;
+        t[i] = if t[i] == b'Z' { b'Y' } else { b'Z' };
+        assert_eq!(
+            RecoveryKey::decode(&t).err(),
+            Some(RkError::Check),
+            "symbol {i}"
+        );
+    }
+}
+
+#[test]
+fn reentry_names_the_first_wrong_group() {
+    let rk = RecoveryKey::from_bytes(VECTORS[0].0);
+    let text = rk.encode();
+    assert_eq!(rk.first_mismatch(&text[..]), None);
+    assert_eq!(rk.first_mismatch(&text.to_ascii_lowercase()), None);
+    let mut typo = *text;
+    typo[11] = b'Q'; // group 3
+    assert_eq!(rk.first_mismatch(&typo), Some(3));
+    typo[2] = b'U'; // an invalid symbol in group 1 comes first
+    assert_eq!(rk.first_mismatch(&typo), Some(1));
+    assert_eq!(rk.first_mismatch(&text[..TEXT_BYTES - 1]), Some(8));
+    assert_eq!(rk.first_mismatch(&[&text[..], b"0"].concat()), Some(8));
+    assert_eq!(rk.first_mismatch(b""), Some(1));
+}
+
+fn state() -> State {
+    let public = Blob::<PUBLIC_MAX>::new(&[0x23; PUBLIC_MAX]).unwrap();
+    let mut pak_name = [0u8; NAME_BYTES];
+    pak_name[..2].copy_from_slice(&[0, 0x0B]);
+    pak_name[2..].copy_from_slice(&sha(&[public.as_slice()]));
+    let mut epoch_name = [0x2Au8; NAME_BYTES];
+    epoch_name[..2].copy_from_slice(&[0, 0x0B]);
+    State::new(State {
+        account: 42,
+        set_seq: 5,
+        epoch_index: 0x0100_B320,
+        epoch_name,
+        last_epoch: 9,
+        generation: 3,
+        rk_id: 0xDEAD_BEEF,
+        d1_revision: 77,
+        enrol_salt: [7; 32],
+        pak_name,
+        pak_public: public,
+        pak_private: Blob::new(&[0x51; PRIVATE_MAX]).unwrap(),
+        mark: Mark {
+            tss_seq: 12,
+            tss_digest: [0x31; 32],
+            c_m: 9,
+            r: [0x32; 32],
+            s: [0x33; 32],
+        },
+        set_digests: [[0x41; 32], [0x42; 32], [0x43; 32]],
+    })
+    .unwrap()
+}
+
+fn seal() -> Seal {
+    let mut srk_name = [0x11u8; NAME_BYTES];
+    srk_name[..2].copy_from_slice(&[0, 0x0B]);
+    Seal::new(Seal {
+        generation: 3,
+        salt: [8; 32],
+        srk_name,
+        blob_public: Blob::new(&[0x61; PUBLIC_MAX]).unwrap(),
+        blob_private: Blob::new(&[0x62; PRIVATE_MAX]).unwrap(),
+        eao_public: Blob::new(&[0x63; PUBLIC_MAX]).unwrap(),
+        eao_private: Blob::new(&[0x64; PRIVATE_MAX]).unwrap(),
+        sealed_e: [0x65; SEALED_E_BYTES],
+    })
+    .unwrap()
+}
+
+fn approval(branch: Branch, generation: u32, pcr7: u8) -> Approval {
+    Approval {
+        branch,
+        generation,
+        bound: 10,
+        pcr7: [pcr7; 32],
+        approved_policy: [0x71; 32],
+        r: [0x72; 32],
+        s: [0x73; 32],
+    }
+}
+
+fn approvals() -> Approvals {
+    Approvals::new(&[
+        approval(Branch::Closed, 3, 1),
+        approval(Branch::Open, 3, 1),
+        approval(Branch::Closed, 3, 2),
+        approval(Branch::Open, 3, 2),
+    ])
+    .unwrap()
+}
+
+fn encoded(encode: impl Fn(&mut [u8; RECORD_MAX]) -> usize) -> Vec<u8> {
+    let mut out = [0u8; RECORD_MAX];
+    let n = encode(&mut out);
+    out[..n].to_vec()
+}
+
+#[test]
+fn records_round_trip_at_their_largest_and_fit_one_kib() {
+    let (s, b, a) = (state(), seal(), approvals());
+    let bytes = encoded(|o| s.encode(o));
+    assert_eq!(State::decode(&bytes), Ok(s));
+    let seal_bytes = encoded(|o| b.encode(o));
+    assert_eq!(Seal::decode(&seal_bytes), Ok(b));
+    let appr_bytes = encoded(|o| a.encode(o));
+    assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
+    assert_eq!(appr_bytes.len(), 9 + 4 * 141);
+    assert_eq!(bytes.len(), 753);
+    assert_eq!(seal_bytes.len(), 926);
+    for len in [bytes.len(), seal_bytes.len(), appr_bytes.len()] {
+        assert!(len <= RECORD_MAX);
+    }
+    let one = Approvals::new(&[approval(Branch::Open, 4, 9)]).unwrap();
+    assert_eq!(Approvals::decode(&encoded(|o| one.encode(o))), Ok(one));
+}
+
+type Accepts = fn(&[u8]) -> bool;
+
+#[test]
+fn records_refuse_every_truncation_and_trailing_byte() {
+    let all: [(Vec<u8>, Accepts); 3] = [
+        (encoded(|o| state().encode(o)), |d| State::decode(d).is_ok()),
+        (encoded(|o| seal().encode(o)), |d| Seal::decode(d).is_ok()),
+        (encoded(|o| approvals().encode(o)), |d| {
+            Approvals::decode(d).is_ok()
+        }),
+    ];
+    for (bytes, ok) in all {
+        assert!(ok(&bytes));
+        for n in 0..bytes.len() {
+            assert!(!ok(&bytes[..n]), "prefix {n}");
+        }
+        assert!(!ok(&[&bytes[..], &[0]].concat()));
+        let mut magic = bytes.clone();
+        magic[0] ^= 1;
+        assert!(!ok(&magic));
+    }
+    assert_eq!(
+        State::decode(&[0u8; RECORD_MAX + 1]).err(),
+        Some(O2Error::Format)
+    );
+}
+
+#[test]
+fn records_refuse_field_violations() {
+    let bad_index = State {
+        epoch_index: 0x00FF_FFFF,
+        ..state()
+    };
+    assert_eq!(State::new(bad_index).err(), Some(O2Error::Format));
+    let bad_index = State {
+        epoch_index: 0x0200_0000,
+        ..state()
+    };
+    assert_eq!(State::new(bad_index).err(), Some(O2Error::Format));
+    let mut wrong_name = state();
+    wrong_name.pak_public = Blob::new(&[0x24; 64]).unwrap();
+    assert_eq!(State::new(wrong_name).err(), Some(O2Error::Format));
+    let mut sha1_index = state();
+    sha1_index.epoch_name[1] = 0x04;
+    assert_eq!(State::new(sha1_index).err(), Some(O2Error::Format));
+    let mut sha1_srk = seal();
+    sha1_srk.srk_name[1] = 0x04;
+    assert_eq!(Seal::new(sha1_srk).err(), Some(O2Error::Format));
+    assert_eq!(Blob::<PUBLIC_MAX>::new(&[]).err(), Some(O2Error::Format));
+    assert_eq!(
+        Blob::<PUBLIC_MAX>::new(&[0; PUBLIC_MAX + 1]).err(),
+        Some(O2Error::Format)
+    );
+
+    // A blob length prefix of 0 or above its maximum, written on the wire.
+    let at = 8 + 4 + 32 + NAME_BYTES;
+    let mut zero = encoded(|o| seal().encode(o));
+    zero.splice(at..at + 2 + PUBLIC_MAX, [0u8, 0]);
+    assert_eq!(Seal::decode(&zero).err(), Some(O2Error::Format));
+    let mut over = encoded(|o| seal().encode(o));
+    let long = [
+        [(PUBLIC_MAX + 1) as u8, 0].as_slice(),
+        &[0x61; PUBLIC_MAX + 1],
+    ]
+    .concat();
+    over.splice(at..at + 2 + PUBLIC_MAX, long);
+    assert_eq!(Seal::decode(&over).err(), Some(O2Error::Format));
+
+    assert_eq!(Approvals::new(&[]).err(), Some(O2Error::Format));
+    let five = [approval(Branch::Open, 1, 1); 5];
+    assert_eq!(Approvals::new(&five).err(), Some(O2Error::Format));
+    let duplicate = [approval(Branch::Open, 1, 1), approval(Branch::Open, 1, 1)];
+    assert_eq!(Approvals::new(&duplicate).err(), Some(O2Error::Format));
+    // The same branch and pcr7 at another generation is a distinct approval.
+    let generations = [approval(Branch::Open, 1, 1), approval(Branch::Open, 2, 1)];
+    assert!(Approvals::new(&generations).is_ok());
+    let mut bytes = encoded(|o| approvals().encode(o));
+    bytes[8] = 5;
+    assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
+    bytes[8] = 3; // the count disagrees with the length
+    assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
+    bytes[8] = 4;
+    bytes[9] = 2; // unknown branch
+    assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
+    bytes[9] = 0;
+    bytes[9 + 141] = 0; // entry 2 becomes a duplicate of entry 1
+    assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
+}
+
+#[test]
+fn recovery_opens_only_with_the_right_key_and_account() {
+    let mut d = drbg();
+    let rk = RecoveryKey::generate(&mut d);
+    let u = [0xA5u8; 32];
+    let record = recovery::seal(42, 0x0123_4567_89AB_CDEF, &rk, &u, &mut d);
+    assert_eq!(record.len(), recovery::RCV_BYTES);
+    assert_eq!(recovery::rk_id(&record), Ok(0x0123_4567_89AB_CDEF));
+    assert_eq!(*recovery::open(&record, 42, &rk).unwrap(), u);
+    let typed = RecoveryKey::decode(&rk.encode()[..]).unwrap();
+    assert_eq!(*recovery::open(&record, 42, &typed).unwrap(), u);
+    let other = RecoveryKey::generate(&mut d);
+    assert_eq!(
+        recovery::open(&record, 42, &other).err(),
+        Some(O2Error::Auth)
+    );
+    assert_eq!(
+        recovery::open(&record, 43, &rk).err(),
+        Some(O2Error::Account)
+    );
+    assert_eq!(
+        recovery::open(&record[..126], 42, &rk).err(),
+        Some(O2Error::Format)
+    );
+    let longer = [&record[..], &[0]].concat();
+    assert_eq!(
+        recovery::open(&longer, 42, &rk).err(),
+        Some(O2Error::Format)
+    );
+    assert_eq!(recovery::rk_id(&longer).err(), Some(O2Error::Format));
+}
+
+#[test]
+fn recovery_refuses_every_single_bit_flip() {
+    let mut d = drbg();
+    let rk = RecoveryKey::generate(&mut d);
+    let record = recovery::seal(42, 7, &rk, &[0x3C; 32], &mut d);
+    for bit in 0..record.len() * 8 {
+        let mut r = record;
+        r[bit / 8] ^= 1 << (bit % 8);
+        let want = match bit / 8 {
+            0..7 => O2Error::Format,
+            7..15 => O2Error::Account,
+            _ => O2Error::Auth,
+        };
+        assert_eq!(recovery::open(&r, 42, &rk).err(), Some(want), "bit {bit}");
+    }
+}
+
+#[test]
+fn recovery_seals_use_fresh_salt_and_nonce() {
+    let mut d = drbg();
+    let rk = RecoveryKey::generate(&mut d);
+    let a = recovery::seal(42, 7, &rk, &[1; 32], &mut d);
+    let b = recovery::seal(42, 7, &rk, &[1; 32], &mut d);
+    assert_eq!(a[..23], b[..23]);
+    assert_ne!(a[23..55], b[23..55], "salt");
+    assert_ne!(a[55..79], b[55..79], "nonce");
+    assert_ne!(a[79..], b[79..]);
+}
+
+#[test]
+fn a_set_is_complete_only_with_exactly_its_records() {
+    let mut d = drbg();
+    let rk = RecoveryKey::generate(&mut d);
+    let (b, a) = (
+        encoded(|o| seal().encode(o)),
+        encoded(|o| approvals().encode(o)),
+    );
+    let rcv = recovery::seal(42, 7, &rk, &[0x3C; 32], &mut d);
+    let digests = set_digests(&b, &a, &rcv);
+    assert_eq!(digests, [sha(&[&b]), sha(&[&a]), sha(&[&rcv])]);
+    let st = State {
+        set_digests: digests,
+        ..state()
+    };
+    assert_eq!(State::decode(&encoded(|o| st.encode(o))), Ok(st));
+    assert!(st.completes(&b, &a, &rcv));
+    // Records swapped, from the other set, or one byte changed: incomplete.
+    assert!(!st.completes(&a, &b, &rcv));
+    let other = recovery::seal(42, 7, &rk, &[0x3C; 32], &mut d);
+    assert!(!st.completes(&b, &a, &other));
+    let mut changed = b.clone();
+    changed[20] ^= 1;
+    assert!(!st.completes(&changed, &a, &rcv));
+    assert!(!st.completes(&b[..b.len() - 1], &a, &rcv));
+}
+
+#[test]
+fn the_epoch_secret_opens_only_under_its_u_salt_and_account() {
+    let mut d = drbg();
+    let (salt, u, e) = (input32(&mut d), input32(&mut d), input32(&mut d));
+    let sealed = epoch::seal(&salt, &u, 42, &e, &mut d);
+    assert_eq!(*epoch::open(&sealed, &salt, &u, 42).unwrap(), e);
+    // A rotation of `U` re-seals the same `E` under `U'`; the old `U` no longer opens it.
+    let u2 = input32(&mut d);
+    let resealed = epoch::seal(&salt, &u2, 42, &e, &mut d);
+    assert_eq!(*epoch::open(&resealed, &salt, &u2, 42).unwrap(), e);
+    assert_eq!(
+        epoch::open(&resealed, &salt, &u, 42).err(),
+        Some(O2Error::Auth)
+    );
+    let other_salt = input32(&mut d);
+    assert_eq!(
+        epoch::open(&sealed, &other_salt, &u, 42).err(),
+        Some(O2Error::Auth)
+    );
+    assert_eq!(
+        epoch::open(&sealed, &salt, &u, 43).err(),
+        Some(O2Error::Auth)
+    );
+    for bit in 0..SEALED_E_BYTES * 8 {
+        let mut s = sealed;
+        s[bit / 8] ^= 1 << (bit % 8);
+        assert_eq!(
+            epoch::open(&s, &salt, &u, 42).err(),
+            Some(O2Error::Auth),
+            "bit {bit}"
+        );
+    }
+}
+
+#[test]
+fn blob_refuses_a_length_its_u16_cannot_hold() {
+    // Graphify #1085: `as u16` wrapped 65_536 to 0, so `as_slice()` was empty.
+    let data = vec![0x5A; 65_536];
+    assert_eq!(Blob::<65_536>::new(&data).err(), Some(O2Error::Format));
+    assert_eq!(
+        Blob::<65_536>::new(&data[1..]).unwrap().as_slice(),
+        &data[1..]
+    );
+}
+
+// Second slice: the A/B slot sets of ADR item 6 and the counter rules of item 4.
+use keyring_core::o2::sets::{self, Pending, Side, Slots};
+use keyring_core::o2::transition::{self, Booted, EpochCounter};
+
+/// Only its digest matters to the set logic.
+const RCV: &[u8] = b"O2RCV01 stand-in";
+type Side4 = [Option<Vec<u8>>; 4];
+
+/// One complete set in slot order.
+fn set_bytes(set_seq: u64, d1_revision: u64, appr: &Approvals) -> Side4 {
+    let seal = encoded(|o| seal().encode(o));
+    let appr = encoded(|o| appr.encode(o));
+    let state = State::new(State {
+        set_seq,
+        d1_revision,
+        set_digests: set_digests(&seal, &appr, RCV),
+        ..state()
+    })
+    .unwrap();
+    [encoded(|o| state.encode(o)), seal, appr, RCV.to_vec()].map(Some)
+}
+
+fn slots(side: &Side4) -> Slots<'_> {
+    core::array::from_fn(|i| side[i].as_deref())
+}
+
+/// Both PCR 13 branches of one PCR 7 state at generation 3.
+fn pair(pcr7: u8, bound: u64) -> [Approval; 2] {
+    [Branch::Closed, Branch::Open].map(|branch| Approval {
+        bound,
+        ..approval(branch, 3, pcr7)
+    })
+}
+
+fn booted(pcr7: u8) -> Booted {
+    Booted {
+        branch: Branch::Closed,
+        pcr7: [pcr7; 32],
+        generation: 3,
+    }
+}
+
+/// Domain 2 and the epoch counter with a power-loss budget: every COMMIT,
+/// TRANSACT and increment uses one step; with none left it does not happen.
+/// Account 42, domain-1 content revision `d1`.
+struct Device {
+    sides: [Side4; 2],
+    counter: u64,
+    d1: u64,
+    budget: usize,
+    lost: bool,
+}
+
+impl Device {
+    fn new(appr: &Approvals, counter: u64) -> Self {
+        Self {
+            sides: [set_bytes(5, 77, appr), Default::default()],
+            counter,
+            d1: 77,
+            budget: usize::MAX,
+            lost: false,
+        }
+    }
+
+    fn restart(&mut self) {
+        (self.budget, self.lost) = (usize::MAX, false);
+    }
+
+    fn step(&mut self) -> Result<(), O2Error> {
+        if self.budget == 0 {
+            self.lost = true;
+            return Err(O2Error::Busy);
+        }
+        self.budget -= 1;
+        Ok(())
+    }
+
+    fn commit(&mut self, side: Side, slot: usize, record: &[u8]) -> Result<(), O2Error> {
+        self.step()?;
+        self.sides[side as usize][slot] = Some(record.to_vec());
+        Ok(())
+    }
+
+    fn delete(&mut self, side: Side) -> Result<(), O2Error> {
+        self.step()?;
+        self.sides[side as usize] = Default::default();
+        Ok(())
+    }
+
+    fn select(&self) -> Result<sets::Selection, O2Error> {
+        sets::select(&slots(&self.sides[0]), &slots(&self.sides[1]), 42, self.d1)
+    }
+
+    fn approvals(&self) -> Approvals {
+        let side = self.select().unwrap().side as usize;
+        Approvals::decode(self.sides[side][2].as_deref().unwrap()).unwrap()
+    }
+
+    /// A set write that changes `O2APPR01` and `O2STATE01`, then the promotion.
+    fn set_write(&mut self, appr: &Approvals) -> Result<(), O2Error> {
+        let cur = self.select()?;
+        let [_, seal, _, rcv] = self.sides[cur.side as usize].clone();
+        let (seal, rcv, appr) = (seal.unwrap(), rcv.unwrap(), encoded(|o| appr.encode(o)));
+        let (a, b) = (slots(&self.sides[0]), slots(&self.sides[1]));
+        let (free, state) = sets::stage(&a, &b, self.d1, cur.state, &seal, &appr, &rcv)?;
+        let records = [encoded(|o| state.encode(o)), seal, appr, rcv];
+        for slot in sets::COMMIT_ORDER {
+            self.commit(free, slot, &records[slot])?;
+        }
+        self.delete(cur.side)
+    }
+
+    /// Pre-UNLOCK selection and unseal, the raise, then on the first
+    /// writable mount the resume or abort and the cleanup set write.
+    fn boot(&mut self, state: &Booted) -> Result<(), O2Error> {
+        let pending = self.select()?.pending;
+        let appr = self.approvals();
+        let opens = |a: &Approval| state.approves(a) && a.bound >= self.counter;
+        assert!(appr.entries().iter().any(opens), "no approval opens U");
+        let counter = transition::raise_counter(self, &appr, state)?;
+        if let Pending::Abort(side) | Pending::Resume(side) = pending {
+            self.delete(side)?; // no domain-1 history to PURGE in this model
+        }
+        match transition::cleanup(&appr, counter)? {
+            Some(kept) => self.set_write(&kept),
+            None => Ok(()),
+        }
+    }
+}
+
+impl EpochCounter for Device {
+    fn read(&mut self) -> Result<u64, O2Error> {
+        Ok(self.counter)
+    }
+
+    fn advance(&mut self) -> Result<(), O2Error> {
+        self.step()?;
+        self.counter += 1;
+        Ok(())
+    }
+}
+
+#[test]
+fn selection_ignores_incomplete_sets_and_refuses_ambiguity() {
+    let one = set_bytes(5, 77, &approvals());
+    let empty = Side4::default();
+    let sel = sets::select(&slots(&one), &slots(&empty), 42, 77).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::A, 5, Pending::None)
+    );
+    let none = sets::select(&slots(&empty), &slots(&empty), 42, 77);
+    assert_eq!(none.err(), Some(O2Error::NoSet));
+    let foreign = sets::select(&slots(&empty), &slots(&one), 43, 77);
+    assert_eq!(foreign.err(), Some(O2Error::Account));
+    let same_seq = sets::select(&slots(&one), &slots(&one), 42, 77);
+    assert_eq!(same_seq.err(), Some(O2Error::NoSet));
+
+    // A missing component or digest mismatch leaves an incomplete set.
+    let mut altered = one.clone();
+    altered[3] = Some(b"O2RCV01 altered".to_vec());
+    let mut missing = one.clone();
+    missing[2] = None;
+    let mut garbled = one.clone();
+    garbled[0].as_mut().unwrap()[0] ^= 1;
+    // An unreadable publication record must never authorize cleanup.
+    let mut partial = garbled.clone();
+    partial[2] = None;
+    for (a, b) in [(&garbled, &one), (&one, &garbled), (&partial, &one)] {
+        assert_eq!(
+            sets::select(&slots(a), &slots(b), 42, 77).err(),
+            Some(O2Error::Format)
+        );
+        assert!(sets::frozen(&slots(a), &slots(b)));
+    }
+    for broken in [&altered, &missing] {
+        let sel = sets::select(&slots(broken), &slots(&one), 42, 77).unwrap();
+        assert_eq!((sel.side, sel.pending), (Side::B, Pending::Abort(Side::A)));
+        assert!(sets::frozen(&slots(broken), &slots(&one)));
+    }
+    assert!(!sets::frozen(&slots(&one), &slots(&empty)));
+
+    // The newer set is current only at its own domain-1 content revision.
+    let newer = set_bytes(6, 78, &approvals());
+    let sel = sets::select(&slots(&one), &slots(&newer), 42, 78).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::B, 6, Pending::Resume(Side::A))
+    );
+    let sel = sets::select(&slots(&newer), &slots(&one), 42, 77).unwrap();
+    assert_eq!(
+        (sel.side, sel.state.set_seq, sel.pending),
+        (Side::B, 5, Pending::Abort(Side::A))
+    );
+}
+
+#[test]
+fn staging_fills_set_seq_and_digests_and_respects_the_freeze() {
+    let (one, empty) = (set_bytes(5, 77, &approvals()), Side4::default());
+    let seal = encoded(|o| seal().encode(o));
+    let appr = encoded(|o| Approvals::new(&pair(1, 9)).unwrap().encode(o));
+    let (side, next) =
+        sets::stage(&slots(&empty), &slots(&one), 77, state(), &seal, &appr, RCV).unwrap();
+    assert_eq!((side, next.set_seq), (Side::A, 6));
+    assert!(next.completes(&seal, &appr, RCV));
+
+    let mut staging = empty.clone();
+    staging[1] = Some(seal.clone());
+    for side in [&empty, &staging] {
+        let missing = sets::stage(&slots(&empty), &slots(side), 77, state(), &seal, &appr, RCV);
+        assert_eq!(missing.err(), Some(O2Error::NoSet));
+    }
+    let busy = sets::stage(
+        &slots(&one),
+        &slots(&staging),
+        77,
+        state(),
+        &seal,
+        &appr,
+        RCV,
+    );
+    assert_eq!(busy.err(), Some(O2Error::Busy));
+    let other = State {
+        account: 43,
+        ..state()
+    };
+    let foreign = sets::stage(&slots(&one), &slots(&empty), 77, other, &seal, &appr, RCV);
+    assert_eq!(foreign.err(), Some(O2Error::Account));
+    // J N2: only r (a write) or r+1 (a rotation) is a valid next d1_revision.
+    for d1_revision in [76, 79] {
+        let wrong = State {
+            d1_revision,
+            ..state()
+        };
+        let refused = sets::stage(&slots(&one), &slots(&empty), 77, wrong, &seal, &appr, RCV);
+        assert_eq!(refused.err(), Some(O2Error::Format));
+    }
+}
+
+#[test]
+fn a_rotation_selects_the_set_that_opens_domain_1_after_power_loss_at_every_step() {
+    // S-ADR #1056 item 3: stage the new set with d1_revision r+1, the
+    // domain-1 COMMIT to r+1, the PURGE and the promotion (4 + 1 + 1 + 1
+    // steps). The EPOCH_ADVANCE of ADR item 6 step 3 is not modelled here.
+    for budget in 0..=7 {
+        let mut dev = Device::new(&Approvals::new(&pair(1, 9)).unwrap(), 9);
+        let cur = dev.select().unwrap();
+        let rotated = State {
+            d1_revision: 78,
+            ..cur.state
+        };
+        let [_, seal, appr, rcv] = dev.sides[0].clone().map(Option::unwrap);
+        let (a, b) = (slots(&dev.sides[0]), slots(&dev.sides[1]));
+        let (free, next) = sets::stage(&a, &b, 77, rotated, &seal, &appr, &rcv).unwrap();
+        let records = [encoded(|o| next.encode(o)), seal, appr, rcv];
+        dev.budget = budget;
+        let run = |dev: &mut Device| -> Result<(), O2Error> {
+            for slot in sets::COMMIT_ORDER {
+                dev.commit(free, slot, &records[slot])?;
+            }
+            dev.step()?;
+            dev.d1 = 78;
+            dev.step()?; // PURGE
+            dev.delete(cur.side)
+        };
+        assert_eq!(run(&mut dev).is_err(), budget < 7);
+        let sel = dev.select().unwrap();
+        let expected = match budget {
+            0 => (77, Pending::None),
+            1..=4 => (77, Pending::Abort(free)),
+            5 | 6 => (78, Pending::Resume(cur.side)),
+            _ => (78, Pending::None),
+        };
+        assert_eq!(
+            (sel.state.d1_revision, sel.pending),
+            expected,
+            "budget {budget}"
+        );
+    }
+}
+
+#[test]
+fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
+    let current = Approvals::new(&pair(1, 9)).unwrap();
+    let pending = transition::approve_next(&current, 9, &pair(2, 10)).unwrap();
+    assert_eq!(pending.entries().len(), 4);
+    let again = transition::approve_next(&pending, 9, &pair(3, 10));
+    assert_eq!(again.err(), Some(O2Error::Busy));
+    let ahead = transition::approve_next(&current, 9, &pair(2, 11));
+    assert_eq!(ahead.err(), Some(O2Error::Format));
+    assert_eq!(
+        transition::approve_next(&current, 9, &[]).err(),
+        Some(O2Error::Format)
+    );
+    // J R1: S_k+1 is approved only for the blob generation of A_k, which
+    // must be one generation.
+    let older = pair(2, 10).map(|a| Approval { generation: 2, ..a });
+    let stale = transition::approve_next(&current, 9, &older);
+    assert_eq!(stale.err(), Some(O2Error::Format));
+    let [closed, _] = pair(1, 9);
+    // A mixed A_k is refused whichever generation `next` names.
+    let mixed = Approvals::new(&[
+        Approval {
+            generation: 2,
+            ..closed
+        },
+        pair(1, 9)[1],
+    ])
+    .unwrap();
+    for generation in [2, 3] {
+        let next = pair(2, 10).map(|a| Approval { generation, ..a });
+        let mixed_next = transition::approve_next(&mixed, 9, &next);
+        assert_eq!(mixed_next.err(), Some(O2Error::Format));
+    }
+
+    // A secret change and a rotation of U wait for the pending transition.
+    assert_eq!(transition::settled(&pending, 9), Err(O2Error::Busy));
+    assert_eq!(transition::settled(&current, 9), Ok(()));
+    assert_eq!(transition::cleanup(&current, 9), Ok(None));
+
+    // Abandonment: only while a transition is pending and the counter is
+    // still k, only for the states of A_k, and only with bound k+2.
+    let abandon = |appr: &Approvals, counter, resigned: &[Approval]| {
+        transition::abandon(appr, counter, resigned).err()
+    };
+    assert_eq!(abandon(&current, 9, &pair(1, 11)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 10, &pair(1, 12)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 9, &pair(2, 11)), Some(O2Error::Format));
+    assert_eq!(abandon(&pending, 9, &pair(1, 10)), Some(O2Error::Format));
+    assert_eq!(abandon(&pending, 9, &[]), Some(O2Error::Format));
+
+    // Only approvals of the booted state raise the counter, and a bound more
+    // than two ahead is refused without an increment.
+    let mut dev = Device::new(&current, 9);
+    let far = Approvals::new(&pair(1, 12)).unwrap();
+    assert_eq!(
+        transition::raise_counter(&mut dev, &far, &booted(1)),
+        Err(O2Error::Format)
+    );
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &booted(1)),
+        Ok(9)
+    );
+    let other_generation = Booted {
+        generation: 4,
+        ..booted(2)
+    };
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &other_generation),
+        Ok(9)
+    );
+    assert_eq!(
+        transition::raise_counter(&mut dev, &pending, &booted(2)),
+        Ok(10)
+    );
+}
+
+#[test]
+fn a_transition_survives_power_loss_at_every_step() {
+    // Item 4 steps 1 and 3: the set write that approves S_k+1, the firmware
+    // update (applied only after that set write), the first unseal in
+    // S_k+1, its raise and the cleanup set write: 5 + 1 + 5 steps.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    for budget in 0..=11 {
+        let mut dev = Device::new(&Approvals::new(&a_k).unwrap(), 9);
+        let next = transition::approve_next(&dev.approvals(), 9, &a_next).unwrap();
+        dev.budget = budget;
+        let step1 = dev.set_write(&next);
+        let state = booted(if step1.is_ok() { 2 } else { 1 });
+        let run = step1.and_then(|()| dev.boot(&state));
+        assert_eq!((run.is_err(), dev.lost), (budget < 11, budget < 11));
+        dev.restart();
+        dev.boot(&state).unwrap(); // asserts that an approval opens U
+        let (counter, kept) = match budget {
+            0..=3 => (9, a_k.to_vec()),
+            4 => (9, next.entries().to_vec()), // resumed; the update is still pending
+            _ => (10, a_next.to_vec()),        // A_k is revoked and dropped
+        };
+        assert_eq!(
+            (dev.counter, dev.approvals().entries()),
+            (counter, &kept[..]),
+            "budget {budget}"
+        );
+    }
+}
+
+#[test]
+fn an_abandonment_survives_power_loss_at_every_step() {
+    // Item 4 step 4 in S_k: the set write with A_k and A'_k (bound k+2) in
+    // place of A_k+1, the raise by two and the cleanup: 5 + 2 + 5 steps.
+    let (a_k, a_next, resigned) = (pair(1, 9), pair(2, 10), pair(1, 11));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
+    assert_eq!(
+        abandoned.entries(),
+        &[a_k[0], a_k[1], resigned[0], resigned[1]]
+    );
+    for budget in 0..=12 {
+        let mut dev = Device::new(&pending, 9);
+        dev.budget = budget;
+        let run = dev
+            .set_write(&abandoned)
+            .and_then(|()| dev.boot(&booted(1)));
+        assert_eq!((run.is_err(), dev.lost), (budget < 12, budget < 12));
+        dev.restart();
+        dev.boot(&booted(1)).unwrap(); // A_k or A'_k opens U at every point
+        let (counter, kept) = match budget {
+            0..=3 => (9, pending.entries().to_vec()),
+            _ => (11, resigned.to_vec()), // k+1 revokes A_k, k+2 revokes A_k+1
+        };
+        assert_eq!(
+            (dev.counter, dev.approvals().entries()),
+            (counter, &kept[..]),
+            "budget {budget}"
+        );
+    }
+}
+
+#[test]
+fn an_abandonment_demands_a_fresh_approval_for_every_retained_state() {
+    // Item 4 step 4 regression: a resigned set that misses one retained
+    // state must be rejected with Format, even when the other state
+    // carries two copies of its fresh approval.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    for fresh in pair(1, 11) {
+        for subset in [&[fresh][..], &[fresh, fresh][..]] {
+            assert_eq!(
+                transition::abandon(&pending, 9, subset).err(),
+                Some(O2Error::Format)
+            );
+        }
+    }
+}
+
+#[test]
+fn an_abandonment_accepts_reordered_approvals_and_a_single_retained_state() {
+    // Reversed approval order succeeds. The kept A_k entries stay
+    // ahead and the given resigned order is preserved.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    let resigned = [pair(1, 11)[1], pair(1, 11)[0]];
+    let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
+    assert_eq!(
+        abandoned.entries(),
+        &[a_k[0], a_k[1], resigned[0], resigned[1]]
+    );
+    // A single retained state is legitimate with exactly one fresh approval.
+    let only = pair(1, 9)[1];
+    let single_pending = Approvals::new(&[only, pair(2, 10)[1]]).unwrap();
+    let single = transition::abandon(&single_pending, 9, &pair(1, 11)[1..]).unwrap();
+    assert_eq!(single.entries(), &[only, pair(1, 11)[1]]);
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a10-journal-scoped-read",
+  "task": "A-W3: FR-A10 first step, a scoped and redacted read API on the system journal as the data source for a later native diagnostics app",
+  "previous_score": 46,
+  "criteria": [
+    "A04"
+  ],
+  "summary": "46/100 unchanged; no criterion is claimed. crates/system-journal gains Journal::query and Journal::export: a query must name its subsystems and is refused with OutOfScope when any lies outside the ReaderPermit scope; crash process identity, executable digest, fault context and correlation IDs are returned only to a privileged_reader permit (never the diagnostics app) that requests them, and export always encodes the redacted view. Page size, output slices, export buffers and cursors are bounded before any write; pages are sequence-ordered and report overwritten records. Six new host tests cover out-of-scope, forged and empty scope, redaction, export content, length and cursor bounds, and ordering. Host evidence only (standalone crate, no CI gate): tests, clippy -D warnings and fmt on 1.90.0 and 1.100.0, plus a no_std build for x86_64-unknown-none, all exit 0. No diagnostics app, native service, kernel wiring or capability-core binding exists yet; the legacy Journal::read still returns unredacted records and is open for B review."
+}

@@ -68,7 +68,25 @@ fn escape_cancels_a_pending_unlock_back_to_the_lock_screen() {
 fn search_finds_apps_material_settings_and_actions_without_network() {
     for (keys, expected) in [
         (
+            vec![
+                PhysicalKey::F,
+                PhysicalKey::I,
+                PhysicalKey::L,
+                PhysicalKey::E,
+                PhysicalKey::S,
+            ],
+            Command::Activate(0),
+        ),
+        (
+            vec![PhysicalKey::N, PhysicalKey::E, PhysicalKey::B],
+            Command::Activate(0),
+        ),
+        (
             vec![PhysicalKey::M, PhysicalKey::A, PhysicalKey::T],
+            Command::Activate(0),
+        ),
+        (
+            vec![PhysicalKey::B, PhysicalKey::E, PhysicalKey::S],
             Command::Activate(0),
         ),
         (
@@ -184,9 +202,17 @@ fn controls_are_bounded_nonoverlapping_at_supported_sizes_and_200_percent() {
                 assert!(c.bounds.x >= 0 && c.bounds.y >= 0);
                 assert!(c.bounds.x as u32 + c.bounds.width <= w);
                 assert!(c.bounds.y as u32 + c.bounds.height <= h);
-                assert!(c.bounds.height >= 44 * scale);
+                // Settings uses the approved compact sidebar/control geometry;
+                // all hit targets still meet a 24 logical-pixel minimum.
+                let minimum = if page == Page::Settings { 24 } else { 44 };
+                assert!(c.bounds.height >= minimum * scale);
                 for previous in &controls[..i] {
-                    assert!(!c.bounds.intersects(previous.bounds));
+                    assert!(
+                        !c.bounds.intersects(previous.bounds),
+                        "{page:?} {w}x{h}@{scale}: {} intersects {}",
+                        c.label,
+                        previous.label
+                    );
                 }
             }
         }

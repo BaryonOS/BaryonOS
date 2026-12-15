@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "0c1a0375409d978c3db5b54136a46ce4f1f20b97",
+  "assessment_basis": "parent_commit",
+  "branch": "ci/u03-readonly-mode-pin",
+  "task": "U03-4: pin the F2 and Ctrl+G read-only refusals as frame-checked phases (ERRORS 3 and 4) after #915 (#494).",
+  "previous_score": 46,
+  "criteria": [
+    "U03"
+  ],
+  "summary": "46/100 unchanged. The read-only mode leg replaces the combined counter-only rename/organize checkpoint after Esc with two host-oracle phases, readonly-mode-rename-refused (ERRORS 3) and readonly-mode-organize-refused (ERRORS 4), both with a clean, unsaved draft. Hosted native evidence is pending; U03 stays open."
+}

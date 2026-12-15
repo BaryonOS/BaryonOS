@@ -3,6 +3,7 @@ mod common;
 
 use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, InputEnvelope, Screen, Status},
@@ -167,7 +168,7 @@ fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_
                 .iter()
                 .find(|n| n.id == SemanticId::DocumentMenu)
                 .unwrap();
-            assert_eq!(button.label, "Documentacties openen");
+            assert_eq!(button.label, UI.editor_open_actions);
             click(ui, &mut sequence, button.bounds);
             assert!(ui.view().document_menu.is_some());
             let menu = ui.view().document_menu.unwrap();
@@ -256,7 +257,7 @@ fn menu_semantics_are_modal_generation_bound_and_readonly_save_stays_disabled() 
         );
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
-        assert_eq!(count, 7);
+        assert_eq!(count, 8);
         assert_eq!(nodes[..count].iter().filter(|n| n.focused).count(), 1);
         for id in [
             SemanticId::Back,
@@ -273,6 +274,12 @@ fn menu_semantics_are_modal_generation_bound_and_readonly_save_stays_disabled() 
             .find(|n| n.id == SemanticId::Save)
             .unwrap();
         assert!(!save.enabled && !save.actions.activate);
+        // A read-only grant never offers the FR-O03 delete action either.
+        let delete = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::DeleteDocument)
+            .unwrap();
+        assert!(!delete.enabled && !delete.actions.activate);
         for id in [
             SemanticId::Back,
             SemanticId::Document,
@@ -608,20 +615,29 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
             );
             let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
-            for (index, id, label) in [
-                (0, SemanticId::SelectAll, "Alles selecteren"),
-                (1, SemanticId::DocumentTool, "Lezen"),
-                (2, SemanticId::Save, "Opslaan"),
-                (3, SemanticId::CancelDocumentMenu, "Annuleren"),
+            // FR-O03: the last row holds Verwijderen (left) and Annuleren
+            // (right) as two half-width items, so the menu keeps 208 px.
+            for (index, id, label, x, width) in [
+                (0, SemanticId::SelectAll, UI.editor_select_all, 10, 228),
+                (1, SemanticId::DocumentTool, UI.editor_read, 10, 228),
+                (2, SemanticId::Save, UI.editor_save, 10, 228),
+                (3, SemanticId::DeleteDocument, UI.fs_delete, 10, 110),
+                (
+                    3,
+                    SemanticId::CancelDocumentMenu,
+                    UI.editor_cancel,
+                    128,
+                    110,
+                ),
             ] {
                 let node = nodes[..count].iter().find(|n| n.id == id).unwrap();
                 assert_eq!(node.label, label);
                 assert_eq!(
                     node.bounds,
                     Rect {
-                        x: button_menu.x + 10 * scale.factor(),
+                        x: button_menu.x + x * scale.factor(),
                         y: button_menu.y + (10 + 48 * index) * scale.factor(),
-                        width: 228 * scale.factor(),
+                        width: width * scale.factor(),
                         height: 44 * scale.factor(),
                     }
                 );

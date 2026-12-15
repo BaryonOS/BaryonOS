@@ -11,8 +11,8 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
     assert_eq!(image.count, 5);
     let expected = [
         (0x40000000, false, true),
-        (0x40010000, true, false),
-        (0x40020000, false, false),
+        (0x40020000, true, false),
+        (0x40030000, false, false),
         (0x400b0000, true, false),
         (0x400f0000, false, true),
     ];

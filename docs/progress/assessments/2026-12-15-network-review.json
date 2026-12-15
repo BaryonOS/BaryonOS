@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "75dd36950bc560dd2a6d37fba1e9f96444af2f2a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "Preserve failure precedence and serial record framing in the network gate",
+  "previous_score": 46,
+  "summary": "The three isolated QEMU network cases passed with the revised parser. Host regressions cover CR and CRLF records and reject incomplete readiness. This does not add a completed roadmap criterion."
+}

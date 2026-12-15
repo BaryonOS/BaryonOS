@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-12",
+  "source_commit": "8062d39358fe83e3fb0c2accd1964d8dc34425c4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/orbital-shell",
+  "task": "Bind the Settings header, category and action rows to Orbital symbols. Separate keyboard focus on controls while keeping navigation highlights inside rows (FR-U04).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Eight Settings tests per locale and the 100 percent native workspace and clipboard regression passed. The same renderer on a matching product source, apart from an assessment, passed a separate Settings journey. All 18 sampled icon rectangles matched the atlas. This is not complete Settings functionality or human accessibility acceptance."
+}

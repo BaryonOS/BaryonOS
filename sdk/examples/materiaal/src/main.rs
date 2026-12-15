@@ -29,6 +29,12 @@ unsafe impl Sync for CallerBuffers {}
 #[no_mangle]
 static materiaal_document_buffers: CallerBuffers =
     CallerBuffers(UnsafeCell::new([[0; CAPACITY]; 3]));
+// Damage tiles live outside the 64 KiB user stack, like the document buffers.
+struct DamageTiles(UnsafeCell<[u64; nieuw_os_materiaal_app::DAMAGE_TILES]>);
+// SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
+unsafe impl Sync for DamageTiles {}
+static MATERIAAL_DAMAGE: DamageTiles =
+    DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
 
 global_asm!(
     r#"
@@ -88,7 +94,7 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
-fn publish(e: Evidence, observation: Observation) {
+fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
@@ -112,6 +118,9 @@ fn publish(e: Evidence, observation: Observation) {
         (624, e.presented_generation),
         (632, observation.scale),
         (640, e.f12_presses),
+        // R02 L1 B3: longest batched commit, in monotonic ticks.
+        (680, batch_ticks),
+        (688, e.saved_object),
     ] {
         support::put(offset, value);
     }
@@ -227,10 +236,12 @@ pub extern "C" fn materiaal_main() -> ! {
     // A list failure is a genuine controller error screen, never an empty list
     // substituted for unavailable storage. Keep the application alive.
     let _ = controller.refresh();
-    // Bounded stack storage; larger surfaces safely retain dense painting.
-    let mut damage = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    // Bounded static storage; larger surfaces safely retain dense painting.
+    // SAFETY: This is the sole access to this static, acquired once in the
+    // nonreturning entry and retained by the sole `App`.
+    let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
     let mut app = if session_preview || window_session {
-        App::with_damage_cache(controller, input, surface, geometry, &mut damage)
+        App::with_damage_cache(controller, input, surface, geometry, damage)
     } else {
         // Historical diagnostic profiles retain their dense-frame oracle.
         App::new(controller, input, surface, geometry)
@@ -239,6 +250,7 @@ pub extern "C" fn materiaal_main() -> ! {
     if window_session {
         app.enable_clipboard();
         app.enable_retained().unwrap_or_else(|_| fail(11));
+        app.enable_batched().unwrap_or_else(|_| fail(11));
     }
     let mut paused = false;
     loop {
@@ -250,7 +262,11 @@ pub extern "C" fn materiaal_main() -> ! {
                 app.step()
             };
         }
-        publish(app.evidence(), app.observation());
+        publish(
+            app.evidence(),
+            app.observation(),
+            app.surface_counts().max_batch_ticks,
+        );
         let message = control(&config);
         let control_empty = message.is_none();
         if let Some(message) = message {
@@ -329,20 +345,36 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 8);
                 continue;
             }
-            if message.payload() != [5] {
+            if message.payload() == [12] {
+                // control() authenticated init, SYSTEM, one byte and no caps.
+                // Dirty work stays in the ordinary input/save loop. A refused
+                // request is not a supervisor shutdown refusal or an exit.
+                let _ = app.request_app_close();
+            } else if message.payload() == [5] {
+                match app.stop_clean() {
+                    Ok(()) => {
+                        send(config.registry_send, 3);
+                        native::exit(0);
+                    }
+                    Err(nieuw_os_materiaal_app::Error::Unsaved) => {
+                        support::put(496, 1);
+                        send(config.registry_send, 6);
+                    }
+                    Err(_) => fail(13),
+                }
+            } else {
                 fail(12);
             }
-            match app.stop_clean() {
-                Ok(()) => {
-                    send(config.registry_send, 3);
-                    native::exit(0);
-                }
-                Err(nieuw_os_materiaal_app::Error::Unsaved) => {
-                    support::put(496, 1);
-                    send(config.registry_send, 6);
-                }
-                Err(_) => fail(13),
+        }
+        if app.app_close_ready() {
+            app.stop_clean().unwrap_or_else(|_| fail(13));
+            let control = native::close(config.control_receive.handle());
+            let registry = native::close(config.registry_send.handle());
+            if control.is_err() || registry.is_err() {
+                fail(23);
             }
+            // Init observes the real process exit. Only global STOP sends DONE.
+            native::exit(0);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));

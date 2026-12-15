@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "676ca8b4049b19567bde1bb99606783aabb9144e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-keylock-1215",
+  "task": "Verify keyring teardown before shutdown in the opt-in desktop profile",
+  "previous_score": 46,
+  "summary": "FR-S02 remains open. The native F10 smoke recorded the keyring lock, zero remaining processes and handles, cleanup and S5 with QEMU status 0. Standalone missing-scrub and early-exit controls failed closed. This does not demonstrate session authentication, unlock, a product-image recovery cycle or hardware behaviour."
+}

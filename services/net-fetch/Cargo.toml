@@ -1,0 +1,20 @@
+[package]
+name = "nieuw-os-net-fetch"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[features]
+# NET1 adapter for `nieuw_os_net_client::Session`. Path dependencies only.
+native = ["dep:nieuw-os-net-client", "dep:nieuw-os-catalog-client"]
+
+[dependencies]
+nieuw-os-net-client = { path = "../../sdk/net-client", optional = true }
+nieuw-os-catalog-client = { path = "../../sdk/catalog-client", optional = true }
+
+[workspace]
+resolver = "2"
+
+[profile.release]
+panic = "abort"

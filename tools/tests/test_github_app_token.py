@@ -36,7 +36,7 @@ class FakeGitHub:
 
     def __call__(self, method, path, bearer, body=None):
         self.calls.append((method, path, bearer, body))
-        if path == "/app/installations":
+        if path.startswith("/app/installations?"):
             return 200, self.installs
         if path.endswith("/access_tokens"):
             granted = self.grant if self.grant is not None else body["permissions"]
@@ -70,7 +70,7 @@ class HelperTest(TestCase):
 
     def source(self, role="monitor", now=NOW):
         return REAL_SOURCE(role, env=self.env, transport=self.github, signer=fake_signer, key=self.key,
-                               now=lambda: now, broker=self.runtime / "absent.sock")
+                               now=lambda: now, broker=None)
 
     def broker_source(self, reply, role="monitor"):
         sock = self.runtime / "broker.sock"
@@ -87,14 +87,14 @@ class HelperTest(TestCase):
 
     def test_broker_supplies_monitor_token_without_key(self):
         self.key.unlink()
-        reply = {"ok": True, "token": SECRET, "expires_at": "2027-01-15T08:30:00Z",
+        reply = {"ok": True, "token": SECRET, "generation": "a" * 32, "expires_at": "2027-01-15T08:30:00Z",
                  "permissions": dict(gat.ROLES["monitor"])}
         self.assertEqual(self.broker_source(reply).token(), SECRET)
         self.assertEqual(self.broker_calls[0][0], {"op": "monitor-token"})
         self.assertEqual(self.github.calls, [])
 
     def test_broker_reply_with_other_permissions_is_refused(self):
-        reply = {"ok": True, "token": SECRET, "expires_at": "2027-01-15T08:30:00Z",
+        reply = {"ok": True, "token": SECRET, "generation": "a" * 32, "expires_at": "2027-01-15T08:30:00Z",
                  "permissions": {"issues": "write", "metadata": "read"}}
         with self.assertRaises(gat.Fail) as ctx:
             self.broker_source(reply).token()
@@ -199,6 +199,115 @@ class HelperTest(TestCase):
         self.assertEqual(ctx.exception.code, "auth-rejected")
         self.assertFalse(source.path.exists())
 
+    def test_monitor_rollout_is_independent_of_socket_availability(self):
+        config = self.runtime / "config"
+        self.assertIsNone(gat.monitor_socket(False, config))
+        self.assertEqual(gat.monitor_socket(True, config), gat.BROKER_SOCKET)
+        config.mkdir()
+        with mock.patch.object(Path, "lstat", return_value=mock.Mock(st_mode=0o40755, st_uid=0)):
+            self.assertEqual(gat.monitor_socket(False, config), gat.BROKER_SOCKET)
+        with mock.patch.object(Path, "lstat", side_effect=PermissionError()):
+            with self.assertRaises(gat.Fail):
+                gat.monitor_socket(False, config)
+        config.chmod(0o777)
+        with self.assertRaises(gat.Fail):
+            gat.monitor_socket(False, config)
+
+    def test_http_does_not_follow_redirects_or_change_method(self):
+        for method in ("GET", "POST", "DELETE"):
+            for status in (301, 302, 303, 307, 308):
+                with self.subTest(method=method, status=status), \
+                        mock.patch.object(gat.urllib.request.HTTPSHandler, "https_open") as send:
+                    response = mock.Mock(code=status, status=status, msg="redirect", closed=False)
+                    response.info.return_value = {"location": "https://example.invalid/elsewhere"}
+                    response.read.return_value = b"{}"
+                    send.side_effect = [response, AssertionError("unexpected second request")]
+                    self.assertEqual(gat.http(method, "/fixture", SECRET), (status, {}))
+                    send.assert_called_once()
+                    self.assertEqual(send.call_args.args[0].get_method(), method)
+
+    def test_client_reports_uncertain_delivery_without_replay(self):
+        for stage, response, code in (
+                ("connect", TimeoutError(SECRET), "broker-unreachable"),
+                ("sendall", TimeoutError(SECRET), "write-outcome-unknown"),
+                ("recv", TimeoutError(SECRET), "write-outcome-unknown"),
+                ("recv", b"", "write-outcome-unknown"),
+                ("recv", b'{"ok":true,"http":201}', "write-outcome-unknown"),
+                ("recv", b'{"ok":true}\n', "write-outcome-unknown"),
+                ("recv", b'{"ok":true,"http":403}\n', "write-outcome-unknown"),
+                ("recv", b'{"ok":false,"code":"write-outcome-unknown-and-revoke-failed"}\n',
+                 "write-outcome-unknown-and-revoke-failed")):
+            with self.subTest(stage=stage, code=code), mock.patch.object(gat.socket, "socket") as socket:
+                channel = socket.return_value.__enter__.return_value
+                getattr(channel, stage).side_effect = [response, b""]
+                with self.assertRaises(gat.Fail) as error:
+                    gat.broker_request({"op": "comment"}, self.runtime / "fixture")
+                self.assertEqual(error.exception.code, code)
+                self.assertNotIn(SECRET, str(error.exception))
+                self.assertEqual(channel.sendall.call_count, int(stage != "connect"))
+
+    def test_client_reports_rejected_http_operation(self):
+        with mock.patch.object(gat.socket, "socket") as socket:
+            channel = socket.return_value.__enter__.return_value
+            channel.recv.return_value = b'{"ok":false,"code":"http-error","http":403}\n'
+            with self.assertRaises(gat.Fail) as error:
+                gat.broker_request({"op": "label-add"}, self.runtime / "fixture")
+            self.assertEqual(error.exception.code, "http-error")
+            self.assertIn("HTTP 403", str(error.exception))
+
+    def test_client_retains_success_status_if_cleanup_failed(self):
+        with mock.patch.object(gat.socket, "socket") as socket:
+            channel = socket.return_value.__enter__.return_value
+            channel.recv.return_value = b'{"ok":false,"code":"revoke-failed","http":201}\n'
+            with self.assertRaises(gat.Fail) as error:
+                gat.broker_request({"op": "label-add"}, self.runtime / "fixture")
+            self.assertEqual(error.exception.code, "revoke-failed")
+            self.assertIn("HTTP 201", str(error.exception))
+            self.assertEqual(channel.sendall.call_count, 1)
+
+    def test_absent_socket_never_falls_back_to_private_key(self):
+        source = REAL_SOURCE("monitor", env=self.env, transport=self.github, signer=fake_signer,
+                             key=self.key, broker=self.runtime / "absent.sock")
+        with self.assertRaises(gat.Fail) as ctx:
+            source.token()
+        self.assertEqual(ctx.exception.code, "broker-unreachable")
+        self.assertEqual(self.github.calls, [])
+
+    def test_broker_token_never_uses_client_cache(self):
+        source = self.broker_source({"ok": True, "token": SECRET, "generation": "a" * 32,
+                                     "expires_at": "2027-01-15T08:30:00Z",
+                                     "permissions": dict(gat.ROLES["monitor"])})
+        with mock.patch.object(gat, "_write_private", side_effect=AssertionError):
+            self.assertEqual(source.token(), SECRET)
+            self.assertNotIn(SECRET, str(source.info()))
+        self.assertEqual(list(source.directory.iterdir()), [])
+        self.assertEqual(len(self.broker_calls), 2)
+
+    def test_rejected_broker_token_invalidates_generation(self):
+        source = self.broker_source({"ok": True, "token": SECRET, "generation": "a" * 32,
+                                     "expires_at": "2027-01-15T08:30:00Z",
+                                     "permissions": dict(gat.ROLES["monitor"])})
+        source.token()
+        self.github.next_status = 401
+        with self.assertRaises(gat.Fail) as ctx:
+            source.call("GET", "/rate_limit")
+        self.assertEqual(ctx.exception.code, "auth-rejected")
+        self.assertFalse(source.path.exists())
+        self.assertEqual(self.broker_calls[-1][0], {"op": "monitor-token", "rejected_generation": "a" * 32})
+
+    def test_complete_installation_listing_required(self):
+        other = [{"id": n, "account": {"login": "Other"}} for n in range(10, 110)]
+        wanted = self.github.installs
+        for pages in ([other, wanted], [other[:-1] + wanted, wanted], [other, None]):
+            def transport(method, path, jwt):
+                page = int(path.rsplit("=", 1)[1])
+                return 200, pages[page - 1]
+            if pages[0] == other and pages[1] == wanted:
+                self.assertEqual(gat.find_installation("fixture", transport), 7)
+            else:
+                with self.assertRaises(gat.Fail):
+                    gat.find_installation("fixture", transport)
+
     def test_missing_installation_fails_closed(self):
         self.github.installs = [{"id": 9, "account": {"login": "Other"}}]
         with self.assertRaises(gat.Fail) as ctx:
@@ -233,17 +342,60 @@ class HelperTest(TestCase):
         self.assertEqual(Path(env["GH_CONFIG_DIR"]).stat().st_mode & 0o777, 0o700)
 
     def test_exec_passes_token_by_environment_only(self):
-        with mock.patch.object(gat, "TokenSource", lambda role: self.source(role)), \
-                mock.patch.object(gat.os, "execvpe") as execvpe:
-            gat.main(["exec", "--role", "monitor", "--", "gh", "api", "rate_limit"])
-        file, argv, env = execvpe.call_args.args
-        self.assertEqual((file, argv), ("gh", ["gh", "api", "rate_limit"]))
+        with mock.patch.object(gat, "TokenSource", lambda role, **kwargs: self.source(role)), \
+                mock.patch.object(gat.subprocess, "run") as child:
+            child.return_value.returncode = 0
+            self.assertEqual(gat.main(["exec", "--role", "monitor", "--", "gh", "api", "rate_limit"]), 0)
+        child.assert_called_once()
+        argv, = child.call_args.args
+        env = child.call_args.kwargs["env"]
+        self.assertEqual(argv, ["gh", "api", "rate_limit"])
         self.assertNotIn(SECRET, " ".join(argv))
         self.assertEqual(env["GH_TOKEN"], SECRET)
 
+    def test_exec_invalidates_only_failed_broker_generation_without_retry(self):
+        for status, expected in ((0, 0), (4, 4), (-15, 143)):
+            source = self.broker_source({"ok": True, "token": SECRET, "generation": "a" * 32,
+                                         "expires_at": "2027-01-15T08:30:00Z",
+                                         "permissions": dict(gat.ROLES["monitor"])})
+            with self.subTest(status=status), mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat.subprocess, "run") as child:
+                child.return_value.returncode = status
+                self.assertEqual(gat.main(["--broker", "exec", "--role", "monitor", "--", "gh"]), expected)
+                child.assert_called_once()
+                requests = [{"op": "monitor-token"}]
+                if status:
+                    requests.append({"op": "monitor-token", "rejected_generation": "a" * 32})
+                self.assertEqual([request for request, _ in self.broker_calls], requests)
+                self.assertFalse(source.path.exists())
+                self.assertEqual(self.github.calls, [])
+
+    def test_exec_preserves_failure_when_invalidation_fails(self):
+        source = self.source()
+        for failure in (gat.Fail("broker-unreachable", SECRET), OSError(SECRET)):
+            err = io.StringIO()
+            with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat.subprocess, "run") as child, contextlib.redirect_stderr(err), \
+                    mock.patch.object(source, "reject_cached_grant", side_effect=failure):
+                child.return_value.returncode = 4
+                self.assertEqual(gat.main(["exec", "--role", "monitor", "--", "gh"]), 4)
+                child.assert_called_once()
+            self.assertIn("cache-invalidation-failed", err.getvalue())
+            self.assertNotIn(SECRET, err.getvalue())
+
+    def test_exec_failed_direct_grant_is_not_reused(self):
+        source = self.source()
+        with mock.patch.object(gat, "TokenSource", return_value=source), \
+                mock.patch.object(gat.subprocess, "run") as child:
+            child.return_value.returncode = 4
+            self.assertEqual(gat.main(["exec", "--role", "monitor", "--", "gh"]), 4)
+        child.assert_called_once()
+        self.assertEqual(self.github.mints(), 1)
+        self.assertFalse(source.path.exists())
+
     def test_status_never_prints_token(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(gat, "TokenSource", lambda role: self.source(role)), \
+        with mock.patch.object(gat, "TokenSource", lambda role, **kwargs: self.source(role)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(gat.main(["status", "--role", "monitor"]), 0)
         report = json.loads(out.getvalue())
@@ -253,9 +405,9 @@ class HelperTest(TestCase):
     def test_failure_exits_non_zero_without_fallback(self):
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": ""}), contextlib.redirect_stderr(err), \
-                mock.patch.object(gat.os, "execvpe") as execvpe:
+                mock.patch.object(gat.subprocess, "run") as child:
             self.assertEqual(gat.main(["exec", "--role", "monitor", "--", "gh", "auth", "status"]), 2)
-        execvpe.assert_not_called()
+        child.assert_not_called()
         self.assertIn("no-runtime-dir", err.getvalue())
 
 
