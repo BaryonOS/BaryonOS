@@ -582,7 +582,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.input_failed && !self.controller.document().is_uncertain() {
             view.status = Status::InputLost;
             view.can_save = false;
-            view.can_delete = false;
         }
         let damage = self.controller.paint_damage();
         // Tiles outside controller damage are covered by RETAIN runs.

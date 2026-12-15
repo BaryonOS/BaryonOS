@@ -168,6 +168,47 @@ class FormatAppOptIn(unittest.TestCase):
 
 
 class FailedSetupReport(unittest.TestCase):
+    def test_reap_timeout_does_not_hide_primary_failure_or_skip_qmp_and_reports(self):
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            directory = Path(tmp)
+            (directory / "esp").mkdir()
+            rom = directory / "rom"
+            rom.write_bytes(b"host fixture only")
+            summary = directory / "table-editor-report.json"
+            summary.write_text('{"passed": true}')
+            process = Mock(returncode=None)
+            process.poll.return_value = None
+            process.wait.side_effect = table.subprocess.TimeoutExpired("guest", 5)
+            control = Mock(trace=[])
+            control.close.side_effect = OSError("close failed")
+            app = {"name": "table-editor-app", "sha256": "1" * 64, "elf": {"segments": []}}
+            oracle = {"command": [], "exit": 0, "sha256": "2" * 64}
+            with (patch.object(table, "BUILD", directory),
+                  patch.object(table, "source_hash", return_value="a" * 64),
+                  patch.object(table.subprocess, "check_output", return_value="0" * 40),
+                  patch.object(table, "validate_build", return_value={"format_app": app}),
+                  patch.object(table, "environment", return_value={"PATH": ""}),
+                  patch.object(table.shutil, "which", return_value=str(rom)),
+                  patch.object(table, "firmware", return_value=(rom, rom)),
+                  patch.object(table, "generate_oracle", return_value=oracle),
+                  patch.object(table, "check_esp"), patch.object(table, "check_image"),
+                  patch.object(table.volume_disk, "create_image"),
+                  patch.object(table.subprocess, "Popen", return_value=process),
+                  patch.object(table, "InputTimedQmp", return_value=control),
+                  patch.object(table, "serial", side_effect=ValueError("initial frame failed"))):
+                result = table.run(timeout=30, bios_rom=rom, vga_rom=rom)
+            process.kill.assert_called_once_with()
+            process.wait.assert_called_with(timeout=5)
+            control.close.assert_called_once_with()
+            self.assertFalse(result["passed"])
+            self.assertIsNone(result["raw_qemu_exit"])
+            self.assertEqual(result["error"], "ValueError: initial frame failed")
+            self.assertEqual(result["cleanup_errors"], ["process: TimeoutExpired", "QMP: OSError"])
+            self.assertEqual(json.loads(summary.read_text()), result)
+            self.assertEqual(json.loads((Path(result["run_directory"]) / "result.json").read_text()), result)
+
     def test_setup_cannot_restart_the_deadline(self):
         parent = Path(table.ROOT) / "build"
         parent.mkdir(exist_ok=True)

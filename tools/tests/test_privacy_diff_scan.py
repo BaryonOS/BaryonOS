@@ -48,6 +48,17 @@ class Rules(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(rules(text), [rule])
 
+    def test_padded_artifact_keys_keep_the_complete_match(self):
+        pattern, = scan.RULES["key-material"]
+        assignment = "Private" + "Key = " + "A" * 43 + "="
+        for padding in ("", "\n", "\n" * 4096, " \t\r\n\n\n  "):
+            with self.subTest(length=len(padding)):
+                value = padding + assignment
+                text = "header\n" + value + "\n\n" + assignment
+                self.assertEqual([m.group() for m in pattern.finditer(text)],
+                                 [value, "\n" + assignment])
+        self.assertNotIn("key-material", rules("ordinary text " + assignment))
+
     def test_generic_and_synthetic_values_pass(self):
         for text in ("/home/agent/x", "/home/claude/x", "/home/runner/work", "/home/<user>/x",
                      "C:\\Users\\Public\\x", "C:\\Users\\%USERNAME%\\x", "/Users/Shared/x",

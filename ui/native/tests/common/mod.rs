@@ -65,6 +65,8 @@ pub struct Host {
     app_receive: u64,
     pub drop_commit: bool,
     pub deny_domain_stat: bool,
+    pub deny_list: bool,
+    pub write_between_list_pages: Option<u64>,
     pub wrong_peer: bool,
     pub requests: Vec<wire::Header>,
     pub sends: usize,
@@ -102,6 +104,8 @@ impl Host {
             app_receive,
             drop_commit: false,
             deny_domain_stat: false,
+            deny_list: false,
+            write_between_list_pages: None,
             wrong_peer: false,
             requests: Vec::new(),
             sends: 0,
@@ -121,7 +125,14 @@ impl Host {
         assert_eq!(u16::from_le_bytes([body[0], body[1]]), upload::VERSION);
         let header = wire::header(&body);
         self.requests.push(header);
-        let reply = if self.deny_domain_stat && header.operation == wire::DOMAIN_STAT {
+        if header.operation == wire::LIST && header.aux != 0 {
+            if let Some(object) = self.write_between_list_pages.take() {
+                self.seed(object, b"Another writer");
+            }
+        }
+        let reply = if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
+            || (self.deny_list && header.operation == wire::LIST)
+        {
             upload::wrap(wire::error_reply(&header, EPOCH, Status::Access, 0), 0)
         } else {
             self.service.handle_for_bound(

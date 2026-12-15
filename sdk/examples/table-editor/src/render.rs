@@ -39,10 +39,10 @@ impl Line {
 }
 impl Write for Line {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
-        let room = self.bytes.len() - self.length;
-        let take = text.len().min(room);
-        self.bytes[self.length..self.length + take].copy_from_slice(&text.as_bytes()[..take]);
-        self.length += take;
+        for (byte, ch) in self.bytes[self.length..].iter_mut().zip(text.chars()) {
+            *byte = glyph(ch) as u8;
+            self.length += 1;
+        }
         Ok(())
     }
 }
@@ -56,18 +56,30 @@ fn reason(refusal: Refusal) -> &'static str {
         Refusal::Table(Error::ColumnLimit) => "COLUMN LIMIT REACHED",
         Refusal::Table(Error::FieldLimit) => "CELL TEXT TOO LONG",
         Refusal::Table(Error::TextLimit) => "TABLE TEXT LIMIT REACHED",
-        Refusal::Table(Error::LastColumn) => "LAST COLUMN STAYS",
+        Refusal::LastColumn => "LAST COLUMN STAYS",
         Refusal::Table(Error::OutOfMemory) => "OUT OF MEMORY",
         Refusal::Table(_) => "NOT ALLOWED",
     }
 }
 
-fn column_letter(column: usize) -> u8 {
-    if column < 26 {
-        b'A' + column as u8
+fn glyph(ch: char) -> char {
+    if ch.is_ascii_graphic() || ch == ' ' {
+        ch
     } else {
-        b'?'
+        '?'
     }
+}
+
+// The table limit is 256 columns, so labels end at IV.
+fn column_label(column: usize, bytes: &mut [u8; 2]) -> &str {
+    bytes[1] = b'A' + (column % 26) as u8;
+    let start = if column < 26 {
+        1
+    } else {
+        bytes[0] = b'A' + (column / 26 - 1) as u8;
+        0
+    };
+    core::str::from_utf8(&bytes[start..]).unwrap_or("?")
 }
 
 /// Rows of the 5x7 glyphs for printable ASCII, read back from `ui_core::Canvas`
@@ -150,11 +162,33 @@ impl<'a> Frame<'a> {
             table.columns()
         );
         let mut status = Line::new();
-        let place = [column_letter(column)];
-        let place = core::str::from_utf8(&place).unwrap_or("?");
+        let mut label = [0; 2];
+        let place = column_label(column, &mut label);
         let _ = match (editor.refusal(), editor.draft()) {
             (Some(refusal), _) => write!(status, "REFUSED: {}", reason(refusal)),
-            (None, Some(draft)) => write!(status, "{place}{} > {draft}_", row + 1),
+            (None, Some(draft)) => {
+                // Draw the caret underscore at the edit position, splitting the
+                // draft there; the editor keeps the caret on a character
+                // boundary, so split_at cannot panic.
+                let (before, after) = draft.split_at(editor.draft_caret());
+                let _ = write!(status, "{place}{} > ", row + 1);
+                // Keep the address fixed and pan the draft by whole glyphs.
+                // This diagnostic font has one fallback per non-ASCII scalar.
+                let cells = ((width.saturating_sub(4) / ADVANCE) as usize)
+                    .min(status.bytes.len())
+                    .saturating_sub(status.length);
+                let skip = (before.chars().count() + 1).saturating_sub(cells);
+                for ch in before
+                    .chars()
+                    .skip(skip)
+                    .chain(core::iter::once('_'))
+                    .chain(after.chars())
+                    .take(cells)
+                {
+                    status.write_char(glyph(ch)).ok();
+                }
+                Ok(())
+            }
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
             (None, None) => write!(
                 status,
@@ -231,10 +265,14 @@ impl<'a> Frame<'a> {
             return if row.is_none() { HEADER } else { BACKGROUND };
         }
         let Some(row) = row else {
-            let letter = [column_letter(column)];
+            let mut label = [0; 2];
             return if inner_x == 0 {
                 GRID
-            } else if text(&letter, left + PAD, top + PAD) {
+            } else if text(
+                column_label(column, &mut label).as_bytes(),
+                left + PAD,
+                top + PAD,
+            ) {
                 TEXT
             } else {
                 HEADER
@@ -253,9 +291,20 @@ impl<'a> Frame<'a> {
         } else {
             BACKGROUND
         };
-        let content = table.cell(row, column).unwrap_or("").as_bytes();
-        let fits = ((CELL - 2 * PAD) / ADVANCE) as usize;
-        let shown = &content[..content.len().min(fits)];
+        let content = table.cell(row, column).unwrap_or("");
+        const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
+        let prefix = &content.as_bytes()[..content.len().min(FITS)];
+        let mut fallback = [0; FITS];
+        let shown = if prefix.is_ascii() {
+            prefix
+        } else {
+            let mut used = 0;
+            for ch in content.chars().take(FITS) {
+                fallback[used] = glyph(ch) as u8;
+                used += 1;
+            }
+            &fallback[..used]
+        };
         // Numbers below the header row are right-aligned, text is left-aligned.
         let start = if row > 0 && self.editor.kind(column) == Some(Kind::Number) {
             left + CELL - PAD + 1 - shown.len() as u32 * ADVANCE
@@ -271,9 +320,13 @@ impl<'a> Frame<'a> {
 
     /// Fill a row-major `width` x `height` tile whose top-left is (`x`, `y`).
     pub fn tile(&self, x: u32, y: u32, width: u32, height: u32, out: &mut [u32]) {
-        for (index, pixel) in out.iter_mut().take((width * height) as usize).enumerate() {
-            let index = index as u32;
-            *pixel = self.pixel(x + index % width, y + index / width);
+        let stride = width as usize;
+        let count = stride.saturating_mul(height as usize);
+        for (index, pixel) in out.iter_mut().take(count).enumerate() {
+            *pixel = self.pixel(
+                x.saturating_add((index % stride) as u32),
+                y.saturating_add((index / stride) as u32),
+            );
         }
     }
 }

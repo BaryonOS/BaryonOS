@@ -26,7 +26,7 @@ def snapshots(case="normal"):
         length=0 if ready or editor else len(d.TEXT)
         keycount=i*8;mouse=6 if case == "normal" and i>1 else 0
         v=dict(READY=1,PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=keycount,MOUSE=mouse,
-               INPUT_ACKS=keycount+mouse,SAVE_ACKS=int(saved),SAVED_REVISION=int(saved),
+               INPUT_ACKS=keycount+mouse,SAVE_ACKS=int(saved),SAVED_REVISION=4 if saved and case == "purge" else int(saved),
                SAVED_BYTES=len(d.TEXT) if saved else 0,SAVED_SUM=d.TEXT_SUM if saved else 0,
                SCREEN={"ready":1,"list":1,"restored":1,"deleted":8,"purged":8,"confirm":9}.get(name,2),DRAFT_DIRTY=int(name in ("editor","dirty")),
                DRAFT_BYTES=length,DRAFT_SUM=0 if ready else d.volume.FNV_OFFSET if editor else d.TEXT_SUM,
@@ -515,6 +515,16 @@ class FrO03Chain(unittest.TestCase):
                          hashlib.sha256(d.TEXT).hexdigest())
         purged = self.table(self.entry(True, self.version(4, [7])))
         self.assertEqual(d.fr_o03_check("purge", deleted, purged, read, read)["reused"], 1)
+        purged["entries"][0]["current"]["revision"] = 1
+        with self.assertRaisesRegex(ValueError, "Unexpected revision after PURGE"):
+            d.fr_o03_check("purge", deleted, purged, read, read)
+
+    def test_purge_rejects_an_incorrect_save_ack_even_between_valid_frames(self):
+        frames = snapshots("purge")
+        self.assertEqual(frames[-2]["SAVE_ACKS"], 1)
+        for revision in (1, 3, 5):
+            with self.subTest(revision=revision), self.assertRaisesRegex(ValueError, "Wrong actual save response"):
+                d.snapshot_checks(dict(frames[-2], SAVED_REVISION=revision), frames[-3], "purge")
 
     def test_chain_refuses_wrong_bytes_no_reuse_and_pending_keys(self):
         saved = self.version(1, [7])

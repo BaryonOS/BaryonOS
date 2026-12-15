@@ -76,7 +76,7 @@ class ClassificationTests(unittest.TestCase):
         item = {
             "content": {"title": "feat(veld): create shell", "number": 42,
                         "labels": {"nodes": []}},
-            "fieldValues": {"nodes": [
+            "fieldValues": {"pageInfo": {"hasNextPage": False}, "nodes": [
                 {"name": "Bug", "field": {"name": "Work Type"}}
             ]},
         }
@@ -93,7 +93,7 @@ class ClassificationTests(unittest.TestCase):
         item = {
             "content": {"title": "feat(kernel): work", "number": 7,
                         "labels": {"nodes": []}},
-            "fieldValues": {"nodes": []},
+            "fieldValues": {"pageInfo": {"hasNextPage": False}, "nodes": []},
         }
         self.assertEqual(pc.proposed_updates(item, {}), [])
 
@@ -141,7 +141,7 @@ def issue(state="OPEN", reason=None, labels=(), number=2):
 
 def item(content, status=None, item_id="item"):
     values = [{"name": status, "field": {"name": "Status"}}] if status else []
-    return {"id": item_id, "content": content, "fieldValues": {"nodes": values}}
+    return {"id": item_id, "content": content, "fieldValues": {"nodes": values, "pageInfo": {"hasNextPage": False}}}
 
 
 def status_update(entry, fields=None):
@@ -244,10 +244,15 @@ class FakeGitHub:
             return {"organization": {"projectV2": {
                 "id": "P",
                 "fields": {"nodes": [{"name": "Status", **STATUS}, {}]},
-                "items": {"nodes": page, "pageInfo": {
+                "items": {"totalCount": len(self.items), "nodes": page, "pageInfo": {
                     "hasNextPage": more,
                     "endCursor": str(start + self.page_size) if more else None}},
             }}}
+        if query is pc.CONTENT_QUERY:
+            return {"node": next((row for group in self.open.values() for row in group
+                                  if row["id"] == variables["content"]), None)}
+        if query is pc.ITEM_QUERY:
+            return {"node": next((row for row in self.items if row["id"] == variables["item"]), None)}
         if query is pc.UPDATE_QUERY:
             self.mutations.append(("update", variables["item"], variables["option"]))
             for entry in self.items:
@@ -266,16 +271,20 @@ class FakeGitHub:
                 self.items.append(item(content, item_id="new-" + content["id"]))
             return {}
         connection = "issues" if "issues(" in query else "pullRequests"
+        rows = self.open[connection]
+        start = int(variables["cursor"] or 0)
+        end = start + self.page_size
         return {"repository": {connection: {
-            "nodes": self.open[connection],
-            "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+            "totalCount": len(rows), "nodes": rows[start:end],
+            "pageInfo": {"hasNextPage": end < len(rows),
+                         "endCursor": str(end) if end < len(rows) else None}}}}
 
 
 def run_quietly(fake, **kwargs):
     out = io.StringIO()
     with mock.patch.object(pc, "graphql", fake), contextlib.redirect_stdout(out):
         pc.run("token", "BaryonOS", "BaryonOS/BaryonOS", 5,
-               kwargs.pop("limit", 500), **kwargs)
+               kwargs.pop("limit", None), **kwargs)
     return out.getvalue()
 
 
@@ -327,11 +336,96 @@ class SynchronisationTests(unittest.TestCase):
         run_quietly(fake, apply=True, add_missing=False)
         self.assertEqual(fake.mutations, [])
 
+    def test_default_scan_reconciles_membership_beyond_1000_items(self):
+        issues = [issue(number=n) for n in range(1, 1002)]
+        prs = [pr(number=n) for n in range(1002, 2003)]
+        items = [item(node, "Blocked", node["id"]) for node in issues[:-1] + prs[:-1]]
+        items.append(item(pr("MERGED", number=2003), "In Review", "merged"))
+        fake = FakeGitHub(items, issues, prs, page_size=50)
+        with mock.patch.dict(os.environ, {"BARYON_PROJECTS_TOKEN": "x"}, clear=True), \
+                mock.patch.object(sys, "argv", ["project_classification.py", "--apply"]), \
+                mock.patch.object(pc, "graphql", fake), mock.patch.object(pc, "report_hygiene"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pc.main(), 0)
+        self.assertCountEqual(fake.mutations, [
+            ("update", "merged", "s-done"), ("add", "I1001"), ("add", "PR2002")])
+
+    def test_specialist_change_during_membership_scan_wins(self):
+        fake = FakeGitHub([item(pr(), None, "pending")], [], [pr()])
+
+        def changing(token, query, variables):
+            if "pullRequests(" in query:
+                fake.items[0] = item(pr(), "Blocked", "pending")
+            return fake(token, query, variables)
+
+        run_quietly(changing, apply=True)
+        self.assertEqual(fake.mutations, [])
+        self.assertEqual(fake.items[0]["fieldValues"]["nodes"][0]["name"], "Blocked")
+
+    def test_transferred_item_and_closed_or_transferred_additions_are_skipped(self):
+        fake = FakeGitHub([item(issue(number=1), None, "pending")],
+                          [issue(number=1), issue(number=2), issue(number=3)], [pr(number=4)])
+
+        def changing(token, query, variables):
+            if "pullRequests(" in query:
+                fake.items[0]["content"]["repository"]["nameWithOwner"] = "other/repository"
+                fake.open["issues"][1]["state"] = "CLOSED"
+                fake.open["issues"][2]["repository"]["nameWithOwner"] = "other/repository"
+            return fake(token, query, variables)
+
+        run_quietly(changing, apply=True)
+        self.assertEqual(fake.mutations, [("add", "PR4")])
+
+    def test_incomplete_field_values_cannot_authorise_an_update(self):
+        entry = item(pr(), None)
+        entry["fieldValues"]["pageInfo"]["hasNextPage"] = True
+        fake = FakeGitHub([entry], [], [pr()])
+        with self.assertRaises(RuntimeError):
+            run_quietly(fake, apply=True)
+        self.assertEqual(fake.mutations, [])
+
+    def test_incomplete_pages_never_add_items(self):
+        for connection in ("items", "issues", "pullRequests"):
+            for problem in ("short", "missing", "repeat", "null", "duplicate", "changed"):
+                with self.subTest(connection=connection, problem=problem):
+                    fake = FakeGitHub([item(pr("MERGED"), "In Review", "early")] +
+                                      [item(None, item_id=str(n)) for n in range(4)],
+                                      [issue(number=n) for n in range(1, 6)],
+                                      [pr(number=n) for n in range(6, 11)])
+
+                    def incomplete(token, query, variables):
+                        data = fake(token, query, variables)
+                        root = data.get("repository") or data["organization"]["projectV2"]
+                        if connection in root and variables["cursor"] == "2":
+                            page = root[connection]
+                            if problem == "short":
+                                page["pageInfo"]["hasNextPage"] = False
+                            elif problem == "missing":
+                                page["pageInfo"]["endCursor"] = None
+                            elif problem == "repeat":
+                                page["pageInfo"]["endCursor"] = "2"
+                            elif problem == "null":
+                                page["nodes"][0] = None
+                            elif problem == "duplicate":
+                                page["nodes"][0] = page["nodes"][1]
+                            else:
+                                page["totalCount"] += 1
+                        return data
+
+                    with self.assertRaises(RuntimeError):
+                        run_quietly(incomplete, apply=True)
+                    self.assertEqual(fake.mutations, [])
+
+    def test_full_scan_keeps_per_run_addition_cap(self):
+        fake = FakeGitHub([], [issue(number=n) for n in range(1, 1002)], [], page_size=100)
+        run_quietly(fake, apply=True)
+        self.assertEqual(fake.mutations, [("add", f"I{n}") for n in range(1, 51)])
+
     def test_truncated_scan_never_adds(self):
         fake = self.fixture()
-        output = run_quietly(fake, apply=True, limit=1)
-        self.assertIn("truncated", output)
-        self.assertFalse([m for m in fake.mutations if m[0] == "add"])
+        with self.assertRaisesRegex(RuntimeError, "truncated"):
+            run_quietly(fake, apply=True, limit=1)
+        self.assertEqual(fake.mutations, [])
 
     def test_add_missing_can_be_disabled(self):
         fake = self.fixture()
@@ -388,7 +482,7 @@ class TokenHandlingTests(unittest.TestCase):
 def pull(number=7, title="docs(handoffs): refresh", body="Refs #494", labels=("documentation",),
          milestone=True, paths=("docs/progress/assessments/2026-11-27-x.json",), total=None,
          bot=False, draft=False):
-    return {"number": number, "title": title, "isDraft": draft, "body": body,
+    return {"id": f"PR{number}", "number": number, "title": title, "isDraft": draft, "body": body,
             "author": {"__typename": "Bot" if bot else "User"},
             "milestone": {"number": 1} if milestone else None,
             "labels": {"totalCount": len(labels), "nodes": [{"name": n} for n in labels]},

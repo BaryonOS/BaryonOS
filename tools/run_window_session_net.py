@@ -41,6 +41,7 @@ record, no failure marker and QEMU still running after a 10 s settle.
 from __future__ import annotations
 import argparse
 from contextlib import ExitStack
+from copy import deepcopy
 import json
 from pathlib import Path
 import os
@@ -58,7 +59,7 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
-from network_slirp_oracle import namespace_ids
+from product_serial import normalise_serial
 from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
@@ -161,12 +162,17 @@ def apps_ready(serial: bytes) -> bool:
         return False
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
-    lines = serial.splitlines()
-    if lines and not serial.endswith((b"\r", b"\n")):
-        lines.pop()  # An unterminated END is not evidence of a complete snapshot.
+    lines = normalise_serial(serial).split(b"\n")[:-1]
     if begin not in lines:
         return False
-    final = lines[len(lines) - lines[::-1].index(begin):]
+    start = len(lines) - 1 - lines[::-1].index(begin)
+    # Never join a previous boot's lease or ready mask to a later boot.
+    for marker in (b"WINDOW:MANIFEST:PASS", b"NET:MANIFEST:PASS"):
+        if lines.count(marker) != 1 or lines.index(marker) >= start:
+            return False
+    if any(line in (b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK") for line in lines[start:]):
+        return False
+    final = lines[start + 1:]
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
@@ -179,9 +185,9 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
-    serial = serial.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
+    serial = normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
     try:
@@ -294,7 +300,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
 def require_isolation(parent_namespaces: list[str]) -> None:
     """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
     if (os.getpid() != 1 or any(current == parent for current, parent in
-                                zip(namespace_ids(), parent_namespaces, strict=True))
+                                zip(slirp.namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
@@ -354,6 +360,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     deadline = start + timeout
     settled = None
     settle_completed = False
+    previous = None
+    ready = False
     alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
@@ -368,7 +376,14 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if settled is None and evaluate_product(case, serial, evidence, feature=feature)[0]:
+                # Only reuse a live verdict for identical bytes and QMP evidence.
+                # Liveness, deadlines and the independent post-stop check remain fresh.
+                if previous != (serial, evidence):
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature)
+                    previous = (serial, deepcopy(evidence))
+                if not ready:
+                    settled = None
+                elif settled is None:
                     settled = time.monotonic() + settle
                 if settled is not None and process.poll() is None:
                     observed = time.monotonic()
@@ -405,7 +420,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         passed = False
         error = ("The run ended before the lease settled" if alive
                  else f"QEMU exited by itself ({process.returncode})")
-    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+    report.update(passed=passed, error=error, records=records(normalise_serial(serial)), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
@@ -437,7 +452,7 @@ class ProductLinkHandshake(LinkHandshake):
         self.phase = "wait-lease"
 
     def __call__(self, serial, process):
-        leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+        leased = [r for r in records(normalise_serial(serial)) if r.get("LEASES", 0) > 0]
         if self.phase == "wait-lease" and leased[:1] == PRODUCT_LINK[:1]:
             self.toggle(False, process)
             self.phase = "wait-withdrawn"
@@ -534,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                               check=False).returncode

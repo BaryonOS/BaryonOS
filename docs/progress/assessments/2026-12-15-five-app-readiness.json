@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "4b53d2bfe341e2c04a57b9c8f03f13bff07803a4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "FR-A10, FR-A14 and FR-R02 five-app guest readiness",
+  "previous_score": 46,
+  "summary": "Require eight live roles and the packaged five-app inventory. The cold workflow passed and three development KVM boots shut down via F10 with raw exit 0. The short-series runner exits 1 with measured=false. Full host tools discovery ran 1902 tests with 15 skips. The frozen performance series, Windows and hardware acceptance remain open. No points awarded."
+}

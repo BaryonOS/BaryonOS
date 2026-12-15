@@ -73,6 +73,7 @@ enum Fault {
     CapReply,
     BadReply,
     ShortRead,
+    StaleRead,
     DropMutation,
     LegacyNames,
     WrongObject,
@@ -245,6 +246,12 @@ impl Host {
             response[40..44].copy_from_slice(&over);
             response[48..52].copy_from_slice(&over);
             response[64..=64 + NAME].fill(b'a');
+        }
+        if matches!(self.fault, Fault::StaleRead)
+            && header.operation == wire::READ
+            && header.aux != 0
+        {
+            response = upload::wrap(wire::error_reply(&header, EPOCH, Status::Stale, 0), 0);
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1219,6 +1226,7 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
                 ..Deleted::EMPTY
             };
             assert_eq!(e.delete(1), Err(Error::ReadOnly));
+            assert_eq!(e.delete_listed(&ListEntry::EMPTY), Err(Error::ReadOnly));
             assert_eq!(e.undelete(&entry), Err(Error::ReadOnly));
             assert_eq!(e.purge(&entry), Err(Error::ReadOnly));
             assert_eq!(host.borrow().requests.len(), sent);
@@ -1227,6 +1235,11 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
             e.replace_contents(b"unsaved").unwrap();
             let sent = host.borrow().requests.len();
             assert_eq!(e.delete(1), Err(Error::UnsavedChanges));
+            assert_eq!(
+                e.delete_listed(&ListEntry::EMPTY),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
             assert_eq!(host.borrow().requests.len(), sent);
             e.discard_changes().unwrap();
             // Another domain's slot never leaves the app.
@@ -1240,6 +1253,59 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
             assert_eq!(e.delete(0), Err(Error::Conflict));
             assert_eq!(host.borrow().requests.len(), sent);
             assert!(host.borrow().service.table().entries[0].present);
+        })
+    });
+}
+
+#[test]
+fn listed_delete_checks_large_content_without_loading_it_into_the_editor() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(1, &[8; 1025]);
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(2));
+            assert_eq!(e.open(1), Err(Error::ContentTooLarge));
+            host.borrow_mut().fault = Fault::StaleRead;
+            assert_eq!(e.delete_listed(&list[1]), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .any(|h| h.operation == wire::DELETE));
+            host.borrow_mut().fault = Fault::ShortRead;
+            assert_eq!(
+                e.delete_listed(&list[1]),
+                Err(Error::Service(Status::Access))
+            );
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(host.borrow().service.table().entries[1].present);
+            host.borrow_mut().fault = Fault::None;
+            assert_eq!(e.delete_listed(&list[1]), Ok(2));
+            assert!(e.draft().is_none());
+            assert!(!host.borrow().service.table().entries[1].present);
+        })
+    });
+}
+
+#[test]
+fn listed_delete_requires_the_exact_revision_and_never_opens_a_refused_row() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(1));
+            let stale = ListEntry {
+                revision: 0,
+                ..list[0]
+            };
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            e.release().unwrap();
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert!(e.draft().is_none());
+            assert!(host.borrow().service.table().entries[0].present);
+            assert_eq!(e.delete_listed(&list[0]), Ok(2));
+            assert!(e.draft().is_none());
         })
     });
 }
@@ -2183,5 +2249,19 @@ mod save_portal {
             // A later save on the uncertain session never claims failure.
             assert_eq!(store(&mut e, 1, b"g", b"body"), Outcome::Unconfirmed);
         });
+    }
+}
+
+#[test]
+fn public_deleted_name_never_exposes_a_truncated_or_oversized_value() {
+    let mut entry = Deleted {
+        name: [b'x'; NAME],
+        name_length: NAME,
+        ..Deleted::EMPTY
+    };
+    assert_eq!(entry.name(), &[b'x'; NAME]);
+    for length in [NAME + 1, usize::MAX] {
+        entry.name_length = length;
+        assert!(entry.name().is_empty());
     }
 }

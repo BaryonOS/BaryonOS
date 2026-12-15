@@ -86,6 +86,10 @@ fn search_finds_apps_material_settings_and_actions_without_network() {
             Command::Activate(0),
         ),
         (
+            vec![PhysicalKey::B, PhysicalKey::E, PhysicalKey::S],
+            Command::Activate(0),
+        ),
+        (
             vec![PhysicalKey::R, PhysicalKey::E, PhysicalKey::K],
             Command::Activate(1),
         ),

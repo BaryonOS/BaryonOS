@@ -85,7 +85,11 @@ independent review of the native integration remain open.
 
 ## P3 test-certificate profile
 
-The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
+The `tls1` feature provides the service state machine and the parameterised
+[P3 certificate checks](../../docs/implementation/N03-P3-TEST-PEERS.md).
+It carries no trust root, identity, fixture clock or signing material.
+The `p3-test` feature adds the host TEST peer, fixture generator and their
+tests. The native principal requests it only in its TEST profiles.
 The proposed native TLS principal and its consumer interface are specified in
 the [N03 native authenticated transport contract](../../docs/implementation/N03-NATIVE-TRANSPORT.md).
 

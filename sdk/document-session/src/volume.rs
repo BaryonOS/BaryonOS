@@ -482,19 +482,32 @@ impl<T: Transport> VolumeSession<T> {
         selector: usize,
         out: &mut [u8],
     ) -> Result<(), Error> {
+        self.read_chunks(object, revision, selector, out.len(), |offset, bytes| {
+            out[offset..offset + bytes.len()].copy_from_slice(bytes);
+        })
+    }
+
+    fn read_chunks(
+        &mut self,
+        object: u64,
+        revision: u64,
+        selector: usize,
+        length: usize,
+        mut consume: impl FnMut(usize, &[u8]),
+    ) -> Result<(), Error> {
         let mut offset = 0;
-        while offset < out.len() {
+        while offset < length {
             let mut h = self.header(wire::READ, object)?;
             h.revision = revision;
             h.aux = offset as u64;
-            h.count = (out.len() - offset).min(wire::DATA) as u32;
+            h.count = (length - offset).min(wire::DATA) as u32;
             h.name_length = selector as u32;
             let (reply, body) = self.exchange(&h, &[])?;
             let amount = reply.length as usize;
-            if amount == 0 || amount > out.len() - offset {
+            if amount == 0 || amount > length - offset {
                 return Err(self.protocol());
             }
-            out[offset..offset + amount].copy_from_slice(wire::data(&body, amount));
+            consume(offset, wire::data(&body, amount));
             offset += amount;
         }
         Ok(())
@@ -547,8 +560,10 @@ impl Deleted {
         name: [0; NAME],
     };
 
+    /// The wire decoder rejects oversized names. A locally constructed
+    /// entry with an invalid length has no usable display name.
     pub fn name(&self) -> &[u8] {
-        &self.name[..self.name_length]
+        self.name.get(..self.name_length).unwrap_or_default()
     }
 }
 
@@ -711,7 +726,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.load(object, None)
     }
 
-    fn load(&mut self, object: u64, expected: Option<u64>) -> Result<(), Error> {
+    fn stage_read(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;
         if self.is_dirty() {
@@ -737,6 +752,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             return Err(self.session.protocol());
         }
+        Ok(stat)
+    }
+
+    fn load(&mut self, object: u64, expected: Option<u64>) -> Result<(), Error> {
+        let stat = self.stage_read(object, expected)?;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
@@ -1129,11 +1149,43 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn delete(&mut self, expected_revision: u64) -> Result<u64, Error> {
         self.clean_write()?;
         let loaded = self.expected_document(expected_revision)?;
-        let mut h = self.session.header(wire::DELETE, loaded.object)?;
+        self.delete_revision(loaded.object, expected_revision)
+    }
+
+    /// Check a list selection without opening it over the editor's saved
+    /// document. Only a confirmed DELETE may unload the previous draft.
+    pub fn delete_listed(&mut self, entry: &ListEntry) -> Result<u64, Error> {
+        self.clean_write()?;
+        if entry.revision == u64::MAX {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.session.stat(entry.object)?;
+        if stat.revision != entry.revision {
+            return Err(Error::Conflict);
+        }
+        // Verify the exact version that DELETE will retain as history, even
+        // when it is larger than the editor. Never replace the saved draft.
+        let mut sum = volume_core::FNV_OFFSET;
+        self.session
+            .read_chunks(entry.object, entry.revision, 0, stat.length, |_, bytes| {
+                sum = volume_core::checksum_update(sum, bytes);
+            })
+            .map_err(stale_is_conflict)?;
+        if sum != stat.content_sum {
+            return Err(self.session.protocol());
+        }
+        self.delete_revision(entry.object, entry.revision)
+    }
+
+    fn delete_revision(&mut self, object: u64, expected_revision: u64) -> Result<u64, Error> {
+        let mut h = self.session.header(wire::DELETE, object)?;
         h.revision = expected_revision;
         let revision = match self.session.exchange(&h, &[]) {
             Ok((reply, _)) => reply.revision,
-            Err(error) => return Err(self.failed(error, true)),
+            Err(error) if self.loaded.is_some_and(|loaded| loaded.object == object) => {
+                return Err(self.failed(error, true));
+            }
+            Err(error) => return Err(self.failed_elsewhere(error)),
         };
         self.loaded = None;
         self.buffers.draft.fill(0);

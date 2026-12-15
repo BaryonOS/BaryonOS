@@ -158,6 +158,7 @@ pub struct View<'a> {
     pub list_scroll: usize,
     pub contents: Option<&'a str>,
     pub title: &'a [u8],
+    /// Displayed committed revision. New drafts have no revision yet.
     pub revision: u64,
     pub caret: usize,
     pub caret_trailing: bool,
@@ -165,7 +166,6 @@ pub struct View<'a> {
     pub scroll: usize,
     pub editable: bool,
     pub can_save: bool,
-    pub can_delete: bool,
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
@@ -179,7 +179,7 @@ impl View<'_> {
     pub(crate) fn menu_enabled(&self, index: usize) -> bool {
         match index {
             2 => self.can_save,
-            4 => self.can_delete,
+            4 => self.can_save && !self.saving && self.revision != 0,
             0 | 1 | 3 => true,
             _ => false,
         }
@@ -456,7 +456,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             list_scroll: self.list_scroll,
             contents,
             title: draft.map_or(&[], |d| d.name),
-            revision: draft.map_or(0, |d| d.loaded_revision),
+            // Do not display a reused slot's private CAS base as the new
+            // document's revision, or enable Delete before its first commit.
+            revision: draft
+                .filter(|_| self.document.has_saved_document())
+                .map_or(0, |d| d.loaded_revision),
             caret: self.caret,
             caret_trailing: self.caret_trailing,
             anchor: self.anchor,
@@ -471,13 +475,6 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.screen,
                     Screen::Editor | Screen::ConfirmClose | Screen::History
                 ) || self.tool == DocumentTool::Write),
-            // A dirty edit to an existing object still explains NeedsSave.
-            // A new draft has no saved object to move to Recently deleted.
-            can_delete: writable_text
-                && self.screen == Screen::Editor
-                && self.tool == DocumentTool::Write
-                && self.document.has_saved_document()
-                && !self.document.is_saving(),
             can_inspect,
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
@@ -558,7 +555,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             // Keep the action target visible, even when focus is on a button.
             let focus = self.focus;
             self.focus_deleted(self.workspace.selected_deleted);
-            self.focus = focus;
+            let mut retain = !matches!(focus, Focus::Previous | Focus::Next);
+            if !retain {
+                self.workspace_controls(|control, _, enabled| {
+                    retain |= control == focus && enabled;
+                });
+            }
+            if retain {
+                self.focus = focus;
+            }
         }
         self.ensure_caret();
         self.invalidate()
@@ -1064,24 +1069,25 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// revision is the CAS token: a document changed since listing is a
     /// Conflict, never a silent delete of newer content.
     fn delete_object(&mut self, index: usize) -> Result<(), Error> {
+        if self.document.is_dirty() {
+            self.status = Status::NeedsSave;
+            return self.invalidate();
+        }
         let entry = *self
             .objects
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        if let Err(error) = self.document.open(entry.object) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if let Err(error) = self.document.delete(entry.revision) {
-            // The row was opened only to attempt this delete.
-            self.document
-                .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
-            return Err(self.failed(Error::Storage(error)));
-        }
+        self.document
+            .delete_listed(&entry)
+            .map_err(|error| self.failed(Error::Storage(error)))?;
+        self.undo.clear();
         self.workspace.metadata = None;
         self.status = Status::Deleted;
-        self.refresh()?;
+        // The row is gone even if relisting fails. Keep keyboard focus on
+        // a real control until a fresh list supplies a valid row.
+        self.focus = Focus::Refresh;
+        self.refresh_after_library_change()?;
         self.focus = if self.object_count > 0 {
             Focus::Object(index.min(self.object_count - 1))
         } else if self.editable {
@@ -1108,6 +1114,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.delete(revision) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.workspace.metadata = None;
         self.screen = Screen::Material;
         self.focus = if self.editable {
@@ -1116,7 +1123,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Refresh
         };
         self.status = Status::Deleted;
-        self.refresh()
+        self.refresh_after_library_change()
+    }
+    fn refresh_after_library_change(&mut self) -> Result<(), Error> {
+        // The deletion or restore committed. A failed relist cannot make the old rows
+        // actionable again, even if the session itself is still valid.
+        self.refresh().inspect_err(|_| self.forget_library())
     }
     fn load_deleted(&mut self) -> Result<(), Error> {
         match self.document.deleted(&mut self.workspace.deleted) {
@@ -1140,7 +1152,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.selected_deleted = index;
         let rows = Layout::for_screen(self.viewport, Screen::Deleted).deleted_rows();
         let scroll = &mut self.workspace.deleted_scroll;
-        *scroll = (*scroll).min(index).max((index + 1).saturating_sub(rows));
+        // A partial final page starts at the requested row. Backfilling it
+        // would make Previous skip the page the user just left.
+        *scroll = if count <= rows {
+            0
+        } else {
+            (*scroll).min(index).max((index + 1).saturating_sub(rows))
+        };
         self.focus = Focus::DeletedItem(index);
     }
     pub fn open_deleted(&mut self) -> Result<(), Error> {
@@ -1197,7 +1215,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.metadata = None;
         self.screen = Screen::Material;
         self.focus = Focus::RecentlyDeleted;
-        self.refresh()
+        self.refresh_after_library_change()
     }
     fn begin_purge(&mut self, index: usize) -> Result<(), Error> {
         self.pressed = None;
@@ -1277,7 +1295,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
-        let l = Layout::for_screen(self.viewport, self.screen);
+        self.visit_workspace_controls(&mut visit);
+    }
+    // Keep a single traversal for pointer hit testing and Tab order within
+    // the native app's fixed executable budget.
+    fn visit_workspace_controls(&self, visit: &mut dyn FnMut(Focus, crate::Rect, bool)) {
+        let l = Layout::for_workspace(self.viewport, self.screen, self.workspace.deleted_count);
         match self.screen {
             Screen::Rename | Screen::Organize => {
                 visit(Focus::FormInput, l.form_input, true);
@@ -1323,6 +1346,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     l.form_confirm,
                     self.editable && count > 0,
                 );
+                if count > l.deleted_rows() {
+                    visit(Focus::Previous, l.list_previous, scroll > 0);
+                    visit(Focus::Next, l.list_next, scroll + l.deleted_rows() < count);
+                }
             }
             Screen::ConfirmPurge => visit(Focus::FormConfirm, l.form_confirm, true),
             _ => return,
@@ -1707,6 +1734,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::RestoreHistory => self.restore_selected_history(),
             Focus::New => self.create(),
             Focus::Refresh => self.refresh(),
+            Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
+                let rows = Layout::for_screen(self.viewport, self.screen).deleted_rows();
+                let top = self.workspace.deleted_scroll;
+                let next = if focus == Focus::Previous {
+                    top.saturating_sub(rows)
+                } else {
+                    top + rows
+                };
+                self.workspace.deleted_scroll = next;
+                self.focus_deleted(next);
+                self.invalidate()
+            }
             Focus::Previous | Focus::Next => {
                 let rows = Layout::new(self.viewport).list_rows();
                 self.list_scroll = if focus == Focus::Previous {
@@ -2118,6 +2157,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn tab(&mut self, reverse: bool) -> Result<(), Error> {
+        // A held pointer action belongs to the selection at press time.
+        self.pressed = None;
+        self.dragging = false;
         let mut choices = [Focus::New; PER_DOMAIN + 12];
         // Every list below is the screen's visual reading order (row by row,
         // left to right) and equals the enabled controls of its semantic tree.
@@ -2156,16 +2198,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 for (i, choice) in choices.iter_mut().take(count).enumerate() {
                     *choice = Focus::DeletedItem(i);
                 }
-                // Visual order: rows, then Terugzetten | Definitief wissen, then Terug.
-                if self.editable && count > 0 {
-                    choices[count] = Focus::RestoreDeleted;
-                    choices[count + 1] = Focus::FormConfirm;
-                    choices[count + 2] = Focus::FormCancel;
-                    count + 3
-                } else {
-                    choices[count] = Focus::FormCancel;
-                    count + 1
-                }
+                // All rows, then enabled footer controls in visual order.
+                let mut end = count;
+                self.workspace_controls(|focus, _, enabled| {
+                    if enabled && !matches!(focus, Focus::DeletedItem(_)) {
+                        choices[end] = focus;
+                        end += 1;
+                    }
+                });
+                end
             }
             Screen::ConfirmPurge => {
                 choices[0] = Focus::FormCancel;

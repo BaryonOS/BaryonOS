@@ -604,7 +604,7 @@ class ProductBundleTests(unittest.TestCase):
         emulator = self.root / "qemu"
         emulator.write_bytes(b"host lifecycle fixture, never executed")
         (self.root / "tools").mkdir()
-        for name in ("run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+        for name in ("run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                      "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py"):
             (self.root / "tools" / name).write_bytes(name.encode())
         width, height = 1280, 720
@@ -817,6 +817,36 @@ class ProductSaveEvidenceTests(unittest.TestCase):
                 self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
                 stale = full + self.snapshot(7).replace(b"\n", b"\r\n")
                 self.assertFalse(runner.product_ready(stale, viewer=viewer))
+
+    def test_mixed_snapshot_delimiters_and_pending_final_cr(self):
+        raw = self.ready.replace(b"BEGIN\n", b"BEGIN\r").replace(b"END\n", b"END\r\n")
+        self.assertTrue(runner.product_ready(raw))
+        self.assertFalse(runner.product_ready(raw[:-1]))
+        ack = self.ack.replace(b"\n", b"\r")
+        with self.assertRaises(ValueError):
+            runner.product_acks(raw + ack, final=True)
+        self.assertEqual(runner.product_acks(raw + ack + b"\n", final=True),
+                         runner.product_acks(self.ack, final=True))
+
+    def test_ack_only_does_not_establish_a_cr_only_console(self):
+        with self.assertRaisesRegex(ValueError, "Truncated"):
+            runner.product_acks(self.ack.replace(b"\n", b"\r"), final=True)
+
+    def test_cr_only_transcripts_require_complete_snapshots_and_final_acks(self):
+        for viewer, mask in ((False, 31), (True, 255)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"031\n", f"{mask:03d}\n".encode()).replace(b"\n", b"\r")
+                ack = self.ack.replace(b"\n", b"\r")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                self.assertFalse(runner.product_ready(full + self.snapshot(7).replace(b"\n", b"\r"),
+                                                      viewer=viewer))
+                self.assertEqual(runner.product_acks(full + ack, final=True),
+                                 runner.product_acks(self.ready + self.ack, final=True))
+                with self.assertRaises(ValueError):
+                    runner.product_acks(full + ack[:-1], final=True)
+                with self.assertRaises(ValueError):
+                    runner.product_acks(self.ready + self.ack[:-1] + b"\r", final=True)
 
     def test_viewer_readiness_requires_all_eight_roles(self):
         full = self.ready.replace(b"031\n", b"255\n")
