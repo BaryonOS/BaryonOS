@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "66ac20fd468e3ec987b32b87b4ba5b5e65ccfb12",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "FR-N01 and FR-R02 network readiness after a partial desktop snapshot",
+  "previous_score": 46,
+  "summary": "A fake-clock case failed before the fix and passed after it. The network suite passed 40 tests and host tools discovery ran 1900 with 15 skips. A stale build was rejected, then a fresh build passed default, product link and no-NIC guest checks. This covers the test runner and local virtual networking only. No timing or hardware points."
+}

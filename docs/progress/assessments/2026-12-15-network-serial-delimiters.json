@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "e9a6724c6352e24bca64c5fda63786e18f44a9e1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "FR-N01 product network serial readiness, #1135",
+  "previous_score": 46,
+  "summary": "A partial CRLF now fails all three app startup verdicts. The 39 network host tests passed, followed by the apps image build and three isolated Linux QEMU runs for normal DHCP, link transition and absent NIC. No hardware evidence."
+}

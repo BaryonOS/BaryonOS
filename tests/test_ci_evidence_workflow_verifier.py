@@ -7,12 +7,14 @@ temporary Git repositories. They do not execute workflow jobs or upload data.
 from collections import Counter
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -43,6 +45,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("native-display-input.yml", "native-display-input", "Preserve compact evidence and report archive availability"),
     ("native-foundation.yml", "native-ai-artifact", "Preserve compact evidence and report archive availability"),
     ("native-foundation.yml", "native-ai-artifact", "Preserve fill-load compact evidence and report archive availability"),
+    ("native-foundation.yml", "native-ai-artifact", "Preserve weight-pool compact evidence and report archive availability"),
     ("native-foundation.yml", "native-foundation", "Preserve compact evidence and report archive availability"),
     ("native-hid-input.yml", "native-hid-input", "Preserve compact source-bound reports only"),
     ("native-hw-inventory.yml", "native-hw-inventory", "Preserve compact evidence and report archive availability"),
@@ -76,6 +79,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("net-broker-quality.yml", "native-network-service", "Preserve compact evidence and report archive availability"),
     ("net-broker-quality.yml", "native-network-slirp", "Preserve compact evidence and report archive availability"),
     ("net-broker-quality.yml", "native-network-slirp-faults", "Preserve compact evidence and report archive availability"),
+    ("net-tls-quality.yml", "tls1-native", "Preserve compact evidence and report archive availability"),
     ("process-management.yml", "k05-native-supervisor", "Preserve compact evidence and report archive availability"),
     ("signed-updates.yml", "b03-native-update", "Preserve compact evidence and report archive availability"),
     ("signed-updates.yml", "b04-secure-boot-test", "Preserve B04 secure-boot reports"),
@@ -93,11 +97,33 @@ def record_problems(calls):
     return problems
 
 
+class GitFixtureIsolationTests(unittest.TestCase):
+    def test_baseline_leaves_inherited_checkout_and_index_untouched(self):
+        """A caller's Git environment must never redirect fixture writes."""
+        foreign = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        inherited = {"GIT_DIR": str(foreign / ".git"), "GIT_WORK_TREE": str(foreign),
+                     "GIT_INDEX_FILE": str(foreign / "index")}
+        with patch.dict(os.environ, inherited):
+            fixture = WorkflowVerifierTests()
+            try:
+                fixture.setUp()
+                self.assertEqual(Path(fixture.git("rev-parse", "--show-toplevel").strip()),
+                                 fixture.repo.resolve())
+                self.assertEqual(list(foreign.iterdir()), [])
+            finally:
+                fixture.doCleanups()
+            self.assertEqual(os.environ["GIT_DIR"], inherited["GIT_DIR"])
+
+
 class WorkflowVerifierTests(unittest.TestCase):
     """Require real comparisons and reject workflow/collector regressions."""
 
     def setUp(self):
         """Copy the real workflow inputs into an isolated, disposable Git history."""
+        # Both the writer and the verifier must discover this fixture's repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         self.temp = tempfile.TemporaryDirectory(prefix="ci-workflow-baseline-test-")
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
