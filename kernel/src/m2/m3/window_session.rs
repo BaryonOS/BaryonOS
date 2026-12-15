@@ -503,6 +503,21 @@ pub(super) fn manifest(s: &mut State) {
         put(s, INIT, INIT_EXTRA_CONTROL + index as u64 * 8, send);
         put(s, INIT, INIT_EXTRA_PID + index as u64 * 8, pids[2 + index]);
     }
+    // WININIT1 word 160 belongs only to init. This profile has neither the
+    // POWER_OFF nor SUSPEND syscall. The kernel retains the final S5 decision.
+    #[cfg(feature = "native-window-session-keylock")]
+    {
+        let power = e.create_power(init).unwrap();
+        let invalid = capability_core::Error::Invalid;
+        require(
+            e.derive(init, power, capability_core::POWER) == Err(invalid)
+                && e.bootstrap_delegate(init, power, app, capability_core::POWER) == Err(invalid)
+                && e.check_delegation(init, power, capability_core::POWER) == Err(invalid)
+                && e.create_power(init).is_err(),
+            b"POWER_DELEGATION",
+        );
+        put(s, INIT, 160, power);
+    }
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
     net::manifest(s);
@@ -1155,6 +1170,9 @@ pub(super) fn poll(s: &mut State) {
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    // Only a later kernel entry can observe m3_restore's verified stack scrub.
+    #[cfg(feature = "native-window-session-keylock")]
+    system::latch();
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1229,6 +1247,11 @@ pub(super) fn poll(s: &mut State) {
     if !r.init_done {
         return;
     }
+    #[cfg(feature = "native-window-session-keylock")]
+    require(
+        system::erased() && s.processes[KEY].status == Status::Dead,
+        b"KEY_NOT_ERASED",
+    );
     if APPS
         .iter()
         .any(|slot| s.processes[*slot].status != Status::Dead)

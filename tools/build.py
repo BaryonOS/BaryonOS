@@ -70,11 +70,11 @@ WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-se
 WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
-WINDOW_FEATURES += ("native-window-session-keystate",)
+WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-keylock")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
-NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
+NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal", "test-system-nas-key1-spoof")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
 TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", "test-task-grant-volume-ask-helper-same-session", *TASK_GRANT_KS_FEATURES)
@@ -143,6 +143,9 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 # Computed after the LOCK features so the S3 noscrub red control is included.
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
 NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-ai-deny", "test-net-service-ai-deny-leak", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-subgrant", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
+# N03 TLS1 slice A TEST roster (K and B decisions on #1017).
+TLS1_FEATURES = ("test-net-service-tls1", "test-net-service-tls1-wrong-cert", "test-net-service-tls1-no-time")
+NETWORK_SERVICE_FEATURES += TLS1_FEATURES
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the key-state relay cases and the red manifest case.
@@ -201,7 +204,8 @@ KERNEL_FEATURES += ["test-h03-audio-full"]
 KERNEL_FEATURES += ["test-h03-audio-right"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
-ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
+# R4c: the weight-pool profile builds the same users plus its own reference digest.
+ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load", "native-ai-artifact-weights")
 KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 # B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
@@ -436,7 +440,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
     elif kernel_feature in ARTIFACT_FEATURES:
         from run_ai_artifact import build_users as build_artifact_users
-        extra_env, qsim_report = build_artifact_users()
+        extra_env, qsim_report = build_artifact_users(weights=kernel_feature == "native-ai-artifact-weights")
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
         output = BUILD / "users/qsim"
         run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/build.py"),
@@ -550,6 +554,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             binaries["net_probe"] = net_target / f"x86_64-unknown-none/release/{probe}"
         if kernel_feature in NETWORK_SERVICE_FEATURES:
             binaries.update(build_network_service())
+        if kernel_feature in TLS1_FEATURES:
+            profile = "tls1-no-time" if kernel_feature.endswith("-no-time") else "tls1-fixture"
+            tls_target = TARGET / f"tls-principal-{profile}"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/tls-principal/build.py"), profile],
+                       "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(TARGET)})
+            for name, binary in (("tls_principal", "tls-principal"), ("tls1_consumer", "tls1-consumer")):
+                binaries[name] = tls_target / f"x86_64-unknown-none/release/{binary}"
         if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:
             package="random-probe" if kernel_feature in RANDOM_FEATURES else "image-probe"
             probe_target=TARGET / ("random-probe-app" if package=="random-probe" else "system-image-probe")
@@ -644,25 +655,29 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report.update({f"{name}_elf": inspect_user(path) for name, path in binaries.items()})
         extra_env = {f"NOS_KEYRING_{name.upper()}_ELF": str(path.resolve()) for name, path in binaries.items()}
     # --- A-FMT-1 format-app shell (begin) ---------------------------------
-    # Opt-in NOS_FORMAT_APP=image-viewer swaps only the calculator slot image
-    # of the window-session probe; the kernel manifest, its six app grants and
-    # the other images are unchanged. Runner: tools/run_image_viewer.py.
+    # Opt-in NOS_FORMAT_APP=<app> swaps only the calculator slot image of the
+    # window-session probe; the kernel manifest, its six app grants and the
+    # other images are unchanged. Runners: tools/run_image_viewer.py and
+    # tools/run_download_portal.py.
+    format_apps = {"image-viewer": "image-viewer-app", "download-portal": "download-portal-app"}
     format_app = os.environ.get("NOS_FORMAT_APP", "")
     if format_app:
-        if format_app != "image-viewer" or kernel_feature != "native-window-session-probe":
-            raise ValueError("NOS_FORMAT_APP=image-viewer requires --kernel-feature native-window-session-probe")
+        if format_app not in format_apps or kernel_feature != "native-window-session-probe":
+            raise ValueError(f"NOS_FORMAT_APP must be one of {sorted(format_apps)} "
+                             "with --kernel-feature native-window-session-probe")
         from build_users import inspect_user
-        viewer_target = TARGET / "format-image-viewer"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/image-viewer/build.py")],
-                   "build-format-image-viewer", extra_env={"CARGO_TARGET_DIR": str(viewer_target)})
-        viewer = BUILD / "users/format-app/image-viewer-app.elf"
-        viewer.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(viewer_target / "x86_64-unknown-none/release/image-viewer-app", viewer)
-        extra_env["NOS_CALCULATOR_ELF"] = str(viewer.resolve())
+        binary = format_apps[format_app]
+        app_target = TARGET / f"format-{format_app}"
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py")],
+                   f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app_elf = BUILD / f"users/format-app/{binary}.elf"
+        app_elf.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(app_target / f"x86_64-unknown-none/release/{binary}", app_elf)
+        extra_env["NOS_CALCULATOR_ELF"] = str(app_elf.resolve())
         # The calculator no longer ships in this image, so calculator gates refuse it.
         qsim_report["apps"] = [app for app in qsim_report["apps"] if app["name"] != "calculator-app"]
-        format_app = {"name": "image-viewer-app", "slot": "calculator",
-                      "sha256": sha256(viewer), "elf": inspect_user(viewer)}
+        format_app = {"name": binary, "slot": "calculator",
+                      "sha256": sha256(app_elf), "elf": inspect_user(app_elf)}
     # --- A-FMT-1 format-app shell (end) -----------------------------------
     if kernel_feature and (any(m in kernel_feature for m in ("m3", "m4", "m5", "m6a", "m6b", "m6c"))
                            or kernel_feature in ARTIFACT_FEATURES):
@@ -762,6 +777,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             if kernel_feature in NETWORK_SERVICE_FEATURES:
                 manifest["network_service"] = {name: qsim_report[f"network_{name}"]
                                                for name in ("service", "client")}
+            if kernel_feature in TLS1_FEATURES:
+                manifest["tls1"] = {name: qsim_report[name] for name in ("tls_principal", "tls1_consumer")}
             if kernel_feature in RANDOM_FEATURES:
                 manifest["random_probe"] = qsim_report["random_probe"]
             if kernel_feature in IMAGE_FEATURES:

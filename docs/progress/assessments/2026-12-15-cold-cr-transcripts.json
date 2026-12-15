@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "1fec7e5d1be9ff80d51aa6b3ba7f3f7e965a5178",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "FR-R02 cold transcript handling, #1135",
+  "previous_score": 46,
+  "summary": "Host regressions cover CR-only readiness, stale snapshots and complete save acknowledgements alongside CRLF and LF. Tools discovery passed with 15 skips. No new measured cold-start sample or acceptance claim."
+}

@@ -40,6 +40,11 @@ CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 ACTIONLINT_VERSION = "1.7.12"
 ACTIONLINT_SHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 ACTIONLINT_TAG_COMMIT = "914e7df21a07ef503a81201c76d2b11c789d3fca"
+CHECKED_HOST_PROFILE = {
+    "CARGO_PROFILE_TEST_OPT_LEVEL": "1",
+    "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
+}
 CARGO_LLVM_COV_VERSION = "0.9.1"
 CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
 CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
@@ -319,6 +324,13 @@ class DependabotContractTests(unittest.TestCase):
             Loader=UniqueKeyLoader,
         )
 
+    def test_every_update_uses_the_repository_maintenance_label(self):
+        """Unrecognised labels leave dependency PRs unclassified (#494)."""
+        for update in self.config["updates"]:
+            with self.subTest(ecosystem=update["package-ecosystem"],
+                              directory=update.get("directory", "multiple")):
+                self.assertEqual(update["labels"], ["maintenance"])
+
     def test_each_owned_cargo_workspace_is_covered_once(self):
         """Find workspace boundaries, excluding members and vendored packages."""
         manifests = subprocess.check_output(
@@ -387,7 +399,6 @@ class DependabotContractTests(unittest.TestCase):
             "timezone": "Europe/Amsterdam",
         })
         self.assertEqual(update["open-pull-requests-limit"], "1")
-        self.assertEqual(update["labels"], ["dependencies"])
         self.assertEqual(update["commit-message"]["prefix"], "chore(toolchain)")
 
         channel = tomllib.loads(
@@ -1058,7 +1069,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(observed, {
             case: f"NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n01-ci-{case}"
             for case in ("normal", "client-exit", "revoke", "subgrant", "helper", "device-reset", "exhaustion", "baseline",
-                         "baseline-leak", "ai-deny")
+                         "baseline-leak", "ai-deny", "ai-deny-leak")
         })
         preserve, = [step for step in service["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]
@@ -1092,6 +1103,48 @@ class WorkflowContractTests(unittest.TestCase):
         required = {"build/tcp-ci/tcp-system-gate.json", "build/tcp-loss-ci/tcp-system-gate.json"}
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
+
+    def test_native_system_joins_independent_network_suites_before_capture(self):
+        # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        pair, = [s for s in steps if "tools/test_net_system.py" in s.get("run", "")]
+        self.assertNotIn("if", pair)
+        fixture = r'''
+python3() {
+    case "$*" in
+        "-B -u tools/test_net_system.py") role=net ;;
+        "-B -m unittest tools.tests.test_net_link") role=unit ;;
+        "-B tools/build.py --kernel-feature test-system-net-link") role=build ;;
+        "-B -u tools/run_net_link.py --case normal") role=normal ;;
+        "-B -u tools/run_net_link.py --case nostatus") role=nostatus ;;
+        "-B tools/build.py --kernel-feature test-system-net-link-storm") role=rebuild ;;
+        "-B -u tools/run_net_link.py --case storm") role=storm ;;
+        "-B tools/capture_system.py --network --destination docs/verification/full-release-network-ci") role=capture ;;
+        *) return 42 ;;
+    esac
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    if [[ "$role" != net ]]; then echo "$role" >> order; fi
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        roles = ["unit", "build", "normal", "nostatus", "rebuild", "storm"]
+        for fail in ("none", "net", "capture", *roles):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in pair["env"].items()}
+                env.update(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, FAIL=fail)
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + pair["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                expected = roles[:roles.index(fail) + 1] if fail in roles else roles
+                if fail != "net":
+                    expected = [*expected, "capture"]
+                self.assertEqual((root / "order").read_text().splitlines(), expected)
+                for role in ["net", *expected]:
+                    target = "system-net-ci" if role in ("net", "capture") else "net-link-ci"
+                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else target
+                    self.assertEqual((root / role).read_text().splitlines(), [
+                        str(root / "build" / build), str(root / "target" / target), str(root / "target" / target)])
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads
@@ -1232,6 +1285,18 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_checked_profile_is_local_to_rust_coverage(self):
+        ci = self.workflows[".github/workflows/ci.yml"]
+        steps = ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name") == "Root Rust host tests"]
+        lines = step["run"].replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line) for line in lines if "llvm-cov --locked" in line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
+        self.assertIn("--cobertura", command)
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
+
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
@@ -1356,7 +1421,7 @@ class WorkflowContractTests(unittest.TestCase):
         step = self.host_python_step()
         for key in ("if", "continue-on-error", "shell"):
             self.assertNotIn(key, step)
-        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
         self.assert_host_python_lanes(step["run"])
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
@@ -2230,7 +2295,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         leaves = next(wf for wf in catalogue["workflow"] if wf["path"] == ".github/workflows/component-leaves.yml")
         matrix = [variant["matrix"] for job in leaves["job"] if job["id"] == "component-quality"
                   for variant in job["variant"]]
-        self.assertEqual(len(matrix), 17)
+        components = [entry["component"] for entry in matrix]
+        self.assertEqual(sorted(c for c in set(components) if components.count(c) > 1), [],
+                         "duplicate component-leaves entries")
+        self.assertEqual(sorted(REQUIRED_LEAF_COMPONENTS - set(components)), [],
+                         "recorded component-leaves entries are missing")
         self.assertTrue({"artifact-store", "materiaal-ui"}.isdisjoint(
             entry["component"] for entry in matrix
         ))
@@ -2711,6 +2780,25 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
+    def test_scene_optimisation_is_local_to_checked_host_tests(self):
+        script = self.step("host-checks", "scene-host.txt")["run"]
+        lines = script.replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
+        cargo = command.index("cargo")
+        settings = dict(arg.split("=", 1) for arg in command[:cargo])
+        self.assertEqual(settings, CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+            "sdk/examples/window-session/Cargo.toml", "2>&1",
+        ])
+        tcg = self.step("native-window-session", "gate_timeout=1800")
+        kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
+        for step in (tcg, kvm):
+            self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
+            self.assertIn("tools/run_window_session.py", step["run"])
+            self.assertNotIn("tools/build.py", step["run"])
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
+
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
         self.assert_gated_root(job)
@@ -2805,6 +2893,43 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("--build-dir", package["run"])
         self.assertLess(job["steps"].index(build), job["steps"].index(package))
         self.assertGreaterEqual(int(job["timeout-minutes"]), WINDOW_SETUP_MINUTES)
+
+    def test_scale_one_network_checks_join_before_packaging(self):
+        # CI-HOSTED: exercise the Bash join and build isolation with fake exit codes only.
+        job = "normal-and-package"
+        steps = self.jobs[job]["steps"]
+        step = self.step(job, "--kernel-feature test-window-session-net-resolve")
+        self.assertIn("matrix.scale == 1", step["if"])
+        self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
+        fixture = r'''
+python3() {
+    case "$*" in
+        *tools/build.py*) role=build ;;
+        *"--case resolve"*) role=resolve ;;
+        *tools/run_window_session_net.py*) role=smoke ;;
+        *) return 42 ;;
+    esac
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        for fail in ("none", "smoke", "build", "resolve"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
+                           FAIL=fail, NOS_BUILD_DIR="normal", NOS_TARGET_DIR="target", CARGO_TARGET_DIR="host")
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                self.assertEqual((root / "smoke").read_text().splitlines(), ["normal", "target", "host"])
+                paths = (root / "build").read_text().splitlines()
+                self.assertEqual(paths, [str(root / name) for name in (
+                    "build/window-session-ci/net-resolve", "target/window-session-ci-net-resolve",
+                    "target/window-session-ci-net-resolve-host")])
+                if fail == "build":
+                    self.assertFalse((root / "resolve").exists())
+                else:
+                    self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
     def test_packaging_override_after_failed_gate_is_rejected(self):
         """An `always()` job condition would package after a failed native leg."""
@@ -4299,6 +4424,33 @@ class MergeGroupGateTests(unittest.TestCase):
                         plan.pop("plan_id")
                         plan.pop("catalogue")
                     self.assertEqual(gated, ungated)
+
+
+# Independent record of the standalone components the component-leaves matrix must
+# keep (test_deduplication_keeps_host_and_scalar_component_coverage). It replaces a
+# total count that every new leaf had to bump, which made parallel pull requests
+# conflict. A recorded leaf that disappears fails; a new leaf needs no edit here.
+# Defined after every line that .github/ci-impact.toml cites, so no citation moves.
+REQUIRED_LEAF_COMPONENTS = frozenset({
+    "acpi-power",
+    "ai-model-reader",
+    "ai-reference-forward",
+    "audio-clip",
+    "document-export",
+    "document-import",
+    "download-portal",
+    "image-crop",
+    "image-export",
+    "image-viewer",
+    "net-config",
+    "net-fetch",
+    "power-lifecycle-core",
+    "presentation",
+    "spreadsheet",
+    "table-editor",
+    "usb",
+    "virtio-snd",
+})
 
 
 if __name__ == "__main__":

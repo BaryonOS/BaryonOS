@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FR-N01 Friday-candidate boot smoke: the product window session with the
-resident ring-3 network service (kernel feature native-window-session-net).
+resident ring-3 network service (kernel features native-window-session-net or -apps).
 
 QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
 harness re-executes itself as PID 1 of a private user, network and mount
@@ -29,7 +29,7 @@ WINDOWNET:CASE:PASS and raw QEMU exit 33; they are TEST profiles, not the
 product image.
 
 `--case product-link` and `--case no-nic` boot the product image itself
-(native-window-session-net or -release only) and, like the default case, end
+(native-window-session-net, -apps or -release only) and, like the default case, end
 with a runner stop of a still-running session. product-link: after the first
 libslirp lease, one QMP set_link off, the withdrawn status record (address,
 router and prefix 0, WITHDRAWALS 1), set_link on and the re-lease (LEASES 2);
@@ -58,13 +58,13 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
-from network_slirp_oracle import namespace_ids
+from product_serial import normalise_serial
 from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
-# The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
-FEATURES = ("native-window-session-net", "native-window-session-release")
+# The apps and release profiles include the resident service from -net.
+FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
@@ -154,14 +154,39 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
-def evaluate_product(case: str, serial: bytes, link_control: dict | None = None) -> tuple[bool, str | None]:
-    """Product-image verdict before the settle; the runner adds the liveness rule."""
+def apps_ready(serial: bytes) -> bool:
+    """The latest init snapshot must show all six roles before settling."""
+    begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
+    end = b"WINDOW:INIT:SNAPSHOT:END"
+    lines = normalise_serial(serial).split(b"\n")[:-1]
+    if begin not in lines:
+        return False
+    start = len(lines) - 1 - lines[::-1].index(begin)
+    # Never join a previous boot's lease or ready mask to a later boot.
+    for marker in (b"WINDOW:MANIFEST:PASS", b"NET:MANIFEST:PASS"):
+        if lines.count(marker) != 1 or lines.index(marker) >= start:
+            return False
+    if any(line in (b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK") for line in lines[start:]):
+        return False
+    final = lines[start + 1:]
+    if final.count(end) != 1:
+        return False
+    masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+
+
+def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
+                     feature: str = FEATURES[0]) -> tuple[bool, str | None]:
+    """Product-image verdict before the settle. The runner adds the liveness rule."""
+    # Report the guest failure even if startup never produced an init snapshot.
+    if failure := FAILURE.search(serial):
+        return False, failure.group().decode(errors="replace")
+    if feature == "native-window-session-apps" and not apps_ready(serial):
+        return False, "missing complete six-role window init snapshot"
+    serial = normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
     try:
-        failure = FAILURE.search(serial)
-        if failure:
-            raise ValueError(failure.group().decode(errors="replace"))
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
             raise ValueError("missing manifest marker")
         found = records(serial)
@@ -271,7 +296,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
 def require_isolation(parent_namespaces: list[str]) -> None:
     """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
     if (os.getpid() != 1 or any(current == parent for current, parent in
-                                zip(namespace_ids(), parent_namespaces, strict=True))
+                                zip(slirp.namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
@@ -345,7 +370,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if settled is None and evaluate_product(case, serial, evidence)[0]:
+                if not evaluate_product(case, serial, evidence, feature=feature)[0]:
+                    settled = None
+                elif settled is None:
                     settled = time.monotonic() + settle
                 if settled is not None and process.poll() is None:
                     observed = time.monotonic()
@@ -375,12 +402,14 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         serial = b""
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control)
+    passed, error = evaluate_product(case, serial, link_control, feature=feature)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
-        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
-    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+        passed = False
+        error = ("The run ended before the lease settled" if alive
+                 else f"QEMU exited by itself ({process.returncode})")
+    report.update(passed=passed, error=error, records=records(normalise_serial(serial)), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
@@ -412,7 +441,7 @@ class ProductLinkHandshake(LinkHandshake):
         self.phase = "wait-lease"
 
     def __call__(self, serial, process):
-        leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+        leased = [r for r in records(normalise_serial(serial)) if r.get("LEASES", 0) > 0]
         if self.phase == "wait-lease" and leased[:1] == PRODUCT_LINK[:1]:
             self.toggle(False, process)
             self.phase = "wait-withdrawn"
@@ -509,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                               check=False).returncode

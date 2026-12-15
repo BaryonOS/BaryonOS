@@ -941,6 +941,15 @@ base selects:
   land another tree only when the queue-commit report was enforced and clean (no
   Pending or Failed line); under `shadow`, or with any such line, its queue
   entry tree must equal its head tree.
+- A predecessor can merge between the queue read and the run listing.
+  An empty run association never counts as a pass. If the newest otherwise
+  matching run succeeded but lost its association and no linked run exists,
+  only a predecessor at position one under a clean enforced report can be
+  reconsidered. GitHub must confirm the same PR number and head merged
+  into this repository's `main` at the exact queue entry commit. A fresh
+  queue read must show exactly the remaining open members in order, including
+  this group, with identical PR heads and entry commits. Hold, tree and
+  entry checks still apply.
 - That report judges only this group's own entry tree, the queue commit. A
   member ahead lands the tree of its own entry E. When that tree differs from
   its head's, the member also needs the newest merge-hold run on E to have
@@ -969,7 +978,9 @@ minutes; the workflow steps before the script are outside that clock. The last
 poll, the decision and those steps must fit the remaining 12 minutes of the
 90-minute job timeout. Counted one page each, the decision makes 2 + 2N + 4M
 requests for N counted runs and M members when no member is lifted, at most
-4N + 8M - 1; a lifted member ahead adds four reads of its entry's merge-hold.
+4N + 8M - 1 before reconciliation. A lifted member ahead adds four reads of
+its entry's merge-hold. Reconciliation adds at most two reads for the first
+entry, one for the merged PR and one for the remaining queue.
 In an ordinary queue every member ahead but the first is lifted, which gives
 2 + 2N + 8M - 8 for M >= 2. A poll makes three requests
 plus one per entry walked, and the last poll may itself make a full gate report
