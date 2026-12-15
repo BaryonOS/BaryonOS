@@ -711,7 +711,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.load(object, None)
     }
 
-    fn load(&mut self, object: u64, expected: Option<u64>) -> Result<(), Error> {
+    fn stage_read(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;
         if self.is_dirty() {
@@ -737,6 +737,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             return Err(self.session.protocol());
         }
+        Ok(stat)
+    }
+
+    fn load(&mut self, object: u64, expected: Option<u64>) -> Result<(), Error> {
+        let stat = self.stage_read(object, expected)?;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
@@ -1129,11 +1134,29 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn delete(&mut self, expected_revision: u64) -> Result<u64, Error> {
         self.clean_write()?;
         let loaded = self.expected_document(expected_revision)?;
-        let mut h = self.session.header(wire::DELETE, loaded.object)?;
+        self.delete_revision(loaded.object, expected_revision)
+    }
+
+    /// Check a list selection without opening it over the editor's saved
+    /// document. Only a confirmed DELETE may unload the previous draft.
+    pub fn delete_listed(&mut self, entry: &ListEntry) -> Result<u64, Error> {
+        self.clean_write()?;
+        if entry.revision == u64::MAX {
+            return Err(Error::InvalidRequest);
+        }
+        self.stage_read(entry.object, Some(entry.revision))?;
+        self.delete_revision(entry.object, entry.revision)
+    }
+
+    fn delete_revision(&mut self, object: u64, expected_revision: u64) -> Result<u64, Error> {
+        let mut h = self.session.header(wire::DELETE, object)?;
         h.revision = expected_revision;
         let revision = match self.session.exchange(&h, &[]) {
             Ok((reply, _)) => reply.revision,
-            Err(error) => return Err(self.failed(error, true)),
+            Err(error) if self.loaded.is_some_and(|loaded| loaded.object == object) => {
+                return Err(self.failed(error, true));
+            }
+            Err(error) => return Err(self.failed_elsewhere(error)),
         };
         self.loaded = None;
         self.buffers.draft.fill(0);

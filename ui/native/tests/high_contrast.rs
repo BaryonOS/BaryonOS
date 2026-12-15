@@ -51,7 +51,6 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         scroll: 0,
         editable: true,
         can_save: false,
-        can_delete: false,
         can_inspect: false,
         saving: false,
         document_dirty: false,
@@ -112,7 +111,7 @@ fn exercise_states(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
     let mut menu = editor;
     // Preserve the frozen synthetic menu with both action styles enabled.
     // The controller tests exercise real read-only and new-draft policy.
-    menu.can_delete = true;
+    menu.revision = 1;
     menu.document_menu = Some(DocumentMenu {
         bounds: nieuw_os_materiaal::Rect {
             x: 24,
@@ -173,9 +172,9 @@ fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
                 .physical(viewport.scale());
             state.tool = DocumentTool::Write;
             state.editable = true;
-            assert!(state.can_save && state.can_delete);
+            assert!(state.can_save && state.revision == 1);
             let enabled = pixels(state);
-            state.can_delete = false;
+            state.revision = 0;
             let disabled = pixels(state);
             let mut changed = false;
             for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
