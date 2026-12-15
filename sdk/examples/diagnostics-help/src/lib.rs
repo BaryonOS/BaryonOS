@@ -1,0 +1,958 @@
+//! FR-A10 step 2: the diagnostics and offline Dutch help app as app-local
+//! state and scalar tiles. The crate holds no journal, file, network, device
+//! or display authority. The native adapter passes in only what a granted,
+//! scoped status source returned; without one the diagnostics tab says so and
+//! never shows an invented system status.
+//!
+//! Invariants:
+//! 1. An [`Entry`] has no field for privileged detail (process identity,
+//!    executable digest, fault context), so neither the screen nor an export
+//!    can show it.
+//! 2. A loaded page holds at most [`MAX_ENTRIES`] records in strictly
+//!    ascending sequence order; anything else is refused and leaves the
+//!    previous state unchanged.
+//! 3. [`App::export`] writes nothing unless the whole export fits.
+//! 4. A tile may be acknowledged only for the current frame, in order.
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod help;
+
+use help::TOPICS;
+use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
+use nieuw_os_input_core::Event;
+use nieuw_os_surface_protocol::{Geometry, Rectangle};
+pub use system_journal::{Severity, Subsystem};
+use ui_core::{KeyAction, PhysicalKey};
+
+pub const MAX_ENTRIES: usize = 32;
+/// Product name as shown to the user; exactly this spelling.
+pub const PRODUCT: &str = "Baryon OS";
+
+// Logical layout in 1x pixels; the renderer multiplies by the slot scale.
+const PAD: u32 = 24;
+const HEADER: u32 = 56;
+const TABS: u32 = 40;
+const CONTENT: u32 = HEADER + TABS + 12;
+const ROW: u32 = 36;
+const LINE: u32 = 24;
+const FOOTER: u32 = 32;
+const TOPIC_BODY: u32 = CONTENT + 84;
+const TAB_DIAGNOSTICS_X: u32 = PAD + 96;
+const TAB_END_X: u32 = PAD + 240;
+
+/// A compact header leaves one full text line at the accepted 176px minimum.
+/// Coordinates are shared by paint, scrolling and hit testing.
+#[derive(Clone, Copy)]
+struct Layout {
+    compact: bool,
+    header: u32,
+    tabs: u32,
+    content: u32,
+    topic_body: u32,
+    diagnostic_body: u32,
+}
+
+impl Layout {
+    fn for_height(height: u32) -> Self {
+        if height < TOPIC_BODY + LINE + FOOTER {
+            Self {
+                compact: true,
+                header: 32,
+                tabs: 32,
+                content: 68,
+                topic_body: 112,
+                diagnostic_body: 112,
+            }
+        } else {
+            Self {
+                compact: false,
+                header: HEADER,
+                tabs: TABS,
+                content: CONTENT,
+                topic_body: TOPIC_BODY,
+                diagnostic_body: CONTENT + 2 * LINE,
+            }
+        }
+    }
+}
+
+/// One record of a redacted journal page, as a scoped source returned it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Entry {
+    pub sequence: u64,
+    pub severity: Severity,
+    pub subsystem: Subsystem,
+    /// True when the source removed privileged detail from this record.
+    pub redacted: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Source {
+    /// No status source was granted to this app instance.
+    NotGranted,
+    /// The source refused the request (scope or privilege).
+    Denied,
+    /// One page from a granted source.
+    Granted { count: usize, overwritten: bool },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tab {
+    Help,
+    Diagnostics,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    Configuration,
+    Tile,
+    Capacity,
+    ObsoleteFrame,
+    TooManyEntries,
+    Unordered,
+    NothingToExport,
+    Exhausted,
+}
+
+/// Returned only after a tile was rendered; acknowledge it only after the
+/// real surface blit/COMMIT succeeded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Tile {
+    generation: u64,
+    epoch: u64,
+    index: u64,
+    rectangle: Rectangle,
+}
+
+impl Tile {
+    pub const fn frame(self) -> u64 {
+        self.generation
+    }
+    pub const fn index(self) -> u64 {
+        self.index
+    }
+    pub const fn rectangle(self) -> Rectangle {
+        self.rectangle
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Semantics {
+    pub tab: Tab,
+    /// The selected help topic; `open` says whether its text is shown.
+    pub topic: &'static str,
+    pub open: bool,
+    pub source: Source,
+    pub status: &'static str,
+    pub focused: bool,
+    pub presented: bool,
+}
+
+pub struct App {
+    geometry: Geometry,
+    scale: u32,
+    tab: Tab,
+    topic: usize,
+    open: bool,
+    scroll: usize,
+    source: Source,
+    entries: [Option<Entry>; MAX_ENTRIES],
+    generation: u64,
+    next_ack: u64,
+    presented: bool,
+    focused: bool,
+}
+
+pub fn severity_label(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Debug => "Detail",
+        Severity::Info => "Info",
+        Severity::Warning => "Waarschuwing",
+        Severity::Error => "Fout",
+        Severity::Critical => "Kritiek",
+    }
+}
+
+/// Short Dutch explanation shown beside a record.
+pub fn severity_explanation(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Debug => "Technisch detail",
+        Severity::Info => "Normale gebeurtenis",
+        Severity::Warning => "Vraagt aandacht",
+        Severity::Error => "Bewerking mislukt",
+        Severity::Critical => "Onderdeel gestopt",
+    }
+}
+
+pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
+    match subsystem {
+        Subsystem::Kernel => "Kern",
+        Subsystem::Process => "Processen",
+        Subsystem::Capability => "Rechten",
+        Subsystem::Storage => "Opslag",
+        Subsystem::Network => "Netwerk",
+        Subsystem::Runtime => "Uitvoering",
+        Subsystem::Security => "Beveiliging",
+        Subsystem::Update => "Updates",
+    }
+}
+
+impl App {
+    pub fn new(geometry: Geometry, scale: u32) -> Result<Self, Error> {
+        if geometry.validate().is_err() || !(1..=2).contains(&scale) {
+            return Err(Error::Configuration);
+        }
+        let r = geometry.assigned;
+        // The compact layout preserves two list rows or one complete body
+        // line, including its heading/back target and the footer.
+        if u32::from(r.width) < 320 * scale
+            || u32::from(r.height) < (CONTENT + ROW + FOOTER) * scale
+        {
+            return Err(Error::Configuration);
+        }
+        Ok(Self {
+            geometry,
+            scale,
+            tab: Tab::Help,
+            topic: 0,
+            open: false,
+            scroll: 0,
+            source: Source::NotGranted,
+            entries: [None; MAX_ENTRIES],
+            generation: 1,
+            next_ack: 0,
+            presented: false,
+            focused: false,
+        })
+    }
+
+    pub const fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
+        let count = match self.source {
+            Source::Granted { count, .. } => count,
+            _ => 0,
+        };
+        self.entries[..count].iter().flatten().copied()
+    }
+
+    pub fn semantics(&self) -> Semantics {
+        let status = match (self.tab, self.open, self.source) {
+            (Tab::Help, false, _) => "Kies een onderwerp",
+            (Tab::Help, true, _) => "Hulp, offline",
+            (Tab::Diagnostics, _, Source::NotGranted) => "Geen diagnosebron toegekend",
+            (Tab::Diagnostics, _, Source::Denied) => "Diagnose geweigerd",
+            (Tab::Diagnostics, _, Source::Granted { count: 0, .. }) => "Geen meldingen",
+            (Tab::Diagnostics, _, Source::Granted { .. }) => "Afgeschermde meldingen",
+        };
+        Semantics {
+            tab: self.tab,
+            topic: TOPICS[self.topic].title,
+            open: self.open,
+            source: self.source,
+            status,
+            focused: self.focused,
+            presented: self.presented,
+        }
+    }
+
+    /// The scoped source refused this app; nothing it held stays visible.
+    pub fn deny(&mut self) -> Result<(), Error> {
+        self.entries = [None; MAX_ENTRIES];
+        self.source = Source::Denied;
+        self.scroll = 0;
+        self.reveal_topic();
+        self.changed()
+    }
+
+    /// Show one page from a granted source. Refused input changes nothing.
+    pub fn load(&mut self, page: &[Entry], overwritten: bool) -> Result<(), Error> {
+        if page.len() > MAX_ENTRIES {
+            return Err(Error::TooManyEntries);
+        }
+        if page
+            .windows(2)
+            .any(|pair| pair[0].sequence >= pair[1].sequence)
+        {
+            return Err(Error::Unordered);
+        }
+        self.entries = [None; MAX_ENTRIES];
+        for (slot, entry) in self.entries.iter_mut().zip(page) {
+            *slot = Some(*entry);
+        }
+        self.source = Source::Granted {
+            count: page.len(),
+            overwritten,
+        };
+        self.scroll = 0;
+        self.reveal_topic();
+        self.changed()
+    }
+
+    fn changed(&mut self) -> Result<(), Error> {
+        self.generation = self.generation.checked_add(1).ok_or(Error::Exhausted)?;
+        self.next_ack = 0;
+        self.presented = false;
+        Ok(())
+    }
+
+    fn logical_height(&self) -> u32 {
+        u32::from(self.geometry.assigned.height) / self.scale
+    }
+
+    fn logical_width(&self) -> u32 {
+        u32::from(self.geometry.assigned.width) / self.scale
+    }
+
+    fn layout(&self) -> Layout {
+        Layout::for_height(self.logical_height())
+    }
+
+    /// Body-text lines wrapped to the window width, in display order.
+    fn wrapped(&self, lines: &[&'static str], emit: &mut impl FnMut(&'static str)) {
+        let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
+        let width = (self.logical_width() - 2 * PAD) * self.scale;
+        for line in lines {
+            wrap(line, font, width, emit);
+        }
+    }
+
+    fn wrapped_count(&self, lines: &[&'static str]) -> usize {
+        let mut count = 0;
+        self.wrapped(lines, &mut |_| count += 1);
+        count
+    }
+
+    /// Lines that fit between `top` and the footer.
+    fn fit(&self, top: u32) -> usize {
+        (self.logical_height().saturating_sub(FOOTER + top) / LINE) as usize
+    }
+
+    fn rows(&self) -> usize {
+        match (self.tab, self.open) {
+            (Tab::Help, true) => self.wrapped_count(TOPICS[self.topic].lines),
+            (Tab::Diagnostics, _) => match self.source {
+                Source::Granted { count, .. } if count > 0 => count,
+                _ => self.wrapped_count(self.diagnostic_message().1),
+            },
+            (Tab::Help, false) => TOPICS.len(),
+        }
+    }
+
+    fn page(&self) -> usize {
+        let layout = self.layout();
+        match (self.tab, self.open) {
+            (Tab::Help, false) => {
+                ((self.logical_height() - FOOTER - layout.content) / ROW) as usize
+            }
+            (Tab::Help, true) => self.fit(layout.topic_body),
+            (Tab::Diagnostics, _) => self.fit(layout.diagnostic_body),
+        }
+    }
+
+    fn max_scroll(&self) -> usize {
+        self.rows().saturating_sub(self.page())
+    }
+
+    fn switch(&mut self, tab: Tab) {
+        if self.tab != tab {
+            self.tab = tab;
+            self.open = false;
+            self.scroll = 0;
+            self.reveal_topic();
+        }
+    }
+
+    fn reveal_topic(&mut self) {
+        if self.tab == Tab::Help && !self.open {
+            self.scroll = self.scroll.min(self.topic);
+            if self.topic >= self.scroll + self.page() {
+                self.scroll = self.topic + 1 - self.page();
+            }
+            self.scroll = self.scroll.min(self.max_scroll());
+        }
+    }
+
+    fn key(&mut self, key: PhysicalKey) {
+        let last = TOPICS.len() - 1;
+        let (page, max) = (self.page(), self.max_scroll());
+        match key {
+            PhysicalKey::Tab => self.switch(match self.tab {
+                Tab::Help => Tab::Diagnostics,
+                Tab::Diagnostics => Tab::Help,
+            }),
+            PhysicalKey::F1 => self.switch(Tab::Help),
+            _ if self.tab == Tab::Help && !self.open => match key {
+                PhysicalKey::Up => self.topic = self.topic.saturating_sub(1),
+                PhysicalKey::Down => self.topic = (self.topic + 1).min(last),
+                PhysicalKey::Home => self.topic = 0,
+                PhysicalKey::End => self.topic = last,
+                PhysicalKey::PageUp => self.topic = self.topic.saturating_sub(page),
+                PhysicalKey::PageDown => self.topic = (self.topic + page).min(last),
+                PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space => {
+                    self.open = true;
+                    self.scroll = 0;
+                }
+                _ => {}
+            },
+            PhysicalKey::Escape if self.open => {
+                self.open = false;
+                self.scroll = 0;
+            }
+            PhysicalKey::Up => self.scroll = self.scroll.saturating_sub(1),
+            PhysicalKey::Down => self.scroll = (self.scroll + 1).min(max),
+            PhysicalKey::PageUp => self.scroll = self.scroll.saturating_sub(page),
+            PhysicalKey::PageDown => self.scroll = (self.scroll + page).min(max),
+            PhysicalKey::Home => self.scroll = 0,
+            PhysicalKey::End => self.scroll = max,
+            _ => {}
+        }
+        self.reveal_topic();
+    }
+
+    /// `x`/`y` are logical, relative to the assigned rectangle.
+    fn click(&mut self, x: u32, y: u32) {
+        let layout = self.layout();
+        if (layout.header..layout.header + layout.tabs).contains(&y) {
+            if x < TAB_DIAGNOSTICS_X {
+                self.switch(Tab::Help);
+            } else if x < TAB_END_X {
+                self.switch(Tab::Diagnostics);
+            }
+        } else if self.tab == Tab::Help
+            && (layout.content..self.logical_height() - FOOTER).contains(&y)
+        {
+            if self.open {
+                if y < layout.content + if layout.compact { 20 } else { LINE } {
+                    self.open = false;
+                    self.scroll = 0;
+                    self.reveal_topic();
+                }
+            } else if let Some(row) = ((y - layout.content) / ROW)
+                .try_into()
+                .ok()
+                .filter(|row: &usize| *row < self.page() && *row + self.scroll < TOPICS.len())
+            {
+                self.topic = row + self.scroll;
+                self.open = true;
+                self.scroll = 0;
+            }
+        }
+    }
+
+    /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
+    /// The adapter owns epoch, sequence and ACK; this function grants none.
+    pub fn input(&mut self, event: Event) -> Result<(), Error> {
+        let before = (self.tab, self.topic, self.open, self.scroll);
+        match event {
+            Event::PointerLeave => {}
+            Event::Cancel(_) => self.focused = false,
+            Event::Key(key) => {
+                self.focused = true;
+                if !matches!(key.action, KeyAction::Release)
+                    && !key.modifiers.alt()
+                    && !key.modifiers.super_key()
+                    && !key.modifiers.control()
+                {
+                    self.key(key.key);
+                }
+            }
+            Event::Mouse { input, x, y } => {
+                let r = self.geometry.assigned;
+                if input.x_overflow
+                    || input.y_overflow
+                    || x < r.x
+                    || y < r.y
+                    || x - r.x >= u32::from(r.width)
+                    || y - r.y >= u32::from(r.height)
+                {
+                    return Ok(());
+                }
+                self.focused = true;
+                if input.buttons.left() && input.changed.left() {
+                    self.click((x - r.x) / self.scale, (y - r.y) / self.scale);
+                }
+            }
+        }
+        if (self.tab, self.topic, self.open, self.scroll) != before {
+            self.changed()?;
+        }
+        Ok(())
+    }
+
+    fn export_parts(&self, emit: &mut impl FnMut(&[u8])) -> Result<(), Error> {
+        match (self.tab, self.open) {
+            (Tab::Help, false) => return Err(Error::NothingToExport),
+            (Tab::Help, true) => {
+                let topic = &TOPICS[self.topic];
+                for part in [PRODUCT, " hulp: ", topic.title, "\n\n"] {
+                    emit(part.as_bytes());
+                }
+                for line in topic.lines {
+                    emit(line.as_bytes());
+                    emit(b"\n");
+                }
+            }
+            (Tab::Diagnostics, _) => {
+                emit(PRODUCT.as_bytes());
+                emit(b" diagnose (afgeschermd)\nbron: ");
+                emit(match self.source {
+                    Source::NotGranted => b"niet toegekend\n".as_slice(),
+                    Source::Denied => b"geweigerd\n",
+                    Source::Granted {
+                        overwritten: true, ..
+                    } => b"toegekend; oudere meldingen overschreven\n",
+                    Source::Granted { .. } => b"toegekend\n",
+                });
+                for entry in self.entries() {
+                    let mut digits = [0u8; 20];
+                    emit(decimal(entry.sequence, &mut digits));
+                    for part in [
+                        "\t",
+                        severity_label(entry.severity),
+                        "\t",
+                        subsystem_label(entry.subsystem),
+                        "\t",
+                        if entry.redacted {
+                            "details weggelaten"
+                        } else {
+                            "geen details"
+                        },
+                        "\n",
+                    ] {
+                        emit(part.as_bytes());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// UTF-8 text of the open help topic or the redacted diagnostics page.
+    /// Writes nothing and returns `Capacity` when `out` is too small.
+    pub fn export(&self, out: &mut [u8]) -> Result<usize, Error> {
+        let mut length = 0usize;
+        self.export_parts(&mut |part| length += part.len())?;
+        if out.len() < length {
+            return Err(Error::Capacity);
+        }
+        let mut at = 0;
+        self.export_parts(&mut |part| {
+            out[at..at + part.len()].copy_from_slice(part);
+            at += part.len();
+        })?;
+        Ok(length)
+    }
+
+    /// Render one 32x8 surface tile into a caller-owned 0x00RRGGBB buffer.
+    pub fn render_tile(&self, index: u64, out: &mut [u32]) -> Result<Tile, Error> {
+        let rectangle = self.geometry.rectangle(index).map_err(|_| Error::Tile)?;
+        let count = rectangle.bytes() / 4;
+        if out.len() < count {
+            return Err(Error::Capacity);
+        }
+        let canvas = Canvas::new(
+            Rect::new(
+                rectangle.x as i32,
+                rectangle.y as i32,
+                u32::from(rectangle.width),
+                u32::from(rectangle.height),
+            ),
+            &mut out[..count],
+        )
+        .map_err(|_| Error::Tile)?;
+        let mut paint = Paint {
+            canvas,
+            scale: self.scale,
+            palette: theme::MATERIAAL,
+        };
+        self.paint(&mut paint);
+        Ok(Tile {
+            generation: self.generation,
+            epoch: self.geometry.epoch,
+            index,
+            rectangle,
+        })
+    }
+
+    pub fn acknowledge(&mut self, tile: Tile) -> Result<(), Error> {
+        if tile.generation != self.generation
+            || tile.epoch != self.geometry.epoch
+            || tile.index != self.next_ack
+            || self.geometry.rectangle(tile.index).ok() != Some(tile.rectangle)
+        {
+            return Err(Error::ObsoleteFrame);
+        }
+        self.next_ack += 1;
+        self.presented = self.next_ack == self.geometry.tiles();
+        Ok(())
+    }
+
+    fn paint(&self, p: &mut Paint<'_>) {
+        let width = u32::from(self.geometry.assigned.width) / self.scale;
+        let height = self.logical_height();
+        let layout = self.layout();
+        let palette = p.palette;
+        p.canvas.clear(palette.background);
+        p.fill(0, 0, width, layout.header, palette.surface);
+        p.fill(0, layout.header + layout.tabs - 1, width, 1, theme::DIVIDER);
+        let title = if layout.compact {
+            p.text(
+                PAD,
+                4,
+                "Hulp en diagnose",
+                Size::Body,
+                Weight::Semibold,
+                palette.text,
+            );
+            p.measure("Hulp en diagnose", Size::Body, Weight::Semibold)
+        } else {
+            heading(p, PAD, 16, "Hulp en diagnose", width, palette.text)
+        };
+        let brand = p.measure(PRODUCT, Size::Small, Weight::Regular);
+        // Narrow windows drop the product label rather than overlap the title.
+        if PAD + title + PAD + brand + PAD <= width {
+            p.text(
+                width - PAD - brand,
+                if layout.compact { 6 } else { 22 },
+                PRODUCT,
+                Size::Small,
+                Weight::Regular,
+                palette.muted,
+            );
+        }
+        for (tab, x, label) in [
+            (Tab::Help, PAD, "Hulp"),
+            (Tab::Diagnostics, TAB_DIAGNOSTICS_X, "Diagnose"),
+        ] {
+            let active = self.tab == tab;
+            let color = if active {
+                palette.accent
+            } else {
+                palette.muted
+            };
+            let weight = if active {
+                Weight::Semibold
+            } else {
+                Weight::Regular
+            };
+            p.text(
+                x,
+                layout.header + if layout.compact { 4 } else { 10 },
+                label,
+                Size::Body,
+                weight,
+                color,
+            );
+            if active {
+                let w = p.measure(label, Size::Body, weight);
+                p.fill(x, layout.header + layout.tabs - 3, w, 3, palette.accent);
+            }
+        }
+        match (self.tab, self.open) {
+            (Tab::Help, false) => {
+                for (row, topic) in TOPICS
+                    .iter()
+                    .enumerate()
+                    .skip(self.scroll)
+                    .take(self.page())
+                {
+                    let y = layout.content + (row - self.scroll) as u32 * ROW;
+                    if row == self.topic {
+                        p.fill(
+                            PAD - 12,
+                            y,
+                            width - 2 * PAD + 24,
+                            ROW - 4,
+                            palette.accent_soft,
+                        );
+                        p.fill(PAD - 12, y, 3, ROW - 4, palette.accent);
+                    }
+                    p.text(
+                        PAD,
+                        y + 7,
+                        topic.title,
+                        Size::Body,
+                        Weight::Regular,
+                        palette.text,
+                    );
+                }
+            }
+            (Tab::Help, true) => {
+                let topic = &TOPICS[self.topic];
+                p.text(
+                    PAD,
+                    layout.content,
+                    "Terug (Esc)",
+                    Size::Small,
+                    Weight::Regular,
+                    palette.accent,
+                );
+                self.content_heading(
+                    p,
+                    layout.content + if layout.compact { 20 } else { 26 },
+                    topic.title,
+                );
+                self.lines(p, layout.topic_body, topic.lines, palette.text);
+            }
+            (Tab::Diagnostics, _) => self.diagnostics(p, width, palette),
+        }
+        let footer = height - FOOTER;
+        p.fill(0, footer, width, FOOTER, palette.surface);
+        p.fill(0, footer, width, 1, theme::DIVIDER);
+        let hint = match (self.tab, self.open) {
+            (Tab::Help, false) => "Enter openen · Tab Diagnose",
+            (Tab::Help, true) => "Esc terug · Tab Diagnose",
+            (Tab::Diagnostics, _) => "Tab Hulp · F1 Hulp",
+        };
+        p.text(
+            PAD,
+            footer + 8,
+            hint,
+            Size::Small,
+            Weight::Regular,
+            palette.muted,
+        );
+    }
+
+    fn lines(&self, p: &mut Paint<'_>, top: u32, lines: &[&'static str], color: u32) {
+        let (first, count) = (self.scroll, self.fit(top));
+        let mut row = 0;
+        self.wrapped(lines, &mut |line| {
+            if (first..first + count).contains(&row) {
+                let y = top + (row - first) as u32 * LINE;
+                p.text(PAD, y, line, Size::Body, Weight::Regular, color);
+            }
+            row += 1;
+        });
+    }
+
+    fn content_heading(&self, p: &mut Paint<'_>, y: u32, text: &str) {
+        if self.layout().compact {
+            p.text(PAD, y, text, Size::Body, Weight::Semibold, p.palette.text);
+        } else {
+            heading(p, PAD, y, text, self.logical_width(), p.palette.text);
+        }
+    }
+
+    fn diagnostic_message(&self) -> (&'static str, &'static [&'static str]) {
+        match self.source {
+            Source::NotGranted => (
+                "Geen diagnosebron toegekend",
+                &[
+                    "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
+                    "Daarom toont de app geen systeemstatus.",
+                    "De hulp werkt wel volledig offline.",
+                ],
+            ),
+            Source::Denied => (
+                "Diagnose geweigerd",
+                &[
+                    "Het systeem weigerde deze aanvraag.",
+                    "Privacygevoelige details krijgt alleen beheer te zien.",
+                ],
+            ),
+            Source::Granted { .. } => ("Geen meldingen", &["Er zijn geen meldingen."]),
+        }
+    }
+
+    fn diagnostics(&self, p: &mut Paint<'_>, width: u32, palette: Palette) {
+        let layout = self.layout();
+        if let Source::Granted { count, overwritten } = self.source {
+            if count > 0 {
+                let note = if width < 600 && overwritten {
+                    "Oude meldingen overschreven"
+                } else if width < 600 {
+                    "Details afgeschermd"
+                } else if overwritten {
+                    "Afgeschermd; oudere meldingen zijn al overschreven."
+                } else {
+                    "Afgeschermd: details zijn weggelaten."
+                };
+                self.content_heading(p, layout.content, "Meldingen");
+                p.text(
+                    PAD,
+                    layout.content + if layout.compact { 24 } else { 30 },
+                    note,
+                    Size::Small,
+                    Weight::Regular,
+                    palette.muted,
+                );
+                let top = layout.diagnostic_body;
+                let columns = [PAD, PAD + 72, PAD + 216, PAD + 352];
+                for (row, entry) in self
+                    .entries()
+                    .skip(self.scroll)
+                    .take(self.fit(top))
+                    .enumerate()
+                {
+                    let y = top + row as u32 * LINE;
+                    let mut digits = [0u8; 20];
+                    let number =
+                        core::str::from_utf8(decimal(entry.sequence, &mut digits)).unwrap_or("?");
+                    p.text(
+                        columns[0],
+                        y,
+                        number,
+                        Size::Body,
+                        Weight::Regular,
+                        palette.muted,
+                    );
+                    // Errors carry the neutral square marker, never a colour alone.
+                    if entry.severity >= Severity::Error {
+                        p.fill(columns[1] - 14, y + 7, 8, 8, palette.text);
+                    }
+                    for (x, text) in [
+                        (columns[1], severity_label(entry.severity)),
+                        (columns[2], subsystem_label(entry.subsystem)),
+                        (columns[3], severity_explanation(entry.severity)),
+                    ] {
+                        if x + 40 < width {
+                            p.text(x, y, text, Size::Body, Weight::Regular, palette.text);
+                        }
+                    }
+                }
+                return;
+            }
+        }
+        let (title, lines) = self.diagnostic_message();
+        self.content_heading(p, layout.content, title);
+        self.lines(p, layout.diagnostic_body, lines, palette.text);
+    }
+}
+
+/// Draws `text` as a title, or in the body size when the title size would
+/// run past the window's right padding; returns the drawn logical width.
+fn heading(p: &mut Paint<'_>, x: u32, y: u32, text: &str, width: u32, color: u32) -> u32 {
+    let room = width.saturating_sub(x + PAD);
+    let mut size = Size::Title;
+    if p.measure(text, size, Weight::Semibold) > room {
+        size = Size::Body;
+    }
+    p.text(x, y, text, size, Weight::Semibold, color);
+    p.measure(text, size, Weight::Semibold)
+}
+
+/// Greedy word wrap of `line` into pieces at most `width` physical pixels
+/// wide; a word wider than `width` is broken between characters.
+// shortcut: re-wraps on every call (once per tile); cache the break points per
+// frame if wrapping shows up in native frame timings.
+fn wrap(line: &'static str, font: Font, width: u32, emit: &mut impl FnMut(&'static str)) {
+    let mut rest = line;
+    if rest.is_empty() {
+        return emit(rest);
+    }
+    while !rest.is_empty() {
+        if font.measure(rest) <= width {
+            return emit(rest);
+        }
+        let mut cut = None;
+        for (at, _) in rest.match_indices(' ').filter(|(at, _)| *at > 0) {
+            if font.measure(&rest[..at]) > width {
+                break;
+            }
+            cut = Some(at);
+        }
+        let cut = cut.unwrap_or_else(|| {
+            let mut end = rest.chars().next().map_or(rest.len(), char::len_utf8);
+            for (at, ch) in rest.char_indices().skip(1) {
+                if font.measure(&rest[..at + ch.len_utf8()]) > width {
+                    break;
+                }
+                end = at + ch.len_utf8();
+            }
+            end
+        });
+        emit(&rest[..cut]);
+        rest = rest[cut..].trim_start_matches(' ');
+    }
+}
+
+fn decimal(mut value: u64, digits: &mut [u8; 20]) -> &[u8] {
+    let mut at = digits.len();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            return &digits[at..];
+        }
+    }
+}
+
+struct Paint<'a> {
+    canvas: Canvas<'a>,
+    scale: u32,
+    palette: Palette,
+}
+
+impl Paint<'_> {
+    fn rect(&self, x: u32, y: u32, width: u32, height: u32) -> Rect {
+        Rect::new(
+            (x * self.scale) as i32,
+            (y * self.scale) as i32,
+            width * self.scale,
+            height * self.scale,
+        )
+    }
+    fn fill(&mut self, x: u32, y: u32, width: u32, height: u32, color: u32) {
+        let r = self.rect(x, y, width, height);
+        if r.intersects(self.canvas.bounds()) {
+            self.canvas.fill_rect(r, color);
+        }
+    }
+    fn font(&self, size: Size, weight: Weight) -> Font {
+        Font::new(size, weight, self.scale == 2)
+    }
+    /// Logical width of `text`.
+    fn measure(&self, text: &str, size: Size, weight: Weight) -> u32 {
+        self.font(size, weight).measure(text).div_ceil(self.scale)
+    }
+    fn text(&mut self, x: u32, y: u32, text: &str, size: Size, weight: Weight, color: u32) {
+        let font = self.font(size, weight);
+        let bounds = Rect::new(
+            (x * self.scale) as i32,
+            (y * self.scale) as i32,
+            font.measure(text).max(1),
+            font.height(),
+        );
+        // Skip glyph work for lines outside this tile.
+        if bounds.intersects(self.canvas.bounds()) {
+            self.canvas.text(bounds.x, bounds.y, text, font, color);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+
+    #[test]
+    fn wrapping_fits_the_width_and_keeps_every_word() {
+        for double in [false, true] {
+            let font = Font::new(Size::Body, Weight::Regular, double);
+            for width in [40, 120, 272, 600] {
+                for topic in TOPICS {
+                    for line in topic.lines {
+                        let mut joined = std::string::String::new();
+                        wrap(line, font, width, &mut |piece| {
+                            assert!(
+                                font.measure(piece) <= width || piece.chars().count() == 1,
+                                "{piece:?} at {width}"
+                            );
+                            joined.push_str(piece);
+                        });
+                        // Nothing lost or reordered; only break spaces are dropped.
+                        let squeeze = |text: &str| text.replace(' ', "");
+                        assert_eq!(squeeze(&joined), squeeze(line));
+                    }
+                }
+            }
+        }
+    }
+}

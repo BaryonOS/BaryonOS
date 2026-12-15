@@ -646,9 +646,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # --- A-FMT-1 format-app shell (begin) ---------------------------------
     # Opt-in NOS_FORMAT_APP=<app> swaps only the calculator slot image of the
     # window-session probe; the kernel manifest, its six app grants and the
-    # other images are unchanged. Runners: tools/run_image_viewer.py and
-    # tools/run_table_editor.py.
-    format_apps = {"image-viewer": "image-viewer-app", "table-editor": "table-editor-app"}
+    # other images are unchanged. Runners: tools/run_image_viewer.py,
+    # tools/run_table_editor.py and tools/run_diagnostics_help.py.
+    format_apps = {"image-viewer": "image-viewer-app", "table-editor": "table-editor-app",
+                   "diagnostics-help": "diagnostics-help-app"}
     format_app = os.environ.get("NOS_FORMAT_APP", "")
     if format_app:
         if format_app not in format_apps or kernel_feature != "native-window-session-probe":
