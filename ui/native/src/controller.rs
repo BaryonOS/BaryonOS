@@ -165,6 +165,7 @@ pub struct View<'a> {
     pub scroll: usize,
     pub editable: bool,
     pub can_save: bool,
+    pub can_delete: bool,
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
@@ -172,6 +173,17 @@ pub struct View<'a> {
     pub app_close_requested: bool,
     pub cursor: Option<(u32, u32)>,
     pub document_menu: Option<DocumentMenu>,
+}
+
+impl View<'_> {
+    pub(crate) fn menu_enabled(&self, index: usize) -> bool {
+        match index {
+            2 => self.can_save,
+            4 => self.can_delete,
+            0 | 1 | 3 => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -421,6 +433,12 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
+        let contents = draft.and_then(|d| core::str::from_utf8(d.contents).ok());
+        let can_inspect = draft.is_some()
+            && !self.document.is_closed()
+            && !self.document.is_uncertain()
+            && !self.document.is_conflicted();
+        let writable_text = self.editable && can_inspect && contents.is_some();
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
@@ -436,7 +454,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             workspace: &self.workspace,
             list_loaded: self.list_loaded,
             list_scroll: self.list_scroll,
-            contents: draft.and_then(|d| core::str::from_utf8(d.contents).ok()),
+            contents,
             title: draft.map_or(&[], |d| d.name),
             revision: draft.map_or(0, |d| d.loaded_revision),
             caret: self.caret,
@@ -448,22 +466,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.screen,
                     Screen::Material | Screen::Deleted | Screen::ConfirmPurge
                 ) || self.tool == DocumentTool::Write),
-            can_save: self.editable
+            can_save: writable_text
                 && (!matches!(
                     self.screen,
                     Screen::Editor | Screen::ConfirmClose | Screen::History
-                ) || self.tool == DocumentTool::Write)
-                && draft
-                    .and_then(|d| core::str::from_utf8(d.contents).ok())
-                    .is_some()
-                && draft.is_some()
-                && !self.document.is_closed()
-                && !self.document.is_uncertain()
-                && !self.document.is_conflicted(),
-            can_inspect: draft.is_some()
-                && !self.document.is_closed()
-                && !self.document.is_uncertain()
-                && !self.document.is_conflicted(),
+                ) || self.tool == DocumentTool::Write),
+            // A dirty edit to an existing object still explains NeedsSave.
+            // A new draft has no saved object to move to Recently deleted.
+            can_delete: writable_text
+                && self.screen == Screen::Editor
+                && self.tool == DocumentTool::Write
+                && self.document.has_saved_document()
+                && !self.document.is_saving(),
+            can_inspect,
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
             app_close_requested: matches!(self.app_close, AppClose::Confirm | AppClose::Saving),
@@ -1822,10 +1837,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn activate_menu_item(&mut self, index: usize) -> Result<(), Error> {
-        if self.document_menu.is_none()
-            || index > 4
-            || (matches!(index, 2 | 4) && !self.view().can_save)
-        {
+        if self.document_menu.is_none() || !self.view().menu_enabled(index) {
             return Err(Error::InvalidInput);
         }
         self.dismiss_document_menu();
@@ -1863,8 +1875,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             | PhysicalKey::Tab => {
                 let reverse = matches!(event.key, PhysicalKey::Up | PhysicalKey::Left)
                     || (event.key == PhysicalKey::Tab && event.modifiers.shift());
-                let can_save = self.view().can_save;
-                let menu = self.document_menu.as_mut().unwrap();
+                let view = self.view();
+                let menu = self.document_menu.unwrap();
                 let at = MENU_ORDER
                     .iter()
                     .position(|i| *i == menu.selected)
@@ -1875,8 +1887,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     } else {
                         (at + step) % MENU_ORDER.len()
                     }];
-                    if !matches!(next, 2 | 4) || can_save {
-                        menu.selected = next;
+                    if view.menu_enabled(next) {
+                        self.document_menu.as_mut().unwrap().selected = next;
                         break;
                     }
                 }
@@ -2841,8 +2853,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if let Some(menu) = self.document_menu {
                     let hit = (0..5).find(|i| menu.item(*i).contains(x, y));
                     if input.changed.left() && input.buttons.left() {
-                        self.menu_pressed =
-                            hit.filter(|i| !matches!(i, 2 | 4) || self.view().can_save);
+                        self.menu_pressed = hit.filter(|i| self.view().menu_enabled(*i));
                         if let Some(index) = self.menu_pressed {
                             self.document_menu.as_mut().unwrap().selected = index;
                         }
