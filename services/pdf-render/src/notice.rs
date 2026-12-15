@@ -50,6 +50,8 @@ impl Notice {
 /// Render the document layer once, before the viewer adds its page background.
 /// A refused object may be the only mark on a valid content stream. Only
 /// inspect coverage after a refusal, without exposing document data to SEM1.
+/// Keep the returned layer and notice together for repaints. Render again
+/// when the page, its contents or the render settings change.
 pub fn render_with_notice<'a>(
     page: &'a Page<'a>,
     cache: &RenderCache<'a>,
@@ -71,10 +73,10 @@ pub fn render_with_notice<'a>(
     Ok((layer, notice))
 }
 
-/// Announces a notice politely once per page change, not again on a redraw;
-/// a changed notice on the same page (a later render that refused something)
-/// is announced. Keep one `Announcer` per opened document: page numbers are
-/// only unique within a document.
+/// Tracks a single visible page slot in an opened document. A two-page
+/// spread uses two announcers, one per slot. Drop the state when a slot
+/// leaves the view or the document closes. Returning to a page announces
+/// its notice again, as does a change to the notice on the current page.
 #[derive(Debug, Default)]
 pub struct Announcer {
     shown: Option<(u32, Notice)>,

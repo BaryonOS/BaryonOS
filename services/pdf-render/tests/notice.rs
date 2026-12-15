@@ -168,6 +168,23 @@ fn the_announcement_fires_once_per_page_change() {
     assert_eq!(a.show(4, Notice::Partial), None);
 }
 
+#[test]
+fn alternating_spread_repaints_are_silent_until_a_visible_notice_changes() {
+    let mut left = Announcer::default();
+    let mut right = Announcer::default();
+    assert_eq!(left.show(10, Notice::Partial), Some(PARTIAL));
+    assert_eq!(right.show(11, Notice::Nothing), Some(NOTHING));
+    for _ in 0..3 {
+        assert_eq!(left.show(10, Notice::Partial), None);
+        assert_eq!(right.show(11, Notice::Nothing), None);
+    }
+    assert_eq!(right.show(11, Notice::Partial), Some(PARTIAL));
+    assert_eq!(left.show(10, Notice::Partial), None);
+    assert_eq!(right.show(11, Notice::Partial), None);
+    assert_eq!(left.show(12, Notice::None), None);
+    assert_eq!(left.show(10, Notice::Partial), Some(PARTIAL));
+}
+
 /// Test 4: the whole-page text when nothing was drawn: the page's only content stream
 /// was refused.
 #[test]

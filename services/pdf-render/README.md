@@ -227,7 +227,9 @@ after rendering. For pages with refusals, a nonzero alpha value anywhere
 on that layer selects the partial-page notice. A fully transparent layer
 selects the whole-page notice, including when a single image or Form
 XObject was refused. Pages without refusals need no coverage scan.
-The existing status text and polite announcement rules apply. Host
+Keep the layer and its notice together across repaints so a redraw
+requires no rendering or coverage scan. Give each visible page slot
+its own `Announcer` and discard it when the slot leaves the view. Host
 testing does not establish native screen-reader delivery.
 
 ## Tests without `std`
