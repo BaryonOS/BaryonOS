@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "c44360ee62f8393b3a819618dcc3613689de16fb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Integrate the fixed-size file manager, keyboard changes and network checks in the five-app session.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. At c44360ee6 the five-app archive passed two cold QEMU boots with save and reopen, sheet edit, help navigation, diagnostics, system details and delete, restore and purge. Host discovery passed with 1947 tests including 15 skipped. Sharing the page controls kept the 176 KiB code limit unchanged. Native performance, Windows, hardware and full application acceptance remain open."
+}
