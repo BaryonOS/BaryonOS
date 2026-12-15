@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "6cbd98f40116ea831a14def57b1b3fcf1ebc4440",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/orbital-five-1215",
+  "task": "Check the visible product name and Diagnostics symbol",
+  "previous_score": 46,
+  "summary": "The English and Dutch UI and window-session suites, packaged cold persistence, five-app and recovery runs and same-host reproducibility checks passed. The English desktop capture still shows Dutch Diagnostics content. Full localization, independent visual approval and hardware acceptance remain open. No score change."
+}
