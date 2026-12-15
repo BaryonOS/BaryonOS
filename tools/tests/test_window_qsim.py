@@ -32,6 +32,32 @@ class DesktopQuantum(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 runner.validate_serial(raw.replace(line + "\n", ""), 0)
 
+    def test_wrong_principals_or_zero_liveness_and_cleanup_are_rejected(self):
+        raw = transcript()
+        cases = (
+            ("service identity", f"QSIMJOB:SERVICE_PID:{13:020d}", f"QSIMJOB:SERVICE_PID:{14:020d}"),
+            ("client identity", f"QSIMJOB:CLIENT_PID:{14:020d}", f"QSIMJOB:CLIENT_PID:{13:020d}"),
+            ("cleanup frames zero", f"QSIMJOB:CLEANUP_FRAMES:{50:020d}", f"QSIMJOB:CLEANUP_FRAMES:{0:020d}"),
+            ("alive ticks zero", f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", f"QSIMJOB:SESSION_ALIVE_TICKS:{0:020d}"),
+        )
+        for label, old, new in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(old, new), 0)
+
+    def test_each_job_duration_is_checked_independently_at_resource_limits(self):
+        raw = transcript()
+        marker = f"QSIMJOB:JOB_TICKS:{100:020d}"
+        first_prefix, first_suffix = raw.split(marker, 1)
+        second_prefix, second_suffix = raw.rsplit(marker, 1)
+        for job, prefix, suffix, expected in (
+            ("first", first_prefix, first_suffix, [3999, 100]),
+            ("second", second_prefix, second_suffix, [100, 3999]),
+        ):
+            accepted = runner.validate_serial(prefix + f"QSIMJOB:JOB_TICKS:{3999:020d}" + suffix, 0)
+            self.assertEqual([run["JOB_TICKS"] for run in accepted], expected)
+            for bad in (0, 4000):
+                with self.subTest(job=job, value=bad), self.assertRaises(ValueError):
+                    runner.validate_serial(prefix + f"QSIMJOB:JOB_TICKS:{bad:020d}" + suffix, 0)
 
     def test_only_two_live_budgeted_jobs_and_guest_s5_are_accepted(self):
         raw = transcript()
