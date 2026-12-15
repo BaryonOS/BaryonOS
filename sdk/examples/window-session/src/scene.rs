@@ -66,6 +66,7 @@ const WORK_TYPES: [&str; WINDOWS] = [
 const WORK_ALIASES: [&[&str]; WINDOWS] = [
     &[
         "bestanden",
+        "mijn bestanden",
         "mijn materiaal",
         "nebula",
         "documents",
