@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "3fd581d7fbae035779ba6885da3b99c12e505fbf",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a05-download-portal",
+  "task": "Require deliberate portal actions and await the submitted save outcome",
+  "previous_score": 46,
+  "summary": "Both new tests failed before repair. All 23 application tests, nine runner tests, Clippy, formatting and 125 workflow tests passed. Catalogue validation and strict coverage passed. The native no-network refusal matched the expected frames and returned 33. Native fetch, save and browser acceptance remain open."
+}

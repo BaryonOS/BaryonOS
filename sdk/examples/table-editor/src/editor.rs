@@ -461,6 +461,13 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
         let base = if shift { b'A' } else { b'a' };
         return Some(base + at as u8);
     }
+    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
+        return Some(if shift {
+            b")!@#$%^&*("[at]
+        } else {
+            b'0' + at as u8
+        });
+    }
     if shift {
         return match key {
             Space => Some(b' '),
@@ -469,15 +476,9 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
             Slash => Some(b'?'),
             Minus => Some(b'_'),
             Equal => Some(b'+'),
-            Digit1 => Some(b'!'),
-            Digit9 => Some(b'('),
-            Digit0 => Some(b')'),
             Semicolon => Some(b':'),
             _ => None,
         };
-    }
-    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
-        return Some(b'0' + at as u8);
     }
     match key {
         Space => Some(b' '),
