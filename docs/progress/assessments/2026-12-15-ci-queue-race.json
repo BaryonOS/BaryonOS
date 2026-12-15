@@ -1,6 +1,6 @@
 {
   "date": "2026-12-15",
-  "source_commit": "957b8cdfae268f40e82583ceeaef0cbf81b6a617",
+  "source_commit": "d4d297b8a682962ce498d620c8f18200c5d04af0",
   "assessment_basis": "parent_commit",
   "branch": "codex/ci-queue-race-1215",
   "task": "Recheck the first queue member when its PR run loses its association during landing (#494, #1032).",

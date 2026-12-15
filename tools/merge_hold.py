@@ -1053,9 +1053,16 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
             and merged["head"]["sha"] == pull["headRefOid"] and merged["merge_commit_sha"] == commit_oid(node)):
         return False
     current = group_members(token, repo, head_ref, head_sha)
-    # Positions can shift when the first entry lands. All remaining identities must match.
-    return ([(m["pullRequest"], commit_oid(m)) for m in current]
-            == [(m["pullRequest"], commit_oid(m)) for m in members if m is not node])
+
+    def identities(entries):
+        # Positions can shift after a merge. Their order, not the API list order, decides.
+        positions = [m["position"] for m in entries]
+        if (any(type(pos) is not int or pos < 1 for pos in positions)
+                or len(set(positions)) != len(positions)):
+            raise ValueError("ambiguous queue positions during landing")
+        return [(m["pullRequest"], commit_oid(m)) for m in sorted(entries, key=lambda m: m["position"])]
+
+    return identities(current) == identities(members)[1:]
 
 
 def entry_hold_passed(token, repo, entry_commit, number):

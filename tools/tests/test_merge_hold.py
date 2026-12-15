@@ -795,6 +795,21 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertFalse(any(c.endswith("/pulls/7") for c in calls))
 
+    def test_predecessor_refresh_uses_unique_queue_positions(self):
+        landed = {"number": 7, "merged": True, "merge_commit_sha": E, "head": {"sha": HEAD},
+                  "base": {"ref": "main", "repo": {"full_name": "o/r"}}}
+        first, second = entry(2, 6, "6" * 40, "a" * 39 + "1"), entry(3, 9, "9" * 40, "9" * 40)
+        queue = [entry(1, 7, E, HEAD), first, second, entry(4, 8, GROUP, OTHER)]
+        runs = {HEAD: [dict(gate_run(HEAD), pull_requests=[])],
+                first["pullRequest"]["headRefOid"]: [dict(gate_run(first["pullRequest"]["headRefOid"]),
+                                                          pull_requests=[{"number": 6, "base": {"ref": "main"}}])]}
+        for positions, expected in (((1, 2), 0), ((2, 1), 1), ((1, 1), 1), ((True, 2), 1), ((0, 2), 1)):
+            with self.subTest(positions=positions):
+                remaining = [dict(first, position=positions[0]), dict(second, position=positions[1]),
+                             entry(3, 8, GROUP, OTHER)]
+                code, out, _ = self.run_group(queue, landed=landed, remaining=remaining, gate_runs=runs)
+                self.assertEqual(code, expected, out)
+
     def test_merged_entry_skip_stays_narrow(self):
         merged_ahead = entry(1, 6, "1" * 40, "6" * 40, state="MERGED")
         for queue, error in (
