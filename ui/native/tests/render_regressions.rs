@@ -1009,6 +1009,16 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         Weight::Regular,
                         viewport.scale() == Scale::Percent200,
                     );
+                    assert_eq!(
+                        (area.x, area.y, area.width, area.height),
+                        (
+                            24,
+                            viewport.logical_height() - 40,
+                            viewport.logical_width() - 48,
+                            small.height().div_ceil(viewport.scale().factor())
+                        ),
+                        "{at}"
+                    );
                     let fits = |label: &str| {
                         small.measure(label).div_ceil(viewport.scale().factor())
                             <= viewport.logical_width() - 48
@@ -1019,7 +1029,7 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         "{at}: compact copy although the full label fits"
                     );
                 }
-                if matches!(screen, Screen::Material | Screen::Editor) {
+                {
                     let mut nodes = [SemanticNode::EMPTY; 64];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let node = nodes[..count]

@@ -75,18 +75,21 @@ impl Input {
             .unwrap();
     }
     fn click(&mut self, ui: &mut Controller<'_, Port>, rect: Rect) {
-        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
         for buttons in [1, 0] {
-            let input = MouseEvent {
-                dx: 0,
-                dy: 0,
-                buttons: MouseButtons::checked(buttons).unwrap(),
-                changed: MouseButtons::checked(1).unwrap(),
-                x_overflow: false,
-                y_overflow: false,
-            };
-            self.send(ui, Event::Mouse { input, x, y }).unwrap();
+            self.button(ui, rect, buttons);
         }
+    }
+    fn button(&mut self, ui: &mut Controller<'_, Port>, rect: Rect, buttons: u8) {
+        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
+        let input = MouseEvent {
+            dx: 0,
+            dy: 0,
+            buttons: MouseButtons::checked(buttons).unwrap(),
+            changed: MouseButtons::checked(1).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        };
+        self.send(ui, Event::Mouse { input, x, y }).unwrap();
     }
 }
 
@@ -904,7 +907,7 @@ fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
 }
 
 #[test]
-fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
+fn seven_deleted_rows_page_by_three_with_one_row_on_the_last_page() {
     use nieuw_os_materiaal::{Scale, Viewport};
     run(|| {
         for scale in [Scale::Percent100, Scale::Percent200] {
@@ -944,6 +947,18 @@ fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
                 input.click(&mut ui, bounds);
                 assert_eq!(ui.view().focus, Focus::DeletedItem(index));
                 assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                if index == 6 {
+                    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                    let shown = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                    let visible: Vec<_> = nodes[..shown]
+                        .iter()
+                        .filter_map(|n| match n.id {
+                            SemanticId::DeletedItem(row) => Some(row),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(visible, [6]);
+                }
                 assert_eq!(ui.view().workspace.deleted().len(), 7);
                 assert_eq!(host.borrow().requests.len(), requests);
             }
@@ -1014,5 +1029,72 @@ fn editor_delete_with_failed_relist_discards_actions_and_cached_names() {
         ui.refresh().unwrap();
         assert_eq!(names(&ui).len(), 5);
         assert!(!names(&ui).iter().any(|name| name == "Boodschappen"));
+    });
+}
+
+#[test]
+fn restore_relist_conflict_clears_all_cached_rows() {
+    run(|| {
+        let host = seeded();
+        for object in 2..5 {
+            host.borrow_mut().seed(object, b"Initial");
+        }
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.open(1).unwrap();
+        input.press(&mut ui, PhysicalKey::Menu);
+        ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
+            .unwrap();
+        input.alt_r(&mut ui);
+        assert_eq!(deleted_names(&ui), ["Boodschappen"]);
+        host.borrow_mut().write_between_list_pages = Some(5);
+        assert_eq!(
+            ui.activate_semantic(SemanticId::RestoreDeleted, ui.view().generation),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(!ui.view().list_loaded);
+        assert!(names(&ui).is_empty());
+        assert!(deleted_names(&ui).is_empty());
+        ui.set_search_query("").unwrap();
+        assert!(names(&ui).is_empty());
+        ui.refresh().unwrap();
+        assert_eq!(names(&ui).len(), 6);
+        assert!(names(&ui).iter().any(|name| name == "Boodschappen"));
+        assert_eq!(
+            host.borrow()
+                .requests
+                .iter()
+                .filter(|h| h.operation == volume_core::wire::RESTORE)
+                .count(),
+            1
+        );
+    });
+}
+
+#[test]
+fn tab_cancels_the_pressed_footer_action_before_changing_rows() {
+    run(|| {
+        for purge in [false, true] {
+            let host = seeded();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            let layout = select_second_deleted_row_by_click(&mut ui, &mut input);
+            input.click(&mut ui, layout.deleted_slot(0));
+            let target = if purge {
+                layout.form_confirm
+            } else {
+                layout.form_restore
+            };
+            input.button(&mut ui, target, 1);
+            if purge {
+                input.shift(&mut ui, PhysicalKey::Tab);
+            }
+            input.shift(&mut ui, PhysicalKey::Tab);
+            assert_eq!(ui.view().focus, Focus::DeletedItem(1));
+            input.button(&mut ui, target, 0);
+            assert_eq!(ui.view().screen, Screen::Deleted);
+            assert_eq!(deleted_names(&ui), ["Reisnotities", "Boodschappen"]);
+        }
     });
 }
