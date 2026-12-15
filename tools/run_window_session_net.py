@@ -154,13 +154,19 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
+def _normalise_serial(serial: bytes) -> bytes:
+    # Preserve a trailing CR when LF is in use. The next read may complete
+    # a CRLF delimiter. Pure CR transcripts have no LF anywhere.
+    if b"\n" in serial:
+        return serial.replace(b"\r\n", b"\n")
+    return serial.replace(b"\r", b"\n")
+
+
 def apps_ready(serial: bytes) -> bool:
     """The latest init snapshot must show all six roles before settling."""
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
-    lines = serial.splitlines()
-    if lines and not serial.endswith((b"\r", b"\n")):
-        lines.pop()  # An unterminated END is not evidence of a complete snapshot.
+    lines = _normalise_serial(serial).split(b"\n")[:-1]
     if begin not in lines:
         return False
     final = lines[len(lines) - lines[::-1].index(begin):]
@@ -176,9 +182,9 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
-    serial = serial.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete six-role window init snapshot"
+    serial = _normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
     try:
