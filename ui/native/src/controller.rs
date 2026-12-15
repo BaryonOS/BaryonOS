@@ -1144,10 +1144,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.selected_deleted = index;
         let rows = Layout::for_screen(self.viewport, Screen::Deleted).deleted_rows();
         let scroll = &mut self.workspace.deleted_scroll;
-        *scroll = (*scroll)
-            .min(count.saturating_sub(rows))
-            .min(index)
-            .max((index + 1).saturating_sub(rows));
+        // A partial final page starts at the requested row. Backfilling it
+        // would make Previous skip the page the user just left.
+        *scroll = if count <= rows {
+            0
+        } else {
+            (*scroll).min(index).max((index + 1).saturating_sub(rows))
+        };
         self.focus = Focus::DeletedItem(index);
     }
     pub fn open_deleted(&mut self) -> Result<(), Error> {

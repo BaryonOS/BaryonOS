@@ -904,6 +904,54 @@ fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
 }
 
 #[test]
+fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = Host::new();
+            for id in 0..7 {
+                host.borrow_mut()
+                    .seed_named(id, format!("Card {id}").as_bytes(), b"text");
+            }
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            for _ in 0..4 {
+                input.press(&mut ui, PhysicalKey::Tab);
+            }
+            for _ in 0..7 {
+                input.press(&mut ui, PhysicalKey::Delete);
+            }
+            input.alt_r(&mut ui);
+            let s = scale.factor();
+            let viewport = Viewport::new(800 * s, 416 * s, scale, 1).unwrap();
+            assert_eq!(
+                Layout::for_screen(viewport, Screen::Deleted).deleted_rows(),
+                3
+            );
+            ui.resize(viewport).unwrap();
+            let requests = host.borrow().requests.len();
+            for (id, index) in [
+                (SemanticId::NextPage, 3),
+                (SemanticId::NextPage, 6),
+                (SemanticId::PreviousPage, 3),
+                (SemanticId::PreviousPage, 0),
+            ] {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                let node = nodes[..count].iter().find(|n| n.id == id).unwrap();
+                assert!(node.enabled && node.actions.activate);
+                let bounds = node.bounds;
+                input.click(&mut ui, bounds);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(index));
+                assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                assert_eq!(ui.view().workspace.deleted().len(), 7);
+                assert_eq!(host.borrow().requests.len(), requests);
+            }
+        }
+    });
+}
+
+#[test]
 fn committed_row_deletion_with_failed_refresh_leaves_no_stale_focus() {
     run(|| {
         let host = seeded();
