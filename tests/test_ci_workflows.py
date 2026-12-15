@@ -1394,14 +1394,14 @@ python3() {
 
     def test_coverage_uses_the_local_locked_reporter(self):
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
-        commands = [s.get("run", "") for s in steps]
-        installs = [line.strip() for command in commands for line in command.splitlines()
-                    if line.strip().startswith("npm ")]
-        self.assertEqual(installs, [
+        lines = [line.strip() for step in steps for line in step.get("run", "").splitlines()]
+        self.assertEqual([line for line in lines if line.startswith("npm ")], [
             'npm ci --prefix "${RUNNER_TEMP}/ci-coverage" --ignore-scripts --no-audit --no-fund',
         ])
-        report, = [command for command in commands if "--temp-directory build/coverage-raw/node/raw" in command]
-        self.assertTrue(report.startswith('"${RUNNER_TEMP}/ci-coverage/node_modules/.bin/c8" report '))
+        self.assertEqual([line for line in lines if "--temp-directory build/coverage-raw/node/raw" in line], [
+            '"${RUNNER_TEMP}/ci-coverage/node_modules/.bin/c8" report --temp-directory build/coverage-raw/node/raw '
+            '--reporter cobertura --report-dir build/coverage-raw/node/report',
+        ])
 
     def test_cargo_llvm_cov_is_a_checksum_pinned_release_binary(self):
         """#494 B3: the required host gate verifies the upstream archive before extracting it."""
