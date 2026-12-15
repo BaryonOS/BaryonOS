@@ -149,10 +149,22 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
         raise ValueError("Product boot sequence is duplicated or out of order")
     # recovery::ready_mask counts the compositor and both input roles in
     # addition to the apps. Only the pinned Photos profile adds a sixth bit.
+    if observed != list(markers):
+        return False
+    # Ignore partial serial lines. Earlier snapshots can describe a different
+    # set of live roles, including a full set before a service restart.
+    complete = raw.split(b"\n")[:-1]
+    begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
+    manifest = b"WINDOW:MANIFEST:PASS"
+    if manifest not in complete or begin not in complete:
+        return False
+    start = len(complete) - 1 - complete[::-1].index(begin)
+    current = complete[start + 1:]
+    if start <= complete.index(manifest) or current.count(end) != 1:
+        return False
     mask = 63 if viewer else 31
-    return (observed == list(markers)
-            and f"WINDOW:INITMASK:{mask:020d}" in lines
-            and lines.count("WINDOW:INIT:SNAPSHOT:END") > 0)
+    masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 
 
 def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:

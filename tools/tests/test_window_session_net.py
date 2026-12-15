@@ -32,6 +32,41 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.evaluate(transcript), (True, None))
         self.assertEqual(runner.records(transcript)[-1]["IPV4"], 0x0A00020F)
 
+    def test_complete_serial_snapshot_suffix_verdict(self):
+        snapshot = (
+            b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INIT:SNAPSHOT:END\n"
+        )
+        transcript = MANIFESTS + record() + snapshot
+        self.assertTrue(
+            runner.evaluate_product(
+                "default", transcript, feature="native-window-session-apps"
+            )[0]
+        )
+        for suffix in (
+            b"",  # missing snapshot
+            snapshot[:-1],  # truncated final line: no exact trailing newline
+            b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+            b"WINDOW:INITMASK:00000000000000000031\n"
+            b"WINDOW:INIT:SNAPSHOT:END\n",  # mask 31
+            b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INIT:SNAPSHOT:END\n",  # duplicate mask
+            snapshot
+            + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+            b"WINDOW:INITMASK:00000000000000000031\n"
+            b"WINDOW:INIT:SNAPSHOT:END\n",  # complete 63 then new 31 snapshot
+        ):
+            self.assertFalse(
+                runner.evaluate_product(
+                    "default",
+                    MANIFESTS + record() + suffix,
+                    feature="native-window-session-apps",
+                )[0]
+            )
+
     def test_missing_manifest_marker_fails(self):
         for missing in (b"NET:MANIFEST:PASS\n", b"WINDOW:MANIFEST:PASS\n"):
             transcript = MANIFESTS.replace(missing, b"") + record()
@@ -89,9 +124,9 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.records(transcript), [])
         self.assertFalse(runner.evaluate(transcript)[0])
 
-    def test_only_the_net_and_release_profiles_are_accepted(self):
+    def test_only_the_net_apps_and_release_profiles_are_accepted(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
-        for feature in ("native-window-session-net", "native-window-session-release"):
+        for feature in ("native-window-session-net", "native-window-session-apps", "native-window-session-release"):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
         for feature in ("native-window-session", "native-window-session-release-x", None):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
@@ -189,12 +224,19 @@ class ProductCases(unittest.TestCase):
 
     def test_product_cases_accept_only_product_features(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        self.assertIn("native-window-session-apps", runner.FEATURES)
         for case in ("product-link", "no-nic"):
             for feature in runner.FEATURES:
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
             for feature in ("test-window-session-net-link", "test-window-session-net-resolve", None):
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
                                  ["kernel_feature"])
+
+    def test_native_window_session_apps_rejected_for_resolve_and_link(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for case in ("resolve", "link"):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-apps"}, "s", case),
+                             ["kernel_feature"])
 
     def test_handshake_toggles_only_on_status_records(self):
         hook = runner.ProductLinkHandshake(Path("."), 0.0)
@@ -314,7 +356,8 @@ class ProductSettleLifecycle(unittest.TestCase):
                 self.assertIn("serial log exceeds size limit", report["error"])
 
 class SmokeLifecycle(unittest.TestCase):
-    def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b""):
+    def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
+                  feature=runner.FEATURES[0], during=b""):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -345,7 +388,7 @@ class SmokeLifecycle(unittest.TestCase):
                 return process.returncode
 
             def serial(_path):
-                transcript = MANIFESTS + STARTING
+                transcript = MANIFESTS + STARTING + during
                 if now[0] >= 0.25:
                     transcript += record()
                 return transcript + (shutdown_suffix if stopped[0] else b"")
@@ -357,7 +400,7 @@ class SmokeLifecycle(unittest.TestCase):
                 mock.patch.object(runner, "BUILD", build),
                 mock.patch.object(runner, "require_isolation"),
                 mock.patch.object(runner, "source_hash", return_value="source"),
-                mock.patch.object(runner, "validate_build", return_value={"kernel_feature": runner.FEATURES[0]}),
+                mock.patch.object(runner, "validate_build", return_value={"kernel_feature": feature}),
                 mock.patch.object(runner, "environment", return_value={"PATH": str(root)}),
                 mock.patch.object(runner.shutil, "which", return_value=str(firmware[4])),
                 mock.patch.object(runner, "firmware", return_value=firmware[:2]),
@@ -376,6 +419,19 @@ class SmokeLifecycle(unittest.TestCase):
                 report = runner.run(timeout, firmware[2], firmware[3], [])
             self.assertEqual(json.loads((build / "window-session-net-report.json").read_text()), report)
             return report
+
+    def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000063\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        partial = complete.replace(b"63", b"31")
+        self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
+        late = self.run_smoke(10, feature=apps, during=partial, shutdown_suffix=complete)
+        self.assertFalse(late["settled_while_running"])
+        self.assertFalse(late["passed"])
+        lost = self.run_smoke(10, feature=apps, during=complete, shutdown_suffix=partial)
+        self.assertTrue(lost["settled_while_running"])
+        self.assertFalse(lost["passed"])
 
     def test_completed_live_settle_passes(self):
         report = self.run_smoke(10, shutdown_delay=2)

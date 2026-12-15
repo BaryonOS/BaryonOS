@@ -320,6 +320,16 @@ class CanonicalSourceTests(unittest.TestCase):
                          [(self.source, "native-window-session-net")] * 2)
         self.assertNotEqual(self.calls[0][1], self.calls[1][1])
 
+    def test_three_app_profile_requires_the_requested_kernel_on_both_builds(self):
+        def substitute_second_build(build, target, **kwargs):
+            if self.calls:
+                kwargs["kernel_feature"] = "native-window-session-net"
+            self.builder(build, target, **kwargs)
+
+        with self.assertRaisesRegex(ValueError, "frozen requested profile"):
+            self.compare(kernel_feature="native-window-session-apps", builder=substitute_second_build)
+        self.assertEqual(len(self.calls), 2)
+
     def test_canonical_checker_without_git_is_rejected(self):
         (self.checker / ".git").rename(self.directory / "saved-checker-git")
         with self.assertRaisesRegex(ValueError, "cannot inspect checkout|checkout root"):
