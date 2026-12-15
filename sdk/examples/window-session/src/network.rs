@@ -71,17 +71,29 @@ mod tests {
     }
     #[test]
     fn reports_only_link_and_address_without_claiming_internet_access() {
-        assert_eq!(NetworkStatus::default().label(), "Network unavailable");
-        assert_eq!(
-            decode([MAGIC, 2, 0, 0, 0, 0, 0, 0]).unwrap().label(),
-            "No network"
-        );
+        let [unavailable, down, waiting, up] = match UI.language_tag {
+            "en" => [
+                "Network unavailable",
+                "No network",
+                "Getting an address",
+                "Network connected",
+            ],
+            "nl" => [
+                "Netwerk niet beschikbaar",
+                "Geen netwerk",
+                "Adres verkrijgen",
+                "Netwerk verbonden",
+            ],
+            tag => panic!("missing network labels for {tag}"),
+        };
+        assert_eq!(NetworkStatus::default().label(), unavailable);
+        assert_eq!(decode([MAGIC, 2, 0, 0, 0, 0, 0, 0]).unwrap().label(), down);
         assert_eq!(
             decode([MAGIC, 2, 1, 0, 0, 0, 0, 0]).unwrap().label(),
-            "Getting an address"
+            waiting
         );
         let connected = decode([MAGIC, 2, 1, 0x0a00020f, 0x0a000202, 24, 1, 0]).unwrap();
-        assert_eq!(connected.label(), "Network connected");
+        assert_eq!(connected.label(), up);
         assert_eq!(connected.ipv4.to_be_bytes(), [10, 0, 2, 15]);
     }
     #[test]

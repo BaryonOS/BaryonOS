@@ -12,6 +12,14 @@ use ui_core::{
     KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
 };
 
+fn expected(en: &'static str, nl: &'static str) -> &'static str {
+    match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => en,
+        "nl" => nl,
+        tag => panic!("missing settings labels for {tag}"),
+    }
+}
+
 type Display = (u32, u32, u32);
 const DISPLAYS: [Display; 5] = [
     (800, 500, 1),
@@ -98,7 +106,10 @@ fn render(shell: &Shell, d: Display) -> Vec<u32> {
 fn real_search_and_dock_routes_draw_the_settings_surface_at_100_and_200_percent() {
     for d in DISPLAYS {
         let shell = enter(d);
-        assert_eq!(shell.heading(), "Privacy and security");
+        assert_eq!(
+            shell.heading(),
+            expected("Privacy and security", "Privacy en beveiliging")
+        );
         assert_eq!(shell.field(0), Some(Field::Text("")));
         let panel = shell.panel(d.0, d.1, d.2);
         assert!(panel.y >= (44 * d.2) as i32);
@@ -180,16 +191,25 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
             key(&mut shell, d, k);
         }
         assert_eq!(shell.field(0), Some(Field::Text("weer")));
-        assert_eq!(controls(&shell, d)[1].label, "Display");
+        assert_eq!(
+            controls(&shell, d)[1].label,
+            expected("Display", "Weergave")
+        );
         assert_eq!(shell.control_id(1), before);
         key(&mut shell, d, PhysicalKey::Enter);
-        assert_eq!(shell.heading(), "Display");
+        assert_eq!(shell.heading(), expected("Display", "Weergave"));
         assert_eq!(shell.query(), "");
-        focus(&mut shell, d, "Settings · Dark");
+        focus(
+            &mut shell,
+            d,
+            expected("Settings · Dark", "Instellingen · Donker"),
+        );
         let dark = render(&shell, d);
         key(&mut shell, d, PhysicalKey::Enter);
         assert_eq!(shell.settings().theme(), Theme::Light);
-        assert!(shell.notice().contains("for this session"));
+        assert!(shell
+            .notice()
+            .contains(expected("for this session", "voor deze sessie")));
         let light = render(&shell, d);
         assert_ne!(dark, light);
         shell.key(
@@ -226,8 +246,13 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
 fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() {
     for d in DISPLAYS {
         let mut shell = enter(d);
-        click(&mut shell, d, "Display");
-        let b = by_label(&shell, d, "Settings · Dark").bounds;
+        click(&mut shell, d, expected("Display", "Weergave"));
+        let b = by_label(
+            &shell,
+            d,
+            expected("Settings · Dark", "Instellingen · Donker"),
+        )
+        .bounds;
         let p = ((b.x + 10) as u32, (b.y + 10) as u32);
         shell.mouse(p, true, true, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
@@ -238,7 +263,11 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         shell.cancel_pointer();
         shell.mouse(p, false, false, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
-        click(&mut shell, d, "Settings · Dark");
+        click(
+            &mut shell,
+            d,
+            expected("Settings · Dark", "Instellingen · Donker"),
+        );
         assert_eq!(shell.settings().theme(), Theme::Light);
         assert!(!shell.settings().focus_visible());
         let pointer = render(&shell, d);
@@ -259,22 +288,42 @@ fn permission_and_recovery_errors_are_real_not_mock_success_and_escape_is_safe()
     for d in DISPLAYS {
         let mut shell = enter(d);
         let theme = shell.settings().theme();
-        focus(&mut shell, d, "View permissions");
+        focus(
+            &mut shell,
+            d,
+            expected("View permissions", "Toegangsrechten bekijken"),
+        );
         assert_eq!(key(&mut shell, d, PhysicalKey::Enter), Command::None);
-        assert_eq!(shell.notice(), "Cannot retrieve permissions right now.");
-        assert_eq!(shell.settings().theme(), theme);
-        assert!(shell.blocks_apps());
-        click(&mut shell, d, "Recovery settings");
         assert_eq!(
             shell.notice(),
-            "Recovery settings are currently unavailable."
+            expected(
+                "Cannot retrieve permissions right now.",
+                "Toegangsrechten kunnen nu niet worden opgehaald."
+            )
+        );
+        assert_eq!(shell.settings().theme(), theme);
+        assert!(shell.blocks_apps());
+        click(
+            &mut shell,
+            d,
+            expected("Recovery settings", "Herstelinstellingen"),
+        );
+        assert_eq!(
+            shell.notice(),
+            expected(
+                "Recovery settings are currently unavailable.",
+                "Herstelinstellingen zijn nu niet beschikbaar."
+            )
         );
         assert_eq!(shell.held_secret_bytes(), 0);
         key(&mut shell, d, PhysicalKey::Escape);
         assert_eq!(shell.page(), Page::Desktop);
         assert!(shell.notice().is_empty());
         shell.open(Page::Settings);
-        assert_eq!(click(&mut shell, d, "Close"), Command::None);
+        assert_eq!(
+            click(&mut shell, d, expected("Close", "Sluiten")),
+            Command::None
+        );
         assert_eq!(shell.page(), Page::Desktop);
     }
 }
@@ -283,19 +332,23 @@ fn permission_and_recovery_errors_are_real_not_mock_success_and_escape_is_safe()
 fn settings_uses_existing_session_and_app_commands_with_closed_and_inactive_guards() {
     let d = DISPLAYS[1];
     for (label, command) in [
-        ("Shut down", Command::Shutdown),
-        ("Restart", Command::Restart),
+        (expected("Shut down", "Afsluiten"), Command::Shutdown),
+        (expected("Restart", "Opnieuw opstarten"), Command::Restart),
     ] {
         let mut shell = enter(d);
-        click(&mut shell, d, "System");
+        click(&mut shell, d, expected("System", "Systeem"));
         assert_eq!(click(&mut shell, d, label), command);
     }
     let mut shell = enter(d);
-    click(&mut shell, d, "Lock screen");
+    click(
+        &mut shell,
+        d,
+        expected("Lock screen", "Scherm vergrendelen"),
+    );
     assert_eq!(shell.page(), Page::Lock);
     shell.open(Page::Settings);
-    click(&mut shell, d, "Users");
-    click(&mut shell, d, "Switch user");
+    click(&mut shell, d, expected("Users", "Gebruikers"));
+    click(&mut shell, d, expected("Switch user", "Gebruiker wisselen"));
     assert_eq!(shell.page(), Page::Users);
 
     shell.open(Page::Settings);
@@ -306,11 +359,20 @@ fn settings_uses_existing_session_and_app_commands_with_closed_and_inactive_guar
         assert!(!controls(&shell, d).iter().any(|c| c.label == label));
     }
     shell.closed[1] = true;
-    assert_eq!(click(&mut shell, d, "Calculator"), Command::None);
-    assert_eq!(shell.notice(), "This app is closed.");
+    assert_eq!(
+        click(&mut shell, d, expected("Calculator", "Rekenmachine")),
+        Command::None
+    );
+    assert_eq!(
+        shell.notice(),
+        expected("This app is closed.", "Deze app is gesloten.")
+    );
     assert!(shell.blocks_apps());
     shell.hidden[0] = true;
-    assert_eq!(click(&mut shell, d, "Files"), Command::Activate(0));
+    assert_eq!(
+        click(&mut shell, d, expected("Files", "Bestanden")),
+        Command::Activate(0)
+    );
     assert!(!shell.hidden[0]);
     assert_eq!(shell.page(), Page::Desktop);
     assert!(!shell.configure_apps(1));
@@ -332,7 +394,10 @@ fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() 
         d.1,
         d.2,
     );
-    assert_eq!(controls(&shell, d)[shell.focus()].label, "Close");
+    assert_eq!(
+        controls(&shell, d)[shell.focus()].label,
+        expected("Close", "Sluiten")
+    );
     key(&mut shell, d, PhysicalKey::Tab);
     for _ in 0..64 {
         key(&mut shell, d, PhysicalKey::Z);
@@ -341,7 +406,10 @@ fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() 
     key(&mut shell, d, PhysicalKey::Z);
     assert_eq!(shell.query().len(), 64);
     key(&mut shell, d, PhysicalKey::Enter);
-    assert_eq!(shell.notice(), "No settings found.");
+    assert_eq!(
+        shell.notice(),
+        expected("No settings found.", "Geen instellingen gevonden.")
+    );
     assert_eq!(controls(&shell, d).len(), 2);
     key(&mut shell, d, PhysicalKey::Tab);
     key(&mut shell, d, PhysicalKey::Space);
@@ -353,20 +421,30 @@ fn actual_scene_semantics_describe_settings_search_focus_and_errors_without_id_c
     for d in DISPLAYS {
         let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
         scene.shell = enter(d);
-        focus(&mut scene.shell, d, "View permissions");
+        focus(
+            &mut scene.shell,
+            d,
+            expected("View permissions", "Toegangsrechten bekijken"),
+        );
         key(&mut scene.shell, d, PhysicalKey::Enter);
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = scene.sem1_nodes(&mut nodes).unwrap();
         let nodes = &nodes[..count];
         let search = nodes.iter().find(|n| n.id == 80).unwrap();
         assert_eq!(search.role, Role::TextField);
-        assert_eq!(search.label, "Search settings");
+        assert_eq!(
+            search.label,
+            expected("Search settings", "Zoek in Instellingen")
+        );
         assert_eq!(search.value, Some(""));
         let focused = nodes
             .iter()
             .find(|n| n.states.contains(States::FOCUSED))
             .unwrap();
-        assert_eq!(focused.label, "View permissions");
+        assert_eq!(
+            focused.label,
+            expected("View permissions", "Toegangsrechten bekijken")
+        );
         let error = nodes.iter().find(|n| n.role == Role::Status).unwrap();
         assert_eq!(error.label, scene.shell.notice());
         assert_eq!(error.live, Live::Polite);
@@ -384,7 +462,11 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         let mut shell = enter(d);
         assert_eq!(shell.network_status(), NetworkStatus::default());
         assert!(!shell.set_network_status(NetworkStatus::default()));
-        click(&mut shell, d, "View permissions");
+        click(
+            &mut shell,
+            d,
+            expected("View permissions", "Toegangsrechten bekijken"),
+        );
         let notice = shell.notice().to_string();
         assert!(shell.set_network_status(NetworkStatus {
             available: true,
@@ -395,8 +477,12 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             notice,
             "a network refresh must not erase a pending error"
         );
-        click(&mut shell, d, "Network and internet");
-        assert_eq!(shell.detail(), "No network");
+        click(
+            &mut shell,
+            d,
+            expected("Network and internet", "Netwerk en internet"),
+        );
+        assert_eq!(shell.detail(), expected("No network", "Geen netwerk"));
         let no_network = render(&shell, d);
         let obtaining = NetworkStatus {
             available: true,
@@ -406,7 +492,10 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         let focus = shell.focus();
         assert!(shell.set_network_status(obtaining));
         assert_eq!(shell.focus(), focus);
-        assert_eq!(shell.detail(), "Getting an address");
+        assert_eq!(
+            shell.detail(),
+            expected("Getting an address", "Adres verkrijgen")
+        );
         let connected = NetworkStatus {
             ipv4: u32::from_be_bytes([10, 0, 2, 15]),
             gateway: u32::from_be_bytes([10, 0, 2, 2]),
@@ -418,19 +507,23 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         assert_eq!(shell.network_status(), connected);
         assert!(shell.detail().contains("IPv4 10.0.2.15/24"));
         assert!(shell.detail().contains("Gateway 10.0.2.2"));
-        assert!(shell
-            .detail()
-            .contains("Internet access has not been verified."));
+        assert!(shell.detail().contains(expected(
+            "Internet access has not been verified.",
+            "Internettoegang is niet vastgesteld."
+        )));
         assert_ne!(no_network, render(&shell, d));
         assert!(shell.set_network_status(NetworkStatus {
             available: true,
             ..Default::default()
         }));
-        assert_eq!(shell.detail(), "No network");
+        assert_eq!(shell.detail(), expected("No network", "Geen netwerk"));
         assert_eq!(shell.network_status().ipv4, 0);
         assert_eq!(no_network, render(&shell, d));
         assert!(shell.set_network_status(obtaining));
-        assert_eq!(shell.detail(), "Getting an address");
+        assert_eq!(
+            shell.detail(),
+            expected("Getting an address", "Adres verkrijgen")
+        );
         assert!(shell.set_network_status(connected));
         let small = Font::new(Size::Small, Weight::Regular, d.2 == 2);
         for status in [
