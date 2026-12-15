@@ -24,6 +24,8 @@ fn work_search_accepts_known_terms_but_never_invents_missing_functions() {
         ("folders", Some(0)),
         ("Mappen", Some(0)),
         ("Mijn materiaal", Some(0)),
+        ("Bestanden", Some(0)),
+        ("Mijn bestanden", Some(0)),
         ("Documenten", Some(0)),
         ("Finder", Some(0)),
         ("Verkenner", Some(0)),

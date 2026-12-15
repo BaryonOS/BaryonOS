@@ -15,6 +15,7 @@ import time
 import uuid
 
 import materiaal_cold as cold
+from product_serial import normalise_serial
 import run_materiaal_preview as preview
 from soak_check import soak_check
 import volume_disk
@@ -108,11 +109,22 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     return manifest
 
 
-def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
-    """Only complete, ordered production ACK triples count; content is verified off-VM."""
+def _product_serial(raw: bytes) -> bytes:
     if not isinstance(raw, bytes) or len(raw) > preview.SERIAL_LIMIT:
         raise ValueError("Invalid product serial transcript")
-    text = raw.decode("utf-8", "strict")
+    return normalise_serial(raw)
+
+
+def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
+    """Only complete, ordered production ACK triples count; content is verified off-VM."""
+    text = _product_serial(raw).decode("utf-8", "strict")
+    # An isolated ACK is not evidence that the console uses CR alone.
+    # Require the preceding product manifest in that framing before
+    # accepting a final CR without LF as a complete record.
+    if final and raw.endswith(b"\r") and b"\n" not in raw:
+        prefix = raw.partition(b"SAVE:ACK:")[0]
+        if b"WINDOW:MANIFEST:PASS" not in prefix.split(b"\r")[:-1]:
+            raise ValueError("Truncated final product transcript")
     if "FAIL" in text or "PANIC" in text:
         raise ValueError("Product guest reported a failure")
     if final and text and not text.endswith("\n"):
@@ -141,6 +153,7 @@ def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
 
 
 def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
+    raw = _product_serial(raw)
     product_acks(raw)
     lines = raw.decode("utf-8", "strict").splitlines()
     markers = (*preview.BOOT, "WINDOW:MANIFEST:PASS")
@@ -149,10 +162,22 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
         raise ValueError("Product boot sequence is duplicated or out of order")
     # recovery::ready_mask counts the compositor and both input roles in
     # addition to the apps. Only the pinned Photos profile adds a sixth bit.
+    if observed != list(markers):
+        return False
+    # Ignore partial serial lines. Earlier snapshots can describe a different
+    # set of live roles, including a full set before a service restart.
+    complete = [line.removesuffix(b"\r") for line in raw.split(b"\n")[:-1]]
+    begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
+    manifest = b"WINDOW:MANIFEST:PASS"
+    if manifest not in complete or begin not in complete:
+        return False
+    start = len(complete) - 1 - complete[::-1].index(begin)
+    current = complete[start + 1:]
+    if start <= complete.index(manifest) or current.count(end) != 1:
+        return False
     mask = 63 if viewer else 31
-    return (observed == list(markers)
-            and f"WINDOW:INITMASK:{mask:020d}" in lines
-            and lines.count("WINDOW:INIT:SNAPSHOT:END") > 0)
+    masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 
 
 def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:
@@ -309,7 +334,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
             runner_source_commit=subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10).strip(),
             runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
-                "run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+                "run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                 "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py")},
         )
         empty = (directory / "volume.empty.img").read_bytes()
