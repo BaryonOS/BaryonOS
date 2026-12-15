@@ -1078,7 +1078,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.undo.clear();
         self.workspace.metadata = None;
         self.status = Status::Deleted;
-        self.refresh()?;
+        // The row is gone even if relisting fails. Keep keyboard focus on
+        // a real control until a fresh list supplies a valid row.
+        self.focus = Focus::Refresh;
+        if let Err(error) = self.refresh() {
+            self.forget_library();
+            return Err(error);
+        }
         self.focus = if self.object_count > 0 {
             Focus::Object(index.min(self.object_count - 1))
         } else if self.editable {
@@ -1105,6 +1111,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.delete(revision) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.undo.clear();
         self.workspace.metadata = None;
         self.screen = Screen::Material;
         self.focus = if self.editable {

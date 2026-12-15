@@ -2213,3 +2213,17 @@ mod save_portal {
         });
     }
 }
+
+#[test]
+fn public_deleted_name_never_exposes_a_truncated_or_oversized_value() {
+    let mut entry = Deleted {
+        name: [b'x'; NAME],
+        name_length: NAME,
+        ..Deleted::EMPTY
+    };
+    assert_eq!(entry.name(), &[b'x'; NAME]);
+    for length in [NAME + 1, usize::MAX] {
+        entry.name_length = length;
+        assert!(entry.name().is_empty());
+    }
+}
