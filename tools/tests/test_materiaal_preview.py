@@ -597,7 +597,7 @@ class SessionWalkthroughTests(unittest.TestCase):
                 for key in request["arguments"]["keys"]]
         self.assertEqual(keys, [
             "tab", "ret", "t", "e", "s", "t", "ret", "esc", "ret", "ret",
-            "tab", "tab", "ret", "m", "a", "t", "ret",
+            "tab", "tab", "ret", "b", "e", "s", "ret",
         ])
         self.assertNotIn("f12", keys)
         self.assertEqual(groups[0][1], [])
