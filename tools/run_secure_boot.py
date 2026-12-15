@@ -8,6 +8,7 @@ anchors only: no production key, no physical firmware, not a release chain.
 """
 from __future__ import annotations
 import argparse
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 import os
@@ -15,11 +16,12 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import tempfile
 import time
 import uuid
 
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
-from evidence_paths import report as scrub_report, scrub_tree
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 import run_update
 
 # Capture tools write only to a NEW direct child of this directory.
@@ -262,7 +264,7 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
                   store_after_sha256=run_update.disk.sha256(after),
                   run_directory=str(run_dir), passed=False, problems=list(pin_problems))
     judge(report, out, rc, timed_out, before, after, images, frozen)
-    # No result.json here: only publish() writes it, after require_refusal_proof.
+    # No result.json here: only save_local_report() writes it, after require_refusal_proof.
     return report
 
 
@@ -294,14 +296,9 @@ def reserve_evidence(path: Path) -> Path:
     return target
 
 
-def publish(report: dict, evidence: Path | None) -> None:
+def save_local_report(report: dict) -> None:
     run_dir = Path(report["run_directory"])
     save_json(run_dir / "result.json", report)
-    if evidence is not None:
-        target = evidence / report["case"]
-        target.mkdir()
-        save_json(target / "result.json", report)
-        shutil.copy2(run_dir / "serial.txt", target / "serial.txt")
     print(f"B04 secure-boot {report['case']}: expected={report['expected']} passed={report['passed']} "
           f"raw={report['raw_qemu_exit']} timeout={report['timed_out']} duration={report['duration_s']:.1f}s {run_dir}")
     for problem in report["problems"]:
@@ -336,18 +333,32 @@ def main(argv=None) -> int:
                 crashed.append(dict(schema_version=1, case=case, expected=CASES[case][3], passed=False,
                                     problems=[f"case did not complete: {type(error).__name__}: {error}"]))
         require_refusal_proof(reports)
+        # A staging failure must not discard any completed local verdict.
         for report in reports:
-            publish(report, evidence)
-        for report in crashed:
-            if evidence is not None:
-                (evidence / report["case"]).mkdir()
-                save_json(evidence / report["case"] / "result.json", report)
-            print(f"B04 secure-boot {report['case']}: expected={report['expected']} passed=False")
-            print(f"  {report['problems'][0]}")
+            save_local_report(report)
+        # Keep the new destination reserved and empty until all staged reports pass.
+        with (tempfile.TemporaryDirectory(prefix="secure-boot-") if evidence is not None
+              else nullcontext()) as temporary:
+            staged = Path(temporary) if temporary is not None else None
+            if staged is not None:
+                for report in reports:
+                    run_dir = Path(report["run_directory"])
+                    target = staged / report["case"]
+                    target.mkdir()
+                    save_json(target / "result.json", report)
+                    shutil.copy2(capture_source(run_dir / "serial.txt", run_dir), target / "serial.txt")
+            for report in crashed:
+                if staged is not None:
+                    (staged / report["case"]).mkdir()
+                    save_json(staged / report["case"] / "result.json", report)
+                print(f"B04 secure-boot {report['case']}: expected={report['expected']} passed=False")
+                print(f"  {report['problems'][0]}")
+            if staged is not None:
+                print(scrub_report(scrub_tree(staged)))
+                for case_dir in staged.iterdir():
+                    shutil.copytree(case_dir, evidence / case_dir.name)
     finally:
         if evidence is not None:
-            # Publish without host paths (#713); the raw run directories stay local.
-            print(scrub_report(scrub_tree(evidence)))
             try:
                 evidence.rmdir()
             except OSError:  # directory holds reports: keep it (rmdir never removes a recorded report)

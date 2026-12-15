@@ -169,6 +169,10 @@ fn expire_job(jobs: &mut Jobs) {
 
 #[inline(never)]
 fn run() -> ! {
+    #[cfg(feature = "auth-principal")]
+    if native::auth_lock_epoch() != Err(nieuw_os_sdk_runtime::Error::Kernel(-1)) {
+        fail(98);
+    }
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
     let mut boot = read();

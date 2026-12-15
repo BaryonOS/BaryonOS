@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8586ed8bca811b03482a4b9b9cce94d13bdd0579",
+  "assessment_basis": "parent_commit",
+  "branch": "h/t5f1-auth-signal-20261210",
+  "task": "Bind authentication signalling to the role slot and reject stale unlocks",
+  "previous_score": 46,
+  "summary": "Core suites passed. Keylock and the opt-in auth image both reached LOCK and S5 in QEMU with zero remaining processes and handles, the latter using an adapted feature selector. This verifies shutdown only. The native AUTH principal, credential verification and grant revocation remain open. No new points."
+}

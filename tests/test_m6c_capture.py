@@ -106,7 +106,6 @@ class HostEvidenceBinding(unittest.TestCase):
         (self.build/'m6c-test-results.json').write_text(json.dumps(suite))
         with patch.object(capture, 'source_hash', return_value='synthetic-source'), \
                 patch.object(capture, 'test_sources', return_value={}), \
-                patch.object(capture, 'inside_run', side_effect=Path), \
                 patch.object(capture, 'check_run'), \
                 patch.object(capture, 'check_m1_run'):
             capture.capture('docs/verification/m6c')
