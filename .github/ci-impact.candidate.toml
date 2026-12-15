@@ -181,6 +181,12 @@ inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/s
 evidence = ["sdk/examples/diagnostics-help/src/main.rs:14", "sdk/examples/diagnostics-help/src/main.rs:11"]
 
 [[crate_escape]]
+crate = "sdk/examples/download-portal"
+when = "root"
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/download-portal/src/main.rs:14", "sdk/examples/download-portal/src/main.rs:11"]
+
+[[crate_escape]]
 crate = "sdk/examples/image-export"
 when = "root"
 inputs = ["services/image-codec/fixtures/**"]
@@ -450,6 +456,13 @@ id = "diagnostics-help"
 check_name = "component-quality (diagnostics-help)"
 matrix = { component = "diagnostics-help", manifest = "sdk/examples/diagnostics-help/Cargo.toml", toolchain = "1.100.0" }
 cargo = ["sdk/examples/diagnostics-help/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
+id = "download-portal"
+check_name = "component-quality (download-portal)"
+matrix = { component = "download-portal", manifest = "sdk/examples/download-portal/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["sdk/examples/download-portal/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]

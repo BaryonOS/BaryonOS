@@ -4397,6 +4397,7 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "diagnostics-help",
     "document-export",
     "document-import",
+    "download-portal",
     "image-crop",
     "image-export",
     "image-viewer",

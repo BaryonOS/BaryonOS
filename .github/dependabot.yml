@@ -83,6 +83,7 @@ updates:
       - /sdk/examples/desktop-init
       - /sdk/examples/diagnostics-help
       - /sdk/examples/display-input-probe
+      - /sdk/examples/download-portal
       - /sdk/examples/document-export
       - /sdk/examples/document-import
       - /sdk/examples/fpu
