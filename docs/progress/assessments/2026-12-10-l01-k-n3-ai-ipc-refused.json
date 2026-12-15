@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "6c1150a9b1db1302ad9e28279d17a98a40e90584",
+  "assessment_basis": "parent_commit",
+  "branch": "l/k-n3-ai-ipc-refused-20261210",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R8 follow-up, K review nit n3: the ai-deny fence now reads a kernel counter of the AI persona's refused 0x20 sends (hook after m4::syscall in kernel/src/m2/m3.rs, behind test-net-service-ai-deny) and requires exactly 6, instead of trusting the persona's own word 416. The ai-deny-leak red control pins the failing fence word to 440.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open (FR-L01 stays open per #503 c7582382848 item 7). Test-profile fence hardening only; no new L01 capability."
+}
