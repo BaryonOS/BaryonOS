@@ -144,7 +144,8 @@ class AiLeakSequenceTest(unittest.TestCase):
     def test_boot_must_be_followed_by_manifest(self):
         from run_network_service import BOOT, ai_leak_sequence, leak_sequence
         for parse_leak in (ai_leak_sequence, leak_sequence):
-            with self.subTest(parser=parse_leak.__name__), self.assertRaises(ValueError):
+            with self.subTest(parser=parse_leak.__name__), self.assertRaisesRegex(
+                    ValueError, "^Native boot or manifest order differs$"):
                 parse_leak("\n".join(BOOT))
 
     def test_extra_counter_fails_the_report(self):
