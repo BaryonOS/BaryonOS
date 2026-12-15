@@ -58,7 +58,7 @@ from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
-from network_slirp_oracle import namespace_ids
+from product_serial import normalise_serial
 from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
@@ -154,22 +154,21 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
-def _normalise_serial(serial: bytes) -> bytes:
-    # Preserve a trailing CR when LF is in use. The next read may complete
-    # a CRLF delimiter. Pure CR transcripts have no LF anywhere.
-    if b"\n" in serial:
-        return serial.replace(b"\r\n", b"\n")
-    return serial.replace(b"\r", b"\n")
-
-
 def apps_ready(serial: bytes) -> bool:
     """The latest init snapshot must show all six roles before settling."""
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
-    lines = _normalise_serial(serial).split(b"\n")[:-1]
+    lines = normalise_serial(serial).split(b"\n")[:-1]
     if begin not in lines:
         return False
-    final = lines[len(lines) - lines[::-1].index(begin):]
+    start = len(lines) - 1 - lines[::-1].index(begin)
+    # Never join a previous boot's lease or ready mask to a later boot.
+    for marker in (b"WINDOW:MANIFEST:PASS", b"NET:MANIFEST:PASS"):
+        if lines.count(marker) != 1 or lines.index(marker) >= start:
+            return False
+    if any(line in (b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK") for line in lines[start:]):
+        return False
+    final = lines[start + 1:]
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
@@ -184,7 +183,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         return False, failure.group().decode(errors="replace")
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete six-role window init snapshot"
-    serial = _normalise_serial(serial)
+    serial = normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
     try:
@@ -297,7 +296,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
 def require_isolation(parent_namespaces: list[str]) -> None:
     """Refuse unless this is PID 1 of fresh namespaces whose only link is loopback."""
     if (os.getpid() != 1 or any(current == parent for current, parent in
-                                zip(namespace_ids(), parent_namespaces, strict=True))
+                                zip(slirp.namespace_ids(), parent_namespaces, strict=True))
             or [name for _, name in socket.if_nameindex()] != ["lo"]):
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
@@ -410,7 +409,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         passed = False
         error = ("The run ended before the lease settled" if alive
                  else f"QEMU exited by itself ({process.returncode})")
-    report.update(passed=passed, error=error, records=records(_normalise_serial(serial)), alive_at_stop=alive,
+    report.update(passed=passed, error=error, records=records(normalise_serial(serial)), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
@@ -442,7 +441,7 @@ class ProductLinkHandshake(LinkHandshake):
         self.phase = "wait-lease"
 
     def __call__(self, serial, process):
-        leased = [r for r in records(_normalise_serial(serial)) if r.get("LEASES", 0) > 0]
+        leased = [r for r in records(normalise_serial(serial)) if r.get("LEASES", 0) > 0]
         if self.phase == "wait-lease" and leased[:1] == PRODUCT_LINK[:1]:
             self.toggle(False, process)
             self.phase = "wait-withdrawn"
@@ -539,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                               check=False).returncode
