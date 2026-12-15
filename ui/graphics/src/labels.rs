@@ -301,6 +301,9 @@ catalog! {
     downloads: "Downloads", "Downloads";
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter · Esc";
+    quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
+    quantum_running: "Running local simulation…", "Lokale simulatie wordt uitgevoerd…";
+    quantum_failed: "Simulation unavailable", "Simulatie niet beschikbaar";
     launcher_hint: "Choose an app or type to search.", "Kies een app of typ om te zoeken.";
     search_empty: "No matches. Try a different name.", "Geen resultaat. Probeer een andere naam.";
     cover_screen: "Cover screen", "Scherm afschermen";

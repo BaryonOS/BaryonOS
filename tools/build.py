@@ -67,7 +67,8 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 # FR-N01 Friday candidate: the window session plus the resident DHCP network service.
 # C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
-WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
+WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim")
+WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-keylock")
@@ -309,6 +310,18 @@ def build_network_service():
     return binaries
 
 
+def build_qsim_job_user():
+    """Build and gate the L02 qsim job ELF; return its kernel env and report."""
+    output = BUILD / "users/qsim-job"
+    run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/job/build.py"),
+                "--output-dir", str(output), "--target-dir", str(TARGET / "qsim-job-user")],
+               "build-qsim-job-user")
+    report = json.loads((output / "build-report.json").read_text())
+    if not report.get("passed") or sha256(output / "qsim-job-native.elf") != report["binary_sha256"]:
+        raise ValueError("Native qsim job executable failed its artifact gate")
+    return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -397,8 +410,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                                                "test-window-session-readonly", "test-window-session-readonly-mode"),
             session_preview=kernel_feature == "native-session-route",
             hid_probe=kernel_feature == "native-hid-input-probe",
-            image_viewer=kernel_feature == "native-window-session-apps",
+            image_viewer=kernel_feature in WINDOW_APP_FEATURES,
         )
+        if kernel_feature == "native-window-session-qsim":
+            job_env, qsim_report["qsim_job"] = build_qsim_job_user()
+            extra_env.update(job_env)
         if kernel_feature in WINDOW_NET_FEATURES:
             from build_users import inspect_user
             users = build_network_service()
@@ -447,14 +463,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("Native qsim executable failed its artifact gate")
         extra_env = {"NOS_QSIM_ELF": str((output / "qsim-native-probe.elf").resolve())}
     elif kernel_feature == "native-qsim-job":
-        output = BUILD / "users/qsim-job"
-        run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/job/build.py"),
-                    "--output-dir", str(output), "--target-dir", str(TARGET / "qsim-job-user")],
-                   "build-qsim-job-user")
-        qsim_report = json.loads((output / "build-report.json").read_text())
-        if not qsim_report.get("passed") or sha256(output / "qsim-job-native.elf") != qsim_report["binary_sha256"]:
-            raise ValueError("Native qsim job executable failed its artifact gate")
-        extra_env = {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}
+        extra_env, qsim_report = build_qsim_job_user()
     elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
                            "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user

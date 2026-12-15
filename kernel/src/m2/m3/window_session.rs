@@ -10,6 +10,9 @@ use capability_core::{
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
+#[cfg(feature = "native-window-session-qsim")]
+#[path = "window_qsim.rs"]
+mod qsim;
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -35,7 +38,8 @@ const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
     0
 };
 /// Boot slots.
-pub(super) const SLOTS: usize = BASE + EXTRA_APPS;
+pub(super) const SLOTS: usize =
+    BASE + EXTRA_APPS + 2 * cfg!(feature = "native-window-session-qsim") as usize;
 const APP_COUNT: usize = 2 + EXTRA_APPS;
 const APPS: [usize; APP_COUNT] = {
     let mut apps = [MATERIAL; APP_COUNT];
@@ -261,6 +265,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         n if n == BASE + 1 => include_bytes!(env!("NOS_TABLE_EDITOR_ELF")),
         #[cfg(feature = "native-window-session-apps")]
         n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
+        #[cfg(feature = "native-window-session-qsim")]
+        qsim::SERVICE | qsim::CALLER => include_bytes!(env!("NOS_QSIM_JOB_ELF")),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -520,6 +526,8 @@ pub(super) fn manifest(s: &mut State) {
         );
         put(s, INIT, 160, power);
     }
+    #[cfg(feature = "native-window-session-qsim")]
+    qsim::manifest(s, registry_root);
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
     net::manifest(s);
@@ -1186,6 +1194,8 @@ pub(super) fn poll(s: &mut State) {
         ))]
         snapshots(s);
         save_ack(s);
+        #[cfg(feature = "native-window-session-qsim")]
+        qsim::observe(s);
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let completed = word(s, INIT, 480);
@@ -1322,6 +1332,8 @@ pub(super) fn poll(s: &mut State) {
     }
     #[cfg(feature = "native-window-session-net")]
     net::finish(s);
+    #[cfg(feature = "native-window-session-qsim")]
+    qsim::finish(s);
     for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;

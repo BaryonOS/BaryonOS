@@ -199,6 +199,7 @@ pub enum Command {
     None,
     Activate(usize),
     Hide(usize),
+    RunQuantum,
     Shutdown,
     Restart,
 }
@@ -243,6 +244,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     query: [u8; 64],
     query_len: usize,
     notice: TextBuf<96>,
+    quantum: Option<TextBuf<96>>,
+    quantum_pending: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
     pressed: Option<u8>,
@@ -293,6 +296,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query: [0; 64],
             query_len: 0,
             notice: TextBuf::new(),
+            quantum: None,
+            quantum_pending: false,
             countdown: false,
             pressed: None,
             activator: None,
@@ -436,6 +441,36 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock_valid
     }
     /// Status line of the current page; empty when there is none.
+    /// Only CONTROL from the authenticated init PID is passed here. A job
+    /// result belongs to the launcher, never to the foreground application.
+    pub fn quantum_update(&mut self, payload: &[u8]) -> bool {
+        use crate::quantum::{AVAILABLE, FAILED, RESULT};
+        if payload == [AVAILABLE] && self.app_count == 5 && self.quantum.is_none() {
+            let mut line = TextBuf::new();
+            line.set(UI.launcher_hint);
+            self.quantum = Some(line);
+            return true;
+        }
+        let Some(line) = self.quantum.as_mut().filter(|_| self.quantum_pending) else {
+            return false;
+        };
+        match payload {
+            [FAILED] => line.set(UI.quantum_failed),
+            [RESULT, a, b, c, d, e, f, g, h] => {
+                let zero = u32::from_le_bytes([*a, *b, *c, *d]);
+                let one = u32::from_le_bytes([*e, *f, *g, *h]);
+                if zero.checked_add(one) != Some(4096) {
+                    return false;
+                }
+                line.clear();
+                let _ = write!(line, "Bell · 4096 · 00 = {zero} · 11 = {one}");
+            }
+            _ => return false,
+        }
+        self.quantum_pending = false;
+        true
+    }
+
     pub fn notice(&self) -> &str {
         self.notice.as_str()
     }
@@ -537,7 +572,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings => self.settings.detail(self.query()),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
-            Page::Launcher => UI.launcher_hint,
+            Page::Launcher => self
+                .quantum
+                .as_ref()
+                .map_or(UI.launcher_hint, TextBuf::as_str),
             _ => "",
         }
     }
@@ -875,7 +913,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Capability => 432,
             Page::Search => 448,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
-            Page::Launcher => 112 + 56 * self.app_count as u32 + 16 + 44 + 52,
+            Page::Launcher => {
+                112 + 56 * (self.app_count + usize::from(self.quantum.is_some())) as u32
+                    + 16
+                    + 44
+                    + 52
+            }
             _ => 476,
         };
         let h = (height / scale).saturating_sub(112).min(preferred_height);
@@ -1036,8 +1079,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
-                let gap =
-                    ((p.height / scale).saturating_sub(196) / self.app_count as u32).clamp(24, 56);
+                let rows = self.app_count + usize::from(self.quantum.is_some());
+                let gap = ((p.height / scale).saturating_sub(196) / rows as u32).clamp(24, 56);
                 for (i, entry) in out.iter_mut().enumerate().take(self.app_count) {
                     if let Some(slot) = window_slot(i) {
                         *entry = Some(Control {
@@ -1053,10 +1096,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         });
                     }
                 }
-                out[self.app_count] = Some(Control {
+                if self.quantum.is_some() {
+                    out[self.app_count] = Some(Control {
+                        bounds: Rect::new(
+                            p.x + 12 * s,
+                            p.y + (112 + gap * self.app_count as u32) as i32 * s,
+                            row_width,
+                            gap.saturating_sub(4).clamp(24, 44) * scale,
+                        ),
+                        label: UI.quantum_run,
+                        icon: Icon::Apps,
+                        action: 136,
+                    });
+                }
+                out[rows] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + (128 + gap * self.app_count as u32) as i32 * s,
+                        p.y + (128 + gap * rows as u32) as i32 * s,
                         row_width,
                         44 * scale,
                     ),
@@ -1200,6 +1256,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             64..=85 => return self.activate_setting(action),
+            136 if self.page == Page::Launcher && !self.quantum_pending => {
+                if let Some(line) = self.quantum.as_mut() {
+                    self.quantum_pending = true;
+                    line.set(UI.quantum_running);
+                    return Command::RunQuantum;
+                }
+            }
             128..=135 => return self.activate_window(usize::from(action - 128)),
             20 | 21 => return self.activate_window(usize::from(action - 20)),
             _ => {}
