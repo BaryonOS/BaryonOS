@@ -261,7 +261,7 @@ fn run() -> ! {
                     if !active
                         || !jobs
                             .begin(boot.generation, start)
-                            .is_some_and(|job| try_send(run, &job.request()))
+                            .is_some_and(|job| send_once(run, &job.request()))
                     {
                         jobs.fail(boot.generation);
                     }

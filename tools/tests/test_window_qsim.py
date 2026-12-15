@@ -163,7 +163,10 @@ class DesktopQuantum(unittest.TestCase):
                     step = {"source": digest, "build": validate, "firmware": firmware}[stage]
                     step.side_effect = ValueError("private detail")
                 output = io.StringIO()
-                with unittest.mock.patch.object(run_fpu, "ROOT", root), \
+                clock = unittest.mock.Mock()
+                clock.monotonic.side_effect = [10, 14, 17] if stage == "launch" else [10, 14]
+                with unittest.mock.patch.object(runner, "time", clock), \
+                        unittest.mock.patch.object(run_fpu, "ROOT", root), \
                         unittest.mock.patch.multiple(runner, BUILD=root, source_hash=digest, validate_build=validate,
                                                      firmware=firmware, environment=lambda: {"PATH": ""},
                                                      check_esp=lambda *args: None, check_image=lambda path: None,
@@ -177,6 +180,7 @@ class DesktopQuantum(unittest.TestCase):
                 report = json.loads(latest.read_text())
                 self.assertIs(report["passed"], False)
                 self.assertEqual(report["error_stage"], stage)
+                self.assertEqual(report["seconds"], 7 if stage == "launch" else 4)
                 self.assertNotIn("raw_qemu_exit", report)
                 self.assertNotIn("private detail", output.getvalue() + latest.read_text())
                 attempt, = (root / "run").glob("window-qsim-*/result.json")

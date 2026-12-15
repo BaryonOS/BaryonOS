@@ -163,8 +163,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                    "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
         report["command"] = command
         stage = "launch"
-        start = time.monotonic()
-        deadline = start + timeout
+        deadline = time.monotonic() + timeout
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
