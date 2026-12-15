@@ -18,6 +18,11 @@ fn damage_covers(damage: &mut Damage, bounds: Rect) {
 #[test]
 fn work_search_accepts_known_terms_but_never_invents_missing_functions() {
     for (query, expected) in [
+        ("Files", Some(0)),
+        ("Nebula", Some(0)),
+        ("Documents", Some(0)),
+        ("folders", Some(0)),
+        ("Mappen", Some(0)),
         ("Mijn materiaal", Some(0)),
         ("Documenten", Some(0)),
         ("Finder", Some(0)),
@@ -27,6 +32,7 @@ fn work_search_accepts_known_terms_but_never_invents_missing_functions() {
         ("Berekening", Some(1)),
         ("Calculator", Some(1)),
         ("Gereedschap", Some(1)),
+        ("Tools", Some(1)),
         ("Task Manager", None),
         ("Instellingen", None),
         ("wifi", None),

@@ -18,7 +18,7 @@ fn assert_product_wiring() {
                     match event {
                         Event::Key(_) if clear != ClearAction::Pass => {
                             if clear == ClearAction::Clear {
-                                clipboard.clear(&queues).unwrap_or_else(|_| fail(39));
+                                clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                             }
                         }
 "#;

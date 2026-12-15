@@ -839,8 +839,13 @@ named marker (TEST hook markers emitted before each write in a test feature).
   the loader needs its own `repr(C)` definition from the TCG EFI protocol
   specification. *Answered: it does not; the loader's own definition works
   natively (loader probe below).*
-- U20 Whether TPM 2.0 is accepted as the D3 backend beyond this TEST profile
-  (owner decision open).
+- U20 Whether TPM 2.0 is accepted as the D3 backend beyond this TEST profile.
+  *Answered: the project owner confirmed TPM 2.0 as the intended production
+  backend, with no unsafe software fallback when the TPM is absent or
+  unreliable, with safe recovery kept and with no tests on the owner's
+  physical TPM ([#503 issuecomment-7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848)).
+  ADR-O2-RECOVERY-20261210 item 8 applies it. Production acceptance still
+  needs native evidence.*
 - U21 That the first `NV_Extend` of a freshly defined `TPM_NT_EXTEND` index
   starts from the all-zero value, and that reading it before any extend fails
   (cold-freshness anchor genesis). *Observed on swtpm 0.10.1, not native S5.*

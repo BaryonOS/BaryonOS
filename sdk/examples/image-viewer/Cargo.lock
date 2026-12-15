@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "capability-core"
+version = "0.1.0"
+
+[[package]]
 name = "catalog-core"
 version = "0.1.0"
 
@@ -42,6 +46,7 @@ dependencies = [
 name = "nieuw-os-image-viewer"
 version = "0.1.0"
 dependencies = [
+ "capability-core",
  "nieuw-os-heap-allocator",
  "nieuw-os-image-codec",
  "nieuw-os-input-client",

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "71dcb650a5dc193423136c0af744dd681834aff9",
+  "assessment_basis": "parent_commit",
+  "branch": "r/1041-init-app-exit",
+  "task": "R C6: window-session init polls the OBSERVE-only app status handles from #1054, reports an ended app to the compositor once as CONTROL [11, slot, kind] and no longer waits for or sends to ended apps (init part of the #1041 app self-exit path)",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. Init reads the app status handles at INIT words 192 and 200, marks an app ended when its status is Exited, Faulted or Killed, and sends [11, slot, kind] (kind 0 for exit code 0, else 1) to the current compositor once, while running and not recovering or stopping; a replacement compositor is told again. Ended apps count as ready at start, as paused and rebound during compositor recovery and as stopped in the stop handshake, which now asks live apps one at a time. A send to an app that ends during the send is not fatal. Host evidence: window-session tests (with two new policy tests), clippy -D warnings and fmt exit 0. No native run shows an app ending by itself yet: the compositor side (U) and an app that exits (A) are open, so A03 stays open."
+}
