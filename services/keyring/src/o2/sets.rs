@@ -63,7 +63,8 @@ pub struct Selection {
 /// the TPM policy, recovery follows and the other set is never tried.
 ///
 /// `NoSet`: no complete set, or two with the same `set_seq`. `Account`: a
-/// complete set of another account.
+/// complete set of another account. A present but unreadable publication
+/// record propagates its decode error and never schedules a deletion.
 pub fn select(a: &Slots, b: &Slots, account: u64, d1_revision: u64) -> Result<Selection, O2Error> {
     let abort_if = |slots: &Slots, side| match occupied(slots) {
         true => Pending::Abort(side),
@@ -138,14 +139,18 @@ pub fn stage(
 }
 
 fn complete(slots: &Slots, account: u64) -> Result<Option<State>, O2Error> {
-    let [Some(state), Some(seal), Some(approvals), Some(rcv)] = *slots else {
-        return Ok(None);
-    };
-    match State::decode(state) {
-        Ok(s) if !s.completes(seal, approvals, rcv) => Ok(None),
-        Ok(s) if s.account != account => Err(O2Error::Account),
-        Ok(s) => Ok(Some(s)),
-        Err(_) => Ok(None),
+    let [state, seal, approvals, rcv] = *slots;
+    // Publication is last. A present state with an unknown format is not
+    // evidence of an interrupted write, even if another slot is missing.
+    let state = state.map(State::decode).transpose()?;
+    match (state, seal, approvals, rcv) {
+        (Some(s), Some(seal), Some(approvals), Some(rcv)) if s.completes(seal, approvals, rcv) => {
+            if s.account != account {
+                return Err(O2Error::Account);
+            }
+            Ok(Some(s))
+        }
+        _ => Ok(None),
     }
 }
 

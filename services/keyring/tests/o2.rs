@@ -691,15 +691,24 @@ fn selection_ignores_incomplete_sets_and_refuses_ambiguity() {
     let same_seq = sets::select(&slots(&one), &slots(&one), 42, 77);
     assert_eq!(same_seq.err(), Some(O2Error::NoSet));
 
-    // An altered record, a missing record and an undecodable O2STATE01 each
-    // leave an incomplete set: ignored before UNLOCK, deleted after it.
+    // A missing component or digest mismatch leaves an incomplete set.
     let mut altered = one.clone();
     altered[3] = Some(b"O2RCV01 altered".to_vec());
     let mut missing = one.clone();
     missing[2] = None;
     let mut garbled = one.clone();
     garbled[0].as_mut().unwrap()[0] ^= 1;
-    for broken in [&altered, &missing, &garbled] {
+    // An unreadable publication record must never authorize cleanup.
+    let mut partial = garbled.clone();
+    partial[2] = None;
+    for (a, b) in [(&garbled, &one), (&one, &garbled), (&partial, &one)] {
+        assert_eq!(
+            sets::select(&slots(a), &slots(b), 42, 77).err(),
+            Some(O2Error::Format)
+        );
+        assert!(sets::frozen(&slots(a), &slots(b)));
+    }
+    for broken in [&altered, &missing] {
         let sel = sets::select(&slots(broken), &slots(&one), 42, 77).unwrap();
         assert_eq!((sel.side, sel.pending), (Side::B, Pending::Abort(Side::A)));
         assert!(sets::frozen(&slots(broken), &slots(&one)));
@@ -936,4 +945,40 @@ fn an_abandonment_survives_power_loss_at_every_step() {
             "budget {budget}"
         );
     }
+}
+
+#[test]
+fn an_abandonment_demands_a_fresh_approval_for_every_retained_state() {
+    // Item 4 step 4 regression: a resigned set that misses one retained
+    // state must be rejected with Format, even when the other state
+    // carries two copies of its fresh approval.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    for fresh in pair(1, 11) {
+        for subset in [&[fresh][..], &[fresh, fresh][..]] {
+            assert_eq!(
+                transition::abandon(&pending, 9, subset).err(),
+                Some(O2Error::Format)
+            );
+        }
+    }
+}
+
+#[test]
+fn an_abandonment_accepts_reordered_approvals_and_a_single_retained_state() {
+    // Reversed approval order succeeds. The kept A_k entries stay
+    // ahead and the given resigned order is preserved.
+    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    let resigned = [pair(1, 11)[1], pair(1, 11)[0]];
+    let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
+    assert_eq!(
+        abandoned.entries(),
+        &[a_k[0], a_k[1], resigned[0], resigned[1]]
+    );
+    // A single retained state is legitimate with exactly one fresh approval.
+    let only = pair(1, 9)[1];
+    let single_pending = Approvals::new(&[only, pair(2, 10)[1]]).unwrap();
+    let single = transition::abandon(&single_pending, 9, &pair(1, 11)[1..]).unwrap();
+    assert_eq!(single.entries(), &[only, pair(1, 11)[1]]);
 }

@@ -133,7 +133,12 @@ pub fn abandon(
     let again = |r: &Approval| {
         kept().any(|a| (a.branch, a.pcr7, a.generation) == (r.branch, r.pcr7, r.generation))
     };
-    if resigned.is_empty() || resigned.iter().any(|r| r.bound != bound || !again(r)) {
+    // Approvals::new rejects duplicate states at a given bound. Equal
+    // cardinality and membership therefore cover every retained state once.
+    if resigned.is_empty()
+        || resigned.len() != kept().count()
+        || resigned.iter().any(|r| r.bound != bound || !again(r))
+    {
         return Err(O2Error::Format);
     }
     collect(kept().chain(resigned))
