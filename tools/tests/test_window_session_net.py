@@ -32,6 +32,13 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.evaluate(transcript), (True, None))
         self.assertEqual(runner.records(transcript)[-1]["IPV4"], 0x0A00020F)
 
+    def test_guest_failure_takes_precedence_over_incomplete_app_startup(self):
+        for case in ("default", "product-link", "no-nic"):
+            with self.subTest(case=case):
+                self.assertEqual(runner.evaluate_product(
+                    case, b"KEYRING:FAIL:UNLOCK\n", feature="native-window-session-apps"),
+                    (False, "KEYRING:FAIL:UNLOCK"))
+
     def test_complete_serial_snapshot_suffix_verdict(self):
         snapshot = (
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
@@ -39,6 +46,13 @@ class Verdict(unittest.TestCase):
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
         transcript = MANIFESTS + record() + snapshot
+        for newline in (b"\r\n", b"\r"):
+            with self.subTest(newline=newline):
+                wire = transcript.replace(b"\n", newline)
+                self.assertEqual(runner.evaluate_product(
+                    "default", wire, feature="native-window-session-apps"), (True, None))
+                self.assertFalse(runner.evaluate_product(
+                    "default", wire[:-len(newline)], feature="native-window-session-apps")[0])
         self.assertTrue(
             runner.evaluate_product(
                 "default", transcript, feature="native-window-session-apps"
