@@ -490,22 +490,23 @@ class ProductBundleTests(unittest.TestCase):
             if profile == "native-window-session-apps":
                 self.add_codec_notice()
                 self.manifest["session"].update(classification="public-workspace-research",
-                                                authentication_integrated=False, app_count=3, initial_processes=10)
+                                                authentication_integrated=False, app_count=5, initial_processes=12)
             self.write_manifest()
             self.assertEqual(self.validate(), self.manifest)
 
-    def test_apps_bundle_binds_three_apps_and_ten_processes(self):
+    def test_apps_bundle_binds_five_apps_and_twelve_processes(self):
         self.manifest["kernel_feature"] = "native-window-session-apps"
         session = self.manifest["session"]
         session.update(classification="public-workspace-research", authentication_integrated=False,
-                       app_count=3, initial_processes=10)
+                       app_count=5, initial_processes=12)
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "image-codec"):
             self.validate()
         self.add_codec_notice()
         self.write_manifest()
         self.assertEqual(self.validate(), self.manifest)
-        for key, value in (("app_count", 2), ("app_count", 3.0), ("initial_processes", 9),
+        for key, value in (("app_count", 2), ("app_count", 3), ("app_count", 5.0),
+                           ("initial_processes", 9), ("initial_processes", 10),
                            ("classification", "other"), ("authentication_integrated", True)):
             old = session[key]
             session[key] = value
@@ -807,14 +808,24 @@ class ProductSaveEvidenceTests(unittest.TestCase):
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
 
-    def test_viewer_readiness_requires_all_six_roles(self):
-        full = self.ready.replace(b"31\n", b"63\n")
+    def test_viewer_readiness_requires_all_eight_roles(self):
+        full = self.ready.replace(b"031\n", b"255\n")
         self.assertTrue(runner.product_ready(full, viewer=True))
         self.assertFalse(runner.product_ready(full))
-        for mask in (7, 31, 39, 55, 127):
+        for mask in (7, 31, 39, 55, 63, 127, 191, 511):
             with self.subTest(mask=mask):
                 partial = self.ready.replace(b"00000000000000000031", f"{mask:020d}".encode())
                 self.assertFalse(runner.product_ready(partial, viewer=True))
+
+    def test_ready_mask_cannot_hide_a_later_process_loss(self):
+        full = self.ready.replace(b"031\n", b"255\n")
+        for marker in ("EXIT_SLOT", "FAULT_SLOT", "INVALID_RETURN_SLOT"):
+            for slot in (10, 11):
+                lost = full + f"WINDOW:{marker}:{slot:020d}\n".encode()
+                with self.subTest(marker=marker, slot=slot), self.assertRaises(ValueError):
+                    runner.product_ready(lost, viewer=True)
+                with self.subTest(final=marker, slot=slot), self.assertRaises(ValueError):
+                    runner.product_acks(lost + self.ack, final=True)
 
     def test_complete_real_serial_contract_and_pending_ack(self):
         self.assertTrue(runner.product_ready(self.ready))

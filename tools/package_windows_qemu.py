@@ -23,6 +23,7 @@ WINDOW_PROFILE = "native-window-session"
 # FR-N01 Friday candidate: the same window session plus the resident DHCP network service.
 WINDOW_NET_PROFILE = "native-window-session-net"
 WINDOW_APPS_PROFILE = "native-window-session-apps"
+EXTRA_APP_NAMES = ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
 NETWORK_PROFILES = (WINDOW_NET_PROFILE, WINDOW_APPS_PROFILE)
 WINDOW_PROFILES = (WINDOW_PROFILE, *NETWORK_PROFILES)
 APP_NAMES = (
@@ -124,7 +125,7 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
     expected_loader = "desktop-mode" if window_session else "framebuffer"
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
     if manifest.get("kernel_feature") == WINDOW_APPS_PROFILE:
-        names += ("image-viewer-app",)
+        names += EXTRA_APP_NAMES
     if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
             or manifest.get("source_fingerprint_version") != 3
@@ -314,16 +315,16 @@ def package_bundle(
     }
     if manifest["kernel_feature"] in WINDOW_PROFILES:
         network = manifest["kernel_feature"] in NETWORK_PROFILES
-        viewer = manifest["kernel_feature"] == WINDOW_APPS_PROFILE
+        extras = len(EXTRA_APP_NAMES) if manifest["kernel_feature"] == WINDOW_APPS_PROFILE else 0
         package_manifest["session"] = {
             "classification": "public-workspace-research",
             "authentication_integrated": False,
-            "initial_processes": len(WINDOW_APP_NAMES) + network + viewer,
-            "app_count": 2 + viewer,
+            "initial_processes": len(WINDOW_APP_NAMES) + network + extras,
+            "app_count": 2 + extras,
             "width": 1280,
             "height": 720,
         }
-        applications = "Files, Calculator and Photos" if viewer else "Files and Calculator"
+        applications = "Files, Calculator, Photos, Spreadsheets and Diagnostics" if extras else "Files and Calculator"
         package_manifest["limitations"].append(
             f"Public research workspace with {applications}. No account/password/biometric/FIDO2 authentication is integrated."
         )

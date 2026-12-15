@@ -53,7 +53,7 @@ if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -isnot [string] 
     throw "Not a supported native desktop test bundle."
 }
 $viewer = $manifest.kernel_feature -ceq "native-window-session-apps"
-$expectedProcesses = if ($viewer) { 10 } elseif ($network) { 9 } else { 8 }
+$expectedProcesses = if ($viewer) { 12 } elseif ($network) { 9 } else { 8 }
 if ($windowSession -and (
     $manifest.loader_feature -ne "desktop-mode" -or
     $manifest.session.classification -ne "public-workspace-research" -or
@@ -62,7 +62,7 @@ if ($windowSession -and (
     ($manifest.session.initial_processes -isnot [int] -and $manifest.session.initial_processes -isnot [long]) -or
     $manifest.session.initial_processes -ne $expectedProcesses -or
     ($viewer -and (($manifest.session.app_count -isnot [int] -and $manifest.session.app_count -isnot [long]) -or
-                   $manifest.session.app_count -ne 3)) -or
+                   $manifest.session.app_count -ne 5)) -or
     $manifest.session.width -ne 1280 -or $manifest.session.height -ne 720
 )) {
     throw "Window research bundle requires its fixed-process public workspace and 1280x720 desktop loader; authentication is not integrated."
@@ -96,7 +96,7 @@ foreach ($relative in $requiredFiles) {
     }
 }
 if ($windowSession) {
-    $apps = if ($viewer) { "Files, Calculator and Photos" } else { "Files and Calculator" }
+    $apps = if ($viewer) { "Files, Calculator, Photos, Spreadsheets and Diagnostics" } else { "Files and Calculator" }
     Write-Output "Public research desktop with $apps. Authentication is not integrated."
 }
 $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)
