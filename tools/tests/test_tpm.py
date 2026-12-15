@@ -21,7 +21,7 @@ class NativeTpmTranscriptTests(unittest.TestCase):
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")
 
     HAUTH = ("LOADER-HAUTH:BEGIN\nLOADER-HAUTH:PERMANENT:{permanent:016x}\n{mode}\n"
-             "LOADER-HAUTH:BOUND\n{lockout}\n{daparams}\nLOADER-HAUTH:PCR13:CLOSED\n"
+             "LOADER-HAUTH:BOUND\n{first}\n{second}\nLOADER-HAUTH:PCR13:CLOSED\n"
              + "".join(f"{line}\n" for line in probe.closed_banks(0xF) + probe.closed_events(0xF)) +
              "LOADER-HAUTH:EVENTLOG:CLOSED\n"
              "LOADER-HAUTH:READ:REFUSED\nLOADER-HAUTH:OWNER:REFUSED\n"
@@ -36,9 +36,10 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                     + "".join(f"{step}\n" for step in steps))
         if case in probe.PROVISIONED:
             mode, lockout, bits = probe.hauth_mode(case, boot)
-            daparams = probe.DA_SET if lockout == probe.SET else probe.DA_KEPT
-            hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, lockout=lockout,
-                                      daparams=daparams, da=int(case in probe.DA_SEEDED))
+            policy = probe.DA_KEPT if case == "loader-hauth-da-cut" else probe.DA_SET
+            first, second = (policy, probe.SET) if lockout == probe.SET else (probe.KEPT, probe.DA_KEPT)
+            hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, first=first,
+                                      second=second, da=int(case in probe.DA_SEEDED))
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + hauth + self.transcript("normal")
         if case == "loader-probe":
             return self.LOADER + self.transcript("normal")
@@ -318,6 +319,22 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         self.assertNotIn(("loader-hauth", 1), provision)
         self.assertEqual([probe.loader(case) for case in ("normal", "loader-probe")], [None, "tpm-loader-probe-test"])
 
+    def test_da_policy_is_verified_before_committing_lockout_auth(self):
+        for case, policy in (("loader-hauth", probe.DA_SET),
+                             ("loader-hauth-lockout-cut", probe.DA_SET),
+                             ("loader-hauth-da-cut", probe.DA_KEPT)):
+            with self.subTest(case=case):
+                expected = probe.markers(case)
+                self.assertLess(expected.index("LOADER-HAUTH:BOUND"), expected.index(policy))
+                self.assertLess(expected.index(policy), expected.index(probe.SET))
+                repaired = self.transcript(case)
+                self.assertEqual(probe.evaluate(repaired, case)["HAUTH_DA_COUNTER"], 0)
+                bad = repaired.replace(policy + "\n" + probe.SET, probe.SET + "\n" + policy)
+                self.assertNotEqual(bad, repaired)
+                with self.assertRaises(ValueError):
+                    probe.evaluate(bad, case)
+                self.assertEqual(probe.markers(case, 1), probe.markers("loader-hauth", 1))
+
     def test_lockout_cut_only_sets_lockout_auth_then_verifies_like_loader_hauth(self):
         case = "loader-hauth-lockout-cut"
         repaired = self.transcript(case)
@@ -332,7 +349,7 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             (repaired, "loader-hauth", 0), (repaired, "loader-hauth", 1), (repaired, case, 1),
             (repaired.replace(probe.SET, probe.KEPT), case, 0),
             (repaired + probe.KEPT + "\n", case, 0),
-            # The DA parameters follow the lockoutAuth step: one line, the matching one.
+            # The DA parameters precede the lockoutAuth commit: one line, the matching one.
             (repaired.replace(probe.DA_SET, probe.DA_KEPT), case, 0),
             (repaired.replace(probe.DA_SET + "\n", ""), case, 0),
             (repaired + probe.DA_KEPT + "\n", case, 0),
@@ -593,6 +610,7 @@ class TpmSeedTests(unittest.TestCase):
                                              ("hauth-written", 0, "NAME_HAUTH_WRITTEN", None),
                                              ("lrec-written", 0, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
                                              ("foreign-lockout", 5, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             ("da-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
                                              ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
                                              # Publicly identical to lockout-cut: only PolicySecret tells them apart.
                                              ("foreign-planted", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):

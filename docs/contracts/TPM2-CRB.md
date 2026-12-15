@@ -180,13 +180,17 @@ largest combination (a 32 B password with 64 B of NV data, 131 B) fits since
 `MAX_COMMAND` became 512 B; a command larger than the caller's buffer is
 refused before any output byte changes.
 
-The HAUTH loader writes dictionary attack parameters only after setting
-the lockout authorization in the same boot. With an existing authorization,
-it accepts the pinned parameters read-only. A mismatch stops the boot with
-`DA_UNVERIFIED` before attempting a lockout command. This includes a power
-cut between setting the authorization and pinning the parameters. Recovery
-must establish lockout authority separately. The owner proof alone is
-insufficient.
+After owner proof the HAUTH loader checks the lockout authorization flag.
+Only a clear flag permits a dictionary attack policy write using the current
+empty lockout authorization. The loader verifies the pinned values before
+setting the new lockout secret. A power cut after policy verification leaves
+the next boot able to finish the binding without rewriting the policy.
+
+An existing lockout authorization permits read-only policy verification.
+Drift stops the boot with `DA_UNVERIFIED` before any lockout attempt.
+This also applies to interrupted older enrollments that already set the
+secret without pinning the policy. Recovery of those states requires
+separate proof of lockout authority.
 
 For the cold-freshness anchor and M1-HAUTH
 (`docs/implementation/COLD-FRESHNESS-ANCHOR.md`, TEST profile only) the codec

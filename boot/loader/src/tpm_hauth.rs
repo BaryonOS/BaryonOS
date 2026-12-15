@@ -167,19 +167,21 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
     // secret also controls the owner hierarchy, before any lockout change.
     tpm.owner_proof(fw, &secret[..32])?;
     serial::write(b"LOADER-HAUTH:BOUND\n");
-    let lockout = if permanent & LOCKOUT_AUTH_SET == 0 {
+    if permanent & LOCKOUT_AUTH_SET == 0 {
+        // The current lockout authorization is known to be empty. Verify the
+        // policy before committing the new secret so a cut remains resumable.
+        tpm.da_parameters(Some(none))?;
         tpm.command(Request::HierarchyChangeAuth {
             hierarchy: Hierarchy::Lockout,
             auth: none,
             new_auth: Password::new(&secret[32..]).map_err(codec_fail)?,
         })?;
         serial::write(b"LOADER-HAUTH:LOCKOUT:SET\n");
-        Some(&secret[32..])
     } else {
         serial::write(b"LOADER-HAUTH:LOCKOUT:KEPT\n");
-        None
-    };
-    tpm.da_parameters(lockout)
+        tpm.da_parameters(None)?;
+    }
+    Ok(())
 }
 
 /// The TEST enrollment step: fresh `HAUTH`, a bound `LREC`, then ownerAuth.
@@ -479,9 +481,8 @@ impl Tpm {
         ])
     }
 
-    /// Pins `DA_PARAMETERS` with the lockout authValue just bound; a TPM that
-    /// already holds them is left unwritten (no NV write per boot).
-    fn da_parameters(&self, lockout: Option<&[u8]>) -> Result<(), Fail> {
+    /// Pin only while lockoutAuth is known. A matching policy needs no NV write.
+    fn da_parameters(&self, lockout: Option<Password<'_>>) -> Result<(), Fail> {
         if self.da()? == DA_PARAMETERS {
             serial::write(b"LOADER-HAUTH:DAPARAMS:KEPT\n");
             return Ok(());
@@ -491,7 +492,7 @@ impl Tpm {
         let lockout = lockout.ok_or((&b"DA_UNVERIFIED"[..], 0))?;
         let [max_tries, recovery_time, lockout_recovery] = DA_PARAMETERS;
         self.command(Request::DictionaryAttackParameters {
-            lockout_auth: Password::new(lockout).map_err(codec_fail)?,
+            lockout_auth: lockout,
             max_tries,
             recovery_time,
             lockout_recovery,

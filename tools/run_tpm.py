@@ -27,7 +27,9 @@ from run import run_guest
 import tpm_seed
 
 # Pre-seeded M1-HAUTH cases: (boot before which tools/tpm_seed.py prepares the state, seed).
-SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "foreign-owner"),
+DA_CUT = "loader-hauth-da-cut"
+SEED = {DA_CUT: (0, "da-cut"),
+        "loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "foreign-owner"),
         "loader-hauth-owner-squat": (0, "owner-squat"), "loader-hauth-unbound": (1, "unbound"),
         "loader-hauth-cut": (0, "cut"), "loader-hauth-owner-squat-empty": (0, "owner-squat-empty"),
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
@@ -69,10 +71,10 @@ LOADER = {"loader-probe": "tpm-loader-probe-test", "loader-rng": "tpm-loader-pro
           **dict.fromkeys(("loader-hauth", "loader-hauth-no-rng",
                            *(case for case in SEED if case not in ANCHOR_CASES)),
                           "tpm-hauth-provision-test")}
-BOOTS = {"loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
+BOOTS = {DA_CUT: 2, "loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
          "loader-hauth-lockout-cut": 2, "loader-hauth-cleared": 2, **dict.fromkeys(CUTS, 2)}
 # Cases whose non-halt boots must provision or verify exactly like loader-hauth (or as REPAIRED).
-PROVISIONED = ("loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat-empty",
+PROVISIONED = (DA_CUT, "loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat-empty",
                "loader-hauth-da-counted", "loader-hauth-lockout-cut", "loader-hauth-cleared", *CUTS)
 # The only case whose seed leaves a nonzero DA lockout counter; every other reads 0.
 DA_SEEDED = ("loader-hauth-da-counted",)
@@ -109,7 +111,7 @@ LOADER_MARKERS = ("LOADER-TPM:TCG2:PRESENT", "LOADER-TPM:PCR13:ZERO", "LOADER-TP
 # Provisioned boots: (mode, lockout step, TPMA_PERMANENT ownerAuthSet | lockoutAuthSet).
 HAUTH_MODE = ((PROVISION, SET, 0), (EXISTING, KEPT, 5))
 # The seeded cut between the ownerAuth and lockoutAuth changes: the loader only sets lockoutAuth.
-REPAIRED = {("loader-hauth-lockout-cut", 0): (EXISTING, SET, 1)}
+REPAIRED = {(DA_CUT, 0): (EXISTING, SET, 1), ("loader-hauth-lockout-cut", 0): (EXISTING, SET, 1)}
 
 
 def hauth_mode(case, boot):
@@ -128,10 +130,16 @@ def loader(case, boot=0):
     return LOADER[case] if (halt[1][0] if halt else hauth_mode(case, boot)[0]) == PROVISION else VERIFY
 
 
+def policy_steps(case, boot):
+    _, lockout, _ = hauth_mode(case, boot)
+    if lockout == KEPT:
+        return KEPT, DA_KEPT
+    return (DA_KEPT if case == DA_CUT else DA_SET), SET
+
+
 def hauth_markers(case, boot):
-    mode, lockout, _ = hauth_mode(case, boot)
-    daparams = DA_SET if lockout == SET else DA_KEPT
-    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", lockout, daparams, "LOADER-HAUTH:PCR13:CLOSED",
+    mode, _, _ = hauth_mode(case, boot)
+    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", *policy_steps(case, boot), "LOADER-HAUTH:PCR13:CLOSED",
             "LOADER-HAUTH:EVENTLOG:CLOSED", "LOADER-HAUTH:READ:REFUSED", "LOADER-HAUTH:OWNER:REFUSED",
             "LOADER-HAUTH:RESIDUE:NONE", "LOADER-HAUTH:PASS")
 
@@ -188,9 +196,12 @@ def evaluate(stdout, case, boot=0):
         if stdout.splitlines().count(marker) != 1:
             raise ValueError(f"Expected exactly one {marker}")
     if case in PROVISIONED:
-        mode, lockout, bits = hauth_mode(case, boot)
-        daparams = DA_SET if lockout == SET else DA_KEPT
-        if ({PROVISION, EXISTING, SET, KEPT, DA_SET, DA_KEPT} - {mode, lockout, daparams}) & set(stdout.splitlines()):
+        mode, _, bits = hauth_mode(case, boot)
+        lines = stdout.splitlines()
+        first, second = policy_steps(case, boot)
+        if not lines.index("LOADER-HAUTH:BOUND") < lines.index(first) < lines.index(second) < lines.index("LOADER-HAUTH:PCR13:CLOSED"):
+            raise ValueError("HAUTH policy and lockout steps out of order")
+        if ({PROVISION, EXISTING, SET, KEPT, DA_SET, DA_KEPT} - {mode, first, second}) & set(lines):
             raise ValueError("HAUTH boot mode does not match the swtpm state")
         permanent = re.findall(r"^LOADER-HAUTH:PERMANENT:([0-9a-f]{16})$", stdout, re.M)
         if len(permanent) != 1 or (int(permanent[0], 16) & 0x5) != bits:
