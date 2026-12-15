@@ -369,3 +369,17 @@ fn device_n_bounds_the_widest_alternate_before_converting_samples() {
         assert_eq!(refusals, Refusals::default());
     }
 }
+
+#[test]
+fn a_mixed_resize_never_upscales_the_working_buffer() {
+    for (width, height, matrix) in [(2, 1024, "8192 0 0 512 0 0"), (1024, 2, "512 0 0 8192 0 0")] {
+        let dict = format!(
+            "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} \
+             /ColorSpace /DeviceGray /BitsPerComponent 8 >>"
+        );
+        let (alpha, refusals, largest) = render(&pdf(matrix, (&dict, &[0; 2048]), &[]));
+        assert_eq!(alpha, 255);
+        assert_eq!(refusals, Refusals::default());
+        assert!(largest < MIB, "allocated {largest} bytes for {matrix}");
+    }
+}

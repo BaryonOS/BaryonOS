@@ -87,9 +87,16 @@ fn scales(transform: &Affine) -> (f32, f32) {
     (x.length() as f32, y.length() as f32)
 }
 
-// Fork (limits): the working size of an image: downscaled to the drawn size when that is
-// smaller, otherwise the source size. Every buffer `prepare_image` builds fits in it.
-fn working_size(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
+// Fork (limits): leave magnification to the final transform on each axis.
+// Both the paired mask reservation and the actual resize use these dimensions.
+fn working_size(width: u32, height: u32, scale: (f32, f32)) -> (u32, u32) {
+    let (w, h) = resize_target(width, height, scale);
+    (w.min(width), h.min(height))
+}
+
+// Keep the conservative mixed-axis work bound based on the drawn extent,
+// independently of the smaller buffers allocated for the box filter.
+fn resize_target(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
     if x_scale < 1.0 || y_scale < 1.0 {
         let w = (width as f32 * x_scale)
             .ceil()
@@ -224,7 +231,10 @@ impl Renderer<'_> {
         if needs_resize
             && !self
                 .global
-                .resize_fits((img_width, img_height), (new_width, new_height))
+                .resize_fits(
+                    (img_width, img_height),
+                    resize_target(img_width, img_height, (x_scale, y_scale)),
+                )
         {
             return None;
         }
