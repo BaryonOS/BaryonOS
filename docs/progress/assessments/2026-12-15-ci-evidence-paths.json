@@ -1,6 +1,6 @@
 {
   "date": "2026-12-15",
-  "source_commit": "2df8b198769fbc2ac7359338c10c6fad4e346b1f",
+  "source_commit": "be8d9212de98af262acfe50669d0492a0874e9fb",
   "assessment_basis": "parent_commit",
   "branch": "codex/ci-evidence-paths-1215",
   "task": "Check staged evidence before publication (#713, #494).",

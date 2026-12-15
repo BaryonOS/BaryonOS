@@ -63,13 +63,15 @@ def validate_coverage(groups, runs):
 
 
 def inside_run(path):
-    path = Path(path).resolve(strict=True)
-    path.relative_to((BUILD / "run").resolve())
+    path = Path(path).absolute()
+    path.relative_to(BUILD / "run")
+    if path.resolve(strict=True) != path:
+        raise ValueError("unexpected evidence source path")
     return path
 
 
 def read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return json.loads(capture_source(Path(path), BUILD).read_text(encoding="utf-8"))
 
 
 def raw_checks(directory, report, frozen):
@@ -77,12 +79,12 @@ def raw_checks(directory, report, frozen):
             or report["source_fingerprint_version"] != 3 or report["source_sha256"] != frozen):
         raise ValueError(f"M6a run/source binding failed: {directory}")
     for name, key in (("serial.txt", "stdout"), ("stderr.txt", "stderr")):
-        if (directory/name).read_bytes().decode("utf-8", "replace") != report[key]:
+        if capture_source(directory/name, directory).read_bytes().decode("utf-8", "replace") != report[key]:
             raise ValueError(f"Changed raw output: {directory/name}")
         if report.get("case") and sha256(directory/name) != report[name.split('.')[0] + "_sha256"]:
             raise ValueError(f"Changed raw byte hash: {directory/name}")
     for name, expected in report["artifact_sha256"].items():
-        artifact = (directory/name).resolve(strict=True)
+        artifact = capture_source(directory/name, directory)
         artifact.relative_to(directory)
         if sha256(artifact) != expected:
             raise ValueError(f"Changed artifact: {artifact}")
@@ -99,9 +101,9 @@ def check_m6(directory, report, frozen):
     if (volume.guard() != image or case != "recover" and (
             volume.scratch != (case == "device-rights") or volume.variant != expected_variant)):
         raise ValueError("M6a image identity/variant/scratch scope mismatch")
-    before = (directory/"test-disk.before.img").read_bytes()
-    after = (directory/"test-disk.after.img").read_bytes()
-    if image.read_bytes() != after:
+    before = capture_source(directory/"test-disk.before.img", directory).read_bytes()
+    after = capture_source(directory/"test-disk.after.img", directory).read_bytes()
+    if capture_source(image, BUILD).read_bytes() != after:
         raise ValueError("Actual image changed after this stage")
     oracle = verify_volume(volume, report["stdout"], **oracle_policy(case, before))
     if not oracle["passed"] or oracle != report["disk_oracle"]:
@@ -135,7 +137,7 @@ def check_m6(directory, report, frozen):
         if (original.get("passed") is not True or original.get("case") == "recover"
                 or original["volume_path"] != report["volume_path"] or previous == directory
                 or original["disk_oracle"]["identity"] != volume.identity
-                or (previous/"test-disk.after.img").read_bytes() != before or before != after):
+                or capture_source(previous/"test-disk.after.img", previous).read_bytes() != before or before != after):
             raise ValueError("M6a recovery was not a new invocation on the exact previous image")
     elif before != volume.initial:
         raise ValueError("Initial mutator stage did not start from its fresh synthetic image")

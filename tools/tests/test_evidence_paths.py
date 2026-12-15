@@ -220,6 +220,12 @@ class ArchiveScrub(unittest.TestCase):
             with self.subTest(size=len(blob)), self.assertRaises(ValueError):
                 ep.scrub_archive({"serial.txt": raw, "manifest": log_manifest, "opaque": blob}, self.scrubber)
 
+    def test_nul_terminated_checksum_is_rebound_before_opaque_validation(self):
+        raw = LINUX_ROOT.encode()
+        manifest = (sha(raw) + "  serial.txt\x00").encode()
+        out = ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+        self.assertEqual(out.files["SUMS"], (sha(out.files["serial.txt"]) + "  serial.txt\x00").encode())
+
     def test_unmarked_interleaved_manifest_cannot_keep_a_raw_digest(self):
         raw = LINUX_ROOT.encode()
         for codec in ("utf-16-le", "utf-16-be"):

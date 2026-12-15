@@ -55,6 +55,25 @@ class HostLogRouting(unittest.TestCase):
                     expected = original + '\n' if original else ''
                     self.assertEqual((destination / (self.stem + member)).read_text(), expected)
 
+    def test_suite_and_guest_reports_refuse_source_links(self):
+        self.write_fixture('.stderr.txt')
+        suite = self.build / "m6-test-results.json"
+        outside = self.root / "other.json"
+        suite.rename(outside)
+        suite.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "evidence source"):
+            self.run_capture()
+        suite.unlink()
+        run = self.build / "run" / "sample"
+        run.mkdir(parents=True)
+        (run / "result.json").symlink_to(outside)
+        data = json.loads(outside.read_text())
+        data["results"][0]["evidence"] = str(run)
+        suite.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "evidence source"):
+            self.run_capture()
+        self.assertFalse((self.root / "docs/verification/m6a").exists())
+
     def test_rejected_log_leaves_existing_publication_unchanged(self):
         self.write_fixture('.stderr.txt')
         destination = self.root / 'docs/verification/m6a'

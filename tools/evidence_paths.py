@@ -193,7 +193,7 @@ def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None
     if is_binary(data):
         _check_opaque(out, scrubber, hashes)
     elif b"\x00" in out:
-        _check_opaque(out, scrubber, hashes if _encoding(data) == "utf-8" else None)
+        _check_opaque(out, scrubber, None)
     if data.startswith(b"\x1f\x8b"):
         try:
             with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
@@ -267,6 +267,11 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             break
     else:
         raise ValueError("hash references did not converge")
+    # Inspect NUL-separated text after rebinding normal checksum records.
+    if current:
+        for data in out.values():
+            if b"\x00" in data and not is_binary(data) and _encoding(data) == "utf-8":
+                _check_opaque(data, scrubber, opaque_hashes)
     # Opaque bytes cannot be rebound, even when a nested manifest changed.
     if any(digest in token for token in opaque_hashes for digest in current):
         raise ValueError("opaque evidence refers to a superseded hash")
