@@ -116,8 +116,6 @@ jobs:
       - name: MADT parser and serial oracle
         run: |
           cargo +1.100.0 test --locked -p boot-protocol
-          cargo +1.100.0 test --locked -p smp-lock
-          cargo +1.100.0 clippy --locked -p smp-lock --all-targets -- -D warnings
           python3 -B -m unittest discover -s tools/tests -p test_smp_serial.py -v
           # Audit F8: static swapgs/lfence discipline (sole evidence for GS-5).
           python3 -B -m unittest discover -s tools/tests -p test_gs_discipline.py -v
@@ -754,7 +752,7 @@ jobs:
           mkdir -p build/k06-smp-matrix
           set -o pipefail
           {
-            python3 -c 'import yaml; assert yaml.__version__ == "6.0.3", yaml.__version__'
+            python3 -c 'import yaml; assert yaml.__version__ == "6.0.5", yaml.__version__'
             cargo +1.100.0 --version
             rustc +1.100.0 --version
             python3 -B -m unittest discover -s tools/tests -p 'test_*.py' -v
@@ -1109,6 +1107,15 @@ jobs:
         uses: ./.github/actions/setup-qemu
       - name: All 16 legacy M3/M4 SMP native and negative profiles
         run: python3 -B -u tools/test_smp.py
+      # Both SMP jobs are blocking and have the same selection. Keep the CPU-intensive
+      # contention test off the longer native path and separate from every QEMU run.
+      - name: Host lock contention and lint
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/smp-host
+        run: |
+          cargo +1.100.0 test --locked -p smp-lock
+          cargo +1.100.0 clippy --locked -p smp-lock --all-targets -- -D warnings
       - name: Preserve tracked source integrity
         run: git diff --exit-code
       - name: Preserve bounded legacy SMP evidence

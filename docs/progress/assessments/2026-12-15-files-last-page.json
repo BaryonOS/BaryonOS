@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0f8c5567119f18ed53803b88867cd7fba29a5c29",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Preserve the visible page offset in Files and keep the last partial page reachable.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Both scales and both locales passed host regression checks. Four Materiaal guests returned 33. Those guests cover storage operations, not full pointer interaction or hardware."
+}

@@ -1,6 +1,6 @@
 //! N03-T2 host loopback handshake: HOST EVIDENCE ONLY, not a native TLS port.
 //!
-//! Both peers are rustls 0.23.46 with the aws-lc-rs provider as a host-only test
+//! Both peers are the pinned rustls release with the aws-lc-rs provider as a host-only test
 //! oracle (dev-dependency; owner decision 2026-11-23). The project's own
 //! `KeyServiceRandom` (over a synthetic Key-Service transport) is the rustls
 //! `SecureRandom` of the profile side, and `CertificateClock` is exercised as the

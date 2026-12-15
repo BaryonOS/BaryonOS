@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "e56b52361fe93cd8fdaf4c75a7cea5bdd1fc9193",
+  "assessment_basis": "parent_commit",
+  "branch": "h/t5f1-auth-signal-20261210",
+  "task": "H05-T5f native AUTH role and kernel epoch query",
+  "previous_score": 46,
+  "summary": "The opt-in ninth ELF queried the epoch, INIT required a denial and the native guest erased keys and shut down with raw 0. The independent keylock profile omitted AUTH and also returned 0. Only shutdown smoke evidence, no E1 assertion, verifier, user login, physical TPM, resume or full FR-S02 acceptance."
+}

@@ -101,6 +101,28 @@ class SmpCiAggregationTests(unittest.TestCase):
         self.assertEqual(jobs["smp-final-gate"]["needs"], "smp-matrix-aggregate")
 
     @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
+    def test_lock_checks_share_the_ordinary_smp_selection_and_keep_host_isolation(self):
+        import yaml
+
+        path = Path(__file__).resolve().parents[2] / ".github/workflows/native-smp.yml"
+        jobs = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+        native, legacy = jobs["native-smp"], jobs["experimental-m3-m4-smp"]
+        for field in ("if", "needs", "runs-on"):
+            self.assertEqual(native[field], legacy[field])
+        checks = [(name, step) for name, job in jobs.items() for step in job["steps"]
+                  if "-p smp-lock" in step.get("run", "")]
+        (name, step), = checks
+        self.assertEqual(name, "experimental-m3-m4-smp")
+        self.assertEqual(step["env"]["CARGO_TARGET_DIR"], native["env"]["CARGO_TARGET_DIR"])
+        self.assertNotEqual(step["env"]["CARGO_TARGET_DIR"], legacy["env"]["NOS_TARGET_DIR"])
+        self.assertEqual(step["if"], "${{ !cancelled() }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertEqual(step["run"].splitlines(), [
+            "cargo +1.100.0 test --locked -p smp-lock",
+            "cargo +1.100.0 clippy --locked -p smp-lock --all-targets -- -D warnings",
+        ])
+
+    @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
     def test_clock_diagnostics_cannot_launch_acceptance_jobs(self):
         import yaml
 
@@ -258,10 +280,29 @@ class SmpCiAggregationTests(unittest.TestCase):
         self.assertNotIn("if", settle_step)
         self.assertNotIn("continue-on-error", settle_step)
         uploads = [i for i, s in enumerate(contract) if s.get("uses", "").startswith("actions/upload-artifact@")]
+        evidence = yaml.load(
+            (Path(__file__).resolve().parents[2] / ".github/actions/preserve-evidence/action.yml")
+            .read_text(encoding="utf-8"), Loader=yaml.BaseLoader,
+        )["runs"]["steps"]
+        production = [s for s in evidence if s.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(len(uploads), 3)
+        self.assertEqual(len(production), 3)
+        for step in [contract[i] for i in uploads] + production:
+            self.assertEqual(step["uses"], contract[uploads[0]]["uses"])
+            self.assertRegex(step["uses"], r"^actions/upload-artifact@[0-9a-f]{40}$")
+            self.assertEqual(step["with"]["archive"], "true")
+            self.assertEqual(step["with"]["include-hidden-files"], "false")
+            self.assertEqual(step["with"]["overwrite"], "false")
         first_download = contract.index(downloads[0])
         self.assertLess(max(uploads), contract.index(settle_step))
         self.assertLess(contract.index(settle_step), first_download)
-        for mutation in (None, "bytes", "layout", "nonmatching", "missing"):
+        metadata = {
+            "GITHUB_SHA": "a" * 40,
+            "ARTIFACT_A_ID": "12", "ARTIFACT_A_DIGEST": "b" * 64,
+            "ARTIFACT_B_ID": "34", "ARTIFACT_B_DIGEST": "c" * 64,
+        }
+        for mutation in (None, "bytes", "layout", "nonmatching", "missing", "extra-dir", "link",
+                         "GITHUB_SHA", "ARTIFACT_A_ID", "ARTIFACT_B_DIGEST", "missing-digest"):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 made = subprocess.run(["bash", "-euo", "pipefail", "-c", create], cwd=root,
@@ -273,7 +314,7 @@ class SmpCiAggregationTests(unittest.TestCase):
                                     output / f"smp-action-contract-{name}")
                 first = output / "smp-action-contract-a/nested/fixture.txt"
                 if mutation == "bytes":
-                    first.write_bytes(b"corrupt")
+                    first.write_bytes(b"private-fixture-value")
                 elif mutation == "layout":
                     first.rename(output / "fixture.txt")
                 elif mutation == "nonmatching":
@@ -281,9 +322,27 @@ class SmpCiAggregationTests(unittest.TestCase):
                                     output / "unrelated-action-contract")
                 elif mutation == "missing":
                     first.unlink()
+                elif mutation == "extra-dir":
+                    (output / "private-fixture-value").mkdir()
+                elif mutation == "link":
+                    first.unlink()
+                    first.symlink_to(root / "build/action-contract-input/a/nested/fixture.txt")
+                env = {**os.environ, **metadata}
+                if mutation in metadata:
+                    env[mutation] = "private-fixture-value"
+                elif mutation == "missing-digest":
+                    del env["ARTIFACT_A_DIGEST"]
                 checked = subprocess.run(["bash", "-euo", "pipefail", "-c", check], cwd=root,
-                                         capture_output=True, text=True)
+                                         capture_output=True, text=True, env=env)
                 self.assertEqual(checked.returncode == 0, mutation is None, checked.stderr)
+                if mutation is None:
+                    report = json.loads(checked.stdout)
+                    self.assertEqual(report["source"], metadata["GITHUB_SHA"])
+                    self.assertEqual(report["artifacts"], {k: v for k, v in metadata.items()
+                                                          if k.startswith("ARTIFACT_")})
+                else:
+                    self.assertEqual(checked.stdout, "")
+                    self.assertNotIn("private-fixture-value", checked.stderr)
 
         for layout, complete in (("both", True), ("flat", False), ("one", False), ("none", False),
                                  ("unrelated", None), ("extra", None)):
@@ -312,6 +371,8 @@ class SmpCiAggregationTests(unittest.TestCase):
                     # A filter defect fails at once and keeps the evidence for diagnosis.
                     self.assertNotEqual(listed.returncode, 0)
                     self.assertIn("unexpected artifact layout", listed.stderr)
+                    self.assertNotIn("unrelated-action-contract", listed.stderr)
+                    self.assertNotIn("smp-action-contract-c", listed.stderr)
                     self.assertFalse(github_output.exists())
                     self.assertTrue(output.is_dir())
                     continue

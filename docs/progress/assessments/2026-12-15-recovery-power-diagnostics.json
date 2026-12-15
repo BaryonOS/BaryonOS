@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8112161b8ade806d696230c20e2f58cee61dc848",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Retain bounded guest checkpoint details after the hosted S3 reinit failure",
+  "previous_score": 46,
+  "summary": "The regression failed before the change and all 80 harness checks now pass. All 26 native power and recovery stages passed locally. The earlier hosted failure on 68228cc12 lacked the checkpoint, so its root cause remains unknown. No relaxation of deadlines or acceptance and no new points."
+}

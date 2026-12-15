@@ -54,6 +54,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         can_inspect: false,
         saving: false,
         document_dirty: false,
+        app_close_requested: false,
         cursor: None,
         document_menu: None,
     }
@@ -108,6 +109,9 @@ fn exercise_states(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
     dialog.focus = Focus::SaveAndBack;
     visit("dialog", dialog);
     let mut menu = editor;
+    // Preserve the frozen synthetic menu with both action styles enabled.
+    // The controller tests exercise real read-only and new-draft policy.
+    menu.revision = 1;
     menu.document_menu = Some(DocumentMenu {
         bounds: nieuw_os_materiaal::Rect {
             x: 24,
@@ -155,6 +159,37 @@ fn viewports() -> impl Iterator<Item = Viewport> {
 }
 
 #[test]
+fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
+    for viewport in viewports() {
+        exercise_states(viewport, |name, mut state| {
+            if name != "menu" {
+                return;
+            }
+            let bounds = state
+                .document_menu
+                .unwrap()
+                .item(4)
+                .physical(viewport.scale());
+            state.tool = DocumentTool::Write;
+            state.editable = true;
+            assert!(state.can_save && state.revision == 1);
+            let enabled = pixels(state);
+            state.revision = 0;
+            let disabled = pixels(state);
+            let mut changed = false;
+            for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
+                if *a != b {
+                    let i = i as u32;
+                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        });
+    }
+}
+
+#[test]
 fn default_source_fingerprints() {
     // Frozen after integrating Veld with the current Horizon baseline. Includes
     // all 12 states per viewport, so high contrast must not alter default pixels.
@@ -163,14 +198,37 @@ fn default_source_fingerprints() {
     // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
     // calculator dev-dependency enables `inter-atlas` in test builds) and the
     // removed dock "Lokaal" chip.
-    let expected = [
-        0x4c7683632873df5d,
-        0x32a1f55d37bfb381,
-        0x435781a8abac4a43,
-        0xf40f1415ed9d2df1,
-        0x50b3171e979bc60c,
-        0xd000772e026bb5ef,
-    ];
+    // Product integration (11 Dec 2026): the search hint now states its real
+    // name/content scope. Reverting only that hint reproduced all six previous
+    // hashes; the role-pair, focus, selection and error contrast checks stay on.
+    // Binding (#1123, 12 Dec 2026) changed the exposed desktop at all six sizes.
+    // Orbital v2 Files (12 Dec 2026) replaces the old app glyph and labels. Both
+    // locales cover the same states at both scales, including text pixels.
+    // Files control focus (12 Dec 2026): only the rounded outlines of New
+    // and the dialog Save button changed. Restoring the former stroke and outset
+    // reproduced all twelve prior hashes. The scan-line test checks the gap.
+    // FR-O03 reserves space for Recently deleted in Files at both scales.
+    // Only the three noncompact Accounts footers show the product name.
+    // Restoring just the pre-correction desktop title reproduced all 12 old hashes.
+    let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => [
+            0x298f64df4643c60c,
+            0x7f937d16e1ce1f5f,
+            0x18cd57f11480ccd3,
+            0x54940d7eff1f5628,
+            0xbebac4b2ef244b1b,
+            0x7dae88f34b788ecc,
+        ],
+        "nl" => [
+            0x7906b37dad182013,
+            0xe433d336f0f2176b,
+            0x4fbc0f6bc23f8c72,
+            0x33b32d79e5e0331e,
+            0x81b532744e8df7c7,
+            0xb88773fd85e528f9,
+        ],
+        tag => panic!("Missing default render fingerprints for {tag}"),
+    };
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
         let mut hash = 0xcbf29ce484222325u64;

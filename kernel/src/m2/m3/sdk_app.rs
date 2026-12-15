@@ -25,7 +25,8 @@ static mut EVIDENCE: Evidence = Evidence {
 };
 
 fn evidence() -> &'static mut Evidence {
-    // SAFETY: KERNEL held, IF=0; serialized kernel service-stack access.
+    // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
+    // kernel service-stack access.
     unsafe { &mut *ptr::addr_of_mut!(EVIDENCE) }
 }
 fn fail(reason: &[u8]) -> ! {

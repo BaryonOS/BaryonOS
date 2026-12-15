@@ -13,7 +13,7 @@ use nieuw_os_sdk_runtime::{
 use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
-    service::Service,
+    service::{Binding, Service},
     table::{self, Table},
     upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
 };
@@ -23,9 +23,14 @@ pub const INPUT_EPOCH: u64 = 31;
 pub struct MemoryDisk {
     sectors: Vec<[u8; SECTOR]>,
     pub fail: bool,
+    /// Fail every read with Io (content search and reads fail closed).
+    pub fail_reads: bool,
 }
 impl Disk for MemoryDisk {
     fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if self.fail_reads {
+            return Err(Status::Io);
+        }
         *out = *self.sectors.get(sector as usize).ok_or(Status::Invalid)?;
         Ok(())
     }
@@ -50,6 +55,8 @@ impl Disk for MemoryDisk {
 pub struct Host {
     pub engine: Engine,
     pub service: Service,
+    /// Authority selected by the trusted test adapter, never by request data.
+    pub binding: Binding,
     pub disk: MemoryDisk,
     pub request_root: u64,
     request_receive: u64,
@@ -57,6 +64,9 @@ pub struct Host {
     app_send: u64,
     app_receive: u64,
     pub drop_commit: bool,
+    pub deny_domain_stat: bool,
+    pub deny_list: bool,
+    pub write_between_list_pages: Option<u64>,
     pub wrong_peer: bool,
     pub requests: Vec<wire::Header>,
     pub sends: usize,
@@ -79,11 +89,13 @@ impl Host {
         let mut disk = MemoryDisk {
             sectors,
             fail: false,
+            fail_reads: false,
         };
         table::write_format_marker(&mut disk).unwrap();
         Rc::new(RefCell::new(Self {
             engine,
             service: Service::new(EPOCH, Table::EMPTY, false),
+            binding: Binding::Full,
             disk,
             request_root,
             request_receive,
@@ -91,6 +103,9 @@ impl Host {
             app_send,
             app_receive,
             drop_commit: false,
+            deny_domain_stat: false,
+            deny_list: false,
+            write_between_list_pages: None,
             wrong_peer: false,
             requests: Vec::new(),
             sends: 0,
@@ -110,9 +125,24 @@ impl Host {
         assert_eq!(u16::from_le_bytes([body[0], body[1]]), upload::VERSION);
         let header = wire::header(&body);
         self.requests.push(header);
-        let reply = self
-            .service
-            .handle_for(0, request.sender_pid, &body, &mut self.disk);
+        if header.operation == wire::LIST && header.aux != 0 {
+            if let Some(object) = self.write_between_list_pages.take() {
+                self.seed(object, b"Another writer");
+            }
+        }
+        let reply = if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
+            || (self.deny_list && header.operation == wire::LIST)
+        {
+            upload::wrap(wire::error_reply(&header, EPOCH, Status::Access, 0), 0)
+        } else {
+            self.service.handle_for_bound(
+                0,
+                request.sender_pid,
+                self.binding,
+                &body,
+                &mut self.disk,
+            )
+        };
         if self.drop_commit && header.operation == wire::COMMIT {
             return;
         }

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "393d6fbe854f88386ee92e52f6b25ad3ac0d2712",
+  "assessment_basis": "parent_commit",
+  "branch": "r/c6-limits-recovery-plans-20261210",
+  "task": "R: record the temporary C6 limits and the recovery plans for FR-L01-L03 and FR-P03/P05/P06 in docs/FULL-TEST-RELEASE.md (project-owner decisions #503 c7582231650 and c7582382848)",
+  "previous_score": 46,
+  "criteria": [
+    "R01"
+  ],
+  "summary": "46/100 unchanged. Documentation only. Three limits are listed as temporary for C6 (two windows, an app crash that looks like a clean close, FR-A09 after Friday); their rows stay open. FR-L01-L03 and FR-P03/P05/P06 stay open with recovery steps, owners and dependencies. The visible 'Materiaal' label is recorded as a gap to 'Bestanden / Files'. No FR row or rubric criterion is accepted."
+}

@@ -27,6 +27,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  privacy-commits:
+    # Owner prevention mandate of 9 December 2026: the trusted base copy of tools/privacy_diff_scan.py
+    # scans EVERY commit of the pull request or queue entry, not only the net diff, so a value added
+    # and later deleted is still refused. It runs beside the required gates (which stay independent,
+    # see test_required_gates_are_unfiltered_and_independent) and needs about a minute; merge-hold
+    # blocks on its failure. Generic formats only; findings name commit, file, line and rule, never the value.
+    name: privacy-commits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Core jobs carry no job condition; on push and workflow_dispatch the steps are skipped.
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Identify the trusted base
+        id: base
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        uses: ./.github/actions/trusted-base
+        with:
+          event-name: ${{ github.event_name }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          merge-group-base-sha: ${{ github.event.merge_group.base_sha }}
+      - name: Scan every commit with the base copy of the scanner
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base-sha }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || steps.base.outputs.tested-sha }}
+        run: |
+          set -euo pipefail
+          # Under build/ (ignored) the copy's repository root is still this checkout.
+          scanner=build/privacy-base/tools/privacy_diff_scan.py
+          mkdir -p "${scanner%/*}"
+          if ! git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"; then
+            echo "::error::The base commit has no tools/privacy_diff_scan.py; failing closed."
+            exit 1
+          fi
+          python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"
+
   host-quality:
     name: host-quality
     runs-on: ubuntu-24.04
@@ -97,7 +138,8 @@ jobs:
             --directory "${HOME}/.cargo/bin" cargo-llvm-cov
           chmod 0755 "${HOME}/.cargo/bin/cargo-llvm-cov"
           cargo +1.100.0 llvm-cov --version | grep -F "${CARGO_LLVM_COV_VERSION}"
-          python3 -m pip install --disable-pip-version-check --only-binary=:all: 'coverage==7.11.3'
+          python3 -m pip install --disable-pip-version-check --no-deps --only-binary=:all: \
+            --require-hashes --requirement .github/actions/setup-python/coverage/requirements.txt
           npm install --global c8@10.1.3
       - name: Cache Cargo downloads
         id: cargo-downloads
@@ -137,6 +179,8 @@ jobs:
         timeout-minutes: 15
         env:
           PYTHONDONTWRITEBYTECODE: '1'
+          # Use CPython sys.monitoring for the line coverage in .coveragerc.
+          COVERAGE_CORE: sysmon
         run: |
           mkdir -p build/coverage-raw/python
           python3 -m compileall -q tools tests userspace/tests experiments/quantum/native experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev
@@ -197,7 +241,9 @@ jobs:
           coverage xml
       - name: Root Rust host tests
         run: |
-          cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+          # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
+          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
           cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
           # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
           cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings

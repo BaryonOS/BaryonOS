@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0289f0d710b9c69a4858ba4803fc148a5365cfe0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/tls1-integrate-1215",
+  "task": "Check TLS1 response completion, peer observation and profile isolation",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The principal refuses incomplete replies and distinguishes zero from partial delivery. The TEST peer checks the protocol before reading and observes probes until guest exit. Positive, wrong issuer and no-time Linux QEMU runs passed with raw exit 33. Profile builds, runner and retry tests are bounded evidence. Trusted product time, deployment credentials and full network acceptance remain open."
+}

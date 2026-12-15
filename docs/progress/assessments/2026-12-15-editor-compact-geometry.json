@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "45b5134f850ebc149aa0f0205fc726bf849b6a9d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/editor-compact-1215",
+  "task": "Keep the compact native editor title and first text line clear of controls",
+  "previous_score": 46,
+  "summary": "For #448 the native editor now uses the established compact geometry at 700 to 783 logical pixels. The failing 700 by 240 case now passes across the full supported band at both scales. Both language suites passed. Of 336 host frame pairs, 52 changed within the intended band and 284 were unchanged. Both KVM window gates returned 33 with source and serial digests rechecked. This addresses editor geometry only. U04 still requires wider accessibility and independent human evidence."
+}

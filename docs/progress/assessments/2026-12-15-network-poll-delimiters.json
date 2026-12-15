@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ad2e65c3dbf711056c632289e4c1c80a0636f298",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "Preserve product status records during the live link cycle and in the final report",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Four CR and CRLF cases reproduced the missing live toggles and missing final records. The 41 network host tests and packaged-profile Linux QEMU default, product-link and no-nic runs passed. Real Windows and physical link validation remain open."
+}

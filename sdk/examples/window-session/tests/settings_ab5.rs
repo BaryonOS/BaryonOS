@@ -1,54 +1,8 @@
-//! Orbitaal ab5 "Privacy en beveiliging" (S7) on the native raster: a pixel
-//! oracle per theme, the MF2 no-privacy-tint rule, the Tab order and focus
-//! ring, and WCAG ratios computed from the token values.
-// shortcut: compiled standalone until lib.rs declares `pub mod settings`; then
-// import it from the crate instead.
-#[allow(dead_code)]
-#[path = "../src/settings.rs"]
-mod settings;
-
-use nieuw_os_graphics::{tokens, Canvas, Font, Rect, Size, Weight};
-use settings::{
-    bounds, cell, colors, Colors, Settings, Target, Theme, APPS, HEIGHT, ORDER, SELECTED, STOPS,
-    THEMES, WIDTH,
-};
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
-
-struct Frame {
-    pixels: Vec<u32>,
-    width: u32,
-}
-impl Frame {
-    fn at(&self, x: i32, y: i32) -> u32 {
-        self.pixels[(y as u32 * self.width + x as u32) as usize] & 0xff_ffff
-    }
-}
-fn area(scale: u32) -> Rect {
-    Rect::new(0, 0, WIDTH * scale, HEIGHT * scale)
-}
-fn render(state: &Settings, theme: Theme, scale: u32) -> Frame {
-    let a = area(scale);
-    let mut pixels = vec![0; (a.width * a.height) as usize];
-    let mut canvas = Canvas::new(a, &mut pixels).unwrap();
-    state.draw(&mut canvas, a, scale, theme);
-    Frame {
-        pixels,
-        width: a.width,
-    }
-}
-fn key(key: PhysicalKey, action: KeyAction, shift: bool) -> KeyboardEvent {
-    KeyboardEvent {
-        key,
-        action,
-        modifiers: KeyboardModifiers {
-            left_shift: shift,
-            ..KeyboardModifiers::default()
-        },
-    }
-}
-fn tab(state: &mut Settings, shift: bool) {
-    assert!(state.key(key(PhysicalKey::Tab, KeyAction::Press, shift)));
-}
+//! Orbitaal settings token and native raster contracts. The old illustrative
+//! permission matrix is deliberately absent: a product cannot display grants
+//! or recovery material that no trusted service supplied.
+use nieuw_os_graphics::{tokens, Canvas, Rect};
+use nieuw_os_window_session::settings::{self, colors, Settings, Target, Theme, View, THEMES};
 
 fn luminance(c: u32) -> f64 {
     let lin = |v: u32| {
@@ -65,13 +19,6 @@ fn ratio(a: u32, b: u32) -> f64 {
     let (x, y) = (luminance(a), luminance(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
-/// MF2: Orbitaal neutrals are grey or cool blue-grey. A place colour, or a
-/// mint/teal privacy tint, has red or green above blue, or a strong chroma.
-fn neutral(c: u32) -> bool {
-    let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
-    r <= b + 2 && g <= b + 2 && b - r.min(g) <= 60
-}
-
 #[test]
 fn roles_come_from_the_orbitaal_tokens() {
     let light = colors(Theme::Light);
@@ -119,213 +66,204 @@ fn roles_come_from_the_orbitaal_tokens() {
     }
 }
 
-#[test]
-fn pixel_oracle_per_theme() {
-    let a = area(1);
-    let state = Settings::new();
-    let body = Font::new(Size::Body, Weight::Regular, false);
-    for theme in THEMES {
-        let k = colors(theme);
-        let f = render(&state, theme, 1);
-        // ab5 geometry: 264 px navigation, 640 px cards at x 292.
-        let nav = bounds(a, 1, Target::Category(SELECTED));
-        assert_eq!((nav.x, nav.width, nav.height), (12, 240, 36));
-        let card = settings::matrix_card(a, 1);
-        assert_eq!((card.x, card.width), (292, 640));
-        // Selected category fill versus an unselected one.
-        let other = bounds(a, 1, Target::Category(0));
-        let (sx, sy) = (nav.x + nav.width as i32 - 6, nav.y + 18);
-        assert_eq!(f.at(sx, sy), k.selection, "{theme:?} selected fill");
-        assert_eq!(f.at(sx, other.y + 18), k.panel, "{theme:?} unselected");
-        // Notities: device filled, NAS ring and dot, internet unlit.
-        let (dev, _) = cell(a, 1, 1, 0);
-        assert_eq!(f.at(dev.x + 6, dev.y + 6), k.places[0], "{theme:?} device");
-        let (nas, _) = cell(a, 1, 1, 1);
-        assert_eq!(
-            f.at(nas.x + 1, nas.y + 6),
-            k.places[1],
-            "{theme:?} NAS ring"
-        );
-        assert_eq!(f.at(nas.x + 5, nas.y + 5), k.places[1], "{theme:?} NAS dot");
-        assert_eq!(f.at(nas.x + 3, nas.y + 6), k.inset, "{theme:?} NAS gap");
-        let (off, off_icon) = cell(a, 1, 1, 2);
-        assert_eq!(f.at(off.x + 1, off.y + 6), k.subtle, "{theme:?} unlit node");
-        assert_eq!(f.at(off.x + 6, off.y + 6), k.inset, "{theme:?} unlit open");
-        // Webvenster asks for internet: an open ring in the place colour.
-        let (ask, _) = cell(a, 1, 2, 2);
-        assert_eq!(
-            f.at(ask.x + 1, ask.y + 6),
-            k.places[2],
-            "{theme:?} ask ring"
-        );
-        assert_eq!(f.at(ask.x + 6, ask.y + 6), k.inset, "{theme:?} ask open");
-        // "geen" in the subtle text colour, granted text in the text colour.
-        let glyphs = |icon: Rect, ink: u32, text: &str| {
-            let w = body.measure(text) as i32;
-            (icon.x + 22..icon.x + 22 + w)
-                .flat_map(|x| (icon.y - 4..icon.y + 20).map(move |y| (x, y)))
-                .filter(|&(x, y)| f.at(x, y) == ink)
-                .count()
-        };
-        assert!(glyphs(off_icon, k.subtle, "geen") > 0, "{theme:?} geen ink");
-        if k.subtle != k.text {
-            assert_eq!(glyphs(off_icon, k.text, "geen"), 0, "{theme:?} geen");
-        }
-        let (_, rw_icon) = cell(a, 1, 1, 0);
-        assert!(glyphs(rw_icon, k.text, "lezen, wijzigen") > 0, "{theme:?}");
-    }
+fn render(state: &Settings, scale: u32) -> Vec<u32> {
+    let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    let mut c = Canvas::new(area, &mut pixels).unwrap();
+    state.draw(
+        &mut c,
+        area,
+        scale,
+        View {
+            query: "",
+            focus: 0,
+            reduced_motion: true,
+            app_count: 2,
+            network_detail: "Netwerk niet beschikbaar",
+        },
+    );
+    pixels
 }
 
 #[test]
-fn ask_cell_has_no_halo() {
-    let a = area(1);
+fn keyboard_focus_distinguishes_controls_from_rows() {
+    let mut state = Settings::new();
     for theme in THEMES {
+        assert_eq!(state.theme(), theme);
         let k = colors(theme);
-        let f = render(&Settings::new(), theme, 1);
-        let (node, icon) = cell(a, 1, 2, 2);
-        assert_eq!(APPS[1].access[2], settings::Access::Ask);
-        let (cx, cy) = (node.x as f64 + 6.0, node.y as f64 + 6.0);
-        let mut checked = 0;
-        for y in node.y - 7..node.y + 19 {
-            for x in node.x - 7..icon.x {
-                let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
-                if (7.0..=12.5).contains(&d) {
-                    assert_eq!(f.at(x, y), k.inset, "{theme:?} halo at {x},{y}");
-                    checked += 1;
-                }
-            }
-        }
-        assert!(checked > 150, "{checked}");
-    }
-}
-
-/// MF2: outside the place nodes and place icons every pixel is neutral, in
-/// every theme and at 100 % and 200 %.
-#[test]
-fn no_privacy_tint_outside_nodes_and_icons() {
-    for scale in [1, 2] {
-        let a = area(scale);
-        let mut marks = Vec::new();
-        for row in 0..=APPS.len() {
-            for col in 0..3 {
-                let (node, icon) = cell(a, scale, row, col);
-                marks.extend([node, icon]);
-            }
-        }
-        for theme in THEMES {
-            let f = render(&Settings::new(), theme, scale);
-            let mut tinted = 0;
-            for y in 0..a.height as i32 {
-                for x in 0..a.width as i32 {
-                    if !marks.iter().any(|m| m.contains(x, y)) && !neutral(f.at(x, y)) {
-                        tinted += 1;
+        for scale in [1, 2] {
+            let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+            let mut view = View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            };
+            let entries = state.controls(area, scale, view);
+            for target in [
+                Target::Search,
+                Target::Category(0),
+                Target::Lock,
+                Target::Back,
+            ] {
+                let (index, entry) = entries
+                    .iter()
+                    .flatten()
+                    .enumerate()
+                    .find(|(_, entry)| entry.target == target)
+                    .unwrap();
+                view.focus = index;
+                let b = entry.bounds;
+                let x = b.x as u32;
+                let mid = b.y as u32 + b.height / 2;
+                for visible in [true, false] {
+                    state.set_focus_visible(visible);
+                    let mut pixels = vec![0; (area.width * area.height) as usize];
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    state.draw(&mut c, area, scale, view);
+                    let at = |x: u32| pixels[(mid * area.width + x) as usize] & 0xff_ffff;
+                    if matches!(target, Target::Category(_) | Target::Back) {
+                        assert_eq!(at(x + scale) == k.focus, visible, "{theme:?} {target:?}");
+                        assert_ne!(at(x - scale), k.focus);
+                    } else {
+                        for distance in 1..=4 * scale {
+                            assert_eq!(
+                                at(x - distance) == k.focus,
+                                visible && distance > 2 * scale,
+                                "{theme:?} {target:?} scale={scale} distance={distance}"
+                            );
+                        }
                     }
                 }
             }
-            assert_eq!(tinted, 0, "{theme:?} at {scale}x: tinted pixels");
-            // The place colours do appear on the marks.
-            let k: Colors = colors(theme);
-            for place in k.places {
-                assert!(f.pixels.iter().any(|&p| p & 0xff_ffff == place));
+        }
+        state.cycle_theme();
+    }
+}
+
+#[test]
+fn settings_use_orbital_symbols() {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    let state = Settings::new();
+    let k = colors(state.theme());
+    for scale in [1, 2] {
+        let s = scale as i32;
+        let width = 960 * scale;
+        let pixels = render(&state, scale);
+        let area = Rect::new(0, 0, width, 690 * scale);
+        let entry = state
+            .controls(
+                area,
+                scale,
+                View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )
+            .into_iter()
+            .flatten()
+            .find(|e| e.target == Target::Category(8))
+            .unwrap();
+        let b = entry.bounds;
+        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
+        let row = Rect::new(
+            b.x + 10 * s,
+            b.y + (b.height as i32 - 18 * s) / 2,
+            18 * scale,
+            18 * scale,
+        );
+        for (r, symbol, color) in [
+            (header, Symbol::Settings, k.text),
+            (row, Symbol::Accessibility, k.muted),
+        ] {
+            let mut expected = vec![k.panel; (r.width * r.height) as usize];
+            Canvas::new(r, &mut expected)
+                .unwrap()
+                .symbol(r, symbol, color);
+            for y in 0..r.height {
+                for x in 0..r.width {
+                    let got =
+                        pixels[((r.y as u32 + y) * width + r.x as u32 + x) as usize] & 0xff_ffff;
+                    let want = expected[(y * r.width + x) as usize] & 0xff_ffff;
+                    assert_eq!(got, want, "{scale}x at {x},{y}");
+                }
             }
         }
     }
 }
 
 #[test]
-fn tab_order_follows_ab5() {
-    let names: Vec<&str> = ORDER.iter().map(|t| t.name()).collect();
-    assert_eq!(
-        names,
-        [
-            "Zoek in Instellingen",
-            "Systeem",
-            "Apparaten",
-            "Netwerk en internet",
-            "Weergave",
-            "Apps",
-            "Gebruikers",
-            "Opslag en NAS",
-            "Tijd en taal",
-            "Toegankelijkheid",
-            "Privacy en beveiliging",
-            "Updates",
-            "Over Baryon OS",
-            "Notities beheren",
-            "Webvenster beheren",
-            "Foto's beheren",
-            "Assistent gebruiken",
-            "Assistent beheren",
-            "Na 5 minuten",
-            "Herstelcode bewaard op papier · 2 nov.",
-        ]
-    );
+fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
     let mut state = Settings::new();
-    assert_eq!(state.focused(), Target::Search);
-    assert!(!state.focus_visible());
-    for step in 1..=STOPS {
-        tab(&mut state, false);
-        assert_eq!(state.focused(), ORDER[step % STOPS]);
-    }
-    tab(&mut state, true);
-    assert_eq!(state.focused(), Target::Lock(1));
-    // Release and unrelated keys pass through to the shell.
-    assert!(!state.key(key(PhysicalKey::Tab, KeyAction::Release, false)));
-    assert!(!state.key(key(PhysicalKey::Escape, KeyAction::Press, false)));
-}
-
-#[test]
-fn focus_ring_is_keyboard_only_outside_controls_inside_rows() {
-    let a = area(1);
     for theme in THEMES {
+        assert_eq!(state.theme(), theme);
         let k = colors(theme);
-        let mut state = Settings::new();
-        let manage = ORDER.iter().position(|&t| t == Target::Manage(1)).unwrap();
-        for _ in 0..manage {
-            tab(&mut state, false);
+        for scale in [1, 2] {
+            let pixels = render(&state, scale);
+            let at =
+                |x: u32, y: u32| pixels[(y * scale * 960 * scale + x * scale) as usize] & 0xff_ffff;
+            assert_eq!(at(4, 300), k.panel);
+            assert_eq!(at(950, 300), k.pane);
+            assert_eq!(at(264, 300), k.line);
+            let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+            let selected = state
+                .controls(
+                    area,
+                    scale,
+                    View {
+                        query: "",
+                        focus: 0,
+                        reduced_motion: true,
+                        app_count: 2,
+                        network_detail: "Netwerk niet beschikbaar",
+                    },
+                )
+                .into_iter()
+                .flatten()
+                .find(|e| e.target == Target::Category(settings::SELECTED))
+                .unwrap();
+            let x = selected.bounds.x as u32 + selected.bounds.width - 8 * scale;
+            let y = selected.bounds.y as u32 + selected.bounds.height / 2;
+            assert_eq!(
+                pixels[(y * 960 * scale + x) as usize] & 0xff_ffff,
+                k.selection
+            );
         }
-        let b = bounds(a, 1, Target::Manage(1));
-        let mid = b.y + b.height as i32 / 2;
-        let f = render(&state, theme, 1);
-        // Control: 2 px ring 2 px outside the button.
-        assert_eq!(f.at(b.x - 3, mid), k.focus, "{theme:?} outer ring");
-        assert_ne!(f.at(b.x - 1, mid), k.focus, "{theme:?} ring offset");
-        // Pointer focus on the same control shows no ring.
-        assert!(state.pointer(a, 1, b.x + 4, mid));
-        assert_eq!(state.focused(), Target::Manage(1));
-        let f = render(&state, theme, 1);
-        assert_eq!(f.at(b.x - 3, mid), k.inset, "{theme:?} pointer: no ring");
-        // Row: the ring sits inside the selected category.
-        while state.focused() != Target::Category(SELECTED) {
-            tab(&mut state, true);
-        }
-        let row = bounds(a, 1, Target::Category(SELECTED));
-        let f = render(&state, theme, 1);
-        let row_mid = row.y + row.height as i32 / 2;
-        assert_eq!(f.at(row.x + 1, row_mid), k.focus, "{theme:?} inset ring");
-        assert_eq!(f.at(row.x - 1, row_mid), k.panel, "{theme:?} not outside");
+        state.cycle_theme();
     }
 }
 
 #[test]
-fn switch_toggles_once_per_press() {
-    let a = area(1);
+fn settings_do_not_draw_the_old_invented_permission_matrix() {
     let mut state = Settings::new();
-    assert!(state.assistant);
-    while state.focused() != Target::Switch {
-        tab(&mut state, false);
+    for _ in THEMES {
+        let theme = state.theme();
+        let k = colors(theme);
+        for scale in [1, 2] {
+            let pixels = render(&state, scale);
+            // Place colours signalled invented per-app grants in the prototype.
+            // No provider has supplied such a grant, so none may be drawn.
+            for place in k.places {
+                assert!(!pixels.iter().any(|pixel| pixel & 0xff_ffff == place));
+            }
+            // MF2 keeps surfaces grey or cool blue-grey, without a privacy tint.
+            for (index, pixel) in pixels.iter().enumerate() {
+                let rgb = pixel & 0xff_ffff;
+                let r = (rgb >> 16) & 0xff;
+                let g = (rgb >> 8) & 0xff;
+                let b = rgb & 0xff;
+                assert!(
+                    r <= b + 2 && g <= b + 2 && b.abs_diff(r.min(g)) <= 60,
+                    "{theme:?} scale={scale} pixel {index} colour {rgb:06x} is tinted"
+                );
+            }
+        }
+        state.cycle_theme();
     }
-    assert!(state.key(key(PhysicalKey::Space, KeyAction::Press, false)));
-    assert!(state.key(key(PhysicalKey::Space, KeyAction::Repeat, false)));
-    assert!(!state.assistant);
-    let b = bounds(a, 1, Target::Switch);
-    let k = colors(Theme::Light);
-    let off = render(&state, Theme::Light, 1);
-    assert_eq!(off.at(b.x + b.width as i32 - 8, b.y + 12), k.inset);
-    assert!(state.pointer(a, 1, b.x + 4, b.y + 4));
-    assert!(state.assistant && !state.focus_visible());
-    let on = render(&state, Theme::Light, 1);
-    assert_eq!(on.at(b.x + 6, b.y + 12), k.text);
 }
 
 #[test]
@@ -348,5 +286,157 @@ fn contrast_from_token_values_in_all_themes() {
             let r = ratio(ui, k.inset);
             assert!(r >= 3.0, "{theme:?} UI {ui:06x}: {r:.2}");
         }
+    }
+}
+
+#[test]
+fn settings_search_keeps_the_same_action_for_both_languages() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+
+    let state = Settings::new();
+    for (index, aliases) in [
+        (0, [ENGLISH.system, DUTCH.system]),
+        (1, [ENGLISH.devices, DUTCH.devices]),
+        (2, ["network", "NETWERK"]),
+        (3, [ENGLISH.display, DUTCH.display]),
+        (4, ["Apps", "apps"]),
+        (5, [ENGLISH.users, DUTCH.users]),
+        (6, ["storage", "opslag"]),
+        (7, ["language", "taal"]),
+        (8, [ENGLISH.accessibility, DUTCH.accessibility]),
+        (9, ["security", "beveiliging"]),
+        (9, [ENGLISH.permissions, DUTCH.permissions]),
+        (9, [ENGLISH.recovery, DUTCH.recovery]),
+        (9, ["PERMISSIONS", "rechten"]),
+        (9, ["recovery", "HERSTEL"]),
+        (10, ["Updates", "updates"]),
+    ] {
+        for query in aliases {
+            assert_eq!(state.first_match(query), Some(index), "{query}");
+            let entry = state.controls(
+                Rect::new(0, 0, 960, 690),
+                1,
+                View {
+                    query,
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )[1]
+            .unwrap();
+            assert_eq!(entry.target, Target::Category(index), "{query}");
+            assert_eq!(entry.label, settings::CATEGORIES[index].0);
+        }
+    }
+    assert_eq!(state.first_match("no such category"), None);
+}
+
+#[test]
+fn about_aliases_keep_the_active_label_and_open_on_enter() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
+    use nieuw_os_window_session::shell::{Page, Shell};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+
+    let state = Settings::new();
+    for labels in [&ENGLISH, &DUTCH] {
+        assert_eq!(labels.product, "Baryon OS");
+        for text in [
+            labels.about,
+            labels.welcome,
+            labels.identity,
+            labels.desktop_title,
+        ] {
+            assert!(text.contains(labels.product), "{text}");
+        }
+    }
+    for query in [
+        ENGLISH.about,
+        DUTCH.about,
+        "About BaryonOS",
+        "Over BaryonOS",
+        "Over Baryon OS",
+        "about",
+        "OVER BARYON",
+        "over",
+    ] {
+        let result = state.controls(
+            Rect::new(0, 0, 960, 690),
+            1,
+            View {
+                query,
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            },
+        )[1]
+        .unwrap();
+        assert_eq!(result.target, Target::About, "{query}");
+        assert_eq!(result.label, UI.about);
+    }
+
+    let mut shell = Shell::new(false);
+    for key in [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+        PhysicalKey::O,
+        PhysicalKey::V,
+        PhysicalKey::E,
+        PhysicalKey::R,
+        PhysicalKey::Enter,
+    ] {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(shell.heading(), UI.about);
+    assert!(shell.query().is_empty());
+}
+
+#[test]
+fn privacy_search_opens_the_category_without_activating_a_control() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::{Command, Page, Shell};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
+
+    for query in [[R, E, C, O], [R, E, C, H], [P, E, R, M], [H, E, R, S]] {
+        let mut shell = Shell::new(false);
+        shell.open(Page::Settings);
+        for key in query.into_iter().chain([Enter]) {
+            let effect = shell.key(
+                KeyboardEvent {
+                    key,
+                    action: KeyAction::Press,
+                    modifiers: Default::default(),
+                },
+                1280,
+                720,
+                1,
+            );
+            assert_eq!(effect.command, Command::None);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert!(shell.query().is_empty());
+        assert_eq!(shell.heading(), UI.privacy);
+        assert!(shell.notice().is_empty());
+        let controls = shell.controls(1280, 720, 1);
+        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy);
+        let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
+        assert_eq!(
+            &labels[1 + settings::CATEGORIES.len()..],
+            &[UI.about, UI.permissions, UI.lock, UI.recovery, UI.close]
+        );
     }
 }

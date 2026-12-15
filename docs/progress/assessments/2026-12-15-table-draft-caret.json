@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "83d31481d37e339c35ce43933109f35b95090a3b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "FR-A14 table editor draft input and tile bounds, #1136",
+  "previous_score": 46,
+  "summary": "The checked editor suite covers Unicode cursor movement, partial tiles and a narrow draft at two scales. The combined app roster built and the separate table probe passed with raw QEMU exit 33. Probe coverage does not demonstrate saved documents or complete application acceptance."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "3fc76158259c1d8935816ee3bd292fea358531bb",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a04-pdf-notice",
+  "task": "Align the announcement contract with same-page notice changes.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The presenter still suppresses unchanged repaints per visible slot and announces changed nonempty notices. All 32 renderer tests, 12 vendor tests, vendor verification, Clippy, formatting and bare check passed. Native screen reader and human accessibility acceptance remain open."
+}

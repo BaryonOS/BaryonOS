@@ -75,7 +75,9 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Err(Error::Binding);
         };
         Ok(Self {
-            model: Model::new(),
+            // An empty input queue cannot establish focus. The first authenticated
+            // key or pointer offer activates the field and repaints its caret.
+            model: Model::with_focus(false),
             input,
             surface,
             geometry,

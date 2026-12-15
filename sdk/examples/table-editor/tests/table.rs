@@ -314,3 +314,54 @@ fn malformed_small_byte_sequences_never_panic_or_change_accepted_values_on_reope
         }
     }
 }
+
+#[test]
+fn structural_edits_respect_quoted_empty_fields_and_record_terminators() {
+    // Eight bytes for the first row, then four for the second.
+    let csv = b"\"a\"\"b\"\r\nxy\r\n";
+    for (row, extra) in [(true, 4), (false, 6)] {
+        for fits in [false, true] {
+            let limit = csv.len() + extra - usize::from(!fits);
+            let mut t = Table::import(
+                csv,
+                Limits {
+                    output_bytes: limit,
+                    ..Limits::default()
+                },
+            )
+            .unwrap();
+            let result = if row {
+                t.insert_row(1)
+            } else {
+                t.insert_column(0)
+            };
+            if fits {
+                result.unwrap();
+                assert_eq!(t.export().unwrap().len(), limit);
+            } else {
+                assert_eq!(result, Err(Error::OutputLimit));
+                assert_eq!((t.rows(), t.columns()), (2, 1));
+                assert_eq!(t.export().unwrap(), csv);
+            }
+        }
+    }
+}
+
+#[test]
+fn first_record_counts_every_empty_column() {
+    let mut t = Table::import(
+        b"",
+        Limits {
+            output_bytes: 6,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    t.insert_column(0).unwrap();
+    t.insert_column(1).unwrap();
+    assert_eq!(t.insert_row(0), Err(Error::OutputLimit));
+    assert_eq!(t.rows(), 0);
+    t.delete_column(1).unwrap();
+    t.insert_row(0).unwrap();
+    assert_eq!(t.export().unwrap(), b"\"\"\r\n");
+}

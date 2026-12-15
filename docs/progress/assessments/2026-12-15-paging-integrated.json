@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "b3b40f262017f5322620a351586b3cc71ec6bdcf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Check recovery paging on the integrated Files baseline",
+  "previous_score": 46,
+  "summary": "The nine-file delta is identical across the parent squash. English and Dutch tests, formatting and Clippy passed. Native Materiaal normal, delete, undelete and purge runs each returned raw 33. These checks cover QEMU recovery paths and do not establish physical-device recovery or a new criterion."
+}

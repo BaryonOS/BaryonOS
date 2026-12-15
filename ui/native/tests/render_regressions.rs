@@ -1,5 +1,8 @@
 use nieuw_os_document_session::volume::{Error as StorageError, ListEntry};
-use nieuw_os_graphics::{Font, Size, Weight};
+use nieuw_os_graphics::{
+    text::labels::{DUTCH, ENGLISH, UI},
+    Font, Size, Weight,
+};
 use nieuw_os_materiaal::{
     controller::{Error as UiError, Focus, Screen, Status, View},
     design,
@@ -38,6 +41,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         can_inspect: false,
         saving: false,
         document_dirty: false,
+        app_close_requested: false,
         cursor: None,
         document_menu: None,
     }
@@ -54,9 +58,9 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
     let viewport = Viewport::new(800, 720, Scale::Percent100, 1).unwrap();
     let frame = Frame::new(view(viewport, &objects));
 
-    let mut nodes = [SemanticNode::EMPTY; 16];
+    let mut nodes = [SemanticNode::EMPTY; 17];
     let count = frame.semantics(&mut nodes).unwrap();
-    assert_eq!(count, 16);
+    assert_eq!(count, 17);
     assert_eq!(
         nodes[..count]
             .iter()
@@ -72,7 +76,7 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
         .any(|node| node.id == SemanticId::NextPage));
     assert_eq!(nodes[count - 1].id, SemanticId::Status);
 
-    let mut short = [SemanticNode::EMPTY; 15];
+    let mut short = [SemanticNode::EMPTY; 16];
     assert!(frame.semantics(&mut short).is_err());
     assert!(short.iter().all(|node| node.id == SemanticId::Empty));
 }
@@ -120,6 +124,155 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
         }
     }
     pixels
+}
+
+#[test]
+fn library_search_scope_is_visible_and_accessible_at_both_scales() {
+    assert_eq!(ENGLISH.search_hint, "Search by name or content · Ctrl+F");
+    assert_eq!(DUTCH.search_hint, "Zoek op naam en inhoud · Ctrl+F");
+    assert_eq!(ENGLISH.search_files, "Search by name or content");
+    assert_eq!(DUTCH.search_files, "Zoek op naam en inhoud");
+    assert_eq!(ENGLISH.search_compact, "Name/content");
+    assert_eq!(DUTCH.search_compact, "Naam/inhoud");
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            for (width, height, scale, expected) in [
+                (1280, 720, Scale::Percent100, UI.search_files),
+                (1920, 1080, Scale::Percent200, UI.search_files),
+                (320, 300, Scale::Percent100, UI.search_compact),
+                (640, 600, Scale::Percent200, UI.search_compact),
+            ] {
+                let host = common::Host::new();
+                let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut ui = common::controller(
+                    &host,
+                    nieuw_os_document_session::EditMode::ReadOnly,
+                    nieuw_os_document_session::volume::Buffers {
+                        draft: &mut d,
+                        original: &mut o,
+                        staging: &mut s,
+                    },
+                );
+                let viewport = Viewport::new(width, height, scale, 2).unwrap();
+                ui.resize(viewport).unwrap();
+                ui.refresh().unwrap();
+                let field = Layout::for_screen(viewport, Screen::Material).search;
+                let factor = scale.factor();
+                let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
+                assert!(font.measure(expected) <= (field.width - 24) * factor);
+                for high_contrast in [false, true] {
+                    ui.set_search_query("").unwrap();
+                    let mut empty = ui.view();
+                    empty.focus = Focus::New;
+                    empty.high_contrast = high_contrast;
+                    let frame = Frame::new(empty);
+                    let mut nodes = [SemanticNode::EMPTY; 16];
+                    let count = frame.semantics(&mut nodes).unwrap();
+                    let search = nodes[..count].iter().find(|node| node.id == SemanticId::LibrarySearch).unwrap();
+                    assert_eq!(search.label, UI.search_hint);
+                    assert!(search.actions.set_value);
+                    let placeholder = image(&frame, width, height);
+                    // Enter the expected hint through the real controller. Its
+                    // glyph mask must match the placeholder exactly; elision or
+                    // the old label cannot pass by merely fitting the rectangle.
+                    ui.set_search_query(expected).unwrap();
+                    let mut value = ui.view();
+                    value.focus = Focus::New;
+                    value.high_contrast = high_contrast;
+                    let typed = image(&Frame::new(value), width, height);
+                    let background = ((field.y + 8) * factor * width + (field.x + 12) * factor) as usize;
+                    let mut ink = 0;
+                    for y in (field.y + 10) * factor..(field.y + 34) * factor {
+                        for x in (field.x + 12) * factor..(field.x + field.width - 12) * factor {
+                            let at = (y * width + x) as usize;
+                            let expected_ink = typed[at] != typed[background];
+                            ink += usize::from(expected_ink);
+                            assert_eq!(placeholder[at] != placeholder[background], expected_ink,
+                                "{width}x{height}, {scale:?}, contrast {high_contrast}, pixel {x},{y}");
+                        }
+                    }
+                    assert!(ink > 0);
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library() {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            for (width, height, scale) in [
+                (1280, 720, Scale::Percent100),
+                (1920, 1080, Scale::Percent200),
+                (320, 288, Scale::Percent100),
+                (640, 576, Scale::Percent200),
+                (320, 300, Scale::Percent100),
+                (640, 600, Scale::Percent200),
+                (320, 240, Scale::Percent100),
+                (640, 480, Scale::Percent200),
+            ] {
+                let host = common::Host::new();
+                let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+                let mut ui = common::controller(
+                    &host,
+                    nieuw_os_document_session::EditMode::ReadWrite,
+                    nieuw_os_document_session::volume::Buffers {
+                        draft: &mut draft,
+                        original: &mut original,
+                        staging: &mut staging,
+                    },
+                );
+                let viewport = Viewport::new(width, height, scale, 2).unwrap();
+                ui.resize(viewport).unwrap();
+                ui.refresh().unwrap();
+                let layout = Layout::for_screen(viewport, Screen::Material);
+                for high_contrast in [false, true] {
+                    ui.set_search_query("").unwrap();
+                    let mut empty_view = ui.view();
+                    empty_view.high_contrast = high_contrast;
+                    let empty = image(&Frame::new(empty_view), width, height);
+                    ui.set_search_query("onbekend").unwrap();
+                    let mut missing_view = ui.view();
+                    missing_view.high_contrast = high_contrast;
+                    let missing = image(&Frame::new(missing_view), width, height);
+                    // Inspect the list body only: a changed search field cannot
+                    // make this pass while the old empty-library copy remains.
+                    let factor = scale.factor();
+                    assert!(
+                        (layout.list_top * factor..layout.list_bottom * factor).any(|y| {
+                            (layout.content_left() * factor..width - design::PAD * factor)
+                                .any(|x| empty[(y * width + x) as usize] != missing[(y * width + x) as usize])
+                        }),
+                        "{width}x{height}, {scale:?}, high contrast {high_contrast}: search miss reused empty-library copy"
+                    );
+                    // The button is painted before the empty copy. Neither the
+                    // title nor a second body line may overwrite its pixels.
+                    let button = layout.recently_deleted.physical(scale);
+                    for y in button.y..button.y + button.height {
+                        let start = (y * width + button.x) as usize;
+                        let end = start + button.width as usize;
+                        assert_eq!(&empty[start..end], &missing[start..end],
+                                   "empty copy overlaps Recently deleted at {width}x{height}, y={y}");
+                    }
+                    ui.set_search_query("").unwrap();
+                    let mut cleared_view = ui.view();
+                    cleared_view.high_contrast = high_contrast;
+                    assert_eq!(
+                        image(&Frame::new(cleared_view), width, height),
+                        empty,
+                        "clearing the query must restore the same empty-library frame"
+                    );
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]
@@ -255,7 +408,7 @@ fn desktop_home_card_follows_the_real_library_state_and_stays_above_the_bar() {
                 && inside != above,
             "home paint follows the same compact layout as hit testing"
         );
-        assert_eq!(start_label, "Zenit");
+        assert_eq!(start_label, "Menu");
     }
 
     let viewport = Viewport::new(768, 536, Scale::Percent100, 1).unwrap();
@@ -312,6 +465,35 @@ fn desktop_home_card_follows_the_real_library_state_and_stays_above_the_bar() {
         }),
         "the home surface must reflect whether the real library has documents"
     );
+}
+
+#[test]
+fn primary_button_has_a_visible_focus_gap() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let viewport = Viewport::new(800, 600, scale, 1).unwrap();
+        let factor = scale.factor();
+        for high_contrast in [true, false] {
+            let theme = if high_contrast {
+                nieuw_os_graphics::theme::HIGH_CONTRAST
+            } else {
+                nieuw_os_graphics::theme::ORBITAAL_DARK
+            };
+            let mut state = view(viewport, &[]);
+            state.high_contrast = high_contrast;
+            let frame = Frame::new(state);
+            let button = frame.layout().new;
+            let x = (button.x + button.width / 2) * factor;
+            // Sample every physical scan line, including both halves at 200%.
+            for distance in 1..=4 * factor {
+                let y = button.y * factor - distance;
+                assert_eq!(
+                    pixel(&frame, x, y) == theme.accent,
+                    distance > 2 * factor,
+                    "distance={distance}, {scale:?}, high_contrast={high_contrast}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -465,7 +647,7 @@ fn orbit_dock_is_bounded_on_tiny_viewports() {
     }
 }
 
-/// Wide Editor (784 logical px and up), compact heights included: the box
+/// Wide Editor (700 logical px and up), compact heights included: the box
 /// holds one full text line, keeps the non-compact gap above the status
 /// row, and the title clears both the Rename row and the editor.
 #[test]
@@ -481,8 +663,9 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
     let gap = reference.status.y - (reference.editor.y + reference.editor.height);
     assert_eq!(gap, 16);
     let mut checked = 0;
-    for w in [784, 800, 880, 960, 1024, 1280] {
-        for h in [240, 250, 260, 287, 288, 300, 359, 360, 510, 540, 720] {
+    let mut intermediate = 0;
+    for w in (700..784).chain([784, 800, 880, 960, 1024, 1280]) {
+        for h in 240..=720 {
             for scale in [Scale::Percent100, Scale::Percent200] {
                 let k = scale.factor();
                 let Ok(viewport) = Viewport::new(w * k, h * k, scale, 1) else {
@@ -521,11 +704,23 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
                     !overlaps(title, editor),
                     "{name}: title {title:?} in {editor:?}"
                 );
+                if h < 360 {
+                    assert!(title.x >= l.tool.x + l.tool.width + 12, "{name}");
+                    assert!(title.x + title.width + 12 <= l.save.x, "{name}");
+                }
+                if w < 784 {
+                    intermediate += 1;
+                }
                 checked += 1;
             }
         }
     }
-    assert!(checked >= 66, "only {checked} viewports were valid");
+    // Physical height is capped at 1080, hence 540 logical pixels at 2x.
+    assert_eq!(intermediate, 84 * (481 + 301));
+    assert!(
+        checked - intermediate >= 66,
+        "only {checked} viewports were valid"
+    );
 }
 
 /// Independent of the renderer's own counter: the break rules of
@@ -690,23 +885,22 @@ fn sr11_library_failure_status_fits_below_the_rows() {
         let last = layout.object(rows - 1);
         let row_floor = last.y + last.height + 1;
         assert_status_fits(view(viewport, &objects), layout.status.x, row_floor);
-        // An unbreakable name wraps past its row: the status grows only below
-        // it, else keeps its layout rect (no free space, as at height 240).
-        let name = core::str::from_utf8(&long[0].name).unwrap();
-        let names = (0..rows)
-            .map(|row| {
-                let rect = layout.object(row);
-                rect.y + 6 + wrapped_lines(name, rect.width - 96, *scale) * design::LINE_HEIGHT
-            })
-            .max()
-            .unwrap();
+        // A long name may be elided but must never paint in the footer.
+        let pixels = image(&Frame::new(view(viewport, &objects)), *width, *height);
+        let titled = image(&Frame::new(view(viewport, &long)), *width, *height);
+        let footer = ((last.y + last.height) * scale.factor() * width) as usize;
+        assert_eq!(
+            pixels[footer..],
+            titled[footer..],
+            "name overflow at {width}x{height}"
+        );
         for status in failures() {
             let mut state = view(viewport, &long);
             state.status = status;
             let area = Frame::new(state).status_area();
             assert!(
-                area == layout.status || area.y >= names.max(row_floor) + 16,
-                "{width}x{height} {status:?}: status meets a wrapped name"
+                area == layout.status || area.y >= row_floor + 16,
+                "{width}x{height} {status:?}: status meets the last row"
             );
         }
     }
@@ -744,6 +938,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::RestoreRefreshFailed { revision: 2 },
         Status::NeedsSave,
         Status::PreviewUnavailable,
+        Status::SearchNamesOnly,
         Status::CollectionSavedAssignmentFailed,
         Status::InputLost,
         Status::ClipboardCopied,
@@ -751,6 +946,9 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::ClipboardSelection,
         Status::ClipboardTooLong,
         Status::ClipboardUnavailable,
+        Status::Deleted,
+        Status::Undeleted,
+        Status::Purged,
     ]
     .into_iter()
     .chain(failures())
@@ -784,6 +982,8 @@ fn sr11_every_status_fits_on_every_compact_screen() {
             Screen::Organize,
             Screen::History,
             Screen::Filter,
+            Screen::Deleted,
+            Screen::ConfirmPurge,
         ] {
             for status in every_status() {
                 let mut state = view(viewport, &objects);
@@ -822,6 +1022,16 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         Weight::Regular,
                         viewport.scale() == Scale::Percent200,
                     );
+                    assert_eq!(
+                        (area.x, area.y, area.width, area.height),
+                        (
+                            24,
+                            viewport.logical_height() - 40,
+                            viewport.logical_width() - 48,
+                            small.height().div_ceil(viewport.scale().factor())
+                        ),
+                        "{at}"
+                    );
                     let fits = |label: &str| {
                         small.measure(label).div_ceil(viewport.scale().factor())
                             <= viewport.logical_width() - 48
@@ -832,7 +1042,7 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         "{at}: compact copy although the full label fits"
                     );
                 }
-                if matches!(screen, Screen::Material | Screen::Editor) {
+                {
                     let mut nodes = [SemanticNode::EMPTY; 64];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let node = nodes[..count]
@@ -963,3 +1173,5 @@ fn sr11_painter_draws_the_compact_status_text() {
         );
     }
 }
+#[allow(dead_code)]
+mod common;

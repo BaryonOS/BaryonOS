@@ -16,12 +16,26 @@ from tools.tests import test_ipc_wait
 
 
 class NativeTpmTranscriptTests(unittest.TestCase):
+    def test_comparison_state_is_disposable_even_on_snapshot_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(probe, "ROOT", Path(tmp)), \
+                patch.object(probe, "BUILD", Path(tmp)), patch.object(probe, "swtpm", return_value=("test", {})):
+            retained = probe.fresh_state()
+            sentinel = retained / "state" / "keep"
+            sentinel.write_bytes(b"fixture")
+            with patch.object(tpm_seed, "snapshot", side_effect=[{"new": True}, ValueError("fixture")]):
+                self.assertEqual(probe.fresh_snapshot(), {"new": True})
+                self.assertEqual(list(retained.parent.iterdir()), [retained])
+                with self.assertRaisesRegex(ValueError, "fixture"):
+                    probe.fresh_snapshot()
+            self.assertEqual(list(retained.parent.iterdir()), [retained])
+            self.assertEqual(sentinel.read_bytes(), b"fixture")
+
     LOADER = ("LOADER-TPM:TCG2:PRESENT\nLOADER-TPM:BANKS:000000000000000f\n"
               "LOADER-TPM:PERMANENT:0000000000000400\nLOADER-TPM:PCR13:ZERO\n"
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")
 
     HAUTH = ("LOADER-HAUTH:BEGIN\nLOADER-HAUTH:PERMANENT:{permanent:016x}\n{mode}\n"
-             "LOADER-HAUTH:BOUND\n{lockout}\nLOADER-HAUTH:PCR13:CLOSED\n"
+             "LOADER-HAUTH:BOUND\n{first}\n{second}\nLOADER-HAUTH:PCR13:CLOSED\n"
              + "".join(f"{line}\n" for line in probe.closed_banks(0xF) + probe.closed_events(0xF)) +
              "LOADER-HAUTH:EVENTLOG:CLOSED\n"
              "LOADER-HAUTH:READ:REFUSED\nLOADER-HAUTH:OWNER:REFUSED\n"
@@ -36,8 +50,10 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                     + "".join(f"{step}\n" for step in steps))
         if case in probe.PROVISIONED:
             mode, lockout, bits = probe.hauth_mode(case, boot)
-            hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, lockout=lockout,
-                                      da=int(case in probe.DA_SEEDED))
+            policy = probe.DA_KEPT if case == "loader-hauth-da-cut" else probe.DA_SET
+            first, second = (policy, probe.SET) if lockout == probe.SET else (probe.DA_KEPT, probe.KEPT)
+            hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, first=first,
+                                      second=second, da=int(case in probe.DA_SEEDED))
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + hauth + self.transcript("normal")
         if case == "loader-probe":
             return self.LOADER + self.transcript("normal")
@@ -317,6 +333,42 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         self.assertNotIn(("loader-hauth", 1), provision)
         self.assertEqual([probe.loader(case) for case in ("normal", "loader-probe")], [None, "tpm-loader-probe-test"])
 
+    def test_da_policy_is_verified_before_committing_lockout_auth(self):
+        for case, policy in (("loader-hauth", probe.DA_SET),
+                             ("loader-hauth-lockout-cut", probe.DA_SET),
+                             ("loader-hauth-da-cut", probe.DA_KEPT)):
+            with self.subTest(case=case):
+                expected = probe.markers(case)
+                self.assertLess(expected.index("LOADER-HAUTH:BOUND"), expected.index(policy))
+                self.assertLess(expected.index(policy), expected.index(probe.SET))
+                repaired = self.transcript(case)
+                self.assertEqual(probe.evaluate(repaired, case)["HAUTH_DA_COUNTER"], 0)
+                bad = repaired.replace(policy + "\n" + probe.SET, probe.SET + "\n" + policy)
+                self.assertNotEqual(bad, repaired)
+                with self.assertRaises(ValueError):
+                    probe.evaluate(bad, case)
+                self.assertEqual(probe.markers(case, 1), probe.markers("loader-hauth", 1))
+
+    def test_existing_lockout_is_reported_only_after_policy_verification(self):
+        case = "loader-hauth-foreign-lockout"
+        refused = self.transcript(case)
+        self.assertNotIn(probe.KEPT, refused.splitlines())
+        with self.assertRaises(ValueError):
+            probe.evaluate(refused.replace(probe.CLOSED, probe.KEPT + "\n" + probe.CLOSED), case)
+        ok = self.transcript("loader-hauth", 1)
+        self.assertLess(ok.index(probe.DA_KEPT), ok.index(probe.KEPT))
+        with self.assertRaises(ValueError):
+            probe.evaluate(ok.replace(probe.DA_KEPT + "\n" + probe.KEPT, probe.KEPT + "\n" + probe.DA_KEPT),
+                           "loader-hauth", 1)
+
+    def test_counted_seed_survives_verification_boot(self):
+        case = "loader-hauth-da-counted"
+        self.assertEqual(probe.BOOTS.get(case, 1), 2)
+        self.assertEqual(probe.loader(case, 1), probe.VERIFY)
+        self.assertEqual(probe.evaluate(self.transcript(case, 1), case, 1)["HAUTH_DA_COUNTER"], 1)
+        with self.assertRaises(ValueError):
+            probe.evaluate(self.transcript("loader-hauth", 1), case, 1)
+
     def test_lockout_cut_only_sets_lockout_auth_then_verifies_like_loader_hauth(self):
         case = "loader-hauth-lockout-cut"
         repaired = self.transcript(case)
@@ -331,6 +383,10 @@ class NativeTpmTranscriptTests(unittest.TestCase):
             (repaired, "loader-hauth", 0), (repaired, "loader-hauth", 1), (repaired, case, 1),
             (repaired.replace(probe.SET, probe.KEPT), case, 0),
             (repaired + probe.KEPT + "\n", case, 0),
+            # The DA parameters precede the lockoutAuth commit: one line, the matching one.
+            (repaired.replace(probe.DA_SET, probe.DA_KEPT), case, 0),
+            (repaired.replace(probe.DA_SET + "\n", ""), case, 0),
+            (repaired + probe.DA_KEPT + "\n", case, 0),
             *((repaired.replace("HAUTH:PERMANENT:0000000000000401", f"HAUTH:PERMANENT:{value:016x}"), case, 0)
               for value in (0x400, 0x405)),
         ):
@@ -569,6 +625,25 @@ class TpmSeedTests(unittest.TestCase):
                 else:
                     self.assertNotIn(state["hauth"]["name"], self.names.values())
 
+    def test_foreign_lockout_is_nonmatching_even_when_initial_policy_matches(self):
+        with tpm_seed.server(*self.tool, self.directory) as tpm:
+            tpm.ok("DictionaryAttackParameters", struct.pack(">I", tpm_seed.RH_LOCKOUT),
+                   tpm_seed.password(), struct.pack(">III", 32, 600, 86400))
+            tpm_seed.foreign_lockout(tpm)
+            self.assertEqual(tuple(tpm.property(pt) for pt in (0x20F, 0x210, 0x211)), (32, 601, 86400))
+
+    def test_da_cut_refuses_drift_during_policy_readback(self):
+        with tpm_seed.server(*self.tool, self.directory) as tpm:
+            read = tpm.property
+
+            def changed_recovery_time(pt):
+                value = read(pt)
+                return value + 1 if pt == 0x210 else value
+
+            with patch.object(tpm, "property", side_effect=changed_recovery_time):
+                with self.assertRaisesRegex(RuntimeError, "DA policy"):
+                    tpm_seed.da_cut(tpm)
+
     def test_clear_leaves_the_public_state_of_a_new_tpm(self):
         # REL-05 §7.9: after TPM2_Clear nothing the loader reads differs from a never-provisioned TPM.
         fresh, cleared = self.directory / "fresh", self.directory / "cleared"
@@ -587,6 +662,8 @@ class TpmSeedTests(unittest.TestCase):
         for name, permanent, hauth, lrec in (("hauth-defined", 0, "NAME_HAUTH", None),
                                              ("hauth-written", 0, "NAME_HAUTH_WRITTEN", None),
                                              ("lrec-written", 0, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             ("foreign-lockout", 5, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
+                                             ("da-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
                                              ("lockout-cut", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN"),
                                              # Publicly identical to lockout-cut: only PolicySecret tells them apart.
                                              ("foreign-planted", 1, "NAME_HAUTH_WRITTEN", "NAME_LREC_WRITTEN")):

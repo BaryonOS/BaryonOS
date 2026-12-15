@@ -55,6 +55,77 @@ class HostLogRouting(unittest.TestCase):
                     expected = original + '\n' if original else ''
                     self.assertEqual((destination / (self.stem + member)).read_text(), expected)
 
+    def test_sibling_raw_checks_are_bound_to_the_calling_suite(self):
+        import capture_m6b
+        import capture_m6c
+
+        for tool in (capture_m6b, capture_m6c):
+            build = self.root / tool.__name__
+            with self.subTest(tool=tool.__name__), patch.object(tool, "BUILD", build), \
+                    patch.object(tool, "is_success", return_value=True):
+                for root in (build, self.build):
+                    directory = root / "run" / tool.__name__
+                    directory.mkdir(parents=True)
+                    for name in (*tool.M1_ARTIFACTS, "serial.txt", "stderr.txt"):
+                        path = directory / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b"")
+                    report = dict(passed=True, run_directory=str(directory), source_fingerprint_version=3,
+                                  source_sha256="fixture", stdout="", stderr="", raw_qemu_exit=33,
+                                  timed_out=False, artifact_sha256={name: tool.sha256(directory / name)
+                                                                   for name in tool.M1_ARTIFACTS})
+                    if root == build:
+                        tool.check_m1_run(directory, report, "fixture")
+                    else:
+                        with self.assertRaises(ValueError):
+                            tool.check_m1_run(directory, report, "fixture")
+
+    def test_sibling_capture_suites_reject_links_in_their_own_build_roots(self):
+        import capture_m6b
+        import capture_m6c
+
+        outside = self.root / "other.json"
+        outside.write_text("{}")
+        for tool, phase in ((capture_m6b, "m6b"), (capture_m6c, "m6c")):
+            with self.subTest(phase=phase), patch.object(tool, "ROOT", self.root), \
+                    patch.object(tool, "BUILD", self.build), patch.object(tool, "source_hash", return_value="fixture"):
+                suite = self.build / f"{phase}-test-results.json"
+                suite.symlink_to(outside)
+                with self.assertRaisesRegex(ValueError, "evidence source"):
+                    tool.capture()
+                self.assertFalse(tool.archive_destination().exists())
+
+    def test_suite_and_guest_reports_refuse_source_links(self):
+        self.write_fixture('.stderr.txt')
+        suite = self.build / "m6-test-results.json"
+        outside = self.root / "other.json"
+        suite.rename(outside)
+        suite.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "evidence source"):
+            self.run_capture()
+        suite.unlink()
+        run = self.build / "run" / "sample"
+        run.mkdir(parents=True)
+        (run / "result.json").symlink_to(outside)
+        data = json.loads(outside.read_text())
+        data["results"][0]["evidence"] = str(run)
+        suite.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "evidence source"):
+            self.run_capture()
+        self.assertFalse((self.root / "docs/verification/m6a").exists())
+
+    def test_rejected_log_leaves_existing_publication_unchanged(self):
+        self.write_fixture('.stderr.txt')
+        destination = self.root / 'docs/verification/m6a'
+        destination.mkdir(parents=True)
+        prior = destination / (self.stem + '.stderr.txt')
+        prior.write_text('published')
+        with patch.object(capture, 'scrub_tree', side_effect=ValueError("rejected")):
+            with self.assertRaisesRegex(ValueError, "rejected"):
+                self.run_capture()
+        self.assertEqual(list(destination.iterdir()), [prior])
+        self.assertEqual(prior.read_text(), 'published')
+
     def test_stdout_and_stderr_evidence_reject_failed_host_commands(self):
         for suffix in ('.stdout.txt', '.stderr.txt'):
             with self.subTest(evidence=suffix):

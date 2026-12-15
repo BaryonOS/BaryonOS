@@ -75,6 +75,9 @@ struct Evidence {
     /// L01 R8b: the six distinct forged handle values given to the persona.
     #[cfg(feature = "test-net-service-ai-deny")]
     ai_forged: [u64; 6],
+    /// K n3: the persona's 0x20 sends the kernel refused (rax < 0).
+    #[cfg(feature = "test-net-service-ai-deny")]
+    ai_ipc_denied: u64,
     /// Service loop count (word 408) the AI fence waits for after the exit.
     #[cfg(feature = "test-net-service-ai-deny")]
     ai_settle: u64,
@@ -106,6 +109,8 @@ static mut EVIDENCE: Evidence = Evidence {
     #[cfg(feature = "test-net-service-ai-deny")]
     ai_forged: [0; 6],
     #[cfg(feature = "test-net-service-ai-deny")]
+    ai_ipc_denied: 0,
+    #[cfg(feature = "test-net-service-ai-deny")]
     ai_settle: 0,
     exhaustion_released: 0,
     sweep_settle: 0,
@@ -119,6 +124,14 @@ static mut EVIDENCE: Evidence = Evidence {
     #[cfg(feature = "test-net-service-baseline")]
     slot_handles: [(0, 0); 2],
 };
+/// K n3: called by the kernel after every `m4::syscall`, so the fence counts
+/// refused sends itself instead of trusting the persona's word 416.
+#[cfg(feature = "test-net-service-ai-deny")]
+pub(super) fn ipc_result(slot: usize, number: u64, result: i64) {
+    if slot == 3 && number == 0x20 && result < 0 {
+        evidence().ai_ipc_denied += 1;
+    }
+}
 fn evidence() -> &'static mut Evidence {
     // SAFETY: KERNEL held, IF=0; no borrow survives a scheduling point or cleanup.
     unsafe { &mut *ptr::addr_of_mut!(EVIDENCE) }
@@ -1054,6 +1067,7 @@ fn ai_fence(s: &mut State) {
     let queued = m4::engine().stats().queued_messages as u64;
     print_number(b"NETSVC:AI_TX_SUBMITTED:", submitted);
     print_number(b"NETSVC:AI_NET_DENIED:", denied);
+    print_number(b"NETSVC:AI_IPC_DENIED:", evidence().ai_ipc_denied);
     print_number(b"NETSVC:AI_SPAWN_DENIED:", spawn_denied);
     print_number(b"NETSVC:AI_QUEUED:", queued);
     for (index, value) in evidence().ai_forged.into_iter().enumerate() {
@@ -1061,6 +1075,10 @@ fn ai_fence(s: &mut State) {
     }
     require(submitted == 0, b"AI_WIRE_TX");
     require(denied == AI_NET_ATTEMPTS, b"AI_NET_DENIED");
+    require(
+        evidence().ai_ipc_denied == AI_IPC_ATTEMPTS,
+        b"AI_IPC_DENIED",
+    );
     require(spawn_denied == AI_SPAWN_ATTEMPTS, b"AI_SPAWN_DENIED");
     require(queued == 0, b"AI_QUEUED");
     evidence().ai_released = s.ticks.max(1);

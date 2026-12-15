@@ -5,10 +5,13 @@ so this file itself never contains a literal that looks like personal data
 (owner decision of 2 December 2026).
 """
 
+import bz2
 import contextlib
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import sys
 import tempfile
@@ -143,10 +146,13 @@ class TextScrub(unittest.TestCase):
             log = prefix + LINUX_ROOT.encode() + b"/a"
             self.assertEqual(scrubber.data(log), prefix + b"<repo>/a")
 
-    def test_utf16_text_is_not_misread(self):
-        scrubber = self.linux()
-        blob = b"\xff\xfe" + LINUX_ROOT.encode("utf-16-le")
-        self.assertEqual(scrubber.data(blob), blob)
+    def test_utf16_text_preserves_order_and_non_path_bytes(self):
+        for codec in ("utf-16-le", "utf-16-be"):
+            with self.subTest(codec=codec):
+                source = ("\ufeffλ " + LINUX_ROOT + "/x\r\n").encode(codec)
+                self.assertEqual(self.linux().data(source), "\ufeffλ <repo>/x\r\n".encode(codec))
+                clean = "\ufeffclean λ".encode(codec)
+                self.assertEqual(self.linux().data(clean), clean)
 
     def test_root_home_and_slash_home_are_never_tokens_for_everything(self):
         scrubber = ep.Scrubber(root=LINUX_ROOT, home="/")
@@ -179,7 +185,7 @@ class ArchiveScrub(unittest.TestCase):
 
     def test_raw_serial_log_hash_is_rebound(self):
         serial = b"\x00\xffOVMF " + LINUX_ROOT.encode() + b"/build/run/x/vars.fd\nM1:PASS\n"
-        binary = b"\x7fELF" + LINUX_ROOT.encode()
+        binary = b"\x7fELF" + b"safe test payload"
         sums = f"{sha(serial)}  serial.txt\n{sha(binary)}  kernel.elf\n".encode()
         out = ep.scrub_archive({"serial.txt": serial, "kernel.elf": binary, "SUMS": sums}, self.scrubber)
         published = out.files
@@ -187,6 +193,104 @@ class ArchiveScrub(unittest.TestCase):
         self.assertIs(published["kernel.elf"], binary)
         self.assertEqual(published["SUMS"].decode().split()[0], sha(published["serial.txt"]))
         self.assertNotIn(sha(serial).encode(), b"".join(published.values()))
+
+    def test_never_publish_host_identity_in_opaque_evidence(self):
+        for raw in (LINUX_ROOT.encode(), LINUX_HOME.encode("utf-16-le"),
+                    WIN_ROOT.encode("utf-16-be"), WSL_OTHER.encode()):
+            for payload in (b"\x7fELF" + raw, gzip.compress(raw, mtime=0)):
+                with self.subTest(size=len(payload)):
+                    with self.assertRaises(ValueError) as error:
+                        ep.scrub_archive({"capture": payload}, self.scrubber)
+                    self.assertNotIn(USER, str(error.exception))
+
+    def test_clean_gzip_is_identical_and_invalid_or_large_streams_fail(self):
+        clean = gzip.compress(b"session passed", mtime=0)
+        self.assertIs(ep.scrub_archive({"log.gz": clean}, self.scrubber).files["log.gz"], clean)
+        with unittest.mock.patch.object(ep, "MAX_EXPANDED_LOG", 16):
+            for blob in (clean[:-3], clean + clean, gzip.compress(clean, mtime=0)):
+                with self.assertRaises(ValueError):
+                    ep.scrub_archive({"log.gz": blob}, self.scrubber)
+
+    def test_gzip_checks_decoded_utf16_without_nul_bytes(self):
+        value = "測試識別"
+        scrubber = ep.Scrubber(root=LINUX_ROOT, denylist=[value])
+        for encoding in ("utf-16-le", "utf-16-be"):
+            raw = ("\ufeff" + value).encode(encoding)
+            self.assertNotIn(b"\x00", raw)
+            with self.subTest(encoding=encoding), self.assertRaises(ValueError):
+                ep.scrub_archive({"log.gz": gzip.compress(raw, mtime=0)}, scrubber)
+
+    def test_compression_cannot_hide_malformed_utf16(self):
+        for bom in (b"\xff\xfe", b"\xfe\xff"):
+            for payload in (bom + b"x", gzip.compress(bom + b"x", mtime=0)):
+                with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "UTF-16"):
+                    ep.scrub_archive({"log": payload}, self.scrubber)
+
+    def test_immutable_filename_cannot_retain_a_superseded_digest(self):
+        raw = LINUX_ROOT.encode()
+        name = f"logs/{sha(raw).upper()}.txt"
+        sums = f"{sha(raw)}  {name}".encode()
+        with self.assertRaisesRegex(ValueError, "file name"):
+            ep.scrub_archive({name: raw, "SUMS": sums}, self.scrubber)
+
+    def test_denylist_collision_must_not_damage_or_publish_a_checksum(self):
+        raw = LINUX_ROOT.encode()
+        for digest in (sha(b"unchanged"), sha(b"<repo>")):
+            scrubber = ep.Scrubber(root=LINUX_ROOT, denylist=[digest[5:17]])
+            with self.subTest(digest=digest), self.assertRaisesRegex(ValueError, "digest"):
+                ep.scrub_archive({"raw": raw, "other": b"unchanged",
+                                  "SUMS": f"{sha(raw)}  raw\n{sha(b'unchanged')}  other".encode()}, scrubber)
+
+    def test_opaque_manifests_must_not_retain_superseded_hashes(self):
+        raw = ("\ufeff" + LINUX_ROOT + "/run").encode("utf-16-le")
+        log_manifest = (sha(raw) + "  serial.txt").encode()
+        nested = (sha(log_manifest) + "  manifest").encode("utf-16-le")
+        for blob in (gzip.compress(log_manifest, mtime=0), gzip.compress(nested, mtime=0),
+                     b"\x7fELF" + log_manifest):
+            with self.subTest(size=len(blob)), self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "manifest": log_manifest, "opaque": blob}, self.scrubber)
+
+    def test_nul_terminated_checksum_is_rebound_before_opaque_validation(self):
+        raw = LINUX_ROOT.encode()
+        manifest = (sha(raw) + "  serial.txt\x00").encode()
+        out = ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+        self.assertEqual(out.files["SUMS"], (sha(out.files["serial.txt"]) + "  serial.txt\x00").encode())
+
+    def test_unmarked_interleaved_manifest_cannot_keep_a_raw_digest(self):
+        raw = LINUX_ROOT.encode()
+        for codec in ("utf-16-le", "utf-16-be"):
+            manifest = (sha(raw) + "  serial.txt").encode(codec)
+            with self.subTest(codec=codec), self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+
+    def test_unsupported_archive_formats_are_not_published(self):
+        raw = LINUX_ROOT.encode()
+        for data in (bz2.compress(raw), lzma.compress(raw), b"PK\x03\x04payload", b"\x28\xb5\x2f\xfdpayload"):
+            with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                ep.scrub_archive({"capture": data}, self.scrubber)
+
+    def test_opaque_utf16_unicode_accounts_and_uppercase_hashes(self):
+        raw = LINUX_ROOT.encode()
+        for codec in ("utf-16-le", "utf-16-be"):
+            path = (S + "home" + S + "üfixture").encode(codec)
+            for data in (path, gzip.compress(path, mtime=0), b"\x7fELF!" + path):
+                with self.subTest(codec=codec, size=len(data)), self.assertRaises(ValueError):
+                    ep.scrub_archive({"capture": data}, self.scrubber)
+        for codec in ("utf-8", "utf-16"):
+            manifest = (sha(raw).upper() + "  serial.txt").encode(codec)
+            out = ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+            self.assertEqual(out.files["SUMS"].decode(codec).split()[0].lower(), sha(out.files["serial.txt"]))
+            with self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "capture": gzip.compress(manifest, mtime=0)}, self.scrubber)
+
+    def test_utf16_hash_references_are_rebound(self):
+        for codec in ("utf-16-le", "utf-16-be"):
+            raw = ("\ufeff" + LINUX_ROOT + "/run").encode(codec)
+            sums = ("\ufeff" + sha(raw) + "  serial.txt").encode(codec)
+            out = ep.scrub_archive({"serial.txt": raw, "SUMS": sums}, self.scrubber)
+            expected = "\ufeff<repo>/run".encode(codec)
+            self.assertEqual(out.files["serial.txt"], expected)
+            self.assertEqual(out.files["SUMS"], ("\ufeff" + sha(expected) + "  serial.txt").encode(codec))
 
     def test_unchanged_archive_is_returned_as_is(self):
         files = {"a.txt": b"M1:PASS\n", "b.json": json.dumps({"sha": sha(b"M1:PASS\n")}).encode()}
@@ -196,7 +300,7 @@ class ArchiveScrub(unittest.TestCase):
 
 
 class TreeAndCli(unittest.TestCase):
-    def test_scrub_tree_in_place_keeps_mode_and_ignores_symlinks(self):
+    def test_scrub_tree_rejects_links_before_writing_and_keeps_mode(self):
         scrubber = ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -207,26 +311,65 @@ class TreeAndCli(unittest.TestCase):
             report = tree / "0-normal" / "result.json"
             report.write_text(json.dumps({"run_directory": LINUX_ROOT + "/build/run/a"}))
             os.chmod(report, 0o640)
-            (tree / "link.txt").symlink_to(outside)
+            link = tree / "link.txt"
+            link.symlink_to(outside)
+            before = report.read_bytes()
+            with self.assertRaises(ValueError):
+                ep.scrub_tree(tree, scrubber)
+            self.assertEqual(report.read_bytes(), before)
+            self.assertEqual(outside.read_text(), LINUX_HOME + "\n")
+            link.unlink()
             result = ep.scrub_tree(tree, scrubber)
             self.assertEqual(result.changed, ["0-normal/result.json"])
             self.assertEqual(json.loads(report.read_text())["run_directory"], "<repo>/build/run/a")
             self.assertEqual(report.stat().st_mode & 0o777, 0o640)
             self.assertEqual(outside.read_text(), LINUX_HOME + "\n")
+            link.symlink_to(outside)
             with self.assertRaises(ValueError):
-                ep.scrub_tree(tree / "link.txt", scrubber)
+                ep.scrub_tree(link, scrubber)
 
-    def test_check_reports_the_file_but_never_the_value(self):
+    def test_shared_file_cannot_rewrite_local_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = base / "stage"
+            tree.mkdir()
+            source = base / "raw"
+            source.write_bytes(LINUX_ROOT.encode())
+            os.link(source, tree / "log")
+            with self.assertRaises(ValueError):
+                ep.scrub_tree(tree, ep.Scrubber(root=LINUX_ROOT))
+            self.assertEqual(source.read_bytes(), LINUX_ROOT.encode())
+
+    def test_ambiguous_interleaved_and_malformed_text_refused_before_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            source = tree / "first"
+            source.write_bytes(LINUX_ROOT.encode())
+            for value in (LINUX_ROOT.encode("utf-16-le"), LINUX_ROOT.encode("utf-16-be"),
+                          b"\xff\xfeA", b"\xfe\xffA", b"\x7fELF" + LINUX_HOME.encode()):
+                with self.subTest(length=len(value)):
+                    (tree / "second").write_bytes(value)
+                    with self.assertRaises(ValueError):
+                        ep.scrub_tree(tree, ep.Scrubber(root=LINUX_ROOT))
+                    self.assertEqual(source.read_bytes(), LINUX_ROOT.encode())
+
+    def test_check_reports_failure_without_echoing_path_or_value(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 unittest.mock.patch.object(ep.Scrubber, "for_host",
                                   return_value=ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)):
-            path = Path(tmp) / "r.json"
+            path = Path(tmp) / (USER + ".json")
             path.write_text(LINUX_ROOT + "/build")
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 status = ep.main(["check", str(path)])
             self.assertEqual(status, 1)
             self.assertNotIn(USER, output.getvalue())
+            for blob in (gzip.compress(LINUX_ROOT.encode(), mtime=0), b"\x7fELF" + LINUX_ROOT.encode()):
+                path.write_bytes(blob)
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(ep.main(["check", str(path)]), 1)
+                self.assertNotIn(USER, output.getvalue())
+                self.assertEqual(path.read_bytes(), blob)
             path.write_text("<repo>/build")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ep.main(["check", str(path)]), 0)
@@ -250,6 +393,59 @@ class TreeAndCli(unittest.TestCase):
             scrubber = ep.Scrubber.for_host()
         self.assertEqual(scrubber.text(str(ep.ROOT / "build")), "<repo>/build")
         self.assertEqual(scrubber.text(LINUX_HOME + "/x"), "<home>/x")
+
+
+class PrivateCapture(unittest.TestCase):
+    def test_validation_failure_never_publishes_raw_gate_files(self):
+        import capture_keyring
+        import capture_supervisor
+        import capture_update
+        import capture_volume
+
+        for tool in (capture_keyring, capture_supervisor, capture_update, capture_volume):
+            with self.subTest(tool=tool.__name__), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                build = root / "build"
+                run = build / "run" / "sample"
+                run.mkdir(parents=True)
+                name = tool.__name__.removeprefix("capture_")
+                dest = root / "docs" / "verification" / "nested" / name
+                stage = dict(run_directory=str(run), case="normal", stage="normal")
+                summary = dict(passed=True, status="completed", source_sha256="fixture", stages=[stage])
+                (build / f"{name}-gate.json").write_text(json.dumps(summary))
+                (run / "volume.after.img").write_bytes(b"fixture")
+                (run / "result.json").write_text(json.dumps(dict(passed=True, source_sha256="fixture",
+                                                                 after_sha256=sha(b"fixture"))))
+                (run / "stderr.txt").write_bytes(b"")
+                log = run / "serial.txt"
+                raw = b"\x7fELF" + LINUX_ROOT.encode()
+                log.write_bytes(raw)
+                with unittest.mock.patch.multiple(tool, ROOT=root, BUILD=build), \
+                        unittest.mock.patch.object(sys, "argv", ["capture", "--destination", str(dest)]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(ValueError):
+                        tool.main()
+                    self.assertFalse(dest.exists())
+                    self.assertEqual(log.read_bytes(), raw)
+                    log.unlink()
+                    other = root / "outside.txt"
+                    other.write_bytes(b"outside")
+                    log.symlink_to(other)
+                    with self.assertRaises(ValueError):
+                        tool.main()
+                    self.assertFalse(dest.exists())
+                    log.unlink()
+                    log.write_bytes(LINUX_ROOT.encode())
+                    collision = ep.Scrubber(root=LINUX_ROOT, denylist=[sha(b"<repo>")[4:20]])
+                    with unittest.mock.patch.object(ep.Scrubber, "for_host", return_value=collision):
+                        with self.assertRaisesRegex(ValueError, "checksum"):
+                            tool.main()
+                    self.assertFalse(dest.exists())
+                    self.assertEqual(tool.main(), 0)
+                    published = (dest / "0-normal" / "serial.txt").read_bytes()
+                    self.assertNotIn(USER.encode(), published)
+                    self.assertIn(sha(published), (dest / "SHA256SUMS").read_text())
+                    self.assertEqual(log.read_bytes(), LINUX_ROOT.encode())
 
 
 class Adoption(unittest.TestCase):

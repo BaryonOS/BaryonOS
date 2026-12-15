@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "518627e06a270f69bcce832bddf587578c4dc773",
+  "assessment_basis": "parent_commit",
+  "branch": "r/fr-r02-c4-evidence-20261210",
+  "task": "Record the FR-R02 C4 cold-start series as reference evidence: both measured reports (attempt 1 invalid and kept, attempt 2 PASS 100/100) with SHA-256 sums and their binding to main 8504d5d2, ZIP 47ed4a56, runner #1019 at 88c413a6 and budget 416fe113",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. C4 is reference evidence on one local KVM host; FR-R02 acceptance needs the full series and the 24 h run on C6. No hosted run, Windows host, WHPX or hardware. FR-R02 stays IN PROGRESS and no criterion is accepted."
+}

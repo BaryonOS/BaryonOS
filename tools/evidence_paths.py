@@ -21,23 +21,24 @@ manifests and recorded log hashes stay internally consistent. The raw hash of a
 changed file is never published: together with the placeholder text it would let
 a reader confirm a guessed account name.
 
-Every file that is not a known binary format is treated as text: it is decoded
-as UTF-8 with ``surrogateescape``, so a stray NUL or an invalid byte in a serial
-or firmware log does not exempt the file, and every byte outside a replaced path
-is written back exactly as it was. Known binary formats (recognised by their
-magic bytes), symlinks and special files are left alone. Network evidence such as QEMU's slirp addresses or virtual MAC addresses
-is not touched; this module removes host identity, not test data.
+UTF-16 text with a byte order mark keeps its byte order. Other logs use
+UTF-8 with surrogateescape so stray NULs and invalid bytes survive. Opaque
+evidence is never rewritten. Publication rejects matching binary content,
+ambiguous NUL-separated paths, unreadable compressed logs and links.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
 import stat
 import sys
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -45,8 +46,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import BUILD, ROOT, TARGET  # noqa: E402
 import privacy_diff_scan as privacy  # noqa: E402
 
+MAX_EXPANDED_LOG = 32 * 1024 * 1024
 PATH_RULES = ("home-path", "windows-user-path", "macos-user-path")
-HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
 # A replaced root must end at a path boundary: /x/repo must not match /x/repo2.
 TAIL = r"(?![\w.-])"
 
@@ -112,18 +114,20 @@ class Scrubber:
         """Scrub any non-binary file; a known binary format is returned unchanged."""
         if is_binary(data):
             return data
-        return _encode(self.text(_decode(data)))
+        return _encode(self.text(_decode(data)), data)
 
 
 # Magic bytes of binary formats that are never rewritten. Everything else is text,
 # including logs that contain NUL or invalid UTF-8 bytes.
-BINARY_MAGIC = (
-    b"\x7fELF",            # ELF
-    b"\x1f\x8b",           # gzip
+UNSUPPORTED_ARCHIVES = (
     b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08",  # zip
-    b"\x89PNG\r\n\x1a\n",  # PNG
     b"\xfd7zXZ\x00",       # xz
     b"\x28\xb5\x2f\xfd",   # zstd
+)
+BINARY_MAGIC = UNSUPPORTED_ARCHIVES + (
+    b"\x7fELF",            # ELF
+    b"\x1f\x8b",           # gzip
+    b"\x89PNG\r\n\x1a\n",  # PNG
     b"QFI\xfb",            # qcow2
 )
 
@@ -142,12 +146,72 @@ def is_binary(data: bytes) -> bool:
     return False
 
 
+def _encoding(data: bytes) -> str:
+    if data.startswith(b"\xff\xfe"):
+        return "utf-16-le"
+    if data.startswith(b"\xfe\xff"):
+        return "utf-16-be"
+    return "utf-8"
+
+
 def _decode(data: bytes) -> str:
-    return data.decode("utf-8", errors="surrogateescape")
+    codec = _encoding(data)
+    try:
+        return data.decode(codec, errors="surrogateescape" if codec == "utf-8" else "strict")
+    except UnicodeDecodeError:
+        raise ValueError("invalid UTF-16 evidence") from None
 
 
-def _encode(text: str) -> bytes:
-    return text.encode("utf-8", errors="surrogateescape")
+def _encode(text: str, original: bytes) -> bytes:
+    return text.encode(_encoding(original), errors="surrogateescape")
+
+
+class OpaqueIdentity(ValueError):
+    """An identity match which cannot be removed by rewriting opaque bytes."""
+
+
+def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> None:
+    # Search raw strings and NUL-interleaved strings without changing binary bytes.
+    def check(text: str) -> None:
+        # A binary prefix can end in a word character just before a drive letter.
+        text = re.sub(r"(?<=\w)(?=[a-zA-Z]:[\\/])", " ", text)
+        if hashes is not None:
+            # A binary prefix or suffix can itself end or start with a hex digit.
+            hashes.update(value.lower() for value in re.findall(r"[0-9a-fA-F]{64,}", text))
+        if scrubber.text(text) != text:
+            raise OpaqueIdentity("host identity in opaque evidence")
+
+    check(data.decode("utf-8", errors="replace"))
+    if b"\x00" in data:
+        check(data.replace(b"\x00", b"").decode("utf-8", errors="replace"))
+        # Dropping NULs alone loses Unicode names. Binary prefixes can shift alignment.
+        for start in (0, 1):
+            for codec in ("utf-16-le", "utf-16-be"):
+                check(data[start:].decode(codec, errors="replace"))
+
+
+def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None) -> bytes:
+    if data.startswith(UNSUPPORTED_ARCHIVES) or (data.startswith(b"BZh") and data[3:4].isdigit()):
+        raise ValueError("unsupported archive in evidence")
+    out = scrubber.data(data)
+    if is_binary(data):
+        _check_opaque(out, scrubber, hashes)
+    elif b"\x00" in out:
+        _check_opaque(out, scrubber, None)
+    if data.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
+                expanded = stream.read(MAX_EXPANDED_LOG + 1)
+        except (OSError, EOFError, zlib.error):
+            raise ValueError("invalid compressed evidence") from None
+        if len(expanded) > MAX_EXPANDED_LOG or is_binary(expanded):
+            raise ValueError("expected a bounded compressed text log")
+        if _encoding(expanded) != "utf-8":
+            decoded = _decode(expanded)
+            if scrubber.text(decoded) != decoded:
+                raise OpaqueIdentity("host identity in compressed evidence")
+        _check_opaque(expanded, scrubber, hashes)
+    return out
 
 
 def _inside(path: str, root: str) -> bool:
@@ -181,7 +245,13 @@ class Result:
 def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> Result:
     """Scrub a name -> bytes archive and rebind raw hashes to published hashes."""
     scrubber = scrubber or Scrubber.for_host()
-    out = {name: scrubber.data(data) for name, data in files.items()}
+    if any(scrubber.text(name) != name for name in files):
+        raise ValueError("host identity in evidence file name")
+    opaque_hashes = set()
+    out = {name: _publishable(data, scrubber, opaque_hashes) for name, data in files.items()}
+    for name, data in out.items():
+        if data != files[name] and HASH.findall(_decode(data)) != HASH.findall(_decode(files[name])):
+            raise ValueError("identity removal would alter a digest")
     # superseded hash -> current hash of the same file
     current = {_sha(files[name]): _sha(out[name]) for name in out if out[name] != files[name]}
     rebound = 0
@@ -191,11 +261,13 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             if is_binary(data):
                 continue
             text = _decode(data)
-            hits = [match for match in HASH.findall(text) if match in current]
+            hits = [match for match in HASH.findall(text) if match.lower() in current]
             if not hits:
                 continue
-            new = HASH.sub(lambda match: current.get(match.group(0), match.group(0)), text)
-            new = _encode(new)
+            new = HASH.sub(lambda match: current.get(match.group(0).lower(), match.group(0)), text)
+            if scrubber.text(new) != new:
+                raise ValueError("rebound digest conflicts with identity policy")
+            new = _encode(new, data)
             old_hash, new_hash = _sha(data), _sha(new)
             out[name] = new
             for key, value in current.items():
@@ -208,17 +280,48 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             break
     else:
         raise ValueError("hash references did not converge")
+    # Inspect NUL-separated text after rebinding normal checksum records.
+    if current:
+        for name, data in out.items():
+            if any(digest in name.lower() for digest in current):
+                raise ValueError("evidence file name contains a superseded hash")
+            if b"\x00" in data and not is_binary(data) and _encoding(data) == "utf-8":
+                _check_opaque(data, scrubber, opaque_hashes)
+    # Opaque bytes cannot be rebound, even when a nested manifest changed.
+    if any(digest in token for token in opaque_hashes for digest in current):
+        raise ValueError("opaque evidence refers to a superseded hash")
     return Result(out, sorted(name for name in out if out[name] != files[name]), rebound)
+
+
+def publication_checksums(files: dict[str, bytes]) -> str:
+    """Bind the final published bytes. Reject collisions without editing checksums."""
+    if any(any(c in name for c in "\r\n\\") for name in files):
+        raise ValueError("ambiguous checksum file name")
+    sums = "".join(f"{_sha(data)}  {name}\n" for name, data in sorted(files.items()))
+    if Scrubber.for_host().text(sums) != sums:
+        raise ValueError("checksum list conflicts with identity policy")
+    return sums
+
+
+def capture_source(path: Path, root: Path) -> Path:
+    """Require one ordinary, unaliased file beneath the single-writer run root before copying."""
+    relative = path.absolute().relative_to(root.absolute())
+    if root.is_symlink() or ".." in relative.parts or path.resolve(strict=True) != root.resolve(strict=True) / relative:
+        raise ValueError("unexpected evidence source path")
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("expected an unaliased evidence file")
+    return path
 
 
 def _regular_files(directory: Path) -> dict[str, Path]:
     found = {}
     for path in sorted(directory.rglob("*")):
         info = path.lstat()
-        if stat.S_ISREG(info.st_mode):
+        if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
             found[path.relative_to(directory).as_posix()] = path
         elif not stat.S_ISDIR(info.st_mode):
-            continue  # symlinks and special files are never read or rewritten
+            raise ValueError("link or special file in staged evidence")
     return found
 
 
@@ -247,27 +350,37 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     scrub = sub.add_parser("scrub", help="scrub a staged evidence directory in place")
     scrub.add_argument("directory", type=Path)
-    check = sub.add_parser("check", help="exit 1 when a path would change; values are not printed")
+    check = sub.add_parser("check", help="exit 1 for a match, 2 for an unreadable or unsafe input")
     check.add_argument("paths", type=Path, nargs="+")
     sub.add_parser("filter", help="scrub standard input to standard output")
     args = parser.parse_args(argv)
     scrubber = Scrubber.for_host()
     if args.command == "filter":
-        sys.stdout.buffer.write(scrubber.data(sys.stdin.buffer.read()))
+        sys.stdout.buffer.write(_publishable(sys.stdin.buffer.read(), scrubber))
         return 0
     if args.command == "scrub":
         print(report(scrub_tree(args.directory, scrubber)))
         return 0
     status = 0
     for target in args.paths:
+        if target.is_symlink() or not (target.is_file() or target.is_dir()):
+            raise ValueError("expected a regular file or directory")
         files = _regular_files(target) if target.is_dir() else {target.name: target}
-        for name, path in files.items():
+        for path in files.values():
             data = path.read_bytes()
-            if scrubber.data(data) != data:
-                print(f"{target / name if target.is_dir() else target}: host path or identity found")
+            try:
+                matched = _publishable(data, scrubber) != data
+            except OpaqueIdentity:
+                matched = True
+            if matched:
+                print("host path or identity found")
                 status = 1
     return status
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError):
+        print("Evidence processing failed. Input is unreadable or unsafe.", file=sys.stderr)
+        raise SystemExit(2) from None
