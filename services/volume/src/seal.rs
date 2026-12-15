@@ -169,9 +169,11 @@ pub struct Target {
     pub schema: u16,
 }
 
-/// Seal one object revision. Chunk `i` is written to `out[i * CHUNK..]`
-/// (`length + 40` bytes, the rest of the slot zero). Returns the DEK blob to
-/// store with the revision. On any error `out` is wiped and nothing is stored.
+/// Seal one revision into at least `sealed_chunks(plaintext.len()) * CHUNK`
+/// bytes, including one full slot for empty input. Each slot contains the
+/// chunk's plaintext length plus 40 bytes of overhead, padded with zeros
+/// to `CHUNK` bytes. Returns the DEK blob to store with the revision.
+/// On any error `out` is wiped and nothing is stored.
 pub fn seal_object(
     key1: &mut impl Key1,
     requests: &mut Requests,

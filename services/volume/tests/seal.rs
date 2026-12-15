@@ -148,6 +148,30 @@ fn round_trip_at_chunk_boundaries() {
 }
 
 #[test]
+fn seal_requires_whole_slots_before_requesting_a_key() {
+    let mut fake = Fake::started();
+    let mut requests = Requests::new();
+    let t = target(8, 1);
+    for (length, slots) in [(0, 1), (1, 1), (PAYLOAD, 1), (PAYLOAD + 1, 2)] {
+        let input = text(length);
+        let mut out = vec![0x55; slots * CHUNK - 1];
+        let before = fake.exchanges;
+        assert_eq!(
+            seal_object(&mut fake, &mut requests, &t, &input, &mut out),
+            Err(Status::Range)
+        );
+        assert_eq!(fake.exchanges, before);
+        assert!(out.iter().all(|&b| b == 0));
+
+        out.push(0x55);
+        out.fill(0x55);
+        seal_object(&mut fake, &mut requests, &t, &input, &mut out).unwrap();
+        let used = length + slots * (CHUNK - PAYLOAD);
+        assert!(out[used..].iter().all(|&b| b == 0));
+    }
+}
+
+#[test]
 fn empty_content_still_requires_an_authenticated_record() {
     let mut fake = Fake::started();
     let mut requests = Requests::new();
