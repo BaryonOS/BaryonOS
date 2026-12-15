@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "487c1d9cc65dd2318868ece507dfe2d806a89cbd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-c9etcj",
+  "task": "Review fixes for the read-only measurement tool from #1088: report the pull request page limit, warn on unmatched KVM pairs, read explicitly requested workflows, count every merge-group attempt",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Corrects measurement completeness in tools/ci_throughput.py with offline unit tests. It changes no workflow, gate, catalogue, kernel or product code and accepts or reopens no criterion."
+}
