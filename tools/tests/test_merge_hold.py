@@ -190,7 +190,7 @@ class MergeGroupTests(TestCase):
     def run_group(self, nodes, labels=None, comments=None, trees=None,
                   env=None, answer=None, checks=None, ahead=None, on_sleep=None,
                   commits=None, gate_runs=None, group_runs=None, group_jobs=None, plan=None, ancestor=0,
-                  rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE):
+                  rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None):
         """checks answer polls of the group commit, commits[sha] those of sha, ahead the rest.
 
         Run listings are keyed by the URL's event and head_sha and returned verbatim, as
@@ -278,11 +278,14 @@ class MergeGroupTests(TestCase):
                 run_id = int(url.rsplit("/", 1)[1])
                 change = (rereads or {}).get(run_id) or {}
                 return {**seen[run_id], **(change() if callable(change) else change)}
+            if url.endswith("/pulls/7"):
+                return landed
             if url.endswith("/graphql"):
+                current = remaining if any(c.endswith("/pulls/7") for c in calls) else nodes
                 self.assertEqual(payload["variables"], {"owner": "o", "name": "r"})
                 return answer if answer is not None else {"data": {"repository": {
                     "mergeQueue": {"entries": {"pageInfo": {"hasNextPage": False},
-                                               "nodes": nodes}}}}}
+                                               "nodes": current}}}}}
             sha = url.rsplit("/", 1)[1]
             return {"tree": {"sha": trees.get(sha, "1" * 40)}}
 
@@ -753,6 +756,44 @@ class MergeGroupTests(TestCase):
         self.assertIn("#8:", out)
         self.assertEqual(calls.count("sleep"), 0)
         self.assertFalse([url for url in calls if "/issues/7/" in url])
+
+    def test_predecessor_lands_during_decision_and_loses_run_association(self):
+        landed = {"number": 7, "merged": True, "merge_commit_sha": E, "head": {"sha": HEAD},
+                  "base": {"ref": "main", "repo": {"full_name": "o/r"}}}
+        own = entry(1, 8, GROUP, OTHER)
+        detached = dict(gate_run(HEAD), pull_requests=[])
+        args = dict(landed=landed, remaining=[own], gate_runs={HEAD: [detached]})
+        code, out, calls = self.run_group(self.QUEUE, **args)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"#7: Already merged into main at {E}", out)
+        self.assertIn("#8:", out)
+        self.assertEqual(sum(c.endswith("/pulls/7") for c in calls), 1)
+        for change in ({"number": 6}, {"merged": False}, {"merged": 1}, {"merge_commit_sha": GROUP},
+                       {"head": {"sha": OTHER}}, {"base": dict(landed["base"], ref="release")},
+                       {"base": dict(landed["base"], repo={"full_name": "fork/r"})}):
+            with self.subTest(change=change):
+                code, out, _ = self.run_group(self.QUEUE, **dict(args, landed={**landed, **change}))
+                self.assertEqual(code, 1, out)
+        for remaining in ([], self.QUEUE, [entry(1, 8, GROUP, HEAD)], [entry(1, 8, E, OTHER)],
+                          [entry(1, 6, "6" * 40, HEAD), entry(2, 8, GROUP, OTHER)]):
+            with self.subTest(remaining=remaining):
+                code, out, _ = self.run_group(self.QUEUE, **dict(args, remaining=remaining))
+                self.assertEqual(code, 1, out)
+        for changes in (dict(labels={7: [merge_hold.LABEL]}), dict(labels={8: [merge_hold.LABEL]}),
+                        dict(gate_runs={HEAD: [detached], OTHER: [gate_run(OTHER, "failure")]}),
+                        dict(trees={E: "2" * 40}, group_runs={GROUP: [group_run(1, CI), group_run(2, LEAVES)],
+                                                              E: []}),
+                        dict(group_jobs={})):
+            with self.subTest(changes=changes):
+                code, out, _ = self.run_group(self.QUEUE, **{**args, **changes})
+                self.assertEqual(code, 1, out)
+        for runs in ([], [dict(detached, conclusion="failure")], [dict(detached, status="in_progress")],
+                     [dict(detached, event="push")], [dict(detached, pull_requests=None)],
+                     [gate_run(HEAD, "failure"), dict(detached, id=44)]):
+            with self.subTest(runs=runs):
+                code, out, calls = self.run_group(self.QUEUE, **dict(args, gate_runs={HEAD: runs}))
+                self.assertEqual(code, 1, out)
+                self.assertFalse(any(c.endswith("/pulls/7") for c in calls))
 
     def test_merged_entry_skip_stays_narrow(self):
         merged_ahead = entry(1, 6, "1" * 40, "6" * 40, state="MERGED")
