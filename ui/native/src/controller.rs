@@ -555,7 +555,13 @@ impl<'a, T: Transport> Controller<'a, T> {
             // Keep the action target visible, even when focus is on a button.
             let focus = self.focus;
             self.focus_deleted(self.workspace.selected_deleted);
-            if !matches!(focus, Focus::Previous | Focus::Next) {
+            let mut retain = !matches!(focus, Focus::Previous | Focus::Next);
+            if !retain {
+                self.workspace_controls(|control, _, enabled| {
+                    retain |= control == focus && enabled;
+                });
+            }
+            if retain {
                 self.focus = focus;
             }
         }
