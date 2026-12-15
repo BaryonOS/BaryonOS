@@ -5,25 +5,26 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ("Baryon OS launcher test " + [guid]::NewGuid())
+$codecNotice = "licenses/image-codec-NOTICE.md"
 $notoNotices = @(
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",
     "licenses/noto-sans-mono-bitmap-MIT.txt"
 )
 $files = @(
-    "Start-BaryonOS.ps1", "Acceleration.ps1", "README.md",
+    "Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1", "README.md",
     "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
     "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
     "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
-) + $notoNotices
+) + $notoNotices + $codecNotice
 $passed = 0
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
     foreach ($relative in $files) {
         $path = Join-Path $root $relative
         New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-        if ($relative -eq "Start-BaryonOS.ps1" -or $relative -eq "Acceleration.ps1") {
+        if ($relative -in @("Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1")) {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $relative) -Destination $path
         } else {
             [System.IO.File]::WriteAllText($path, "Synthetic launcher test: $relative")
@@ -126,6 +127,28 @@ try {
     if (-not $rejected) { throw "False authentication claim was accepted." }
     $passed++
     $manifest.session.authentication_integrated = $false
+    $manifest.kernel_feature = "native-window-session-apps"
+    $manifest.session.initial_processes = 10
+    $manifest.session.app_count = 3
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    & $launcher -QemuPath $QemuPath -CheckOnly
+    $passed++
+    foreach ($invalid in @(@{initial_processes=9}, @{app_count=2}, @{app_count="3"})) {
+        $key = @($invalid.Keys)[0]
+        $original = $manifest.session[$key]
+        $manifest.session[$key] = $invalid[$key]
+        $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+        $rejected = $false
+        try { & $launcher -QemuPath $QemuPath -CheckOnly } catch {
+            if ($_.Exception.Message -notlike "*fixed-process*") { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw "Invalid Photos session was accepted." }
+        $manifest.session[$key] = $original
+        $passed++
+    }
+    $manifest.session.initial_processes = 8
+    $manifest.session.app_count = 2
     foreach ($profile in @("native-window-session-probe", "native-window-session-hidpi")) {
         $manifest.kernel_feature = $profile
         $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -137,10 +160,16 @@ try {
         if (-not $rejected) { throw "Unsupported window profile was accepted." }
         $passed++
     }
-    foreach ($profile in @("native-system-materiaal", "native-window-session")) {
+    foreach ($profile in @("native-system-materiaal", "native-window-session", "native-window-session-apps")) {
         $manifest.kernel_feature = $profile
+        $notices = $notoNotices
+        if ($profile -eq "native-window-session-apps") {
+            $manifest.session.initial_processes = 10
+            $manifest.session.app_count = 3
+            $notices += $codecNotice
+        }
         $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-        foreach ($relative in $notoNotices) {
+        foreach ($relative in $notices) {
             $notice = Join-Path $root $relative
             $noticeOriginal = [System.IO.File]::ReadAllBytes($notice)
             Remove-Item -LiteralPath $notice

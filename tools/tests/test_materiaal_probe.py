@@ -54,8 +54,8 @@ def frames(case="normal"):
         at=((y+5)*d.WIDTH+x+5+i)*3;pixels[at:at+3]=bytes((10+i,20+i,30+i))
     for i,name in enumerate(d.PHASES[case],1):
         at=((y+10)*d.WIDTH+x+10)*3;pixels[at:at+3]=bytes((i*20,30,40))
-        status_x,status_y,_,_=d.SAVE_STATUS
-        at=((y+status_y+10)*d.WIDTH+x+status_x+10)*3;pixels[at:at+3]=bytes((i*20,40,50))
+        # Anchor the fixture to the editor, independently of the probe rectangle.
+        at=((y+498)*d.WIDTH+x+34)*3;pixels[at:at+3]=bytes((i*20,40,50))
         if name in ("dirty","saved"):
             editor_x,editor_y,_,_=d.EDITOR
             at=((y+editor_y+14)*d.WIDTH+x+editor_x+6)*3;pixels[at:at+3]=b"abc"
@@ -122,15 +122,18 @@ class EditorPixelOracleTests(unittest.TestCase):
         # Keep a legitimate metadata change and the existing changed control:
         # neither is the saved/dirty feedback region.
         at=header+((d.ASSIGNED[1]+184)*d.WIDTH+d.ASSIGNED[0]+300)*3
-        new[at:at+3]=b"rev";image["saved"]=bytes(new)
+        new[at:at+3]=b"rev"
+        # A change in the old sidebar-offset rectangle cannot count either.
+        at=header+((d.ASSIGNED[1]+498)*d.WIDTH+d.ASSIGNED[0]+204)*3
+        new[at:at+3]=b"rhs";image["saved"]=bytes(new)
         with self.assertRaisesRegex(ValueError,"visible status feedback"):
             d.validate_frames(image,"normal")
 
 
-def text_disk(path):
+def text_disk(path, title=b"New document"):
     d.volume.create_image(path,"empty")
     raw=bytearray(path.read_bytes());v=d.volume
-    version=dict(v.empty_version(),revision=1,length=len(d.TEXT),name=b"Nieuw document",content_sum=d.TEXT_SUM,chunks=[0],sums=[d.TEXT_SUM])
+    version=dict(v.empty_version(),revision=1,length=len(d.TEXT),name=title,content_sum=d.TEXT_SUM,chunks=[0],sums=[d.TEXT_SUM])
     entries=[v.empty_entry() for _ in range(v.OBJECTS)]
     entries[0]=dict(v.empty_entry(),revision=1,request_id=9,created=1,modified=1,present=True,current=version)
     for i,sector in enumerate(v.encode_table(1,9,entries)):
@@ -258,7 +261,12 @@ class GrammarTests(unittest.TestCase):
 
     def test_independent_disk_checks_actual_text_and_scope(self):
         with tempfile.TemporaryDirectory() as name:
-            raw=text_disk(Path(name)/"volume.img");self.assertEqual(d.disk_oracle(raw)["length"],14)
+            raw=text_disk(Path(name)/"volume.img")
+            self.assertEqual(d.disk_oracle(raw)["length"],14)
+            self.assertEqual(d.disk_oracle(raw)["name"],"New document")
+            wrong=text_disk(Path(name)/"wrong.img", b"Nieuw document")
+            with self.assertRaisesRegex(ValueError,"Stored bytes/name/revision"):
+                d.disk_oracle(wrong)
             bad=bytearray(raw);bad[0]^=1
             with self.assertRaises(ValueError):d.disk_oracle(bytes(bad))
             bad=bytearray(raw);bad[(d.volume.FIRST+d.volume.DATA_START)*d.volume.SECTOR]^=1

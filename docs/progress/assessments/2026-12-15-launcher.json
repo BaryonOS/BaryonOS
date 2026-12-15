@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "f4a6402f3deb4477b4334e99ea68263a14e5915e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/launcher-delivery-1215",
+  "task": "Integrate #1075 and #1104 with the three-app QEMU launcher and retain unrecognised firmware settings (#1072, FR-R04).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The package host suite passed 39 tests and the synthetic PowerShell launcher suite passed 34 checks on Linux. Known OVMF settings from disposable KVM and TCG copies were recognised. Unknown firmware data, modified geometry, unrecognised boot options, language and key changes prevented a reset in host fixtures. Windows execution and independent release review remain open."
+}

@@ -4,6 +4,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_materiaal::{
     controller::{Error, Focus, InputEnvelope, Screen, Status},
@@ -538,10 +539,23 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
                 StorageError::Uncertain
             )))
         );
-        assert!(status.label.contains("onzeker"));
+        match UI.language_tag {
+            "nl" => assert_eq!(status.label, "Opslag onzeker. Je tekst blijft open."),
+            "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
+            tag => panic!("Missing uncertain status for {tag}"),
+        }
+        assert_eq!(status.label, UI.fs_storage_uncertain);
+        assert_eq!(
+            ENGLISH.fs_storage_uncertain,
+            "Save uncertain. Text stays open."
+        );
+        assert_eq!(
+            DUTCH.fs_storage_uncertain,
+            "Opslag onzeker. Je tekst blijft open."
+        );
         assert!(nodes[..count]
             .iter()
-            .all(|node| !node.label.contains("Opnieuw")));
+            .all(|node| !node.label.contains("Opnieuw") && !node.label.contains("Retry")));
         assert_eq!(
             ui.activate_semantic(SemanticId::Save, old_generation),
             Err(Error::StaleInput)
@@ -2093,12 +2107,30 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
     assert!(ui
         .set_semantic_value(SemanticId::Desktop(Target::SearchField), generation, "mat")
         .is_err());
-    ui.set_semantic_value(
-        SemanticId::Desktop(Target::SearchField),
-        ui.view().generation,
+    for query in [
+        "Files",
+        "documents",
+        "Folders",
+        "mappen",
+        "Bestanden",
+        "Nebula",
         "mat",
-    )
-    .unwrap();
+    ] {
+        ui.set_semantic_value(
+            SemanticId::Desktop(Target::SearchField),
+            ui.view().generation,
+            query,
+        )
+        .unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        assert!(
+            nodes[..count].iter().any(|n| {
+                n.id == SemanticId::Desktop(Target::Material) && n.label == UI.files && n.enabled
+            }),
+            "{query}"
+        );
+    }
     activate(&mut ui, Target::Material);
     assert_eq!(ui.view().desktop.unwrap().page(), Page::Material);
     assert_eq!(ui.view().objects.len(), 1);

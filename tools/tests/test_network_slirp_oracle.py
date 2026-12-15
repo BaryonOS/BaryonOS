@@ -79,6 +79,34 @@ def pcap(frames, *, magic=b"\xd4\xc3\xb2\xa1", linktype=1, slice_last=False):
     return data
 
 
+class ScriptedResolverTest(unittest.TestCase):
+    def test_window_resolve_mode_replies_to_each_uncached_negative_query(self):
+        peer = ("127.0.0.1", 40000)
+        names = [slirp.NAME, slirp.NEGATIVE, slirp.NEGATIVE]
+        queries = [slirp._dns_query(name, ident) for ident, name in enumerate(names, 1)]
+        with patch.object(slirp.socket, "socket") as socket_factory, \
+                patch.object(slirp.time, "monotonic", side_effect=[0, 0, 0, 2]):
+            udp_socket = socket_factory.return_value
+            udp_socket.recvfrom.side_effect = [(query, peer) for query in queries]
+            resolver = slirp.ScriptedResolver(16, 1)
+            resolver.run()
+        self.assertIsNone(resolver.error)
+        self.assertEqual(resolver.queries, names)
+        self.assertEqual(resolver.sent, ["positive", "negative", "negative"])
+        replies = [call.args[0] for call in udp_socket.sendto.call_args_list]
+        self.assertEqual([reply[:2] for reply in replies], [query[:2] for query in queries])
+        self.assertEqual(slirp.dns_answers(replies[0], slirp.NAME), (0, [slirp.FIXTURE_ADDRESS]))
+        for reply in replies[1:]:
+            self.assertEqual(slirp.dns_answers(reply, slirp.NEGATIVE), (3, []))
+            self.assertEqual(struct.unpack("!H", reply[8:10])[0], 0)  # No authority SOA/cache lifetime.
+
+    def test_subgrant_mode_is_not_a_scripted_resolver_mode(self):
+        with patch.object(slirp.socket, "socket") as socket_factory:
+            with self.assertRaises(ValueError):
+                slirp.ScriptedResolver(15, 1)
+            socket_factory.assert_not_called()
+
+
 class PcapTest(unittest.TestCase):
     def parse(self, data):
         with tempfile.TemporaryDirectory() as directory:

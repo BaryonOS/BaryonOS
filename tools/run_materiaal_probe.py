@@ -52,7 +52,9 @@ ASSIGNED = (16, 48, 768, 536)
 # actual Frame-render reproduction is stored in the U03 evidence bundle;
 # save updates revision metadata at y=184, outside the editor.
 EDITOR = (24, 216, 720, 256)
-SAVE_STATUS = (192, 488, 552, 48)
+# Frame::status_x uses the editor padding, not the Files sidebar inset.
+# Check the start of the first line where both status labels paint glyphs.
+SAVE_STATUS = (24, 488, 128, 24)
 TILES = ((ASSIGNED[2] + 31) // 32) * ((ASSIGNED[3] + 7) // 8)
 
 
@@ -296,12 +298,12 @@ def disk_oracle(raw: bytes) -> dict:
             and item["revision"] == 1 and not item["history"] and item["collection"] == item["kind"] == item["tags"] == 0,
             "Wrong committed object metadata/history")
     version = item["current"]
-    require(version["revision"] == 1 and version["length"] == len(TEXT) and version["name"] == b"Nieuw document"
+    require(version["revision"] == 1 and version["length"] == len(TEXT) and version["name"] == b"New document"
             and volume.content(data, version) == TEXT, "Stored bytes/name/revision differ from real typed fixture")
     require(all(e == volume.empty_entry() for e in table["entries"][1:]), "Another object/domain changed")
     require(all(not c["present"] and c["revision"] == c["request_id"] == 0 and c["name"] == b"" for c in table["collections"]),
             "Unrelated collection changed")
-    return {"object": 0, "revision": 1, "name": "Nieuw document", "length": len(TEXT), "sha256": hashlib.sha256(TEXT).hexdigest(),
+    return {"object": 0, "revision": 1, "name": "New document", "length": len(TEXT), "sha256": hashlib.sha256(TEXT).hexdigest(),
             "fnv": TEXT_SUM, "generation": 1, "clocks": [1, 0], "canaries_intact": True}
 
 

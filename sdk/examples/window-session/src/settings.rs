@@ -1,0 +1,586 @@
+//! Native Orbitaal settings presentation and navigation targets.
+//!
+//! The shell owns input and executes the same session/app commands as its
+//! other pages. This module never invents capability grants, recovery codes
+//! or persistence acknowledgements. Appearance is local to this settings
+//! surface until a trusted settings service is connected.
+use crate::apps::window_slot;
+use nieuw_os_graphics::icon::orbital::Symbol;
+use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
+use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
+
+/// Logical size of the ab5 settings window body.
+pub const WIDTH: u32 = 960;
+pub const HEIGHT: u32 = 690;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Theme {
+    Dark,
+    Light,
+    Contrast,
+}
+pub const THEMES: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::Contrast];
+
+/// Opaque `0xRRGGBB` roles of one theme.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Colors {
+    /// `--s1`: window and category navigation.
+    pub panel: u32,
+    /// `--s2`: the content pane.
+    pub pane: u32,
+    /// `--sin`: cards and the search field.
+    pub inset: u32,
+    pub line: u32,
+    pub line_strong: u32,
+    pub text: u32,
+    pub muted: u32,
+    /// `--tx3`: "geen", placeholders, chevrons and unlit nodes.
+    pub subtle: u32,
+    pub focus: u32,
+    /// Selection composited over `panel`.
+    pub selection: u32,
+    pub tile: u32,
+    pub tile_fg: u32,
+    /// Dit apparaat, Thuis-NAS, Internet.
+    pub places: [u32; 3],
+}
+
+const fn rgb(argb: u32) -> u32 {
+    argb & 0x00ff_ffff
+}
+fn over(front: u32, back: u32) -> u32 {
+    blend(rgb(front), rgb(back), (front >> 24) as u8)
+}
+macro_rules! colors {
+    ($t:ident, $tile:expr) => {
+        Colors {
+            panel: rgb(tokens::$t::COLOR_SURFACE_PANEL),
+            pane: rgb(tokens::$t::COLOR_SURFACE),
+            inset: rgb(tokens::$t::COLOR_SURFACE_INSET),
+            line: rgb(tokens::$t::COLOR_LINE),
+            line_strong: rgb(tokens::$t::COLOR_LINE_STRONG),
+            text: rgb(tokens::$t::COLOR_TEXT),
+            muted: rgb(tokens::$t::COLOR_TEXT_MUTED),
+            subtle: rgb(tokens::$t::COLOR_TEXT_SUBTLE),
+            focus: rgb(tokens::$t::COLOR_FOCUS),
+            selection: over(tokens::$t::COLOR_SELECTION, tokens::$t::COLOR_SURFACE_PANEL),
+            tile: rgb($tile),
+            tile_fg: rgb(tokens::$t::MATERIAL_TILE_FG),
+            places: [
+                rgb(tokens::$t::PLACE_DEVICE),
+                rgb(tokens::$t::PLACE_NAS),
+                rgb(tokens::$t::PLACE_INTERNET),
+            ],
+        }
+    };
+}
+/// The app tile is identical in both themes (MF9); its radial gradient is not
+/// a token, so the dark raised surface stands in for it.
+pub fn colors(theme: Theme) -> Colors {
+    match theme {
+        Theme::Dark => colors!(dark, tokens::dark::COLOR_SURFACE_RAISED),
+        Theme::Light => colors!(light, tokens::dark::COLOR_SURFACE_RAISED),
+        Theme::Contrast => colors!(contrast, tokens::contrast::MATERIAL_TILE_BG),
+    }
+}
+
+/// Categories retain the approved ab5 order.
+pub const CATEGORIES: [(&str, Icon); 11] = categories(&UI);
+
+const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
+    [
+        (labels.system, Icon::Settings),
+        (labels.devices, Icon::Apps),
+        (labels.internet, Icon::Network),
+        (labels.display, Icon::Maximize),
+        ("Apps", Icon::Apps),
+        (labels.users, Icon::User),
+        (labels.storage, Icon::Folder),
+        (labels.time_language, Icon::Refresh),
+        (labels.accessibility, Icon::User),
+        (labels.privacy, Icon::Shield),
+        ("Updates", Icon::Refresh),
+    ]
+}
+pub const SELECTED: usize = 9;
+pub const MAX_CONTROLS: usize = 32;
+const BAR: u32 = 44;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Target {
+    Search,
+    Category(usize),
+    About,
+    Theme,
+    Motion,
+    Access,
+    Recovery,
+    Lock,
+    Users,
+    OpenApp(usize),
+    Shutdown,
+    Restart,
+    Back,
+}
+impl Target {
+    /// Stable shell actions; settings actions never overlap app, auth or
+    /// onboarding actions. These also supply stable SEM1 identities.
+    pub const fn action(self) -> u8 {
+        match self {
+            Self::Search => 64,
+            Self::Category(i) => 65 + i as u8,
+            Self::About => 76,
+            Self::Theme => 77,
+            Self::Motion => 78,
+            Self::Access => 79,
+            Self::Recovery => 80,
+            Self::Lock => 81,
+            Self::Users => 82,
+            Self::Shutdown => 83,
+            Self::Restart => 84,
+            Self::Back => 85,
+            Self::OpenApp(i) => 128 + i as u8,
+        }
+    }
+    pub const fn from_action(action: u8) -> Option<Self> {
+        Some(match action {
+            64 => Self::Search,
+            65..=75 => Self::Category((action - 65) as usize),
+            76 => Self::About,
+            77 => Self::Theme,
+            78 => Self::Motion,
+            79 => Self::Access,
+            80 => Self::Recovery,
+            81 => Self::Lock,
+            82 => Self::Users,
+            83 => Self::Shutdown,
+            84 => Self::Restart,
+            85 => Self::Back,
+            128..=135 => Self::OpenApp((action - 128) as usize),
+            _ => return None,
+        })
+    }
+    pub fn label(self, theme: Theme, reduced_motion: bool) -> &'static str {
+        match self {
+            Self::Search => UI.find_settings,
+            Self::Category(i) => CATEGORIES[i].0,
+            Self::About => UI.about,
+            Self::Theme => match theme {
+                Theme::Dark => UI.dark,
+                Theme::Light => UI.light,
+                Theme::Contrast => UI.contrast,
+            },
+            Self::Motion if reduced_motion => UI.reduce_on,
+            Self::Motion => UI.reduce,
+            Self::Access => UI.permissions,
+            Self::Recovery => UI.recovery,
+            Self::Lock => UI.lock,
+            Self::Users => UI.switch_user,
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label),
+            Self::Shutdown => UI.shutdown,
+            Self::Restart => UI.restart,
+            Self::Back => UI.close,
+        }
+    }
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Search => Icon::Search,
+            Self::Category(i) => CATEGORIES[i].1,
+            Self::About | Self::Theme => Icon::Settings,
+            Self::Motion => Icon::Check,
+            Self::Access | Self::Recovery => Icon::Shield,
+            Self::Lock => Icon::Lock,
+            Self::Users => Icon::User,
+            Self::OpenApp(i) => window_slot(i).map_or(Icon::Apps, |a| a.icon),
+            Self::Shutdown => Icon::Power,
+            Self::Restart => Icon::Refresh,
+            Self::Back => Icon::Close,
+        }
+    }
+    pub const fn is_navigation(self) -> bool {
+        matches!(self, Self::Category(_) | Self::About)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Entry {
+    pub target: Target,
+    pub bounds: Rect,
+    pub label: &'static str,
+    pub icon: Icon,
+}
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    pub query: &'a str,
+    pub focus: usize,
+    pub reduced_motion: bool,
+    pub app_count: usize,
+    pub network_detail: &'a str,
+}
+
+/// Geometry shared by drawing, hit-testing and SEM1, in logical pixels.
+/// The compact form keeps all eleven categories reachable on 800x500 and
+/// 1600x1000 at 200%; controls never live below an invisible scroll region.
+struct Layout {
+    width: u32,
+    height: u32,
+    nav: u32,
+    nav_step: u32,
+}
+impl Layout {
+    fn new(area: Rect, scale: u32) -> Self {
+        let width = area.width / scale;
+        let height = area.height / scale;
+        Self {
+            width,
+            height,
+            nav: (width / 3).min(264),
+            nav_step: (height.saturating_sub(156) / CATEGORIES.len() as u32).clamp(24, 36),
+        }
+    }
+    fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
+        let (x, y, width, height) = match target {
+            Target::Search => (12, BAR + 8, self.nav - 24, 36),
+            Target::Category(_) => (
+                12,
+                96 + row as u32 * self.nav_step,
+                self.nav - 24,
+                self.nav_step,
+            ),
+            Target::About => (12, self.height - 60, self.nav - 24, 28),
+            Target::Back => (self.width - 130, 6, 118, 32),
+            _ => {
+                let gap = (self.height.saturating_sub(172) / rows.max(1) as u32).clamp(32, 56);
+                (
+                    self.nav + 24,
+                    144 + row as u32 * gap,
+                    self.width - self.nav - 48,
+                    gap.min(52) - 8,
+                )
+            }
+        };
+        Rect::new(x as i32, y as i32, width, height)
+    }
+}
+fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
+    Rect::new(
+        area.x + logical.x * scale as i32,
+        area.y + logical.y * scale as i32,
+        logical.width * scale,
+        logical.height * scale,
+    )
+}
+fn category_matches(index: usize, query: &str) -> bool {
+    // Match either language by stable category index. Display only the active locale.
+    const EN: [(&str, Icon); 11] = categories(&ENGLISH);
+    const NL: [(&str, Icon); 11] = categories(&DUTCH);
+    matches(EN[index].0, query) || matches(NL[index].0, query)
+}
+fn about_matches(query: &str) -> bool {
+    [
+        ENGLISH.about,
+        DUTCH.about,
+        ENGLISH.about_alias,
+        DUTCH.about_alias,
+    ]
+    .into_iter()
+    .any(|label| matches(label, query))
+}
+fn matches(text: &str, query: &str) -> bool {
+    query.is_empty()
+        || text
+            .as_bytes()
+            .windows(query.len())
+            .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Settings {
+    category: usize,
+    theme: Theme,
+    focus_visible: bool,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Settings {
+    pub const fn new() -> Self {
+        Self {
+            category: SELECTED,
+            theme: Theme::Dark,
+            focus_visible: false,
+        }
+    }
+    pub const fn theme(&self) -> Theme {
+        self.theme
+    }
+    pub const fn category(&self) -> usize {
+        self.category
+    }
+    pub const fn focus_visible(&self) -> bool {
+        self.focus_visible
+    }
+    pub fn set_focus_visible(&mut self, visible: bool) {
+        self.focus_visible = visible;
+    }
+    pub fn select(&mut self, category: usize) {
+        if category <= CATEGORIES.len() {
+            self.category = category;
+        }
+    }
+    pub fn cycle_theme(&mut self) {
+        self.theme = match self.theme {
+            Theme::Dark => Theme::Light,
+            Theme::Light => Theme::Contrast,
+            Theme::Contrast => Theme::Dark,
+        };
+    }
+    pub fn heading(&self, query: &str) -> &'static str {
+        if !query.is_empty() {
+            UI.find_settings
+        } else if self.category == CATEGORIES.len() {
+            UI.about
+        } else {
+            CATEGORIES[self.category].0
+        }
+    }
+    pub fn detail(&self, query: &str) -> &'static str {
+        if !query.is_empty() {
+            return UI.choose_category;
+        }
+        match self.category {
+            0 => UI.session_controls,
+            3 => UI.display_scope,
+            4 => UI.apps_scope,
+            5 => UI.profile_scope,
+            6 => UI.storage_scope,
+            7 => UI.input_scope,
+            8 => UI.temporary,
+            9 => UI.no_access,
+            11 => UI.identity,
+            _ => UI.no_settings,
+        }
+    }
+    pub fn first_match(&self, query: &str) -> Option<usize> {
+        (0..CATEGORIES.len())
+            .find(|&index| category_matches(index, query))
+            .or_else(|| about_matches(query).then_some(CATEGORIES.len()))
+    }
+    fn content(&self, app_count: usize) -> [Option<Target>; 8] {
+        let mut out = [None; 8];
+        let items: &[Target] = match self.category {
+            0 => &[
+                Target::Lock,
+                Target::Users,
+                Target::Shutdown,
+                Target::Restart,
+            ],
+            3 => &[Target::Theme],
+            5 => &[Target::Users, Target::Lock],
+            6 => &[Target::OpenApp(0)],
+            8 => &[Target::Theme, Target::Motion],
+            9 => &[Target::Access, Target::Lock, Target::Recovery],
+            _ => &[],
+        };
+        if self.category == 4 {
+            for (i, slot) in out.iter_mut().enumerate().take(app_count.min(8)) {
+                if window_slot(i).is_some() {
+                    *slot = Some(Target::OpenApp(i));
+                }
+            }
+        } else {
+            for (slot, &item) in out.iter_mut().zip(items) {
+                *slot = Some(item);
+            }
+        }
+        out
+    }
+    /// Tab order follows the two columns: search, categories, about, content,
+    /// close. Filtering preserves target identity rather than renumbering it.
+    pub fn controls(
+        &self,
+        area: Rect,
+        scale: u32,
+        view: View<'_>,
+    ) -> [Option<Entry>; MAX_CONTROLS] {
+        let l = Layout::new(area, scale);
+        let mut out = [None; MAX_CONTROLS];
+        let mut at = 0;
+        let mut add = |target: Target, row, rows| {
+            out[at] = Some(Entry {
+                target,
+                bounds: physical(area, scale, l.bounds(target, row, rows)),
+                label: target.label(self.theme, view.reduced_motion),
+                icon: target.icon(),
+            });
+            at += 1;
+        };
+        add(Target::Search, 0, 0);
+        let mut row = 0;
+        for index in 0..CATEGORIES.len() {
+            if category_matches(index, view.query) {
+                add(Target::Category(index), row, 0);
+                row += 1;
+            }
+        }
+        if about_matches(view.query) {
+            add(Target::About, 0, 0);
+        }
+        if view.query.is_empty() {
+            let content = self.content(view.app_count);
+            let count = content.iter().flatten().count();
+            for (row, target) in content.into_iter().flatten().enumerate() {
+                add(target, row, count);
+            }
+        }
+        add(Target::Back, 0, 0);
+        out
+    }
+    pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
+        let l = Layout::new(area, scale);
+        let k = colors(self.theme);
+        let s = scale as i32;
+        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let r = |x, y, w, h| physical(area, scale, Rect::new(x, y, w, h));
+        c.fill_rect(area, k.panel);
+        c.fill_rect(
+            r(l.nav as i32, BAR as i32, l.width - l.nav, l.height - BAR),
+            k.pane,
+        );
+        c.fill_rect(r(l.nav as i32, BAR as i32, 1, l.height - BAR), k.line);
+        c.symbol(r(16, 12, 20, 20), Symbol::Settings, k.text);
+        c.text(area.x + 48 * s, area.y + 10 * s, UI.settings, bold, k.text);
+        c.text(
+            area.x + (l.nav as i32 + 24) * s,
+            area.y + 68 * s,
+            self.heading(view.query),
+            title,
+            k.text,
+        );
+        let detail = if self.category == 2 && view.query.is_empty() {
+            view.network_detail
+        } else {
+            self.detail(view.query)
+        };
+        wrapped_text(
+            c,
+            r(l.nav as i32 + 24, 108, l.width - l.nav - 48, 96),
+            detail,
+            small,
+            k.muted,
+            4 * scale,
+        );
+        if self.category == 3 && view.query.is_empty() {
+            c.text(
+                area.x + (l.nav as i32 + 24) * s,
+                area.y + 216 * s,
+                UI.unsaved,
+                body,
+                k.muted,
+            );
+        }
+        let controls = self.controls(area, scale, view);
+        if !view.query.is_empty() && controls.iter().flatten().count() == 2 {
+            c.text(
+                area.x + (l.nav as i32 + 24) * s,
+                area.y + 160 * s,
+                UI.no_results,
+                body,
+                k.text,
+            );
+        }
+        for (index, entry) in controls.into_iter().flatten().enumerate() {
+            let b = entry.bounds;
+            let selected = entry.target == Target::Category(self.category)
+                || entry.target == Target::About && self.category == CATEGORIES.len();
+            let navigation = entry.target.is_navigation();
+            let inset = !navigation;
+            if inset || selected {
+                c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
+            }
+            if entry.target == Target::Search {
+                c.stroke_rounded_rect(b, 7 * scale, scale, k.line_strong);
+            }
+            let icon_y = b.y + (b.height as i32 - 18 * s) / 2;
+            let symbol = match entry.target {
+                Target::Category(1) => Symbol::Device,
+                Target::Category(3) => Symbol::Desktop,
+                Target::Category(6) => Symbol::Nas,
+                Target::Category(7) => Symbol::Clock,
+                Target::Category(8) => Symbol::Accessibility,
+                Target::OpenApp(i) => crate::apps::symbol(i),
+                Target::Access => Symbol::Access,
+                _ => entry.icon.symbol(),
+            };
+            c.symbol(
+                Rect::new(b.x + 10 * s, icon_y, 18 * scale, 18 * scale),
+                symbol,
+                k.muted,
+            );
+            let label = if entry.target == Target::Search && !view.query.is_empty() {
+                view.query
+            } else {
+                entry.label
+            };
+            let font = if selected { bold } else { body };
+            let mut label = label;
+            let room = b.width.saturating_sub(44 * scale);
+            while !label.is_empty() && font.measure(label) > room {
+                let len = label.chars().next_back().unwrap().len_utf8();
+                label = &label[..label.len() - len];
+            }
+            c.text(
+                b.x + 36 * s,
+                b.y + (b.height as i32 - font.height() as i32) / 2,
+                label,
+                font,
+                k.text,
+            );
+            if index == view.focus && self.focus_visible {
+                // Navigation rows and window controls keep an inset outline.
+                // Free-standing controls need a 2 px gap plus the 2 px stroke.
+                let outset = if navigation || entry.target == Target::Back {
+                    0
+                } else {
+                    4 * scale
+                };
+                let outline = Rect::new(
+                    b.x.saturating_sub(outset as i32),
+                    b.y.saturating_sub(outset as i32),
+                    b.width.saturating_add(2 * outset),
+                    b.height.saturating_add(2 * outset),
+                );
+                c.stroke_rounded_rect(outline, 7 * scale + outset, 2 * scale, k.focus);
+            }
+        }
+    }
+}
+
+/// Wrap observation text at word boundaries without allocation. The whole
+/// value is also the panel's SEM1 description, including all address octets.
+fn wrapped_text(c: &mut Canvas<'_>, area: Rect, mut text: &str, font: Font, ink: u32, gap: u32) {
+    let mut y = area.y;
+    while !text.is_empty() && y + font.height() as i32 <= area.y + area.height as i32 {
+        let mut end = text.len();
+        while end > 0 && font.measure(&text[..end]) > area.width {
+            let n = text[..end].chars().next_back().unwrap().len_utf8();
+            end -= n;
+        }
+        if end == 0 {
+            break;
+        }
+        if end < text.len() {
+            if let Some(space) = text[..end].rfind(' ').filter(|space| *space > 0) {
+                end = space;
+            }
+        }
+        c.text(area.x, y, &text[..end], font, ink);
+        text = text[end..].trim_start();
+        y += (font.height() + gap) as i32;
+    }
+}
