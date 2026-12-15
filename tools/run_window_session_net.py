@@ -399,7 +399,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
-        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
+        passed = False
+        error = ("The run ended before the lease settled" if alive
+                 else f"QEMU exited by itself ({process.returncode})")
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
