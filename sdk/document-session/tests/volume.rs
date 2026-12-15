@@ -1219,6 +1219,7 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
                 ..Deleted::EMPTY
             };
             assert_eq!(e.delete(1), Err(Error::ReadOnly));
+            assert_eq!(e.delete_listed(&ListEntry::EMPTY), Err(Error::ReadOnly));
             assert_eq!(e.undelete(&entry), Err(Error::ReadOnly));
             assert_eq!(e.purge(&entry), Err(Error::ReadOnly));
             assert_eq!(host.borrow().requests.len(), sent);
@@ -1227,6 +1228,11 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
             e.replace_contents(b"unsaved").unwrap();
             let sent = host.borrow().requests.len();
             assert_eq!(e.delete(1), Err(Error::UnsavedChanges));
+            assert_eq!(
+                e.delete_listed(&ListEntry::EMPTY),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
             assert_eq!(host.borrow().requests.len(), sent);
             e.discard_changes().unwrap();
             // Another domain's slot never leaves the app.
@@ -1240,6 +1246,28 @@ fn delete_undelete_and_purge_refuse_before_any_request() {
             assert_eq!(e.delete(0), Err(Error::Conflict));
             assert_eq!(host.borrow().requests.len(), sent);
             assert!(host.borrow().service.table().entries[0].present);
+        })
+    });
+}
+
+#[test]
+fn listed_delete_requires_the_exact_revision_and_never_opens_a_refused_row() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(1));
+            let stale = ListEntry {
+                revision: 0,
+                ..list[0]
+            };
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            e.release().unwrap();
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert!(e.draft().is_none());
+            assert!(host.borrow().service.table().entries[0].present);
+            assert_eq!(e.delete_listed(&list[0]), Ok(2));
+            assert!(e.draft().is_none());
         })
     });
 }

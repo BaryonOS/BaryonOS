@@ -630,19 +630,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         active
     }
     pub fn refresh(&mut self) -> Result<(), Error> {
-        // A list action must not inherit the previous editor's clean draft.
-        // Release it before reading the list, even if the refresh then fails.
-        if self.screen == Screen::Material
-            && self.document.draft().is_some()
-            && !self.document.is_dirty()
-            && !self.document.is_saving()
-        {
-            self.document
-                .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
-            self.workspace.metadata = None;
-            self.undo.clear();
-        }
         let mut objects = [ListEntry::EMPTY; PER_DOMAIN];
         match self
             .document
@@ -1088,16 +1075,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        if let Err(error) = self.document.open(entry.object) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if let Err(error) = self.document.delete(entry.revision) {
-            // The row was opened only to attempt this delete.
-            self.document
-                .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
-            return Err(self.failed(Error::Storage(error)));
-        }
+        self.document
+            .delete_listed(&entry)
+            .map_err(|error| self.failed(Error::Storage(error)))?;
+        self.undo.clear();
         self.workspace.metadata = None;
         self.status = Status::Deleted;
         self.refresh()?;
@@ -1299,6 +1280,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
+        self.visit_workspace_controls(&mut visit);
+    }
+    // Keep a single traversal for pointer hit testing and Tab order within
+    // the native app's fixed executable budget.
+    fn visit_workspace_controls(&self, visit: &mut dyn FnMut(Focus, crate::Rect, bool)) {
         let l = Layout::for_workspace(self.viewport, self.screen, self.workspace.deleted_count);
         match self.screen {
             Screen::Rename | Screen::Organize => {

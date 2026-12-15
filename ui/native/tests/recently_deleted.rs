@@ -860,7 +860,7 @@ fn compact_pointer_pages_both_ways_and_restores_only_the_selected_row() {
 }
 
 #[test]
-fn returning_to_files_unloads_the_clean_editor_before_a_refused_row_delete() {
+fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
     run(|| {
         let host = seeded();
         ui!(host, EditMode::ReadWrite, ui);
@@ -876,7 +876,9 @@ fn returning_to_files_unloads_the_clean_editor_before_a_refused_row_delete() {
         assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
         ui.request_back().unwrap();
         assert_eq!(ui.view().screen, Screen::Material);
-        assert!(ui.document().draft().is_none());
+        let saved = ui.document().draft().unwrap();
+        assert_eq!(saved.object, 1);
+        assert_eq!(saved.contents, b"Mijn Brood, kaas.");
         for _ in 0..4 {
             input.press(&mut ui, PhysicalKey::Tab);
         }
@@ -894,7 +896,9 @@ fn returning_to_files_unloads_the_clean_editor_before_a_refused_row_delete() {
             Err(conflict)
         );
         assert_eq!(ui.view().status, Status::Failed(conflict));
-        assert!(ui.document().draft().is_none());
+        let saved = ui.document().draft().unwrap();
+        assert_eq!(saved.object, 1);
+        assert_eq!(saved.contents, b"Mijn Brood, kaas.");
         assert_eq!(host.borrow_mut().bytes(1), b"Mijn Brood, kaas.");
     });
 }
