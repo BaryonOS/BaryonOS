@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "defc1fb6d8bfd6b1452fc2fafd80c28f0d1a7559",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b02-r2-contract",
+  "task": "Pin the storage requirement for sealed revision slots",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. Exact and one-byte-short output bounds are exercised for empty, one-byte, full and split records, including refusal before key exchange, output wiping and zero padding. The 366 volume and keyring tests, Clippy, formatting and default and scalar seal cross-builds passed. This does not establish native persistence."
+}

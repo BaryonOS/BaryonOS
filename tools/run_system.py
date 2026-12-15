@@ -497,7 +497,28 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
                   line.startswith(("SYSTEM:MANIFEST:", "SYSTEM:BROKERS:",
                                    "SYSTEM:CLEANUP:", "SYSTEM:CASE:"))]
     if controlled != list(expected):
-        raise ValueError(f"system marker sequence mismatch: {controlled}")
+        # The compact POWER report keeps this error but not the raw serial log.
+        # Report only protocol markers and bounded failure details.
+        index = next((i for i, pair in enumerate(zip(controlled, expected)) if pair[0] != pair[1]),
+                     min(len(controlled), len(expected)))
+        wanted = expected[index] if index < len(expected) else "end of sequence"
+        failures = [line for line in stdout.splitlines() if line.startswith("SYSTEM:FAIL:")]
+        known = {"SYSTEM:FAIL:APP_OR_INIT_RESULT", "SYSTEM:FAIL:TIMEOUT", "SYSTEM:FAIL:RANDOM_PROBE_FAULT",
+                 "SYSTEM:FAIL:POWER_EVIDENCE", "SYSTEM:FAIL:POWER_GATE", "SYSTEM:FAIL:POWER_RETURNED",
+                 "SYSTEM:FAIL:SUSPEND_EVIDENCE", "SYSTEM:FAIL:S3_LOCK_BUSY_EVIDENCE"}
+        reason = failures[0] if len(failures) == 1 and failures[0] in known else "unclassified"
+        if reason == "SYSTEM:FAIL:APP_OR_INIT_RESULT":
+            # system.rs emits SLOT, STEP and FAIL consecutively. Never include
+            # free-form guest data or an ambiguous checkpoint in the report.
+            lines = stdout.splitlines()
+            at = lines.index(reason)
+            if at >= 2 and sum(line.startswith("SYSTEM:ERROR:") for line in lines) == 2:
+                slot = re.fullmatch(r"SYSTEM:ERROR:SLOT:0{19}([03])", lines[at - 2])
+                step = re.fullmatch(r"SYSTEM:ERROR:STEP:0{18}([0-9]{2})", lines[at - 1])
+                if slot and step and int(step[1]):
+                    actor = "init" if slot[1] == "0" else "app"
+                    reason += f" ({actor} step {int(step[1])})"
+        raise ValueError(f"system marker sequence mismatch at {index + 1}, expected {wanted}, guest marker {reason}")
     # Only a guest poweroff exits 0: the power runs override -no-reboot.
     if timed_out or raw_exit != (0 if case in ("power", "power-lock", *S3_LOCK_CASES) else 33):
         raise ValueError(f"raw exit {raw_exit}, timed_out {timed_out}")

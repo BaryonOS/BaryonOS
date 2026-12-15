@@ -17,6 +17,12 @@
 //! let time = CertificateTime { unix_seconds: 1_793_361_600 };
 //! ```
 //!
+//! Even a TEST principal must keep fixture time outside the runtime:
+//! ```compile_fail
+//! use nieuw_os_sdk_runtime::tls_time::test_fixture;
+//! let time = test_fixture::certificate_time(1_796_126_400);
+//! ```
+//!
 //! Boot-monotonic ticks cannot be supplied as calendar time:
 //! ```compile_fail
 //! use nieuw_os_sdk_runtime::tls_time::certificate_time;

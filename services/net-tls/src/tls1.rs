@@ -346,6 +346,8 @@ impl<C: Connector, P: Policy> Service<C, P> {
         let slot = self.live(owner, token)?;
         let link = slot.link.as_mut().ok_or(Status::Closed)?;
         match link.send(plaintext) {
+            // A link that reports no progress or more than it was given is broken.
+            Ok(sent) if sent == 0 || sent > plaintext.len() => Err(slot.end(Status::Refused)),
             Ok(sent) => Ok(sent),
             Err(end) => Err(slot.end(link_status(end))),
         }

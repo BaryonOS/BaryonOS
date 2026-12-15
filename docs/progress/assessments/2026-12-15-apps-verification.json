@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "61f83478f04301d189087723de27c37b981aa72b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "FR-N01 and FR-R02 product network, cold readiness and repeatable builds",
+  "previous_score": 46,
+  "summary": "Three isolated network runs on the three-app product image retained all six startup roles, including after reconnection and absent NIC. Two clean builds agreed in the same environment. The cold runner now requires the latest complete init snapshot. The tests do not establish general network access, cross-host reproducibility, physical hardware support or endurance. No score change."
+}

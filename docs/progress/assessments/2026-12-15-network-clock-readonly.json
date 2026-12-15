@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "addece73ae951e3fa02ff4537059aa933d7d4bc0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "Keep network clock fixtures outside the source checkout",
+  "previous_score": 46,
+  "summary": "A read-only checkout reproduced 13 errors. All 43 network runner tests passed after isolating only the fixture root. No production permission or guest code changed. This does not add native acceptance evidence."
+}

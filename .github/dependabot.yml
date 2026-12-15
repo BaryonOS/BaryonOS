@@ -9,7 +9,7 @@ updates:
       timezone: Europe/Amsterdam
     open-pull-requests-limit: 2
     labels:
-      - dependencies
+      - maintenance
     commit-message:
       prefix: "chore(actions)"
     groups:
@@ -26,7 +26,7 @@ updates:
       timezone: Europe/Amsterdam
     open-pull-requests-limit: 1
     labels:
-      - dependencies
+      - maintenance
     commit-message:
       prefix: "chore(toolchain)"
   - package-ecosystem: cargo
@@ -38,7 +38,7 @@ updates:
       timezone: Europe/Amsterdam
     open-pull-requests-limit: 3
     labels:
-      - dependencies
+      - maintenance
     commit-message:
       prefix: "chore(cargo)"
   - package-ecosystem: cargo
@@ -49,7 +49,7 @@ updates:
       timezone: Europe/Amsterdam
     open-pull-requests-limit: 2
     labels:
-      - dependencies
+      - maintenance
   # Independent workspaces have their own manifests and lockfiles. Keep
   # vendored third-party packages outside this explicit, owned-root list.
   - package-ecosystem: cargo
@@ -81,7 +81,9 @@ updates:
       - /sdk/examples/calculator
       - /sdk/examples/compositor
       - /sdk/examples/desktop-init
+      - /sdk/examples/diagnostics-help
       - /sdk/examples/display-input-probe
+      - /sdk/examples/download-portal
       - /sdk/examples/document-export
       - /sdk/examples/document-import
       - /sdk/examples/fpu
@@ -103,6 +105,7 @@ updates:
       - /sdk/examples/spreadsheet
       - /sdk/examples/table-editor
       - /sdk/examples/tcp-probe
+      - /sdk/examples/tls-principal
       - /sdk/examples/window-session
       - /sdk/heap-allocator
       - /sdk/input-client
@@ -123,6 +126,7 @@ updates:
       - /services/net-tls
       - /services/network-service
       - /services/network-service/protocol
+      - /services/pdf-render
       - /ui/graphics
       - /ui/native
       - /ui/surface-protocol
@@ -132,7 +136,7 @@ updates:
       timezone: Europe/Amsterdam
     open-pull-requests-limit: 2
     labels:
-      - dependencies
+      - maintenance
     commit-message:
       prefix: "chore(cargo)"
     # Coalesce a dependency across directories; incompatible constraints may
@@ -148,4 +152,4 @@ updates:
       interval: monthly
     open-pull-requests-limit: 3
     labels:
-      - dependencies
+      - maintenance

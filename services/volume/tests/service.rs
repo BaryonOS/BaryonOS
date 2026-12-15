@@ -839,7 +839,7 @@ fn malformed_shutdown_requests_are_rejected_without_io() {
     let mut h = shutdown(0);
     h.aux = 1;
     cases.push((h, Status::Invalid));
-    cases.push((Header::new(wire::LAST + 1, 5, EPOCH, 0), Status::NoSys));
+    cases.push((Header::new(wire::SEARCH + 1, 5, EPOCH, 0), Status::NoSys));
     for (header, status) in &cases {
         let reply = service.handle(0, &wire::encode(header, &[]), &mut disk);
         assert_eq!(wire::header(&reply).status, *status as i32, "{header:?}");
@@ -1086,7 +1086,7 @@ fn malformed_own_reads_are_rejected_before_any_state_or_io() {
             Status::Access,
         ),
         (version_stat_header(OBJECTS as u64, 1, 0), Status::Range),
-        (Header::new(wire::LAST + 1, 9, EPOCH, 0), Status::NoSys),
+        (Header::new(wire::SEARCH + 1, 9, EPOCH, 0), Status::NoSys),
     ];
     for field in 0..4 {
         let mut h = domain_stat_header(0);
@@ -1283,17 +1283,29 @@ fn version_stat_never_names_a_version_from_before_a_delete() {
     c.write(0, 0, b"plan.txt", 4, fill(0, 1)).unwrap();
     c.write(0, 1, b"plan-2.txt", 4, fill(0, 2)).unwrap();
     assert_eq!(c.delete(0, 2), Ok(3));
-    // Deleted, not purged: stamps only, no history field (R2).
+    // Deleted, not purged: stamps, and only the name of the version the DELETE
+    // pushed (FR-O03 "Recently deleted"); the older version stays unnamed (R2).
     let stamps = c.version_stat(0, 3, 0).unwrap();
     assert!(!stamps.present && stamps.created != 0 && stamps.created <= stamps.modified);
-    for selector in 1..=2 {
-        assert_eq!(c.version_stat(0, 3, selector), Err((Status::NotFound, 3)));
-    }
+    let named = c.version_stat(0, 3, 1).unwrap();
+    assert_eq!(
+        (named.version_revision, &named.name[..named.name_length]),
+        (2, &b"plan-2.txt"[..])
+    );
+    assert_eq!(c.version_stat(0, 3, 2), Err((Status::NotFound, 3)));
     let reply = c.transport.service.handle(
         0,
+        &wire::encode(&version_stat_header(0, 3, 2), &[]),
+        c.transport.disk,
+    );
+    assert!(reply[56..].iter().all(|byte| *byte == 0), "no data");
+    // Another domain never gets the deleted name.
+    let reply = c.transport.service.handle(
+        1,
         &wire::encode(&version_stat_header(0, 3, 1), &[]),
         c.transport.disk,
     );
+    assert_eq!(status_of(&reply), Status::Access as i32);
     assert!(reply[56..].iter().all(|byte| *byte == 0), "no data");
     // Re-created: the deleted versions are history again, but behind a gap.
     c.write(0, 3, b"nieuw", 4, fill(0, 4)).unwrap();

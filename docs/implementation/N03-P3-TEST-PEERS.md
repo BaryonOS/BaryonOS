@@ -7,7 +7,7 @@ sources:
   - code: services/net-tls/src/profile/p3.rs
   - code: services/net-tls/tests/loopback.rs
   - code: docs/DECISIONS.md
-verified_at: 33ae9d8ce4873e6fce5f186a49abd70e7380d7a5
+verified_at: 95f858142c6a7a765daabbd9542933bedd7dede8
 ---
 
 # N03 P3 test-certificate profile

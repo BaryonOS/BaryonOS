@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0acad32a6f3e4dd6cd935a415f7fecd93d0c7d24",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/orbital-language-policy",
+  "task": "Align the English terminology guidance with the visible product name decision",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. Verified the product spelling and four existing references. Technical identifiers and compatibility are preserved. The change concerns contributor guidance and supplies no new localization or native acceptance evidence."
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "fc4543e27129fe583f7d17b49f3fe7edf098f9b2",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p02-t3-step3a",
+  "task": "P02-T3 slice 3 step 3a: queue-only Key Service and recovery principal slots with one shared guest RECV (K/B option b), rebased on step 2",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The NAS probe launches the queue-only Key Service and the recovery principal; the guest's KEY1 reply and blob share one RECV whose only two SEND holders are those distinct processes, checked before the session bootstrap. The native NAS gate passes 18/18 stages with raw exit 33 and NAS:KEY_CUSTODY:PASS. The first receive with sender-PID and shape demux, PID-lifetime invalidation, the single-blob rule, the spoof/flood/exit negatives and the sealed round trip are step 3b, so P02 stays open.",
+  "criteria": [
+    "P02"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ebe3f91fd7a61888010ac9d580297be3b65ab3a5",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a04-pdf-notice",
+  "task": "Integrate rejected image colour handling into page notices",
+  "previous_score": 46,
+  "summary": "32 renderer tests including 8 notice cases, vendor verification and its 12 tests, lint, formatting and the bare-target check passed. The host presenter remains subject to native viewer and accessibility acceptance."
+}

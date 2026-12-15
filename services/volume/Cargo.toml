@@ -8,14 +8,26 @@ publish = false
 path = "src/lib.rs"
 
 [features]
-default = ["l2-install"]
+default = ["l2-install", "content-search"]
 # S09 L2 INSTALL/PROVENANCE_STAT service operations. On in the native
 # volume-docs service (built at opt-level "s" for the 64 KiB text bound);
 # off in the NAS native crates, where those operations answer NoSys.
 l2-install = []
+# R2-S (#610): FR-B02V record sealing through keyring_core::volume. Off by
+# default so native volume clients do not compile the AEAD crates; a native
+# build that enables it needs the soft chacha20/poly1305/sha2 backends.
+seal = ["dep:keyring-core"]
+# SEARCH (24): read-only name and content search. Off in the NAS native
+# crates, where it answers NoSys like on an older peer.
+content-search = []
 
 [dependencies]
 catalog-core = { path = "../catalog" }
+keyring-core = { path = "../keyring", optional = true }
+
+[dev-dependencies]
+# Host tests always cover the seal module (CI runs -p volume-core without features).
+volume-core = { path = ".", features = ["seal"] }
 
 # Tests of the L2 operations; skipped when the service is built without them.
 [[test]]
@@ -25,3 +37,7 @@ required-features = ["l2-install"]
 [[test]]
 name = "l2_restore"
 required-features = ["l2-install"]
+
+[[test]]
+name = "search"
+required-features = ["content-search"]

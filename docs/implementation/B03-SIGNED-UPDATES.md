@@ -124,7 +124,7 @@ header offsets outside the range of the device).
    existing handover of the already validated image.
 
 Cryptography in the loader: `ed25519-dalek` 2.2.0 (serial backend) and
-`ml-dsa` 0.1.1 (RustCrypto, pure Rust), `sha2` 0.10.9. No allocations
+`ml-dsa` 0.1.3 (RustCrypto, pure Rust), `sha2` 0.10.9. No allocations
 beyond the existing page allocations; the image is read into the existing
 `MAX_FILE_SIZE` buffer.
 

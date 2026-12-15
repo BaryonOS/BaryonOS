@@ -148,7 +148,7 @@ def input_groups() -> tuple:
         ("accounts-return", [key("esc")]),
         ("guest-login", [key("ret")]),
         ("desktop", [key("ret")]),
-        ("search", [key(name) for name in ("tab", "tab", "ret", "m", "a", "t")]),
+        ("search", [key(name) for name in ("tab", "tab", "ret", "b", "e", "s")]),
         ("material", [key("ret")]),
     )
 
@@ -198,7 +198,7 @@ def run_walkthrough(control, process, directory: Path, fixture: dict, deadline: 
         "pixel_masks_inside_app": [],
         "input_route": (
             "accounts -> personal login with synthetic test input -> rejected/cleared "
-            "-> accounts -> guest login -> desktop -> search mat -> Materiaal"
+            "-> accounts -> guest login -> desktop -> search bes -> Bestanden"
         ),
         "authentication": (
             "Personal password rejected; explicit disposable VM guest only; "

@@ -578,7 +578,29 @@ backstop or a filter change with its own verification (#494).
 
 **Results.** merge-hold lists the Actions runs for the pull request head
 (`/actions/runs?head_sha=<head>&event=pull_request`, every page, by id, with a
-check that the count reaches `total_count`). A run counts only with the
+check that the count reaches `total_count`). The Actions index can still omit
+complete runs, as observed on #1080. Even a list containing each expected
+workflow path can omit a newer run. Each pull request gate report therefore
+reads all pages of GitHub Actions checks for the commit. It extracts numeric
+run IDs from repository job links and never requests those URLs. It retrieves
+additional runs directly from the repository Actions API. Each check must
+agree with the run ID, commit and check suite, including for indexed runs.
+A distinct fork with the same commit cannot supply evidence for this PR.
+Missing provenance for a potentially applicable run stays pending even if an
+older success exists. The workflow path, check suite and PR binding must stay
+stable across job reads. Duplicate IDs, inconsistent counts or suites,
+malformed records and more than 32 additional run IDs block the decision.
+Check conclusions never supply a gate verdict. When several qualifying runs
+share a workflow path, the report refreshes their attempts before comparing
+start times. Competing attempts require valid UTC timestamps. Only a first
+attempt can fall back to creation time. If the winning attempt or start time
+changes during job verification, a fresh report must determine the order.
+A regressing attempt, a changed binding or more than 32 competing runs
+across the report blocks the decision. The usual job and attempt checks
+apply to the winner. Wait polls make no additional requests. Merge-group
+checks are unchanged.
+
+A run counts only with the
 pull_request event, that head SHA, the pull request's head branch, this
 repository and the pull request's head repository, and the workflow `path`.
 The run must also list this pull request's number and base branch among its
@@ -941,6 +963,15 @@ base selects:
   land another tree only when the queue-commit report was enforced and clean (no
   Pending or Failed line); under `shadow`, or with any such line, its queue
   entry tree must equal its head tree.
+- A predecessor can merge between the queue read and the run listing.
+  An empty run association never counts as a pass. If the newest otherwise
+  matching run succeeded but lost its association and no linked run exists,
+  only a predecessor at position one under a clean enforced report can be
+  reconsidered. GitHub must confirm the same PR number and head merged
+  into this repository's `main` at the exact queue entry commit. A fresh
+  queue read must show exactly the remaining open members in order, including
+  this group, with identical PR heads and entry commits. Hold, tree and
+  entry checks still apply.
 - That report judges only this group's own entry tree, the queue commit. A
   member ahead lands the tree of its own entry E. When that tree differs from
   its head's, the member also needs the newest merge-hold run on E to have
@@ -969,7 +1000,9 @@ minutes; the workflow steps before the script are outside that clock. The last
 poll, the decision and those steps must fit the remaining 12 minutes of the
 90-minute job timeout. Counted one page each, the decision makes 2 + 2N + 4M
 requests for N counted runs and M members when no member is lifted, at most
-4N + 8M - 1; a lifted member ahead adds four reads of its entry's merge-hold.
+4N + 8M - 1 before reconciliation. A lifted member ahead adds four reads of
+its entry's merge-hold. Reconciliation adds at most two reads for the first
+entry, one for the merged PR and one for the remaining queue.
 In an ordinary queue every member ahead but the first is lifted, which gives
 2 + 2N + 8M - 8 for M >= 2. A poll makes three requests
 plus one per entry walked, and the last poll may itself make a full gate report

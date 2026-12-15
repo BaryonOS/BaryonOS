@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "5d0ab67227fcf6638ba765a03087c3472cc0cc21",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/package-locks-1215",
+  "task": "Package and B03 verification dependencies, #1131",
+  "previous_score": 46,
+  "summary": "RustCrypto versions and checksums agree across the three lockfiles. Package, management and update host suites, no_std release builds, the 18-stage B03 VM gate and policy probe passed. B04 passed all five VM cases with the exact pinned firmware extracted separately. TEST signing only. No new hardware, production key or release acceptance."
+}

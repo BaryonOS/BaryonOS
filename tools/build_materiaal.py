@@ -6,7 +6,10 @@ from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json
 
 
-def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False, hid_probe=False):
+def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
+                hid_probe=False, image_viewer=False):
+    if image_viewer and (not window_session or probe or fault_injection or session_preview or hid_probe):
+        raise ValueError("Photos requires the interactive networked app profile")
     if hid_probe and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("HID IPC probe requires its separate window-session build profile")
     private_path(BUILD)
@@ -26,6 +29,12 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         specifications += [("window-session","window-init","NOS_WINDOW_INIT_ELF"),
                            ("window-session","window-compositor","NOS_WINDOW_COMPOSITOR_ELF"),
                            ("calculator","calculator-app","NOS_CALCULATOR_ELF")]
+    if image_viewer:
+        specifications += [
+            ("image-viewer", "image-viewer-app", "NOS_IMAGE_VIEWER_ELF"),
+            ("table-editor", "table-editor-app", "NOS_TABLE_EDITOR_ELF"),
+            ("diagnostics-help", "diagnostics-help-app", "NOS_DIAGNOSTICS_HELP_ELF"),
+        ]
     if probe:
         specifications.append(("desktop-init", "desktop-controller", "NOS_DESKTOP_CONTROLLER_ELF"))
     if hid_probe:

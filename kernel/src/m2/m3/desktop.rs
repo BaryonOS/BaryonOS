@@ -3,7 +3,12 @@
 //! The observer reads private result words only while their process is alive.
 use super::*;
 #[cfg(feature = "native-system-materiaal-probe")]
-#[path = "desktop_gate.rs"]
+// The current desktop also tracks deleted items. Legacy keeps its own gate.
+#[cfg_attr(
+    feature = "native-smp-legacy",
+    path = "../../m2_legacy/m3/desktop_gate.rs"
+)]
+#[cfg_attr(not(feature = "native-smp-legacy"), path = "desktop_gate.rs")]
 mod gate;
 use capability_core::{BlockScope, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND};
 
