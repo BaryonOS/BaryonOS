@@ -19,7 +19,7 @@ use capability_core::{Cap, ALL_RIGHTS};
 #[cfg(feature = "native-smp-m4")]
 use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use kernel_core::user::{CopyPlan, PageAccess};
-#[path = "snapshot_wipe.rs"]
+#[path = "../../m2/m3/snapshot_wipe.rs"]
 mod snapshot_wipe;
 #[cfg(all(
     not(feature = "milestone-m5"),
