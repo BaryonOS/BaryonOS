@@ -295,6 +295,11 @@ jobs:
       - name: Actual input, unmasked pixels, isolation, crash recovery and disk
         id: native-gate
         if: ${{ matrix.mode == 'native' }}
+        # Only the host pixel oracles use Cargo test here. The guest was built in the previous step.
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
         run: |
           # Scale 1 keeps the preregistered 1800 s; scale 2 needs a wider
           # harness deadline on slower hosted runners (ADR-WINDOW-SCALE2-DEADLINE-20261112).
@@ -737,6 +742,11 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
         run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
       - name: Native-scale2 invocation under KVM (advisory)
+        # Only the host pixel oracles use Cargo test here. The guest was built in the previous step.
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
         run: |
           python3 -B -u tools/run_window_session.py \
             --clipboard \

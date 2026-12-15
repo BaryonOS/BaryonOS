@@ -40,6 +40,11 @@ CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 ACTIONLINT_VERSION = "1.7.12"
 ACTIONLINT_SHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 ACTIONLINT_TAG_COMMIT = "914e7df21a07ef503a81201c76d2b11c789d3fca"
+CHECKED_HOST_PROFILE = {
+    "CARGO_PROFILE_TEST_OPT_LEVEL": "1",
+    "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
+}
 CARGO_LLVM_COV_VERSION = "0.9.1"
 CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
 CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
@@ -1231,6 +1236,18 @@ class WorkflowContractTests(unittest.TestCase):
         restore, = [step for step in steps if step.get("id") == "host-build-cache"]
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
+
+    def test_checked_profile_is_local_to_rust_coverage(self):
+        ci = self.workflows[".github/workflows/ci.yml"]
+        steps = ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name") == "Root Rust host tests"]
+        lines = step["run"].replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line) for line in lines if "llvm-cov --locked" in line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
+        self.assertIn("--cobertura", command)
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
 
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
@@ -2717,14 +2734,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
         cargo = command.index("cargo")
         settings = dict(arg.split("=", 1) for arg in command[:cargo])
-        self.assertEqual(settings["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
-        self.assertEqual(settings["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
-        self.assertIn("CARGO_PROFILE_TEST_OPT_LEVEL", settings)
+        self.assertEqual(settings, CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:], [
             "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
             "sdk/examples/window-session/Cargo.toml", "2>&1",
         ])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), len(settings))
+        tcg = self.step("native-window-session", "gate_timeout=1800")
+        kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
+        for step in (tcg, kvm):
+            self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
+            self.assertIn("tools/run_window_session.py", step["run"])
+            self.assertNotIn("tools/build.py", step["run"])
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
