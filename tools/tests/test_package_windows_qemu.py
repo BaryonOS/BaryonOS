@@ -654,7 +654,17 @@ class VarStoreResetTests(unittest.TestCase):
     """#1072: the launcher resets a full store only when the firmware owns every live variable."""
 
     CHURN = [(0x3C, GLOBAL, "ConOut", bytes(200))] * 700  # deleted records, about 60 % of the store
-    LIVE = [(0x3F, GLOBAL, "ConOut", bytes(103)), (0x3F, "eb704011-1402-11d3-8e77-00a0c969723b", "MTC", bytes(4))]
+    # Live device paths sampled from disposable TCG and KVM stores with the bundled OVMF.
+    SERIAL = bytes.fromhex("02010c00d041030a0000000001010600001f02010c00d041010500000000030e130000000000"
+                           "00c2010000000000080101030a1400d6a015adec8bcf4aa073d01de77e2d88")
+    CONSOLES = {
+        "ConOut": bytes.fromhex("02010c00d041030a0000000001010600000102030800000101807f010400") + SERIAL + bytes.fromhex("7fff0400"),
+        "ConIn": (bytes.fromhex("02010c00d041030a0000000001010600001f02010c00d0410303000000007f010400")
+                  + SERIAL + bytes.fromhex("7f010400030f0b00ffffffff0301017fff0400")),
+        "ErrOut": SERIAL + bytes.fromhex("7fff0400"),
+    }
+    LIVE = [(0x3F, GLOBAL, name, data) for name, data in CONSOLES.items()] + [
+        (0x3F, "eb704011-1402-11d3-8e77-00a0c969723b", "MTC", bytes(4))]
     LIVE += BOOT + [BOOT_ORDER]
 
     def decide(self, stores, prelude=""):
@@ -765,6 +775,16 @@ class VarStoreResetTests(unittest.TestCase):
         for result, extra in zip(results, kept):
             self.assertFalse(result["Reset"])
             self.assertIn(extra[0][2], result["Message"])
+
+    def test_custom_console_paths_prevent_reset(self):
+        for name, data in self.CONSOLES.items():
+            changed = bytearray(data)
+            changed[17] ^= 1  # another PCI device on the same bus
+            stores = [var_store(self.CHURN + [(state, GLOBAL, name, value)])
+                      for state in (0x3F, 0x3E) for value in (changed, data[:-1], b"")]
+            for result in self.decide(stores):
+                self.assertFalse(result["Reset"], name)
+                self.assertIn(name, result["Message"])
 
     def test_custom_ovmf_settings_are_not_discarded(self):
         changes = [("Timeout", b"\x05\0"), ("Lang", b"nld\0"), ("PlatformLang", b"nl\0"),

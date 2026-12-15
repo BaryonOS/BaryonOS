@@ -126,13 +126,13 @@ try {
     Push-Location -LiteralPath $bundle -ErrorAction Stop
     $pushed = $true
     if (-not (Test-Path -LiteralPath $vars -PathType Leaf)) {
-        Copy-Item -LiteralPath $varsTemplate -Destination $vars
+        Copy-Item -LiteralPath $varsTemplate -Destination $vars -ErrorAction Stop
     } else {
         $store = Update-BaryonOSVarStore -Path $vars -Template $varsTemplate
         if ($store.Reset) { Write-Output $store.Message } elseif ($store.Message) { Write-Warning $store.Message }
     }
     if (-not (Test-Path -LiteralPath $volume -PathType Leaf)) {
-        Copy-Item -LiteralPath (Join-Path $bundle "volume.empty.img") -Destination $volume
+        Copy-Item -LiteralPath (Join-Path $bundle "volume.empty.img") -Destination $volume -ErrorAction Stop
     }
 
     $acceleratorArgument = if ($selection.Name -eq "whpx") { "whpx" } else { "tcg,thread=single" }
