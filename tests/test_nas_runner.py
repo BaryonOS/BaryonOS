@@ -71,7 +71,7 @@ def transcript(case, ticks=7000):
                     ("DISK_FLUSHES", int(case not in READ_ONLY))])
     head = ["NAS:REPLAY_INPUT:PASS"] if case == "recover" else []
     head += ["NAS:OVERVIEW_GRANT:PASS"] if case in SCREEN else []
-    head += ["NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
+    head += ["NAS:KEY_CUSTODY:PASS", "NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
               "offline": ["NAS:NAS_OFFLINE:PASS"],
@@ -152,8 +152,10 @@ class NasRunnerTests(unittest.TestCase):
                         serial.replace("NAS:SCREEN_DONE:PASS\nNAS:BROKERS:PASS\n",
                                        "NAS:BROKERS:PASS\nNAS:SCREEN_DONE:PASS\n"),
                         # The screen's grant must be judged before the bootstrap.
-                        serial.replace("NAS:OVERVIEW_GRANT:PASS\nNAS:SESSION_BOOTSTRAP:PASS\n",
-                                       "NAS:SESSION_BOOTSTRAP:PASS\nNAS:OVERVIEW_GRANT:PASS\n"),
+                        serial.replace("NAS:OVERVIEW_GRANT:PASS\nNAS:KEY_CUSTODY:PASS\n"
+                                       "NAS:SESSION_BOOTSTRAP:PASS\n",
+                                       "NAS:KEY_CUSTODY:PASS\nNAS:SESSION_BOOTSTRAP:PASS\n"
+                                       "NAS:OVERVIEW_GRANT:PASS\n"),
                         serial.replace("NAS:CASE:" + case.upper(), "NAS:CASE:NORMAL")):
                 with self.subTest(case=case):
                     self.assertNotEqual(bad, serial)
@@ -433,6 +435,26 @@ class NasRunnerTests(unittest.TestCase):
         ]:
             with self.subTest(case=case, text=text[-80:]), self.assertRaises(ValueError):
                 runner.evaluate(case, text, 33, False)
+
+    def test_every_stage_needs_the_key_custody_verdict_before_the_bootstrap(self):
+        # ADR-P02-GUEST-VOLUME-20261209 item 5(d): a missing, repeated or late
+        # KEY1 custody verdict, or its kernel failure, fails every stage.
+        marker = "NAS:KEY_CUSTODY:PASS\n"
+        for case in runner.FEATURES:
+            serial = transcript(case)
+            for bad in (serial.replace(marker, ""),
+                        serial.replace(marker, marker + marker),
+                        serial.replace(marker, "").replace(
+                            "NAS:MANIFEST:PASS\n", "NAS:MANIFEST:PASS\n" + marker),
+                        serial.replace(marker, "NAS:FAIL:KEY_CUSTODY\n"),
+                        serial.replace("NAS:CLEANUP:PASS\n", "NAS:FAIL:KEY_SERVICE_STATE\n")):
+                with self.subTest(case=case, bad=bad[-60:]):
+                    self.assertNotEqual(bad, serial)
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, bad, 33, False)
+        lines = ["NAS:KEY_CUSTODY:PASS", "NAS:FAIL:KEY_CUSTODY", "NAS:FAIL:KEY_SERVICE_STATE"]
+        self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"),
+                         "\n".join(lines) + "\n")
 
     def test_new_markers_and_failures_survive_safe_serial(self):
         lines = ["NAS:PURGE_INTERRUPTED:PASS", "NAS:CASE:INTERRUPT:PASS", "NAS:CASE:REPAIR:PASS",
