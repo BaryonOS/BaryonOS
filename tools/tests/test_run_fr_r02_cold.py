@@ -48,12 +48,15 @@ class ColdStartRunner(unittest.TestCase):
         def frame(mask):
             return f"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:{mask:020d}\nWINDOW:INIT:SNAPSHOT:END\n".encode()
 
-        self.assertTrue(cold.ready(frame(31), cold.NET))
-        self.assertTrue(cold.ready(frame(31) + frame(63), cold.APPS))
+        entry = b"KERNEL:ENTRY\n"
+        self.assertFalse(cold.ready(frame(31), cold.NET))
+        self.assertFalse(cold.ready(entry * 2 + frame(31), cold.NET))
+        self.assertTrue(cold.ready(entry + frame(31), cold.NET))
+        self.assertTrue(cold.ready(entry + frame(31) + frame(63), cold.APPS))
         for raw in (frame(31), frame(310), frame(63)[:-2], frame(63) + frame(31),
                     b"noise" + frame(63), frame(63).split(b"\n", 1)[1]):
-            self.assertFalse(cold.ready(raw, cold.APPS))
-        self.assertFalse(cold.ready(frame(310), cold.PLAIN))
+            self.assertFalse(cold.ready(entry + raw, cold.APPS))
+        self.assertFalse(cold.ready(entry + frame(310), cold.PLAIN))
         with self.assertRaises(ValueError):
             cold.ready(frame(31), "native-window-session-probe")
 
@@ -123,15 +126,13 @@ class ColdStartRunner(unittest.TestCase):
         for label, count, stop in [("C6", 100, "quit"), ("C6", 3, "key"), ("dev", 100, "key")]:
             self.assertFalse(cold.measured(label, count, stop, COLD), (label, count, stop))
 
-    def boot(self, tail=b"POWER:S5:WRITE\n", clock=None):
-        """One boot against a fake QEMU whose serial log gets `tail` appended when it stops."""
+    def boot(self, tail=b"POWER:S5:WRITE\n", clock=None, entries=1, feature=cold.PLAIN, early_exit=None):
+        """Host-only transcript replay. Expose the supplied tail only after the requested key."""
         class Process:
-            pid, code = 0, None
+            pid, code = 0, early_exit
             def poll(self): return self.code
             def kill(self): self.code = -9
             def wait(self, timeout=None):
-                with open(console, "ab") as log:
-                    log.write(tail)
                 self.code = 0
                 return 0
 
@@ -141,22 +142,47 @@ class ColdStartRunner(unittest.TestCase):
             def command(self, name, arguments=None):
                 if name == "screendump":
                     Path(arguments["filename"]).write_bytes(b"frame")
+                elif (name, arguments) == cold.STOP["key"]:
+                    with console.open("ab") as replay:
+                        replay.write(tail)
 
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
             bundle = Path(folder) / "bundle"
             (bundle / "state").mkdir(parents=True)
             (bundle / "state/volume.img").write_bytes(b"volume")
             console = bundle / "state/serial-001.txt"
-            console.write_bytes(b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n")
+            console.write_bytes(b"KERNEL:ENTRY\n" * entries + b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n")
             fakes = {"Qmp": Qmp, "core_busy": lambda cores: (0, 1), "ppm": lambda data: (2, 1, b"\0" * 3 + b"\xff" * 3),
                      "process_usage": lambda pid: {"vm_rss_kib": 1, "vm_hwm_kib": 1, "cpu_ticks": 0}}
             for name, value in fakes.items():
                 stack.enter_context(unittest.mock.patch.object(cold, name, value))
-            stack.enter_context(unittest.mock.patch.object(cold.subprocess, "Popen", lambda *args, **kwargs: Process()))
+            spawn = stack.enter_context(unittest.mock.patch.object(cold.subprocess, "Popen", return_value=Process()))
             stack.enter_context(unittest.mock.patch.object(cold.volume_disk, "analyse", lambda data: None))
             if clock:
                 stack.enter_context(unittest.mock.patch.object(cold.time, "monotonic", side_effect=clock))
-            return cold.boot(1, bundle, "qemu", SCRIPT, [0], COLD, "key", {})
+            script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
+            result = cold.boot(1, bundle, "qemu", script, [0], COLD, "key", {}, feature)
+            self.command = spawn.call_args.args[0]
+            return result
+
+    def test_network_boot_creates_private_user_and_network_namespaces(self):
+        self.assertTrue(self.boot(feature=cold.NET)["passed"])
+        self.assertEqual(self.command[:6], ["unshare", "--user", "--map-root-user", "--net", "--", "taskset"])
+        self.assertTrue(self.boot()["passed"])
+        self.assertEqual(self.command[0], "taskset")
+
+    def test_restarts_before_and_after_readiness_fail_the_boot(self):
+        for record in (self.boot(entries=2), self.boot(tail=b"KERNEL:ENTRY\nPOWER:S5:WRITE\n")):
+            self.assertFalse(record["passed"])
+            self.assertIn("KERNEL:ENTRY", record["failure"])
+
+    def test_early_exit_is_not_a_timeout(self):
+        for status in (0, 35, -9):
+            with self.subTest(status=status):
+                record = self.boot(early_exit=status)
+                self.assertFalse(record["passed"])
+                self.assertEqual(record["raw_exit"], status)
+                self.assertIn("before readiness", record["failure"])
 
     def test_spawn_failure_is_retained_and_stops_the_series(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
