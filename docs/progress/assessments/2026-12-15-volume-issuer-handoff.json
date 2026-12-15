@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "071f84713a996162426f2270b3e33c43843de01c",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b02-r2-contract",
+  "task": "B02 record encoder and request handoff after #1105",
+  "previous_score": 46,
+  "summary": "The encoder guards the DEK scratch array. A lost reply, stale issuer, trusted handoff and counter exhaustion are tested against the host dispatcher. All 377 volume and keyring tests passed, including 10 sealing tests. Both bare builds passed. B02 remains open pending native issuer ownership, durable encrypted data and metadata, rollback handling and key loss evidence. No score change."
+}
