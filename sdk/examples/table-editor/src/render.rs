@@ -154,7 +154,35 @@ impl<'a> Frame<'a> {
         let place = core::str::from_utf8(&place).unwrap_or("?");
         let _ = match (editor.refusal(), editor.draft()) {
             (Some(refusal), _) => write!(status, "REFUSED: {}", reason(refusal)),
-            (None, Some(draft)) => write!(status, "{place}{} > {draft}_", row + 1),
+            (None, Some(draft)) => {
+                // Draw the caret underscore at the edit position, splitting the
+                // draft there; the editor keeps the caret on a character
+                // boundary, so split_at cannot panic.
+                let (before, after) = draft.split_at(editor.draft_caret());
+                let _ = write!(status, "{place}{} > ", row + 1);
+                // Keep the address fixed and pan the draft by whole glyphs.
+                // This diagnostic font has one fallback per non-ASCII scalar.
+                let cells = ((width.saturating_sub(4) / ADVANCE) as usize)
+                    .min(status.bytes.len())
+                    .saturating_sub(status.length);
+                let skip = (before.chars().count() + 1).saturating_sub(cells);
+                for ch in before
+                    .chars()
+                    .skip(skip)
+                    .chain(core::iter::once('_'))
+                    .chain(after.chars())
+                    .take(cells)
+                {
+                    status
+                        .write_char(if ch.is_ascii_graphic() || ch == ' ' {
+                            ch
+                        } else {
+                            '?'
+                        })
+                        .ok();
+                }
+                Ok(())
+            }
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
             (None, None) => write!(
                 status,
@@ -271,9 +299,13 @@ impl<'a> Frame<'a> {
 
     /// Fill a row-major `width` x `height` tile whose top-left is (`x`, `y`).
     pub fn tile(&self, x: u32, y: u32, width: u32, height: u32, out: &mut [u32]) {
-        for (index, pixel) in out.iter_mut().take((width * height) as usize).enumerate() {
-            let index = index as u32;
-            *pixel = self.pixel(x + index % width, y + index / width);
+        let stride = width as usize;
+        let count = stride.saturating_mul(height as usize);
+        for (index, pixel) in out.iter_mut().take(count).enumerate() {
+            *pixel = self.pixel(
+                x.saturating_add((index % stride) as u32),
+                y.saturating_add((index / stride) as u32),
+            );
         }
     }
 }
