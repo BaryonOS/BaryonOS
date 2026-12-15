@@ -20,7 +20,7 @@ nieuw-os-keyring-random-client = { path = "../../keyring-random-client" }
 nieuw-os-net-client = { path = "../../net-client" }
 nieuw-os-net-tls = { path = "../../../services/net-tls", features = ["tls1"] }
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["zeroize"], optional = true }
-rustls = { version = "=0.23.46", default-features = false, features = ["custom-provider"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["custom-provider"] }
 zeroize = { version = "=1.9.2", default-features = false }
 
 [[bin]]
