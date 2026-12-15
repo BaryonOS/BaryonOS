@@ -1,0 +1,10 @@
+# fearless_simd: soft-float targets have no SSE, so turn off every runtime
+# dispatch path and keep only the scalar fallback (B condition C3).
+# Cargo reads this file only when it runs from this directory or below.
+[target.x86_64-unknown-none]
+rustflags = [
+    "--cfg", "disable_dispatch_sse2",
+    "--cfg", "disable_dispatch_sse4_2",
+    "--cfg", "disable_dispatch_avx2",
+    "--cfg", "disable_dispatch_avx512",
+]
