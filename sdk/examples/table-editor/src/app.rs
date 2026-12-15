@@ -12,15 +12,16 @@ extern crate alloc;
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
-#[allow(dead_code)] // `self_pid` is only needed for the later rebind ([8]) check.
 mod bootstrap;
 
-use bootstrap::Bootstrap;
+use bootstrap::{
+    presentation::{open, Channels},
+    Bootstrap,
+};
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use nieuw_os_heap_allocator::UserAllocator;
-use nieuw_os_input_client::{AckOutcome, Binding, Event, NativeTransport, Peek, Session as Input};
+use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
 use nieuw_os_table_editor::{editor::Editor, render::Frame};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -87,8 +88,10 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
-fn done(config: &Bootstrap) -> ! {
-    send(config.registry, 3);
+fn done(config: &Bootstrap, notify: bool) -> ! {
+    if notify {
+        send(config.registry, 3);
+    }
     let control = native::close(config.control.handle());
     let registry = native::close(config.registry.handle());
     if control.is_err() || registry.is_err() {
@@ -104,16 +107,16 @@ pub extern "C" fn table_main() -> ! {
     // allocator takes exclusive ownership of this private RW/NX BSS range.
     let arena = unsafe { &mut *addr_of_mut!(ARENA) };
     ALLOCATOR.initialize(arena).unwrap_or_else(|_| fail(1));
-    let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {
         if let Some(message) = control(&config) {
-            if message.payload() == [5] {
+            if message.payload() == [5] || (support::word(656) == 1 && message.payload() == [12]) {
                 config
                     .close_unstarted(native::close)
                     .unwrap_or_else(|_| fail(10));
-                done(&config);
+                done(&config, message.payload() == [5]);
             }
             if message.payload() != [2] {
                 fail(3)
@@ -126,48 +129,83 @@ pub extern "C" fn table_main() -> ! {
     if !go {
         fail(4)
     }
-    let mut surface = Surface::new(
-        NativeTransport,
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
-    if support::word(656) == 1 {
-        // Window-session peer profile; enables solid tiles only.
-        surface.enable_retained().unwrap_or_else(|_| fail(6));
-    }
-    let mut input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(7));
+    let window_session = support::word(656) == 1;
+    let Channels {
+        mut input,
+        mut surface,
+        mut geometry,
+    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step));
     let mut editor = Editor::sample().unwrap_or_else(|_| fail(8));
-    let (width, height) = (
-        u32::from(geometry.assigned.width),
-        u32::from(geometry.assigned.height),
-    );
-    let tiles_per_frame = geometry.tiles();
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
+    let mut paused = false;
+    let mut lost = false;
+    let mut wait = bootstrap::RecoveryWait::default();
     loop {
+        if (paused || lost) && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96)))
+        {
+            fail(67);
+        }
+        // Only authenticated init control may retire or replace an owner.
+        if let Some(message) = control(&config) {
+            match message.payload() {
+                [5] | [12] if window_session || message.payload() == [5] => {
+                    if !(input.close().is_ok() & surface.close().is_ok()) {
+                        fail(10)
+                    }
+                    done(&config, message.payload() == [5]);
+                }
+                [7] if window_session && !paused => {
+                    if !(input.retire().is_ok() & surface.retire().is_ok()) {
+                        fail(60)
+                    }
+                    paused = true;
+                    support::put(400, 0);
+                    send(config.registry, 7);
+                }
+                [8] if window_session && paused && support::word(656) == 1 => {
+                    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
+                    if !config.accepts_replacement(&next) {
+                        fail(62);
+                    }
+                    let channels = open(&next, true, POLLS).unwrap_or_else(|step| fail(58 + step));
+                    geometry = channels.geometry;
+                    surface = channels.surface;
+                    input = channels.input;
+                    config = next;
+                    frame = 0;
+                    next_tile = 0;
+                    presented = 0;
+                    wait = bootstrap::RecoveryWait::default();
+                    paused = false;
+                    lost = false;
+                    send(config.registry, 8);
+                }
+                _ => fail(9),
+            }
+            continue;
+        }
+        if paused || lost {
+            native::yield_now().unwrap_or_else(|_| fail(97));
+            continue;
+        }
+        let (width, height) = (
+            u32::from(geometry.assigned.width),
+            u32::from(geometry.assigned.height),
+        );
+        let tiles_per_frame = geometry.tiles();
         // At most four input offers per turn, like the calculator slot.
         for _ in 0..4 {
             let offer = match input.peek() {
                 Ok(Peek::Empty) => break,
                 Ok(Peek::Offer(offer)) => offer,
+                Err(
+                    nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
+                    | nieuw_os_input_client::Error::Closed,
+                ) if window_session => {
+                    lost = true;
+                    break;
+                }
                 Err(_) => fail(30),
             };
             match input.ack(&offer) {
@@ -185,6 +223,13 @@ pub extern "C" fn table_main() -> ! {
                 // Focus/lifecycle cancellation: the editor keeps no pointer
                 // or held-modifier state to cancel, and the draft stays open.
                 Ok(AckOutcome::Superseded) => {}
+                Err(
+                    nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
+                    | nieuw_os_input_client::Error::Closed,
+                ) if window_session => {
+                    lost = true;
+                    break;
+                }
                 Err(_) => fail(31),
             }
         }
@@ -194,7 +239,7 @@ pub extern "C" fn table_main() -> ! {
             frame = editor.generation();
             next_tile = 0;
         }
-        if presented != frame {
+        if !lost && presented != frame {
             let view = Frame::new(&editor, width, height, config.scale);
             for _ in 0..8 {
                 let r = geometry.rectangle(next_tile).unwrap_or_else(|_| fail(40));
@@ -210,9 +255,17 @@ pub extern "C" fn table_main() -> ! {
                 for (pixel, chunk) in pixels.iter().zip(bytes[..r.bytes()].as_chunks_mut::<4>().0) {
                     chunk.copy_from_slice(&pixel.to_le_bytes());
                 }
-                surface
-                    .blit(frame, next_tile, r, &bytes[..r.bytes()])
-                    .unwrap_or_else(|_| fail(41));
+                match surface.blit(frame, next_tile, r, &bytes[..r.bytes()]) {
+                    Ok(()) => {}
+                    Err(
+                        nieuw_os_surface_protocol::client::Error::Interrupted { .. }
+                        | nieuw_os_surface_protocol::client::Error::Closed,
+                    ) if window_session => {
+                        lost = true;
+                        break;
+                    }
+                    Err(_) => fail(41),
+                }
                 tiles += 1;
                 next_tile += 1;
                 if next_tile == tiles_per_frame {
@@ -244,19 +297,7 @@ pub extern "C" fn table_main() -> ! {
         ] {
             support::put(at, value);
         }
-        support::put(400, u64::from(presented == editor.generation()));
-        if let Some(message) = control(&config) {
-            // shortcut: no detach/rebind ([7]/[8]) yet, so a compositor
-            // recovery stops this app; add it before the recovery gate.
-            if message.payload() != [5] {
-                fail(9)
-            }
-            let closed = input.close().is_ok() & surface.close().is_ok();
-            if !closed {
-                fail(10)
-            }
-            done(&config);
-        }
+        support::put(400, u64::from(!lost && presented == editor.generation()));
         native::yield_now().unwrap_or_else(|_| fail(97));
     }
 }

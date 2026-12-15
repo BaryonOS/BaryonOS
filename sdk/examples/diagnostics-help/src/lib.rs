@@ -228,6 +228,21 @@ impl App {
         })
     }
 
+    /// Repaint the current page on a new authenticated surface. The old
+    /// focus and tile acknowledgements belong to the retired session.
+    pub fn rebind(&mut self, geometry: Geometry) -> Result<(), Error> {
+        if geometry.epoch == self.geometry.epoch {
+            return Err(Error::Configuration);
+        }
+        Self::new(geometry, self.scale)?;
+        self.changed()?;
+        self.geometry = geometry;
+        self.focused = false;
+        self.scroll = self.scroll.min(self.max_scroll());
+        self.reveal_topic();
+        Ok(())
+    }
+
     pub const fn generation(&self) -> u64 {
         self.generation
     }

@@ -306,6 +306,30 @@ fn pointer_selects_tabs_and_topics_only_inside_the_window() {
 }
 
 #[test]
+fn replacing_a_surface_keeps_the_help_page_but_rejects_stale_tiles() {
+    let mut app = app();
+    press(&mut app, PhysicalKey::Down);
+    press(&mut app, PhysicalKey::Enter);
+    let topic = app.semantics().topic;
+    let stale = app.render_tile(0, &mut [0; 256]).unwrap();
+    let mut next = geometry(640, 400);
+    assert_eq!(app.rebind(next), Err(Error::Configuration));
+    next.epoch += 1;
+    let mut invalid = next;
+    invalid.assigned.width = 0;
+    assert_eq!(app.rebind(invalid), Err(Error::Configuration));
+    app.acknowledge(stale).unwrap();
+    app.rebind(next).unwrap();
+    assert!(app.semantics().open);
+    assert_eq!(app.semantics().topic, topic);
+    assert!(!app.semantics().focused);
+    assert!(!app.semantics().presented);
+    assert_eq!(app.acknowledge(stale), Err(Error::ObsoleteFrame));
+    present(&mut app);
+    assert!(app.semantics().presented);
+}
+
+#[test]
 fn tiles_are_drawn_and_acknowledged_in_order_for_the_current_frame_only() {
     let mut app = app();
     let frame = present(&mut app);
