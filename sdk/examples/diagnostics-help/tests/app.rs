@@ -1,10 +1,29 @@
 use nieuw_os_diagnostics_help::{
-    help::TOPICS, App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
+    help::{self, Topic},
+    App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
 use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
+
+const DUTCH: bool = matches!(
+    nieuw_os_graphics::text::labels::UI.language_tag.as_bytes(),
+    b"nl"
+);
+const TOPICS: &[Topic] = if DUTCH {
+    help::TOPICS
+} else {
+    help::ENGLISH_TOPICS
+};
+
+fn expected(en: &'static str, nl: &'static str) -> &'static str {
+    if DUTCH {
+        nl
+    } else {
+        en
+    }
+}
 
 fn geometry(width: u16, height: u16) -> Geometry {
     Geometry {
@@ -81,29 +100,32 @@ fn present(app: &mut App) -> Vec<u32> {
 }
 
 #[test]
-fn help_is_built_in_dutch_text_with_the_exact_product_name() {
-    assert!(TOPICS.len() >= 5);
-    for (at, topic) in TOPICS.iter().enumerate() {
-        assert!(!topic.title.is_empty() && !topic.lines.is_empty());
-        assert!(TOPICS[at + 1..]
-            .iter()
-            .all(|other| other.title != topic.title));
-        for text in core::iter::once(&topic.title).chain(topic.lines) {
-            // Pre-wrapped for the body font; only glyphs the atlas covers.
-            assert!(text.chars().count() <= 60, "{text}");
-            assert!(
-                text.chars().all(|ch| ch == ' ' || ch.is_ascii_graphic()),
-                "{text}"
-            );
-            // Retired user-visible names must not come back (owner decisions).
-            assert!(
-                !text.contains("Materiaal") && !text.contains("Nieuw OS"),
-                "{text}"
-            );
+fn offline_help_in_both_languages_has_the_exact_product_name() {
+    for topics in [help::TOPICS, help::ENGLISH_TOPICS] {
+        assert!(topics.len() >= 5);
+        for (at, topic) in topics.iter().enumerate() {
+            assert!(!topic.title.is_empty() && !topic.lines.is_empty());
+            assert!(topics[at + 1..]
+                .iter()
+                .all(|other| other.title != topic.title));
+            for text in core::iter::once(&topic.title).chain(topic.lines) {
+                // Pre-wrapped for the body font; only glyphs the atlas covers.
+                assert!(text.chars().count() <= 60, "{text}");
+                assert!(
+                    text.chars().all(|ch| ch == ' ' || ch.is_ascii_graphic()),
+                    "{text}"
+                );
+                // Retired user-visible names must not come back (owner decisions).
+                assert!(
+                    !text.contains("Materiaal") && !text.contains("Nieuw OS"),
+                    "{text}"
+                );
+            }
         }
     }
     assert_eq!(PRODUCT, "Baryon OS");
-    assert_eq!(TOPICS[0].title, "Welkom bij Baryon OS");
+    assert_eq!(help::TOPICS[0].title, "Welkom bij Baryon OS");
+    assert_eq!(help::ENGLISH_TOPICS[0].title, "Welcome to Baryon OS");
 }
 
 #[test]
@@ -113,11 +135,20 @@ fn without_a_granted_source_no_status_is_invented() {
     let semantics = app.semantics();
     assert_eq!(semantics.tab, Tab::Diagnostics);
     assert_eq!(semantics.source, Source::NotGranted);
-    assert_eq!(semantics.status, "Geen diagnosebron toegekend");
+    assert_eq!(
+        semantics.status,
+        expected(
+            "No diagnostic source granted",
+            "Geen diagnosebron toegekend"
+        )
+    );
     assert_eq!(app.entries().count(), 0);
     assert_eq!(
         export(&app),
-        "Baryon OS diagnose (afgeschermd)\nbron: niet toegekend\n"
+        expected(
+            "Baryon OS diagnostics (redacted)\nsource: not granted\n",
+            "Baryon OS diagnose (afgeschermd)\nbron: niet toegekend\n"
+        )
     );
 }
 
@@ -158,10 +189,16 @@ fn denial_drops_everything_that_was_shown() {
     app.deny().unwrap();
     assert_eq!(app.entries().count(), 0);
     press(&mut app, PhysicalKey::Tab);
-    assert_eq!(app.semantics().status, "Diagnose geweigerd");
+    assert_eq!(
+        app.semantics().status,
+        expected("Diagnostics denied", "Diagnose geweigerd")
+    );
     assert_eq!(
         export(&app),
-        "Baryon OS diagnose (afgeschermd)\nbron: geweigerd\n"
+        expected(
+            "Baryon OS diagnostics (redacted)\nsource: denied\n",
+            "Baryon OS diagnose (afgeschermd)\nbron: geweigerd\n"
+        )
     );
 }
 
@@ -185,10 +222,16 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     let text = export(&app);
     assert_eq!(
         text,
-        "Baryon OS diagnose (afgeschermd)\n\
+        expected(
+            "Baryon OS diagnostics (redacted)\n\
+         source: granted; older entries overwritten\n\
+         3\tWarning\tStorage\tdetails omitted\n\
+         18446744073709551615\tCritical\tSecurity\tno details\n",
+            "Baryon OS diagnose (afgeschermd)\n\
          bron: toegekend; oudere meldingen overschreven\n\
          3\tWaarschuwing\tOpslag\tdetails weggelaten\n\
          18446744073709551615\tKritiek\tBeveiliging\tgeen details\n"
+        )
     );
     let mut short = vec![0xAAu8; text.len() - 1];
     assert_eq!(app.export(&mut short), Err(Error::Capacity));
@@ -205,8 +248,14 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     assert_eq!(app.export(&mut [0u8; 4096]), Err(Error::NothingToExport));
     press(&mut app, PhysicalKey::Enter);
     let help = export(&app);
-    assert!(help.starts_with("Baryon OS hulp: Welkom bij Baryon OS\n\n"));
-    assert!(help.ends_with("Met Tab ga je naar het volgende tabblad.\n"));
+    assert!(help.starts_with(expected(
+        "Baryon OS help: Welcome to Baryon OS\n\n",
+        "Baryon OS hulp: Welkom bij Baryon OS\n\n"
+    )));
+    assert!(help.ends_with(expected(
+        "Press Tab to move to the next tab.\n",
+        "Met Tab ga je naar het volgende tabblad.\n"
+    )));
 }
 
 #[test]
@@ -550,11 +599,19 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Tab);
             press(&mut app, PhysicalKey::End);
             let lines = wrapped_test_lines(
-                &[
-                    "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
-                    "Daarom toont de app geen systeemstatus.",
-                    "De hulp werkt wel volledig offline.",
-                ],
+                if DUTCH {
+                    &[
+                        "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
+                        "Daarom toont de app geen systeemstatus.",
+                        "De hulp werkt wel volledig offline.",
+                    ]
+                } else {
+                    &[
+                        "This app has no access to the system log.",
+                        "No system status is shown here.",
+                        "Help still works offline.",
+                    ]
+                },
                 scale,
             );
             for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
@@ -701,11 +758,23 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                 );
             }
         };
-        check_page(&app, ["Werkvlak", "Venster"]);
+        check_page(
+            &app,
+            [
+                expected("Workspace", "Werkvlak"),
+                expected("Window", "Venster"),
+            ],
+        );
         let start = app.generation();
         press(&mut app, PhysicalKey::End);
         assert!(app.generation() > start);
-        check_page(&app, ["Schaal", "Kernel-ABI"]);
+        check_page(
+            &app,
+            [
+                expected("Scale", "Schaal"),
+                expected("Kernel ABI", "Kernel-ABI"),
+            ],
+        );
         let last = app.generation();
         press(&mut app, PhysicalKey::PageDown);
         assert_eq!(app.generation(), last);
@@ -720,5 +789,39 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
         assert_eq!(app.semantics().tab, Tab::System);
         press(&mut app, PhysicalKey::F1);
         assert_eq!(app.semantics().tab, Tab::Help);
+    }
+}
+
+#[test]
+fn language_change_preserves_topic_and_invalidates_only_once() {
+    for scale in [1, 2] {
+        let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
+        press(&mut app, PhysicalKey::Down);
+        press(&mut app, PhysicalKey::Enter);
+        press(&mut app, PhysicalKey::End);
+        let before = export(&app);
+        let generation = app.generation();
+        let change = |action| {
+            Event::Key(KeyboardEvent {
+                key: PhysicalKey::F1,
+                action,
+                modifiers: KeyboardModifiers {
+                    left_shift: true,
+                    ..Default::default()
+                },
+            })
+        };
+        app.input(change(KeyAction::Press)).unwrap();
+        app.input(change(KeyAction::Repeat)).unwrap();
+        assert_eq!(app.generation(), generation + 1);
+        assert!(app.semantics().open);
+        assert_eq!(
+            app.semantics().topic,
+            expected("Vensters en toetsen", "Windows and keys")
+        );
+        assert_ne!(before, export(&app));
+        click(&mut app, 260 * u32::from(scale), 160 * u32::from(scale));
+        assert_eq!(export(&app), before);
+        assert_eq!(app.generation(), generation + 2);
     }
 }
