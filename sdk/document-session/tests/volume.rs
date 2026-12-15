@@ -73,6 +73,7 @@ enum Fault {
     CapReply,
     BadReply,
     ShortRead,
+    StaleRead,
     DropMutation,
     LegacyNames,
     WrongObject,
@@ -245,6 +246,12 @@ impl Host {
             response[40..44].copy_from_slice(&over);
             response[48..52].copy_from_slice(&over);
             response[64..=64 + NAME].fill(b'a');
+        }
+        if matches!(self.fault, Fault::StaleRead)
+            && header.operation == wire::READ
+            && header.aux != 0
+        {
+            response = upload::wrap(wire::error_reply(&header, EPOCH, Status::Stale, 0), 0);
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1258,6 +1265,14 @@ fn listed_delete_checks_large_content_without_loading_it_into_the_editor() {
             let mut list = [ListEntry::EMPTY; PER_DOMAIN];
             assert_eq!(e.list(&mut list), Ok(2));
             assert_eq!(e.open(1), Err(Error::ContentTooLarge));
+            host.borrow_mut().fault = Fault::StaleRead;
+            assert_eq!(e.delete_listed(&list[1]), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .any(|h| h.operation == wire::DELETE));
             host.borrow_mut().fault = Fault::ShortRead;
             assert_eq!(
                 e.delete_listed(&list[1]),
