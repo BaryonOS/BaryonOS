@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "aa3f8fe818df86f679975df2fffd31758f7f8473",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Verify compact Recently deleted paging and preserve an open document on a refused deletion",
+  "previous_score": 46,
+  "summary": "Both UI locales, the SDK and the probe host checks passed. The normal, delete, undelete and purge native chain passed with raw QEMU exit 33 per run. Pointer paging at both text scales and the skipped-row guard have host evidence. The guest chain does not prove pointer interaction or independent accessibility acceptance. FR-O03 and the score of 46 remain unchanged."
+}

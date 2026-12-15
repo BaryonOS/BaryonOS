@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "93b81030d7a804647bb805cd02c0aae4b34974c7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Files pointer paging after seven deletions",
+  "previous_score": 46,
+  "summary": "At 2f4532793, 220 host tests per locale and four native Materiaal cases passed with raw 33 for each guest. The final-page assertion observes only row six at both scales. The additional read-only history regression, formatting and lint passed on 93b81030d. Pointer paging is host-tested. Hardware and full desktop acceptance remain open."
+}

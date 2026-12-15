@@ -375,6 +375,20 @@ impl Layout {
             height: 44,
         }
     }
+    pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
+        let mut layout = Self::for_screen(viewport, screen);
+        if screen == Screen::Deleted && deleted > layout.deleted_rows() {
+            let back = &mut layout.form_cancel;
+            layout.list_previous = Rect { width: 44, ..*back };
+            layout.list_next = Rect {
+                x: back.x + 52,
+                ..layout.list_previous
+            };
+            back.x += 104;
+            back.width -= 104;
+        }
+        layout
+    }
     /// One "Recent verwijderd" row per line between the heading and the footer.
     pub fn deleted_slot(self, row: usize) -> Rect {
         Rect {
@@ -584,7 +598,8 @@ impl<'a> Frame<'a> {
         }
     }
     pub fn new(view: View<'a>) -> Self {
-        let layout = Layout::for_screen(view.viewport, view.screen);
+        let layout =
+            Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
             view,
             layout,
@@ -690,17 +705,12 @@ impl<'a> Frame<'a> {
                     paint.title(layout.content_left, layout.title_y, UI.files);
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
-                    paint.arrow(
-                        layout.list_previous,
-                        true,
-                        self.view.focus == Focus::Previous,
-                        self.view.list_scroll > 0,
-                    );
-                    paint.arrow(
-                        layout.list_next,
-                        false,
-                        self.view.focus == Focus::Next,
-                        self.view.list_scroll + layout.list_rows() < self.view.objects.len(),
+                    paint.page_arrows(
+                        &layout,
+                        self.view.focus,
+                        self.view.list_scroll,
+                        layout.list_rows(),
+                        self.view.objects.len(),
                     );
                 }
                 paint.button(
@@ -1880,6 +1890,30 @@ impl<'a> Frame<'a> {
                         Some(Focus::FormConfirm),
                         any,
                     );
+                    let rows = l.deleted_rows();
+                    if workspace.deleted().len() > rows {
+                        let top = workspace.deleted_scroll();
+                        push(
+                            SemanticId::PreviousPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_previous,
+                            None,
+                            l.list_previous,
+                            Some(Focus::Previous),
+                            top > 0,
+                        );
+                        push(
+                            SemanticId::NextPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_next,
+                            None,
+                            l.list_next,
+                            Some(Focus::Next),
+                            top + rows < workspace.deleted().len(),
+                        );
+                    }
                 }
                 push(
                     SemanticId::FormCancel,
@@ -2647,6 +2681,10 @@ impl Paint<'_> {
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                 );
+                let rows = l.deleted_rows();
+                if workspace.deleted().len() > rows {
+                    self.page_arrows(&l, view.focus, scroll, rows, workspace.deleted().len());
+                }
             }
             Screen::ConfirmPurge => {
                 let Some(_) = workspace.deleted().get(workspace.selected_deleted) else {
@@ -3742,6 +3780,29 @@ impl Paint<'_> {
         if focused {
             self.control_focus(r);
         }
+    }
+    // Share one copy across both lists within the native 176 KiB code budget.
+    #[inline(never)]
+    fn page_arrows(
+        &mut self,
+        layout: &Layout,
+        focus: Focus,
+        top: usize,
+        rows: usize,
+        count: usize,
+    ) {
+        self.arrow(
+            layout.list_previous,
+            true,
+            focus == Focus::Previous,
+            top > 0,
+        );
+        self.arrow(
+            layout.list_next,
+            false,
+            focus == Focus::Next,
+            top + rows < count,
+        );
     }
     fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);

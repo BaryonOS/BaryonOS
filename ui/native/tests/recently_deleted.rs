@@ -825,6 +825,44 @@ fn new_draft_can_be_saved_but_not_deleted_until_committed() {
 }
 
 #[test]
+fn compact_pointer_pages_both_ways_and_restores_only_the_selected_row() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = seeded();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            select_second_deleted_row_by_click(&mut ui, &mut input);
+            let s = scale.factor();
+            ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                .unwrap();
+            let requests = host.borrow().requests.len();
+            for (id, index) in [(SemanticId::PreviousPage, 0), (SemanticId::NextPage, 1)] {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                let arrow = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == id)
+                    .expect("paging button");
+                assert!(arrow.enabled && arrow.actions.activate);
+                assert_eq!((arrow.bounds.width, arrow.bounds.height), (44 * s, 44 * s));
+                let bounds = arrow.bounds;
+                input.click(&mut ui, bounds);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(index));
+                assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                assert_eq!(host.borrow().requests.len(), requests);
+                assert_eq!(ui.view().workspace.deleted().len(), 2);
+            }
+            let layout = Frame::new(ui.view()).layout();
+            input.click(&mut ui, layout.form_restore.physical(scale));
+            assert_eq!(names(&ui), ["Boodschappen"]);
+            input.alt_r(&mut ui);
+            assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        }
+    });
+}
+
+#[test]
 fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
     run(|| {
         let host = seeded();
@@ -865,6 +903,66 @@ fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
         assert_eq!(saved.object, 1);
         assert_eq!(saved.contents, b"Mijn Brood, kaas.");
         assert_eq!(host.borrow_mut().bytes(1), b"Mijn Brood, kaas.");
+    });
+}
+
+#[test]
+fn seven_deleted_rows_page_by_three_with_one_row_on_the_last_page() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = Host::new();
+            for id in 0..7 {
+                host.borrow_mut()
+                    .seed_named(id, format!("Card {id}").as_bytes(), b"text");
+            }
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            for _ in 0..4 {
+                input.press(&mut ui, PhysicalKey::Tab);
+            }
+            for _ in 0..7 {
+                input.press(&mut ui, PhysicalKey::Delete);
+            }
+            input.alt_r(&mut ui);
+            let s = scale.factor();
+            let viewport = Viewport::new(800 * s, 416 * s, scale, 1).unwrap();
+            assert_eq!(
+                Layout::for_screen(viewport, Screen::Deleted).deleted_rows(),
+                3
+            );
+            ui.resize(viewport).unwrap();
+            let requests = host.borrow().requests.len();
+            for (id, index) in [
+                (SemanticId::NextPage, 3),
+                (SemanticId::NextPage, 6),
+                (SemanticId::PreviousPage, 3),
+                (SemanticId::PreviousPage, 0),
+            ] {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                let node = nodes[..count].iter().find(|n| n.id == id).unwrap();
+                assert!(node.enabled && node.actions.activate);
+                let bounds = node.bounds;
+                input.click(&mut ui, bounds);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(index));
+                assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                if index == 6 {
+                    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                    let shown = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                    let visible: Vec<_> = nodes[..shown]
+                        .iter()
+                        .filter_map(|n| match n.id {
+                            SemanticId::DeletedItem(row) => Some(row),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(visible, [6]);
+                }
+                assert_eq!(ui.view().workspace.deleted().len(), 7);
+                assert_eq!(host.borrow().requests.len(), requests);
+            }
+        }
     });
 }
 
@@ -997,6 +1095,50 @@ fn tab_cancels_the_pressed_footer_action_before_changing_rows() {
             input.button(&mut ui, target, 0);
             assert_eq!(ui.view().screen, Screen::Deleted);
             assert_eq!(deleted_names(&ui), ["Reisnotities", "Boodschappen"]);
+        }
+    });
+}
+
+#[test]
+fn resize_preserves_enabled_page_focus_until_both_rows_fit() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = seeded();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            select_second_deleted_row_by_click(&mut ui, &mut input);
+            let s = scale.factor();
+            let requests = host.borrow().requests.len();
+            for (page, row) in [(Focus::Previous, 0), (Focus::Next, 1)] {
+                ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                    .unwrap();
+                let layout = Frame::new(ui.view()).layout();
+                assert_eq!(layout.form_cancel.width, 168);
+                if page == Focus::Previous {
+                    for _ in 0..3 {
+                        input.press(&mut ui, PhysicalKey::Tab);
+                    }
+                } else {
+                    // Reverse traversal keeps the first row selected.
+                    input.shift(&mut ui, PhysicalKey::Tab);
+                    input.shift(&mut ui, PhysicalKey::Tab);
+                }
+                assert_eq!(ui.view().focus, page);
+                ui.resize(Viewport::new(321 * s, 241 * s, scale, 1).unwrap())
+                    .unwrap();
+                assert_eq!(ui.view().focus, page);
+                input.press(&mut ui, PhysicalKey::Enter);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(row));
+            }
+            for _ in 0..3 {
+                input.press(&mut ui, PhysicalKey::Tab);
+            }
+            assert_eq!(ui.view().focus, Focus::Previous);
+            ui.resize(Viewport::new(640 * s, 416 * s, scale, 1).unwrap())
+                .unwrap();
+            assert_eq!(ui.view().focus, Focus::DeletedItem(1));
+            assert_eq!(host.borrow().requests.len(), requests);
         }
     });
 }
