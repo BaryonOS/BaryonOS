@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -10,10 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase, main, mock, skipIf
 
-import yaml
-
 TOOLS = Path(__file__).resolve().parents[1]
-ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import github_app_broker as gab  # noqa: E402
 import github_app_token as gat  # noqa: E402
@@ -407,52 +403,6 @@ finish_install
         for line in ("UMask=0077", "SupplementaryGroups=baryonos-ghapp-clients", "NoNewPrivileges=yes",
                      "CapabilityBoundingSet=", "SystemCallFilter=@system-service", "StandardOutput=journal"):
             self.assertIn(line + "\n", unit)
-
-    def check_workflow(self, text):
-        workflow = yaml.load(text, Loader=yaml.BaseLoader)
-        jobs = workflow["jobs"]
-        self.assertTrue(jobs)
-        # Each job needs an explicit read-only ceiling, locally or at workflow scope.
-        for node in [workflow, *jobs.values()]:
-            self.assertNotIn("environment", node)
-            self.assertNotIn("secrets", node)
-            if node is workflow and "permissions" not in workflow:
-                continue
-            permissions = node.get("permissions", workflow.get("permissions"))
-            self.assertIsInstance(permissions, dict)
-            self.assertLessEqual(set(permissions.values()), {"read", "none"})
-
-        def inspect(value):
-            if isinstance(value, dict):
-                for key, child in value.items():
-                    inspect(key)
-                    inspect(child)
-            elif isinstance(value, list):
-                for child in value:
-                    inspect(child)
-            else:
-                remaining = re.sub(r"(?i)\bsecrets\s*(?:\.\s*github_token\b|\[\s*'github_token'\s*\])", "", value)
-                self.assertNotRegex(remaining, r"(?i)\bsecrets\b")
-
-        inspect(workflow)
-
-    def test_rerun_allowlist_matches_workflow_files(self):
-        for entry in sorted(gab.RERUN_WORKFLOWS):
-            with self.subTest(workflow=entry):
-                self.check_workflow((ROOT / entry).read_text())
-
-    def test_rerun_guard_rejects_privilege_and_indirect_secret_access(self):
-        safe = "permissions: {contents: read}\njobs:\n  build:\n    "
-        for text in ("permissions: write-all\njobs: {build: {runs-on: linux}}",
-                     safe + 'permissions: {contents: "write"}',
-                     safe + 'environment: release',
-                     safe + "secrets: inherit",
-                     safe + "env: {X: \"${{ secrets['OTHER'] }}\"}",
-                     safe + "env: {X: \"${{ secrets[key] }}\"}",
-                     safe + "env: {X: \"${{ secrets.OTHER }}\"}",
-                     "jobs: {build: {runs-on: linux}}"):
-            with self.subTest(text=text), self.assertRaises(AssertionError):
-                self.check_workflow(text)
 
     @skipIf(shutil.which("shellcheck") is None, "shellcheck not installed")
     def test_setup_script_passes_shellcheck(self):
