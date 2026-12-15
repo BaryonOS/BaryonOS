@@ -43,6 +43,7 @@ def main() -> int:
     target = Path(env["CARGO_TARGET_DIR"])
     env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
     features = ["native"]
+    if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
     if "--hid-probe" in sys.argv: features.append("hid-probe")
@@ -60,6 +61,9 @@ def main() -> int:
         binaries["window-hid-probe"] = Path(env["CARGO_TARGET_DIR"]).resolve() / "x86_64-unknown-none/release/window-hid-probe"
     extra_env = {"NOS_WINDOW_COMPOSITOR_ELF": str(binaries["window-compositor"]),
                  "NOS_WINDOW_INIT_ELF": str(binaries["window-init"])}
+    if "--auth-principal" in sys.argv:
+        binaries["window-auth"] = target / "x86_64-unknown-none/release/window-auth"
+        extra_env["NOS_WINDOW_AUTH_ELF"] = str(binaries["window-auth"])
     if "--hid-probe" in sys.argv:
         extra_env["NOS_HID_PROBE_ELF"] = str(binaries["window-hid-probe"])
     print(json.dumps({"passed": True, "native_runtime_performed": False,

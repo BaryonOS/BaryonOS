@@ -20,3 +20,9 @@ class WindowKeylock(unittest.TestCase):
                         dict(smoke=True, recovery_handshake=True), dict(smoke=True, av=True)):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, keylock_shutdown=True, **options)
+
+    def test_auth_cannot_replace_the_plain_shutdown_or_other_gates(self):
+        for options in (dict(smoke=False), dict(smoke=True, keylock_shutdown=True),
+                        dict(smoke=True, recovery_handshake=True), dict(smoke=True, scale=2)):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)

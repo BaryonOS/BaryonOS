@@ -946,7 +946,7 @@ extern "C" {
 /// Keep AUTH outside the complete boot set, including NET clients and apps.
 /// No existing role may be bound as AUTH by enabling another profile.
 #[cfg(feature = "native-auth-signal")]
-const AUTH_SLOT: usize = window_session::SLOTS;
+const AUTH_SLOT: usize = window_session::AUTH_SLOT;
 
 #[cfg(feature = "native-display-probe")]
 fn process_elf(slot: usize) -> &'static [u8] {
@@ -2769,6 +2769,9 @@ fn event(source: *const u64) -> *const u64 {
                 ),
             };
             let code = state.auth.signal(caller, args, state.ticks);
+            if current == AUTH_SLOT && args == [0; 6] && code > 0 {
+                serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
+            }
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

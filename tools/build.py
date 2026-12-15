@@ -402,6 +402,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             session_preview=kernel_feature == "native-session-route",
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature == "native-window-session-apps",
+            auth=kernel_feature == "native-window-session-auth",
         )
         if kernel_feature in WINDOW_NET_FEATURES:
             from build_users import inspect_user

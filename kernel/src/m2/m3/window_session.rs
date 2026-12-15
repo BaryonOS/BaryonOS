@@ -34,8 +34,22 @@ const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
 } else {
     0
 };
-/// Boot slots.
-pub(super) const SLOTS: usize = BASE + EXTRA_APPS;
+/// The AUTH executable has no app, input, display or storage grant.
+#[cfg(feature = "native-auth-signal")]
+pub(super) const AUTH_SLOT: usize = BASE + EXTRA_APPS;
+#[cfg(feature = "native-auth-signal")]
+const _: () = assert!(AUTH_SLOT == kernel_core::auth_signal::FIXED_ROLES);
+#[cfg(all(
+    feature = "native-auth-signal",
+    any(
+        feature = "native-hid-input-probe",
+        feature = "native-window-session-probe",
+        feature = "native-session-route"
+    )
+))]
+compile_error!("AUTH requires its dedicated window session");
+
+pub(super) const SLOTS: usize = BASE + EXTRA_APPS + cfg!(feature = "native-auth-signal") as usize;
 const APP_COUNT: usize = 2 + EXTRA_APPS;
 const APPS: [usize; APP_COUNT] = {
     let mut apps = [MATERIAL; APP_COUNT];
@@ -245,6 +259,8 @@ fn word(s: &State, slot: usize, offset: u64) -> u64 {
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
+        #[cfg(feature = "native-auth-signal")]
+        AUTH_SLOT => include_bytes!(env!("NOS_WINDOW_AUTH_ELF")),
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
         VOLUME => VOLUME_SERVICE_ELF,
@@ -1322,7 +1338,15 @@ pub(super) fn poll(s: &mut State) {
     }
     #[cfg(feature = "native-window-session-net")]
     net::finish(s);
-    for role in [COMP, SOURCE, POLICY, KEY, VOLUME] {
+    for role in [
+        COMP,
+        SOURCE,
+        POLICY,
+        KEY,
+        VOLUME,
+        #[cfg(feature = "native-auth-signal")]
+        AUTH_SLOT,
+    ] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;
             m4::engine().process_died(pid, PROCESS_KILLED, 0);
