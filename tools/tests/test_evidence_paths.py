@@ -6,6 +6,7 @@ so this file itself never contains a literal that looks like personal data
 """
 
 import contextlib
+import gzip
 import hashlib
 import io
 import json
@@ -143,10 +144,13 @@ class TextScrub(unittest.TestCase):
             log = prefix + LINUX_ROOT.encode() + b"/a"
             self.assertEqual(scrubber.data(log), prefix + b"<repo>/a")
 
-    def test_utf16_text_is_not_misread(self):
-        scrubber = self.linux()
-        blob = b"\xff\xfe" + LINUX_ROOT.encode("utf-16-le")
-        self.assertEqual(scrubber.data(blob), blob)
+    def test_utf16_text_preserves_order_and_non_path_bytes(self):
+        for codec in ("utf-16-le", "utf-16-be"):
+            with self.subTest(codec=codec):
+                source = ("\ufeffλ " + LINUX_ROOT + "/x\r\n").encode(codec)
+                self.assertEqual(self.linux().data(source), "\ufeffλ <repo>/x\r\n".encode(codec))
+                clean = "\ufeffclean λ".encode(codec)
+                self.assertEqual(self.linux().data(clean), clean)
 
     def test_root_home_and_slash_home_are_never_tokens_for_everything(self):
         scrubber = ep.Scrubber(root=LINUX_ROOT, home="/")
@@ -179,7 +183,7 @@ class ArchiveScrub(unittest.TestCase):
 
     def test_raw_serial_log_hash_is_rebound(self):
         serial = b"\x00\xffOVMF " + LINUX_ROOT.encode() + b"/build/run/x/vars.fd\nM1:PASS\n"
-        binary = b"\x7fELF" + LINUX_ROOT.encode()
+        binary = b"\x7fELF" + b"safe test payload"
         sums = f"{sha(serial)}  serial.txt\n{sha(binary)}  kernel.elf\n".encode()
         out = ep.scrub_archive({"serial.txt": serial, "kernel.elf": binary, "SUMS": sums}, self.scrubber)
         published = out.files
@@ -187,6 +191,32 @@ class ArchiveScrub(unittest.TestCase):
         self.assertIs(published["kernel.elf"], binary)
         self.assertEqual(published["SUMS"].decode().split()[0], sha(published["serial.txt"]))
         self.assertNotIn(sha(serial).encode(), b"".join(published.values()))
+
+    def test_never_publish_host_identity_in_opaque_evidence(self):
+        for raw in (LINUX_ROOT.encode(), LINUX_HOME.encode("utf-16-le"),
+                    WIN_ROOT.encode("utf-16-be"), WSL_OTHER.encode()):
+            for payload in (b"\x7fELF" + raw, gzip.compress(raw, mtime=0)):
+                with self.subTest(size=len(payload)):
+                    with self.assertRaises(ValueError) as error:
+                        ep.scrub_archive({"capture": payload}, self.scrubber)
+                    self.assertNotIn(USER, str(error.exception))
+
+    def test_clean_gzip_is_identical_and_invalid_or_large_streams_fail(self):
+        clean = gzip.compress(b"session passed", mtime=0)
+        self.assertIs(ep.scrub_archive({"log.gz": clean}, self.scrubber).files["log.gz"], clean)
+        with unittest.mock.patch.object(ep, "MAX_EXPANDED_LOG", 16):
+            for blob in (clean[:-3], clean + clean, gzip.compress(clean, mtime=0)):
+                with self.assertRaises(ValueError):
+                    ep.scrub_archive({"log.gz": blob}, self.scrubber)
+
+    def test_utf16_hash_references_are_rebound(self):
+        for codec in ("utf-16-le", "utf-16-be"):
+            raw = ("\ufeff" + LINUX_ROOT + "/run").encode(codec)
+            sums = ("\ufeff" + sha(raw) + "  serial.txt").encode(codec)
+            out = ep.scrub_archive({"serial.txt": raw, "SUMS": sums}, self.scrubber)
+            expected = "\ufeff<repo>/run".encode(codec)
+            self.assertEqual(out.files["serial.txt"], expected)
+            self.assertEqual(out.files["SUMS"], ("\ufeff" + sha(expected) + "  serial.txt").encode(codec))
 
     def test_unchanged_archive_is_returned_as_is(self):
         files = {"a.txt": b"M1:PASS\n", "b.json": json.dumps({"sha": sha(b"M1:PASS\n")}).encode()}
@@ -196,7 +226,7 @@ class ArchiveScrub(unittest.TestCase):
 
 
 class TreeAndCli(unittest.TestCase):
-    def test_scrub_tree_in_place_keeps_mode_and_ignores_symlinks(self):
+    def test_scrub_tree_rejects_links_before_writing_and_keeps_mode(self):
         scrubber = ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -207,20 +237,53 @@ class TreeAndCli(unittest.TestCase):
             report = tree / "0-normal" / "result.json"
             report.write_text(json.dumps({"run_directory": LINUX_ROOT + "/build/run/a"}))
             os.chmod(report, 0o640)
-            (tree / "link.txt").symlink_to(outside)
+            link = tree / "link.txt"
+            link.symlink_to(outside)
+            before = report.read_bytes()
+            with self.assertRaises(ValueError):
+                ep.scrub_tree(tree, scrubber)
+            self.assertEqual(report.read_bytes(), before)
+            self.assertEqual(outside.read_text(), LINUX_HOME + "\n")
+            link.unlink()
             result = ep.scrub_tree(tree, scrubber)
             self.assertEqual(result.changed, ["0-normal/result.json"])
             self.assertEqual(json.loads(report.read_text())["run_directory"], "<repo>/build/run/a")
             self.assertEqual(report.stat().st_mode & 0o777, 0o640)
             self.assertEqual(outside.read_text(), LINUX_HOME + "\n")
+            link.symlink_to(outside)
             with self.assertRaises(ValueError):
-                ep.scrub_tree(tree / "link.txt", scrubber)
+                ep.scrub_tree(link, scrubber)
 
-    def test_check_reports_the_file_but_never_the_value(self):
+    def test_shared_file_cannot_rewrite_local_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = base / "stage"
+            tree.mkdir()
+            source = base / "raw"
+            source.write_bytes(LINUX_ROOT.encode())
+            os.link(source, tree / "log")
+            with self.assertRaises(ValueError):
+                ep.scrub_tree(tree, ep.Scrubber(root=LINUX_ROOT))
+            self.assertEqual(source.read_bytes(), LINUX_ROOT.encode())
+
+    def test_ambiguous_interleaved_and_malformed_text_refused_before_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            source = tree / "first"
+            source.write_bytes(LINUX_ROOT.encode())
+            for value in (LINUX_ROOT.encode("utf-16-le"), LINUX_ROOT.encode("utf-16-be"),
+                          b"\xff\xfeA", b"\xfe\xffA", b"\x7fELF" + LINUX_HOME.encode()):
+                with self.subTest(length=len(value)):
+                    (tree / "second").write_bytes(value)
+                    with self.assertRaises(ValueError):
+                        ep.scrub_tree(tree, ep.Scrubber(root=LINUX_ROOT))
+                    self.assertEqual(source.read_bytes(), LINUX_ROOT.encode())
+
+    def test_check_reports_failure_without_echoing_path_or_value(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 unittest.mock.patch.object(ep.Scrubber, "for_host",
                                   return_value=ep.Scrubber(root=LINUX_ROOT, home=LINUX_HOME)):
-            path = Path(tmp) / "r.json"
+            path = Path(tmp) / (USER + ".json")
             path.write_text(LINUX_ROOT + "/build")
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
