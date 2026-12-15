@@ -482,19 +482,32 @@ impl<T: Transport> VolumeSession<T> {
         selector: usize,
         out: &mut [u8],
     ) -> Result<(), Error> {
+        self.read_chunks(object, revision, selector, out.len(), |offset, bytes| {
+            out[offset..offset + bytes.len()].copy_from_slice(bytes);
+        })
+    }
+
+    fn read_chunks(
+        &mut self,
+        object: u64,
+        revision: u64,
+        selector: usize,
+        length: usize,
+        mut consume: impl FnMut(usize, &[u8]),
+    ) -> Result<(), Error> {
         let mut offset = 0;
-        while offset < out.len() {
+        while offset < length {
             let mut h = self.header(wire::READ, object)?;
             h.revision = revision;
             h.aux = offset as u64;
-            h.count = (out.len() - offset).min(wire::DATA) as u32;
+            h.count = (length - offset).min(wire::DATA) as u32;
             h.name_length = selector as u32;
             let (reply, body) = self.exchange(&h, &[])?;
             let amount = reply.length as usize;
-            if amount == 0 || amount > out.len() - offset {
+            if amount == 0 || amount > length - offset {
                 return Err(self.protocol());
             }
-            out[offset..offset + amount].copy_from_slice(wire::data(&body, amount));
+            consume(offset, wire::data(&body, amount));
             offset += amount;
         }
         Ok(())
@@ -1146,7 +1159,20 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if entry.revision == u64::MAX {
             return Err(Error::InvalidRequest);
         }
-        self.stage_read(entry.object, Some(entry.revision))?;
+        let stat = self.session.stat(entry.object)?;
+        if stat.revision != entry.revision {
+            return Err(Error::Conflict);
+        }
+        // Verify the exact version that DELETE will retain as history, even
+        // when it is larger than the editor. Never replace the saved draft.
+        let mut sum = volume_core::FNV_OFFSET;
+        self.session
+            .read_chunks(entry.object, entry.revision, 0, stat.length, |_, bytes| {
+                sum = volume_core::checksum_update(sum, bytes);
+            })?;
+        if sum != stat.content_sum {
+            return Err(self.session.protocol());
+        }
         self.delete_revision(entry.object, entry.revision)
     }
 
