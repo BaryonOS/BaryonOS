@@ -110,8 +110,11 @@ runs:
       id: reports
       if: ${{ always() && steps.collect.outcome == 'success' && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
+        archive: 'true'
+        include-hidden-files: 'false'
+        overwrite: 'false'
         name: ${{ inputs.name }}-reports
         path: ${{ steps.collect.outputs.path }}
         if-no-files-found: error
@@ -121,8 +124,11 @@ runs:
       id: full
       if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
+        archive: 'true'
+        include-hidden-files: 'false'
+        overwrite: 'false'
         name: ${{ inputs.name }}
         path: ${{ inputs.path }}
         if-no-files-found: error
@@ -132,8 +138,11 @@ runs:
       id: package
       if: ${{ always() && steps.package-check.outputs.present == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true') && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
+        archive: 'true'
+        include-hidden-files: 'false'
+        overwrite: 'false'
         name: ${{ inputs.name }}-bundle
         path: ${{ inputs.package-path }}
         if-no-files-found: error

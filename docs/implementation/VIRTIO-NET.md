@@ -110,6 +110,24 @@ The host tests are explicitly register/DMA models; physical PCI, native RX/TX,
 QEMU peer connectivity and permission enforcement were not tested for this
 slice.
 
+## Product link transition budget (#1043)
+
+The resident network service uses the kernel's `native-net-link` path.
+The first observation is free. The product allows a burst of 1,024
+transitions and restores one credit per ten monotonic PIT ticks (nominally
+ten credits per second). This retains the initial burst allowance while
+sustaining the FR-R02 half-hourly disconnect and reconnect cycle. A full
+bucket discards surplus time, including fractional credit. Device configuration
+generation changes never supply time. An inferred pair costs two credits.
+
+A transition without credit still stops the broker. Neither elapsed time nor
+a later up event clears exhaustion or reset. Only the NetworkSource owner
+can query the epoch and link bit. On transmit, the existing user copy
+precedes the link check. A -23 refusal precedes DMA writes, descriptor
+publication and the doorbell. The H04-T3 test profiles below retain their
+fixed eight-transition limit. Accelerated link changes do not establish
+wall-clock endurance or physical NIC behaviour.
+
 ## H04-T3: link loss and reconnect (test profile)
 
 Task H04-T3, 19 November 2026. Scope: kernel feature `test-system-net-link`

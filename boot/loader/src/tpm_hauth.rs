@@ -42,6 +42,12 @@ const RC_BAD_AUTH: u64 = 0x9a2;
 /// (Part 2 `TPM_PT`; libtpms 0.10 `src/tpm2/TpmTypes.h`).
 const PT_PERMANENT: u32 = 0x200;
 const PT_LOCKOUT_COUNTER: u32 = 0x20e;
+/// `TPM_PT_MAX_AUTH_FAIL`, `TPM_PT_LOCKOUT_INTERVAL`, `TPM_PT_LOCKOUT_RECOVERY`:
+/// `PT_VAR + 15..=17`.
+const PT_DA: [u32; 3] = [0x20f, 0x210, 0x211];
+/// HAUTH DA parameters (B, #564 ADR item 7): maxTries 32, recoveryTime 600 s,
+/// lockoutRecovery 86400 s. Other profiles keep the TPM's own values.
+const DA_PARAMETERS: [u32; 3] = [32, 600, 86_400];
 /// `EV_IPL` (TCG PC Client Platform Firmware Profile, OS-loader measurements).
 const EV_IPL: u32 = 0x0d;
 /// `EFI_TCG2_EVENT_LOG_FORMAT_TCG_2`: the crypto-agile log.
@@ -162,6 +168,9 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
     tpm.owner_proof(fw, &secret[..32])?;
     serial::write(b"LOADER-HAUTH:BOUND\n");
     if permanent & LOCKOUT_AUTH_SET == 0 {
+        // The current lockout authorization is known to be empty. Verify the
+        // policy before committing the new secret so a cut remains resumable.
+        tpm.da_parameters(Some(none))?;
         tpm.command(Request::HierarchyChangeAuth {
             hierarchy: Hierarchy::Lockout,
             auth: none,
@@ -169,6 +178,7 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
         })?;
         serial::write(b"LOADER-HAUTH:LOCKOUT:SET\n");
     } else {
+        tpm.da_parameters(None)?;
         serial::write(b"LOADER-HAUTH:LOCKOUT:KEPT\n");
     }
     Ok(())
@@ -461,6 +471,37 @@ impl Tpm {
             } if values[0].property == id => Ok(values[0].value),
             _ => Err((b"PROPERTY", u64::from(id))),
         }
+    }
+
+    fn da(&self) -> Result<[u32; 3], Fail> {
+        Ok([
+            self.property(PT_DA[0])?,
+            self.property(PT_DA[1])?,
+            self.property(PT_DA[2])?,
+        ])
+    }
+
+    /// Pin only while lockoutAuth is known. A matching policy needs no NV write.
+    fn da_parameters(&self, lockout: Option<Password<'_>>) -> Result<(), Fail> {
+        if self.da()? == DA_PARAMETERS {
+            serial::write(b"LOADER-HAUTH:DAPARAMS:KEPT\n");
+            return Ok(());
+        }
+        // The owner proof does not establish an existing lockoutAuth. Do not
+        // spend a lockout attempt on a guess, including after a power cut.
+        let lockout = lockout.ok_or((&b"DA_UNVERIFIED"[..], 0))?;
+        let [max_tries, recovery_time, lockout_recovery] = DA_PARAMETERS;
+        self.command(Request::DictionaryAttackParameters {
+            lockout_auth: lockout,
+            max_tries,
+            recovery_time,
+            lockout_recovery,
+        })?;
+        if self.da()? != DA_PARAMETERS {
+            return Err((b"DA_PARAMS", 0));
+        }
+        serial::write(b"LOADER-HAUTH:DAPARAMS:SET\n");
+        Ok(())
     }
 
     fn pcr13(&self) -> Result<[u8; 32], Fail> {
