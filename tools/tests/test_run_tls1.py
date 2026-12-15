@@ -168,6 +168,17 @@ class FailedRun(unittest.TestCase):
 
 
 class ProductImage(unittest.TestCase):
+    def test_profile_outputs_are_disjoint_under_a_shared_cargo_root(self):
+        module = principal_build()
+        for env in ({}, {"CARGO_TARGET_DIR": "target"}, {"CARGO_TARGET_DIR": str(ROOT / "shared")}):
+            with self.subTest(env=env):
+                paths = {module.target_dir(profile, env) for profile in module.PROFILES}
+                self.assertEqual(len(paths), 3)
+                if env:
+                    root = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
+                    self.assertEqual(paths, {root / f"tls-principal-{p}" for p in module.PROFILES})
+
+
     def test_test_material_is_detected_and_a_clean_image_is_not(self):
         build = principal_build()
         fixtures = ROOT / "sdk/examples/tls-principal/fixtures"

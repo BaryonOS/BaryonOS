@@ -39,6 +39,15 @@ PROFILES = {"product": "native", "tls1-fixture": "native,test-tls1-fixture",
             "tls1-no-time": "native,test-tls1-no-time"}
 
 
+def target_dir(profile: str, env: dict[str, str]) -> Path:
+    if profile not in PROFILES:
+        raise ValueError("Unknown TLS principal profile")
+    if env.get("CARGO_TARGET_DIR"):
+        return (ROOT / env["CARGO_TARGET_DIR"] / f"tls-principal-{profile}").resolve()
+    suffix = "" if profile == "product" else f"-{profile}"
+    return (ROOT / f"build/sdk-tls-principal-rust1100{suffix}").resolve()
+
+
 def main() -> int:
     profile = sys.argv[1] if len(sys.argv) > 1 else "product"
     if len(sys.argv) > 2 or profile not in PROFILES:
@@ -67,10 +76,7 @@ def main() -> int:
              *(arg for cfg in B1_CFGS for arg in ("--cfg", cfg)),
              *path_remaps(env)]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
-    suffix = "" if profile == "product" else f"-{profile}"
-    env.setdefault("CARGO_TARGET_DIR", str(ROOT / f"build/sdk-tls-principal-rust1100{suffix}"))
-    target = Path(env["CARGO_TARGET_DIR"])
-    env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
+    env["CARGO_TARGET_DIR"] = str(target_dir(profile, env))
     command = ["cargo", f"+{TOOLCHAIN}", "build", "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", features,
                "--bin", "tls-principal", "--target", "x86_64-unknown-none"]

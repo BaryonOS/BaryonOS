@@ -106,11 +106,13 @@ fn main() {
     }
     println!("{{\"ready\":true}}");
     let (mut probe_connections, mut accepted) = (0u32, None);
-    // The runner creates LOG.stop once QEMU has ended (refusal cases).
+    // The supervisor creates LOG.stop only once QEMU has ended.
     let stop = Path::new(log.as_str()).with_extension("stop");
     while accepted.is_none() && Instant::now() < deadline && !stop.exists() {
-        if prober.accept().is_ok() {
-            probe_connections += 1;
+        match prober.accept() {
+            Ok(_) => probe_connections += 1,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(e) => panic!("probe accept: {e}"),
         }
         match listener.accept() {
             Ok((stream, _)) => accepted = Some(stream),
@@ -144,17 +146,35 @@ fn main() {
             }
         }
     };
-    // Count probes for QEMU's whole run, not only until the exchange ends: LOG.stop
-    // appears once QEMU has exited, so no probe can arrive after the final drain.
-    while !stop.exists() && Instant::now() < deadline {
-        if prober.accept().is_ok() {
-            probe_connections += 1;
-        } else {
-            std::thread::sleep(Duration::from_millis(20));
+    // Count probes for QEMU's whole run: keep observing until the supervisor
+    // creates LOG.stop, even past the accept deadline, bounded at deadline + 30 s.
+    // Expiry without the stop marker exits nonzero and writes no log.
+    let hard_deadline = deadline + Duration::from_secs(30);
+    while !stop.exists() {
+        if Instant::now() >= hard_deadline {
+            eprintln!("hard deadline passed without {}", stop.display());
+            std::process::exit(3);
+        }
+        match prober.accept() {
+            Ok(_) => probe_connections += 1,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => panic!("probe accept: {e}"),
         }
     }
-    while prober.accept().is_ok() {
-        probe_connections += 1;
+    // Final drain of probes queued before QEMU ended, bounded in time so endless
+    // arrivals cannot spin forever.
+    loop {
+        if Instant::now() >= hard_deadline {
+            eprintln!("probe drain exceeded the hard deadline");
+            std::process::exit(3);
+        }
+        match prober.accept() {
+            Ok(_) => probe_connections += 1,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+            Err(e) => panic!("probe drain: {e}"),
+        }
     }
     fields.push(format!("\"probe_connections\":{probe_connections}"));
     match &outcome {
@@ -184,10 +204,8 @@ fn serve(
         .and_then(|c| c.first())
         .map(|c| c.as_ref() == principal);
     fields.push(format!("\"client_leaf_exact\":{}", client == Some(true)));
-    fields.push(format!(
-        "\"alpn\":{}",
-        tls.conn.alpn_protocol() == Some(ALPN)
-    ));
+    let alpn = tls.conn.alpn_protocol();
+    fields.push(format!("\"alpn\":{}", alpn == Some(ALPN)));
     fields.push(format!(
         "\"suite\":\"{:?}\"",
         tls.conn.negotiated_cipher_suite().map(|s| s.suite())
@@ -198,6 +216,10 @@ fn serve(
     ));
     if client != Some(true) {
         return Err("client leaf differs".into());
+    }
+    // Enforce the exact ALPN before reading the request.
+    if alpn != Some(ALPN) {
+        return Err("alpn differs".into());
     }
     let mut request = vec![0; REQUEST.len()];
     tls.read_exact(&mut request)

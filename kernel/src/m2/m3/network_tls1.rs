@@ -234,12 +234,10 @@ pub(super) fn manifest(s: &mut State) {
         ingress,
         reply,
     ];
+    // Handles are local to each process. Verify the complete principal and
+    // consumer tables using their own handles, then check slot counts below.
     require(
-        no_device(e, tls, &principal)
-            && no_device(e, consumer, &[consumer_send, consumer_receive])
-            && e.check_network(tls, network).is_err()
-            && e.check_entropy(tls, net_entropy).is_err()
-            && e.check_entropy(tls, key_entropy).is_err(),
+        no_device(e, tls, &principal) && no_device(e, consumer, &[consumer_send, consumer_receive]),
         b"AUTHORITY",
     );
     // Free-slot completeness: every process holds exactly the handles above

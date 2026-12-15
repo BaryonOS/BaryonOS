@@ -557,7 +557,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             profile = "tls1-no-time" if kernel_feature.endswith("-no-time") else "tls1-fixture"
             tls_target = TARGET / f"tls-principal-{profile}"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/tls-principal/build.py"), profile],
-                       "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(tls_target)})
+                       "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(TARGET)})
             for name, binary in (("tls_principal", "tls-principal"), ("tls1_consumer", "tls1-consumer")):
                 binaries[name] = tls_target / f"x86_64-unknown-none/release/{binary}"
         if kernel_feature in RANDOM_FEATURES + IMAGE_FEATURES:

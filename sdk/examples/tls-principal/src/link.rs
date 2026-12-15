@@ -257,14 +257,23 @@ pub struct NetLink<T: Transport> {
 fn send_all<T: Transport>(
     session: &RefCell<Session<T>>,
     connection: Connection,
-    mut bytes: &[u8],
+    bytes: &[u8],
     limits: Limits,
 ) -> Result<(), LinkEnd> {
     let mut session = session.try_borrow_mut().map_err(|_| LinkEnd::Closed)?;
+    send_fragments(bytes, limits, |part| session.send(connection, part))
+}
+
+fn send_fragments(
+    mut bytes: &[u8],
+    limits: Limits,
+    mut send: impl FnMut(&[u8]) -> Result<usize, Net1Error>,
+) -> Result<(), LinkEnd> {
+    let total = bytes.len();
     let mut idle = 0;
     while !bytes.is_empty() {
         let fragment = &bytes[..bytes.len().min(DATA)];
-        match session.send(connection, fragment) {
+        match send(fragment) {
             Ok(n) if n != 0 && n <= fragment.len() => {
                 bytes = &bytes[n..];
                 idle = 0;
@@ -275,9 +284,14 @@ fn send_all<T: Transport>(
                     return Err(end);
                 }
                 idle += 1;
-                // Part of a record may already be out: never resend it.
                 if idle >= limits.polls {
-                    return Err(LinkEnd::Uncertain);
+                    // Exhaustion ends the link. Only a previously accepted
+                    // prefix makes the record's delivery uncertain.
+                    return Err(if bytes.len() == total {
+                        LinkEnd::Closed
+                    } else {
+                        LinkEnd::Uncertain
+                    });
                 }
                 (limits.pause)();
             }
@@ -539,6 +553,38 @@ mod tests {
             Net1Error::Service(Net1Status::Timeout),
         ] {
             assert_eq!(net1_end(error), Some(LinkEnd::Closed));
+        }
+    }
+
+    #[test]
+    fn refused_fragments_distinguish_zero_and_partial_delivery() {
+        let limits = Limits {
+            open_timeout_ticks: 1,
+            polls: 2,
+            pause: || {},
+        };
+        for status in [Net1Status::Again, Net1Status::Busy] {
+            for prefix in [false, true] {
+                let mut attempts = 0;
+                let result = send_fragments(b"abc", limits, |part| {
+                    attempts += 1;
+                    if prefix && attempts == 1 {
+                        assert_eq!(part, b"abc");
+                        return Ok(1);
+                    }
+                    assert_eq!(part, if prefix { &b"bc"[..] } else { &b"abc"[..] });
+                    Err(Net1Error::Service(status))
+                });
+                assert_eq!(attempts, if prefix { 3 } else { 2 });
+                assert_eq!(
+                    result,
+                    Err(if prefix {
+                        LinkEnd::Uncertain
+                    } else {
+                        LinkEnd::Closed
+                    })
+                );
+            }
         }
     }
 

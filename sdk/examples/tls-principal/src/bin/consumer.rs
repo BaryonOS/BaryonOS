@@ -172,7 +172,10 @@ pub extern "C" fn _start() -> ! {
         }
     }
     support::put(RECEIVED, have as u64);
-    support::put(MATCHED, u64::from(&received[..have] == RESPONSE));
+    if &received[..have] != RESPONSE {
+        fail(16)
+    }
+    support::put(MATCHED, 1);
     support::put(STEP, 4);
     link.call(&header(5, epoch, id, 0), &mut reply);
     support::put(CLOSED, u64::from(reply[1] == 0));
