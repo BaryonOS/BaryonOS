@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "470dade0ffb0ed97ec70885757b01c2c5edd2a92",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/cold-delivery-1215",
+  "task": "FR-R02 cold start, readiness and product shutdown verification",
+  "previous_score": 46,
+  "summary": "The runner binds the product profile, network and F10 shutdown to the launcher. Host checks passed. The six-role development image is outside the frozen mask for measurement. The repeat series stopped on start 98 when foreign load exceeded the limit. The complete C6 cold series and 24 hours of combined use remain open. No credit changes."
+}

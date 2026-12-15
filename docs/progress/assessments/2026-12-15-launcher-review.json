@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8ab28253bcb3a47de870193cc1777b038adb3aa5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/launcher-delivery-1215",
+  "task": "FR-R04 preserve custom console paths during firmware store maintenance",
+  "previous_score": 46,
+  "summary": "The regression reproduced an unwanted reset. The corrected helper preserved altered console paths and an extended firmware store, and accepted default KVM and TCG copies. Forty package tests, 34 synthetic launcher checks and tools discovery passed. Windows and WHPX acceptance remain open."
+}
