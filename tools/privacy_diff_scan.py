@@ -67,9 +67,12 @@ RULES = {
         re.compile(r"\biSerial\s+\d+\s+([A-Za-z0-9][A-Za-z0-9-]{5,}+)"),  # lsusb -v
         re.compile(r"(?i)\b(?:ATTRS?|ENV)\{(?:serial|ID_SERIAL(?:_SHORT)?)\}\s*==\s*\"([A-Za-z0-9][\w.-]{5,}+)\""),  # udev
     ],
+    # Artifact scanning maps NUL padding to newlines. After two newlines the preceding
+    # empty line is already a candidate whose \s* covers this same suffix. Retain the
+    # earliest match (including whitespace) for the value-based allowlist.
     "key-material": [re.compile(
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|"
-        r"PuTTY-User-Key-File-\d|(?m:^\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
+        r"PuTTY-User-Key-File-\d|(?m:^(?<!\n\n)\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=)")],
 }
 # Rules on a whole added file rather than a line; their findings are reported at line 0.
 FILE_RULES = ("key-file", "generated-binary")
