@@ -57,7 +57,7 @@ def validate_coverage(groups, runs):
               "same_loader": a["artifact_sha256"]["esp/EFI/BOOT/BOOTX64.EFI"] == b["artifact_sha256"]["esp/EFI/BOOT/BOOTX64.EFI"],
               "different_actual_initial_images": a["disk_oracle"]["sha256_initial"] != b["disk_oracle"]["sha256_initial"],
               "different_received_values": a["disk_oracle"]["observed"]["value_digest"] != b["disk_oracle"]["observed"]["value_digest"]}
-    saved = read_json(ROOT/by_name["same-normal-binary-two-real-images"]["evidence"])
+    saved = _read_build_json(ROOT/by_name["same-normal-binary-two-real-images"]["evidence"])
     if not all(checks.values()) or saved.get("checks") != checks or saved.get("passed") is not True:
         raise ValueError("Actual two-image comparison no longer matches its evidence")
 
@@ -71,7 +71,12 @@ def inside_run(path):
 
 
 def read_json(path):
-    return json.loads(capture_source(Path(path), BUILD).read_text(encoding="utf-8"))
+    # Shared with M6b and M6c, which validate their own evidence roots.
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _read_build_json(path):
+    return read_json(capture_source(Path(path), BUILD))
 
 
 def raw_checks(directory, report, frozen):
@@ -94,7 +99,7 @@ def check_m6(directory, report, frozen):
     raw_checks(directory, report, frozen)
     case = report["case"]
     image = inside_run(report["volume_path"])
-    metadata = read_json(image.parent / "volume.json")
+    metadata = _read_build_json(image.parent / "volume.json")
     volume = Volume(image.parent, metadata["seed"], synthetic_initial(metadata["seed"], metadata["variant"]),
                     metadata["variant"], metadata["scratch"], metadata["identity"])
     expected_variant = case if case in ("torn-tail", "corrupt-all") else "normal"
@@ -108,7 +113,7 @@ def check_m6(directory, report, frozen):
     oracle = verify_volume(volume, report["stdout"], **oracle_policy(case, before))
     if not oracle["passed"] or oracle != report["disk_oracle"]:
         raise ValueError(f"External M6a image oracle failed: {directory}")
-    manifest = read_json(directory/"build-manifest.json")
+    manifest = _read_build_json(directory/"build-manifest.json")
     feature = "milestone-m6a" if case == "normal" else f"test-m6a-{case}"
     if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest["source_sha256"] != frozen
@@ -133,7 +138,7 @@ def check_m6(directory, report, frozen):
         raise ValueError(f"M6a raw guest markers/exit failed: {directory}")
     if case == "recover":
         previous = inside_run(report["previous_stage"])
-        original = read_json(previous/"result.json")
+        original = _read_build_json(previous/"result.json")
         if (original.get("passed") is not True or original.get("case") == "recover"
                 or original["volume_path"] != report["volume_path"] or previous == directory
                 or original["disk_oracle"]["identity"] != volume.identity
@@ -145,7 +150,7 @@ def check_m6(directory, report, frozen):
 
 
 def capture():
-    suite = read_json(BUILD/"m6-test-results.json")
+    suite = _read_build_json(BUILD/"m6-test-results.json")
     frozen = source_hash()
     if suite.get("status") != "completed" or suite.get("passed") is not True or suite["source_sha256"] != frozen:
         raise ValueError("Only a complete passed M6a suite on unchanged current source can be captured")
@@ -173,7 +178,7 @@ def _stage(dest, suite, frozen):
         if not evidence.is_absolute(): evidence = ROOT/evidence
         if evidence.is_dir():
             evidence = inside_run(evidence)
-            report = read_json(evidence/"result.json")
+            report = _read_build_json(evidence/"result.json")
             if group["name"] == "m1-regression-after-m6a":
                 raw_checks(evidence, report, frozen)
                 if (not is_success(report["raw_qemu_exit"], report["stdout"], report["timed_out"])
@@ -188,7 +193,7 @@ def _stage(dest, suite, frozen):
             if evidence.name.endswith((".stdout.txt", ".stderr.txt")):
                 stem = evidence.name.removesuffix(".stdout.txt").removesuffix(".stderr.txt")
                 meta = evidence.with_name(stem+".json")
-                if read_json(meta)["returncode"] != 0: raise ValueError("Failed host command")
+                if _read_build_json(meta)["returncode"] != 0: raise ValueError("Failed host command")
                 paths = [evidence.with_name(stem+suffix) for suffix in (".stdout.txt", ".json", ".stderr.txt")]
             for path in paths:
                 text = capture_source(path, BUILD).read_text(encoding="utf-8").rstrip()
