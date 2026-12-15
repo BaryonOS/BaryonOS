@@ -11,9 +11,9 @@ pub mod idle;
 pub mod input;
 pub mod network;
 pub mod orbit;
-pub mod quantum;
 #[cfg(any(test, feature = "test-window-session-issue"))]
 pub mod principal;
+pub mod quantum;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;
