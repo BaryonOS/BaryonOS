@@ -3097,7 +3097,19 @@
  
  struct DecodeContext<'a> {
      decoded: FilterResult<'a>,
-@@ -100,6 +102,17 @@
+@@ -34,6 +36,11 @@
+         .get::<u8>(BPC)
+         .or_else(|| dict.get::<u8>(BITS_PER_COMPONENT));
+     let color_space = obj.color_space.clone();
++    // Only an omitted colour space may be inferred from decoded samples.
++    // A rejected explicit space must reach the renderer as a decode failure.
++    if color_space.is_none() && (dict.contains_key(CS) || dict.contains_key(COLORSPACE)) {
++        return None;
++    }
+     let is_indexed = obj.color_space.as_ref().is_some_and(|cs| cs.is_indexed());
+ 
+     let decode_params = ImageDecodeParams {
+@@ -100,6 +107,17 @@
          .map(|a| a.iter::<(f32, f32)>().collect::<SmallVec<_>>())
          .unwrap_or(color_space.default_decode_arr(bits_per_component as f32));
  
@@ -3115,7 +3127,7 @@
      Some(DecodeContext {
          decoded,
          width,
-@@ -109,6 +122,25 @@
+@@ -109,6 +127,25 @@
          bits_per_component,
          decode_arr,
      })
@@ -3141,7 +3153,7 @@
  }
  
  #[must_use]
-@@ -183,7 +215,8 @@
+@@ -183,7 +220,8 @@
                  .collect::<Option<Vec<_>>>()?;
  
              Some(if bits_per_component == 8 {
@@ -3151,7 +3163,7 @@
              } else {
                  decode_packed_samples(
                      data,
-@@ -215,6 +248,7 @@
+@@ -215,6 +253,7 @@
              data.as_chunks::<2>()
                  .0
                  .iter()
@@ -3159,7 +3171,7 @@
                  .enumerate()
                  .map(|(index, value)| {
                      decode_component(
-@@ -347,11 +381,13 @@
+@@ -347,11 +386,13 @@
  
              Some(buf)
          }
