@@ -717,3 +717,16 @@ fn column_headers_match_status_addresses_through_iv() {
         Err(Error::ColumnLimit)
     ));
 }
+
+#[test]
+fn shifted_digits_commit_as_literal_symbols() {
+    let mut editor = Editor::sample().unwrap();
+    keys(&mut editor, &[Down]);
+    for digit in [
+        Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0,
+    ] {
+        press(&mut editor, digit, shift());
+    }
+    keys(&mut editor, &[Enter]);
+    assert_eq!(editor.table().cell(1, 0), Some("!@#$%^&*()"));
+}
