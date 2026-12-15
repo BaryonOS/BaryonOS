@@ -611,6 +611,13 @@ class TpmSeedTests(unittest.TestCase):
                 else:
                     self.assertNotIn(state["hauth"]["name"], self.names.values())
 
+    def test_foreign_lockout_is_nonmatching_even_when_initial_policy_matches(self):
+        with tpm_seed.server(*self.tool, self.directory) as tpm:
+            tpm.ok("DictionaryAttackParameters", struct.pack(">I", tpm_seed.RH_LOCKOUT),
+                   tpm_seed.password(), struct.pack(">III", 32, 600, 86400))
+            tpm_seed.foreign_lockout(tpm)
+            self.assertEqual(tuple(tpm.property(pt) for pt in (0x20F, 0x210, 0x211)), (32, 601, 86400))
+
     def test_da_cut_refuses_drift_during_policy_readback(self):
         with tpm_seed.server(*self.tool, self.directory) as tpm:
             read = tpm.property

@@ -236,19 +236,25 @@ def lockout_cut(tpm):
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_OWNER), password(), b2(secret[:32]))
 
 
-def da_cut(tpm):
-    """Power loss after policy readback and before the lockoutAuth change."""
-    lockout_cut(tpm)
-    policy = (32, 600, 86400)
+def set_test_policy(tpm, policy):
+    """Only for a fresh fixture before lockout authority is provisioned."""
     tpm.ok("DictionaryAttackParameters", struct.pack(">I", RH_LOCKOUT), password(),
            struct.pack(">III", *policy))
     if tuple(tpm.property(pt) for pt in (0x20F, 0x210, 0x211)) != policy:
         raise RuntimeError("DA policy readback differs before lockoutAuth change")
 
 
-def foreign_lockout(tpm):
-    """Valid owner binding but independently provisioned lockout authority and default DA policy."""
+def da_cut(tpm):
+    """Power loss after policy readback and before the lockoutAuth change."""
     lockout_cut(tpm)
+    set_test_policy(tpm, (32, 600, 86400))
+
+
+def foreign_lockout(tpm):
+    """Independent lockout authority with a verified nonmatching recovery interval."""
+    lockout_cut(tpm)
+    # Do not depend on the emulator's initial policy. Only the interval differs.
+    set_test_policy(tpm, (32, 601, 86400))
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_LOCKOUT), password(), b2(os.urandom(32)))
 
 
