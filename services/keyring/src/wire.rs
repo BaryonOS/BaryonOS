@@ -285,7 +285,8 @@ pub fn record_request(
         return Err(Status::Invalid);
     }
     let encoded = encode_record_context(context)?;
-    let mut body = [0; BODY];
+    // SEAL_RECORD can carry a plaintext revision key.
+    let mut body = Zeroizing::new([0; BODY]);
     let length = RECORD_CONTEXT + data.len();
     // encode_record_context validates the 128-byte plaintext ceiling, so both
     // operations fit within BODY (192 and 232 bytes respectively).
