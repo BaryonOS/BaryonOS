@@ -1952,7 +1952,8 @@ def plan_fixture(**over):
 
 
 def wf_run(run_id, path, status="completed", conclusion="success", attempt=1, **over):
-    run = {"id": run_id, "path": path, "status": status, "conclusion": conclusion, "run_attempt": attempt,
+    run = {"id": run_id, "path": path, "check_suite_id": run_id + 100, "status": status,
+           "conclusion": conclusion, "run_attempt": attempt,
            "event": "pull_request", "head_sha": HEAD, "head_branch": "topic", "pull_requests": OWN_PULL,
            "created_at": f"2026-11-24T20:{run_id % 60:02d}:00Z",
            "repository": {"full_name": "o/r"}, "head_repository": {"full_name": "o/r"}}
@@ -1995,7 +1996,7 @@ class GateTests(TestCase):
 
     def decide(self, plan=None, runs_=None, jobs=None, pull=None, ancestor=0, page_size=100, totals=None,
                polls=None, rerun_during_read=None, settle_during_read=None, later_jobs=None, via_main=False,
-               rules=()):
+               rules=(), checks=(), direct=None):
         """rerun_during_read: a run that keeps changing; its first re-read shows these fields, each
         later one yet another attempt. settle_during_read: a run that moved on once and then holds
         these fields (a list gives the fields of each re-read in turn, the last one held).
@@ -2021,7 +2022,8 @@ class GateTests(TestCase):
                 listed = runs_ if runs_ is not None else GOOD_RUNS
                 if polls:
                     listed = polls[min(state["poll"], len(polls) - 1)]
-                current = next(dict(run) for run in listed if run["id"] == run_id)
+                current = (dict(direct[run_id]) if direct and run_id in direct else
+                           next(dict(run) for run in listed if run["id"] == run_id))
                 if run_id in (settle_during_read or {}):
                     fields = settle_during_read[run_id]
                     if isinstance(fields, list):  # one overlay per re-read; the last one holds
@@ -2037,7 +2039,10 @@ class GateTests(TestCase):
                 attempt = change.get("run_attempt", current["run_attempt"]) + rereads[run_id] - 1
                 return {**current, **change, "run_attempt": attempt}
             page = int(url.rsplit("page=", 1)[1])
-            if "/jobs?" in url:
+            if "/check-runs?" in url:
+                self.assertIn(f"/commits/{HEAD}/check-runs?app_id={merge_hold.ACTIONS_APP_ID}&filter=all", url)
+                listed, key = list(checks), "check_runs"
+            elif "/jobs?" in url:
                 run_id = int(url.split("/runs/")[1].split("/")[0])
                 job_reads[run_id] = job_reads.get(run_id, 0) + (page == 1)
                 listed = (jobs or GOOD_JOBS).get(run_id, [])
@@ -2073,6 +2078,243 @@ class GateTests(TestCase):
                     return merge_hold.main() == 0, out.getvalue(), state
             passed, lines = merge_hold.pull_request_gates("x", "o/r", 7, HEAD)
         return passed, "\n".join(lines), state
+
+    @staticmethod
+    def action_check(run_id, job_id):
+        return {"id": job_id, "head_sha": HEAD, "app": {"id": merge_hold.ACTIONS_APP_ID},
+                "check_suite": {"id": run_id + 100}, "status": "completed", "conclusion": "success",
+                "details_url": f"https://github.com/o/r/actions/runs/{run_id}/job/{job_id}"}
+
+    def test_missing_index_entry_is_discovered_and_judged_from_its_jobs(self):
+        # #1080: the listing met its total_count, but five runs were reachable only by ID.
+        checks = [self.action_check(2, 21), self.action_check(2, 22)]
+        run = wf_run(2, LEAVES, check_suite_id=102)
+        passed, out, state = self.decide(runs_=[GOOD_RUNS[0]], checks=checks, direct={2: run})
+        self.assertTrue(passed, out)
+        self.assertEqual(sum(url.endswith("/actions/runs/2") for url in state["calls"]), 2)
+        failed = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "failure")]}
+        passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=checks, direct={2: run}, jobs=failed)
+        self.assertFalse(passed)
+        self.assertIn("quality (viewer): failure", out)
+        self.assertFalse(self.decide(runs_=[GOOD_RUNS[0]], checks=checks, direct={2: run},
+                                     settle_during_read={2: {"run_attempt": 2}})[0])
+
+    def test_discovered_runs_cannot_replace_newer_or_unrelated_evidence(self):
+        runs = {2: wf_run(2, LEAVES, check_suite_id=102), 3: wf_run(3, CI, check_suite_id=103)}
+        checks = [self.action_check(2, 21), self.action_check(3, 31)]
+        jobs = {**GOOD_JOBS, 3: [job(31, 3, "host-quality", "failure")]}
+        passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=checks, direct=runs, jobs=jobs)
+        self.assertFalse(passed)
+        self.assertIn("host-quality: failure in run 3", out)
+        for change in ({"pull_requests": []}, {"event": "push"}, {"head_branch": "other"},
+                       {"head_repository": {"full_name": "fork/r"}}, {"status": "in_progress"}):
+            with self.subTest(change=change):
+                passed, _, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=checks[:1],
+                                           direct={2: {**runs[2], **change}}, via_main=True)
+                self.assertFalse(passed)
+
+    def test_discovery_reads_all_pages_and_refuses_conflicting_or_excessive_ids(self):
+        checks = [self.action_check(1, n) for n in range(1, 101)]
+        checks.append(self.action_check(2, 101))
+        direct = {2: wf_run(2, LEAVES, check_suite_id=102)}
+        passed, out, state = self.decide(runs_=[GOOD_RUNS[0]], checks=checks, direct=direct)
+        self.assertTrue(passed, out)
+        self.assertEqual(sum("/check-runs?" in url for url in state["calls"]), 2)
+        conflicting = {**self.action_check(2, 102), "check_suite": {"id": 103}}
+        for invalid in ([checks[-1], conflicting], [self.action_check(k, k) for k in range(2, 35)]):
+            passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=invalid, direct=direct, via_main=True)
+            self.assertFalse(passed, out)
+        running = wf_run(1, CI, status="in_progress", conclusion=None)
+        passed, out, state = self.decide(runs_=[running], checks=checks, direct=direct)
+        self.assertFalse(passed, out)
+        self.assertTrue(any("/check-runs?" in url for url in state["calls"]))
+
+    def test_discovery_refuses_incomplete_or_misbound_records(self):
+        check = self.action_check(2, 21)
+        run = wf_run(2, LEAVES, check_suite_id=102)
+        for change, delta in (({"details_url": "https://example.invalid/o/r/actions/runs/2/job/21"}, {}),
+                              ({"app": {"id": 1}}, {}), ({"id": 23}, {}), ({"head_sha": BASE}, {}),
+                              ({}, {"id": 4}), ({}, {"check_suite_id": 302}), ({}, {"head_sha": BASE})):
+            with self.subTest(check=change, run=delta):
+                passed, _, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=[{**check, **change}],
+                                           direct={2: {**run, **delta}}, via_main=True)
+                self.assertFalse(passed)
+        self.assertFalse(self.decide(runs_=[GOOD_RUNS[0]], checks=[check], direct={2: run},
+                                     totals={"check_runs": 2}, via_main=True)[0])
+
+    def test_complete_workflow_set_still_requires_newest_run(self):
+        check = self.action_check(3, 31)
+        direct = {3: wf_run(3, CI, conclusion="failure")}
+        jobs = {**GOOD_JOBS, 3: [job(31, 3, "host-quality", "failure")]}
+        passed, out, _ = self.decide(checks=[check], direct=direct, jobs=jobs)
+        self.assertFalse(passed, out)
+        self.assertIn("host-quality: failure in run 3", out)
+
+    def test_discovered_run_requires_workflow_identity_before_filtering(self):
+        for key in ("path", "event"):
+            run = wf_run(3, CI)
+            del run[key]
+            with self.subTest(key=key):
+                passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], via_main=True,
+                                             checks=[self.action_check(2, 21), self.action_check(3, 31)],
+                                             direct={2: GOOD_RUNS[1], 3: run})
+                self.assertFalse(passed, out)
+
+    def test_indexed_run_must_agree_with_check_suite(self):
+        check = {**self.action_check(1, 11), "check_suite": {"id": 987}}
+        passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], via_main=True,
+                                     checks=[check, self.action_check(2, 21)], direct={2: GOOD_RUNS[1]})
+        self.assertFalse(passed, out)
+
+    def test_missing_provenance_never_leaves_an_older_success_in_force(self):
+        for key in ("head_branch", "repository", "head_repository", "pull_requests"):
+            run = wf_run(3, CI, conclusion="failure")
+            del run[key]
+            with self.subTest(key=key):
+                passed, out, _ = self.decide(checks=[self.action_check(3, 31)], direct={3: run}, via_main=True)
+                self.assertFalse(passed, out)
+        for pulls in ([], [{}], [{"number": 7, "base": {}}]):
+            with self.subTest(pulls=pulls):
+                run = wf_run(3, CI, conclusion="failure", pull_requests=pulls)
+                self.assertFalse(self.decide(runs_=GOOD_RUNS + [run], via_main=True)[0])
+        other = wf_run(3, CI, conclusion="failure", pull_requests=[{"number": 8, "base": {"ref": "main"}}])
+        self.assertTrue(self.decide(runs_=GOOD_RUNS + [other])[0])
+
+    def test_conflicting_checks_cannot_disappear_in_pagination(self):
+        checks = [self.action_check(1, k) for k in range(1, 101)]
+        checks[0]["check_suite"] = {"id": 987}
+        checks.append(self.action_check(1, 1))
+        passed, out, _ = self.decide(checks=checks, totals={"check_runs": 100}, via_main=True)
+        self.assertFalse(passed, out)
+
+    def test_fork_sharing_sha_cannot_block_a_bound_run_or_replace_it(self):
+        fork = wf_run(3, CI, head_repository={"full_name": "fork/r"}, pull_requests=[])
+        evidence = dict(checks=[self.action_check(3, 31)], direct={3: fork})
+        self.assertTrue(self.decide(**evidence)[0])
+        self.assertFalse(self.decide(runs_=[GOOD_RUNS[1]], **evidence)[0])
+
+    def test_discovered_workflow_binding_must_survive_every_job_read(self):
+        evidence = dict(runs_=[GOOD_RUNS[0]], checks=[self.action_check(2, 21)], direct={2: GOOD_RUNS[1]})
+        next_attempt = {"run_attempt": 2}
+        later = {2: [job(24, 2, "quality (viewer)", attempt=2)]}
+        for change in ({"check_suite_id": 999}, {"path": CI}, {"pull_requests": []},
+                       {"head_branch": "another"}, {"event": "push"}):
+            moved = {**next_attempt, **change}
+            for reads in ([{}, change], [{}, next_attempt, moved], [{}, moved, next_attempt]):
+                with self.subTest(reads=reads):
+                    passed, out, _ = self.decide(**evidence, settle_during_read={2: reads}, later_jobs=later)
+                    self.assertFalse(passed, out)
+                    self.assertNotIn("Passed: quality (viewer)", out)
+        self.assertTrue(self.decide(**evidence, settle_during_read={2: [{}, next_attempt]}, later_jobs=later)[0])
+
+    def test_earlier_hold_without_a_pr_list_does_not_block_the_report(self):
+        for path in (merge_hold.GATE_WORKFLOW, ".github/workflows/other.yml"):
+            run = wf_run(3, path, conclusion="failure", pull_requests=[])
+            with self.subTest(path=path):
+                self.assertTrue(self.decide(runs_=GOOD_RUNS + [run])[0])
+                self.assertTrue(self.decide(checks=[self.action_check(3, 31)], direct={3: run})[0])
+
+    def test_queue_member_lookup_keeps_its_existing_listing_semantics(self):
+        run = wf_run(1, merge_hold.GATE_WORKFLOW)
+        response = {"total_count": 1, "workflow_runs": [run, run]}
+        with mock.patch.object(merge_hold, "call", return_value=response) as call:
+            self.assertTrue(merge_hold.pull_request_gates_passed("x", "o/r", HEAD, 7))
+        self.assertEqual(call.call_count, 1)
+        self.assertFalse(self.decide(runs_=GOOD_RUNS + GOOD_RUNS, totals={"workflow_runs": 2},
+                                     via_main=True)[0])
+
+    def test_discovered_success_cannot_mask_a_rerun_missing_from_the_index(self):
+        evidence = dict(checks=[self.action_check(3, 31)], direct={3: wf_run(3, LEAVES)})
+        jobs = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "failure", attempt=2)],
+                3: [job(31, 3, "quality (viewer)")]}
+        rerun = {"run_attempt": 2, "run_started_at": "2026-11-24T22:00:00Z", "conclusion": "failure"}
+        passed, out, _ = self.decide(**evidence, jobs=jobs, settle_during_read={2: rerun})
+        self.assertFalse(passed, out)
+        self.assertIn("failure in run 2 attempt 2", out)
+        for change in ({"run_attempt": 0}, {"path": CI}, {"check_suite_id": 321}, {"head_branch": "other"},
+                       {"id": 4}, {"conclusion": "failure"}, {"created_at": "2026-11-24T19:00:00Z"},
+                       {"run_attempt": 2, "conclusion": "failure", "run_started_at": None}):
+            with self.subTest(change=change):
+                passed, out, _ = self.decide(**evidence, jobs=jobs, settle_during_read={2: change}, via_main=True)
+                self.assertFalse(passed, out)
+        self.assertTrue(self.decide(**evidence, jobs=jobs)[0])
+
+    def test_competing_attempts_require_valid_and_stable_start_times(self):
+        failed = wf_run(3, LEAVES, conclusion="failure", run_started_at="2026-11-24T21:00:00Z")
+        winner = wf_run(2, LEAVES, attempt=2, run_started_at="2026-11-24T22:00:00Z")
+        jobs = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", attempt=2)],
+                3: [job(31, 3, "quality (viewer)", "failure")]}
+        evidence = dict(runs_=[GOOD_RUNS[0], failed, winner], jobs=jobs, via_main=True)
+        self.assertTrue(self.decide(**evidence)[0])
+        for bad in (" ", "2026-02-31T12:00:00Z", "2026-11-24T19:00:00+05:00", "not a time"):
+            with self.subTest(bad=bad):
+                malformed = dict(failed, run_started_at=bad, run_attempt=2)
+                self.assertFalse(self.decide(**{**evidence, "runs_": [*GOOD_RUNS, malformed]})[0])
+        for stamp in (None, " ", "2026-11-24T20:00:00Z", "2026-11-24T23:00:00Z"):
+            with self.subTest(stamp=stamp):
+                change = {"run_started_at": stamp}
+                self.assertFalse(self.decide(**evidence, settle_during_read={2: [{}, change]})[0])
+        changed = {"run_attempt": 3, "run_started_at": "2026-11-24T23:00:00Z"}
+        self.assertFalse(self.decide(**evidence, settle_during_read={2: [{}, changed]},
+                                     later_jobs={2: [job(24, 2, "quality (viewer)", attempt=3)]})[0])
+
+    def test_indexed_pr_runs_require_a_positive_integer_suite_throughout(self):
+        for suite in (None, 0, -1, True, 102.0, "102"):
+            with self.subTest(suite=suite):
+                invalid = wf_run(2, LEAVES, check_suite_id=suite)
+                self.assertFalse(self.decide(runs_=[GOOD_RUNS[0], invalid])[0])
+                self.assertFalse(self.decide(settle_during_read={2: {"check_suite_id": suite}})[0])
+        missing = dict(GOOD_RUNS[1])
+        del missing["check_suite_id"]
+        self.assertFalse(self.decide(runs_=[GOOD_RUNS[0], missing])[0])
+
+    def test_competing_run_cannot_gain_a_conclusion_without_completing(self):
+        running = wf_run(5, self.COND, "in_progress", None)
+        jobs = {**GOOD_JOBS, 5: [job(51, 5, "c")]}
+        for older in ([], [wf_run(4, self.COND)]):
+            with self.subTest(competing=bool(older)):
+                passed, out, _ = self.decide(plan=self.cond_plan(), runs_=GOOD_RUNS + older + [running],
+                                             jobs=jobs, settle_during_read={5: {"conclusion": "failure"}},
+                                             via_main=True)
+                self.assertFalse(passed, out)
+
+    def test_one_recovered_run_needs_a_real_attempt_and_result(self):
+        for change in ({"conclusion": None}, {"conclusion": " "}, {"conclusion": "unrecognized"},
+                       {"run_attempt": 0}, {"run_attempt": -1}, {"status": "in_progress"},
+                       {"run_started_at": " "}, {"status": "unknown"}):
+            with self.subTest(change=change):
+                run = {**GOOD_RUNS[1], **change}
+                jobs = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", attempt=run["run_attempt"])]}
+                passed, out, _ = self.decide(runs_=[GOOD_RUNS[0]], checks=[self.action_check(2, 21)],
+                                             direct={2: run}, jobs=jobs, via_main=True)
+                self.assertFalse(passed, out)
+        for invalid in ({"conclusion": None}, {"run_attempt": 0}, {"run_attempt": True}):
+            with self.subTest(invalid=invalid):
+                change = {"run_attempt": 2, **invalid}
+                better = {"run_attempt": 2}
+                passed, out, _ = self.decide(settle_during_read={2: [change, better]},
+                                             later_jobs={2: [job(21, 2, "quality (viewer)", attempt=2)]},
+                                             via_main=True)
+                self.assertFalse(passed, out)
+
+    def test_discovered_run_cannot_start_before_creation(self):
+        for created in ("2026-11-24T21:00:00Z", " ", None, "2026-11-31T12:00:00Z"):
+            with self.subTest(created=created):
+                earlier = wf_run(3, LEAVES, conclusion="failure", created_at=created,
+                                 run_started_at="2026-11-24T19:00:00Z")
+                passed, out, _ = self.decide(checks=[self.action_check(3, 31)], direct={3: earlier}, via_main=True)
+                self.assertFalse(passed, out)
+
+    def test_completion_cannot_reorder_a_competing_attempt(self):
+        running = wf_run(2, LEAVES, "in_progress", None, run_started_at="2026-11-24T20:20:00Z")
+        failed = wf_run(3, LEAVES, conclusion="failure", run_started_at="2026-11-24T21:00:00Z")
+        for change in ({"run_started_at": "2026-11-24T22:00:00Z"}, {"created_at": "2026-11-24T19:30:00Z"}):
+            with self.subTest(change=change):
+                updated = {"status": "completed", "conclusion": "success", **change}
+                passed, out, _ = self.decide(runs_=[GOOD_RUNS[0], running, failed],
+                                             settle_during_read={2: updated}, via_main=True)
+                self.assertFalse(passed, out)
+                self.assertIn("inconsistent Actions run", out)
 
     def test_all_applicable_gates_passed(self):
         passed, out, _ = self.decide()
@@ -2436,13 +2678,13 @@ class GateTests(TestCase):
         failures = [OSError("HTTP 502"), ValueError("listing changed")]
         raised = []
 
-        def flaky(token, url, key):
+        def flaky(token, url, key, **options):
             if key == "workflow_runs":
                 STATE["listings"] += 1
                 if STATE["listings"] in (2, 3):  # the first two wait polls; the first listing is the report's
                     raised.append(failures[len(raised)])
                     raise raised[-1]
-            return real(token, url, key)
+            return real(token, url, key, **options)
 
         STATE = {"listings": 0}
         with mock.patch.object(merge_hold, "fetch_listing", flaky):
@@ -2475,12 +2717,12 @@ class GateTests(TestCase):
         reports = iter([[wf_run(1, CI), wf_run(2, LEAVES, "in_progress", None)]])
         real = merge_hold.fetch_listing
 
-        def finishing(token, url, key):
+        def finishing(token, url, key, **options):
             if key == "workflow_runs" and "/jobs" not in url:
                 stale = next(reports, None)
                 if stale is not None:  # the first report still sees leaves running
                     return stale
-            return real(token, url, key)
+            return real(token, url, key, **options)
 
         with mock.patch.object(merge_hold, "fetch_listing", finishing):
             passed, out, state = self.decide(plan=plan)
@@ -2499,7 +2741,7 @@ class GateTests(TestCase):
         reads = {"n": 0, "jobs": 0}
         real = merge_hold.fetch_listing
 
-        def listing(token, url, key):
+        def listing(token, url, key, **options):
             if key == "workflow_runs":
                 reads["n"] += 1
                 if reads["n"] == 4:  # the report after the poll (read 3) still sees attempt 1 running
@@ -2508,7 +2750,7 @@ class GateTests(TestCase):
                 reads["jobs"] += 1  # reads 1-3: report 1, then the report after the poll and its settle read
                 return ([job(21, 2, "quality (viewer)", None, "in_progress")] if reads["jobs"] <= 3
                         else [job(24, 2, "quality (viewer)", attempt=2)])
-            return real(token, url, key)
+            return real(token, url, key, **options)
 
         with mock.patch.object(merge_hold, "fetch_listing", listing):
             passed, out, state = self.decide(plan=plan, polls=[running, done])
