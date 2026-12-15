@@ -30,7 +30,11 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
                            ("window-session","window-compositor","NOS_WINDOW_COMPOSITOR_ELF"),
                            ("calculator","calculator-app","NOS_CALCULATOR_ELF")]
     if image_viewer:
-        specifications.append(("image-viewer", "image-viewer-app", "NOS_IMAGE_VIEWER_ELF"))
+        specifications += [
+            ("image-viewer", "image-viewer-app", "NOS_IMAGE_VIEWER_ELF"),
+            ("table-editor", "table-editor-app", "NOS_TABLE_EDITOR_ELF"),
+            ("diagnostics-help", "diagnostics-help-app", "NOS_DIAGNOSTICS_HELP_ELF"),
+        ]
     if probe:
         specifications.append(("desktop-init", "desktop-controller", "NOS_DESKTOP_CONTROLLER_ELF"))
     if hid_probe:

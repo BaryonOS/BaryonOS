@@ -41,7 +41,7 @@ class Verdict(unittest.TestCase):
 
     def test_network_snapshot_must_follow_current_boot(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-                    b"WINDOW:INITMASK:00000000000000000063\n"
+                    b"WINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         startup = MANIFESTS + record()
         for transcript in (snapshot + startup, startup + snapshot + b"BOOT:EBS_OK\n",
@@ -52,7 +52,7 @@ class Verdict(unittest.TestCase):
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
-                    b"WINDOW:INITMASK:00000000000000000063\r"
+                    b"WINDOW:INITMASK:00000000000000000255\r"
                     b"WINDOW:INIT:SNAPSHOT:END\r\n")
         transcript = MANIFESTS + record() + snapshot
         self.assertTrue(runner.apps_ready(transcript))
@@ -61,7 +61,7 @@ class Verdict(unittest.TestCase):
     def test_complete_serial_snapshot_suffix_verdict(self):
         snapshot = (
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
         transcript = MANIFESTS + record() + snapshot
@@ -87,18 +87,22 @@ class Verdict(unittest.TestCase):
         )
         for suffix in (
             b"",  # missing snapshot
+            snapshot + b"WINDOW:EXIT_SLOT:00000000000000000010\n",
+            snapshot + b"WINDOW:FAULT_SLOT:00000000000000000011\n",
+            snapshot + b"WINDOW:INVALID_RETURN_SLOT:00000000000000000009\n",
+            snapshot.replace(b"255", b"063"),  # old three-app profile
             snapshot[:-1],  # truncated final line: no exact trailing newline
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
             b"WINDOW:INITMASK:00000000000000000031\n"
             b"WINDOW:INIT:SNAPSHOT:END\n",  # mask 31
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n",  # duplicate mask
             snapshot
             + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
             b"WINDOW:INITMASK:00000000000000000031\n"
-            b"WINDOW:INIT:SNAPSHOT:END\n",  # complete 63 then new 31 snapshot
+            b"WINDOW:INIT:SNAPSHOT:END\n",  # complete 255 then new 31 snapshot
         ):
             self.assertFalse(
                 runner.evaluate_product(
@@ -422,7 +426,7 @@ class ProductSettleLifecycle(unittest.TestCase):
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
-                  feature=runner.FEATURES[0], during=b"", snapshots=()):
+                  feature=runner.FEATURES[0], during=b"", snapshots=(), rewrite=None):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -453,7 +457,7 @@ class SmokeLifecycle(unittest.TestCase):
                 return process.returncode
 
             def serial(_path):
-                transcript = MANIFESTS + STARTING + during
+                transcript = MANIFESTS + STARTING + (rewrite(now[0]) if rewrite else during)
                 transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
                     transcript += record()
@@ -486,11 +490,26 @@ class SmokeLifecycle(unittest.TestCase):
             self.assertEqual(json.loads((build / "window-session-net-report.json").read_text()), report)
             return report
 
+    def test_identical_snapshots_reuse_only_the_live_verdict(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        with mock.patch.object(runner, "apps_ready", wraps=runner.apps_ready) as check:
+            self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
+            self.assertEqual(check.call_count, 2)  # One live parse and an independent final read.
+
+        def rewrite(now):
+            return complete.replace(b"255", b"031") if 1 <= now < 4 else complete
+
+        report = self.run_smoke(8, feature=apps, rewrite=rewrite)
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
+
     def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
         apps = "native-window-session-apps"
-        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000063\n"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
-        partial = complete.replace(b"63", b"31")
+        partial = complete.replace(b"255", b"031")
         self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
         late = self.run_smoke(10, feature=apps, during=partial, shutdown_suffix=complete)
         self.assertFalse(late["settled_while_running"])
@@ -499,11 +518,22 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertTrue(lost["settled_while_running"])
         self.assertFalse(lost["passed"])
 
+    def test_late_app_crash_after_complete_settle_is_rejected(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        for suffix in (b"WINDOW:EXIT_SLOT:00000000000000000010\n",
+                       b"WINDOW:FAULT_SLOT:00000000000000000011\n",
+                       b"WINDOW:INVALID_RETURN_SLOT:00000000000000000009\n"):
+            report = self.run_smoke(10, feature=apps, during=complete, shutdown_suffix=suffix)
+            self.assertTrue(report["settled_while_running"])
+            self.assertFalse(report["passed"])
+
     def test_restored_app_readiness_requires_a_fresh_settle_interval(self):
         apps = "native-window-session-apps"
-        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000063\n"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
-        changes = ((0.5, complete.replace(b"63", b"31")), (5.0, complete))
+        changes = ((0.5, complete.replace(b"255", b"031")), (5.0, complete))
         short = self.run_smoke(9, feature=apps, during=complete, snapshots=changes)
         self.assertFalse(short["settled_while_running"])
         self.assertFalse(short["passed"])

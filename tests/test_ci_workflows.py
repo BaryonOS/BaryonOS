@@ -4436,6 +4436,7 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "ai-model-reader",
     "ai-reference-forward",
     "audio-clip",
+    "diagnostics-help",
     "document-export",
     "document-import",
     "download-portal",

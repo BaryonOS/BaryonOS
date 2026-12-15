@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ea4e688fa4584a9dd3b0084c5f33b6356a045914",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "Integrate the four format probes and preserve quoted CSV and shifted input on the desktop branch.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The four portal conflict paths retain the tested union, with both catalogues at 38. All 35 app harness checks and 126 catalogue tests passed, including exact refusal without the required kernel feature. Table and portal ran with guest exit 33 on the preceding union. No hosted or integrated release acceptance inferred."
+}

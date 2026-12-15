@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a10-diagnostics-help-app",
+  "task": "FR-A10 step 2: native diagnostics and offline Dutch help app (sdk/examples/diagnostics-help) for a window-session app slot",
+  "previous_score": 46,
+  "criteria": [
+    "A04"
+  ],
+  "summary": "46/100 unchanged; no criterion is claimed. New no_std, unsafe-free app crate with five built-in Dutch help topics, a diagnostics tab that shows only records from a granted scoped source (Entry has no field for privileged detail) and otherwise states that no diagnostics source was granted, a bounded UTF-8 export that writes nothing unless it fits, keyboard and pointer navigation, width-aware wrapping, and SUR1 tiles acknowledged in order for the current frame only. Host evidence: 11 tests, clippy -D warnings and fmt; native cross-build and clippy on 1.100.0 for x86_64-unknown-none. Native evidence (local QEMU, source commit c42b8731): NOS_FORMAT_APP=diagnostics-help swaps the calculator slot image of native-window-session-probe; tools/run_diagnostics_help.py --smoke matched the 320x484 slot body to host frames of the same library for the help list and, after F6 focus and a real Tab key, for the no-source diagnostics frame; WINDOW:CLEANUP:PASS, WINDOW:CASE:PASS, M1:PASS and raw QEMU exit 33. Limits: the host frames come from the same library (no independent drawing oracle); the app replaces the calculator instead of using its own slot; no journal grant, export destination, high-contrast mode or human UI test exists."
+}
