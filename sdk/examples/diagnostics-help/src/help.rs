@@ -1,4 +1,4 @@
-//! Offline Dutch help, compiled into the app: no network, file or service
+//! Offline Dutch and English help, compiled into the app: no network, file or service
 //! access is needed to read it. Lines are pre-wrapped for the body font.
 
 pub struct Topic {
@@ -85,3 +85,83 @@ pub const TOPICS: &[Topic] = &[
         ],
     },
 ];
+
+pub const ENGLISH_TOPICS: &[Topic] = &[
+    Topic {
+        title: "Welcome to Baryon OS",
+        lines: &[
+            "Find help here and check diagnostic messages.",
+            "Help is stored on this device and works without an",
+            "internet connection.",
+            "",
+            "Choose a topic with the arrow keys and press",
+            "Enter to open it. Press Esc to return to the list.",
+            "Press Tab to move to the next tab.",
+        ],
+    },
+    Topic {
+        title: "Windows and keys",
+        lines: &[
+            "Press F6 to move focus to the",
+            "next window. Only the focused window",
+            "receives keystrokes.",
+            "",
+            "In this app:",
+            "  Up and Down arrows: choose topic or line",
+            "  Page Up and Page Down: a screen ahead or back",
+            "  Enter or space: open topic",
+            "  Esc: back to the list",
+            "  Tab: Help, Diagnostics and System",
+            "  Shift+Tab: previous tab",
+            "",
+            "System shows the dimensions of the work area",
+            "and this window in pixels, plus the scale.",
+            "The kernel ABI is the version of the interface",
+            "that the app uses to communicate with the kernel.",
+        ],
+    },
+    Topic {
+        title: "Permissions and privacy",
+        lines: &[
+            "An app only gets the permissions you grant it.",
+            "Installing an app gives it no access to your",
+            "files, the network or admin features.",
+            "",
+            "This app itself has no access to your files,",
+            "the network or devices. The app sees",
+            "diagnostic information only if the system",
+            "assigns it a redacted diagnostic source.",
+        ],
+    },
+    Topic {
+        title: "Reading diagnostics",
+        lines: &[
+            "The Diagnostics tab shows messages from the",
+            "system log, if that source has been assigned.",
+            "",
+            "Severity of a message:",
+            "  Info: normal event",
+            "  Warning: something needs attention",
+            "  Error: an operation failed",
+            "  Critical: a component has stopped",
+            "",
+            "Redacted means privacy-sensitive details, such as",
+            "process and program data, are hidden.",
+            "Older messages may have been overwritten;",
+            "the app says so when that happens.",
+        ],
+    },
+    Topic {
+        title: "Reporting a problem",
+        lines: &[
+            "Describe what you did and what you expected.",
+            "A diagnostics export contains only the",
+            "redacted messages: no process identity,",
+            "program hash or error context.",
+            "",
+            "You cannot save an export to a file yet.",
+        ],
+    },
+];
+
+const _: () = assert!(TOPICS.len() == ENGLISH_TOPICS.len());

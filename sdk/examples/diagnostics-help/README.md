@@ -6,11 +6,13 @@ the ring-3 shell for a window-session app slot.
 
 ## What it does
 
-- **Help:** five Dutch topics compiled into the binary (`src/help.rs`). They
-  need no network, file or service access.
+- **Help:** Five offline topics are built into the app in Dutch and English.
+  Labels, semantic status and diagnostic exports follow the desktop language.
+  In Help, press Shift+F1 or select the language in the footer to switch
+  the current topic and its export. The switch requires no file or network access.
 - **Diagnostics:** shows one page of redacted journal records, but only after
   a granted, scoped status source supplied it (`App::load`). Without a source
-  it says "Geen diagnosebron toegekend" and shows no status at all. A refusal
+  it reports that no source was granted and shows no system status. A refusal
   (`App::deny`) clears everything that was shown.
 - **System:** displays the workspace and current window dimensions in pixels,
   the scale and the validated kernel ABI. An unavailable ABI is marked
