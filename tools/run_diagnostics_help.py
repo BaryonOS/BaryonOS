@@ -3,10 +3,11 @@
 
 Boots the window-session probe built with NOS_FORMAT_APP=diagnostics-help,
 compares the unmasked app body with the host render of the same library
-(help list), focuses the slot with F6, presses Tab, compares the "no diagnosis
-source" frame and shuts down with F10. A pass needs real kernel markers and
-raw QEMU exit 33. The host frames come from the same library, so this proves
-native delivery of input and pixels, not independent drawing correctness.
+(help list), focuses the slot with F6, presses Tab twice, compares the "no
+diagnosis source" diagnostics frame and the System frame, and shuts down with
+F10. A pass needs real kernel markers and raw QEMU exit 33. The host frames
+come from the same library, so this proves native delivery of input and
+pixels, not independent drawing correctness.
 No journal grant, storage, recovery or accessibility claim.
 """
 from __future__ import annotations
@@ -35,7 +36,7 @@ END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
 
 
 def host_frames(directory: Path) -> dict:
-    """Host render of the same library at the slot body: help list, then Tab."""
+    """Host render of the same library at the slot body: help list, then two Tabs."""
     env = environment()
     env["CARGO_TARGET_DIR"] = str(private_path(TARGET / "diagnostics-help-frames"))
     env["OS_DIAGNOSTICS_FRAME_DIRECTORY"] = str(directory)
@@ -44,7 +45,7 @@ def host_frames(directory: Path) -> dict:
                         "--test", "native_frame", "--", "--nocapture"], cwd=ROOT, env=env, stdout=log,
                        stderr=subprocess.STDOUT, timeout=300, check=True)
     frames = {}
-    for phase in ("help", "diagnostics"):
+    for phase in ("help", "diagnostics", "system"):
         path = private_path(directory / f"{phase}.ppm", regular=True)
         width, height, pixels = ppm(path.read_bytes())
         if (width, height) != CALCULATOR_BODY[2:]:
@@ -128,8 +129,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                       body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
                       run_directory=str(directory),
                       command=command, qemu_sha256=sha256(qemu),
-                      scope="Help list and the no-source diagnostics frame drawn by the ring-3 app in the calculator "
-                            "slot after a real Tab key; host frames come from the same library. No journal grant, "
+                      scope="Help list, the no-source diagnostics frame and the System frame drawn by the ring-3 app in the "
+                            "calculator slot after real Tab keys; host frames come from the same library. No journal grant, "
                             "storage, recovery or accessibility claim.")
         # Host Cargo/setup keeps its own bounds and does not consume the guest
         # timeout. Total attempt duration and guest duration are kept distinct.
@@ -169,6 +170,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 time.sleep(0.05)
             control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 1})
             wait_frame("diagnostics")
+            control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 1})
+            wait_frame("system")
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = serial(directory / "serial.txt")
@@ -223,7 +226,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", required=True, help="The only mode: open, compare, F6, Tab, compare, F10")
+    parser.add_argument("--smoke", action="store_true", required=True, help="The only mode: open, compare, F6, Tab, compare, Tab, compare, F10")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
