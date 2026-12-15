@@ -170,8 +170,11 @@ class HelperTest(TestCase):
         self.github.expires = "2027-01-15T08:30:00Z"
         self.source().token()
         expiry = json.loads((self.runtime / "baryonos-github-app" / "monitor.json").read_text())["expires_epoch"]
+        self.github.expires = "2027-01-15T09:30:00Z"
         self.source(now=expiry - gat.RENEW_MARGIN_SECONDS + 1).token()
         self.assertEqual(self.github.mints(), 2)
+        refreshed = json.loads((self.runtime / "baryonos-github-app" / "monitor.json").read_text())
+        self.assertEqual(refreshed["expires_epoch"], expiry + 3600)
 
     def test_permission_mismatch_fails_and_leaves_no_cache(self):
         self.github.grant = {**gat.ROLES["monitor"], "issues": "write"}
@@ -212,6 +215,51 @@ class HelperTest(TestCase):
         config.chmod(0o777)
         with self.assertRaises(gat.Fail):
             gat.monitor_socket(False, config)
+
+    def test_malformed_success_response_has_a_bounded_failure(self):
+        for raw in (SECRET.encode(), b"\xff"):
+            with mock.patch.object(gat.urllib.request, "build_opener") as build:
+                response = build.return_value.open.return_value.__enter__.return_value
+                response.status = 200
+                response.read.return_value = raw
+                with self.assertRaises(gat.Fail) as error:
+                    gat.http("GET", "/fixture", SECRET)
+                self.assertEqual(error.exception.code, "invalid-json")
+                self.assertNotIn(SECRET, str(error.exception))
+
+    def test_json_decoder_recursion_failure_has_a_bounded_failure(self):
+        with mock.patch.object(gat.urllib.request, "build_opener") as build, \
+                mock.patch.object(gat.json, "loads", side_effect=RecursionError(SECRET)):
+            build.return_value.open.return_value.__enter__.return_value.read.return_value = b"[]"
+            with self.assertRaises(gat.Fail) as error:
+                gat.http("GET", "/fixture", SECRET)
+        self.assertEqual(error.exception.code, "invalid-json")
+        self.assertNotIn(SECRET, str(error.exception))
+
+    def test_invalid_direct_grants_are_never_cached(self):
+        for field, value, code in (("expires_at", None, "invalid-expiry"),
+                                   ("expires_at", "invalid", "invalid-expiry"),
+                                   ("expires_at", "2027-01-15T08:09:59Z", "invalid-expiry"),
+                                   ("token", "", "invalid-grant"),
+                                   ("permissions", None, "permission-mismatch"),
+                                   ("repositories", [None], "permission-mismatch")):
+            def transport(*args):
+                status, payload = self.github(*args)
+                if status == 201:
+                    if value is None:
+                        del payload[field]
+                    else:
+                        payload[field] = value
+                return status, payload
+
+            with self.subTest(field=field, value=value):
+                source = self.source()
+                source.transport = transport
+                with self.assertRaises(gat.Fail) as error:
+                    source.token()
+                self.assertEqual(error.exception.code, code)
+                self.assertFalse(source.path.exists())
+                self.assertNotIn(SECRET, str(error.exception))
 
     def test_http_does_not_follow_redirects_or_change_method(self):
         for method in ("GET", "POST", "DELETE"):

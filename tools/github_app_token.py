@@ -158,7 +158,10 @@ def http(method: str, path: str, bearer: str, body: dict | None = None) -> tuple
     try:
         with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
             raw = response.read()
-            return response.status, json.loads(raw) if raw else {}
+            try:
+                return response.status, json.loads(raw) if raw else {}
+            except (ValueError, RecursionError) as exc:
+                raise Fail("invalid-json") from exc
     except urllib.error.HTTPError as exc:
         with exc:
             if 300 <= exc.code < 400:
@@ -217,15 +220,20 @@ def find_installation(jwt: str, transport) -> int:
     if not isinstance(match[0].get("permissions"), dict):
         raise Fail("installation-permissions")
     excess = sorted(name for name, level in match[0].get("permissions", {}).items()
-                    if _LEVEL.get(level, 99) > _LEVEL.get(INSTALLATION_CEILING.get(name, ""), 0))
+                    if not isinstance(level, str)
+                    or _LEVEL.get(level, 99) > _LEVEL.get(INSTALLATION_CEILING.get(name, ""), 0))
     if excess:
         raise Fail("installation-permissions-exceeded", ",".join(excess))
     return int(match[0]["id"])
 
 
+def valid_grant(token) -> bool:
+    return isinstance(token, str) and re.fullmatch(r"[!-~]+", token) is not None
+
+
 def grant_expiry(token, expires, now: float) -> int:
     """Reject malformed or stale grants before caching or reporting readiness."""
-    if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
+    if not valid_grant(token):
         raise Fail("invalid-grant")
     fmt = "%Y-%m-%dT%H:%M:%SZ"
     try:
@@ -331,13 +339,17 @@ class TokenSource:
         try:
             _check_private(self.path, 0o600, want_dir=False)
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (Fail, ValueError, OSError):
+        except (Fail, ValueError, RecursionError, OSError):
             self._discard()
             return None
-        if data.get("permissions") != self.permissions:
+        if not isinstance(data, dict) or data.get("permissions") != self.permissions:
             self._discard()
             return None
-        if data.get("expires_epoch", 0) - self.now() < RENEW_MARGIN_SECONDS:
+        try:
+            expires = grant_expiry(data.get("token"), data.get("expires_at"), self.now())
+        except Fail:
+            return None
+        if expires != data.get("expires_epoch"):
             return None
         return data
 
@@ -363,12 +375,13 @@ class TokenSource:
         installation = find_installation(jwt, self.transport)
         status, token = self.transport("POST", f"/app/installations/{installation}/access_tokens", jwt,
                                        {"repositories": [REPOSITORY], "permissions": self.permissions})
-        if status != 201 or "token" not in token:
+        if status != 201 or not isinstance(token, dict) or "token" not in token:
             raise Fail("token-request", f"HTTP {status}")
-        repos = [r.get("full_name") for r in token.get("repositories", [])]
-        if token.get("permissions") != self.permissions or repos != [f"{OWNER}/{REPOSITORY}"]:
-            raise Fail("permission-mismatch", f"granted {sorted(token.get('permissions', {}).items())}")
-        expires = calendar.timegm(time.strptime(token["expires_at"], "%Y-%m-%dT%H:%M:%SZ"))
+        repos = token.get("repositories")
+        if (token.get("permissions") != self.permissions or not isinstance(repos, list) or len(repos) != 1
+                or not isinstance(repos[0], dict) or repos[0].get("full_name") != f"{OWNER}/{REPOSITORY}"):
+            raise Fail("permission-mismatch")
+        expires = grant_expiry(token["token"], token.get("expires_at"), self.now())
         return {"token": token["token"], "expires_at": token["expires_at"], "expires_epoch": expires,
                 "permissions": token["permissions"]}
 

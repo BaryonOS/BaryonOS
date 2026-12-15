@@ -217,8 +217,9 @@ class Broker:
         try:
             token["epoch"] = gat.grant_expiry(token["token"], token.get("expires_at"), self.now())
         except gat.Fail as exc:
-            if exc.code == "invalid-expiry" and not self._revoke(token["token"]):
-                raise gat.Fail("invalid-expiry-and-revoke-failed") from exc
+            # Never forward a malformed header value, even during cleanup.
+            if gat.valid_grant(token["token"]) and not self._revoke(token["token"]):
+                raise gat.Fail(f"{exc.code}-and-revoke-failed") from exc
             raise
         repos = token.get("repositories")
         if (token.get("permissions") != permissions or not isinstance(repos, list) or len(repos) != 1
@@ -376,6 +377,7 @@ def serve(broker: Broker, path: Path = SOCKET_PATH) -> None:
                 try:
                     conn.sendall(json.dumps(reply).encode() + b"\n")
                 except OSError:
+                    # The operation was journaled. Close this peer without replaying it.
                     pass
 
 

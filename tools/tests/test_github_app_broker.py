@@ -184,6 +184,15 @@ class BrokerTest(TestCase):
                 self.assertEqual(self.github.writes(), [])
                 self.assertEqual(self.github.calls[-1][1] == "/installation/token", field == "expires_at")
 
+    def test_valid_grant_is_revoked_on_any_expiry_refusal(self):
+        for status in (204, 500):
+            broker = self.broker(FakeGitHub(revoke_status=status))
+            with mock.patch.object(gat, "grant_expiry", side_effect=gat.Fail("clock-error")):
+                reply = self.ask(broker, {"op": "comment", "number": 5, "body": BODY})
+            self.assertEqual(reply["code"], "clock-error" if status == 204 else "clock-error-and-revoke-failed")
+            self.assertEqual(self.github.calls[-1][:3], ("DELETE", "/installation/token", SECRET))
+            self.assertEqual(self.github.writes(), [])
+
     def test_http_refusal_retains_status_and_code(self):
         class Refused(FakeGitHub):
             def __call__(self, method, path, bearer, body=None):
