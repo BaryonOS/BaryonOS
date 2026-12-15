@@ -285,29 +285,61 @@ impl Tpm {
         auth_value: &[u8; DIGEST],
         branches: Option<&[[u8; DIGEST]]>,
     ) -> Step<Result<(), Error>> {
+        self.unseal_with(name, item, auth_value, |tpm, session| {
+            tpm.policy_steps(session, Assertion::PolicyPassword, branches)
+        })
+    }
+
+    fn unseal_with(
+        &mut self,
+        name: &str,
+        item: ObjectHandle,
+        auth_value: &[u8; DIGEST],
+        steps: impl FnOnce(&mut Self, PolicySession) -> Step<Result<(), Error>>,
+    ) -> Step<Result<(), Error>> {
         let session = self.policy_session("StartAuthSession(policy)", false)?;
         let mut plain = [0u8; MAX_SEALED];
-        let out = match self.policy_steps(session, Assertion::PolicyPassword, branches)? {
-            Err(e) => Err(e),
+        let out = steps(self, session).and_then(|result| match result {
+            Err(e) => Ok(Err(e)),
             Ok(()) => {
                 let request = Request::Unseal {
                     item,
                     session,
                     auth_value,
                 };
-                let out = self.run(name, request, |c, r| c.decode_unsealed(r, &mut plain))?;
-                let matches = matches!(out, Ok(n) if plain[..n] == SECRET);
-                plain.fill(0);
-                if out.is_ok() && !matches {
-                    return Err(format!("{name}: unsealed data differs"));
-                }
-                out.map(drop)
+                self.run(name, request, |c, r| c.decode_unsealed(r, &mut plain))
             }
-        };
-        if out.is_err() {
-            self.ok("FlushContext(policy)", Request::FlushContext { session })?;
+        });
+        finish_unseal(name, &mut plain, out, || {
+            self.ok("FlushContext(policy)", Request::FlushContext { session })
+                .map(drop)
+        })
+    }
+}
+
+/// A successful Unseal consumes the session, even if the fixture differs.
+/// A transport error leaves the session state unknown. Attempt cleanup once.
+fn finish_unseal(
+    name: &str,
+    plain: &mut [u8; MAX_SEALED],
+    out: Step<Result<usize, Error>>,
+    flush: impl FnOnce() -> Step<()>,
+) -> Step<Result<(), Error>> {
+    let matches = matches!(out, Ok(Ok(n)) if plain.get(..n) == Some(SECRET.as_slice()));
+    plain.fill(0);
+    match out {
+        Ok(Ok(_)) if matches => Ok(Ok(())),
+        Ok(Ok(_)) => Err(format!("{name}: unsealed data differs")),
+        Ok(Err(e)) => {
+            flush().map_err(|cleanup| format!("{name}: {e:?}, flush: {cleanup}"))?;
+            Ok(Err(e))
         }
-        Ok(out)
+        Err(e) => {
+            if let Err(cleanup) = flush() {
+                return Err(format!("{e}, flush: {cleanup}"));
+            }
+            Err(e)
+        }
     }
 }
 
@@ -517,29 +549,9 @@ fn authorized_unseal(
     bound: u64,
     approval: &Approval,
 ) -> Step<Result<(), Error>> {
-    let session = tpm.policy_session("StartAuthSession(policy)", false)?;
-    let mut plain = [0u8; MAX_SEALED];
-    let out = match authorized_steps(tpm, session, bound, approval)? {
-        Err(e) => Err(e),
-        Ok(()) => {
-            let request = Request::Unseal {
-                item,
-                session,
-                auth_value: &AV,
-            };
-            let out = tpm.run(name, request, |c, r| c.decode_unsealed(r, &mut plain))?;
-            let matches = matches!(out, Ok(n) if plain[..n] == SECRET);
-            plain.fill(0);
-            if out.is_ok() && !matches {
-                return Err(format!("{name}: unsealed data differs"));
-            }
-            out.map(drop)
-        }
-    };
-    if out.is_err() {
-        tpm.ok("FlushContext(policy)", Request::FlushContext { session })?;
-    }
-    Ok(out)
+    tpm.unseal_with(name, item, &AV, |tpm, session| {
+        authorized_steps(tpm, session, bound, approval)
+    })
 }
 /// PolicyNV (8 B value <= `bound`) in a fresh policy session, flushed either
 /// way. Returns 0 or the TPM response code.
@@ -1003,6 +1015,72 @@ fn main() -> ExitCode {
         Err(e) => {
             println!("O2:FAIL:{e}");
             ExitCode::from(1)
+        }
+    }
+}
+
+#[test]
+fn transport_error_wipes_and_attempts_cleanup_once() {
+    for failed in [false, true] {
+        let mut plain = [0x5a; MAX_SEALED];
+        let mut calls = 0;
+        let err = finish_unseal("fixture", &mut plain, Err("transport".into()), || {
+            calls += 1;
+            if failed {
+                Err("cleanup".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert_eq!(calls, 1);
+        assert!(plain.iter().all(|&b| b == 0));
+        assert!(err.contains("transport"));
+        assert_eq!(err.contains("cleanup"), failed);
+    }
+}
+
+#[test]
+fn consumed_session_wipes_without_another_flush() {
+    for (byte, len, valid) in [
+        (SECRET[0], DIGEST, true),
+        (SECRET[0] ^ 0xff, DIGEST, false),
+        (SECRET[0], usize::MAX, false),
+    ] {
+        let mut plain = [byte; MAX_SEALED];
+        plain[..DIGEST].copy_from_slice(&SECRET);
+        plain[0] = byte;
+        let result = finish_unseal("fixture", &mut plain, Ok(Ok(len)), || {
+            panic!("session already consumed")
+        });
+        if valid {
+            assert!(matches!(result, Ok(Ok(()))));
+        } else {
+            assert!(result.is_err());
+        }
+        assert!(plain.iter().all(|&b| b == 0));
+    }
+}
+
+#[test]
+fn protocol_error_flushes_once_and_preserves_refusal() {
+    for failed in [false, true] {
+        let mut plain = [0x5a; MAX_SEALED];
+        let mut calls = 0;
+        let result = finish_unseal("fixture", &mut plain, Ok(Err(Error::Protocol)), || {
+            calls += 1;
+            if failed {
+                Err("cleanup".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(calls, 1);
+        assert!(plain.iter().all(|&b| b == 0));
+        if failed {
+            assert!(result.is_err());
+        } else {
+            assert!(matches!(result, Ok(Err(Error::Protocol))));
         }
     }
 }
