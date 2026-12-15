@@ -38,7 +38,6 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         scroll: 0,
         editable: true,
         can_save: false,
-        can_delete: false,
         can_inspect: false,
         saving: false,
         document_dirty: false,
@@ -210,6 +209,8 @@ fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library(
             for (width, height, scale) in [
                 (1280, 720, Scale::Percent100),
                 (1920, 1080, Scale::Percent200),
+                (320, 288, Scale::Percent100),
+                (640, 576, Scale::Percent200),
                 (320, 300, Scale::Percent100),
                 (640, 600, Scale::Percent200),
                 (320, 240, Scale::Percent100),
@@ -249,6 +250,15 @@ fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library(
                         }),
                         "{width}x{height}, {scale:?}, high contrast {high_contrast}: search miss reused empty-library copy"
                     );
+                    // The button is painted before the empty copy. Neither the
+                    // title nor a second body line may overwrite its pixels.
+                    let button = layout.recently_deleted.physical(scale);
+                    for y in button.y..button.y + button.height {
+                        let start = (y * width + button.x) as usize;
+                        let end = start + button.width as usize;
+                        assert_eq!(&empty[start..end], &missing[start..end],
+                                   "empty copy overlaps Recently deleted at {width}x{height}, y={y}");
+                    }
                     ui.set_search_query("").unwrap();
                     let mut cleared_view = ui.view();
                     cleared_view.high_contrast = high_contrast;
