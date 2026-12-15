@@ -64,10 +64,10 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
             or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", qemu["minimum_version"]) is None):
         raise ValueError("Product session/QEMU contract differs")
     if manifest["kernel_feature"] == "native-window-session-apps" and (
-            type(session.get("app_count")) is not int or session["app_count"] != 3
-            or session["initial_processes"] != 10 or session.get("authentication_integrated") is not False
+            type(session.get("app_count")) is not int or session["app_count"] != 5
+            or session["initial_processes"] != 12 or session.get("authentication_integrated") is not False
             or session.get("classification") != "public-workspace-research"):
-        raise ValueError("Three-app session manifest differs")
+        raise ValueError("Five-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
     files = manifest.get("files")
     if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:
@@ -125,7 +125,10 @@ def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
         prefix = raw.partition(b"SAVE:ACK:")[0]
         if b"WINDOW:MANIFEST:PASS" not in prefix.split(b"\r")[:-1]:
             raise ValueError("Truncated final product transcript")
-    if "FAIL" in text or "PANIC" in text:
+    # No app is deliberately closed during this workflow. The kernel can
+    # continue after an app dies without clearing its startup bit.
+    if any(marker in text for marker in ("FAIL", "PANIC", "WINDOW:EXIT_SLOT:",
+                                         "WINDOW:FAULT_SLOT:", "WINDOW:INVALID_RETURN_SLOT:")):
         raise ValueError("Product guest reported a failure")
     if final and text and not text.endswith("\n"):
         raise ValueError("Truncated final product transcript")
@@ -161,7 +164,7 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     if observed != list(markers[:len(observed)]):
         raise ValueError("Product boot sequence is duplicated or out of order")
     # recovery::ready_mask counts the compositor and both input roles in
-    # addition to the apps. Only the pinned Photos profile adds a sixth bit.
+    # addition to the apps. The extended profile includes three extra apps.
     if observed != list(markers):
         return False
     # Ignore partial serial lines. Earlier snapshots can describe a different
@@ -175,7 +178,7 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     current = complete[start + 1:]
     if start <= complete.index(manifest) or current.count(end) != 1:
         return False
-    mask = 63 if viewer else 31
+    mask = 255 if viewer else 31
     masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
     return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 

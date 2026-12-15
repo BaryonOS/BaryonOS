@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "df647431c2acd789549ab237ae2ec421b0ae582b",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-fr-o03-deleted-view",
+  "task": "FR-O03 Materiaal UI: delete from the list and the document menu, a Recent verwijderd view, restore and confirmed purge over the DocumentSession API of #1027",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Material: Delete on a focused row (or Verwijderen in the document menu, refused while dirty) moves the document to Recent verwijderd without confirmation; Alt+R or a button after the rows opens the view; Enter on a row or Terugzetten restores; Shift+Delete or Definitief wissen asks for confirmation with focus on Annuleren, then purges. Row clicks only select. The Tab path to the first row (4 Tabs) is unchanged, so existing runner cases keep working. Host evidence on df647431c: ui/native and sdk/examples/materiaal fmt, test and clippy -D warnings exit 0 (1.100.0), tests/recently_deleted.rs covers the key contract, pointer paths, auto-repeat, read-only refusal and failure states; the native-system-materiaal-probe build exits 0. Not run: QEMU legs (S writes the cold-disk runner cases against this key contract). Known limit: a delete that fails after open() leaves that document loaded behind Material until DocumentSession offers a release call. No criterion is accepted by this change."
+}

@@ -657,14 +657,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # --- A-FMT-1 format-app shell (begin) ---------------------------------
     # Opt-in NOS_FORMAT_APP=<app> swaps only the calculator slot image of the
     # window-session probe; the kernel manifest, its six app grants and the
-    # other images are unchanged. Runners: tools/run_image_viewer.py and
-    # tools/run_download_portal.py.
-    format_apps = {"image-viewer": "image-viewer-app", "download-portal": "download-portal-app"}
+    # other images are unchanged. Runners: tools/run_image_viewer.py,
+    # tools/run_table_editor.py, tools/run_diagnostics_help.py and tools/run_download_portal.py.
+    format_apps = {"image-viewer": "image-viewer-app", "table-editor": "table-editor-app",
+                   "diagnostics-help": "diagnostics-help-app", "download-portal": "download-portal-app"}
     format_app = os.environ.get("NOS_FORMAT_APP", "")
     if format_app:
         if format_app not in format_apps or kernel_feature != "native-window-session-probe":
-            raise ValueError(f"NOS_FORMAT_APP must be one of {sorted(format_apps)} "
-                             "with --kernel-feature native-window-session-probe")
+            raise ValueError(f"NOS_FORMAT_APP must be one of {sorted(format_apps)} and requires "
+                             "--kernel-feature native-window-session-probe")
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"

@@ -196,17 +196,22 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         command += ["-L", str(Path(qemu).parent / "share")]
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=feature,
                   label="TEST time and TEST CA (QEMU only); not T1 and not N03 acceptance",
-                  source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_sha256=frozen, manifest=manifest, run_directory=str(directory), timeout_s=timeout,
-                  started_utc=datetime.now(timezone.utc).isoformat(), qemu_sha256=sha256(Path(qemu)),
-                  qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
+                  started_utc=datetime.now(timezone.utc).isoformat(), raw_qemu_exit=None, timed_out=False)
     log = directory / "peer.json"
     begin = time.monotonic()
-    report.update(raw_qemu_exit=None, timed_out=False)
-    stage = "peer launch"
+    stage = "git metadata"
     try:
+        report["source_commit"] = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10).strip()
+        stage = "qemu metadata"
+        report["qemu_sha256"] = sha256(Path(qemu))
+        report["qemu_version"] = subprocess.check_output(
+            [qemu, "--version"], env=env, text=True, timeout=10).strip()
+        stage = "peer launch"
         peer = subprocess.Popen([peer_binary, str(FIXTURES), str(PORT), str(PROBE_PORT), leaf, str(timeout), str(log)],
                                 stdout=subprocess.PIPE)
+        completed = False
         try:
             stage = "peer readiness"
             await_peer(peer.stdout, min(10, timeout))
@@ -216,17 +221,29 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
             report.update(command=command, duration_s=time.monotonic() - started, raw_qemu_exit=rc,
                           timed_out=timed_out, output_overflow=overflow,
                           stdout_sha256=hashlib.sha256(stdout_raw).hexdigest())
+            if timed_out:
+                report["timeout_stage"] = stage
             stage = "peer shutdown"
             log.with_suffix(".stop").touch()
             if peer.wait(timeout=30) != 0:
                 raise RuntimeError("TEST peer exited unsuccessfully")
+            completed = True
         finally:
             try:
-                if peer.poll() is None:
-                    peer.kill()
-                    peer.wait(timeout=5)
-            finally:
-                peer.stdout.close()
+                try:
+                    if peer.poll() is None:
+                        peer.kill()
+                        peer.wait(timeout=5)
+                finally:
+                    peer.stdout.close()
+            except (OSError, subprocess.SubprocessError) as cleanup:
+                if completed:
+                    stage = "peer cleanup"
+                    raise
+                # Preserve the primary exception and avoid command lines or paths.
+                report["cleanup_error"] = f"peer cleanup: {type(cleanup).__name__}"
+                if isinstance(cleanup, (TimeoutError, subprocess.TimeoutExpired)):
+                    report["cleanup_timed_out"] = True
         stage = "evidence"
         stdout, stderr = record_streams(directory, stdout_raw, stderr_raw)
         report.update(stdout=stdout, stderr=stderr)
@@ -244,7 +261,13 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         # Process errors can contain private paths and full command lines.
         detail = f": {error}" if stage == "evidence" and isinstance(error, ValueError) else ""
         report["error"] = f"{stage}: {type(error).__name__}{detail}"
-        report["timed_out"] |= isinstance(error, (TimeoutError, subprocess.TimeoutExpired))
+        if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+            # Preserve the first timeout if peer cleanup also exceeds its limit.
+            report.setdefault("timeout_stage", stage)
+            if stage == "guest execution":
+                report["timed_out"] = True
+    if report.get("cleanup_timed_out"):
+        report.setdefault("timeout_stage", "peer cleanup")
     report.setdefault("duration_s", time.monotonic() - begin)
     publish_json(directory / "result.json", report)
     publish_json(BUILD / f"tls1-{case}-report.json", report)

@@ -94,4 +94,144 @@ impl Bootstrap {
             scale: word(616) as u32,
         })
     }
+
+    /// Called only on an authenticated resume following retirement of both
+    /// channels. The replacement cannot change the app or replay an old leaf.
+    pub fn accepts_replacement(&self, next: &Self) -> bool {
+        let old = [
+            self.surface_send.handle(),
+            self.surface_receive.handle(),
+            self.input_send.handle(),
+            self.input_receive.handle(),
+        ];
+        !(next.registry != self.registry
+            || next.control != self.control
+            || next.self_pid != self.self_pid
+            || next.init_pid != self.init_pid
+            || next.input_client != self.input_client
+            || next.scale != self.scale
+            || next.compositor_pid == self.compositor_pid
+            || next.policy_pid == self.policy_pid
+            || next.surface_epoch == self.surface_epoch
+            || next.input_epoch == self.input_epoch
+            || [
+                next.surface_send.handle(),
+                next.surface_receive.handle(),
+                next.input_send.handle(),
+                next.input_receive.handle(),
+            ]
+            .iter()
+            .any(|handle| old.contains(handle)))
+    }
+}
+
+/// A timed-out RPC does not imply peer death. Match the init recovery
+/// budget and fail closed if a living peer never triggers a replacement.
+#[derive(Default)]
+pub struct RecoveryWait(Option<u64>);
+
+impl RecoveryWait {
+    pub fn expired(&mut self, now: u64) -> bool {
+        let start = *self.0.get_or_insert(now);
+        now < start || now - start > 6000
+    }
+}
+
+/// Failures shared by the table, viewer and diagnostics presenters.
+/// Rebinding keeps 60..62 for retirement and replacement validation
+/// and 66..67 for application rebind and its deadline.
+#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+#[derive(Clone, Copy)]
+#[repr(u64)]
+pub enum OpenStep {
+    Surface = 5,
+    Geometry = 6,
+    Input = 7,
+    Retained = 12,
+}
+
+#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+impl OpenStep {
+    pub fn reopen_code(self) -> u64 {
+        58 + self as u64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OpenStep, RecoveryWait};
+
+    #[test]
+    fn opening_and_rebinding_have_distinct_stage_codes() {
+        let steps = [
+            OpenStep::Surface,
+            OpenStep::Geometry,
+            OpenStep::Input,
+            OpenStep::Retained,
+        ];
+        assert_eq!(steps.map(|step| step as u64), [5, 6, 7, 12]);
+        assert_eq!(steps.map(OpenStep::reopen_code), [63, 64, 65, 70]);
+    }
+
+    #[test]
+    fn slow_live_peer_cannot_extend_the_replacement_wait() {
+        let mut wait = RecoveryWait::default();
+        for tick in [50, 51, 6050] {
+            assert!(!wait.expired(tick));
+        }
+        assert!(wait.expired(6051));
+        assert!(wait.expired(0));
+        let mut next = RecoveryWait::default();
+        assert!(!next.expired(6052));
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+pub mod presentation {
+    use super::{Bootstrap, OpenStep};
+    use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
+    use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+
+    pub struct Channels {
+        pub input: Input<NativeTransport>,
+        pub surface: Surface<NativeTransport>,
+        pub geometry: Geometry,
+    }
+
+    /// The caller owns a fresh bootstrap. INFO authenticates the geometry
+    /// before the input session can use its dimensions.
+    pub fn open(config: &Bootstrap, retained: bool, polls: usize) -> Result<Channels, OpenStep> {
+        let mut surface = Surface::new(
+            NativeTransport,
+            config.compositor_pid,
+            config.surface_epoch,
+            config.surface_send,
+            config.surface_receive,
+            polls,
+        )
+        .map_err(|_| OpenStep::Surface)?;
+        let geometry = surface.geometry().map_err(|_| OpenStep::Geometry)?;
+        if retained {
+            surface.enable_retained().map_err(|_| OpenStep::Retained)?;
+        }
+        let input = Input::new(
+            NativeTransport,
+            Binding {
+                epoch: config.input_epoch,
+                service_pid: config.policy_pid,
+                client_id: config.input_client,
+                width: geometry.width,
+                height: geometry.height,
+                send: config.input_send,
+                receive: config.input_receive,
+            },
+            polls,
+        )
+        .map_err(|_| OpenStep::Input)?;
+        Ok(Channels {
+            input,
+            surface,
+            geometry,
+        })
+    }
 }

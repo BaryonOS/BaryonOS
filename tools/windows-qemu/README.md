@@ -6,8 +6,11 @@ a public research workspace at 1280×720 with Files and Calculator,
 custom windows and proportional text. The profile starts eight isolated
 processes for the two applications and their system services.
 `native-window-session-net` adds the network service. The networked
-`native-window-session-apps` profile also includes Photos in its own process,
-for ten initial processes in total. No account,
+`native-window-session-apps` profile adds Photos, Spreadsheets and Diagnostics
+in separate processes for a total of twelve. Photos opens the bundled fixture.
+Spreadsheets edits an in-memory sample and cannot save changes. Diagnostics
+provides offline Dutch help and reports that it lacks a diagnostic source.
+No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens
 directly and is not a secured personal user session.
 

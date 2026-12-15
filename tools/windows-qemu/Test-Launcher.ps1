@@ -128,12 +128,12 @@ try {
     $passed++
     $manifest.session.authentication_integrated = $false
     $manifest.kernel_feature = "native-window-session-apps"
-    $manifest.session.initial_processes = 10
-    $manifest.session.app_count = 3
+    $manifest.session.initial_processes = 12
+    $manifest.session.app_count = 5
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
     & $launcher -QemuPath $QemuPath -CheckOnly
     $passed++
-    foreach ($invalid in @(@{initial_processes=9}, @{app_count=2}, @{app_count="3"})) {
+    foreach ($invalid in @(@{initial_processes=9}, @{app_count=2}, @{app_count="5"}, @{app_count=3}, @{initial_processes=10})) {
         $key = @($invalid.Keys)[0]
         $original = $manifest.session[$key]
         $manifest.session[$key] = $invalid[$key]
@@ -164,8 +164,8 @@ try {
         $manifest.kernel_feature = $profile
         $notices = $notoNotices
         if ($profile -eq "native-window-session-apps") {
-            $manifest.session.initial_processes = 10
-            $manifest.session.app_count = 3
+            $manifest.session.initial_processes = 12
+            $manifest.session.app_count = 5
             $notices += $codecNotice
         }
         $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8

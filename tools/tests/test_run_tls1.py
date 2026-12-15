@@ -110,7 +110,8 @@ class FailedRun(unittest.TestCase):
             (root / "code").write_bytes(b"fixture")
             peer = Mock()
             peer.poll.return_value = None
-            peer.wait.side_effect = [subprocess.TimeoutExpired("peer", 30), -9] if stage == "shutdown" else [-9]
+            slow_shutdown = stage in ("shutdown", "both")
+            peer.wait.side_effect = [subprocess.TimeoutExpired("peer", 30), -9] if slow_shutdown else [-9]
             summary = root / "tls1-positive-report.json"
             summary.write_text('{"passed":true}', encoding="utf-8")
             with (patch.object(runner, "BUILD", root),
@@ -119,7 +120,7 @@ class FailedRun(unittest.TestCase):
                   patch.object(runner, "environment", return_value={"PATH": ""}),
                   patch.object(runner, "firmware", return_value=(root / "code", root / "code")),
                   patch.object(runner.shutil, "which", return_value=sys.executable),
-                  patch.object(runner.subprocess, "check_output", return_value="fixture"),
+                  patch.object(runner.subprocess, "check_output", return_value="fixture") as meta,
                   patch.object(runner.subprocess, "Popen", return_value=peer) as launch,
                   patch.object(runner, "await_peer", create=True) as ready,
                   patch.object(runner, "execute_native", return_value=(33, b"", b"", False, False)) as vm):
@@ -127,23 +128,47 @@ class FailedRun(unittest.TestCase):
                     launch.side_effect = OSError("private-path")
                 elif stage == "ready":
                     ready.side_effect = RuntimeError("no response")
+                elif stage == "cleanup":
+                    vm.side_effect = OSError("private-path")
+                    peer.wait.side_effect = subprocess.TimeoutExpired("private-path", 5)
+                elif stage == "ready-timeout":
+                    ready.side_effect = TimeoutError("private-path")
                 elif stage == "guest":
                     vm.side_effect = subprocess.TimeoutExpired("qemu", 1)
+                elif stage == "both":
+                    vm.return_value = (None, b"", b"", True, False)
+                elif stage == "git-metadata":
+                    meta.side_effect = [OSError("private-path")]
+                elif stage == "qemu-metadata":
+                    meta.side_effect = ["fixture", subprocess.TimeoutExpired("private-path", 10)]
                 result = runner.run_tls1("positive", 1, "source", "peer", [])
             self.assertFalse(result["passed"])
             self.assertIn("error", result)
             self.assertNotIn("private-path", result["error"])
+            self.assertNotIn("private-path", json.dumps(result))
             self.assertEqual(json.loads(summary.read_text()), result)
             run = Path(result["run_directory"])
             self.assertEqual(json.loads((run / "result.json").read_text()), result)
-            if stage != "spawn":
+            if stage == "cleanup":
+                self.assertEqual(result["error"], "guest execution: OSError")
+                self.assertEqual(result["cleanup_error"], "peer cleanup: TimeoutExpired")
+                peer.stdout.close.assert_called_once()
+            self.assertIs(result["timed_out"], stage in ("guest", "both"))
+            self.assertEqual(result.get("timeout_stage"),
+                             {"guest": "guest execution", "both": "guest execution",
+                              "shutdown": "peer shutdown", "cleanup": "peer cleanup",
+                              "ready-timeout": "peer readiness",
+                              "qemu-metadata": "qemu metadata"}.get(stage))
+            if stage not in ("spawn", "git-metadata", "qemu-metadata"):
                 peer.kill.assert_called_once()
-                self.assertEqual(peer.wait.call_count, 2 if stage == "shutdown" else 1)
-            if stage in ("spawn", "ready"):
+                self.assertEqual(peer.wait.call_count, 2 if slow_shutdown else 1)
+            if stage in ("spawn", "ready", "ready-timeout", "git-metadata", "qemu-metadata"):
                 vm.assert_not_called()
+            if stage in ("git-metadata", "qemu-metadata"):
+                launch.assert_not_called()
 
     def test_guest_and_peer_errors_replace_both_verdicts(self):
-        for stage in ("spawn", "ready", "guest", "shutdown"):
+        for stage in ("spawn", "ready", "ready-timeout", "cleanup", "guest", "shutdown", "both", "git-metadata", "qemu-metadata"):
             with self.subTest(stage=stage):
                 self.exercise(stage)
 
@@ -178,6 +203,31 @@ class ProductImage(unittest.TestCase):
                     root = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
                     self.assertEqual(paths, {root / f"tls-principal-{p}" for p in module.PROFILES})
 
+
+    def test_product_check_covers_every_test_fixture_regardless_of_suffix(self):
+        build = principal_build()
+        fixtures = sorted(build.FIXTURES.glob("TEST-tls1-*"))
+        self.assertTrue(fixtures)
+        for fixture in fixtures:
+            with self.subTest(name=fixture.name):
+                self.assertIn(fixture.name, build.test_material(fixture.read_bytes()))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(build, "FIXTURES", Path(tmp)):
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
+            with patch.object(build, "FIXTURES", Path(tmp) / "missing"):
+                with self.assertRaisesRegex(ValueError, "Missing TLS1 TEST fixtures"):
+                    build.test_material(b"ordinary image")
+            fixture = Path(tmp) / "TEST-tls1-additional.sample"
+            fixture.write_bytes(b"synthetic fixture bytes only")
+            self.assertEqual(build.test_material(b"ordinary image"), [])
+            self.assertEqual(build.test_material(b"prefix" + fixture.read_bytes()), [fixture.name])
+            fixture.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
+            fixture.unlink()
+            fixture.mkdir()
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
 
     def test_test_material_is_detected_and_a_clean_image_is_not(self):
         build = principal_build()

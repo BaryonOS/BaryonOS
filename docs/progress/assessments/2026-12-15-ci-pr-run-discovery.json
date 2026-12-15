@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "949eda2d711f4374b7d9e19fdce5707e3183d53f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-run-discovery-1215",
+  "task": "Recover omitted Actions run IDs for PR gate verification without changing the decision criteria (#1080, #494).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The replay verifies workflow discovery and application of the existing gate checks. It is not a hosted verdict or native OS acceptance."
+}

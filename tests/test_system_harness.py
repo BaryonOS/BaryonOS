@@ -1223,6 +1223,28 @@ class PowerHarnessTests(unittest.TestCase):
             self.assertNotIn("EXTRA", str(failure.exception))
             self.assertNotIn("TIMEOUT", str(failure.exception))
 
+    def test_power_failure_reports_only_an_unambiguous_guest_checkpoint(self):
+        boot = [*BOOT, "SYSTEM:MANIFEST:PASS"]
+        reason = "SYSTEM:FAIL:APP_OR_INIT_RESULT"
+        slot = f"SYSTEM:ERROR:SLOT:{0:020d}"
+        step = f"SYSTEM:ERROR:STEP:{76:020d}"
+
+        def failure(*lines):
+            with self.assertRaises(ValueError) as caught:
+                evaluate("power-s3-reinit", "\n".join([*boot, *lines, ""]), 35, False)
+            return str(caught.exception)
+
+        self.assertIn("init step 76", failure(slot, step, reason))
+        self.assertIn("app step 9", failure(f"SYSTEM:ERROR:SLOT:{3:020d}", f"SYSTEM:ERROR:STEP:{9:020d}", reason))
+        for lines in ((slot, step, step), (step, slot), (slot, "untrusted", step), (slot, step + "untrusted"),
+                      (slot, "SYSTEM:ERROR:STEP:76"), (slot, f"SYSTEM:ERROR:STEP:{100:020d}"),
+                      (slot, f"SYSTEM:ERROR:STEP:{0:020d}"), (f"SYSTEM:ERROR:SLOT:{1:020d}", step)):
+            with self.subTest(lines=lines):
+                message = failure(*lines, reason)
+                self.assertNotIn(" step ", message)
+                self.assertNotIn("untrusted", message)
+        self.assertNotIn(" step ", failure(slot, step, "SYSTEM:FAIL:TIMEOUT"))
+
     def test_power_needs_gate_and_exact_s5_tail(self):
         marker = expected_markers("power")[-2]
         for tail in (["SYSTEM:POWER:GATE:PASS", marker, "M1:PASS", S5_TAIL[0]],

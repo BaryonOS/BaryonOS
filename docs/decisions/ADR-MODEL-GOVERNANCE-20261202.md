@@ -8,4 +8,13 @@
 
 **Consequences:** no model switch inside a built-up context, no `/compact` as a substitute, no periodic model reviews. Existing security, privacy, quality, performance and acceptance criteria and all guard duties are unchanged. Costs of a switch (request, coordination, review, handover, prompt, re-orientation, rework, owner time) are weighed against continuing, using realistic estimates.
 
+**Application to local clients.** The 400,000-token operational budget and
+its preventive thresholds apply separately to each specialist session,
+including sessions run by a local controller. A client with a smaller context
+window must work within its actual capacity. Unused capacity in one session
+cannot extend another session's budget. The project owner performs resets
+and approves configuration changes. The existing Token Guard and handoff
+procedures remain in effect. See the [context-rotation rule](../../AGENTS.md)
+and [ADR-GOVERNANCE-AUTONOMY-20261127](../DECISIONS.md).
+
 **Rollback:** a later project-owner decision may amend or supersede this ADR.

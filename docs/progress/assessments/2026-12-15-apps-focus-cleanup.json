@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "6bf2fed2c32bd0f3dc67d232a80ab8d6b66c9faf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "Check cancellation and failed guest cleanup in native apps",
+  "previous_score": 46,
+  "summary": "The focus regression failed before the change in Help. The runner regression reproduced a lost report after two waits and a QMP close failure. Both locale suites, Clippy, formatting and all 14 table runner checks passed. Native table editor and diagnostics probes each returned raw 33. No hardware evidence."
+}

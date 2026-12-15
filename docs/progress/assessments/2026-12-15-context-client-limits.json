@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ae846edf48a2decf27193fc37e0b5ccf311f03fd",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/adr-context-profile-amendment-20261212",
+  "task": "Explain the common per-session budget for clients with smaller context windows",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. Verified the retained decision text against main and checked both references and all four preventive thresholds. No operational configuration, model change or new monitoring is introduced."
+}
