@@ -38,6 +38,7 @@ pub mod o2;
 pub mod persistent;
 pub mod random;
 pub mod records;
+pub mod volume;
 pub mod wire;
 
 pub use health::{Health, HealthFailure};

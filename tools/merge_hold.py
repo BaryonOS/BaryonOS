@@ -116,6 +116,7 @@ import sys
 import tempfile
 import time
 import tomllib
+from datetime import datetime
 from urllib import error, parse, request
 
 LABEL = "acceptance-pending"
@@ -595,7 +596,7 @@ def hidden_listing(paths, limit=5):
     return shown + (f" and {len(paths) - limit} more" if len(paths) > limit else "")
 
 
-def fetch_listing(token, url, key):
+def fetch_listing(token, url, key, *, discovery=False):
     """Every item of a paginated Actions listing ({total_count, <key>: [...]}), by id."""
     items, page, total = {}, 1, None
     while True:
@@ -603,15 +604,20 @@ def fetch_listing(token, url, key):
         batch = answer[key]
         if not isinstance(batch, list) or not isinstance(answer["total_count"], int):
             raise TypeError("Unexpected API response")
+        if discovery and (type(answer["total_count"]) is not int or answer["total_count"] < 0
+                          or (total is not None and total != answer["total_count"])):
+            raise ValueError("invalid or changing Actions discovery count")
         total = answer["total_count"]
         for item in batch:
+            if discovery and (type(item["id"]) is not int or item["id"] <= 0 or item["id"] in items):
+                raise ValueError("invalid or duplicate Actions discovery ID")
             items[item["id"]] = item
         if len(batch) < 100:
             break
         page += 1
         if page > MAX_PAGES:
             raise ValueError("Too many pages")
-    if len(items) < total:
+    if len(items) < total or (discovery and len(items) != total):
         raise ValueError(f"listed {len(items)} of {total} items; the listing changed while paging")
     return list(items.values())
 
@@ -752,6 +758,114 @@ def gates_open(newest, plan):
             or any(row["workflow"] not in newest for row in expected_gates(plan)))
 
 
+def discover_unlisted_runs(token, repo, head_sha, listed):
+    """Use Actions checks only to locate run IDs. Never follow a check URL or trust its verdict."""
+    url = f"{API}/repos/{repo}/commits/{head_sha}/check-runs?app_id={ACTIONS_APP_ID}&filter=all"
+    pattern = re.compile(rf"https://github\.com/{re.escape(repo)}/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)")
+    suites = {}
+    for check in fetch_listing(token, url, "check_runs", discovery=True):
+        match = pattern.fullmatch(check.get("details_url") or "")
+        suite = (check.get("check_suite") or {}).get("id")
+        if (not match or (check.get("app") or {}).get("id") != ACTIONS_APP_ID
+                or check.get("head_sha") != head_sha or check.get("id") != int(match[2])
+                or type(suite) is not int or suite <= 0):
+            raise ValueError("unbound Actions check during workflow discovery")
+        run_id = int(match[1])
+        if suites.setdefault(run_id, suite) != suite:
+            raise ValueError("inconsistent Actions check suites for one run")
+    indexed = {run["id"]: run for run in listed}
+    if len(suites.keys() - indexed.keys()) > 32:
+        raise ValueError("too many unlisted Actions runs to verify")
+    for run_id, suite in sorted(suites.items()):
+        run = indexed.get(run_id)
+        if run is None:
+            run = call(token, f"{API}/repos/{repo}/actions/runs/{run_id}")
+        if (run.get("id") != run_id or run.get("head_sha") != head_sha
+                or type(run.get("check_suite_id")) is not int or run["check_suite_id"] != suite):
+            raise ValueError("Actions run does not match its check suite")
+        if run_id not in indexed:
+            yield run
+
+
+def incomplete_pr_identity(run, pull):
+    """Only a potentially applicable run needs the full pull request binding."""
+    def named(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    if not named(run.get("path")) or not named(run.get("event")):
+        return True
+    if run["event"] != "pull_request":
+        return False
+    source = (run.get("head_repository") or {}).get("full_name")
+    # A fork can share the SHA and have no PR list. It cannot supply this head's evidence.
+    expected = (pull["head"].get("repo") or {}).get("full_name")
+    if named(source) and named(expected) and source != expected:
+        return False
+    pulls = run.get("pull_requests")
+    return not (type(run.get("check_suite_id")) is int and run["check_suite_id"] > 0
+                and named(run.get("head_branch")) and named(run.get("head_sha"))
+                and named((run.get("repository") or {}).get("full_name")) and named(source)
+                and isinstance(pulls, list) and pulls
+                and all(type(pr.get("number")) is int and pr["number"] > 0
+                        and named((pr.get("base") or {}).get("ref")) for pr in pulls))
+
+
+def same_pr_binding(listed, current, repo, pull, head_sha):
+    """A new attempt may change the result, never the workflow or its provenance."""
+    if current.get("created_at") != listed.get("created_at"):
+        return False
+    if (listed.get("run_attempt") == current.get("run_attempt")
+            and listed.get("run_started_at") != current.get("run_started_at")):
+        return False
+    return (current.get("path") == listed["path"]
+            and current.get("check_suite_id") == listed.get("check_suite_id")
+            and not incomplete_pr_identity(current, pull)
+            and run_matches(current, repo, pull, head_sha))
+
+
+def valid_pr_state(run):
+    """A missing attempt or result cannot establish an applicable run's outcome."""
+    attempt = run.get("run_attempt")
+    if type(attempt) is not int or attempt < 1:
+        return False
+    created = run.get("created_at")
+    start = run.get("run_started_at")
+    for stamp in (created,) if start is None else (created, start):
+        if not isinstance(stamp, str) or not re.fullmatch(
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", stamp):
+            return False
+        try:
+            datetime.fromisoformat(stamp)
+        except ValueError:
+            return False
+    if start is not None and start < created:
+        return False
+    status, conclusion = run.get("status"), run.get("conclusion")
+    if status == "completed":
+        return conclusion in (*BLOCKING_CONCLUSIONS, "success", "skipped", "neutral")
+    return status in ("requested", "waiting", "pending", "queued", "in_progress") and conclusion is None
+
+
+def competing_order(run):
+    """Creation time cannot establish the order of competing reruns."""
+    if not valid_pr_state(run) or (run["run_attempt"] > 1 and not run.get("run_started_at")):
+        raise ValueError("invalid competing Actions attempt or start time")
+    return run_order(run)
+
+
+def refresh_competitor(token, repo, pull, head_sha, run):
+    """The index may predate a rerun of an otherwise superseded workflow."""
+    current = call(token, f"{API}/repos/{repo}/actions/runs/{run['id']}")
+    before, after = competing_order(run), competing_order(current)
+    old, attempt = run["run_attempt"], current["run_attempt"]
+    if (current.get("id") != run["id"] or not same_pr_binding(run, current, repo, pull, head_sha)
+            or after < before or attempt < old
+            or (old == attempt and run.get("status") == "completed"
+                and (after != before or read_state(current) != read_state(run)))):
+        raise ValueError("inconsistent Actions run during workflow ordering")
+    return current
+
+
 def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
     """Return (passed, pending, failed) lines for the applicable gates of this head or queue commit.
 
@@ -763,15 +877,31 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
     workflows = counted_workflows(plan)
     event = "pull_request" if queue_branch is None else "merge_group"
     url = f"{API}/repos/{repo}/actions/runs?head_sha={head_sha}&event={event}"
-    newest = {}
-    for run in fetch_listing(token, url, "workflow_runs"):
-        path = run.get("path")
-        if path in workflows and run_matches(run, repo, pull, head_sha, queue_branch):
-            # The newest run decides: an older success never masks a newer run.
-            order = run_order(run)  # every counted run must be orderable
-            if path not in newest or order > run_order(newest[path]):
-                newest[path] = run
+    listed = fetch_listing(token, url, "workflow_runs", discovery=queue_branch is None)
+    if queue_branch is None:
+        # Even a complete set of workflow paths can omit a newer failed run (#1080).
+        listed.extend(discover_unlisted_runs(token, repo, head_sha, listed))
+    candidates = {}
     passed, pending = [], []
+    for run in listed:
+        path = run.get("path")
+        if path not in workflows:
+            if queue_branch is None and (not isinstance(path, str) or not path.strip()):
+                pending.append(f"run {run['id']} lacks a workflow path")
+            continue
+        if queue_branch is None and incomplete_pr_identity(run, pull):
+            pending.append(f"run {run['id']} lacks pull request provenance")
+            continue
+        if run_matches(run, repo, pull, head_sha, queue_branch):
+            candidates.setdefault(path, []).append(run)
+    newest = {}
+    if queue_branch is None and sum(len(runs) for runs in candidates.values() if len(runs) > 1) > 32:
+        raise ValueError("too many competing Actions runs to order")
+    for path, runs in candidates.items():
+        if queue_branch is None and len(runs) > 1:
+            runs = [refresh_competitor(token, repo, pull, head_sha, run) for run in runs]
+        # The newest run decides: an older success never masks a newer run.
+        newest[path] = max(runs, key=run_order)
     # Fail closed: a path filter may hide only metadata, never a registered input.
     failed = [f"{row['check_name']}: its path filter hides registered input(s) "
               f"{hidden_listing(row['filter_hidden_inputs'])}, so the gate did not run"
@@ -784,6 +914,7 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
                         + (f"; {unknown_filter_note(plan)}" if row.get("blocked_by_filter", False) is None else "")
                         for row in wanted]
             continue
+        initial = run
         where = f"run {run['id']} attempt {run.get('run_attempt')}"
         running = run.get("status") != "completed"
         # Every run's jobs are read, also a successful one without an expected gate: a job
@@ -795,6 +926,15 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
             if job.get("run_id") == run["id"]]
         # A re-run between the two reads would pair this run state with another attempt's jobs.
         again = call(token, f"{API}/repos/{repo}/actions/runs/{run['id']}")
+        # A changed winner must compete again in a fresh report, even if its own jobs passed.
+        if (queue_branch is None and len(candidates[workflow]) > 1
+                and (competing_order(again) != competing_order(run) or again["run_attempt"] != run["run_attempt"])):
+            pending.append(f"{workflow}: {where} changed while competing runs were ordered")
+            continue
+        if (queue_branch is None and read_state(again) == read_state(run)
+                and not same_pr_binding(run, again, repo, pull, head_sha)):
+            pending.append(f"{workflow}: {where} changed its workflow binding while read")
+            continue
         if read_state(again) != read_state(run):
             # The run moved on (a skipped run that completed, a new attempt). Rather than leave it
             # pending for a later merge-hold run, read its jobs once more and judge that newer state
@@ -806,6 +946,10 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
                 if job.get("run_id") == run["id"]]
             settled = call(token, f"{API}/repos/{repo}/actions/runs/{run['id']}")
             attempt, listed = settled.get("run_attempt"), run.get("run_attempt")
+            if (queue_branch is None and len(candidates[workflow]) > 1
+                    and competing_order(settled) != competing_order(run)):
+                pending.append(f"{workflow}: {where} changed start time while settling")
+                continue
             if (read_state(settled) != read_state(again) or settled.get("id") != run["id"]
                     or settled.get("head_sha") != run.get("head_sha")
                     or not (type(attempt) is int and type(listed) is int and attempt >= listed)):
@@ -822,6 +966,12 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
                 pending.append(f"{workflow}: {where} was listed {run.get('status')} ({run.get('conclusion')}) "
                                f"but re-read as {settled.get('status')} ({settled.get('conclusion')}) in the "
                                "same attempt; re-run merge-hold")
+                continue
+            # Both reads around the replacement jobs must keep the original PR binding.
+            if queue_branch is None and not all(same_pr_binding(run, item, repo, pull, head_sha)
+                                                for item in (again, settled)):
+                pending.append(f"{workflow}: run {run['id']} attempt {attempt} no longer matches "
+                               f"{head_sha} when read again; re-run merge-hold")
                 continue
             # Judge the settled record as a whole, never fields of the stale listing.
             run = settled
@@ -873,6 +1023,9 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
                 type(job.get("run_attempt")) is not int or job["run_attempt"] != run["run_attempt"]
                 for job in jobs):
             pending.append(f"{workflow}: {where} listed jobs of another attempt; re-run merge-hold")
+            continue
+        if queue_branch is None and not all(valid_pr_state(item) for item in (initial, again, run)):
+            pending.append(f"{workflow}: {where} has incomplete or inconsistent attempt evidence")
             continue
         # A blocking run conclusion needs a listed job that explains it, in any class (an advisory
         # failure does): `filter=latest` can omit the failed job, so the listed ones say too little.

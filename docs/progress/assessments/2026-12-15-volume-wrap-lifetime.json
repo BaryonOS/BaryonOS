@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "9187683271ec95ecf6fa1b725111f8a4428b912c",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b02-r2-contract",
+  "task": "Guard KEY1 wrap requests and check distinct volume refusals",
+  "previous_score": 46,
+  "summary": "A compile-time regression now requires ZeroizeOnDrop while exchange still wipes the buffer immediately. The exact domain rejection and separate output wipes pass. The 365 volume and keyring tests, Clippy, formatting and default and opt-in bare builds passed. No proof of erasure of compiler temporaries or native encrypted-volume acceptance."
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "3f62c5fa408a3603e87972f5032b07dc81ae6b1c",
+  "assessment_basis": "parent_commit",
+  "branch": "b/b02-r2-contract",
+  "task": "B02 R2-C volume record contract (per-object DEK wrapped by SEAL_RECORD, NOSVOL01 AAD) with host test vectors for FR-O05",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Contract note FR-B02V and four host tests: fixed AAD layout, two known-answer records, refusal of tamper and every binding swap, and a DEK wrap round trip through the real record dispatcher. No volume integration, no native run; B02 and FR-O05 remain open.",
+  "criteria": [
+    "B02"
+  ]
+}

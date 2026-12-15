@@ -315,6 +315,64 @@ class UniqueKeyLoader(yaml.BaseLoader):
         return result
 
 
+class BrokerWorkflowTests(unittest.TestCase):
+    """ADR-GITHUB-APP-TOKENS-20261210. Check rerun targets in the pinned YAML suite."""
+
+    def check_workflow(self, text):
+        workflow = yaml.load(text, Loader=UniqueKeyLoader)
+        jobs = workflow["jobs"]
+        self.assertTrue(jobs)
+        # Each job needs an explicit read-only ceiling, locally or at workflow scope.
+        for node in [workflow, *jobs.values()]:
+            self.assertNotIn("environment", node)
+            self.assertNotIn("secrets", node)
+            if node is workflow and "permissions" not in workflow:
+                continue
+            permissions = node.get("permissions", workflow.get("permissions"))
+            self.assertIsInstance(permissions, dict)
+            self.assertLessEqual(set(permissions.values()), {"read", "none"})
+
+        def inspect(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    inspect(key)
+                    inspect(child)
+            elif isinstance(value, list):
+                for child in value:
+                    inspect(child)
+            else:
+                remaining = re.sub(r"(?i)\bsecrets\s*(?:\.\s*github_token\b|\[\s*'github_token'\s*\])", "", value)
+                self.assertNotRegex(remaining, r"(?i)\bsecrets\b")
+
+        inspect(workflow)
+
+    def test_rerun_allowlist_matches_workflow_files(self):
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            from github_app_broker import RERUN_WORKFLOWS
+
+        self.assertTrue(RERUN_WORKFLOWS)
+        for entry in sorted(RERUN_WORKFLOWS):
+            with self.subTest(workflow=entry):
+                self.check_workflow((ROOT / entry).read_text())
+
+    def test_rerun_guard_rejects_privilege_and_indirect_secret_access(self):
+        safe = "permissions: {contents: read}\njobs:\n  build:\n    "
+        for text in ("permissions: write-all\njobs: {build: {runs-on: linux}}",
+                     safe + 'permissions: {contents: "write"}',
+                     safe + 'environment: release',
+                     safe + "secrets: inherit",
+                     safe + "env: {X: \"${{ secrets['OTHER'] }}\"}",
+                     safe + "env: {X: \"${{ secrets[key] }}\"}",
+                     safe + "env: {X: \"${{ secrets.OTHER }}\"}",
+                     "jobs: {build: {runs-on: linux}}"):
+            with self.subTest(text=text), self.assertRaises(AssertionError):
+                self.check_workflow(text)
+
+    def test_rerun_guard_refuses_duplicate_permission_declarations(self):
+        with self.assertRaises(yaml.constructor.ConstructorError):
+            self.check_workflow("permissions: write-all\npermissions: {contents: read}\njobs: {build: {}}")
+
+
 class DependabotContractTests(unittest.TestCase):
     """Cover independent Cargo workspaces without multiplying update PRs."""
 
