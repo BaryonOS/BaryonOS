@@ -258,6 +258,7 @@ pub(super) fn manifest(s: &mut State) {
         }
     }
     require(e.check_invariants(), b"ENGINE");
+    prepare_stack_watermark(s);
     serial::write(b"TLS1:MANIFEST:PASS\n");
     if REFUSAL {
         serial::write(if NO_TIME {
@@ -276,11 +277,29 @@ fn report(label: &[u8], name: &[u8], value: u64) {
     serial::write(name);
     print_number(b":", value);
 }
-/// Peak stack use: the lowest non-zero word of the zero-mapped stack.
+const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
+
+/// Before first dispatch, mark only the private TEST principal stack.
+/// Exercise a zero-only write at the headroom boundary and undo it.
+fn prepare_stack_watermark(s: &State) {
+    let principal = &s.processes[TLS];
+    for va in (STACK..STACK_END).step_by(8) {
+        write_word(principal.physical(va), WATERMARK);
+    }
+    let probe = STACK + STACK_HEADROOM - 8;
+    write_word(principal.physical(probe), 0);
+    require(stack_peak(s, TLS) == STACK_END - probe, b"ZERO_WRITE");
+    write_word(principal.physical(probe), WATERMARK);
+    require(stack_peak(s, TLS) == 0, b"STACK_BASELINE");
+    serial::write(b"TLS1:STACK:ZERO_WRITE:PASS\n");
+}
+
+/// Lowest changed word. Untouched reservations and words restored to the
+/// watermark are invisible, so this is not a stack-pointer trace.
 fn stack_peak(s: &State, slot: usize) -> u64 {
     let p = &s.processes[slot];
     let mut va = STACK;
-    while va < STACK_END && read_word(p.physical(va)) == 0 {
+    while va < STACK_END && read_word(p.physical(va)) == WATERMARK {
         va += 8;
     }
     STACK_END - va
@@ -331,7 +350,7 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     let (time, refused) = if NO_TIME {
         (2, 2)
     } else if WRONG_CERT {
-        (1, 7)
+        (1, 8) // rustls rejected the server certificate issuer
     } else {
         (1, 0)
     };

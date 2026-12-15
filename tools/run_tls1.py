@@ -52,11 +52,11 @@ HOST_TARGET = BUILD / "net-tls-host"
 TOOLCHAIN = "1.100.0"
 MARKER = re.compile(r"^TLS1:([A-Z_]+):([A-Z_0-9]+):(\d+)$")
 # Principal refusal reasons (sdk/examples/tls-principal/src/link.rs `Refused`).
-REFUSED = {"positive": 0, "wrong-cert": 7, "no-time": 2}
+REFUSED = {"positive": 0, "wrong-cert": 8, "no-time": 2}
 
 
 def required(case):
-    return BOOT + ("TLS1:MANIFEST:PASS", f"TLS1:CASE:{CASES[case][2]}", "TLS1:PASS", "M1:PASS")
+    return BOOT + ("TLS1:STACK:ZERO_WRITE:PASS", "TLS1:MANIFEST:PASS", f"TLS1:CASE:{CASES[case][2]}", "TLS1:PASS", "M1:PASS")
 
 
 def fields(lines):
@@ -87,7 +87,11 @@ def evaluate(case, raw, timed_out, serial, peer):
     principal = {k.split(":", 1)[1]: v for k, v in values.items() if k.startswith("PRINCIPAL:")}
     if principal.get("REFUSED") != REFUSED[case] or principal.get("PROBE") != 1:
         raise ValueError("Principal refusal/probe evidence differs")
-    if not 0 < principal.get("STACK_PEAK", 0) < principal.get("STACK_MAPPED", 0):
+    if (principal.get("TIME") != (2 if case == "no-time" else 1)
+            or principal.get("FIXTURE") != 1 or principal.get("ERROR_CODE") != 0
+            or peer.get("case") != CASES[case][1]):
+        raise ValueError("Principal time, fixture or peer profile differs")
+    if not 0 < principal.get("STACK_PEAK", 0) <= principal.get("STACK_MAPPED", 0) - 16 * 1024:
         raise ValueError("Missing stack measurement")
     if peer.get("probe_connections") != 0:
         raise ValueError("A connection reached the refused probe port")

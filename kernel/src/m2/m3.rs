@@ -584,7 +584,7 @@ const HEAP: u64 = 0x60000000;
 // 200 KiB of stack; this profile maps 512 KiB instead of the usual 64 KiB.
 // The unmapped guard below the stack stays.
 // N03 TLS1 TEST roster: the rustls/ML-KEM handshake gets the same 512 KiB;
-// the roster measures the principal's actual peak and requires headroom.
+// the roster measures modified stack words and requires headroom.
 const STACK: u64 = if cfg!(any(
     feature = "native-update",
     feature = "test-net-service-tls1"

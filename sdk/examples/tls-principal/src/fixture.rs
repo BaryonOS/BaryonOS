@@ -13,7 +13,6 @@ use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
 use core::{num::NonZeroU64, time::Duration};
 use ed25519_dalek::{Signature, Signer as _, SigningKey as DalekKey, VerifyingKey};
 use nieuw_os_net_tls::{profile::p3::PeerPin, tls1::Authorised};
-use nieuw_os_sdk_runtime::tls_time::{test_fixture, CertificateTime};
 use rustls::{
     pki_types::{alg_id, CertificateDer, DnsName, SubjectPublicKeyInfoDer, UnixTime},
     sign::{public_key_to_spki, CertifiedKey, Signer, SigningKey},
@@ -31,6 +30,8 @@ pub const VERSION: u32 = 1;
 /// Domain separation of the TEST time signature; it signs seconds and record.
 pub const TIME_CONTEXT: &[u8] = b"BARYON-OS TEST-ONLY TLS1 TIME FIXTURE V1\0";
 const HEADER: usize = 16;
+// Dedicated TEST time key, independent of both the TLS CA and update anchors.
+const TIME_KEY: &[u8; 32] = include_bytes!("../fixtures/TEST-tls1-time-ed25519.pub");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -150,7 +151,11 @@ impl Fixture<'_> {
     }
 
     /// Verifies the signed TEST time with the dedicated TEST-only key.
-    pub fn time(&self, key: &[u8; 32]) -> Result<CertificateTime, TimeError> {
+    pub fn certificate_time(&self) -> Result<FixtureTime, TimeError> {
+        self.verify_time(TIME_KEY)
+    }
+
+    fn verify_time(&self, key: &[u8; 32]) -> Result<FixtureTime, TimeError> {
         let (seconds, signature) = self.time.ok_or(TimeError::Missing)?;
         let key = VerifyingKey::from_bytes(key).map_err(|_| TimeError::Signature)?;
         let mut message = TIME_CONTEXT.to_vec();
@@ -158,7 +163,9 @@ impl Fixture<'_> {
         message.extend_from_slice(&self.record.get().to_le_bytes());
         key.verify_strict(&message, &Signature::from_bytes(&signature))
             .map_err(|_| TimeError::Signature)?;
-        Ok(test_fixture::certificate_time(seconds))
+        Ok(FixtureTime(UnixTime::since_unix_epoch(
+            Duration::from_secs(seconds),
+        )))
     }
 
     /// The principal's TEST identity; `Identity::new` requires `keys_match`.
@@ -183,14 +190,6 @@ impl Fixture<'_> {
 /// Verified TEST fixture time; the only certificate clock of the TEST profile.
 #[derive(Debug)]
 pub struct FixtureTime(UnixTime);
-
-impl FixtureTime {
-    pub fn new(time: CertificateTime) -> Self {
-        Self(UnixTime::since_unix_epoch(Duration::from_secs(
-            time.unix_seconds(),
-        )))
-    }
-}
 
 impl TimeProvider for FixtureTime {
     fn current_time(&self) -> Option<UnixTime> {
@@ -243,7 +242,6 @@ mod tests {
 
     const BLOB: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture.bin");
     const NO_TIME: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture-no-time.bin");
-    const KEY: &[u8; 32] = include_bytes!("../fixtures/TEST-tls1-time-ed25519.pub");
     const FIXTURE_TIME: u64 = 1_796_126_400;
 
     fn with_length(mut blob: Vec<u8>) -> Vec<u8> {
@@ -258,7 +256,15 @@ mod tests {
         let fixture = parse(BLOB).unwrap();
         assert_eq!((fixture.record.get(), fixture.generation.get()), (1, 1));
         assert_eq!(fixture.name, "peer.tls1.qemu-only.test");
-        assert_eq!(fixture.time(KEY).unwrap().unix_seconds(), FIXTURE_TIME);
+        assert_eq!(
+            fixture
+                .certificate_time()
+                .unwrap()
+                .current_time()
+                .unwrap()
+                .as_secs(),
+            FIXTURE_TIME
+        );
         assert!(fixture.identity().is_some());
     }
 
@@ -284,31 +290,31 @@ mod tests {
     #[test]
     fn missing_unsigned_tampered_or_foreign_time_is_refused() {
         assert_eq!(
-            parse(NO_TIME).unwrap().time(KEY).err(),
+            parse(NO_TIME).unwrap().certificate_time().err(),
             Some(TimeError::Missing)
         );
         let end = BLOB.len();
         let mut unsigned = BLOB.to_vec();
         unsigned[end - 64..].fill(0);
         assert_eq!(
-            parse(&unsigned).unwrap().time(KEY).err(),
+            parse(&unsigned).unwrap().certificate_time().err(),
             Some(TimeError::Signature)
         );
         let mut tampered = BLOB.to_vec();
         tampered[end - 72] ^= 1;
         assert_eq!(
-            parse(&tampered).unwrap().time(KEY).err(),
+            parse(&tampered).unwrap().certificate_time().err(),
             Some(TimeError::Signature)
         );
         let mut record = BLOB.to_vec();
         record[16] = 2;
         assert_eq!(
-            parse(&record).unwrap().time(KEY).err(),
+            parse(&record).unwrap().certificate_time().err(),
             Some(TimeError::Signature)
         );
         let other = DalekKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
         assert_eq!(
-            parse(BLOB).unwrap().time(&other).err(),
+            parse(BLOB).unwrap().verify_time(&other).err(),
             Some(TimeError::Signature)
         );
     }

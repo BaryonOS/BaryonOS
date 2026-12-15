@@ -105,6 +105,7 @@ pub enum Refused {
     Net1Open = 5,
     Net1State = 6,
     Handshake = 7,
+    UnknownIssuer = 8,
 }
 
 pub struct NetConnector<T> {
@@ -214,12 +215,17 @@ impl<T: Transport> Connector for NetConnector<T> {
             outgoing: Vec::new(),
             plain: Vec::with_capacity(MAX_PLAIN),
             peer_closed: false,
+            unknown_issuer: false,
         };
         if link.established().is_none() {
             return self.refuse(Refused::Net1State);
         }
         if link.handshake().is_err() {
-            return self.refuse(Refused::Handshake);
+            return self.refuse(if link.unknown_issuer {
+                Refused::UnknownIssuer
+            } else {
+                Refused::Handshake
+            });
         }
         Some(link)
     }
@@ -243,6 +249,7 @@ pub struct NetLink<T: Transport> {
     outgoing: Vec<u8>,
     plain: Vec<u8>,
     peer_closed: bool,
+    unknown_issuer: bool,
 }
 
 /// Sends every byte in NET1 `DATA`-sized fragments. A refused fragment is
@@ -350,7 +357,13 @@ impl<T: Transport> NetLink<T> {
     fn advance(&mut self, data: Option<&[u8]>) -> Result<Step, LinkEnd> {
         let UnbufferedStatus { mut discard, state } =
             self.tls.process_tls_records(&mut self.incoming);
-        let step = match state.map_err(|_| LinkEnd::Alert)? {
+        let step = match state.map_err(|error| {
+            self.unknown_issuer = matches!(
+                error,
+                Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer)
+            );
+            LinkEnd::Alert
+        })? {
             ConnectionState::ReadTraffic(mut read) => {
                 while let Some(record) = read.next_record() {
                     let record = record.map_err(|_| LinkEnd::Alert)?;

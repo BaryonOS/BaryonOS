@@ -82,10 +82,6 @@ const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture.bin");
 const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture-no-time.bin");
 #[cfg(feature = "test-tls1-fixture")]
 const _: () = assert!(FIXTURE.len() <= fixture::MAX);
-/// The dedicated TEST-only time-fixture key (B a1): not B03, not the TLS CA.
-#[cfg(feature = "test-tls1-fixture")]
-const TIME_KEY: &[u8; 32] = include_bytes!("../fixtures/TEST-tls1-time-ed25519.pub");
-
 type Provisioned = (
     Option<Identity>,
     Option<(core::num::NonZeroU64, Authorised)>,
@@ -112,10 +108,10 @@ fn provision() -> Provisioned {
         return refused;
     };
     support::put(FIXTURE_STATUS, 1);
-    let clock: Arc<dyn TimeProvider> = match parsed.time(TIME_KEY) {
+    let clock: Arc<dyn TimeProvider> = match parsed.certificate_time() {
         Ok(time) => {
             support::put(TIME_STATUS, 1);
-            Arc::new(fixture::FixtureTime::new(time))
+            Arc::new(time)
         }
         Err(error) => {
             support::put(

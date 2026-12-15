@@ -55,6 +55,23 @@ class Verdict(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             runner.evaluate(other, 33, False, serial(case), PEERS[case])
 
+    def test_other_ca_needs_an_issuer_rejection_and_the_expected_peer(self):
+        for reason in (5, 6, 7):
+            with self.assertRaises(ValueError):
+                runner.evaluate("wrong-cert", 33, False, serial("wrong-cert", REFUSED=reason),
+                                PEERS["wrong-cert"])
+        with self.assertRaises(ValueError):
+            runner.evaluate("wrong-cert", 33, False, serial("wrong-cert"),
+                            dict(PEERS["wrong-cert"], case="genuine"))
+
+    def test_time_and_zero_write_measurement_are_required(self):
+        for change in (dict(TIME=1), dict(STACK_PEAK=524288 - 8), dict(ERROR_CODE=1)):
+            with self.assertRaises(ValueError):
+                runner.evaluate("no-time", 33, False, serial("no-time", **change), PEERS["no-time"])
+        absent = serial("positive").replace("TLS1:STACK:ZERO_WRITE:PASS\n", "")
+        with self.assertRaises(ValueError):
+            runner.evaluate("positive", 33, False, absent, PEERS["positive"])
+
     def test_raw_exit_timeout_and_forbidden_lines_fail(self):
         text = serial("positive")
         for raw, timed_out in ((35, False), (0, False), (33, True)):
