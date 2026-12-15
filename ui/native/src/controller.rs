@@ -1075,7 +1075,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         // The row is gone even if relisting fails. Keep keyboard focus on
         // a real control until a fresh list supplies a valid row.
         self.focus = Focus::Refresh;
-        self.refresh_after_delete()?;
+        self.refresh_after_library_change()?;
         self.focus = if self.object_count > 0 {
             Focus::Object(index.min(self.object_count - 1))
         } else if self.editable {
@@ -1111,10 +1111,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Refresh
         };
         self.status = Status::Deleted;
-        self.refresh_after_delete()
+        self.refresh_after_library_change()
     }
-    fn refresh_after_delete(&mut self) -> Result<(), Error> {
-        // The deletion committed. A failed relist cannot make the old rows
+    fn refresh_after_library_change(&mut self) -> Result<(), Error> {
+        // The deletion or restore committed. A failed relist cannot make the old rows
         // actionable again, even if the session itself is still valid.
         self.refresh().inspect_err(|_| self.forget_library())
     }
@@ -1197,7 +1197,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.metadata = None;
         self.screen = Screen::Material;
         self.focus = Focus::RecentlyDeleted;
-        self.refresh()
+        self.refresh_after_library_change()
     }
     fn begin_purge(&mut self, index: usize) -> Result<(), Error> {
         self.pressed = None;
@@ -2118,6 +2118,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn tab(&mut self, reverse: bool) -> Result<(), Error> {
+        // A held pointer action belongs to the selection at press time.
+        self.pressed = None;
+        self.dragging = false;
         let mut choices = [Focus::New; PER_DOMAIN + 12];
         // Every list below is the screen's visual reading order (row by row,
         // left to right) and equals the enabled controls of its semantic tree.
