@@ -235,8 +235,16 @@ impl Host {
         if matches!(self.fault, Fault::BadReply) {
             response[8] ^= 1;
         }
-        if matches!(self.fault, Fault::LongName) && header.operation == wire::VERSION_STAT {
-            response[40..44].copy_from_slice(&(NAME as u32 + 1).to_le_bytes());
+        if matches!(self.fault, Fault::LongName)
+            && header.operation == wire::VERSION_STAT
+            && header.name_length == 1
+        {
+            // Keep both lengths consistent and the content valid to exercise
+            // the actual name bound, after the timestamp reply succeeded.
+            let over = (NAME as u32 + 1).to_le_bytes();
+            response[40..44].copy_from_slice(&over);
+            response[48..52].copy_from_slice(&over);
+            response[64..=64 + NAME].fill(b'a');
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1089,6 +1097,12 @@ fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
                 e.deleted(&mut deleted),
                 Err(Error::Protocol { .. })
             ));
+            assert_eq!(deleted, [Deleted::EMPTY; PER_DOMAIN]);
+            assert!(host
+                .borrow()
+                .requests
+                .iter()
+                .any(|h| { h.operation == wire::VERSION_STAT && h.name_length == 1 }));
         });
     });
 }
