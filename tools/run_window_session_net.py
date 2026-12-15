@@ -163,7 +163,10 @@ def _normalise_serial(serial: bytes) -> bytes:
 
 
 def apps_ready(serial: bytes) -> bool:
-    """The latest init snapshot must show all six roles before settling."""
+    """The latest init snapshot must show all eight roles before settling."""
+    if any(marker in serial for marker in (b"WINDOW:EXIT_SLOT:", b"WINDOW:FAULT_SLOT:",
+                                           b"WINDOW:INVALID_RETURN_SLOT:")):
+        return False
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
     lines = _normalise_serial(serial).split(b"\n")[:-1]
@@ -173,7 +176,7 @@ def apps_ready(serial: bytes) -> bool:
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+    return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
@@ -183,7 +186,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
     if feature == "native-window-session-apps" and not apps_ready(serial):
-        return False, "missing complete six-role window init snapshot"
+        return False, "missing complete eight-role window init snapshot"
     serial = _normalise_serial(serial)
     if case == "default":
         return evaluate(serial)

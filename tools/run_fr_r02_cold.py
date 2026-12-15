@@ -27,7 +27,7 @@ import zipfile
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
 import volume_disk
-from run_window_session_net import NETWORK
+from run_window_session_net import NETWORK, apps_ready
 
 APPS = "native-window-session-apps"
 NET = "native-window-session-net"
@@ -55,12 +55,13 @@ def ready(raw: bytes, feature: str) -> bool:
     begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
     if lines.count(b"KERNEL:ENTRY") != 1 or begin not in lines or lines.index(b"KERNEL:ENTRY") > lines.index(begin):
         return False
+    if feature == APPS:
+        return apps_ready(raw)
     final = lines[len(lines) - lines[::-1].index(begin):]
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    expected = 63 if feature == APPS else 31
-    return masks == [f"WINDOW:INITMASK:{expected:020d}".encode()]
+    return masks == [b"WINDOW:INITMASK:00000000000000000031"]
 
 
 def failure_marker(raw: bytes) -> str | None:
@@ -231,7 +232,10 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError("ready frame is a single colour")
         record["frame_sha256"] = sha256(frame)
         frame.unlink()  # the hash is the evidence; 100 raw frames add nothing
-        if b"POWER:S5:WRITE" in (bundle / serial).read_bytes().splitlines():
+        before_stop = (bundle / serial).read_bytes()
+        if not ready(before_stop, feature):
+            raise RuntimeError("guest lost readiness before the stop request")
+        if b"POWER:S5:WRITE" in before_stop.splitlines():
             raise RuntimeError("guest shutdown began before the stop request")
         stopped = time.monotonic()
         control.deadline = stopped + cold["stop"]["stop_timeout_s"]
@@ -315,10 +319,10 @@ def main() -> int:
     if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") != "desktop-mode":
         raise ValueError("probe or non-product profile")
     session = manifest.get("session", {})
-    if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (3, 10):
-        raise ValueError("three-app profile and process inventory differ")
+    if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (5, 12):
+        raise ValueError("five-app profile and process inventory differ")
     if feature == APPS and options.label != "dev":
-        raise ValueError("the frozen ready mask of 31 does not cover the six-role profile")
+        raise ValueError("the frozen ready mask of 31 does not cover the eight-role profile")
     pwsh = None
     if "Update-BaryonOSVarStore" in script:
         reviewed = ROOT / "tools/windows-qemu/VarStore.ps1"
