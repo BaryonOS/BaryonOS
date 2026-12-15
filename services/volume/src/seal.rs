@@ -37,13 +37,27 @@ pub trait Key1 {
     ) -> Result<(), Status>;
 }
 
-/// Non-zero, increasing KEY1 request IDs.
+/// Non-zero, increasing KEY1 request IDs for one live ingress domain.
+/// Keep a single issuer for the domain, including across volume restarts.
 pub struct Requests(u64);
 
 impl Requests {
+    /// Start a fresh domain with no previous requests.
     pub const fn new() -> Self {
-        Self(0)
+        Self::after(0)
     }
+
+    /// Resume from the trusted issuer's high-water mark, including requests
+    /// whose replies were lost. Never restart at zero for a surviving domain.
+    pub const fn after(last_issued: u64) -> Self {
+        Self(last_issued)
+    }
+
+    /// Capture at handoff after the previous issuer has stopped sending.
+    pub const fn last_issued(&self) -> u64 {
+        self.0
+    }
+
     fn next(&mut self) -> Result<u64, Status> {
         self.0 = self.0.checked_add(1).ok_or(Status::Full)?;
         Ok(self.0)

@@ -365,3 +365,95 @@ fn transport_failures_and_bad_bounds_store_nothing() {
     assert_eq!(fake.exchanges, 1, "bounds are checked before any KEY1 call");
     assert_eq!(MAX_SEALED_LENGTH, 16 * (4096 - 40));
 }
+
+#[test]
+fn restart_preserves_the_live_domain_even_after_a_lost_reply() {
+    struct LoseReply<'a>(&'a mut Fake);
+    impl Key1 for LoseReply<'_> {
+        fn exchange(
+            &mut self,
+            request: &[u8; wire::SIZE],
+            reply: &mut [u8; wire::SIZE],
+        ) -> Result<(), Status> {
+            self.0.exchange(request, reply)?;
+            Err(Status::Timeout)
+        }
+    }
+
+    let mut fake = Fake::started();
+    let t = target(4, 1);
+    let mut out = vec![0x55; CHUNK];
+    let mut before = Requests::new();
+    assert_eq!(
+        seal_object(&mut LoseReply(&mut fake), &mut before, &t, b"x", &mut out),
+        Err(Status::Timeout)
+    );
+    assert!(out.iter().all(|&b| b == 0));
+    assert_eq!(before.last_issued(), 1);
+    assert_eq!(
+        seal_object(&mut fake, &mut Requests::new(), &t, b"x", &mut out),
+        Err(Status::Access)
+    );
+    let mut resumed = Requests::after(before.last_issued());
+    seal(&mut fake, &mut resumed, &t, b"x");
+    assert_eq!(resumed.last_issued(), 3);
+}
+
+#[test]
+fn exhausted_counter_reports_full_with_wiped_output_and_zero_exchanges() {
+    let mut fake = Fake::started();
+    let mut requests = Requests::after(u64::MAX);
+    let t = target(4, 1);
+    let mut out = vec![0x55u8; MAX_CHUNKS * CHUNK];
+    assert_eq!(
+        seal_object(&mut fake, &mut requests, &t, &text(10), &mut out),
+        Err(Status::Full)
+    );
+    assert!(
+        out.iter().all(|b| *b == 0),
+        "output must be wiped on failure"
+    );
+    assert_eq!(
+        fake.exchanges, 0,
+        "no exchange may run once the counter is exhausted"
+    );
+    assert_eq!(
+        requests.last_issued(),
+        u64::MAX,
+        "the counter must stay exhausted"
+    );
+}
+
+#[test]
+fn wrap_after_random_reports_full_with_wiped_output_and_one_exchange() {
+    let mut fake = Fake::started();
+    let mut requests = Requests::after(u64::MAX - 1);
+    let t = target(4, 1);
+    let mut out = vec![0x55u8; MAX_CHUNKS * CHUNK];
+    assert_eq!(
+        seal_object(&mut fake, &mut requests, &t, &text(10), &mut out),
+        Err(Status::Full)
+    );
+    assert!(
+        out.iter().all(|b| *b == 0),
+        "output must be wiped, including slots that were never used"
+    );
+    assert_eq!(fake.exchanges, 1, "only RANDOM was sent");
+    assert_eq!(
+        requests.last_issued(),
+        u64::MAX,
+        "the successful issue advanced the counter to MAX"
+    );
+
+    let mut out_again = vec![0x55u8; MAX_CHUNKS * CHUNK];
+    assert_eq!(
+        seal_object(&mut fake, &mut requests, &t, &text(10), &mut out_again),
+        Err(Status::Full)
+    );
+    assert!(out_again.iter().all(|b| *b == 0));
+    assert_eq!(
+        fake.exchanges, 1,
+        "the repeated operation must not add an exchange"
+    );
+    assert_eq!(requests.last_issued(), u64::MAX);
+}
