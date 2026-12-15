@@ -178,7 +178,10 @@ impl Editor {
 
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
-        self.commit_cell(row, column, text).map(|_| ())
+        if matches!(self.commit_cell(row, column, text)?, Change::Content) {
+            self.generation += 1;
+        }
+        Ok(())
     }
 
     fn commit_cell(&mut self, row: usize, column: usize, text: &str) -> Result<Change, Refusal> {
