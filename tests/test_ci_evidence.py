@@ -78,6 +78,10 @@ class EvidenceTests(unittest.TestCase):
 
     def setUp(self):
         """Isolate the workspace, output and runner environment files for each test."""
+        # The real checkout probe must see only the disposable workspace.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         self.temporary = tempfile.TemporaryDirectory(prefix="ci-evidence-test-")
         self.addCleanup(self.temporary.cleanup)
         self.base = Path(self.temporary.name)
