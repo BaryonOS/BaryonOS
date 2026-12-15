@@ -7,12 +7,14 @@ temporary Git repositories. They do not execute workflow jobs or upload data.
 from collections import Counter
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -95,11 +97,33 @@ def record_problems(calls):
     return problems
 
 
+class GitFixtureIsolationTests(unittest.TestCase):
+    def test_baseline_leaves_inherited_checkout_and_index_untouched(self):
+        """A caller's Git environment must never redirect fixture writes."""
+        foreign = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        inherited = {"GIT_DIR": str(foreign / ".git"), "GIT_WORK_TREE": str(foreign),
+                     "GIT_INDEX_FILE": str(foreign / "index")}
+        with patch.dict(os.environ, inherited):
+            fixture = WorkflowVerifierTests()
+            try:
+                fixture.setUp()
+                self.assertEqual(Path(fixture.git("rev-parse", "--show-toplevel").strip()),
+                                 fixture.repo.resolve())
+                self.assertEqual(list(foreign.iterdir()), [])
+            finally:
+                fixture.doCleanups()
+            self.assertEqual(os.environ["GIT_DIR"], inherited["GIT_DIR"])
+
+
 class WorkflowVerifierTests(unittest.TestCase):
     """Require real comparisons and reject workflow/collector regressions."""
 
     def setUp(self):
         """Copy the real workflow inputs into an isolated, disposable Git history."""
+        # Both the writer and the verifier must discover this fixture's repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         self.temp = tempfile.TemporaryDirectory(prefix="ci-workflow-baseline-test-")
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
