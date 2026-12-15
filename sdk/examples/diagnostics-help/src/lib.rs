@@ -559,11 +559,13 @@ impl App {
             Event::PointerLeave => {}
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
+                if matches!(key.action, KeyAction::Release) {
+                    return Ok(());
+                }
                 self.focused = true;
                 let repeated_switch = key.action == KeyAction::Repeat
                     && matches!(key.key, PhysicalKey::Tab | PhysicalKey::F1);
-                if !(key.action == KeyAction::Release
-                    || repeated_switch
+                if !(repeated_switch
                     || key.modifiers.alt()
                     || key.modifiers.super_key()
                     || key.modifiers.control())
