@@ -354,6 +354,15 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertEqual(window.numbers(raw,"WINDOW:RESTARTS"),[1,2])
         self.assertEqual(window.numbers(b"WINDOW:RESTARTS:1\n","WINDOW:RESTARTS"),[])
 
+    def test_numeric_records_require_exact_names_and_complete_line_boundaries(self):
+        name = "WINDOW:A.B"
+        record = b"WINDOW:A.B:00000000000000000017\n"
+        self.assertEqual(window.numbers(record, name), [17])
+        self.assertEqual(window.numbers(b"prefix" + record, name), [])
+        self.assertEqual(window.numbers(record.replace(b".", b"X"), name), [])
+        self.assertEqual(window.numbers(b"other\n" + record[:-1], name), [])
+        self.assertEqual(window.numbers(b"other\n" + record, name), [17])
+
     def test_compositor_requires_complete_current_frame_and_input_observations(self):
         prefix="WINDOW:COMPOSITOR:"
         fields={name:0 for name in window.SNAPSHOT_FIELDS["COMPOSITOR"]}

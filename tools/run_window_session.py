@@ -458,12 +458,13 @@ def snapshots(raw: bytes, role: str) -> list[dict]:
     if role not in SNAPSHOT_FIELDS:
         raise ValueError("Unknown native role")
     prefix = f"WINDOW:{role}:"
+    field_pattern = re.compile(re.escape(prefix) + r"([A-Z_]+):([0-9]{20})")
     result = []
     for match in re.finditer(re.escape(prefix + "SNAPSHOT:BEGIN\n") + r"(.*?)" +
                              re.escape(prefix + "SNAPSHOT:END\n"), raw.decode("utf-8", "strict"), re.S):
         current = {}
         for line in match[1].splitlines():
-            field = re.fullmatch(re.escape(prefix) + r"([A-Z_]+):([0-9]{20})", line)
+            field = field_pattern.fullmatch(line)
             if field is None or field[1] in current or int(field[2]) > (1 << 64) - 1:
                 raise ValueError("Malformed/duplicate native app snapshot")
             current[field[1]] = int(field[2])
@@ -489,7 +490,8 @@ def capture_synced(raw: bytes) -> bool:
     return True
 
 def numbers(raw: bytes, name: str) -> list[int]:
-    return [int(m[1]) for m in re.finditer(rb"(?:^|\n)" + re.escape(name.encode()) + rb":([0-9]{20})\n", raw)]
+    # A leading newline lets the regex scan for a literal prefix even at byte zero.
+    return [int(m[1]) for m in re.finditer(b"\n" + re.escape(name.encode()) + rb":([0-9]{20})\n", b"\n" + raw)]
 
 
 def app_input_progress(raw: bytes) -> dict:
