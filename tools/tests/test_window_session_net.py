@@ -35,7 +35,7 @@ class Verdict(unittest.TestCase):
     def test_complete_serial_snapshot_suffix_verdict(self):
         snapshot = (
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
         transcript = MANIFESTS + record() + snapshot
@@ -46,18 +46,22 @@ class Verdict(unittest.TestCase):
         )
         for suffix in (
             b"",  # missing snapshot
+            snapshot + b"WINDOW:EXIT_SLOT:00000000000000000010\n",
+            snapshot + b"WINDOW:FAULT_SLOT:00000000000000000011\n",
+            snapshot + b"WINDOW:INVALID_RETURN_SLOT:00000000000000000009\n",
+            snapshot.replace(b"255", b"063"),  # old three-app profile
             snapshot[:-1],  # truncated final line: no exact trailing newline
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
             b"WINDOW:INITMASK:00000000000000000031\n"
             b"WINDOW:INIT:SNAPSHOT:END\n",  # mask 31
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
-            b"WINDOW:INITMASK:00000000000000000063\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
+            b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n",  # duplicate mask
             snapshot
             + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
             b"WINDOW:INITMASK:00000000000000000031\n"
-            b"WINDOW:INIT:SNAPSHOT:END\n",  # complete 63 then new 31 snapshot
+            b"WINDOW:INIT:SNAPSHOT:END\n",  # complete 255 then new 31 snapshot
         ):
             self.assertFalse(
                 runner.evaluate_product(
@@ -422,9 +426,9 @@ class SmokeLifecycle(unittest.TestCase):
 
     def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
         apps = "native-window-session-apps"
-        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000063\n"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
-        partial = complete.replace(b"63", b"31")
+        partial = complete.replace(b"255", b"031")
         self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
         late = self.run_smoke(10, feature=apps, during=partial, shutdown_suffix=complete)
         self.assertFalse(late["settled_while_running"])

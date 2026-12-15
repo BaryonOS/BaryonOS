@@ -49,10 +49,11 @@ class ColdStartRunner(unittest.TestCase):
             return f"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:{mask:020d}\nWINDOW:INIT:SNAPSHOT:END\n".encode()
 
         self.assertTrue(cold.ready(frame(31), cold.NET))
-        self.assertTrue(cold.ready(frame(31) + frame(63), cold.APPS))
-        for raw in (frame(31), frame(310), frame(63)[:-2], frame(63) + frame(31),
-                    b"noise" + frame(63), frame(63).split(b"\n", 1)[1]):
+        self.assertTrue(cold.ready(frame(31) + frame(255), cold.APPS))
+        for raw in (frame(31), frame(63), frame(310), frame(255)[:-2], frame(255) + frame(31),
+                    b"noise" + frame(255), frame(255).split(b"\n", 1)[1]):
             self.assertFalse(cold.ready(raw, cold.APPS))
+        self.assertFalse(cold.ready(frame(255) + b"WINDOW:FAULT_SLOT:00000000000000000011\n", cold.APPS))
         self.assertFalse(cold.ready(frame(310), cold.PLAIN))
         with self.assertRaises(ValueError):
             cold.ready(frame(31), "native-window-session-probe")

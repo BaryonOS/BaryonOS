@@ -155,7 +155,10 @@ def link_order(serial: bytes) -> None:
 
 
 def apps_ready(serial: bytes) -> bool:
-    """The latest init snapshot must show all six roles before settling."""
+    """The latest init snapshot must show all eight roles before settling."""
+    if any(marker in serial for marker in (b"WINDOW:EXIT_SLOT:", b"WINDOW:FAULT_SLOT:",
+                                           b"WINDOW:INVALID_RETURN_SLOT:")):
+        return False
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
     lines = serial.split(b"\n")[:-1]
@@ -165,14 +168,14 @@ def apps_ready(serial: bytes) -> bool:
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+    return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
                      feature: str = FEATURES[0]) -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
     if feature == "native-window-session-apps" and not apps_ready(serial):
-        return False, "missing complete six-role window init snapshot"
+        return False, "missing complete eight-role window init snapshot"
     if case == "default":
         return evaluate(serial)
     try:
