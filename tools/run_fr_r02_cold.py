@@ -90,6 +90,7 @@ def confined(path: str) -> bool:
 
 def check_options(args: list[str]) -> None:
     """Allowlisted options; a value that could name a host path must be a bundle path under a path key."""
+    required = {(flag, value) for flag in ("-object", "-device") for value in PINNED_VALUES[flag]}
     index = 0
     while index < len(args):
         flag = args[index]
@@ -101,6 +102,10 @@ def check_options(args: list[str]) -> None:
         value = args[index + 1]
         if flag in PINNED_VALUES and value not in PINNED_VALUES[flag]:
             raise ValueError(f"unreviewed launcher value for {flag}")
+        if flag in ("-object", "-device"):
+            if (flag, value) not in required:
+                raise ValueError(f"duplicate base launcher entry for {flag}")
+            required.remove((flag, value))
         for part in [] if flag in REPLACED else value.split(","):
             key, equals, target = part.partition("=")
             if equals and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key):
@@ -111,6 +116,8 @@ def check_options(args: list[str]) -> None:
                 if not (equals and key in PATH_KEYS and confined(target)):
                     raise ValueError(f"launcher {flag} {value!r} reaches outside the bundle")
         index += 2
+    if required:
+        raise ValueError("missing base launcher device or object")
 
 
 def check_bundle(bundle: Path, manifest: dict) -> str:
