@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FR-N01 Friday-candidate boot smoke: the product window session with the
-resident ring-3 network service (kernel feature native-window-session-net).
+resident ring-3 network service (kernel features native-window-session-net or -apps).
 
 QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
 harness re-executes itself as PID 1 of a private user, network and mount
@@ -29,7 +29,7 @@ WINDOWNET:CASE:PASS and raw QEMU exit 33; they are TEST profiles, not the
 product image.
 
 `--case product-link` and `--case no-nic` boot the product image itself
-(native-window-session-net or -release only) and, like the default case, end
+(native-window-session-net, -apps or -release only) and, like the default case, end
 with a runner stop of a still-running session. product-link: after the first
 libslirp lease, one QMP set_link off, the withdrawn status record (address,
 router and prefix 0, WITHDRAWALS 1), set_link on and the re-lease (LEASES 2);
@@ -63,8 +63,8 @@ from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
-# The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
-FEATURES = ("native-window-session-net", "native-window-session-release")
+# The -release profile (R, C4) folds green product features onto -net, -apps folds the app features onto -net; nothing else is accepted.
+FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
