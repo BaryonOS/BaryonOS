@@ -513,12 +513,15 @@ def notification_resync_matches(before: dict, after: dict, *, alt_open: bool = F
     return True
 
 
-def check_keylock_shutdown(raw: bytes, status: int) -> None:
+def check_keylock_shutdown(raw: bytes, status: int, *, apps: bool = False) -> None:
     """Verify a single F10 shutdown after LOCK. No account or unlock claim."""
     if status != 0 or any(marker in raw for marker in (b":FAIL", b"PANIC", b"WINDOW:FAULT_SLOT:", b"\0")):
         raise ValueError("Failed guest or unexpected exit during key erasure")
-    lines = raw.split(b"\n")[:-1]
-    expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", b"WINDOW:INITMASK:00000000000000000031",
+    # In a CRLF stream a trailing CR can still be half a delimiter.
+    normalised = raw.replace(b"\r\n", b"\n") if b"\n" in raw else raw.replace(b"\r", b"\n")
+    lines = normalised.split(b"\n")[:-1]
+    mask = 255 if apps else 31
+    expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
                 b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
                 b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
                 b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")

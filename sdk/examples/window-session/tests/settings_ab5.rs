@@ -241,12 +241,26 @@ fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
 fn settings_do_not_draw_the_old_invented_permission_matrix() {
     let mut state = Settings::new();
     for _ in THEMES {
-        let k = colors(state.theme());
-        let pixels = render(&state, 1);
-        // Place colours signalled invented per-app grants in the prototype.
-        // No provider has supplied such a grant, so none may be drawn.
-        for place in k.places {
-            assert!(!pixels.iter().any(|pixel| pixel & 0xff_ffff == place));
+        let theme = state.theme();
+        let k = colors(theme);
+        for scale in [1, 2] {
+            let pixels = render(&state, scale);
+            // Place colours signalled invented per-app grants in the prototype.
+            // No provider has supplied such a grant, so none may be drawn.
+            for place in k.places {
+                assert!(!pixels.iter().any(|pixel| pixel & 0xff_ffff == place));
+            }
+            // MF2 keeps surfaces grey or cool blue-grey, without a privacy tint.
+            for (index, pixel) in pixels.iter().enumerate() {
+                let rgb = pixel & 0xff_ffff;
+                let r = (rgb >> 16) & 0xff;
+                let g = (rgb >> 8) & 0xff;
+                let b = rgb & 0xff;
+                assert!(
+                    r <= b + 2 && g <= b + 2 && b.abs_diff(r.min(g)) <= 60,
+                    "{theme:?} scale={scale} pixel {index} colour {rgb:06x} is tinted"
+                );
+            }
         }
         state.cycle_theme();
     }
@@ -321,9 +335,22 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
     use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
     let state = Settings::new();
+    for labels in [&ENGLISH, &DUTCH] {
+        assert_eq!(labels.product, "Baryon OS");
+        for text in [
+            labels.about,
+            labels.welcome,
+            labels.identity,
+            labels.desktop_title,
+        ] {
+            assert!(text.contains(labels.product), "{text}");
+        }
+    }
     for query in [
         ENGLISH.about,
         DUTCH.about,
+        "About BaryonOS",
+        "Over BaryonOS",
         "Over Baryon OS",
         "about",
         "OVER BARYON",

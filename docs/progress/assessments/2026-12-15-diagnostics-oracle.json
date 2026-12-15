@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "d027366b07adf83f6db9a0c36ad7f81f28f5f98d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/diagnostics-native-1215",
+  "task": "FR-A10 compare three native diagnostics pages after two Tab presses",
+  "previous_score": 46,
+  "summary": "Host and Linux QEMU probe frames matched for Help, Diagnostics without a grant and System. F10 ended the smoke test with raw exit 33. Native and host use one renderer. This is not human interface validation or proof of a journal capability."
+}

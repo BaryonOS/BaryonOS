@@ -66,7 +66,7 @@ pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
         id: "diagnostiek",
         label: UI.diagnostics,
-        icon: Icon::Settings,
+        icon: Icon::Apps,
         launch: Launch::Window(4),
     },
     AppSlot {
@@ -88,7 +88,7 @@ pub(crate) fn symbol(index: usize) -> nieuw_os_graphics::icon::orbital::Symbol {
         1 => Symbol::Calculator,
         2 => Symbol::Image,
         3 => Symbol::Sheet,
-        4 => Symbol::Settings,
+        4 => Symbol::Device,
         5 => Symbol::Download,
         _ => Symbol::Apps,
     }

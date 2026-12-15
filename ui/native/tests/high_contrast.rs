@@ -208,22 +208,24 @@ fn default_source_fingerprints() {
     // and the dialog Save button changed. Restoring the former stroke and outset
     // reproduced all twelve prior hashes. The scan-line test checks the gap.
     // FR-O03 reserves space for Recently deleted in Files at both scales.
+    // Only the three noncompact Accounts footers show the product name.
+    // Restoring just the pre-correction desktop title reproduced all 12 old hashes.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
             0x298f64df4643c60c,
             0x7f937d16e1ce1f5f,
-            0xb18b53965ddb9546,
+            0x18cd57f11480ccd3,
             0x54940d7eff1f5628,
-            0x6e618e336690ac7c,
-            0x00c3b22d81e1d7f8,
+            0xbebac4b2ef244b1b,
+            0x7dae88f34b788ecc,
         ],
         "nl" => [
             0x7906b37dad182013,
             0xe433d336f0f2176b,
-            0xc8ad263fcc47e217,
+            0x4fbc0f6bc23f8c72,
             0x33b32d79e5e0331e,
-            0x75cf1ab18da41ada,
-            0x8429ee25107adf49,
+            0x81b532744e8df7c7,
+            0xb88773fd85e528f9,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };

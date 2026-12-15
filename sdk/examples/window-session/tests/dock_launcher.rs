@@ -48,20 +48,32 @@ fn render(scene: &Scene, backing: &[u32]) -> Vec<u32> {
     pixels
 }
 
-#[test]
-fn slot_metadata_names_only_manifest_addressable_apps() {
-    let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label).collect();
-    assert_eq!(
-        labels,
-        [
+fn expected_apps() -> [&'static str; 6] {
+    match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => [
             "Files",
             "Calculator",
             "Photos",
             "Spreadsheets",
             "Diagnostics",
-            "Downloads"
-        ]
-    );
+            "Downloads",
+        ],
+        "nl" => [
+            "Bestanden",
+            "Rekenmachine",
+            "Foto's",
+            "Spreadsheets",
+            "Diagnostiek",
+            "Downloads",
+        ],
+        tag => panic!("missing launcher labels for {tag}"),
+    }
+}
+
+#[test]
+fn slot_metadata_names_only_manifest_addressable_apps() {
+    let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label).collect();
+    assert_eq!(labels, expected_apps());
     for (i, slot) in APP_SLOTS.iter().enumerate() {
         assert!(!slot.id.is_empty() && !slot.row().is_empty());
         assert!(APP_SLOTS[..i].iter().all(|other| other.id != slot.id));
@@ -85,7 +97,12 @@ fn launcher_keyboard_flow_activates_once_and_escape_closes() {
         .flatten()
         .map(|c| c.label)
         .collect();
-    assert_eq!(rows, ["Files", "Calculator", "Back to Desktop"]);
+    let [files, calculator, ..] = expected_apps();
+    let back = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "nl" => "Terug naar bureaublad",
+        _ => "Back to Desktop",
+    };
+    assert_eq!(rows, [files, calculator, back]);
     // Both rows identify active manifest apps; no placeholder row is exposed.
     press(&mut shell, PhysicalKey::Tab);
     assert_eq!(press(&mut shell, PhysicalKey::Space), Command::Activate(1));
@@ -292,7 +309,7 @@ fn typing_in_menu_keeps_the_first_letter_and_follows_filtered_activation() {
     }
     let rows = scene.shell.controls(1280, 720, 1);
     assert_eq!(rows.iter().flatten().count(), 2);
-    assert_eq!(rows[1].unwrap().label, "Calculator");
+    assert_eq!(rows[1].unwrap().label, expected_apps()[1]);
     let panel = scene.shell.panel(1280, 720, 1);
     let divider = panel.x as usize + 520;
     let backing = vec![0; MAX_PIXELS];
@@ -564,7 +581,10 @@ fn third_app_launcher_row_exists_only_when_present_in_the_manifest() {
             let controls = shell.controls(width, height, scale);
             let rows: Vec<_> = controls.into_iter().flatten().collect();
             assert_eq!(rows.len(), count + 1);
-            assert_eq!(rows.iter().any(|row| row.label == "Photos"), count == 3);
+            assert_eq!(
+                rows.iter().any(|row| row.label == expected_apps()[2]),
+                count == 3
+            );
             assert!(rows.iter().all(|row| row.bounds.height >= 24 * scale));
             if count == 3 {
                 let row = rows[2].bounds;
@@ -602,5 +622,32 @@ fn bench_frost_refresh_and_cached_dock_frame() {
             refresh.as_secs_f64() * 1e3,
             start.elapsed().as_secs_f64() * 1e3 / f64::from(rounds)
         );
+    }
+}
+
+#[test]
+fn diagnostics_launcher_uses_the_device_tile_at_both_scales() {
+    use nieuw_os_graphics::{icon::orbital::Symbol, tokens::dark, Canvas};
+    let mut shell = Shell::new(false);
+    assert!(shell.configure_apps(5));
+    shell.open(Page::Launcher);
+    for scale in [1, 2] {
+        let (w, h) = (960 * scale, 540 * scale);
+        let row = shell.controls(w, h, scale)[4].unwrap();
+        assert_eq!(row.label, nieuw_os_graphics::text::labels::UI.diagnostics);
+        let b = row.bounds;
+        let r = Rect::new(
+            b.x + (6 * scale) as i32,
+            b.y + (b.height - 32 * scale) as i32 / 2,
+            32 * scale,
+            32 * scale,
+        );
+        let mut pixels = vec![0; (r.width * r.height) as usize];
+        shell.render(&mut Canvas::new(r, &mut pixels).unwrap(), w, h, scale, 0);
+        let mut expected = vec![dark::COLOR_SURFACE_RAISED & 0x00ff_ffff; pixels.len()];
+        Canvas::new(r, &mut expected)
+            .unwrap()
+            .app_tile(r, scale, Symbol::Device, r);
+        assert!(pixels == expected, "Diagnostics at {scale}x");
     }
 }

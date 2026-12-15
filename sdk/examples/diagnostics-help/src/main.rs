@@ -122,7 +122,11 @@ pub extern "C" fn help_main() -> ! {
         mut surface,
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
-    let mut app = App::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
+    let abi = native::abi_info().ok().and_then(|version| {
+        nieuw_os_sdk_runtime::validate_abi(version).ok()?;
+        Some(((version >> 32) as u32, version as u32))
+    });
+    let mut app = App::new_with_abi(geometry, config.scale, abi).unwrap_or_else(|_| fail(8));
     let (mut frame, mut next_tile) = (0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks, mut presented) = (0, 0, 0, 0, 0, 0);
     let mut paused = false;
