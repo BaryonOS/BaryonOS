@@ -120,7 +120,7 @@ runs:
         root = Path('build/k06-smp-artifacts')
         expected = {'smp-action-contract-a/nested/fixture.txt': b'fixture-a\n',
                     'smp-action-contract-b/nested/fixture.txt': b'fixture-b\n'}
-        # Never echo unexpected paths, payloads or action output in public logs.
+        # Emit only validated public fixture IDs, digests, revision and file hashes.
         def require_directory(directory, names):
             if directory.is_symlink() or not directory.is_dir():
                 raise SystemExit('invalid artifact directory')
