@@ -907,7 +907,7 @@ fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
 }
 
 #[test]
-fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
+fn seven_deleted_rows_page_by_three_with_one_row_on_the_last_page() {
     use nieuw_os_materiaal::{Scale, Viewport};
     run(|| {
         for scale in [Scale::Percent100, Scale::Percent200] {
@@ -947,6 +947,18 @@ fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
                 input.click(&mut ui, bounds);
                 assert_eq!(ui.view().focus, Focus::DeletedItem(index));
                 assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                if index == 6 {
+                    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                    let shown = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                    let visible: Vec<_> = nodes[..shown]
+                        .iter()
+                        .filter_map(|n| match n.id {
+                            SemanticId::DeletedItem(row) => Some(row),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(visible, [6]);
+                }
                 assert_eq!(ui.view().workspace.deleted().len(), 7);
                 assert_eq!(host.borrow().requests.len(), requests);
             }
