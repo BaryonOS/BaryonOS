@@ -78,8 +78,12 @@ network, launch, block or entropy handle. Its blob pair with the guest carries
 only the wrapped 120-byte key-state blob. Before the session bootstrap the
 kernel checks every process's complete handle set by its free-slot count and
 both directions of this custody, and emits `NAS:KEY_CUSTODY:PASS`. In this
-step the recovery principal only drains its blob channel; the blob relay, the
-sealed round trip and the restore stages follow in a later step.
+stage the recovery principal parks on the blob receive endpoint. A timer
+expiry renews the wait. No custody operation is pending, so receiving a blob
+closes any attached handles and fails the probe without logging its contents.
+The wrapped relay, sealed round trip and persistent restore remain open.
+The NAS may retry a busy entropy request only before a ticket is issued.
+A hard failure, failed yield or exhausted retry budget refuses the operation.
 
 Shared guest RECV (K/B option b, #592 addenda 2 and 4): the guest owns four
 RECV endpoints (`MAX_OWNED_ENDPOINTS`), so the KEY1 reply and the blob arrive
@@ -196,7 +200,8 @@ the guest marks the record stale and refuses the reply, so the words are
 Spoof (`key1_spoof`, kernel feature `test-system-nas-key1-spoof`, step 3b (a2)
 per K's choice on #592): the normal flow on a new disk, with word 112 still 0.
 Before the shared RECV's root closes, the kernel delegates one extra SEND on it
-to the administrator, writes it to administrator word 624 and emits
+to the administrator. It writes the handle to administrator word 624 and
+only after validating the complete authority set emits
 `NAS:INJECT:KEY1_SPOOF:PASS` before `NAS:KEY_CUSTODY:PASS`. Only this feature
 admits that third SEND holder in the custody check; every other stage still
 requires exactly two. Before its invitation the administrator sends one
@@ -263,6 +268,14 @@ NAS or volume authority.
 Opcodes: 1 Invite, 2 Accept, 3 Open, 4 Stage, 5 Commit, 6 Read, 7 Usage,
 8 SetQuota, 9 Revoke, 10 Evict, 11 Shutdown, 12 UsageAt, 13 Close, 14 Cancel,
 15 Head.
+
+Retention after withdrawal (#943). In native-core/src/lib.rs, Service::revoke
+retains a Revoked record indefinitely, including across restart. The cleared
+invitation cannot expire into a free slot. The record still occupies one of
+the four namespace slots and retains its quota and stored objects. Only the
+administrator can advance it through Service::evict, which removes the stored
+objects and retains the Evicted record, then Service::purge, which frees the
+slot. Neither time nor quota pressure triggers automatic removal.
 
 Status meaning after a namespace purge (#943; native-core `purge`): a
 `NotFound` reply for an id that was valid before means that the namespace was

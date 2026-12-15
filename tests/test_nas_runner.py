@@ -467,14 +467,27 @@ class NasRunnerTests(unittest.TestCase):
                     serial.replace(offline + revoked, revoked + offline),
                     serial.replace(offline, "NAS:REPLAY_EXPORT:PASS\n" + offline),
                     serial.replace("NAS:CASE:KEY1_SPOOF:PASS", "NAS:CASE:NORMAL:PASS"),
-                    serial.replace(revoked, "NAS:FAIL:SPOOF_REVOKE\n")):
+                    serial.replace(revoked, "NAS:FAIL:SPOOF_REVOKE\n"),
+                    # Duplicating a legitimate marker is not evidence.
+                    serial.replace(inject, inject + inject),
+                    serial.replace(revoked, revoked + revoked)):
             with self.subTest(bad=bad[-60:]):
                 self.assertNotEqual(bad, serial)
                 with self.assertRaises(ValueError):
                     runner.evaluate(case, bad, 33, False)
-        normal = transcript("normal")
-        with self.assertRaises(ValueError):
-            runner.evaluate("normal", normal.replace(custody, inject + custody), 33, False)
+        # (a2): each marker is rejected individually when inserted into any
+        # other stage; every other stage's clean transcript passes first.
+        for other in runner.FEATURES:
+            if other == case:
+                continue
+            clean = transcript(other)
+            runner.evaluate(other, clean, 33, False)
+            for marker in (inject, revoked):
+                with self.subTest(case=other, marker=marker.strip()):
+                    bad = clean.replace(custody, marker + custody)
+                    self.assertNotEqual(bad, clean)
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(other, bad, 33, False)
         lines = [inject.strip(), revoked.strip(), "NAS:CASE:KEY1_SPOOF:PASS",
                  "NAS:FAIL:SPOOF_REVOKE"]
         self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"),

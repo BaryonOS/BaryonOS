@@ -11,6 +11,26 @@ use nieuw_os_nas_core::{
     Error, Invitation, Principal, Service, Session, Storage, Upload, Usage, TOKEN_BYTES,
 };
 
+/// Both the NAS and the queue-only Key Service can reach the same broker.
+/// Only EAGAIN guarantees that no ticket was issued. Once admitted, the
+/// caller must wait on that ticket and never repeat the request.
+pub fn request_entropy_ticket(
+    limit: usize,
+    mut request: impl FnMut() -> Result<u64, nieuw_os_sdk_runtime::Error>,
+    mut pause: impl FnMut() -> Result<(), nieuw_os_sdk_runtime::Error>,
+) -> Result<u64, Error> {
+    for attempt in 0..limit {
+        match request() {
+            Ok(ticket) => return Ok(ticket),
+            Err(error) if error.is_again() && attempt + 1 < limit => {
+                pause().map_err(|_| Error::Entropy)?;
+            }
+            Err(_) => return Err(Error::Entropy),
+        }
+    }
+    Err(Error::Entropy)
+}
+
 pub const SIZE: usize = 256;
 pub const DATA: usize = 104;
 pub const TAG: u64 = 0x4e41_5350_0000_0001;

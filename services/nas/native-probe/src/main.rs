@@ -318,7 +318,11 @@ impl Transport for Rpc {
 struct NativeEntropy(EntropySource);
 impl Entropy for NativeEntropy {
     fn fill(&mut self, out: &mut [u8; 32]) -> Result<(), NasError> {
-        let ticket = native::entropy_request(self.0, out.len()).map_err(|_| NasError::Entropy)?;
+        let ticket = nieuw_os_nas_probe::request_entropy_ticket(
+            LIMIT,
+            || native::entropy_request(self.0, out.len()),
+            native::yield_now,
+        )?;
         native::entropy_wait(self.0, ticket, out, LIMIT).map_err(|_| NasError::Entropy)
     }
 }
@@ -1530,9 +1534,8 @@ fn guest_resume(resume: bool) -> ! {
 
 /// Role 5, the user-side recovery principal (ADR-P02-GUEST-VOLUME-20261209
 /// item 4): words 56/64 its KEY1 administrative SEND and reply RECV, 72/80
-/// its blob SEND to the guest and blob RECV. It never exits.
-/// shortcut: it only drains its blob channel and never uses the KEY1 handles;
-/// the 120-byte blob relay and RESTORE_PERSISTENT come in step 3b.
+/// its blob SEND to the guest and blob RECV. No custody operation is
+/// outstanding in this stage. Unexpected data must fail the probe.
 fn recovery() -> ! {
     for at in [56, 64] {
         handle(at);
@@ -1548,10 +1551,21 @@ fn recovery() -> ! {
     let blob = ReceiveEndpoint::from_handle(handle(80));
     support::put(40, RECOVERY_WAITING);
     loop {
-        if let Ok(message) = native::receive(blob) {
-            let _ = native::close_received_caps(&message);
+        let now = native::monotonic_ticks().unwrap_or_else(|_| fail(193));
+        let cancellation = TimerCancellation::new();
+        let timer = TimerRegistration::at(
+            now.checked_add(REFUSAL_WAIT).unwrap_or_else(|| fail(193)),
+            &cancellation,
+        );
+        match clock::wait_until(&[WaitCondition::receive(blob)], &timer) {
+            Ok(WaitOutcome::TimedOut) => continue,
+            Ok(WaitOutcome::Ready(_)) => {
+                let message = native::receive(blob).unwrap_or_else(|_| fail(194));
+                native::close_received_caps(&message).unwrap_or_else(|_| fail(195));
+                fail(196);
+            }
+            _ => fail(193),
         }
-        let _ = native::yield_now();
     }
 }
 

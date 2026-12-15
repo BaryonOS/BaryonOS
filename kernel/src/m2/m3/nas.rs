@@ -600,9 +600,7 @@ pub(super) fn manifest(s: &mut State) {
         // (a2) conditions 3 and 5: the labelled injection, keyed on the
         // administrator's slot and launch PID, before the custody check.
         let spoof = if SPOOF {
-            let spoof = e.bootstrap_delegate(guest, root, admin, SEND).unwrap();
-            serial::write(b"NAS:INJECT:KEY1_SPOOF:PASS\n");
-            spoof
+            e.bootstrap_delegate(guest, root, admin, SEND).unwrap()
         } else {
             0
         };
@@ -1586,5 +1584,8 @@ fn key_custody_authority(
             && app != object(keys, unused_recv),
         b"KEY_CUSTODY",
     );
+    if spoof.is_some() {
+        serial::write(b"NAS:INJECT:KEY1_SPOOF:PASS\n");
+    }
     serial::write(b"NAS:KEY_CUSTODY:PASS\n");
 }
