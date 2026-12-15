@@ -316,7 +316,7 @@ class UniqueKeyLoader(yaml.BaseLoader):
 
 
 class DependabotContractTests(unittest.TestCase):
-    """Cover independent Cargo workspaces without multiplying update PRs."""
+    """Cover independent build inputs without multiplying update PRs."""
 
     def setUp(self):
         self.config = yaml.load(
@@ -330,6 +330,37 @@ class DependabotContractTests(unittest.TestCase):
             with self.subTest(ecosystem=update["package-ecosystem"],
                               directory=update.get("directory", "multiple")):
                 self.assertEqual(update["labels"], ["maintenance"])
+
+    def test_pip_covers_each_ci_requirements_directory_once(self):
+        """Propose updates for nested CI pins without duplicate PR streams."""
+        files = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", ".github/requirements.txt",
+             ".github/**/requirements.txt"], cwd=ROOT,
+        ).decode().split("\0")
+        expected = {"/" + Path(path).parent.as_posix() for path in files if path}
+        self.assertIn("/.github/actions/setup-python", expected)
+        configured = []
+        for update in self.config["updates"]:
+            if update["package-ecosystem"] != "pip":
+                continue
+            self.assertNotEqual("directory" in update, "directories" in update)
+            directories = (update["directories"] if "directories" in update
+                           else [update["directory"]])
+            for path in directories:
+                if path == "/.github" or path.startswith("/.github/"):
+                    self.assertEqual(update["open-pull-requests-limit"], "1")
+                    self.assertEqual(update["schedule"]["interval"], "weekly")
+                    configured.append(path)
+        self.assertCountEqual(configured, expected)
+
+    def test_ci_yaml_parser_has_one_exact_binary_pin(self):
+        """A proposed update still needs one approved wheel digest."""
+        setup = ROOT / ".github/actions/setup-python"
+        requirements = (setup / "requirements.txt").read_text(encoding="utf-8")
+        pins = [line.strip() for line in requirements.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r"^PyYAML==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
 
     def test_each_owned_cargo_workspace_is_covered_once(self):
         """Find workspace boundaries, excluding members and vendored packages."""
