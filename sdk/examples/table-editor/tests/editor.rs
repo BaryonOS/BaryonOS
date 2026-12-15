@@ -161,6 +161,38 @@ fn keyboard_edit_commits_typed_values_and_round_trips_through_csv() {
 }
 
 #[test]
+fn caret_delete_and_typed_insertion_follow_utf8_boundaries() {
+    let mut editor = Editor::sample().unwrap();
+    editor.set(0, 0, "aéz").unwrap();
+    // F2 opens the draft with the caret at the end; Home and Right put the
+    // caret between 'a' and the two-byte 'é'; Delete removes that whole
+    // character and the next keystroke inserts at the caret.
+    keys(&mut editor, &[F2, Home, Right, Delete, X, Enter]);
+    assert_eq!(editor.table().cell(0, 0), Some("axz"));
+    assert_eq!((editor.draft(), editor.refusal()), (None, None));
+}
+
+#[test]
+fn backspace_removes_whole_characters_and_refusals_keep_the_caret() {
+    let mut editor = Editor::sample().unwrap();
+    editor.set(0, 0, "aéz").unwrap();
+    // Backspace from the end removes whole UTF-8 characters: first 'z', then
+    // the two-byte 'é', landing on the boundary after 'a'.
+    keys(&mut editor, &[F2, Backspace, Backspace]);
+    assert_eq!(editor.draft(), Some("a"));
+    assert_eq!(editor.draft_caret(), 1);
+    // Escape drops the draft; the cell keeps its committed value.
+    keys(&mut editor, &[Escape]);
+    assert_eq!((editor.draft(), editor.refusal()), (None, None));
+    assert_eq!(editor.table().cell(0, 0), Some("aéz"));
+    // A refused numeric commit keeps draft and caret for the correction.
+    keys(&mut editor, &[Down, Right, Right, X, Enter]);
+    assert_eq!(editor.refusal(), Some(Refusal::NotANumber));
+    assert_eq!(editor.draft(), Some("x"));
+    assert_eq!(editor.draft_caret(), 1);
+}
+
+#[test]
 fn invalid_input_is_refused_visibly_and_changes_nothing() {
     let mut editor = Editor::sample().unwrap();
     let before = export(&editor);
@@ -530,4 +562,41 @@ fn direct_set_invalidates_the_frame_only_on_a_stored_change() {
     assert_eq!(editor.set(1, 2, "oops"), Err(Refusal::NotANumber));
     assert_eq!(editor.generation(), before + 1);
     assert_eq!(editor.table().cell(1, 2), Some("8.00"));
+}
+
+#[test]
+fn oversized_tiles_fill_only_the_available_output_without_wrapping() {
+    let editor = Editor::sample().unwrap();
+    let frame = Frame::new(&editor, 320, 240, 1);
+    let mut tile = [7; 8];
+    frame.tile(0, 0, 65536, 65536, &mut tile);
+    assert_eq!(tile, [render::TITLE_BACKGROUND; 8]);
+    frame.tile(u32::MAX, u32::MAX, 2, 2, &mut tile);
+    assert_eq!(tile[..4], [render::BACKGROUND; 4]);
+    assert_eq!(tile[4..], [render::TITLE_BACKGROUND; 4]);
+    frame.tile(0, 0, 0, u32::MAX, &mut tile);
+    assert_eq!(tile[..4], [render::BACKGROUND; 4]);
+}
+
+#[test]
+fn narrow_draft_tracks_the_caret_at_both_scales() {
+    let mut editor = Editor::sample().unwrap();
+    editor
+        .set(0, 0, "                                ")
+        .unwrap();
+    keys(&mut editor, &[F2]);
+    for scale in [1, 2] {
+        let caret = |editor: &Editor| {
+            let frame = Frame::new(editor, 120 * scale, 240 * scale, scale);
+            // After the five-character A1 prefix, only the caret has ink.
+            (34..120).find(|x| frame.pixel(x * scale, 21 * scale) == render::TEXT)
+        };
+        assert_eq!(caret(&editor), Some(112));
+        keys(&mut editor, &[Home]);
+        assert_eq!(caret(&editor), Some(34));
+        keys(&mut editor, &[Right]);
+        assert_eq!(caret(&editor), Some(40));
+        keys(&mut editor, &[End]);
+    }
+    assert_eq!(editor.draft_caret(), 32);
 }

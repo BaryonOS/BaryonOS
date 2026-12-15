@@ -92,8 +92,11 @@ bounds the table inside the app's private 512 KiB arena.
 Arrow keys move one cell. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
 Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
-Enter commits,
-Escape cancels, Backspace deletes; Delete clears a cell; Insert adds a row
+In a draft, Left, Right, Home and End move the caret. Backspace and Delete
+remove the preceding and following Unicode scalar respectively. The 5×7
+font displays unsupported characters as question marks without changing
+the underlying text. Enter commits the draft and Escape cancels it.
+Outside a draft, Delete clears a cell. Insert adds a row
 below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,
 Shift+Delete the column. Delete the data rows before removing the header
 to prevent a data row from becoming a label. Other Ctrl/Alt/Super

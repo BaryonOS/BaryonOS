@@ -91,6 +91,7 @@ pub struct Editor {
     row: usize,
     column: usize,
     draft: Option<String>,
+    caret: usize,
     refusal: Option<Refusal>,
     generation: u64,
     edits: u64,
@@ -125,6 +126,7 @@ impl Editor {
             row: 0,
             column: 0,
             draft: None,
+            caret: 0,
             refusal: None,
             generation: 1,
             edits: 0,
@@ -150,6 +152,9 @@ impl Editor {
     }
     pub fn draft(&self) -> Option<&str> {
         self.draft.as_deref()
+    }
+    pub fn draft_caret(&self) -> usize {
+        self.caret
     }
     pub fn refusal(&self) -> Option<Refusal> {
         self.refusal
@@ -259,11 +264,48 @@ impl Editor {
                 self.draft = None;
                 Ok(Change::View)
             }
-            PhysicalKey::Backspace => Ok(match self.draft.as_mut().and_then(String::pop) {
-                Some(_) => Change::View,
-                None => Change::None,
-            }),
             _ if control || alt => Ok(Change::None),
+            PhysicalKey::Home | PhysicalKey::End | PhysicalKey::Left | PhysicalKey::Right
+                if !shift =>
+            {
+                let Some(draft) = self.draft.as_deref() else {
+                    return Ok(Change::None);
+                };
+                let next = match key {
+                    PhysicalKey::Home => 0,
+                    PhysicalKey::End => draft.len(),
+                    PhysicalKey::Left => draft[..self.caret]
+                        .char_indices()
+                        .next_back()
+                        .map_or(0, |(at, _)| at),
+                    _ => self.caret + draft[self.caret..].chars().next().map_or(0, char::len_utf8),
+                };
+                if self.caret == next {
+                    return Ok(Change::None);
+                }
+                self.caret = next;
+                Ok(Change::View)
+            }
+            PhysicalKey::Delete | PhysicalKey::Backspace
+                if !shift || key == PhysicalKey::Backspace =>
+            {
+                let Some(draft) = self.draft.as_mut() else {
+                    return Ok(Change::None);
+                };
+                if key == PhysicalKey::Backspace {
+                    if self.caret == 0 {
+                        return Ok(Change::None);
+                    }
+                    self.caret = draft[..self.caret]
+                        .char_indices()
+                        .next_back()
+                        .map_or(0, |(at, _)| at);
+                } else if self.caret == draft.len() {
+                    return Ok(Change::None);
+                }
+                draft.remove(self.caret);
+                Ok(Change::View)
+            }
             _ => {
                 let limit = self.table.limits.field_bytes;
                 let Some(draft) = self.draft.as_mut() else {
@@ -272,7 +314,9 @@ impl Editor {
                 match character(key, shift) {
                     Some(_) if draft.len() >= limit => Err(Refusal::Table(Error::FieldLimit)),
                     Some(byte) => {
-                        draft.push(char::from(byte));
+                        let ch = char::from(byte);
+                        draft.insert(self.caret, ch);
+                        self.caret += ch.len_utf8();
                         Ok(Change::View)
                     }
                     None => Ok(Change::None),
@@ -301,8 +345,8 @@ impl Editor {
             }
             (Home, false, false, false) => self.column = 0,
             (End, false, false, false) => self.column = columns.saturating_sub(1),
-            // Ctrl jumps to the sheet edges and keeps the other coordinate;
-            // saturating arithmetic keeps zero-sized tables safe.
+            // Ctrl+Home/End select opposite corners. Ctrl+arrows
+            // change a single coordinate, including on an empty sheet.
             (Home, false, true, false) => {
                 self.row = 0;
                 self.column = 0;
@@ -322,6 +366,7 @@ impl Editor {
                     return Err(Refusal::Table(Error::FieldLimit));
                 }
                 self.draft = Some(draft(self.table.limits.field_bytes, current)?);
+                self.caret = current.len();
                 return Ok(Change::View);
             }
             (Delete, false, false, false) if rows > 0 => {
@@ -354,6 +399,8 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
+                // A lone header can be removed to return to an empty CSV.
+                // A data row must never silently become the header.
                 if row == 0 && rows > 1 {
                     return Err(Refusal::HeaderInUse);
                 }
@@ -373,6 +420,7 @@ impl Editor {
                         let first = [byte];
                         let first = core::str::from_utf8(&first).unwrap_or("");
                         self.draft = Some(draft(self.table.limits.field_bytes, first)?);
+                        self.caret = first.len();
                         Ok(Change::View)
                     }
                     None => Ok(Change::None),
