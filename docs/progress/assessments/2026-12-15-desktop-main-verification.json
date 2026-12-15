@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "63bb3d1528c4ec1392ebd44f11a5285d03b6f680",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/diagnostics-native-1215",
+  "task": "FR-R02 desktop integration with the current main verification policy",
+  "previous_score": 46,
+  "summary": "The entire desktop binary diff against 4225010e9 matches the tested delta against dadb7436c. All 23 cold runner, 3 keylock and 199 merge-hold tests passed. Hosted checks on the latest head and a measured C6 run remain separate requirements."
+}
