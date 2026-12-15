@@ -1,9 +1,12 @@
 """Host checks for the ordering and budgets of the interactive L02 runner."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import build
 import run_window_qsim as runner
 
 
@@ -40,3 +43,70 @@ class DesktopQuantum(unittest.TestCase):
         lines[lock - 1], lines[lock] = lines[lock], lines[lock - 1]
         with self.assertRaisesRegex(ValueError, "outside the live desktop"):
             runner.validate_serial("\n".join(lines) + "\n", 0)
+
+    def test_guest_fault_restart_or_lost_job_invalidates_both_results(self):
+        for marker in ("QSIMJOB:FAIL:JOB", "QSIMJOB:LEFT_SLOT:1", "WINDOW:FAULT_SLOT:1",
+                       "WINDOW:RESTART_GENERATION:1"):
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                runner.validate_serial(transcript().replace("SYSTEM:LOCK", marker + "\nSYSTEM:LOCK"), 0)
+
+    def test_session_must_be_ready_and_release_all_handles_and_processes(self):
+        raw = transcript()
+        for line in (runner.SERVICES_READY, "WINDOW:CLEANUP:PASS", "WINDOW:LIVE_HANDLES:" + "0" * 20,
+                     "WINDOW:LIVE_PROCESSES:" + "0" * 20):
+            with self.subTest(missing=line), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(line + "\n", ""), 0)
+
+    def test_each_job_requires_unique_ordered_numeric_fields(self):
+        raw = transcript()
+        pair = f"QSIMJOB:REPLIES:{7:020d}\nQSIMJOB:REQUESTS:{7:020d}"
+        replies, requests = pair.splitlines()
+        for invalid in (requests, replies + "\n" + replies, requests + "\n" + replies,
+                        replies + "\nQSIMJOB:REQUESTS:7"):
+            with self.subTest(fields=invalid), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(pair, invalid), 0)
+
+    def test_second_job_is_checked_independently_at_resource_limits(self):
+        raw = transcript()
+        for field, value, limit in (("MAX_WORK", 16384, 1048576), ("PEAK_ARENA", 1024, 65536)):
+            prefix, suffix = raw.rsplit(f"QSIMJOB:{field}:{value:020d}", 1)
+            at_limit = runner.validate_serial(prefix + f"QSIMJOB:{field}:{limit:020d}" + suffix, 0)
+            self.assertEqual([run[field] for run in at_limit], [value, limit])
+            for bad in (0, limit + 1):
+                with self.subTest(field=field, value=bad), self.assertRaises(ValueError):
+                    runner.validate_serial(prefix + f"QSIMJOB:{field}:{bad:020d}" + suffix, 0)
+
+    def test_cleanup_cannot_follow_window_teardown(self):
+        lines = transcript().splitlines()
+        lines.remove("QSIMJOB:CLEANUP:PASS")
+        lines.insert(lines.index("WINDOW:CASE:PASS"), "QSIMJOB:CLEANUP:PASS")
+        with self.assertRaises(ValueError):
+            runner.validate_serial("\n".join(lines) + "\n", 0)
+
+    def test_live_serial_poll_tolerates_only_a_truncated_final_character(self):
+        # Decoding only: a system temp folder, with the checkout-path guard stubbed out.
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner, "private_path", lambda path, **_: path):
+            path = Path(folder) / "serial.txt"
+            path.write_bytes("M1:PASS\n".encode() + "\u2713".encode()[:2])
+            self.assertEqual(runner.serial(path, live=True), "M1:PASS\n")
+            with self.assertRaises(UnicodeDecodeError):
+                runner.serial(path)
+            path.write_bytes(b"M1:\xffPASS\n")
+            with self.assertRaises(UnicodeDecodeError):
+                runner.serial(path, live=True)
+
+    def test_failed_build_check_removes_an_older_passing_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build_dir = Path(folder)
+            stale = build_dir / "native-window-qsim-result.json"
+            stale.write_text('{"passed": true}')
+            with unittest.mock.patch.multiple(runner, BUILD=build_dir, private_path=lambda path, **_: path,
+                                              source_hash=lambda: "0" * 64,
+                                              validate_build=unittest.mock.Mock(side_effect=ValueError("stale build"))):
+                with self.assertRaisesRegex(ValueError, "stale build"):
+                    runner.run(timeout=1, bios_rom=build_dir / "bios", vga_rom=build_dir / "vga")
+            self.assertFalse(stale.exists())
+
+    def test_profile_is_in_the_window_and_kernel_feature_lists(self):
+        self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
+        self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)
