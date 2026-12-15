@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ef6d0d12e06fc864ee48580de46895c12a56a353",
+  "assessment_basis": "parent_commit",
+  "branch": "b/o2-host-sets",
+  "task": "Check recovery staging errors before a complete set exists",
+  "previous_score": 46,
+  "summary": "The host tests now check empty and partial slots for NoSet and a selected set with pending writes for Busy. All keyring tests, Clippy, formatting and the scalar bare build passed. No change to production behavior or hardware acceptance."
+}
