@@ -13,7 +13,9 @@ but it never parses, renders or runs what it fetched. Every frame shows the
   never downgraded to `http://`; an invalid address is refused as well.
 - Enter, or the button, fetches. The body is saved only after a second,
   explicit choice, and "Opgeslagen" appears only after the save step reports
-  success. Escape cancels a fetch, a held body or a save; nothing is saved.
+  success. Escape cancels a fetch or discards a held body. Once a save has
+  been submitted, the portal waits for the result. Enter and Escape key
+  repeats never start or cancel an operation.
 - Redirects are reported, never followed. The fetch limit is 63 KiB, below the 64,896-byte limit of one sealed volume object.
 - The library never receives fetched bytes; it sees counts and outcomes only.
 
@@ -39,6 +41,9 @@ The runner compares the slot body with host frames of the same library
 (`tests/native_frame.rs`): the labelled empty form, then, after F6, typed keys
 and Enter, the no-network refusal; then F10 and raw QEMU exit 33. It shows
 native delivery of input and pixels, not independent drawing correctness.
+
+The native build sets its own encoded Rust flags for the linker script and
+the two B04 path remaps. Caller flags do not override the reviewed profile.
 
 ## Not yet done
 

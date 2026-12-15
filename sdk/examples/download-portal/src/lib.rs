@@ -262,7 +262,8 @@ impl App {
     fn action_label(&self) -> &'static str {
         match self.phase {
             Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => "Ophalen",
-            Phase::Fetching | Phase::Saving { .. } => "Afbreken",
+            Phase::Fetching => "Afbreken",
+            Phase::Saving { .. } => "",
             Phase::Fetched { .. } => "Opslaan in Bestanden",
         }
     }
@@ -322,13 +323,14 @@ impl App {
                 self.phase = Phase::Saving { bytes };
                 Action::Save
             }
-            Phase::Fetching | Phase::Saving { .. } => self.cancel(),
+            Phase::Fetching => self.cancel(),
+            Phase::Saving { .. } => Action::None,
         }
     }
 
     fn cancel(&mut self) -> Action {
         match self.phase {
-            Phase::Fetching | Phase::Fetched { .. } | Phase::Saving { .. } => {
+            Phase::Fetching | Phase::Fetched { .. } => {
                 self.phase = Phase::Failed(Failure::Cancelled);
                 Action::Discard
             }
@@ -336,7 +338,8 @@ impl App {
                 self.phase = Phase::Editing;
                 Action::None
             }
-            Phase::Editing => Action::None,
+            // A submitted save has no cancellation acknowledgement.
+            Phase::Editing | Phase::Saving { .. } => Action::None,
         }
     }
 
@@ -381,6 +384,11 @@ impl App {
                     && !m.control()
                 {
                     action = match key.key {
+                        PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Escape
+                            if key.action == KeyAction::Repeat =>
+                        {
+                            Action::None
+                        }
                         PhysicalKey::Enter | PhysicalKey::KeypadEnter => self.activate(),
                         PhysicalKey::Escape => self.cancel(),
                         other => {
@@ -549,15 +557,18 @@ impl App {
             let caret = PAD + 10 + self.shown_width + 1;
             p.fill(caret, FIELD + 7, 2, 22, palette.accent);
         }
-        p.fill(PAD, BUTTON, inner, BUTTON_HEIGHT, palette.accent);
-        p.text(
-            PAD + 12,
-            BUTTON + 8,
-            self.action_label(),
-            Size::Body,
-            Weight::Semibold,
-            palette.surface,
-        );
+        let action = self.action_label();
+        if !action.is_empty() {
+            p.fill(PAD, BUTTON, inner, BUTTON_HEIGHT, palette.accent);
+            p.text(
+                PAD + 12,
+                BUTTON + 8,
+                action,
+                Size::Body,
+                Weight::Semibold,
+                palette.surface,
+            );
+        }
         let mut row = 0;
         let font = p.font(Size::Body, Weight::Regular);
         wrap(status(self.phase), font, inner * self.scale, &mut |line| {
@@ -594,7 +605,11 @@ impl App {
         p.text(
             PAD,
             footer + 8,
-            "Enter kiezen · Esc terug",
+            if action.is_empty() {
+                "Wacht op de bevestiging"
+            } else {
+                "Enter kiezen · Esc terug"
+            },
             Size::Small,
             Weight::Regular,
             palette.muted,

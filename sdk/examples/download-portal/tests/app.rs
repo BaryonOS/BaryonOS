@@ -343,3 +343,61 @@ fn small_or_invalid_configurations_are_refused() {
     assert!(App::new(geometry(640, 968), 3).is_err());
     assert!(App::new(geometry(640, 968), 2).is_ok());
 }
+
+#[test]
+fn holding_enter_does_not_authorise_a_second_action() {
+    for enter in [PhysicalKey::Enter, PhysicalKey::KeypadEnter] {
+        let mut app = app();
+        type_text(&mut app, "example.org/f");
+        let repeat = |app: &mut App| {
+            let frame = app.generation();
+            let event = Event::Key(KeyboardEvent {
+                key: enter,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers::default(),
+            });
+            assert_eq!(app.input(event).unwrap(), Action::None);
+            assert_eq!(app.generation(), frame);
+        };
+        repeat(&mut app);
+        assert_eq!(key(&mut app, enter, false), Action::Fetch);
+        repeat(&mut app);
+        app.fetched(42).unwrap();
+        repeat(&mut app);
+        assert_eq!(key(&mut app, enter, false), Action::Save);
+        repeat(&mut app);
+        app.saved().unwrap();
+        repeat(&mut app);
+        assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
+    }
+}
+
+#[test]
+fn submitted_save_waits_for_the_actual_result() {
+    for success in [true, false] {
+        let mut app = app();
+        type_text(&mut app, "example.org/f");
+        assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
+        app.fetched(42).unwrap();
+        assert_eq!(click(&mut app, 100, 210), Action::Save);
+        let frame = app.generation();
+        for input in [
+            PhysicalKey::Escape,
+            PhysicalKey::Enter,
+            PhysicalKey::KeypadEnter,
+        ] {
+            assert_eq!(key(&mut app, input, false), Action::None);
+        }
+        assert_eq!(click(&mut app, 100, 210), Action::None);
+        assert_eq!(app.generation(), frame);
+        assert_eq!(app.phase(), Phase::Saving { bytes: 42 });
+        assert!(app.semantics().action.is_empty());
+        if success {
+            app.saved().unwrap();
+            assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
+        } else {
+            app.failed(Failure::SaveUnavailable).unwrap();
+            assert_eq!(app.phase(), Phase::Failed(Failure::SaveUnavailable));
+        }
+    }
+}
