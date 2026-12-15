@@ -331,7 +331,11 @@ fn third_app_owns_focus_search_switcher_and_semantics_without_inactive_slots() {
                 .find(|node| node.id == sem1::FRAME + 2)
                 .unwrap()
                 .label,
-            "Photos"
+            match nieuw_os_graphics::text::labels::UI.language_tag {
+                "en" => "Photos",
+                "nl" => "Foto's",
+                tag => panic!("missing label for {tag}"),
+            }
         );
         assert!(!nodes[..count]
             .iter()

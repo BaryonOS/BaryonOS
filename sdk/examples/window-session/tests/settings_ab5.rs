@@ -321,9 +321,22 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
     use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
     let state = Settings::new();
+    for labels in [&ENGLISH, &DUTCH] {
+        assert_eq!(labels.product, "Baryon OS");
+        for text in [
+            labels.about,
+            labels.welcome,
+            labels.identity,
+            labels.desktop_title,
+        ] {
+            assert!(text.contains(labels.product), "{text}");
+        }
+    }
     for query in [
         ENGLISH.about,
         DUTCH.about,
+        "About BaryonOS",
+        "Over BaryonOS",
         "Over Baryon OS",
         "about",
         "OVER BARYON",

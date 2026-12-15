@@ -207,7 +207,11 @@ fn desktop_frames_dock_and_header_follow_window_state() {
         assert!(!other.states.contains(States::SELECTED));
         assert_eq!(
             find(&tree, sem1::HEADER_STATUS).unwrap().label,
-            "Notifications · Alt+N"
+            match nieuw_os_graphics::text::labels::UI.language_tag {
+                "en" => "Notifications · Alt+N",
+                "nl" => "Meldingen · Alt+N",
+                tag => panic!("missing label for {tag}"),
+            }
         );
 
         scene.minimize(scene.focused, &mut damage).unwrap();
