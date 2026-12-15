@@ -3,10 +3,11 @@
 //! `0x93 AUTH_SIGNAL(kind, session_epoch)`, pure so the host tests it.
 //!
 //! Authority comes only from the kernel's launch record of the AUTH role
-//! ([`auth_slot`]) and the Key Service (slot 1), never from an argument. Each latch is
-//! one-shot per lock epoch, cleared on LOCK and on exit/restart of the
-//! principal that set it, expires on the monotonic scheduler tick (never the
-//! RTC), and is never readable by any process. T5f-1 consumes the E1
+//! ([`auth_slot`]) and the Key Service (slot 1), never from an argument.
+//! Each latch is one-shot per lock epoch and unreadable by processes.
+//! Pending signals expire on scheduler ticks and are discarded when their
+//! principal retires. LOCK clears both latches. After both gates succeed,
+//! neither consumed signal can be reused before LOCK. T5f-1 consumes the E1
 //! ("authenticated") latch; T5f-2 needs the E2 ("UNLOCK READY") latch and a
 //! T5f-1 already consumed in the same epoch. Every gate refusal is
 //! [`NOT_AUTHENTICATED`] and changes nothing.
@@ -111,7 +112,8 @@ impl AuthSignal {
     /// Kernel launch path: binds the role of `slot` to this fresh pid. A new
     /// instance never inherits an unconsumed latch. A relaunch over a still
     /// bound principal first retires it (K delta review c7582429000 R1), so a
-    /// consumed T5f-1 never carries over to an instance that did not give it.
+    /// partially consumed chain is revoked. A completed chain remains spent
+    /// until LOCK, including across a direct replacement.
     pub fn launched(&mut self, slot: usize, pid: u64) -> bool {
         let mut revoke = false;
         if let Some(i) = self.index(slot) {
@@ -342,12 +344,32 @@ mod tests {
         let done = s;
         assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
         assert_eq!(s, done);
-        // After T5f-2, an AUTH restart changes no latch and no epoch.
-        assert!(!s.retired(AUTH_SLOT));
-        s.launched(AUTH_SLOT, AUTH_PID + 1);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
-        assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 1);
+        // A fresh principal cannot re-arm a completed chain in the same epoch.
+        let next = Caller {
+            pid: AUTH_PID + 1,
+            ..AUTH
+        };
+        for retire_first in [false, true] {
+            let mut s = done;
+            if retire_first {
+                assert!(!s.retired(AUTH_SLOT));
+            }
+            assert!(!s.launched(AUTH_SLOT, next.pid));
+            let spent = s;
+            assert_eq!(s.signal(next, call(QUERY, 0), 0), 1);
+            assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 1);
+            assert_eq!(s.signal(next, call(E1, 1), 0), INVALID);
+            assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+            assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+            assert_eq!(s, spent);
+
+            s.lock();
+            assert_eq!(s.signal(next, call(QUERY, 0), 0), 2);
+            assert_eq!(s.signal(next, call(E1, 2), 0), 0);
+            assert_eq!(s.t5f1(0), 0);
+            assert_eq!(s.signal(KEY, call(E2, 2), 0), 0);
+            assert_eq!(s.t5f2(0), 0);
+        }
     }
 
     #[test]
