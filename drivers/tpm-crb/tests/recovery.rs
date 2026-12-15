@@ -339,11 +339,14 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
     );
     assert_eq!(pak_point(&public), ([0xa1; 32], [0xb2; 32]));
     let mut restricted = pak_public(0xa1, 0xb2);
-    restricted[6] |= 0x01; // restricted
+    restricted[5] |= 0x01; // TPMA_OBJECT_RESTRICTED (bit 16, big-endian)
+    let mut reserved = pak_public(0xa1, 0xb2);
+    reserved[6] |= 0x01; // reserved bit 8
     let mut short = pak_public(0xa1, 0xb2);
     short[21] = 31;
     for bad in [
         pak_created(&restricted),
+        pak_created(&reserved),
         good[..good.len() - 1].to_vec(),
         error(0x1df),
     ] {
@@ -362,8 +365,10 @@ fn pak_create_and_load_use_the_fixed_template_and_decode_only_into_caller_buffer
     assert_eq!(c.len(), 119 + MAX_PRIVATE, "largest LoadPak");
     assert_eq!(&c[6..10], &0x157u32.to_be_bytes());
     assert_eq!(&c[c.len() - 90..], &tpm2b(area)[..]);
-    let wrong: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(restricted.try_into().unwrap()));
-    assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
+    for bad in [restricted, reserved] {
+        let wrong: &'static [u8; PAK_PUBLIC] = Box::leak(Box::new(bad.try_into().unwrap()));
+        assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
+    }
     assert_eq!(enc_err(load(&[], area)), Error::Input);
     assert_eq!(enc_err(load(&[0x66; MAX_PRIVATE + 1], area)), Error::Input);
 }

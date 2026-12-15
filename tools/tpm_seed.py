@@ -239,8 +239,11 @@ def lockout_cut(tpm):
 def da_cut(tpm):
     """Power loss after policy readback and before the lockoutAuth change."""
     lockout_cut(tpm)
+    policy = (32, 600, 86400)
     tpm.ok("DictionaryAttackParameters", struct.pack(">I", RH_LOCKOUT), password(),
-           struct.pack(">III", 32, 600, 86400))
+           struct.pack(">III", *policy))
+    if tuple(tpm.property(pt) for pt in (0x20F, 0x210, 0x211)) != policy:
+        raise RuntimeError("DA policy readback differs before lockoutAuth change")
 
 
 def foreign_lockout(tpm):

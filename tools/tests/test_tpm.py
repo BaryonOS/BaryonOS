@@ -591,6 +591,18 @@ class TpmSeedTests(unittest.TestCase):
                 else:
                     self.assertNotIn(state["hauth"]["name"], self.names.values())
 
+    def test_da_cut_refuses_drift_during_policy_readback(self):
+        with tpm_seed.server(*self.tool, self.directory) as tpm:
+            read = tpm.property
+
+            def changed_recovery_time(pt):
+                value = read(pt)
+                return value + 1 if pt == 0x210 else value
+
+            with patch.object(tpm, "property", side_effect=changed_recovery_time):
+                with self.assertRaisesRegex(RuntimeError, "DA policy"):
+                    tpm_seed.da_cut(tpm)
+
     def test_clear_leaves_the_public_state_of_a_new_tpm(self):
         # REL-05 §7.9: after TPM2_Clear nothing the loader reads differs from a never-provisioned TPM.
         fresh, cleared = self.directory / "fresh", self.directory / "cleared"
