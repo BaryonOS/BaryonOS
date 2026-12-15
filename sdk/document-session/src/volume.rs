@@ -1169,7 +1169,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.session
             .read_chunks(entry.object, entry.revision, 0, stat.length, |_, bytes| {
                 sum = volume_core::checksum_update(sum, bytes);
-            })?;
+            })
+            .map_err(stale_is_conflict)?;
         if sum != stat.content_sum {
             return Err(self.session.protocol());
         }
