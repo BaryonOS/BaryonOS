@@ -26,3 +26,26 @@ class WindowKeylock(unittest.TestCase):
                         dict(smoke=True, recovery_handshake=True), dict(smoke=True, scale=2)):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)
+
+    def test_auth_build_rejects_mixed_profiles_before_accessing_files(self):
+        from unittest.mock import patch
+        import build_materiaal
+        with patch.object(build_materiaal, "private_path", side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                build_materiaal.build_users(auth=True)
+            for option in ("probe", "fault_injection", "session_preview", "hid_probe", "image_viewer"):
+                with self.subTest(option=option), self.assertRaises(ValueError):
+                    build_materiaal.build_users(auth=True, window_session=True, **{option: True})
+
+    def test_auth_binary_cannot_be_missing_extra_or_duplicated(self):
+        from unittest.mock import patch
+        for feature, extra in ((session.AUTH_FEATURE, 0), (session.AUTH_FEATURE, 2),
+                               (session.KEYLOCK_FEATURE, 1)):
+            names = sorted(session.NAMES) + ["window-auth"] * extra
+            manifest = {"kernel_feature": feature, "loader_feature": "desktop-mode",
+                        "source_sha256": "fixture", "source_fingerprint_version": 3,
+                        "materiaal": {"apps": [{"name": name} for name in names]}}
+            with self.subTest(feature=feature, extra=extra), patch.object(session, "private_path"), \
+                    patch.object(session, "load_json", return_value=manifest), patch.object(session, "check_esp"), \
+                    self.assertRaisesRegex(ValueError, "Wrong native app set"):
+                session.validate_build("fixture", feature)

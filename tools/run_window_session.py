@@ -560,7 +560,8 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                          f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
-    if len(apps) != len(NAMES) or {a["name"] for a in apps} != NAMES:
+    expected_apps = NAMES | {"window-auth"} if feature == AUTH_FEATURE else NAMES
+    if len(apps) != len(expected_apps) or {a["name"] for a in apps} != expected_apps:
         raise ValueError("Wrong native app set")
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
     for app in apps:
