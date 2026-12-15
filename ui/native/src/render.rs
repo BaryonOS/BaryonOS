@@ -694,17 +694,12 @@ impl<'a> Frame<'a> {
                     paint.title(layout.content_left, layout.title_y, UI.files);
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
-                    paint.arrow(
-                        layout.list_previous,
-                        true,
-                        self.view.focus == Focus::Previous,
-                        self.view.list_scroll > 0,
-                    );
-                    paint.arrow(
-                        layout.list_next,
-                        false,
-                        self.view.focus == Focus::Next,
-                        self.view.list_scroll + layout.list_rows() < self.view.objects.len(),
+                    paint.page_arrows(
+                        &layout,
+                        self.view.focus,
+                        self.view.list_scroll,
+                        layout.list_rows(),
+                        self.view.objects.len(),
                     );
                 }
                 paint.button(
@@ -2677,18 +2672,7 @@ impl Paint<'_> {
                 );
                 let rows = l.deleted_rows();
                 if workspace.deleted().len() > rows {
-                    self.arrow(
-                        l.list_previous,
-                        true,
-                        view.focus == Focus::Previous,
-                        scroll > 0,
-                    );
-                    self.arrow(
-                        l.list_next,
-                        false,
-                        view.focus == Focus::Next,
-                        scroll + rows < workspace.deleted().len(),
-                    );
+                    self.page_arrows(&l, view.focus, scroll, rows, workspace.deleted().len());
                 }
             }
             Screen::ConfirmPurge => {
@@ -3785,6 +3769,29 @@ impl Paint<'_> {
         if focused {
             self.control_focus(r);
         }
+    }
+    // Share one copy across both lists within the native 176 KiB code budget.
+    #[inline(never)]
+    fn page_arrows(
+        &mut self,
+        layout: &Layout,
+        focus: Focus,
+        top: usize,
+        rows: usize,
+        count: usize,
+    ) {
+        self.arrow(
+            layout.list_previous,
+            true,
+            focus == Focus::Previous,
+            top > 0,
+        );
+        self.arrow(
+            layout.list_next,
+            false,
+            focus == Focus::Next,
+            top + rows < count,
+        );
     }
     fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);
