@@ -834,7 +834,7 @@ m3_terminal:
     ),
     fpu_context = const cfg!(feature = "fpu-context") as u8,
     smp_m3 = const cfg!(feature = "native-smp-m3") as u8,
-    lock_scrub = const cfg!(feature = "native-system-lock") as u8,
+    lock_scrub = const cfg!(feature = "keyring-lock-core") as u8,
     scrub_bytes = const 32768,
     lapic_eoi = const LAPIC_EOI,
     m3_deferred = const M3_DEFERRED_OFFSET,

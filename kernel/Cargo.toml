@@ -340,7 +340,10 @@ test-system-s3-blk-reinit-capacity = ["test-system-s3-blk-reinit"]
 test-system-s3-blk-reinit-no-reset-ack = ["test-system-s3-blk-reinit"]
 # B01-LOCK (ADR-KEYRING-LOCK-20261126, #564): syscall 0x92 ends the Key Service
 # instance through process teardown and scrubs the unused service stack.
-native-system-lock = ["native-system-power"]
+native-system-lock = ["native-system-power", "keyring-lock-core"]
+# Internal gate shared by the standalone S5 profile and the window init.
+keyring-lock-core = ["native-system"]
+native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.

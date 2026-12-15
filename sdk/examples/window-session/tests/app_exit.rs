@@ -148,3 +148,58 @@ fn final_stop_must_reach_the_compositor_or_observe_its_end() {
         assert_eq!(compositor_stop_complete(false, || Ok(state)), Ok(true));
     }
 }
+
+#[test]
+fn keyring_lock_waits_for_elapsed_time_instead_of_counting_yields() {
+    use nieuw_os_sdk_runtime::Error;
+    use nieuw_os_window_session::app_exit::lock_for_shutdown;
+    let mut calls = 0;
+    let result = lock_for_shutdown(
+        || {
+            calls += 1;
+            if calls <= 1200 {
+                Err(Error::Kernel(-8))
+            } else {
+                Ok(())
+            }
+        },
+        || Ok(42),
+        || Ok(()),
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(calls, 1201);
+}
+
+#[test]
+fn keyring_lock_does_not_retry_late_or_after_a_terminal_error() {
+    use nieuw_os_sdk_runtime::Error;
+    use nieuw_os_window_session::app_exit::lock_for_shutdown;
+    let busy = Error::Kernel(-8);
+    for last in [201, 202, 0] {
+        let mut ticks = [1, last].into_iter();
+        let mut calls = 0;
+        let result = lock_for_shutdown(
+            || {
+                calls += 1;
+                Err(busy)
+            },
+            || Ok(ticks.next().unwrap()),
+            || Ok(()),
+        );
+        assert_eq!(result, Err(busy));
+        assert_eq!(calls, 1);
+    }
+    let denied = Error::InvalidRights;
+    assert_eq!(
+        lock_for_shutdown(|| Err(denied), || Ok(0), || panic!()),
+        Err(denied)
+    );
+    assert_eq!(
+        lock_for_shutdown(|| Err(busy), || Ok(0), || Err(denied)),
+        Err(denied)
+    );
+    assert_eq!(
+        lock_for_shutdown(|| panic!(), || Err(denied), || panic!()),
+        Err(denied)
+    );
+}
