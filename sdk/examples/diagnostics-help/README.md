@@ -12,6 +12,10 @@ the ring-3 shell for a window-session app slot.
   a granted, scoped status source supplied it (`App::load`). Without a source
   it says "Geen diagnosebron toegekend" and shows no status at all. A refusal
   (`App::deny`) clears everything that was shown.
+- **System:** displays the workspace and current window dimensions in pixels,
+  the scale and the validated kernel ABI. An unavailable ABI is marked
+  unknown. Rebinding refreshes the geometry. Tab and Shift+Tab cycle through
+  the three pages. F1 returns to Help. System details cannot be exported.
 - **Export:** `App::export` produces UTF-8 text of the open help topic or the
   redacted diagnostics page. It writes nothing when the buffer is too small.
 
@@ -33,7 +37,7 @@ the ring-3 shell for a window-session app slot.
 
 ## Authority
 
-The native shell receives only the calculator slot grants: control, registry,
+The native shell uses the existing app slot grants for control, registry,
 surface and input. It has no journal, document, volume, key, network, raw-input
 or display authority. A journal-read grant and a save portal for export are
 separate, reviewed steps.
@@ -60,10 +64,12 @@ NOS_FORMAT_APP=diagnostics-help python3 -B tools/build.py --kernel-feature nativ
 python3 -B tools/run_diagnostics_help.py --smoke
 ```
 
-The runner compares the slot body with host frames of the same library
-(`tests/native_frame.rs`): the help list, then the no-source diagnostics frame
-after F6 focus and a real Tab key, then F10 and raw QEMU exit 33. It shows
-native delivery of input and pixels, not independent drawing correctness.
+The runner compares the slot body with host frames from the same library
+(`tests/native_frame.rs`). After the help list, F6 focuses the app. Two Tab
+presses show the no-source diagnostics page and then the System page. Each
+page must match before the next key. F10 must complete cleanup with raw
+QEMU exit 33. This verifies native input and pixel delivery. Both sides
+use the same drawing code.
 The runner invalidates any previous success before source/build validation
 and host-frame generation. Setup, QEMU and cleanup errors publish a failing
 attempt report; an unsafe or unwritable report destination is a hard error.
@@ -78,6 +84,6 @@ dependency versions. `Cargo.lock` records that host-test-only dependency.
 
 ## Not yet done
 
-The app runs in place of the calculator, not in a slot of its own (K's app-slot
-work). No native journal source, no export destination, no high-contrast mode
-and no human UI test.
+The product profile runs Diagnostics alongside Calculator. The isolated
+probe above still uses the calculator slot. A native journal source,
+export destination, high-contrast mode and human UI trials remain open.

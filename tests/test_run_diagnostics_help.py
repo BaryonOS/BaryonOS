@@ -109,7 +109,7 @@ class AttemptReports(unittest.TestCase):
                 def host_frames(_):
                     if stage == "frames":
                         raise ValueError("injected host frame failure")
-                    return {name: (b"", "2" * 64) for name in ("help", "diagnostics")}
+                    return {name: (b"", "2" * 64) for name in ("help", "diagnostics", "system")}
 
                 def create_volume(path, _):
                     path.write_bytes(b"host volume fixture; never booted")
