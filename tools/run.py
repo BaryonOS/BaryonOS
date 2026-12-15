@@ -34,10 +34,13 @@ MILESTONE_MARKERS = {
 MAX_GUEST_TIMEOUT_S = 660
 # Fixed session-candidate PCI slots, checked with `info pci` on pc-q35-8.2:
 # 00:01 VGA, 00:02 ESP virtio-blk (automatic), 00:05 volume virtio-blk, 00:06 virtio-rng,
-# 00:07 xHCI, 00:08 virtio-snd (kernel/src/m2/snd.rs FIXTURE), 00:1f ICH9.
+# 00:07 virtio-net (kernel driver fixed at 00:07.0, docs/implementation/VIRTIO-NET.md),
+# 00:08 virtio-snd (kernel/src/m2/snd.rs FIXTURE), 00:09 xHCI (found by class scan), 00:1f ICH9.
 SESSION_FIXED_SLOTS = {0x1: "VGA", 0x2: "ESP virtio-blk", 0x5: "volume virtio-blk",
-                       0x6: "virtio-rng", 0x7: "xHCI", 0x8: "virtio-snd", 0x1f: "ICH9"}
-SESSION_XHCI_SLOT = 0x7
+                       0x6: "virtio-rng", 0x7: "virtio-net", 0x8: "virtio-snd", 0x9: "xHCI",
+                       0x1f: "ICH9"}
+SESSION_NET_SLOT = 0x7
+SESSION_XHCI_SLOT = 0x9
 SESSION_SND_SLOT = 0x8
 
 

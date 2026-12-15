@@ -93,15 +93,24 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
                 run.run_guest(artifact_readonly_image=self.image, **kwargs)
 
     def test_ai_memory_profile_is_artifact_only(self):
-        # B-R4-5: 1536 MiB never reaches a fixture other than the AI artifact image.
-        for kwargs in ({}, {"m5_case": "read"}, {"xhci_case": "noop"}, {"s3_case": "cycles"}):
-            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+        # B-R4-5: only the explicit weights profile may omit the artifact image.
+        for kwargs, reason in (
+            ({}, "1536 MiB is reserved"),
+            ({"m5_case": "read"}, "1536 MiB is reserved"),
+            ({"xhci_case": "noop"}, "xHCI DMA cases require"),
+            ({"s3_case": "cycles"}, "ACPI S3 requires"),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, reason):
                 run.run_guest(memory_mib=run.AI_MEMORY_MIB, **kwargs)
 
     def test_ai_memory_profile_stays_single_cpu(self):
         # native-smp stays excluded until the retained-range bounds from #939 are extended.
-        for kwargs in ({"cpus": 2}, {"tcg_threads": "multi"}, {"virtio_rng": True}):
-            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+        for kwargs, reason in (
+            ({"cpus": 2}, "artifact image requires the isolated single-CPU"),
+            ({"tcg_threads": "multi"}, "artifact image requires the isolated single-CPU"),
+            ({"virtio_rng": True}, "virtio-rng is an opt-in of the TPM loader fixture only"),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, reason):
                 run.run_guest(artifact_readonly_image=self.image,
                               memory_mib=run.AI_MEMORY_MIB, **kwargs)
 

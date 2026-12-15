@@ -2,13 +2,15 @@
 title: N03 native authenticated transport contract
 type: subsystem
 created: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-10
 sources:
   - code: services/net-tls/src/profile/p3.rs
   - code: services/net-tls/src/random.rs
   - code: services/net-tls/src/time.rs
   - code: sdk/net-client/src/lib.rs
   - code: docs/implementation/NAS-SHARING-AND-INTERNET.md
+  - code: services/net-broker/src/lib.rs
+  - code: services/network-service/src/lib.rs
 verified_at: 5d2fe7a1577c469cb2ad84aae896985fa43144c2
 ---
 
@@ -138,14 +140,84 @@ delivery and no grant widening:
 The existing network and RANDOM profiles are rerun unchanged. Image layout,
 heap and stack use, and out-of-memory behaviour are measured on the exact ELF.
 
+## Name-bound destinations (addendum, 10 December 2026)
+
+Status: **proposal**, for review by B (grants) and L (model download
+consumer). Today a NET1 destination is an IPv4 address with a port range
+(`network-service::Destination`, `net-broker::Destination`). An address-only
+grant cannot express "the model host" and cannot stop a changed DNS answer from
+moving the connection to another machine. This addendum binds a grant to a DNS
+name.
+
+**Invariant.** A process holding a name-bound grant can open a connection only
+to an address that the network service itself resolved for that name, and TLS1
+verifies the peer certificate against that same name. Neither the consumer nor
+DNS can widen the grant.
+
+**Grant.** A name-bound destination records the owner, one canonical DNS name
+(lowercase A-labels, at most 253 bytes, no wildcard, no trailing dot, not an
+IP literal), a TCP port set, rights and a scope: `public` or `local`. The
+trusted startup or broker authority issues it; DHCP and the consumer never
+supply a name. An address-only destination stays valid for existing owners but
+carries no name.
+
+**Resolution.** Only the network service resolves the name, through the
+configured resolver and the existing NET1 `Resolve` bounds
+(`DNS_QUERY_BUDGET`, `DNS_TIMEOUT_TICKS`). It keeps at most four IPv4 answers
+per grant with their TTL, clamped to a bounded range that B fixes with the
+first implementation slice. `open(address, port)` succeeds only when `address`
+is in the unexpired answer set for the owner's grant and `port` is in its port
+set; otherwise it returns `Access`. An expired set is resolved again before
+`open`; a failed or timed-out resolution refuses `open`. There is no fallback
+resolver, DNS-over-HTTPS, relay or cached answer beyond its TTL.
+
+**Rebinding.** With scope `public`, answers in loopback, link-local,
+multicast, private (RFC 1918), shared (RFC 6598) or unspecified ranges are
+discarded, and a resolution with no remaining answer refuses `open`. Scope
+`local` accepts private answers and is reserved for paired local peers and
+the libslirp TEST peer.
+
+**TLS binding.** For a name-bound grant, TLS1 `open` takes no server name from
+the consumer. The TLS principal uses the grant's name as the SNI and as the
+reference identity for WebPKI hostname verification. An address-only grant has
+no name, so TLS1 refuses `open` on it (IP-address SANs are not accepted).
+
+**Application redirects.** NET1 and TLS1 never follow an application-level
+redirect. A consumer such as the model store treats an HTTP 3xx response as a
+failure unless a separate grant covers the target name.
+
+**Model download (FR-L01).** Only the model-store download role receives one
+`public` grant: the fixed model host name, TCP port 443, rights `Both`. AI
+inference and the model map and verify steps hold no network grant. The
+downloaded artifact is verified against its signed manifest and hash before it
+is stored, independently of TLS.
+
+**IPv6.** Answers are IPv4 only until the IPv6 work (N and B) defines AAAA
+handling; an AAAA-only name refuses `open`.
+
+**Required evidence.** Before a claim, the native TEST profile shows each
+case with markers and raw exit 33, and no plaintext delivery or grant widening
+in any refusal:
+
+| Case | Expected outcome |
+| --- | --- |
+| Positive: name-bound grant, matching certificate | Handshake and two-way plaintext |
+| Peer certificate for another name | TLS1 `open` refused |
+| Consumer opens an address outside the answer set | NET1 `Access` |
+| `public` grant, answer in a private or loopback range | `open` refused |
+| Resolver timeout or `NXDOMAIN` | `open` refused; no fallback |
+| Address-only grant used for TLS1 | `open` refused |
+| Grant revoked during a connection | Connection ends; later `open` refused |
+
 ## Ownership and dependencies
 
 | Owner | Delivers |
 | --- | --- |
-| N | TLS principal ELF, TLS1 service and client, NET1 inbound listen for `accept`, native positive and refusal cases |
+| N | TLS principal ELF, TLS1 service and client, NET1 inbound listen for `accept`, name-bound grants and resolution, native positive and refusal cases |
 | K | Opt-in TEST roster and kernel profile, bootstrap of the RANDOM endpoint, ELF layout review |
 | B | Exclusive RANDOM and network grants review, TEST signer provisioning and custody, authorised native time |
 | B and P (P03 device authority) | Stable, never-reused `peer_record` assignment and revocation |
+| L | Model-store download consumer: fixed URL, redirect refusal, manifest and hash verification before storage |
 | P | Consumer binding of `Principal` into the NAS manifest; quota, eviction and restart oracles |
 | CI | Hosted P3 host and library build coverage (#494) |
 

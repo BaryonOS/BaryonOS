@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-12",
+  "source_commit": "6243749c443dcc4c516ce85af6d3e5ef57a1b181",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-window-app-close",
+  "task": "Preserve a reachable focus destination after a window closes under the lock (#1048, A03).",
+  "previous_score": 46,
+  "criteria": ["A03"],
+  "summary": "46/100 unchanged. With no visible peer, Search opens only after session activation, frame readiness and damage drain. A minimized peer stays minimized. Both slot orders passed in the 36 targeted host tests. In a separate native viewer test, Escape closed the original viewer, the surviving application saved a synthetic document and compositor recovery did not reopen the viewer. The native run did not exercise the locked exit sequence. A03 remains open."
+}

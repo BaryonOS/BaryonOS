@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "db3e27c7fe1a681db55da9a4963e65a8eb874ed9",
+  "assessment_basis": "branch_head",
+  "branch": "s/window-session-content-search",
+  "task": "FR-O07 runner case: body-word search through SEARCH (24) after the cold reopen of the native library image",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The cold library leg clears the earlier query, searches a word that occurs only in the document text and opens the single result with its exact saved contents; native write and cold legs on native-window-session-probe exit raw 33 with 6 cold phases and a cold image byte-identical to the disk-oracle-checked parent. Not on main (stacked on #982), not yet hosted CI; no persistent index, so FR-O07 and FR-A01 remain open."
+}

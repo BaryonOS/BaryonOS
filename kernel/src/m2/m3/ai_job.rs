@@ -62,9 +62,11 @@ const MIN_TICKS: u64 = 50;
 /// yield cadence decides how many ticks land on the job rather than the canary),
 /// so the bound is a small absolute count with a 2x margin, not a ratio of `MIN_TICKS`.
 const MIN_JOB_TIMER_IRQS: u64 = 4;
-/// 100 Hz PIT ticks (20 s); a measured pass needs about 110. The host
-/// runner's 60 s timeout is sized above this bound.
-const MAX_TICKS: u64 = 2000;
+/// 100 Hz PIT ticks (50 s). Two runs plus the forward pass take about 170
+/// ticks locally but reached 850-882 at forward end on slow hosted TCG runners
+/// (10 Dec 2026), so 2000 left too little margin. The host runner's 90 s
+/// timeout is sized above this bound.
+const MAX_TICKS: u64 = 5000;
 
 struct Evidence {
     baseline: usize,

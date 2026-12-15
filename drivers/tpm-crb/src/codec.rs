@@ -484,18 +484,7 @@ impl Command<'_> {
         let Expectation::Created { policy } = self.expect else {
             return Err(Error::Input);
         };
-        let mut r = Reader::new(envelope(self.sessions, response)?);
-        let wrapped = r.tpm2b()?;
-        let area = r.tpm2b()?;
-        if wrapped.is_empty() || wrapped.len() > MAX_PRIVATE || area.len() != SEALED_PUBLIC {
-            return Err(Error::Length);
-        }
-        if area[..44] != sealed_template(&policy)[..44] || u16at(area, 44) != DIGEST as u16 {
-            return Err(Error::Protocol);
-        }
-        r.tpm2b()?;
-        creation_tail(&mut r)?;
-        r.end()?;
+        let (wrapped, area) = created(&policy, self.sessions, response)?;
         private[..wrapped.len()].copy_from_slice(wrapped);
         public.copy_from_slice(area);
         Ok(wrapped.len())
@@ -511,14 +500,52 @@ impl Command<'_> {
         if !matches!(self.expect, Expectation::Unsealed) {
             return Err(Error::Input);
         }
-        let mut r = Reader::new(envelope(self.sessions, response)?);
-        let data = r.tpm2b()?;
-        r.end()?;
-        if data.is_empty() || data.len() > MAX_SEALED {
-            return Err(Error::Length);
-        }
+        let data = unsealed(self.sessions, response)?;
         out[..data.len()].copy_from_slice(data);
         Ok(data.len())
+    }
+}
+/// outPrivate and outPublic of a CreateSealed response, after every check.
+fn created<'r>(
+    policy: &[u8; DIGEST],
+    sessions: Tail,
+    response: &'r [u8],
+) -> Result<(&'r [u8], &'r [u8]), Error> {
+    let mut r = Reader::new(envelope(sessions, response)?);
+    let wrapped = r.tpm2b()?;
+    let area = r.tpm2b()?;
+    if wrapped.is_empty() || wrapped.len() > MAX_PRIVATE || area.len() != SEALED_PUBLIC {
+        return Err(Error::Length);
+    }
+    if area[..44] != sealed_template(policy)[..44] || u16at(area, 44) != DIGEST as u16 {
+        return Err(Error::Protocol);
+    }
+    r.tpm2b()?;
+    creation_tail(&mut r)?;
+    r.end()?;
+    Ok((wrapped, area))
+}
+/// outData of an Unseal response, after every check.
+fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
+    let mut r = Reader::new(envelope(sessions, response)?);
+    let data = r.tpm2b()?;
+    r.end()?;
+    if data.is_empty() || data.len() > MAX_SEALED {
+        return Err(Error::Length);
+    }
+    Ok(data)
+}
+/// Responses the transport hands over raw, for the caller's `decode_create`
+/// or `decode_unsealed`.
+pub(crate) const fn raw(expect: Expectation) -> bool {
+    matches!(expect, Expectation::Created { .. } | Expectation::Unsealed)
+}
+/// The checks of `decode_create`/`decode_unsealed` without any output.
+pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Result<(), Error> {
+    match expect {
+        Expectation::Created { policy } => created(&policy, sessions, bytes).map(drop),
+        Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
+        _ => Err(Error::Input),
     }
 }
 /// Bounds-checked cursor over response parameters.
