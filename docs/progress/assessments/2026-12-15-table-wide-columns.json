@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "9847e99a6de6424d1f8fe65e16c3f1557386cb7f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "Display unambiguous addresses through IV and cache unchanged live network evidence",
+  "previous_score": 46,
+  "summary": "The column AA and unchanged-buffer regressions failed before the fix. Both targeted suites, lint, formatting and the tool suite (1954 tests, 15 skipped) passed. The native table probe returned 33. A fresh five-app package passed cold persistence. No hardware evidence or measured C6 performance claim."
+}
