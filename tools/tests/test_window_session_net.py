@@ -89,9 +89,9 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.records(transcript), [])
         self.assertFalse(runner.evaluate(transcript)[0])
 
-    def test_only_the_net_and_release_profiles_are_accepted(self):
+    def test_only_the_net_apps_and_release_profiles_are_accepted(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
-        for feature in ("native-window-session-net", "native-window-session-release"):
+        for feature in ("native-window-session-net", "native-window-session-apps", "native-window-session-release"):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
         for feature in ("native-window-session", "native-window-session-release-x", None):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
@@ -189,12 +189,19 @@ class ProductCases(unittest.TestCase):
 
     def test_product_cases_accept_only_product_features(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        self.assertIn("native-window-session-apps", runner.FEATURES)
         for case in ("product-link", "no-nic"):
             for feature in runner.FEATURES:
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
             for feature in ("test-window-session-net-link", "test-window-session-net-resolve", None):
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
                                  ["kernel_feature"])
+
+    def test_native_window_session_apps_rejected_for_resolve_and_link(self):
+        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        for case in ("resolve", "link"):
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-apps"}, "s", case),
+                             ["kernel_feature"])
 
     def test_handshake_toggles_only_on_status_records(self):
         hook = runner.ProductLinkHandshake(Path("."), 0.0)
