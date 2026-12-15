@@ -324,6 +324,13 @@ class DependabotContractTests(unittest.TestCase):
             Loader=UniqueKeyLoader,
         )
 
+    def test_every_update_uses_the_repository_maintenance_label(self):
+        """Unrecognised labels leave dependency PRs unclassified (#494)."""
+        for update in self.config["updates"]:
+            with self.subTest(ecosystem=update["package-ecosystem"],
+                              directory=update.get("directory", "multiple")):
+                self.assertEqual(update["labels"], ["maintenance"])
+
     def test_each_owned_cargo_workspace_is_covered_once(self):
         """Find workspace boundaries, excluding members and vendored packages."""
         manifests = subprocess.check_output(
@@ -392,7 +399,6 @@ class DependabotContractTests(unittest.TestCase):
             "timezone": "Europe/Amsterdam",
         })
         self.assertEqual(update["open-pull-requests-limit"], "1")
-        self.assertEqual(update["labels"], ["dependencies"])
         self.assertEqual(update["commit-message"]["prefix"], "chore(toolchain)")
 
         channel = tomllib.loads(
