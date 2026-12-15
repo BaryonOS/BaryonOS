@@ -128,6 +128,9 @@ native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
 native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock"]
+# H05-T5f-1 (#564): advance the auth epoch on every granted LOCK.
+native-auth-signal = ["native-window-session-keylock"]
+native-window-session-auth = ["native-auth-signal"]
 native-window-session-probe = ["native-window-session"]
 # FR-N01 Friday candidate (#529): the window session plus a ninth slot that runs
 # the ring-3 network service in its resident DHCP profile (manifest word 176 = 3)

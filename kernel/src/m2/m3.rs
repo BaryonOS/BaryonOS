@@ -791,6 +791,12 @@ struct State {
     had_syscall_df_entry: bool,
     #[cfg(feature = "ipc-wait")]
     wait_metrics: wait::Metrics,
+    /// H05-T5f: lock epoch, AUTH/KEY launch records and the E1/E2 latches.
+    /// The post-wake read-only block grant (VOLUME-POST-WAKE-REMOUNT.md, Grant
+    /// (R1)) must call `auth.t5f1(ticks)` first and UNLOCK `auth.t5f2(ticks)`;
+    /// on -28 they grant nothing and perform no I/O. Neither site exists yet.
+    #[cfg(feature = "native-auth-signal")]
+    auth: kernel_core::auth_signal::AuthSignal,
     /// Step 5d-2: M3 ticks taken from CPL3 and process switches, per CPU.
     #[cfg(feature = "native-smp-m3")]
     cpu_ticks: [u64; smp::MAX_CPUS],
@@ -936,6 +942,11 @@ extern "C" {
     fn m3_ap_timer();
     fn m3_restore();
 }
+
+/// Keep AUTH outside the complete boot set, including NET clients and apps.
+/// No existing role may be bound as AUTH by enabling another profile.
+#[cfg(feature = "native-auth-signal")]
+const AUTH_SLOT: usize = window_session::AUTH_SLOT;
 
 #[cfg(feature = "native-display-probe")]
 fn process_elf(slot: usize) -> &'static [u8] {
@@ -1160,6 +1171,9 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         ptr::addr_of_mut!((*state).had_syscall_df_entry).write(false);
         #[cfg(feature = "ipc-wait")]
         ptr::addr_of_mut!((*state).wait_metrics).write(wait::Metrics::EMPTY);
+        #[cfg(feature = "native-auth-signal")]
+        ptr::addr_of_mut!((*state).auth)
+            .write(kernel_core::auth_signal::AuthSignal::new(AUTH_SLOT));
         #[cfg(feature = "native-smp-m3")]
         {
             ptr::addr_of_mut!((*state).cpu_ticks).write([0; smp::MAX_CPUS]);
@@ -1397,6 +1411,13 @@ impl State {
     }
     fn spawn_process(&mut self, slot: usize) {
         self.spawn_process_from(slot, process_elf(slot));
+        // Bind only fixed manifest launches. A supervisor child that reuses
+        // a free slot through spawn_process_from must never inherit a role.
+        #[cfg(all(
+            feature = "native-auth-signal",
+            not(feature = "native-hid-input-probe")
+        ))]
+        let _revoke_t5f1_grant = self.auth.launched(slot, self.processes[slot].pid);
     }
     /// Build one process from a validated embedded ELF into a dead slot. The
     /// caller has checked capacity; allocation failure here is a kernel bug.
@@ -2061,6 +2082,11 @@ impl State {
     }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
+        // KL6: an exited, killed or restarted principal never leaves a latch.
+        #[cfg(feature = "native-auth-signal")]
+        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK; the post-wake
+        // grant it reports is revoked here once that grant site exists.
+        let _revoke_t5f1_grant = self.auth.retired(slot);
         #[cfg(feature = "native-smp-m3")]
         if self.processes[slot].quarantined {
             return;
@@ -2646,6 +2672,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || number == 0x91;
         #[cfg(feature = "keyring-lock-core")]
         let supervisor_call = supervisor_call || number == 0x92;
+        #[cfg(feature = "native-auth-signal")]
+        let supervisor_call = supervisor_call || number == 0x93;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
         let supervisor_call = false;
@@ -2720,6 +2748,30 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "keyring-lock-core")]
         if number == 0x92 {
             let code = system::lock(state, current, args);
+            // K6: the lock epoch advances only here, under the same KERNEL hold.
+            #[cfg(feature = "native-auth-signal")]
+            if code == 0 {
+                state.auth.lock();
+            }
+            state.processes[current].context[14] = code as u64;
+            state.processes[current].context[12] = 0;
+        }
+        // H05-T5f: 0x93 AUTH_SIGNAL(kind, session_epoch); authority is the
+        // launch record only. No result reveals latch state (B condition 5).
+        #[cfg(feature = "native-auth-signal")]
+        if number == 0x93 {
+            let caller = kernel_core::auth_signal::Caller {
+                slot: current,
+                pid: state.processes[current].pid,
+                live: matches!(
+                    state.processes[current].status,
+                    Status::Ready | Status::Running
+                ),
+            };
+            let code = state.auth.signal(caller, args, state.ticks);
+            if current == AUTH_SLOT && args == [0; 6] && code > 0 {
+                serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
+            }
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

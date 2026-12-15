@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "c222fbf4afc84229cb387cc98c674f1ce867a59a",
+  "assessment_basis": "parent_commit",
+  "branch": "h/t5f1-auth-signal-20261210",
+  "task": "Bind AUTH inspection to the resolved session target directory",
+  "previous_score": 46,
+  "summary": "The helper now uses one absolute target for all ELF files. Real relative-target builds from a subdirectory and the host regression changed from exit 1 to 0. Six runner tests, three build-root tests and 18 kernel authorization tests passed. The two QEMU shutdown profiles returned 0 with matching source and serial hashes. Only the AUTH profile reported the successful query. These shutdown probes do not establish credential verification, a login workflow, hardware operation or formal acceptance."
+}

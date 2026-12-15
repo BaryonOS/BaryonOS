@@ -13,7 +13,7 @@ use crate::{
     Rights, SendEndpoint, MESSAGE_SIZE,
 };
 
-fn call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
+fn raw_call(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
     let mut secondary = args[2];
     // SAFETY: Nieuw OS ABI 1.0–1.11 preserves every GPR except RAX/RDX; int80 enters
@@ -26,7 +26,22 @@ fn call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
              in("r10") args[3], in("r8") args[4], in("r9") args[5],
              options(nostack));
     }
-    decode_return(primary as i64, secondary)
+    (primary as i64, secondary)
+}
+
+fn call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
+    let (primary, secondary) = raw_call(number, args);
+    decode_return(primary, secondary)
+}
+
+/// AUTH_SIGNAL query only. This opt-in syscall returns the positive epoch
+/// in RAX, unlike the usual zero status and value in RDX.
+pub fn auth_lock_epoch() -> Result<u64, Error> {
+    match raw_call(0x93, [0; 6]) {
+        (epoch, 0) if epoch > 0 => Ok(epoch as u64),
+        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        _ => Err(Error::InvalidReturn),
+    }
 }
 
 pub fn check_abi() -> Result<(), Error> {
