@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "2eb64f3f96c2e96b9c8e2bbc9693d73c63185ef7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Integrate the landed weights and network changes with the new table labels and pointer paging",
+  "previous_score": 46,
+  "summary": "The 1959-test tooling suite passed with 15 skipped. Linux QEMU verified the packaged cold persistence workflow, sheet editing, Help and Diagnostics navigation and delete, restore and purge. Hardware, full application acceptance, actual Windows and the measured C6 series remain unproven."
+}
