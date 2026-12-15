@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8e47912caf3d992aa9bf14d4cea33e48c614dd19",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-recovery-1215",
+  "task": "Preserve edit conflicts while streaming listed files for deletion",
+  "previous_score": 46,
+  "summary": "SDK, both UI locales, formatting and lint passed. Four native file probes returned 33. A stale later chunk now reports a conflict without deleting or replacing the draft. No hardware or full desktop acceptance claimed."
+}

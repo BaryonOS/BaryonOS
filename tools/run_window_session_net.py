@@ -41,6 +41,7 @@ record, no failure marker and QEMU still running after a 10 s settle.
 from __future__ import annotations
 import argparse
 from contextlib import ExitStack
+from copy import deepcopy
 import json
 from pathlib import Path
 import os
@@ -155,7 +156,10 @@ def link_order(serial: bytes) -> None:
 
 
 def apps_ready(serial: bytes) -> bool:
-    """The latest init snapshot must show all six roles before settling."""
+    """The latest init snapshot must show all eight roles before settling."""
+    if any(marker in serial for marker in (b"WINDOW:EXIT_SLOT:", b"WINDOW:FAULT_SLOT:",
+                                           b"WINDOW:INVALID_RETURN_SLOT:")):
+        return False
     begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
     end = b"WINDOW:INIT:SNAPSHOT:END"
     lines = normalise_serial(serial).split(b"\n")[:-1]
@@ -172,7 +176,7 @@ def apps_ready(serial: bytes) -> bool:
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+    return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
@@ -182,7 +186,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
     if feature == "native-window-session-apps" and not apps_ready(serial):
-        return False, "missing complete six-role window init snapshot"
+        return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
@@ -356,6 +360,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     deadline = start + timeout
     settled = None
     settle_completed = False
+    previous = None
+    ready = False
     alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
@@ -370,7 +376,12 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if not evaluate_product(case, serial, evidence, feature=feature)[0]:
+                # Only reuse a live verdict for identical bytes and QMP evidence.
+                # Liveness, deadlines and the independent post-stop check remain fresh.
+                if previous != (serial, evidence):
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature)
+                    previous = (serial, deepcopy(evidence))
+                if not ready:
                     settled = None
                 elif settled is None:
                     settled = time.monotonic() + settle

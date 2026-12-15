@@ -131,7 +131,8 @@ pub struct Approval {
 const APPROVAL_BYTES: usize = 1 + 4 + 8 + 4 * 32;
 
 /// `O2APPR01`: 1..=4 approvals, no two with the same (branch, pcr7,
-/// generation).
+/// generation, bound). An abandonment keeps `A_k` beside `A'_k`, the same
+/// state signed again with a higher bound (ADR item 4 step 4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Approvals {
     count: u8,
@@ -144,8 +145,10 @@ impl Approvals {
             return Err(O2Error::Format);
         }
         for (i, a) in entries.iter().enumerate() {
-            let same =
-                |b: &Approval| (b.branch, b.pcr7, b.generation) == (a.branch, a.pcr7, a.generation);
+            let same = |b: &Approval| {
+                (b.branch, b.pcr7, b.generation, b.bound)
+                    == (a.branch, a.pcr7, a.generation, a.bound)
+            };
             if entries[..i].iter().any(same) {
                 return Err(O2Error::Format);
             }

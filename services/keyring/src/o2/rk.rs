@@ -48,7 +48,8 @@ impl RecoveryKey {
 
     /// `XXXX-XXXX-…` for the trusted display surface only.
     pub fn encode(&self) -> Zeroizing<[u8; TEXT_BYTES]> {
-        let coded = Zeroizing::new(self.coded());
+        let mut coded = Zeroizing::new([0u8; CODED]);
+        self.coded(&mut coded);
         let mut text = Zeroizing::new([b'-'; TEXT_BYTES]);
         let mut acc = 0u32;
         let mut bits = 0;
@@ -70,7 +71,7 @@ impl RecoveryKey {
     /// as 1, and refuses `U` and every other character.
     pub fn decode(text: &[u8]) -> Result<Self, RkError> {
         let (values, count) = symbols(text);
-        if values[..count.min(SYMBOLS)].contains(&BAD) {
+        if values[..count].contains(&BAD) {
             return Err(RkError::Symbol);
         }
         if count != SYMBOLS {
@@ -92,7 +93,9 @@ impl RecoveryKey {
         }
         let mut rk = Self([0u8; RK_BYTES]);
         rk.0.copy_from_slice(&coded[..RK_BYTES]);
-        if Zeroizing::new(rk.coded())[RK_BYTES..] != coded[RK_BYTES..] {
+        let mut check = Zeroizing::new([0u8; CODED]);
+        rk.coded(&mut check);
+        if check[RK_BYTES..] != coded[RK_BYTES..] {
             return Err(RkError::Check);
         }
         Ok(rk)
@@ -114,11 +117,11 @@ impl RecoveryKey {
         (count != SYMBOLS).then_some(GROUPS)
     }
 
-    fn coded(&self) -> [u8; CODED] {
-        let mut out = [0u8; CODED];
+    /// Writes into the caller's wiped buffer, so no unwiped copy of the key is
+    /// returned by value (Graphify r4876026252 on #1085).
+    fn coded(&self, out: &mut [u8; CODED]) {
         out[..RK_BYTES].copy_from_slice(&self.0);
         out[RK_BYTES..].copy_from_slice(&sha256(&[CHECK, &self.0])[..4]);
-        out
     }
 }
 

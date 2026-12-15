@@ -221,6 +221,19 @@ buffer in a chain of multi-channel DeviceN alternate colour spaces. The
 single-channel lookup has a fixed size of 256 entries. These bounds apply
 to individual buffers and do not establish a total process memory bound.
 
+## Skipped page content
+
+`notice::render_with_notice` returns the transparent page layer and a
+status for the viewer. Composite the layer onto the viewer background
+after rendering. For pages with refusals, a nonzero alpha value anywhere
+on that layer selects the partial-page notice. A fully transparent layer
+selects the whole-page notice, including when a single image or Form
+XObject was refused. Pages without refusals need no coverage scan.
+Keep the layer and its notice together across repaints so a redraw
+requires no rendering or coverage scan. Give each visible page slot
+its own `Announcer` and discard it when the slot leaves the view. Host
+testing does not establish native screen-reader delivery.
+
 ## Tests without `std`
 
 Each fork crate's own unit tests also run without `std` (J's FR-A04

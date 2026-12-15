@@ -27,7 +27,7 @@ import zipfile
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
 import volume_disk
-from run_window_session_net import NETWORK
+from run_window_session_net import NETWORK, apps_ready
 
 APPS = "native-window-session-apps"
 NET = "native-window-session-net"
@@ -45,6 +45,17 @@ OPTIONS = {"-L", "-machine", "-accel", "-cpu", "-smp", "-m", "-display", "-monit
 FLAGS = {"-nodefaults", "-no-reboot"}
 PATH_KEYS = {"file", "romfile"}
 REPLACED = {"-accel", "-display", "-serial"}
+# Pin the base array independently of the bundle. Network profiles append
+# the reviewed NETWORK array only after the launcher itself has matched.
+PINNED_VALUES = {
+    "-nic": {"none"},
+    "-object": {"rng-builtin,id=rng0"},
+    "-device": {
+        "VGA,vgamem_mb=16,romfile=VGA.rom",
+        "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+        "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
+    },
+}
 
 
 def ready(raw: bytes, feature: str) -> bool:
@@ -55,12 +66,13 @@ def ready(raw: bytes, feature: str) -> bool:
     begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
     if lines.count(b"KERNEL:ENTRY") != 1 or begin not in lines or lines.index(b"KERNEL:ENTRY") > lines.index(begin):
         return False
+    if feature == APPS:
+        return apps_ready(raw)
     final = lines[len(lines) - lines[::-1].index(begin):]
     if final.count(end) != 1:
         return False
     masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    expected = 63 if feature == APPS else 31
-    return masks == [f"WINDOW:INITMASK:{expected:020d}".encode()]
+    return masks == [b"WINDOW:INITMASK:00000000000000000031"]
 
 
 def failure_marker(raw: bytes) -> str | None:
@@ -79,6 +91,7 @@ def confined(path: str) -> bool:
 
 def check_options(args: list[str]) -> None:
     """Allowlisted options; a value that could name a host path must be a bundle path under a path key."""
+    required = {(flag, value) for flag in ("-object", "-device") for value in PINNED_VALUES[flag]}
     index = 0
     while index < len(args):
         flag = args[index]
@@ -88,14 +101,24 @@ def check_options(args: list[str]) -> None:
         if flag not in OPTIONS or index + 1 == len(args):
             raise ValueError(f"launcher option {flag!r} is not allowed")
         value = args[index + 1]
+        if flag in PINNED_VALUES and value not in PINNED_VALUES[flag]:
+            raise ValueError(f"unreviewed launcher value for {flag}")
+        if flag in ("-object", "-device"):
+            if (flag, value) not in required:
+                raise ValueError(f"duplicate base launcher entry for {flag}")
+            required.remove((flag, value))
         for part in [] if flag in REPLACED else value.split(","):
             key, equals, target = part.partition("=")
+            if equals and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key):
+                raise ValueError(f"invalid launcher key for {flag}")
             if flag == "-drive" and not equals:
                 raise ValueError(f"launcher -drive part {part!r} has no key")
             if any(c in (target if equals else key) for c in "/\\:~") or ".." in part:
                 if not (equals and key in PATH_KEYS and confined(target)):
                     raise ValueError(f"launcher {flag} {value!r} reaches outside the bundle")
         index += 2
+    if required:
+        raise ValueError("missing base launcher device or object")
 
 
 def check_bundle(bundle: Path, manifest: dict) -> str:
@@ -231,7 +254,10 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError("ready frame is a single colour")
         record["frame_sha256"] = sha256(frame)
         frame.unlink()  # the hash is the evidence; 100 raw frames add nothing
-        if b"POWER:S5:WRITE" in (bundle / serial).read_bytes().splitlines():
+        before_stop = (bundle / serial).read_bytes()
+        if not ready(before_stop, feature):
+            raise RuntimeError("guest lost readiness before the stop request")
+        if b"POWER:S5:WRITE" in before_stop.splitlines():
             raise RuntimeError("guest shutdown began before the stop request")
         stopped = time.monotonic()
         control.deadline = stopped + cold["stop"]["stop_timeout_s"]
@@ -315,10 +341,10 @@ def main() -> int:
     if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") != "desktop-mode":
         raise ValueError("probe or non-product profile")
     session = manifest.get("session", {})
-    if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (3, 10):
-        raise ValueError("three-app profile and process inventory differ")
+    if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (5, 12):
+        raise ValueError("five-app profile and process inventory differ")
     if feature == APPS and options.label != "dev":
-        raise ValueError("the frozen ready mask of 31 does not cover the six-role profile")
+        raise ValueError("the frozen ready mask of 31 does not cover the eight-role profile")
     pwsh = None
     if "Update-BaryonOSVarStore" in script:
         reviewed = ROOT / "tools/windows-qemu/VarStore.ps1"

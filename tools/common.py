@@ -181,12 +181,19 @@ def agent_file(root: Path, relative: str) -> Path:
 
 def agent_source_paths(extra: tuple[str, ...] | list[str] = ()) -> list[str]:
     """The controller index supplies source names; no worker Git metadata is read."""
-    result = subprocess.run([CONTROLLER_GIT, "--no-lazy-fetch", "ls-files", "-z"], cwd=ROOT, check=True,
-                            env=controller_environment(), capture_output=True, text=True)
-    paths = sorted(set(result.stdout.rstrip("\0").split("\0")) | set(extra))
-    for path in paths:
+    result = subprocess.run([CONTROLLER_GIT, "--no-lazy-fetch", "ls-files", "--stage", "-z"], cwd=ROOT,
+                            check=True, env=controller_environment(), capture_output=True, text=True)
+    paths = set(extra)
+    for record in result.stdout.removesuffix("\0").split("\0"):
+        metadata, path = record.split("\t", 1)
+        mode, _, stage = metadata.split()
         agent_relative(path)
-    return paths
+        # Omit indexed aliases only. Explicit targets and checkout substitutions still reach agent_file.
+        if mode != "120000" or stage != "0":
+            paths.add(path)
+    for path in extra:
+        agent_relative(path)
+    return sorted(paths)
 
 
 def stage_agent_source(source: Path, stage: Path, paths: list[str], *,

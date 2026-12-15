@@ -160,6 +160,37 @@ class SourceBoundary(unittest.TestCase):
                     self.source, target, ["allowed", "other"], **limits)
             self.assertEqual(list(target.iterdir()), [])
 
+    def test_controller_index_omits_links_but_keeps_canonical_files_and_explicit_targets(self):
+        skill = ".agents/skills/os-dev/SKILL.md"
+        alias = ".claude/skills/os-dev"
+        canonical = self.source / skill
+        canonical.parent.mkdir(parents=True)
+        canonical.write_text("canonical")
+        link = self.source / alias
+        link.parent.mkdir(parents=True)
+        link.symlink_to("../../.agents/skills/os-dev", target_is_directory=True)
+        with mock.patch.dict(os.environ, {"HOME": str(self.root)}, clear=True), \
+                mock.patch.object(common, "ROOT", self.source):
+            for args in (["init", "-q", "--template="], ["add", "--", skill, alias, "allowed"]):
+                subprocess.run([common.CONTROLLER_GIT, *args], cwd=self.source,
+                               env=common.controller_environment(), check=True)
+            paths = common.agent_source_paths(["new file"])
+            self.assertEqual(paths, [skill, "allowed", "new file"])
+            common.stage_agent_source(self.source, self.stage, paths,
+                                      max_bytes=self.MAX_BYTES, max_files=self.MAX_FILES)
+            self.assertEqual(set(common.agent_source_state(self.stage)), {skill, "allowed"})
+            self.assertEqual((self.stage / skill).read_text(), "canonical")
+            self.assertFalse((self.stage / alias).is_symlink())
+            for extra in (alias, f"{alias}/SKILL.md"):
+                with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "symbolic link"):
+                    common.agent_source_selection_state(self.source, common.agent_source_paths([extra]))
+
+            # A tracked regular file replaced by a link in the checkout must still fail closed.
+            (self.source / "allowed").unlink()
+            (self.source / "allowed").symlink_to("other")
+            with self.assertRaisesRegex(ValueError, "symbolic link"):
+                common.agent_source_selection_state(self.source, common.agent_source_paths())
+
     def test_only_explicit_source_names_enter_disposable_tree(self):
         (self.source / "unlisted").write_text("not source")
         self.stage_source()

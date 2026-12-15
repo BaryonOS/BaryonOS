@@ -84,6 +84,11 @@ fn drawn_label<'a>(
         SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
         SemanticId::CollectionFilter => Some(UI.projects),
         SemanticId::DocumentMenu => Some("···"),
+        SemanticId::RecentlyDeleted => Some(if layout.recently_deleted.width >= 168 {
+            UI.fs_recent
+        } else {
+            UI.fs_recent_short
+        }),
         SemanticId::Rename => Some(UI.editor_rename),
         SemanticId::Organize => Some(UI.editor_organize),
         SemanticId::History => Some(UI.editor_history),

@@ -41,6 +41,9 @@ pub struct Evidence {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Observation {
+    /// Probe word 504 (SCREEN). 1 Material, 2 Editor, 3 ConfirmClose,
+    /// 4 Rename, 5 Organize, 6 History, 7 Filter, 8 Deleted, 9 ConfirmPurge.
+    /// The recovery probe requires 8 and 9 with no loaded draft.
     pub screen: u64,
     pub dirty: bool,
     pub draft_length: u64,
@@ -318,6 +321,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Screen::Organize => 5,
                 Screen::History => 6,
                 Screen::Filter => 7,
+                Screen::Deleted => 8,
+                Screen::ConfirmPurge => 9,
             },
             dirty: self.controller.document().is_dirty(),
             draft_length: draft.map_or(0, |d| d.contents.len() as u64),

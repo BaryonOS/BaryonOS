@@ -87,7 +87,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertNotIn("-netdev", base)
         self.assertIn('$network = $manifest.kernel_feature -cin @("native-window-session-net", "native-window-session-apps")', launcher)
         self.assertIn('$viewer = $manifest.kernel_feature -ceq "native-window-session-apps"', launcher)
-        self.assertIn('$expectedProcesses = if ($viewer) { 10 } elseif ($network) { 9 } else { 8 }', launcher)
+        self.assertIn('$expectedProcesses = if ($viewer) { 12 } elseif ($network) { 9 } else { 8 }', launcher)
         branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
         network, offline = branch.split("} else {")
         # Tested equals delivered: the exact argument list of the native runner's NETWORK.
@@ -113,7 +113,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         apps = []
         names = package.WINDOW_APP_NAMES
         if feature == "native-window-session-apps":
-            names += ("image-viewer-app",)
+            names += ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
         for name in names:
             data = ("app:" + name).encode()
             kernel.extend(data)
@@ -193,8 +193,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 "size_bytes": len(expected),
             })
         self.assertEqual(manifest["kernel_feature"], "native-window-session-apps")
-        self.assertEqual(manifest["session"]["app_count"], 3)
-        self.assertEqual(manifest["session"]["initial_processes"], 10)
+        self.assertEqual(manifest["session"]["app_count"], 5)
+        self.assertEqual(manifest["session"]["initial_processes"], 12)
         self.assertIs(manifest["session"]["authentication_integrated"], False)
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
 
@@ -202,7 +202,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.window_profile("native-window-session-apps")
         material = self.manifest["materiaal"]
         with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
-            for name in ("image-viewer-app", "calculator-app", "network-service"):
+            for name in ("image-viewer-app", "table-editor-app", "diagnostics-help-app",
+                         "calculator-app", "network-service"):
                 with self.subTest(name=name):
                     kernel = self.esp / "kernel.elf"
                     data = kernel.read_bytes()
@@ -217,6 +218,19 @@ class WindowsQemuPackageTests(unittest.TestCase):
             self.save_manifest()
             with self.assertRaisesRegex(ValueError, "reordered"):
                 package.validate_build(self.build, verify_source=False)
+
+    def test_extended_session_rejects_old_inventory_or_swapped_slots(self):
+        self.window_profile("native-window-session-apps")
+        material = self.manifest["materiaal"]
+        apps = material["apps"]
+        with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
+            for wrong, reason in ((apps[:-2], "exact non-probe"),
+                                  (apps[:-2] + apps[-2:][::-1], "reordered")):
+                with self.subTest(reason=reason):
+                    material["apps"] = wrong
+                    self.save_manifest()
+                    with self.assertRaisesRegex(ValueError, reason):
+                        package.validate_build(self.build, verify_source=False)
 
     def test_network_window_profile_requires_its_bound_service(self):
         expected = {"missing": "exact non-probe", "not-embedded": "Network service ELF",

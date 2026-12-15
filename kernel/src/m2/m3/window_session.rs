@@ -28,11 +28,9 @@ const BASE: usize = if cfg!(feature = "native-window-session-net") {
     8
 };
 /// K slot map (#614): A's app slots follow the roles and the network service.
-/// Only slots with an image are spawned: today the FR-A03 image viewer. The
-/// FR-A14 table editor (#1012) and FR-A10 diagnostics (#1046) extend this
-/// count and `process_elf` once their ELFs are on `main`.
+/// Match the compositor slot order after Files and Calculator.
 const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
-    1
+    3
 } else {
     0
 };
@@ -259,6 +257,10 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         net::NET..=net::LAST => net::elf(slot),
         #[cfg(feature = "native-window-session-apps")]
         BASE => include_bytes!(env!("NOS_IMAGE_VIEWER_ELF")),
+        #[cfg(feature = "native-window-session-apps")]
+        n if n == BASE + 1 => include_bytes!(env!("NOS_TABLE_EDITOR_ELF")),
+        #[cfg(feature = "native-window-session-apps")]
+        n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
         _ => panic!("window manifest image outside fixed roles"),
     }
 }

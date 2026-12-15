@@ -26,9 +26,11 @@ class FormatAppOptIn(unittest.TestCase):
                 patch.object(build, "run_logged") as run_logged:
             with self.assertRaises(ValueError) as refused:
                 build.build(None, None)
-            self.assertEqual(str(refused.exception),
-                             "NOS_FORMAT_APP must be one of ['download-portal', 'image-viewer'] "
-                             "with --kernel-feature native-window-session-probe")
+            self.assertEqual(
+                str(refused.exception),
+                "NOS_FORMAT_APP must be one of ['diagnostics-help', 'download-portal', "
+                "'image-viewer', 'table-editor'] and requires --kernel-feature native-window-session-probe",
+            )
             run_logged.assert_not_called()
 
     def test_runner_selects_the_portal_build_inputs(self):

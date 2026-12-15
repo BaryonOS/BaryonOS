@@ -18,13 +18,16 @@ ROOT = Path(__file__).resolve().parents[2]
 COLD = {"candidates": ["C3", "C6"], "count": 100, "ready_p95_max_s": 15.0, "boot_timeout_s": 30, "stop": {"stop_timeout_s": 5},
         "isolation": {"foreign_load_max": 0.05}}
 
-SCRIPT = '''    $arguments = @(
+BASE = [(flag, value) for flag in ("-device", "-object") for value in sorted(cold.PINNED_VALUES[flag])]
+BASE_ARGS = [token for pair in BASE for token in pair]
+BASE_LINES = "".join(f'        "{flag}", "{value}",\n' for flag, value in BASE)
+SCRIPT = f'''    $arguments = @(
         "-L", ".",
         "-accel", $acceleratorArgument,
         "-m", "256M",
         "-display", "sdl",
         "-serial", "file:state/serial.txt",
-        "-no-reboot"
+{BASE_LINES}        "-no-reboot"
     )
 '''
 
@@ -33,7 +36,7 @@ class ColdStartRunner(unittest.TestCase):
     def test_launcher_parity_replaces_only_accel_display_serial(self):
         self.assertEqual(cold.launcher_args(SCRIPT, "state/s.txt", "/q.sock"), [
             "-L", ".", "-accel", "kvm", "-m", "256M", "-display", "none",
-            "-serial", "file:state/s.txt", "-no-reboot", "-qmp", "unix:/q.sock,server=on,wait=off"])
+            "-serial", "file:state/s.txt", *BASE_ARGS, "-no-reboot", "-qmp", "unix:/q.sock,server=on,wait=off"])
 
     def test_unknown_launcher_variable_is_refused(self):
         with self.assertRaises(ValueError):
@@ -52,10 +55,17 @@ class ColdStartRunner(unittest.TestCase):
         self.assertFalse(cold.ready(frame(31), cold.NET))
         self.assertFalse(cold.ready(entry * 2 + frame(31), cold.NET))
         self.assertTrue(cold.ready(entry + frame(31), cold.NET))
-        self.assertTrue(cold.ready(entry + frame(31) + frame(63), cold.APPS))
-        for raw in (frame(31), frame(310), frame(63)[:-2], frame(63) + frame(31),
-                    b"noise" + frame(63), frame(63).split(b"\n", 1)[1]):
-            self.assertFalse(cold.ready(entry + raw, cold.APPS))
+        manifests = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+        startup = entry + manifests
+        self.assertFalse(cold.ready(frame(255), cold.APPS))
+        self.assertFalse(cold.ready(entry + frame(255), cold.APPS))
+        self.assertFalse(cold.ready(entry * 2 + manifests + frame(255), cold.APPS))
+        self.assertFalse(cold.ready(startup + frame(255) + manifests, cold.APPS))
+        self.assertTrue(cold.ready(startup + frame(31) + frame(255), cold.APPS))
+        for raw in (frame(31), frame(63), frame(310), frame(255)[:-2], frame(255) + frame(31),
+                    b"noise" + frame(255), frame(255).split(b"\n", 1)[1]):
+            self.assertFalse(cold.ready(startup + raw, cold.APPS))
+        self.assertFalse(cold.ready(startup + frame(255) + b"WINDOW:FAULT_SLOT:00000000000000000011\n", cold.APPS))
         self.assertFalse(cold.ready(entry + frame(310), cold.PLAIN))
         with self.assertRaises(ValueError):
             cold.ready(frame(31), "native-window-session-probe")
@@ -81,6 +91,31 @@ class ColdStartRunner(unittest.TestCase):
         script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
         self.assertIn("file=fat:esp", " ".join(cold.launcher_args(script, "state/s.txt", "/q.sock")))
 
+    def test_pinned_device_and_object_entries_cannot_be_dropped_or_duplicated(self):
+        script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
+        # Positive control: the shipped launcher passes device validation for PLAIN.
+        args = cold.launcher_args(script, "s", "q")
+        lines = script.splitlines(keepends=True)
+        start = lines.index("    $arguments = @(\n") + 1
+        end = lines.index("    )\n", start)
+        for flag, value in BASE:
+            self.assertIn(value, args)
+            needle = f'"{flag}", "{value}"'
+            # Match the parser's own normalisation, so the trailing-comma-free
+            # final array item is found and mutated like every other entry.
+            hits = [index for index, line in enumerate(lines)
+                    if line.strip().rstrip(",") == needle]
+            self.assertEqual(len(hits), 1, f"expected one launcher line for {needle}")
+            index = hits[0]
+            # Rebuild just the base array to preserve valid separators even
+            # when the last device is omitted or duplicated.
+            for count in (0, 2):
+                block = lines[start:index] + [lines[index]] * count + lines[index + 1:end]
+                base = ",\n".join(line.rstrip().removesuffix(",") for line in block) + "\n"
+                mutated = "".join(lines[:start]) + base + "".join(lines[end:])
+                with self.subTest(entry=needle, count=count), self.assertRaises(ValueError):
+                    cold.launcher_args(mutated, "s", "q")
+
     def test_host_paths_and_unknown_options_are_refused(self):
         for line in ['"-drive", "if=virtio,format=raw,file=/etc/passwd"', '"-drive", "if=virtio,file=../out.img"',
                      '"-object", "rng-random,id=r,filename=/dev/urandom"', '"-device", "loader,file=C:\\boot.bin"',
@@ -92,6 +127,20 @@ class ColdStartRunner(unittest.TestCase):
             cold.launcher_args(SCRIPT.replace('"-L", "."', '"-L", "/usr/share/qemu"'), "s", "q")
         cold.launcher_args(SCRIPT.replace('"-no-reboot"', '"-drive", "if=virtio,readonly=on,file=fat:esp",\n'
                                           '        "-no-reboot"'), "s", "q")
+
+    def test_base_launcher_cannot_select_other_backends_or_malformed_keys(self):
+        for flag, value in [
+            ("-nic", "bridge,br=test"),
+            ("-nic", "tap,script=x"),
+            ("-device", "usb-host,hostbus=1,hostaddr=2"),
+            ("-device", "VGA,vgamem_mb=32,romfile=VGA.rom"),
+            ("-object", "rng-builtin,id=other"),
+            ("-drive", "if=virtio,bad/key=x,file=fat:esp"),
+            ("-drive", "if=virtio,=x,file=fat:esp"),
+        ]:
+            with self.subTest(flag=flag, value=value), self.assertRaises(ValueError):
+                cold.launcher_args(SCRIPT.replace('"-no-reboot"', f'"{flag}", "{value}"'), "s", "q")
+        cold.check_options(["-nic", "none", *BASE_ARGS])
 
     def test_manifest_must_cover_every_file_and_name_one_launcher(self):
         def check(files, listed=None, hashes=None):

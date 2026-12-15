@@ -1104,6 +1104,48 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
 
+    def test_native_system_joins_independent_network_suites_before_capture(self):
+        # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        pair, = [s for s in steps if "tools/test_net_system.py" in s.get("run", "")]
+        self.assertNotIn("if", pair)
+        fixture = r'''
+python3() {
+    case "$*" in
+        "-B -u tools/test_net_system.py") role=net ;;
+        "-B -m unittest tools.tests.test_net_link") role=unit ;;
+        "-B tools/build.py --kernel-feature test-system-net-link") role=build ;;
+        "-B -u tools/run_net_link.py --case normal") role=normal ;;
+        "-B -u tools/run_net_link.py --case nostatus") role=nostatus ;;
+        "-B tools/build.py --kernel-feature test-system-net-link-storm") role=rebuild ;;
+        "-B -u tools/run_net_link.py --case storm") role=storm ;;
+        "-B tools/capture_system.py --network --destination docs/verification/full-release-network-ci") role=capture ;;
+        *) return 42 ;;
+    esac
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    if [[ "$role" != net ]]; then echo "$role" >> order; fi
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        roles = ["unit", "build", "normal", "nostatus", "rebuild", "storm"]
+        for fail in ("none", "net", "capture", *roles):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in pair["env"].items()}
+                env.update(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, FAIL=fail)
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + pair["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                expected = roles[:roles.index(fail) + 1] if fail in roles else roles
+                if fail != "net":
+                    expected = [*expected, "capture"]
+                self.assertEqual((root / "order").read_text().splitlines(), expected)
+                for role in ["net", *expected]:
+                    target = "system-net-ci" if role in ("net", "capture") else "net-link-ci"
+                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else target
+                    self.assertEqual((root / role).read_text().splitlines(), [
+                        str(root / "build" / build), str(root / "target" / target), str(root / "target" / target)])
+
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads
         and the merge-hold re-check and retired-group cleanup."""
@@ -4394,6 +4436,7 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "ai-model-reader",
     "ai-reference-forward",
     "audio-clip",
+    "diagnostics-help",
     "document-export",
     "document-import",
     "download-portal",
