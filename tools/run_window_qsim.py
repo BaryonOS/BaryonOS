@@ -27,7 +27,7 @@ SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
 FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
 FIELDS = ("DESKTOP", "SERVICE_CASES", "REPLIES", "REQUESTS", "MAX_WORK", "CANCELLATIONS",
-          "DEADLINES", "COMPLETED", "PEAK_ARENA", "CALLER_CASES")
+          "DEADLINES", "COMPLETED", "PEAK_ARENA", "CALLER_CASES", "JOB_TICKS")
 
 
 def validate_serial(text: str, status: int) -> list[dict]:
@@ -37,21 +37,28 @@ def validate_serial(text: str, status: int) -> list[dict]:
     lines = text.splitlines()
     positions = [i for i, line in enumerate(lines) if line.startswith("QSIMJOB:")]
     markers = [lines[i] for i in positions]
-    if (len(markers) != 2 + 2 * len(FIELDS) or markers[0] != "QSIMJOB:MANIFEST:PASS"
+    if (len(markers) != 6 + 2 * len(FIELDS) or markers[0] != "QSIMJOB:MANIFEST:PASS"
             or markers[-1] != "QSIMJOB:CLEANUP:PASS"):
         raise ValueError("Missing or repeated local job evidence")
-    if not (positions[0] < lines.index(SERVICES_READY) < positions[1]
-            < positions[-2] < lines.index("SYSTEM:LOCK:LOCKED")
-            < positions[-1] < lines.index("WINDOW:CLEANUP:PASS")):
+    if not (positions[2] < lines.index(SERVICES_READY) < positions[3]
+            < positions[-3] < lines.index("SYSTEM:LOCK:LOCKED")
+            < positions[-2] < positions[-1] < lines.index("WINDOW:CLEANUP:PASS")):
         raise ValueError("Jobs or cleanup outside the live desktop")
+    # The eight roles, NET and three extra apps occupy PIDs 1 through 12.
+    if (run_qsim_job.number(markers[1], "QSIMJOB:SERVICE_PID:") != 13
+            or run_qsim_job.number(markers[2], "QSIMJOB:CLIENT_PID:") != 14
+            or run_qsim_job.number(markers[-3], "QSIMJOB:SESSION_ALIVE_TICKS:") == 0
+            or run_qsim_job.number(markers[-2], "QSIMJOB:CLEANUP_FRAMES:") == 0):
+        raise ValueError("Missing simulator identity, session liveness or cleanup evidence")
     runs = []
     for case in range(2):
-        at = 1 + case * len(FIELDS)
+        at = 3 + case * len(FIELDS)
         counts = {name: run_qsim_job.number(markers[at + i], f"QSIMJOB:{name}:")
                   for i, name in enumerate(FIELDS)}
         if (counts["DESKTOP"] != case + 1 or counts["SERVICE_CASES"] != 15 or counts["CALLER_CASES"] != 15
                 or counts["REQUESTS"] != 7 or counts["REPLIES"] != 7 or counts["COMPLETED"] != 2
                 or counts["CANCELLATIONS"] != 1 or counts["DEADLINES"] != 1
+                or not 0 < counts["JOB_TICKS"] < 4000
                 or not 0 < counts["MAX_WORK"] <= 1_048_576 or not 0 < counts["PEAK_ARENA"] <= 65536):
             raise ValueError("Unexpected job identity, reference cases or resource evidence")
         runs.append(counts)

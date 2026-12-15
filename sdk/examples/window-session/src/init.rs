@@ -221,6 +221,8 @@ fn run() -> ! {
             if let Some(run) = local {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
+                    // Time can cross the deadline while draining earlier registry messages.
+                    jobs.expire(tick());
                     if m.tag() == CONTROL && jobs.finish(m.payload(), boot.generation).is_some() {
                         continue;
                     }
@@ -238,9 +240,12 @@ fn run() -> ! {
                         rejected += 1;
                         continue;
                     }
+                    let start = tick();
+                    // Read-only observation of the same monotonic start as the deadline.
+                    support::put(576, start);
                     if !active
                         || !jobs
-                            .begin(boot.generation, tick())
+                            .begin(boot.generation, start)
                             .is_some_and(|job| try_send(run, &job.request()))
                     {
                         jobs.fail(boot.generation);

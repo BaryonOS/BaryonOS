@@ -36,6 +36,8 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         b"QSIM_CAPACITY",
     );
     serial::write(b"QSIMJOB:MANIFEST:PASS\n");
+    print_number(b"QSIMJOB:SERVICE_PID:", service);
+    print_number(b"QSIMJOB:CLIENT_PID:", caller);
 }
 
 /// Only aggregate reference-suite counters, observed once after the
@@ -43,13 +45,20 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
 pub(super) fn observe(s: &State) {
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static LAST: AtomicU64 = AtomicU64::new(0);
-    if [COMP, CALLER, SERVICE]
+    static SECOND_AT: AtomicU64 = AtomicU64::new(0);
+    if [INIT, COMP, CALLER, SERVICE]
         .iter()
         .any(|&i| s.processes[i].status == Status::Dead)
     {
         return;
     }
     let count = word(s, COMP, 920);
+    // Observe both roles again on a later tick, before the user locks the session.
+    let second = SECOND_AT.load(Relaxed);
+    if second != 0 && s.ticks > second {
+        print_number(b"QSIMJOB:SESSION_ALIVE_TICKS:", s.ticks - second);
+        SECOND_AT.store(0, Relaxed);
+    }
     if LAST.swap(count, Relaxed) == count || count == 0 {
         return;
     }
@@ -67,16 +76,34 @@ pub(super) fn observe(s: &State) {
         print_number(name, word(s, SERVICE, offset));
     }
     print_number(b"QSIMJOB:CALLER_CASES:", word(s, CALLER, 56));
+    print_number(
+        b"QSIMJOB:JOB_TICKS:",
+        s.ticks.saturating_sub(word(s, INIT, 576)),
+    );
+    if count == 2 {
+        SECOND_AT.store(s.ticks, Relaxed);
+    }
 }
 
 pub(super) fn finish(s: &mut State) {
+    let free = s.free_count();
+    let mut released = 0;
     for slot in [CALLER, SERVICE] {
-        if s.processes[slot].status != Status::Dead {
-            let pid = s.processes[slot].pid;
+        let p = &s.processes[slot];
+        if p.status != Status::Dead {
+            released += p.count
+                + p.kernel_frames.len()
+                + p.paging.as_ref().map_or(0, |x| x.owned_table_count());
+            let pid = p.pid;
             m4::engine().process_died(pid, PROCESS_KILLED, 0);
             s.processes[slot].status = Status::Dying;
             s.cleanup(slot);
         }
     }
+    require(
+        free.checked_add(released) == Some(s.free_count()),
+        b"QSIM_FRAME_COUNT",
+    );
+    print_number(b"QSIMJOB:CLEANUP_FRAMES:", released as u64);
     serial::write(b"QSIMJOB:CLEANUP:PASS\n");
 }

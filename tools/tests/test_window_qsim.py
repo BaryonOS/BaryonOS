@@ -11,17 +11,28 @@ import run_window_qsim as runner
 
 
 def transcript():
-    lines = ["KERNEL:ENTRY", "QSIMJOB:MANIFEST:PASS", "WINDOW:MANIFEST:PASS", runner.SERVICES_READY]
+    lines = ["KERNEL:ENTRY", "QSIMJOB:MANIFEST:PASS", f"QSIMJOB:SERVICE_PID:{13:020d}",
+             f"QSIMJOB:CLIENT_PID:{14:020d}", "WINDOW:MANIFEST:PASS", runner.SERVICES_READY]
     for sequence in (1, 2):
-        values = (sequence, 15, 7, 7, 16384, 1, 1, 2, 1024, 15)
+        values = (sequence, 15, 7, 7, 16384, 1, 1, 2, 1024, 15, 100)
         lines.extend(f"QSIMJOB:{field}:{value:020d}" for field, value in zip(runner.FIELDS, values, strict=True))
-    lines += ["SYSTEM:LOCK:LOCKED", "QSIMJOB:CLEANUP:PASS", "WINDOW:LIVE_PROCESSES:" + "0" * 20,
+    lines += [f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", "SYSTEM:LOCK:LOCKED",
+              f"QSIMJOB:CLEANUP_FRAMES:{50:020d}", "QSIMJOB:CLEANUP:PASS", "WINDOW:LIVE_PROCESSES:" + "0" * 20,
               "WINDOW:LIVE_HANDLES:" + "0" * 20, "WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS",
               "M1:PASS", "POWER:S5:WRITE"]
     return "\n".join(lines) + "\n"
 
 
 class DesktopQuantum(unittest.TestCase):
+    def test_complete_pid_pair_and_session_lifetime_are_required(self):
+        raw = transcript()
+        self.assertEqual([run["JOB_TICKS"] for run in runner.validate_serial(raw, 0)], [100, 100])
+        for line in (f"QSIMJOB:SERVICE_PID:{13:020d}", f"QSIMJOB:CLIENT_PID:{14:020d}",
+                     f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", f"QSIMJOB:CLEANUP_FRAMES:{50:020d}"):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(line + "\n", ""), 0)
+
+
     def test_only_two_live_budgeted_jobs_and_guest_s5_are_accepted(self):
         raw = transcript()
         self.assertEqual(len(runner.validate_serial(raw, 0)), 2)

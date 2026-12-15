@@ -968,6 +968,10 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn survivable_fault(slot: usize) -> bool {
+    #[cfg(feature = "native-window-session-qsim")]
+    if matches!(slot, qsim::SERVICE | qsim::CALLER) {
+        return true;
+    }
     slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
 /// Kernel return-layout validation rejected saved user registers before iret.
@@ -1491,6 +1495,10 @@ pub(super) fn poll(s: &mut State) {
 /// network slots that may exit (window_net.rs); otherwise it is critical.
 #[inline(always)]
 fn other_exit(_s: &State, _slot: usize) {
+    #[cfg(feature = "native-window-session-qsim")]
+    if matches!(_slot, qsim::SERVICE | qsim::CALLER) {
+        return;
+    }
     #[cfg(feature = "test-window-session-net-resolve")]
     if net::exit(_s, _slot) {
         return;
