@@ -471,18 +471,30 @@ fn reading_order_guard(ui: &mut Controller<'_, Port>, seq: &mut u64, name: &str)
             } else {
                 (at + 1) % order.len()
             }];
-            // Moving into or along a scrolling list may bring an off-screen
-            // row into view; that row is not in the tree taken before Tab.
-            let row = |id: &SemanticId| matches!(id, SemanticId::Object(_));
-            let scrolls = row(&next) && (row(&expected) || row(&order[at]));
             assert!(
-                next == expected || (scrolls && !order.contains(&next)),
+                follows_order(&order, at, expected, next),
                 "{name}: Tab{} from {:?} went to {next:?}, semantic order says {expected:?}",
                 if reverse { " (reverse)" } else { "" },
                 order[at]
             );
         }
     }
+}
+
+// Only material rows can scroll outside this order. Deleted rows have
+// already been expanded to the complete list, including off-screen entries.
+fn follows_order(order: &[SemanticId], at: usize, expected: SemanticId, next: SemanticId) -> bool {
+    let row = |id| matches!(id, SemanticId::Object(_));
+    next == expected || (row(next) && (row(expected) || row(order[at])) && !order.contains(&next))
+}
+
+#[test]
+fn skipped_deleted_rows_never_count_as_scrolled_material_rows() {
+    use SemanticId::DeletedItem;
+    let order = [DeletedItem(1), DeletedItem(2), SemanticId::FormCancel];
+    assert!(!follows_order(&order, 0, order[1], DeletedItem(3)));
+    assert!(!follows_order(&order, 1, order[2], DeletedItem(3)));
+    assert!(follows_order(&order, 0, order[1], order[1]));
 }
 
 #[derive(Clone, Copy, Debug)]

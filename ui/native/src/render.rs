@@ -375,6 +375,20 @@ impl Layout {
             height: 44,
         }
     }
+    pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
+        let mut layout = Self::for_screen(viewport, screen);
+        if screen == Screen::Deleted && deleted > layout.deleted_rows() {
+            let back = &mut layout.form_cancel;
+            layout.list_previous = Rect { width: 44, ..*back };
+            layout.list_next = Rect {
+                x: back.x + 52,
+                ..layout.list_previous
+            };
+            back.x += 104;
+            back.width -= 104;
+        }
+        layout
+    }
     /// One "Recent verwijderd" row per line between the heading and the footer.
     pub fn deleted_slot(self, row: usize) -> Rect {
         Rect {
@@ -573,7 +587,8 @@ impl<'a> Frame<'a> {
         }
     }
     pub fn new(view: View<'a>) -> Self {
-        let layout = Layout::for_screen(view.viewport, view.screen);
+        let layout =
+            Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
             view,
             layout,
@@ -1866,6 +1881,30 @@ impl<'a> Frame<'a> {
                         Some(Focus::FormConfirm),
                         any,
                     );
+                    let rows = l.deleted_rows();
+                    if workspace.deleted().len() > rows {
+                        let top = workspace.deleted_scroll();
+                        push(
+                            SemanticId::PreviousPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_previous,
+                            None,
+                            l.list_previous,
+                            Some(Focus::Previous),
+                            top > 0,
+                        );
+                        push(
+                            SemanticId::NextPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_next,
+                            None,
+                            l.list_next,
+                            Some(Focus::Next),
+                            top + rows < workspace.deleted().len(),
+                        );
+                    }
                 }
                 push(
                     SemanticId::FormCancel,
@@ -2633,6 +2672,21 @@ impl Paint<'_> {
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                 );
+                let rows = l.deleted_rows();
+                if workspace.deleted().len() > rows {
+                    self.arrow(
+                        l.list_previous,
+                        true,
+                        view.focus == Focus::Previous,
+                        scroll > 0,
+                    );
+                    self.arrow(
+                        l.list_next,
+                        false,
+                        view.focus == Focus::Next,
+                        scroll + rows < workspace.deleted().len(),
+                    );
+                }
             }
             Screen::ConfirmPurge => {
                 let Some(_) = workspace.deleted().get(workspace.selected_deleted) else {

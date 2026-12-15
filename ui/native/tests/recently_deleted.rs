@@ -820,3 +820,81 @@ fn new_draft_can_be_saved_but_not_deleted_until_committed() {
         assert_eq!(ui.view().status, Status::Deleted);
     });
 }
+
+#[test]
+fn compact_pointer_pages_both_ways_and_restores_only_the_selected_row() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = seeded();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            select_second_deleted_row_by_click(&mut ui, &mut input);
+            let s = scale.factor();
+            ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                .unwrap();
+            let requests = host.borrow().requests.len();
+            for (id, index) in [(SemanticId::PreviousPage, 0), (SemanticId::NextPage, 1)] {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+                let arrow = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == id)
+                    .expect("paging button");
+                assert!(arrow.enabled && arrow.actions.activate);
+                assert_eq!((arrow.bounds.width, arrow.bounds.height), (44 * s, 44 * s));
+                let bounds = arrow.bounds;
+                input.click(&mut ui, bounds);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(index));
+                assert_eq!(ui.view().workspace.deleted_scroll(), index);
+                assert_eq!(host.borrow().requests.len(), requests);
+                assert_eq!(ui.view().workspace.deleted().len(), 2);
+            }
+            let layout = Frame::new(ui.view()).layout();
+            input.click(&mut ui, layout.form_restore.physical(scale));
+            assert_eq!(names(&ui), ["Boodschappen"]);
+            input.alt_r(&mut ui);
+            assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        }
+    });
+}
+
+#[test]
+fn returning_to_files_unloads_the_clean_editor_before_a_refused_row_delete() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.open(1).unwrap();
+        ui.insert("Mijn ").unwrap();
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert!(ui.document().is_dirty());
+        assert_eq!(ui.view().contents, Some("Mijn Brood, kaas."));
+        ui.save().unwrap();
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(ui.document().draft().is_none());
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        host.borrow_mut()
+            .seed_named(0, b"Reisnotities", b"Ander werk.");
+        let conflict = Error::Storage(StorageError::Conflict);
+        assert_eq!(
+            input.key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            ),
+            Err(conflict)
+        );
+        assert_eq!(ui.view().status, Status::Failed(conflict));
+        assert!(ui.document().draft().is_none());
+        assert_eq!(host.borrow_mut().bytes(1), b"Mijn Brood, kaas.");
+    });
+}
