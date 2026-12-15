@@ -55,6 +55,21 @@ class HostLogRouting(unittest.TestCase):
                     expected = original + '\n' if original else ''
                     self.assertEqual((destination / (self.stem + member)).read_text(), expected)
 
+    def test_sibling_capture_suites_reject_links_in_their_own_build_roots(self):
+        import capture_m6b
+        import capture_m6c
+
+        outside = self.root / "other.json"
+        outside.write_text("{}")
+        for tool, phase in ((capture_m6b, "m6b"), (capture_m6c, "m6c")):
+            with self.subTest(phase=phase), patch.object(tool, "ROOT", self.root), \
+                    patch.object(tool, "BUILD", self.build), patch.object(tool, "source_hash", return_value="fixture"):
+                suite = self.build / f"{phase}-test-results.json"
+                suite.symlink_to(outside)
+                with self.assertRaisesRegex(ValueError, "evidence source"):
+                    tool.capture()
+                self.assertFalse((self.root / "docs" / "verification" / phase).exists())
+
     def test_suite_and_guest_reports_refuse_source_links(self):
         self.write_fixture('.stderr.txt')
         suite = self.build / "m6-test-results.json"

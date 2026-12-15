@@ -78,7 +78,7 @@ def check_host_group(name, evidence, expected_hashes, seen=None):
         raise ValueError('Host logs changed after the gate')
     command = [sys.executable if program == 'python' else program, *arguments]
     command[0] = shutil.which(command[0], path=environment()['PATH']) or command[0]
-    metadata = read_json(files[1])
+    metadata = read_json(files[1], BUILD)
     if (not isinstance(metadata, dict)
             or metadata.get('command') != command or metadata.get('cwd') != str(ROOT)
             or type(metadata.get('returncode')) is not int or metadata['returncode'] != 0
@@ -115,8 +115,8 @@ def check_run(directory,report,frozen):
     raw_checks(directory,report,frozen)
     case=report['case']
     image=inside_run(report['volume_path'])
-    metadata=read_json(directory/'volume-manifest.json')
-    if metadata!=read_json(image.parent/'volume.json'):
+    metadata=read_json(directory/'volume-manifest.json', BUILD)
+    if metadata!=read_json(image.parent/'volume.json', BUILD):
         raise ValueError('Volume manifest changed after run')
     volume=Volume(image.parent,metadata['seed'],synthetic_initial(metadata['seed'],metadata['variant']),
                   metadata['variant'],metadata['identity'])
@@ -129,7 +129,7 @@ def check_run(directory,report,frozen):
     oracle=verify_volume(volume,report['stdout'],case=case,before=before)
     if not oracle['passed'] or oracle!=report['disk_oracle']:
         raise ValueError('Independent external disk oracle failed')
-    manifest=read_json(directory/'build-manifest.json')
+    manifest=read_json(directory/'build-manifest.json', BUILD)
     feature='milestone-m6c' if case=='normal' else 'test-m6c-'+case
     if (manifest.get('kernel_feature')!=feature or manifest.get('loader_feature') is not None
             or manifest['source_sha256']!=frozen
@@ -154,7 +154,7 @@ def check_run(directory,report,frozen):
     elif not normal_success(report['raw_qemu_exit'],report['stdout'],report['timed_out'],case):
         raise ValueError('Raw normal guest evidence failed')
     if case=='recover':
-        previous=inside_run(report['previous_stage']); old=read_json(previous/'result.json')
+        previous=inside_run(report['previous_stage']); old=read_json(previous/'result.json', BUILD)
         if (previous==directory or old.get('case') in ('recover','corrupt','legacy') or old.get('passed') is not True
                 or old['source_sha256']!=frozen or old['volume_path']!=report['volume_path']
                 or old['disk_oracle']['identity']!=volume.identity
@@ -176,7 +176,7 @@ def archive_destination(destination=None):
 
 def capture(destination=None):
     destination = archive_destination(destination)
-    suite=read_json(BUILD/'m6c-test-results.json'); frozen=source_hash()
+    suite=read_json(BUILD/'m6c-test-results.json', BUILD); frozen=source_hash()
     if (suite.get('status')!='completed' or suite.get('passed') is not True
             or suite.get('source_sha256')!=frozen or suite.get('host_test_sha256')!=test_sources()):
         raise ValueError('Only a complete passed gate on unchanged source/tests can be captured')
@@ -189,7 +189,7 @@ def capture(destination=None):
         evidence=Path(group['evidence'])
         if not evidence.is_absolute(): evidence=ROOT/evidence
         if case is not None:
-            directory=inside_run(evidence); report=read_json(directory/'result.json')
+            directory=inside_run(evidence); report=read_json(directory/'result.json', BUILD)
             if case=='m1':
                 check_m1_run(directory,report,frozen)
             else:
@@ -201,7 +201,7 @@ def capture(destination=None):
         else:
             if name=='same-binary-two-canary-images':
                 evidence=evidence.resolve(strict=True); evidence.relative_to((BUILD/'logs').resolve())
-                saved=read_json(evidence); a,b=by_name['normal-a'],by_name['normal-b']
+                saved=read_json(evidence, BUILD); a,b=by_name['normal-a'],by_name['normal-b']
                 checks=dict(same_kernel=a['artifact_sha256']['esp/kernel.elf']==b['artifact_sha256']['esp/kernel.elf'],
                     same_loader=a['artifact_sha256']['esp/EFI/BOOT/BOOTX64.EFI']==b['artifact_sha256']['esp/EFI/BOOT/BOOTX64.EFI'],
                     different_canary_images=a['disk_oracle']['sha256_initial']!=b['disk_oracle']['sha256_initial'],
