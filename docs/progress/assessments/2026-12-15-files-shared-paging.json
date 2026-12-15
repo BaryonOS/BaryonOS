@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "93c381719dc3dd6cac4df45389efdba0bd130d6f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/recovery-pointer-1215",
+  "task": "Keep pointer paging and recovery within the native image limit",
+  "previous_score": 46,
+  "summary": "Reused paging arrows across the two file lists. Native build and all four file probes passed with raw 33 before an assessment-only merge. Both UI locales, SDK, formatting and lint passed. No hardware evidence or score change."
+}

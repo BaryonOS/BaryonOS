@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "cbedd7529b5ea90b8dabf183664825bd8273250d",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p02-t3-step3b-n3",
+  "task": "P02-T3 slice 3 step 3b N3: volume domain 1 bound to the guest (VOLUME word 168) with the domain-0 refusal and domain-1 positive tests, a boot identity check and a domain-1-untouched disk oracle",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. VOLUME word 168 is now the guest PID. At boot the kernel requires that this PID holds a SEND reaching the domain-1 ingress and differs from the domain-0 client (CLIENT_AUTHORITY). In the normal stage the guest's domain-0 STAT on its domain-1 pair is refused with Access (DOMAIN0_REFUSAL) and a read-only pass over every domain-1 object and collection is served and empty (DOMAIN1_SERVED). The disk oracle requires domain 1 untouched until the sealed record framing can be validated. The native NAS gate passes 19/19 stages; mutations fail CLIENT_AUTHORITY and DOMAIN1_SERVED (raw 35). The sealed checkpoint round trip and restore remain open, so P02 stays open.",
+  "criteria": [
+    "P02"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0711173c816be35bfdc0a8e2c70b23fc81e597e8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/tls-evidence-1215",
+  "task": "Preserve guest errors when TLS1 peer cleanup times out",
+  "previous_score": 46,
+  "summary": "The host suite ran 1951 tests with 15 skips. The three TLS1 guest cases each returned raw 33. A separate cleanup timeout no longer replaces an earlier guest error. Missing fixture inventories are rejected. No hardware evidence or new acceptance points."
+}

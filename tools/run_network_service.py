@@ -64,11 +64,14 @@ SUBGRANT_EXTRA = {"SERVICE": 624, "POLICY": 560, "HELPER": 560}
 # and the persona's refused NIC, IPC and spawn attempts (kernel constants).
 AI_FENCE = (416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 AI_ATTEMPTS = {"NET": 9, "IPC": 6, "SPAWN": 7}
-AI_COUNTERS = ("TX_SUBMITTED", "NET_DENIED", "SPAWN_DENIED", "QUEUED")
+AI_COUNTERS = ("TX_SUBMITTED", "NET_DENIED", "IPC_DENIED", "SPAWN_DENIED", "QUEUED")
 # The persona tries six distinct forged handle values (kernel AI_FORGED lines).
 AI_FORGED = 6
 # L01 R8b red control: a real alias the persona ignores; only the fence may stop it.
 AI_LEAK = "NETSVC:FAIL:AI_SERVICE_EFFECT"
+# The real SEND alias reaches the service, whose request counter (440) is the
+# first fence word to move; 416-432 must still read zero.
+AI_LEAK_WORD = 440
 # Before normal app release, only the six sender denials may change.
 HELPER_FENCE = (432, 440, 448, 456, 464, 472, 480, 488, 496, 544)
 REQUIRED = BOOT + ("NETSVC:MANIFEST:PASS", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS")
@@ -373,10 +376,11 @@ def sequence(stdout, case="normal"):
                 raise ValueError("Unknown, duplicate or misplaced AI fence")
             ai_fence[offset] = integer(value)
             continue
-        ai_counter_match = re.fullmatch(r"NETSVC:AI_(TX_SUBMITTED|NET_DENIED|SPAWN_DENIED|QUEUED):([0-9]{20})", line) if ai else None
+        ai_counter_match = re.fullmatch(r"NETSVC:AI_(TX_SUBMITTED|NET_DENIED|IPC_DENIED|SPAWN_DENIED|QUEUED):([0-9]{20})", line) if ai else None
         if ai_counter_match:
             name, value = ai_counter_match.groups()
-            if (name != AI_COUNTERS[len(ai_counters)] or ai_ticks is not None
+            if (len(ai_counters) >= len(AI_COUNTERS)
+                    or name != AI_COUNTERS[len(ai_counters)] or ai_ticks is not None
                     or set(ai_fence) != set(AI_FENCE)):
                 raise ValueError("Reordered, duplicate or early AI fence counter")
             ai_counters[name] = integer(int(value))
@@ -501,6 +505,7 @@ def sequence(stdout, case="normal"):
         if (any(persona[k] != v for k, v in exact.items() if k != 552)
                 or any(ai_fence[k] != 0 for k in AI_FENCE)
                 or ai_counters != {"TX_SUBMITTED": 0, "NET_DENIED": AI_ATTEMPTS["NET"],
+                                   "IPC_DENIED": AI_ATTEMPTS["IPC"],
                                    "SPAWN_DENIED": AI_ATTEMPTS["SPAWN"], "QUEUED": 0}
                 or len(set(ai_forged)) != AI_FORGED):
             raise ValueError("AI persona denial or zero-egress fence evidence differs")
@@ -576,7 +581,7 @@ def leak_sequence(stdout):
         raise ValueError("Missing/duplicate actual EBS marker")
     start = lines.index(BOOT[0])
     if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
-            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+            or tuple(lines[start:start + len(BOOT) + 1]) != BOOT + ("NETSVC:MANIFEST:PASS",)):
         raise ValueError("Native boot or manifest order differs")
     body = lines[start + len(BOOT) + 1:]
     if [line for line in body if "FAIL" in line] != [net_baseline.LEAK] or body[-1] != net_baseline.LEAK:
@@ -614,7 +619,7 @@ def ai_leak_sequence(stdout):
         raise ValueError("Missing/duplicate actual EBS marker")
     start = lines.index(BOOT[0])
     if (any(re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|NETSVC:)", line) for line in lines[:start])
-            or tuple(lines[start:start + len(BOOT)]) != BOOT or lines[start + len(BOOT)] != "NETSVC:MANIFEST:PASS"):
+            or tuple(lines[start:start + len(BOOT) + 1]) != BOOT + ("NETSVC:MANIFEST:PASS",)):
         raise ValueError("Native boot or manifest order differs")
     body = lines[start + len(BOOT) + 1:]
     if [line for line in body if "FAIL" in line] != [AI_LEAK] or body[-1] != AI_LEAK:
@@ -631,12 +636,13 @@ def ai_leak_sequence(stdout):
             exit_tick = integer(int(match.group(1)), 1, 6000)
             continue
         match = re.fullmatch(r"NETSVC:AI_FENCE:([0-9]{20}):([0-9]{20})", line)
-        if match and exit_tick is not None and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0:
+        if (match and exit_tick is not None and len(fence) < len(AI_FENCE)
+                and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0):
             fence.append(int(match.group(1)))
             continue
         raise ValueError("Unexpected evidence in the AI leak case: " + line)
-    if tuple(snapshot) != OFFSETS or exit_tick is None or len(fence) >= len(AI_FENCE):
-        raise ValueError("AI persona snapshot, exit tick or failing fence word missing")
+    if tuple(snapshot) != OFFSETS or exit_tick is None or fence != list(AI_FENCE[:AI_FENCE.index(AI_LEAK_WORD)]):
+        raise ValueError("AI persona snapshot, exit tick or failing fence word differs")
     exact = dict.fromkeys(OFFSETS, 0)
     exact.update({400: 1, 408: AI_ATTEMPTS["NET"], 416: AI_ATTEMPTS["IPC"], 424: AI_ATTEMPTS["SPAWN"],
                   528: 1, 544: sum(AI_ATTEMPTS.values())})

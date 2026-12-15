@@ -4,8 +4,8 @@ use capability_core::{Cap, Engine, Message, SEND};
 use nieuw_os_catalog_client::{Delivery, Transport};
 use nieuw_os_document_session::{
     volume::{
-        Buffers, DocumentSession, Error, HistoryPrefix, ListEntry, ListFilter, SaveProgress,
-        VolumeSession,
+        Buffers, Deleted, DocumentSession, Error, HistoryPrefix, ListEntry, ListFilter,
+        SaveProgress, VolumeSession,
     },
     EditMode, SaveOutcome,
 };
@@ -17,7 +17,7 @@ use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
     table::{self, Table},
-    upload, wire, Disk, Status, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
+    upload, wire, Disk, Status, NAME, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
 };
 
 const EPOCH: u64 = 17;
@@ -73,15 +73,23 @@ enum Fault {
     CapReply,
     BadReply,
     ShortRead,
+    StaleRead,
     DropMutation,
+    LegacyNames,
     WrongObject,
     RefreshRead,
     BeforeEnqueue,
     CrashOnReceive,
     ChangedListClock,
+    ChangedSearchOnce,
+    ChangedSearchTwice,
+    SearchError(Status),
+    BadSearchReply,
+    ConcurrentDelete,
     CorruptLateRead,
     DropRead,
     RemountRefused,
+    LongName,
 }
 
 struct Host {
@@ -135,6 +143,21 @@ impl Host {
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         let header = wire::header(&body);
         self.requests.push(header);
+        if header.operation == wire::SEARCH
+            && header.aux != 0
+            && matches!(
+                self.fault,
+                Fault::ChangedSearchOnce | Fault::ChangedSearchTwice
+            )
+        {
+            // A second writer commits between real SEARCH pages. Object 1
+            // was a first-page hit; restarting must no longer return it.
+            self.seed(1, b"changed by another writer");
+            self.fault = match self.fault {
+                Fault::ChangedSearchTwice => Fault::ChangedSearchOnce,
+                _ => Fault::None,
+            };
+        }
         let mut response = if matches!(self.fault, Fault::RemountRefused) {
             upload::wrap(
                 wire::error_reply(&header, EPOCH, Status::RemountRefused, 0),
@@ -144,6 +167,28 @@ impl Host {
             self.service
                 .handle_for(0, request.sender_pid, &body, &mut self.disk)
         };
+        if header.operation == wire::SEARCH && header.aux != 0 {
+            match self.fault {
+                Fault::SearchError(status) => {
+                    response = upload::wrap(wire::error_reply(&header, EPOCH, status, 0), 0);
+                }
+                Fault::BadSearchReply => response[8] ^= 1,
+                _ => {}
+            }
+        }
+        if matches!(self.fault, Fault::ConcurrentDelete)
+            && header.operation == wire::STAT
+            && header.object == 1
+        {
+            self.fault = Fault::None;
+            let mut delete = wire::Header::new(wire::DELETE, 200_000, EPOCH, 0);
+            delete.revision = 1;
+            let reply = self
+                .service
+                .handle(0, &wire::encode(&delete, &[]), &mut self.disk);
+            assert_eq!(wire::header(&reply).status, 0);
+            assert_eq!(wire::header(&reply).revision, 2);
+        }
         if matches!(self.fault, Fault::DropCommit) && header.operation == wire::COMMIT {
             return;
         }
@@ -154,10 +199,19 @@ impl Host {
         {
             return;
         }
+        if matches!(self.fault, Fault::LegacyNames)
+            && header.operation == wire::VERSION_STAT
+            && header.name_length == 1
+        {
+            response = upload::wrap(
+                wire::error_reply(&header, EPOCH, Status::NotFound, header.revision),
+                0,
+            );
+        }
         if matches!(self.fault, Fault::DropMutation)
             && matches!(
                 header.operation,
-                wire::META | wire::COLLECTION | wire::RESTORE
+                wire::META | wire::COLLECTION | wire::RESTORE | wire::DELETE | wire::PURGE
             )
         {
             return;
@@ -181,6 +235,23 @@ impl Host {
         }
         if matches!(self.fault, Fault::BadReply) {
             response[8] ^= 1;
+        }
+        if matches!(self.fault, Fault::LongName)
+            && header.operation == wire::VERSION_STAT
+            && header.name_length == 1
+        {
+            // Keep both lengths consistent and the content valid to exercise
+            // the actual name bound, after the timestamp reply succeeded.
+            let over = (NAME as u32 + 1).to_le_bytes();
+            response[40..44].copy_from_slice(&over);
+            response[48..52].copy_from_slice(&over);
+            response[64..=64 + NAME].fill(b'a');
+        }
+        if matches!(self.fault, Fault::StaleRead)
+            && header.operation == wire::READ
+            && header.aux != 0
+        {
+            response = upload::wrap(wire::error_reply(&header, EPOCH, Status::Stale, 0), 0);
         }
         if matches!(self.fault, Fault::ShortRead)
             && header.operation == wire::READ
@@ -1023,6 +1094,242 @@ fn history_preview_is_read_only_and_restore_is_a_new_revision() {
 }
 
 #[test]
+fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            assert_eq!(e.delete(1), Ok(2));
+            host.borrow_mut().fault = Fault::LongName;
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert!(matches!(
+                e.deleted(&mut deleted),
+                Err(Error::Protocol { .. })
+            ));
+            assert_eq!(deleted, [Deleted::EMPTY; PER_DOMAIN]);
+            assert!(host
+                .borrow()
+                .requests
+                .iter()
+                .any(|h| { h.operation == wire::VERSION_STAT && h.name_length == 1 }));
+        });
+    });
+}
+
+#[test]
+fn recovery_list_rejects_concurrent_delete_of_an_already_read_slot() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().fault = Fault::ConcurrentDelete;
+            let sentinel = Deleted {
+                object: 9,
+                revision: 1,
+                deleted_at: 7,
+                ..Deleted::EMPTY
+            };
+            let mut deleted = [sentinel; PER_DOMAIN];
+            assert_eq!(e.deleted(&mut deleted), Err(Error::Conflict));
+            assert_eq!(deleted, [sentinel; PER_DOMAIN]);
+            assert_eq!(e.deleted(&mut deleted), Ok(1));
+            assert_eq!((deleted[0].object, deleted[0].revision), (0, 2));
+            assert!(!e.is_conflicted());
+        });
+    });
+}
+
+#[test]
+fn recovery_rejects_live_revision_without_restore() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"second");
+            let entry = Deleted {
+                object: 0,
+                revision: 2,
+                deleted_at: 1,
+                ..Deleted::EMPTY
+            };
+            assert_eq!(e.undelete(&entry), Err(Error::Conflict));
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .any(|r| r.operation == wire::RESTORE));
+            assert_eq!(host.borrow().service.table().entries[0].revision, 2);
+            assert!(!e.is_conflicted());
+            assert_eq!(e.draft().unwrap().contents, b"first");
+        });
+    });
+}
+
+#[test]
+fn delete_lists_undeletes_and_purges_recently_deleted() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert_eq!(e.deleted(&mut deleted), Ok(0));
+            assert_eq!(e.delete(1), Ok(2));
+            assert!(e.draft().is_none());
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(0));
+            assert_eq!(e.deleted(&mut deleted), Ok(1));
+            let first = deleted[0];
+            assert_eq!(
+                (first.object, first.revision, first.name()),
+                (0, 2, &b"Document"[..])
+            );
+            assert_ne!(first.deleted_at, 0);
+            assert_eq!(e.create_available(0, b"Replacement"), Err(Error::Conflict));
+            assert!(e.draft().is_none());
+            assert_eq!(e.undelete(&first), Ok(3));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert_eq!(e.draft().unwrap().name, b"Document");
+            // A stale entry is a Conflict that leaves the loaded draft usable.
+            assert_eq!(e.undelete(&first), Err(Error::Conflict));
+            assert!(!e.is_conflicted());
+            assert_eq!(e.delete(3), Ok(4));
+            assert_eq!(e.purge(&first), Err(Error::Conflict));
+            assert_eq!(e.deleted(&mut deleted), Ok(1));
+            let second = deleted[0];
+            assert_eq!(e.purge(&second), Ok(5));
+            assert_eq!(e.create_available(0, b"Replacement"), Ok(()));
+            assert_eq!(e.draft().unwrap().loaded_revision, 5);
+            e.discard_changes().unwrap();
+            assert!(matches!(
+                e.purge(&Deleted {
+                    revision: 5,
+                    ..second
+                }),
+                Err(Error::NotFound { revision: 5, .. })
+            ));
+            assert_eq!(e.deleted(&mut deleted), Ok(0));
+            assert!(matches!(
+                e.undelete(&Deleted {
+                    revision: 5,
+                    ..second
+                }),
+                Err(Error::NotFound { .. })
+            ));
+            let host = host.borrow();
+            let entry = &host.service.table().entries[0];
+            assert!(!entry.present && entry.history_count == 0);
+        })
+    });
+}
+
+#[test]
+fn delete_undelete_and_purge_refuse_before_any_request() {
+    run(|| {
+        library_case(EditMode::ReadOnly, |host, e| {
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert_eq!(e.deleted(&mut deleted), Ok(0));
+            let sent = host.borrow().requests.len();
+            let entry = Deleted {
+                revision: 2,
+                ..Deleted::EMPTY
+            };
+            assert_eq!(e.delete(1), Err(Error::ReadOnly));
+            assert_eq!(e.delete_listed(&ListEntry::EMPTY), Err(Error::ReadOnly));
+            assert_eq!(e.undelete(&entry), Err(Error::ReadOnly));
+            assert_eq!(e.purge(&entry), Err(Error::ReadOnly));
+            assert_eq!(host.borrow().requests.len(), sent);
+        });
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"unsaved").unwrap();
+            let sent = host.borrow().requests.len();
+            assert_eq!(e.delete(1), Err(Error::UnsavedChanges));
+            assert_eq!(
+                e.delete_listed(&ListEntry::EMPTY),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
+            assert_eq!(host.borrow().requests.len(), sent);
+            e.discard_changes().unwrap();
+            // Another domain's slot never leaves the app.
+            let foreign = Deleted {
+                object: PER_DOMAIN as u64,
+                revision: 2,
+                ..Deleted::EMPTY
+            };
+            assert_eq!(e.undelete(&foreign), Err(Error::Service(Status::Access)));
+            assert_eq!(e.purge(&foreign), Err(Error::Service(Status::Access)));
+            assert_eq!(e.delete(0), Err(Error::Conflict));
+            assert_eq!(host.borrow().requests.len(), sent);
+            assert!(host.borrow().service.table().entries[0].present);
+        })
+    });
+}
+
+#[test]
+fn listed_delete_checks_large_content_without_loading_it_into_the_editor() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(1, &[8; 1025]);
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(2));
+            assert_eq!(e.open(1), Err(Error::ContentTooLarge));
+            host.borrow_mut().fault = Fault::StaleRead;
+            assert_eq!(e.delete_listed(&list[1]), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .any(|h| h.operation == wire::DELETE));
+            host.borrow_mut().fault = Fault::ShortRead;
+            assert_eq!(
+                e.delete_listed(&list[1]),
+                Err(Error::Service(Status::Access))
+            );
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            assert!(host.borrow().service.table().entries[1].present);
+            host.borrow_mut().fault = Fault::None;
+            assert_eq!(e.delete_listed(&list[1]), Ok(2));
+            assert!(e.draft().is_none());
+            assert!(!host.borrow().service.table().entries[1].present);
+        })
+    });
+}
+
+#[test]
+fn listed_delete_requires_the_exact_revision_and_never_opens_a_refused_row() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let mut list = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(e.list(&mut list), Ok(1));
+            let stale = ListEntry {
+                revision: 0,
+                ..list[0]
+            };
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            e.release().unwrap();
+            assert_eq!(e.delete_listed(&stale), Err(Error::Conflict));
+            assert!(e.draft().is_none());
+            assert!(host.borrow().service.table().entries[0].present);
+            assert_eq!(e.delete_listed(&list[0]), Ok(2));
+            assert!(e.draft().is_none());
+        })
+    });
+}
+
+#[test]
+fn release_unloads_only_a_clean_idle_document_without_requests() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let sent = host.borrow().requests.len();
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.release(), Err(Error::UnsavedChanges));
+            assert_eq!(e.draft().unwrap().contents, b"unsaved");
+            e.discard_changes().unwrap();
+            assert_eq!(e.release(), Ok(()));
+            assert!(e.draft().is_none() && !e.is_dirty());
+            assert_eq!(e.release(), Ok(()));
+            assert_eq!(host.borrow().requests.len(), sent);
+            // Nothing loaded: a mutation needs a fresh open.
+            assert_eq!(e.delete(1), Err(Error::NotLoaded));
+        })
+    });
+}
+
+#[test]
 fn readonly_library_reads_but_never_mutates() {
     run(|| {
         library_case(EditMode::ReadOnly, |host, e| {
@@ -1142,6 +1449,62 @@ fn library_invalid_indices_revisions_and_domain_do_not_publish() {
             assert_eq!(preview, [0x55; 16]);
             assert_eq!(e.draft().unwrap().contents, b"first");
         })
+    });
+}
+
+#[test]
+fn legacy_hidden_history_is_not_a_free_slot() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.delete(1).unwrap();
+            host.borrow_mut().fault = Fault::LegacyNames;
+            assert_eq!(e.create_available(0, b"Replacement"), Err(Error::Conflict));
+            assert!(e.draft().is_none());
+            let host = host.borrow();
+            let probe = host.requests.last().unwrap();
+            assert_eq!(
+                (probe.operation, probe.name_length, probe.aux),
+                (wire::READ, 1, volume_core::MAX_LENGTH as u64)
+            );
+            assert_eq!(host.service.table().entries[0].history_count, 1);
+        });
+    });
+}
+
+#[test]
+fn a_lost_acknowledgement_never_repeats_a_delete_restore_or_purge() {
+    run(|| {
+        for operation in [wire::DELETE, wire::RESTORE, wire::PURGE] {
+            library_case(EditMode::ReadWrite, |host, e| {
+                let mut rows = [Deleted::EMPTY; PER_DOMAIN];
+                if operation != wire::DELETE {
+                    e.delete(1).unwrap();
+                    assert_eq!(e.deleted(&mut rows), Ok(1));
+                }
+                host.borrow_mut().fault = Fault::DropMutation;
+                let apply = |session: &mut DocumentSession<'_, _>| match operation {
+                    wire::DELETE => session.delete(1),
+                    wire::RESTORE => session.undelete(&rows[0]),
+                    _ => session.purge(&rows[0]),
+                };
+                assert!(matches!(
+                    apply(e),
+                    Err(Error::Interrupted {
+                        delivery: Delivery::Enqueued,
+                        ..
+                    })
+                ));
+                assert!(e.is_uncertain() && e.is_closed());
+                let sent = host.borrow().requests.len();
+                assert_eq!(apply(e), Err(Error::Uncertain));
+                let host = host.borrow();
+                assert_eq!(host.requests.len(), sent);
+                assert_eq!(
+                    host.service.table().entries[0].revision,
+                    if operation == wire::DELETE { 2 } else { 3 }
+                );
+            });
+        }
     });
 }
 
@@ -1611,4 +1974,294 @@ fn history_prefix_stale_revision_or_busy_upload_preserves_output() {
             assert!(e.is_conflicted());
         })
     });
+}
+
+/// SEARCH through the session: a word only in the content finds its document
+/// (the candidate-2 gap), the name still matches, no match is an empty list,
+/// and an invalid query is refused before anything is sent. Read-only
+/// bindings may search. Kills: a name-only matcher; a query sent on the wrong
+/// header field; a search refused for viewers.
+#[test]
+fn search_finds_content_words_and_refuses_invalid_queries() {
+    run(|| {
+        library_case(EditMode::ReadOnly, |host, e| {
+            host.borrow_mut().seed(1, b"een twee drie");
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"TWEE", &mut entries),
+                Ok(1)
+            );
+            assert_eq!(entries[0].object, 1);
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"document", &mut entries),
+                Ok(2)
+            );
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"vier", &mut entries),
+                Ok(0)
+            );
+            let sent = host.borrow().requests.len();
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"", &mut entries),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(
+                e.search_filtered(
+                    ListFilter::All,
+                    &[b'a'; volume_core::NAME + 1],
+                    &mut entries
+                ),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(host.borrow().requests.len(), sent);
+        })
+    });
+}
+
+fn search_pages_with_dirty_draft(
+    host: &Rc<RefCell<Host>>,
+    editor: &mut DocumentSession<'_, Port>,
+) -> usize {
+    for object in 1..=5 {
+        host.borrow_mut().seed(object, b"needle in current content");
+    }
+    editor.replace_contents(b"unsaved draft").unwrap();
+    host.borrow().requests.len()
+}
+
+fn search_cursors(host: &Host, start: usize) -> Vec<u64> {
+    let requests = &host.requests[start..];
+    assert!(requests.iter().all(|h| h.operation == wire::SEARCH));
+    assert!(requests
+        .windows(2)
+        .all(|p| p[0].request_id < p[1].request_id));
+    requests.iter().map(|h| h.aux).collect()
+}
+
+#[test]
+fn search_retry_restarts_from_zero_after_one_real_domain_change() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let start = search_pages_with_dirty_draft(host, e);
+            host.borrow_mut().fault = Fault::ChangedSearchOnce;
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"needle", &mut entries),
+                Ok(4)
+            );
+            assert_eq!(
+                entries[..4]
+                    .iter()
+                    .map(|entry| entry.object)
+                    .collect::<Vec<_>>(),
+                [2, 3, 4, 5],
+                "the removed first-page hit must not survive the restart"
+            );
+            assert_eq!(&entries[4..], &[ListEntry::EMPTY; PER_DOMAIN - 4]);
+            assert_eq!(search_cursors(&host.borrow(), start), [0, 4, 0, 5]);
+            assert!(!e.is_closed() && !e.is_conflicted() && !e.is_uncertain());
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+        });
+    });
+}
+
+#[test]
+fn search_retry_stops_after_a_second_domain_change_without_publishing_partial_hits() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let start = search_pages_with_dirty_draft(host, e);
+            host.borrow_mut().fault = Fault::ChangedSearchTwice;
+            let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+            entries[0].revision = 99;
+            let before = entries;
+            assert_eq!(
+                e.search_filtered(ListFilter::All, b"needle", &mut entries),
+                Err(Error::Conflict)
+            );
+            assert_eq!(entries, before);
+            assert_eq!(search_cursors(&host.borrow(), start), [0, 4, 0, 5]);
+            assert!(!e.is_closed() && !e.is_conflicted() && !e.is_uncertain());
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+        });
+    });
+}
+
+#[test]
+fn search_retry_does_not_repeat_service_or_protocol_errors_after_a_partial_page() {
+    run(|| {
+        for fault in [
+            Fault::SearchError(Status::Access),
+            Fault::SearchError(Status::Io),
+            Fault::SearchError(Status::NoSys),
+            Fault::BadSearchReply,
+        ] {
+            library_case(EditMode::ReadWrite, |host, e| {
+                let start = search_pages_with_dirty_draft(host, e);
+                host.borrow_mut().fault = fault;
+                let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+                entries[0].revision = 99;
+                let before = entries;
+                let error = e
+                    .search_filtered(ListFilter::All, b"needle", &mut entries)
+                    .unwrap_err();
+                match fault {
+                    Fault::SearchError(status) => {
+                        assert_eq!(error, Error::Service(status));
+                        assert!(!e.is_closed());
+                    }
+                    Fault::BadSearchReply => {
+                        assert!(matches!(error, Error::Protocol { .. }));
+                        assert!(e.is_closed());
+                        assert_eq!(host.borrow().closed.len(), 2);
+                    }
+                    _ => unreachable!(),
+                }
+                assert_eq!(entries, before);
+                assert_eq!(search_cursors(&host.borrow(), start), [0, 4]);
+                assert!(!e.is_conflicted() && !e.is_uncertain());
+                assert!(e.is_dirty());
+                assert_eq!(e.draft().unwrap().contents, b"unsaved draft");
+            });
+        }
+    });
+}
+
+mod save_portal {
+    use super::*;
+    use nieuw_os_document_session::save_portal::{store, Body, CollectError, Outcome};
+
+    fn portal_editor<'a>(
+        host: &Rc<RefCell<Host>>,
+        mode: EditMode,
+        d: &'a mut [u8],
+        o: &'a mut [u8],
+        s: &'a mut [u8],
+    ) -> DocumentSession<'a, Port> {
+        editor(
+            host,
+            mode,
+            Buffers {
+                draft: d,
+                original: o,
+                staging: s,
+            },
+        )
+    }
+
+    #[test]
+    fn body_refuses_oversize_and_wipes_on_abort() {
+        let mut storage = [0xaa; 4];
+        let mut body = Body::new(&mut storage);
+        assert_eq!(body.write(b"x"), Err(CollectError::NotStarted));
+        assert_eq!(body.begin(Some(5)), Err(CollectError::TooLarge));
+        body.begin(None).unwrap();
+        body.write(b"abc").unwrap();
+        assert_eq!(body.contents(), b"abc");
+        assert_eq!(body.write(b"de"), Err(CollectError::TooLarge));
+        assert_eq!(body.contents(), b"");
+        assert_eq!(body.write(b"d"), Err(CollectError::NotStarted));
+        assert_eq!(storage, [0, 0, 0, 0xaa]);
+    }
+
+    #[test]
+    fn creates_once_and_never_overwrites_an_occupied_slot() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            assert_eq!(
+                store(&mut e, 0, b"page.html", b"<p>hi</p>"),
+                Outcome::Saved { revision: 1 }
+            );
+            assert_eq!(store(&mut e, 0, b"page.html", b"other"), Outcome::Failed);
+            e.discard_changes().ok();
+            e.open(0).unwrap();
+            assert_eq!(e.draft().unwrap().contents, b"<p>hi</p>");
+            assert_eq!(host.borrow().service.table().entries[0].revision, 1);
+        });
+    }
+
+    #[test]
+    fn quota_exhaustion_is_no_space_and_stores_nothing() {
+        run(|| {
+            let host = Host::new();
+            let full = vec![7u8; volume_core::MAX_LENGTH];
+            let (mut d, mut o, mut s) = (full.clone(), full.clone(), full.clone());
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            let mut outcomes = Vec::new();
+            for object in 0..PER_DOMAIN as u64 {
+                let outcome = store(&mut e, object, b"big", &full);
+                outcomes.push(outcome);
+                if outcome == Outcome::NoSpace {
+                    break;
+                }
+                e.discard_changes().ok();
+            }
+            // The failed draft is gone: the same session takes a small save.
+            let next = outcomes.len() as u64;
+            assert_eq!(
+                store(&mut e, next, b"small", b"x"),
+                Outcome::Saved { revision: 1 }
+            );
+            let failed = outcomes.len() - 1;
+            // QUOTA = 40 chunks holds two 16-chunk objects per domain.
+            assert_eq!(failed, 2);
+            assert_eq!(outcomes.last(), Some(&Outcome::NoSpace));
+            assert!(outcomes[..failed]
+                .iter()
+                .all(|o| matches!(o, Outcome::Saved { .. })));
+            assert!(!host.borrow().service.table().entries[failed].present);
+            assert!(host.borrow().service.table().entries[failed + 1].present);
+        });
+    }
+
+    #[test]
+    fn read_only_or_revoked_endpoint_is_unavailable() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadOnly, &mut d, &mut o, &mut s);
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unavailable);
+            drop(e);
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            let root = host.borrow().request_root;
+            host.borrow_mut().engine.revoke(2, root).unwrap();
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unavailable);
+            assert!(!host.borrow().service.table().entries[0].present);
+        });
+    }
+
+    #[test]
+    fn lost_commit_reply_is_unconfirmed_never_reported_saved() {
+        run(|| {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = portal_editor(&host, EditMode::ReadWrite, &mut d, &mut o, &mut s);
+            host.borrow_mut().fault = Fault::DropCommit;
+            assert_eq!(store(&mut e, 0, b"f", b"body"), Outcome::Unconfirmed);
+            assert!(e.is_uncertain());
+            // The COMMIT landed; only its reply was lost, so `Saved` would be
+            // right by luck and `Failed` would be wrong.
+            assert!(host.borrow().service.table().entries[0].present);
+            // A later save on the uncertain session never claims failure.
+            assert_eq!(store(&mut e, 1, b"g", b"body"), Outcome::Unconfirmed);
+        });
+    }
+}
+
+#[test]
+fn public_deleted_name_never_exposes_a_truncated_or_oversized_value() {
+    let mut entry = Deleted {
+        name: [b'x'; NAME],
+        name_length: NAME,
+        ..Deleted::EMPTY
+    };
+    assert_eq!(entry.name(), &[b'x'; NAME]);
+    for length in [NAME + 1, usize::MAX] {
+        entry.name_length = length;
+        assert!(entry.name().is_empty());
+    }
 }

@@ -98,6 +98,13 @@ pub enum Poll {
     Pending,
     Complete(Response),
 }
+/// Result of [`Transport::poll_raw`]: `Complete(n)` means the first `n` bytes
+/// of the caller's buffer hold the whole, checked response.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawPoll {
+    Pending,
+    Complete(usize),
+}
 pub struct Transport<I: Io> {
     io: Option<I>,
     phase: Phase,
@@ -159,6 +166,8 @@ impl<I: Io> Transport<I> {
     }
     fn quarantine(&mut self, fault: Fault) -> Failure {
         let result = self.failure(fault);
+        // The copy may hold Unseal output; the device buffer is left to the broker.
+        self.response.fill(0);
         self.phase = Phase::Quarantined;
         if !self.notified {
             self.notified = true;
@@ -374,15 +383,11 @@ impl<I: Io> Transport<I> {
         }
         // The kernel maps the CRB buffer: a secret read must never be submitted
         // here, because refusing its response afterwards would come too late.
-        // Create and Unseal outputs decode only into caller buffers, which
-        // this transport does not offer yet.
+        // Create and Unseal complete only through `poll_raw`, into a caller buffer.
         if !Self::bounded(now, deadline)
             || cancel_ticks == 0
             || cancel_ticks > MAX_TICKS
-            || matches!(
-                command.expect,
-                Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed
-            )
+            || matches!(command.expect, Expectation::Secret)
         {
             return Err(Self::rejected(Fault::Input));
         }
@@ -445,7 +450,7 @@ impl<I: Io> Transport<I> {
         }
         Ok(())
     }
-    fn finish_without_output(&mut self, fault: Fault) -> Result<Poll, Failure> {
+    fn finish_without_output<T>(&mut self, fault: Fault) -> Result<T, Failure> {
         self.write(Register::Cancel, 0)?;
         if self.read(Register::Cancel)? != 0 {
             return Err(self.quarantine(Fault::Protocol));
@@ -460,9 +465,84 @@ impl<I: Io> Transport<I> {
             effect: Effect::Unknown,
         })
     }
+    /// Completes every command except CreateSealed and Unseal, which are
+    /// rejected here (state unchanged) and complete through [`Self::poll_raw`].
     pub fn poll(&mut self, ticket: Ticket, now: u64) -> Result<Poll, Failure> {
+        let Some(length) = self.collect(ticket, now, false)? else {
+            return Ok(Poll::Pending);
+        };
+        let (expect, sessions) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
+        let result = codec::validate(expect, sessions, &self.response[..length]);
+        if matches!(
+            result,
+            Err(codec::Error::Input | codec::Error::Length | codec::Error::Protocol)
+        ) {
+            return Err(self.quarantine(Fault::Protocol));
+        }
+        self.wipe()?;
+        self.idle();
+        match result {
+            Ok(response) => Ok(Poll::Complete(response)),
+            Err(codec::Error::Tpm(rc)) => Err(Self::tpm(rc)),
+            _ => unreachable!(),
+        }
+    }
+    /// Completes CreateSealed and Unseal only. The response gets every check
+    /// of `decode_create`/`decode_unsealed` (a malformed one quarantines);
+    /// the device buffer is wiped, then the response is copied into `out`,
+    /// the rest of `out` is zeroed and the internal copy is wiped. `out` is
+    /// untouched on any error. The caller decodes with the same `Command` and
+    /// wipes `out`.
+    pub fn poll_raw(
+        &mut self,
+        ticket: Ticket,
+        now: u64,
+        out: &mut [u8; MAX_RESPONSE],
+    ) -> Result<RawPoll, Failure> {
+        let Some(length) = self.collect(ticket, now, true)? else {
+            return Ok(RawPoll::Pending);
+        };
+        let (expect, sessions) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
+        let result = codec::check_raw(expect, sessions, &self.response[..length]);
+        if matches!(
+            result,
+            Err(codec::Error::Input | codec::Error::Length | codec::Error::Protocol)
+        ) {
+            return Err(self.quarantine(Fault::Protocol));
+        }
+        self.wipe()?;
+        if result.is_ok() {
+            out[..length].copy_from_slice(&self.response[..length]);
+            out[length..].fill(0);
+        }
+        self.idle();
+        match result {
+            Ok(()) => Ok(RawPoll::Complete(length)),
+            Err(codec::Error::Tpm(rc)) => Err(Self::tpm(rc)),
+            _ => unreachable!(),
+        }
+    }
+    fn tpm(rc: u32) -> Failure {
+        Failure {
+            fault: Fault::Tpm(rc),
+            effect: Effect::Completed,
+        }
+    }
+    /// After the device buffer is wiped: drop the internal copy, back to Ready.
+    fn idle(&mut self) {
+        self.response.fill(0);
+        self.expect = None;
+        self.phase = Phase::Ready;
+        self.effect = Effect::NotStarted;
+    }
+    /// Shared completion: `None` while running, else the length of the whole
+    /// response in `self.response`. A poll of the other kind is rejected
+    /// before any access.
+    fn collect(&mut self, ticket: Ticket, now: u64, raw: bool) -> Result<Option<usize>, Failure> {
         self.matches(ticket)?;
-        if !matches!(self.phase, Phase::Executing | Phase::Cancelling) {
+        if !matches!(self.phase, Phase::Executing | Phase::Cancelling)
+            || self.expect.is_some_and(|(e, _)| codec::raw(e) != raw)
+        {
             return Err(Self::rejected(Fault::State));
         }
         self.clock(now)?;
@@ -475,7 +555,7 @@ impl<I: Io> Transport<I> {
                 }
                 self.begin_cancel(now, Fault::Timeout)?;
             }
-            return Ok(Poll::Pending);
+            return Ok(None);
         }
         if self.phase == Phase::Cancelling {
             return self.finish_without_output(self.cancel_fault);
@@ -496,27 +576,7 @@ impl<I: Io> Transport<I> {
         if self.start()? {
             return Err(self.quarantine(Fault::Busy));
         }
-        let (expect, sessions) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
-        let result = codec::validate(expect, sessions, &self.response[..length]);
-        if matches!(
-            result,
-            Err(codec::Error::Input | codec::Error::Length | codec::Error::Protocol)
-        ) {
-            return Err(self.quarantine(Fault::Protocol));
-        }
-        self.wipe()?;
-        self.response.fill(0);
-        self.expect = None;
-        self.phase = Phase::Ready;
-        self.effect = Effect::NotStarted;
-        match result {
-            Ok(response) => Ok(Poll::Complete(response)),
-            Err(codec::Error::Tpm(rc)) => Err(Failure {
-                fault: Fault::Tpm(rc),
-                effect: Effect::Completed,
-            }),
-            _ => unreachable!(),
-        }
+        Ok(Some(length))
     }
     pub fn release(&mut self, now: u64, deadline: u64) -> Result<Ticket, Failure> {
         if self.phase != Phase::Ready {

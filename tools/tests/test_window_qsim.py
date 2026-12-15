@@ -1,4 +1,4 @@
-"""Host checks of the FR-L04 window-session qsim runner oracle; never OS execution."""
+"""Host checks for the ordering and budgets of the interactive L02 runner."""
 from pathlib import Path
 import sys
 import tempfile
@@ -10,88 +10,124 @@ import build
 import run_window_qsim as runner
 
 
-def number(label, value):
-    return f"{label}{value:020}"
+def transcript():
+    lines = ["KERNEL:ENTRY", "QSIMJOB:MANIFEST:PASS", f"QSIMJOB:SERVICE_PID:{13:020d}",
+             f"QSIMJOB:CLIENT_PID:{14:020d}", "WINDOW:MANIFEST:PASS", runner.SERVICES_READY]
+    for sequence in (1, 2):
+        values = (sequence, 15, 7, 7, 16384, 1, 1, 2, 1024, 15, 100)
+        lines.extend(f"QSIMJOB:{field}:{value:020d}" for field, value in zip(runner.FIELDS, values, strict=True))
+    lines += [f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", "SYSTEM:LOCK:LOCKED",
+              f"QSIMJOB:CLEANUP_FRAMES:{50:020d}", "QSIMJOB:CLEANUP:PASS", "WINDOW:LIVE_PROCESSES:" + "0" * 20,
+              "WINDOW:LIVE_HANDLES:" + "0" * 20, "WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS",
+              "M1:PASS", "POWER:S5:WRITE"]
+    return "\n".join(lines) + "\n"
 
 
-def transcript(**overrides):
-    """A complete accepted serial shape; overrides replace whole lines by key."""
-    parts = {
-        "boot": ["BOOT:EBS_OK", "KERNEL:ENTRY", "M2:PASS"],
-        "manifest": ["WINDOW:MANIFEST:PASS", "QSIMJOB:MANIFEST:PASS"],
-        "early": [number("WINDOW:INITMASK:", 3)],
-        "fields": [number("QSIMJOB:SERVICE_PID:", 9), number("QSIMJOB:CLIENT_PID:", 10),
-                   number("QSIMJOB:SERVICE_MAX_WORK:", 29312), number("QSIMJOB:SERVICE_PEAK_ARENA:", 2560),
-                   number("QSIMJOB:JOB_TICKS:", 42)],
-        "cases": list(runner.JOB_CASES),
-        "cleanup": [number("QSIMJOB:CLEANUP_FRAMES:", 100), "QSIMJOB:CLEANUP:PASS", "QSIMJOB:PASS",
-                    number("QSIMJOB:SESSION_ALIVE_TICKS:", 1), "QSIMJOB:SESSION:ALIVE"],
-        "ready": [runner.SERVICES_READY, number("WINDOW:EXIT_SLOT:", 0)],
-        "extra": [],
-        "end": list(runner.SESSION_END),
-    }
-    parts.update(overrides)
-    return "\n".join(line for part in parts.values() for line in part) + "\n"
-
-
-class WindowQsimOracle(unittest.TestCase):
-    def test_complete_transcript_is_accepted_with_job_evidence(self):
-        observed = runner.validate_serial(transcript())
-        self.assertEqual((observed["service_pid"], observed["client_pid"]), (9, 10))
-        self.assertEqual(observed["job_ticks"], 42)
-        self.assertEqual(observed["session_alive_ticks"], 1)
-
-    def test_job_failure_lost_process_or_session_fault_is_rejected(self):
-        for line in ("QSIMJOB:JOB_FAILED:TIMEOUT", number("QSIMJOB:LEFT_SLOT:", 8),
-                     number("WINDOW:FAULT_SLOT:", 4), number("WINDOW:RESTART_GENERATION:", 2),
-                     "WINDOW:FAIL:CRITICAL_SERVICE_EXIT", "PANIC"):
+class DesktopQuantum(unittest.TestCase):
+    def test_complete_pid_pair_and_session_lifetime_are_required(self):
+        raw = transcript()
+        self.assertEqual([run["JOB_TICKS"] for run in runner.validate_serial(raw, 0)], [100, 100])
+        for line in (f"QSIMJOB:SERVICE_PID:{13:020d}", f"QSIMJOB:CLIENT_PID:{14:020d}",
+                     f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", f"QSIMJOB:CLEANUP_FRAMES:{50:020d}"):
             with self.subTest(line=line), self.assertRaises(ValueError):
-                runner.validate_serial(transcript(extra=[line]))
+                runner.validate_serial(raw.replace(line + "\n", ""), 0)
 
-    def test_missing_alive_or_session_cleanup_is_rejected(self):
-        without_alive = transcript(cleanup=[number("QSIMJOB:CLEANUP_FRAMES:", 100),
-                                            "QSIMJOB:CLEANUP:PASS", "QSIMJOB:PASS"])
-        with self.assertRaises(ValueError):
-            runner.validate_serial(without_alive)
-        with self.assertRaises(ValueError):
-            runner.validate_serial(transcript(end=["WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS"]))
+    def test_wrong_principals_or_zero_liveness_and_cleanup_are_rejected(self):
+        raw = transcript()
+        cases = (
+            ("service identity", f"QSIMJOB:SERVICE_PID:{13:020d}", f"QSIMJOB:SERVICE_PID:{14:020d}"),
+            ("client identity", f"QSIMJOB:CLIENT_PID:{14:020d}", f"QSIMJOB:CLIENT_PID:{13:020d}"),
+            ("cleanup frames zero", f"QSIMJOB:CLEANUP_FRAMES:{50:020d}", f"QSIMJOB:CLEANUP_FRAMES:{0:020d}"),
+            ("alive ticks zero", f"QSIMJOB:SESSION_ALIVE_TICKS:{12:020d}", f"QSIMJOB:SESSION_ALIVE_TICKS:{0:020d}"),
+        )
+        for label, old, new in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(old, new), 0)
 
-    def test_job_after_session_end_or_without_ready_services_is_rejected(self):
-        # Complete job evidence, only placed after the session ended.
-        job = transcript(boot=[], manifest=[], early=[], ready=[], end=[]).splitlines()
-        with self.assertRaisesRegex(ValueError, "Session did not end"):
-            runner.validate_serial(transcript(fields=[], cases=[], cleanup=[], end=[*runner.SESSION_END, *job]))
-        with self.assertRaisesRegex(ValueError, "exactly once: WINDOW:CLEANUP:PASS"):
-            runner.validate_serial(transcript(fields=[], cases=[], cleanup=[],
-                                              end=[*runner.SESSION_END, *job, *runner.SESSION_END]))
-        with self.assertRaisesRegex(ValueError, "Session services never became ready"):
-            runner.validate_serial(transcript(ready=[]))
+    def test_each_job_duration_is_checked_independently_at_resource_limits(self):
+        raw = transcript()
+        marker = f"QSIMJOB:JOB_TICKS:{100:020d}"
+        first_prefix, first_suffix = raw.split(marker, 1)
+        second_prefix, second_suffix = raw.rsplit(marker, 1)
+        for job, prefix, suffix, expected in (
+            ("first", first_prefix, first_suffix, [3999, 100]),
+            ("second", second_prefix, second_suffix, [100, 3999]),
+        ):
+            accepted = runner.validate_serial(prefix + f"QSIMJOB:JOB_TICKS:{3999:020d}" + suffix, 0)
+            self.assertEqual([run["JOB_TICKS"] for run in accepted], expected)
+            for bad in (0, 4000):
+                with self.subTest(job=job, value=bad), self.assertRaises(ValueError):
+                    runner.validate_serial(prefix + f"QSIMJOB:JOB_TICKS:{bad:020d}" + suffix, 0)
 
-    def test_reordered_or_duplicated_cases_are_rejected(self):
-        cases = list(runner.JOB_CASES)
-        with self.assertRaises(ValueError):
-            runner.validate_serial(transcript(cases=[cases[1], cases[0], *cases[2:]]))
-        with self.assertRaises(ValueError):
-            runner.validate_serial(transcript(cases=cases + [cases[2]]))
+    def test_only_two_live_budgeted_jobs_and_guest_s5_are_accepted(self):
+        raw = transcript()
+        self.assertEqual(len(runner.validate_serial(raw, 0)), 2)
+        for label, old, bad in (("DESKTOP", 2, 1), ("SERVICE_CASES", 15, 7), ("CANCELLATIONS", 1, 0),
+                                ("DEADLINES", 1, 0), ("MAX_WORK", 16384, 1048577),
+                                ("PEAK_ARENA", 1024, 65537), ("CALLER_CASES", 15, 0)):
+            with self.subTest(field=label), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(f"{label}:{old:020d}", f"{label}:{bad:020d}", 1), 0)
+        early = raw.replace(runner.SERVICES_READY + "\n", "")
+        for text, status in ((raw, 33), (raw[:-1], 0), (raw + "PANIC\n", 0), (raw + raw, 0),
+                             (early.replace("SYSTEM:LOCK", runner.SERVICES_READY + "\nSYSTEM:LOCK"), 0),
+                             (raw.replace("QSIMJOB:CLEANUP:PASS\n", ""), 0)):
+            with self.subTest(status=status, length=len(text)), self.assertRaises(ValueError):
+                runner.validate_serial(text, status)
 
-    def test_identity_quota_and_deadline_bounds(self):
-        base = [number("QSIMJOB:SERVICE_PID:", 9), number("QSIMJOB:CLIENT_PID:", 10),
-                number("QSIMJOB:SERVICE_MAX_WORK:", 29312), number("QSIMJOB:SERVICE_PEAK_ARENA:", 2560),
-                number("QSIMJOB:JOB_TICKS:", 42)]
-        # The client value stays distinct from the service PID 9, so only the identity rule rejects it.
-        for index, value, reason in ((0, 1, "identities"), (1, 11, "identities"), (2, 0, "Missing runtime"),
-                                     (3, 65537, "quota or deadline"), (4, runner.JOB_TIMEOUT_TICKS, "quota or deadline")):
-            changed = list(base)
-            label = changed[index][:-20]
-            changed[index] = number(label, value)
-            with self.subTest(label=label, value=value), self.assertRaisesRegex(ValueError, reason):
-                runner.validate_serial(transcript(fields=changed))
+    def test_second_job_cannot_finish_after_lock(self):
+        lines = transcript().splitlines()
+        lock = lines.index("SYSTEM:LOCK:LOCKED")
+        lines[lock - 1], lines[lock] = lines[lock], lines[lock - 1]
+        with self.assertRaisesRegex(ValueError, "outside the live desktop"):
+            runner.validate_serial("\n".join(lines) + "\n", 0)
 
-    def test_malformed_number_is_rejected(self):
+    def test_guest_fault_restart_or_lost_job_invalidates_both_results(self):
+        for marker in ("QSIMJOB:FAIL:JOB", "QSIMJOB:LEFT_SLOT:1", "WINDOW:FAULT_SLOT:1",
+                       "WINDOW:RESTART_GENERATION:1"):
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                runner.validate_serial(transcript().replace("SYSTEM:LOCK", marker + "\nSYSTEM:LOCK"), 0)
+
+    def test_session_must_be_ready_and_release_all_handles_and_processes(self):
+        raw = transcript()
+        for line in (runner.SERVICES_READY, "WINDOW:CLEANUP:PASS", "WINDOW:LIVE_HANDLES:" + "0" * 20,
+                     "WINDOW:LIVE_PROCESSES:" + "0" * 20):
+            with self.subTest(missing=line), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(line + "\n", ""), 0)
+
+    def test_each_job_requires_unique_ordered_numeric_fields(self):
+        raw = transcript()
+        pair = f"QSIMJOB:REPLIES:{7:020d}\nQSIMJOB:REQUESTS:{7:020d}"
+        replies, requests = pair.splitlines()
+        for invalid in (requests, replies + "\n" + replies, requests + "\n" + replies,
+                        replies + "\nQSIMJOB:REQUESTS:7"):
+            with self.subTest(fields=invalid), self.assertRaises(ValueError):
+                runner.validate_serial(raw.replace(pair, invalid), 0)
+
+    def test_second_job_is_checked_independently_at_resource_limits(self):
+        raw = transcript()
+        for field, value, limit in (("MAX_WORK", 16384, 1048576), ("PEAK_ARENA", 1024, 65536)):
+            prefix, suffix = raw.rsplit(f"QSIMJOB:{field}:{value:020d}", 1)
+            at_limit = runner.validate_serial(prefix + f"QSIMJOB:{field}:{limit:020d}" + suffix, 0)
+            self.assertEqual([run[field] for run in at_limit], [value, limit])
+            for bad in (0, limit + 1):
+                with self.subTest(field=field, value=bad), self.assertRaises(ValueError):
+                    runner.validate_serial(prefix + f"QSIMJOB:{field}:{bad:020d}" + suffix, 0)
+
+    def test_early_pair_retirement_is_never_successful_job_evidence(self):
+        lines = transcript().splitlines()
+        lock = lines.index("SYSTEM:LOCK:LOCKED")
+        cleanup = lines[lock + 1:lock + 3]
+        del lines[lock + 1:lock + 3]
+        lines[lock:lock] = cleanup
+        with self.assertRaisesRegex(ValueError, "outside the live desktop"):
+            runner.validate_serial("\n".join(lines) + "\n", 0)
+
+    def test_cleanup_cannot_follow_window_teardown(self):
+        lines = transcript().splitlines()
+        lines.remove("QSIMJOB:CLEANUP:PASS")
+        lines.insert(lines.index("WINDOW:CASE:PASS"), "QSIMJOB:CLEANUP:PASS")
         with self.assertRaises(ValueError):
-            runner.validate_serial(transcript(fields=["QSIMJOB:SERVICE_PID:9", *[
-                number("QSIMJOB:CLIENT_PID:", 10), number("QSIMJOB:SERVICE_MAX_WORK:", 1),
-                number("QSIMJOB:SERVICE_PEAK_ARENA:", 1), number("QSIMJOB:JOB_TICKS:", 1)]]))
+            runner.validate_serial("\n".join(lines) + "\n", 0)
 
     def test_live_serial_poll_tolerates_only_a_truncated_final_character(self):
         # Decoding only: a system temp folder, with the checkout-path guard stubbed out.
@@ -120,7 +156,3 @@ class WindowQsimOracle(unittest.TestCase):
     def test_profile_is_in_the_window_and_kernel_feature_lists(self):
         self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
         self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)
-
-
-if __name__ == "__main__":
-    unittest.main()

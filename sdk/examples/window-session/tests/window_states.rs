@@ -1,5 +1,5 @@
 //! Host contracts for the native shell; these tests do not execute a VM.
-use nieuw_os_graphics::{theme, Rect};
+use nieuw_os_graphics::Rect;
 use nieuw_os_surface_protocol::Rectangle;
 use nieuw_os_window_session::scene::{
     Damage, Invalid, Scene, WindowState, WorkspaceMode, MAX_PIXELS,
@@ -89,36 +89,36 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             800,
             500,
             1,
-            [(436, 79), (700, 105)],
-            [(436, 112), (488, 138)],
+            [(376, 72), (640, 98)],
+            [(376, 107), (488, 133)],
         ),
         (
             1280,
             720,
             1,
-            [(836, 79), (1180, 105)],
-            [(836, 112), (968, 138)],
+            [(776, 72), (1120, 98)],
+            [(776, 107), (968, 133)],
         ),
         (
             1920,
             1080,
             1,
-            [(916, 79), (1820, 105)],
-            [(916, 112), (1608, 138)],
+            [(856, 72), (1760, 98)],
+            [(856, 107), (1608, 133)],
         ),
         (
             1600,
             1000,
             2,
-            [(872, 158), (1400, 210)],
-            [(872, 224), (976, 276)],
+            [(752, 144), (1280, 196)],
+            [(752, 214), (976, 266)],
         ),
         (
             1920,
             1080,
             2,
-            [(1032, 158), (1720, 210)],
-            [(1032, 224), (1296, 276)],
+            [(912, 144), (1600, 196)],
+            [(912, 214), (1296, 266)],
         ),
     ] {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
@@ -126,20 +126,60 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
         for index in 0..2 {
             let (x, y) = buttons[index];
             assert_eq!(
+                scene.windows[index].body.y - scene.frame(index).y,
+                52 * s as i32
+            );
+            assert_eq!(
                 scene.window_menu_button(index),
-                Rect::new(x, y, 28 * s, 28 * s)
+                Rect::new(x, y, 40 * s, 32 * s)
             );
             assert_eq!(
                 scene.minimize_button(index),
-                Rect::new(x + 36 * s as i32, y, 28 * s, 28 * s)
+                Rect::new(x + 42 * s as i32, y, 40 * s, 32 * s)
+            );
+            assert_eq!(
+                scene.close_button(index),
+                Rect::new(x + 84 * s as i32, y, 40 * s, 32 * s)
             );
             scene.select(index).unwrap();
             open_menu(&mut scene, &mut damage);
             assert_eq!(
                 scene.window_menu_bounds(),
-                Rect::new(menus[index].0, menus[index].1, 300 * s, 184 * s)
+                Rect::new(menus[index].0, menus[index].1, 300 * s, 228 * s)
             );
             tap(&mut scene, &mut damage, PhysicalKey::Escape);
+        }
+    }
+}
+
+#[test]
+fn close_requires_release_inside_the_same_live_window() {
+    for (w, h, scale) in DISPLAYS {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        assert_eq!(scene.close_button(2), Rect::default());
+        for index in 0..2 {
+            scene.select(index).unwrap();
+            let button = scene.close_button(index);
+            let x = button.x as u32 + button.width / 2;
+            let y = button.y as u32 + button.height / 2;
+            let body_y = scene.windows[index].body.y as u32 + 8;
+            for cancel in 0..3 {
+                assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+                assert_eq!(scene.take_close_request(), None);
+                match cancel {
+                    0 => assert_eq!(scene.mouse(x, body_y, false, true), Ok(None)),
+                    1 => scene.cancel_pointer(),
+                    _ => scene.select(1 - index).unwrap(),
+                }
+                assert_eq!(scene.mouse(x, y, false, false), Ok(None));
+                assert_eq!(scene.take_close_request(), None);
+                scene.select(index).unwrap();
+            }
+            click(&mut scene, &mut damage, button);
+            assert_eq!(scene.take_close_request(), Some(index));
+            assert_eq!(scene.take_close_request(), None);
+            assert!(scene.visible(index));
         }
     }
 }
@@ -282,6 +322,8 @@ fn modal_keyboard_navigation_cancellation_and_owned_keys_do_not_leak() {
         .unwrap());
 
     open_menu(&mut scene, &mut damage);
+    // Close is now the fourth row; the third row still changes workspace mode.
+    tap(&mut scene, &mut damage, PhysicalKey::Up);
     tap(&mut scene, &mut damage, PhysicalKey::Up);
     for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
         assert!(scene
@@ -292,7 +334,7 @@ fn modal_keyboard_navigation_cancellation_and_owned_keys_do_not_leak() {
     assert!(!scene.visible(1));
     open_menu(&mut scene, &mut damage);
     let mut backtab = Set1Keyboard::new();
-    for byte in [0x2a, 0x0f, 0x8f, 0xaa] {
+    for byte in [0x2a, 0x0f, 0x8f, 0x0f, 0x8f, 0xaa] {
         let event = backtab.feed(byte).unwrap().unwrap();
         assert!(scene.palette_key(event, &mut damage).unwrap());
     }
@@ -439,12 +481,16 @@ fn full_and_incremental_pixels_match_for_every_window_transition_and_menu_shadow
         assert!(!scene.focused_visible());
         repaint(&scene, &mut damage, &mut screen, &backing);
         let dock = scene.task_button(0);
-        // Main's dock paints the Veld minimized marker at (x+16, y+36).
+        // Orbit places the outlined minimized marker below the tile.
         let marker = |dy| {
-            screen[((dock.y + dy * s as i32) as u32 * w + (dock.x + 16 * s as i32) as u32) as usize]
+            screen[((dock.y + dy * s as i32) as u32 * w + (dock.x + 24 * s as i32) as u32) as usize]
         };
-        assert_eq!(marker(36), nieuw_os_window_session::shell::DOCK_MARKER);
-        assert_ne!(marker(48), theme::MATERIAAL.accent, "not an active marker");
+        assert_eq!(marker(45), nieuw_os_window_session::shell::DOCK_MARKER);
+        assert_ne!(
+            marker(-7),
+            nieuw_os_graphics::tokens::dark::COLOR_BLADE & 0xffffff,
+            "not an active marker"
+        );
         click(&mut scene, &mut damage, dock);
         repaint(&scene, &mut damage, &mut screen, &backing);
         let ctrl_k = KeyboardEvent {

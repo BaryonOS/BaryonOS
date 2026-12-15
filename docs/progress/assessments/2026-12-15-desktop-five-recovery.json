@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "662b795d8744b00596312b0578021b153f2fe9dd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Exercise the integrated five-app archive and verify repeatable desktop builds",
+  "previous_score": 46,
+  "summary": "Archive 48e83aca5 passed two Linux QEMU boots, persisted editing, app interaction and recovery. The corrected host fixtures and current merge-hold tests passed. Two local builds of 662b795d8 agreed. Performance, physical hardware and complete product acceptance remain open."
+}

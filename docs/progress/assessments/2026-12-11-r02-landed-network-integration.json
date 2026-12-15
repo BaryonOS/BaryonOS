@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "3bef7bcb0a9de5a19ba0cf4321e701296d9a17ed",
+  "assessment_basis": "Merged actual main45cb19df (#998) into published product20ba8d63 in the existing #530/#1115 route. Kernel/service product registration, carrier tracking and ended-app recovery are retained. The incoming named C4 mode16 is now bound through client, kernel, runner and DNS oracle; namespace-wrapper timeout failure and the stricter privacy parser are retained. The protected workflow preserves both main's C4 native evidence and the product cold checks. Its30-minute budget and both catalogues are inherited unchanged from current main, rather than a new budget exception. Independent final D2 and exact published-source native execution remain pending.",
+  "branch": "r/native-product-integration-20261211",
+  "task": "FR-R02/#530: reconcile landed network integration with the native product lifecycle",
+  "previous_score": 46,
+  "summary": "The first merged host run completed275 tests with274 passes and one stale numeric-literal matcher; the corrected named-constant and runner-mode contract passes separately. This is executed host evidence only. Ordinary product9dcc6cbe cold persistence passed; its separate app-close attempts proved save/discard and exit0 but the complete driver remained failed at the Start/Search→F10 shutdown step. No synthetic SAVE:ACK or guest S5 was inferred. The repaired viewer window-close handler has36 passing app tests and a native build, with its new native opcode route still awaiting execution. No full-release row or additional points are accepted; score remains46/100. Existing native/hosted, reproducibility,100-cold-start,24-hour, hardware and human requirements remain open. Scope and ownership are recorded at #530 comment7624483507."
+}

@@ -134,7 +134,8 @@ fn movement_is_bounded_repeatable_and_counter_failure_is_atomic() {
             }
             let b = scene.windows[0].body;
             assert!(b.x >= 0 && b.x + b.width as i32 <= w as i32);
-            assert!(b.y >= 94 * s as i32 && b.y + b.height as i32 <= (h - 72 * s) as i32);
+            assert!(scene.frame(0).y >= 52 * s as i32);
+            assert!(b.y + b.height as i32 <= scene.dock().y);
         }
         let before = scene.windows[0].body;
         scene.moves = u64::MAX;
@@ -240,4 +241,22 @@ fn shortcut_rejects_extra_modifiers_and_repeat_cannot_restart_the_origin() {
     }
     tap(&mut scene, &mut damage, PhysicalKey::Escape, false, false);
     assert_eq!(scene.windows[0].body, origin);
+}
+
+#[test]
+fn desktop_has_room_for_the_first_full_keyboard_step_above_orbit() {
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let initial = scene.windows[0].body;
+        let mut damage = Damage::new(w, h).unwrap();
+        tap(&mut scene, &mut damage, PhysicalKey::F7, true, false);
+        tap(&mut scene, &mut damage, PhysicalKey::Down, false, false);
+        assert_eq!(scene.windows[0].body.y, initial.y + 16 * s as i32);
+        let frame = scene.frame(0);
+        assert!(frame.y + frame.height as i32 <= scene.dock().y);
+        tap(&mut scene, &mut damage, PhysicalKey::Up, false, true);
+        assert_eq!(scene.windows[0].body.y, initial.y + 15 * s as i32);
+        tap(&mut scene, &mut damage, PhysicalKey::Escape, false, false);
+        assert_eq!(scene.windows[0].body, initial);
+    }
 }

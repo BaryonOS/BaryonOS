@@ -5,7 +5,7 @@
 mod common;
 use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{Font, Size, Weight};
+use nieuw_os_graphics::{text::labels::UI, Font, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     a11y::{
@@ -81,14 +81,19 @@ fn drawn_label<'a>(
     match node.id {
         SemanticId::Back => None,
         SemanticId::Refresh if wide => None,
-        SemanticId::NewDocument => Some(if wide { "Nieuw document" } else { "Nieuw" }),
-        SemanticId::CollectionFilter => Some("Collecties"),
+        SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
+        SemanticId::CollectionFilter => Some(UI.projects),
         SemanticId::DocumentMenu => Some("···"),
-        SemanticId::Rename => Some("Hernoemen"),
-        SemanticId::Organize => Some("Ordenen"),
-        SemanticId::History => Some("Geschiedenis"),
-        // Narrow tool button draws "Lezen" or the longer "Schrijven".
-        SemanticId::DocumentTool if layout.tool.width < 156 => Some("Schrijven"),
+        SemanticId::RecentlyDeleted => Some(if layout.recently_deleted.width >= 168 {
+            UI.fs_recent
+        } else {
+            UI.fs_recent_short
+        }),
+        SemanticId::Rename => Some(UI.editor_rename),
+        SemanticId::Organize => Some(UI.editor_organize),
+        SemanticId::History => Some(UI.editor_history),
+        // Check the wider action on the narrow tool button.
+        SemanticId::DocumentTool if layout.tool.width < 156 => Some(UI.editor_write),
         _ => Some(node.label),
     }
 }

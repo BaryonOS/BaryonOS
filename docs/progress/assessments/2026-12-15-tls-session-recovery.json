@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ea56b9fab619a9c01d20ac63a5469d70d4db5f8f",
+  "assessment_basis": "parent_commit",
+  "branch": "n/n03-tls1-native-a",
+  "task": "N03 native TEST TLS principal, #1017, #1107 and #1110",
+  "previous_score": 46,
+  "summary": "Three isolated QEMU cases returned raw 33. The unrelated TEST issuer was specifically rejected, absent time prevented a connection and each run checked a zero-only stack write. Host tests exercised failed peer and guest execution reports. No T1 clock, measured stack pointer, hardware, production identity or N03 acceptance is claimed."
+}

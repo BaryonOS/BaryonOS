@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "963d39ef291c0db5b5037d98282e9141c827169f",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p02-t3-step3b",
+  "task": "P02-T3 slice 3 step 3b (part 1): shared guest RECV demux, B N1 reply-pairing pin, guest KEY1 STATUS round trip, flood and recovery-exit negatives",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The guest demultiplexes its shared RECV on the kernel-stamped sender PID and shape, accepts one KEY1 reply in the main-flow stages, still accepts it under a recovery-principal blob flood (repair), and refuses it as stale after the kernel reaps the recovery principal (revoke repair). The native NAS gate passes 18/18 stages at 963d39ef2. B N3 is blocked because the volume service's domain-1 client word names the administrator, the (a2) spoof stage is not built, and the sealed round trip and restore remain open, so P02 stays open.",
+  "criteria": [
+    "P02"
+  ]
+}

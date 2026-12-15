@@ -1,0 +1,111 @@
+//! Bounded CONTROL messages for the local reference suite. The transport
+//! checks the kernel sender PID, tag and zero transferred handles first.
+pub const RUN: u8 = 13;
+pub const RESULT: u8 = 14;
+pub const AVAILABLE: u8 = 15;
+pub const FAILED: u8 = 16;
+pub const TIMEOUT: u64 = 4000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Job {
+    pub generation: u64,
+    pub sequence: u64,
+}
+
+impl Job {
+    pub fn request(self) -> [u8; 17] {
+        let mut bytes = [RUN; 17];
+        bytes[1..9].copy_from_slice(&self.generation.to_le_bytes());
+        bytes[9..].copy_from_slice(&self.sequence.to_le_bytes());
+        bytes
+    }
+
+    pub fn counts(self, bytes: &[u8]) -> Option<[u32; 2]> {
+        if bytes.len() != 25 || bytes[0] != RESULT || bytes[1..17] != self.request()[1..] {
+            return None;
+        }
+        let zero = u32::from_le_bytes(bytes[17..21].try_into().ok()?);
+        let one = u32::from_le_bytes(bytes[21..25].try_into().ok()?);
+        (zero.checked_add(one) == Some(4096)).then_some([zero, one])
+    }
+}
+
+/// Init assigns identities. The caller never gets a handle to the compositor.
+/// One job may be active even if its initiating compositor has since exited.
+#[derive(Default)]
+pub struct Jobs {
+    sequence: u64,
+    pending: Option<(Job, u64)>,
+    // A shutdown may be cancelled. Keep its terminal notification until the
+    // originating compositor receives it or is replaced.
+    outcome: Option<(u64, Option<[u32; 2]>)>,
+}
+
+impl Jobs {
+    pub fn begin(&mut self, generation: u64, now: u64) -> Option<Job> {
+        if generation == 0 || self.pending() {
+            return None;
+        }
+        self.sequence = self.sequence.checked_add(1)?;
+        let job = Job {
+            generation,
+            sequence: self.sequence,
+        };
+        self.pending = Some((job, now));
+        Some(job)
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending.is_some() || self.outcome.is_some()
+    }
+
+    pub fn fail(&mut self, generation: u64) {
+        self.pending = None;
+        self.outcome = Some((generation, None));
+    }
+
+    pub fn deliver(&mut self, generation: u64, active: bool, send: impl FnOnce(&[u8]) -> bool) {
+        let Some((owner, counts)) = self.outcome else {
+            return;
+        };
+        if generation != owner {
+            self.outcome = None;
+            return;
+        }
+        if !active {
+            return;
+        }
+        let sent = match counts {
+            Some([zero, one]) => {
+                let mut result = [RESULT; 9];
+                result[1..5].copy_from_slice(&zero.to_le_bytes());
+                result[5..].copy_from_slice(&one.to_le_bytes());
+                send(&result)
+            }
+            None => send(&[FAILED]),
+        };
+        if sent {
+            self.outcome = None;
+        }
+    }
+
+    pub fn expire(&mut self, now: u64) -> Option<u64> {
+        let (job, start) = self.pending?;
+        if now.wrapping_sub(start) < TIMEOUT {
+            return None;
+        }
+        self.fail(job.generation);
+        Some(job.generation)
+    }
+
+    pub fn finish(&mut self, payload: &[u8], current: u64) -> Option<[u32; 2]> {
+        let (job, _) = self.pending?;
+        let counts = job.counts(payload)?;
+        self.pending = None;
+        if job.generation != current {
+            return None;
+        }
+        self.outcome = Some((current, Some(counts)));
+        Some(counts)
+    }
+}

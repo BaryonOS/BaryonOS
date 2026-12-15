@@ -587,6 +587,13 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             if !valid_length(a[1]) {
                 return Err(-11);
             }
+            // On the single window-session CPU, LOCK observes an idle broker
+            // and tears down the Key Service atomically. NET must not publish
+            // a new ticket between that teardown and init's subsequent exit.
+            #[cfg(feature = "native-window-session-keylock")]
+            if super::system::window_teardown_started() {
+                return Err(-8);
+            }
             reclaim_completed(s.ticks);
             let r = runtime();
             r.requests += 1;
@@ -1563,7 +1570,7 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
 
 /// B01-LOCK precondition: no request pending or answered and no reset. The
 /// offline latch is not part of it; a LOCK under this condition never sets it.
-#[cfg(feature = "native-system-lock")]
+#[cfg(feature = "keyring-lock-core")]
 pub(super) fn broker_quiet() -> bool {
     let r = runtime();
     r.pending.is_none() && r.completed.is_none() && !r.resetting

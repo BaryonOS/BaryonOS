@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""FR-L04: the L02 qsim job inside the product window session, disposable media only.
+"""FR-L04: run two local reference jobs through the native launcher.
 
-Boots native-window-session-qsim, waits until the job has ended and the
-kernel has observed the session's init and compositor still scheduled after
-it, then shuts the session down with F10. Acceptance needs the window
-session's own cleanup markers, the unchanged L02 job markers and raw QEMU
-exit 33. Serial markers are observations, not pixel or UI acceptance.
+Uses disposable media with no external NIC. Verify both L02 runs and guest
+LOCK/S5 cleanup. Retain the launcher and result frames for visual review.
 """
 from __future__ import annotations
 import argparse
@@ -19,76 +16,53 @@ import uuid
 from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
-from run_graphics import QmpPipe
+from run_graphics import QmpPipe, ppm
 from run_system import check_esp, check_image
 import run_qsim_job
 import run_window_session as window
 import volume_disk
 
 FEATURE = "native-window-session-qsim"
-JOB_CASES = run_qsim_job.CASES
-JOB_END = ("QSIMJOB:CLEANUP:PASS", "QSIMJOB:PASS", "QSIMJOB:SESSION:ALIVE")
-SESSION_END = ("WINDOW:CLEANUP:PASS", "WINDOW:CASE:PASS", "M1:PASS")
-SERVICES_READY = "WINDOW:INITMASK:00000000000000000031"
-# A job-only failure, a lost job process or any session fault/restart fails the case.
-FORBIDDEN = ("FAIL", "PANIC", "QSIMJOB:LEFT_SLOT:", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
-JOB_TIMEOUT_TICKS = 4000
+SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
+FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
+FIELDS = ("DESKTOP", "SERVICE_CASES", "REPLIES", "REQUESTS", "MAX_WORK", "CANCELLATIONS",
+          "DEADLINES", "COMPLETED", "PEAK_ARENA", "CALLER_CASES", "JOB_TICKS")
 
 
-def validate_serial(text: str) -> dict:
-    """Check marker order and job evidence of one complete run; raise on any gap."""
-    for word in FORBIDDEN:
-        if word in text:
-            raise ValueError(f"Forbidden marker: {word}")
+def validate_serial(text: str, status: int) -> list[dict]:
+    window.check_keylock_shutdown(text.encode(), status, apps=True)
+    if any(word in text for word in FORBIDDEN):
+        raise ValueError("Guest failure during simulator run")
     lines = text.splitlines()
-
-    def single(marker: str) -> int:
-        found = [i for i, line in enumerate(lines) if line == marker]
-        if len(found) != 1:
-            raise ValueError(f"Marker must occur exactly once: {marker}")
-        return found[0]
-
-    def field(label: str) -> tuple[int, int]:
-        found = [(i, line) for i, line in enumerate(lines) if line.startswith(label)]
-        if len(found) != 1:
-            raise ValueError(f"Field must occur exactly once: {label}")
-        return found[0][0], run_qsim_job.number(found[0][1], label)
-
-    order = [single("WINDOW:MANIFEST:PASS"), single("QSIMJOB:MANIFEST:PASS")]
-    labels = ("QSIMJOB:SERVICE_PID:", "QSIMJOB:CLIENT_PID:", "QSIMJOB:SERVICE_MAX_WORK:",
-              "QSIMJOB:SERVICE_PEAK_ARENA:", "QSIMJOB:JOB_TICKS:")
-    positions, values = zip(*(field(label) for label in labels))
-    if list(positions) != list(range(positions[0], positions[0] + len(labels))):
-        raise ValueError("Job evidence fields are not one contiguous block")
-    cases = [single(marker) for marker in JOB_CASES]
-    if cases != list(range(positions[-1] + 1, positions[-1] + 1 + len(JOB_CASES))):
-        raise ValueError("Missing/reordered qsim job cases")
-    frames_at, cleanup_frames = field("QSIMJOB:CLEANUP_FRAMES:")
-    alive_at, alive_ticks = field("QSIMJOB:SESSION_ALIVE_TICKS:")
-    end = [single(marker) for marker in JOB_END]
-    if cases[-1] + 1 != frames_at or frames_at + 1 != end[0] or end[1] != end[0] + 1 or alive_at + 1 != end[2]:
-        raise ValueError("Missing qsim job cleanup/alive sequence")
-    order += [positions[0], cases[0], frames_at, *end]
-    if tuple(lines[-len(SESSION_END):]) != SESSION_END:
-        raise ValueError("Session did not end with its own cleanup markers")
-    # Exactly one session end: job lines after an earlier end cannot hide.
-    order.append(single(SESSION_END[0]))
-    if order != sorted(order):
-        raise ValueError("Job ended after the session or before its manifest")
-    if SERVICES_READY not in lines[:order[-1]]:
-        raise ValueError("Session services never became ready")
-    service, client, max_work, peak_arena, job_ticks = values
-    # Window roles take PIDs 1..8; the job service and caller are spawned next.
-    if (service, client) != (9, 10):
-        raise ValueError("Unexpected job process identities")
-    if min(max_work, peak_arena, job_ticks, cleanup_frames, alive_ticks) == 0:
-        raise ValueError("Missing runtime/resource evidence")
-    if peak_arena > 65536 or job_ticks >= JOB_TIMEOUT_TICKS:
-        raise ValueError("Job quota or deadline exceeded")
-    return {"service_pid": service, "client_pid": client, "max_work": max_work,
-            "peak_arena": peak_arena, "job_ticks": job_ticks, "cleanup_frames": cleanup_frames,
-            "session_alive_ticks": alive_ticks}
+    positions = [i for i, line in enumerate(lines) if line.startswith("QSIMJOB:")]
+    markers = [lines[i] for i in positions]
+    if (len(markers) != 6 + 2 * len(FIELDS) or markers[0] != "QSIMJOB:MANIFEST:PASS"
+            or markers[-1] != "QSIMJOB:CLEANUP:PASS"):
+        raise ValueError("Missing or repeated local job evidence")
+    if not (positions[2] < lines.index(SERVICES_READY) < positions[3]
+            < positions[-3] < lines.index("SYSTEM:LOCK:LOCKED")
+            < positions[-2] < positions[-1] < lines.index("WINDOW:CLEANUP:PASS")):
+        raise ValueError("Jobs or cleanup outside the live desktop")
+    # The eight roles, NET and three extra apps occupy PIDs 1 through 12.
+    if (run_qsim_job.number(markers[1], "QSIMJOB:SERVICE_PID:") != 13
+            or run_qsim_job.number(markers[2], "QSIMJOB:CLIENT_PID:") != 14
+            or run_qsim_job.number(markers[-3], "QSIMJOB:SESSION_ALIVE_TICKS:") == 0
+            or run_qsim_job.number(markers[-2], "QSIMJOB:CLEANUP_FRAMES:") == 0):
+        raise ValueError("Missing simulator identity, session liveness or cleanup evidence")
+    runs = []
+    for case in range(2):
+        at = 3 + case * len(FIELDS)
+        counts = {name: run_qsim_job.number(markers[at + i], f"QSIMJOB:{name}:")
+                  for i, name in enumerate(FIELDS)}
+        if (counts["DESKTOP"] != case + 1 or counts["SERVICE_CASES"] != 15 or counts["CALLER_CASES"] != 15
+                or counts["REQUESTS"] != 7 or counts["REPLIES"] != 7 or counts["COMPLETED"] != 2
+                or counts["CANCELLATIONS"] != 1 or counts["DEADLINES"] != 1
+                or not 0 < counts["JOB_TICKS"] < 4000
+                or not 0 < counts["MAX_WORK"] <= 1_048_576 or not 0 < counts["PEAK_ARENA"] <= 65536):
+            raise ValueError("Unexpected job identity, reference cases or resource evidence")
+        runs.append(counts)
+    return runs
 
 
 def validate_build(frozen: str) -> dict:
@@ -99,7 +73,8 @@ def validate_build(frozen: str) -> dict:
     check_esp(BUILD / "esp", manifest)
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
     apps = manifest.get("materiaal", {}).get("apps", [])
-    if {a["name"] for a in apps} != window.NAMES or len(apps) != len(window.NAMES):
+    names = window.NAMES | {"image-viewer-app", "table-editor-app", "diagnostics-help-app"}
+    if {a["name"] for a in apps} != names or len(apps) != len(names):
         raise ValueError("Wrong native app set")
     for app in apps:
         path = private_path(BUILD / "users/materiaal" / (app["name"] + ".elf"), regular=True)
@@ -156,7 +131,6 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
                "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
@@ -165,42 +139,70 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     report = {"schema_version": 1, "passed": False, "kernel_feature": FEATURE, "source_sha256": frozen,
               "source_fingerprint_version": 3, "command": command, "run_directory": str(directory),
-              "scope": "FR-L04 L02 qsim job (reference circuits, cancel, work budget, cleanup) as two extra "
-                       "ring-3 processes in the product window session; session alive after the job and "
-                       "its own F10 cleanup. No UI launcher, pixel or physical-hardware claim."}
+              "scope": "Two local L02 jobs from the five-app session. No external NIC or physical QPU."}
     start = time.monotonic()
     deadline = start + timeout
-    process = None
+    process = control = None
     try:
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
             control = QmpPipe(process, deadline)
-            while True:
-                text = serial(directory / "serial.txt", live=True)
-                if any(word in text for word in FORBIDDEN):
-                    raise ValueError("Failure marker before shutdown")
-                lines = text.splitlines()
-                if "QSIMJOB:SESSION:ALIVE" in lines and SERVICES_READY in lines:
-                    break
-                if process.poll() is not None or time.monotonic() >= deadline:
-                    raise TimeoutError("Job end or session liveness not observed")
-                time.sleep(0.05)
-            report["alive_observed_s"] = time.monotonic() - start
-            # F10 is the session's own shutdown route; init then ends the session.
-            control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
+
+            def wait_for(marker: str):
+                while True:
+                    text = serial(directory / "serial.txt", live=True)
+                    if any(word in text for word in FORBIDDEN):
+                        raise ValueError("Guest reported a failure")
+                    if marker in text.splitlines():
+                        return text
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise TimeoutError(f"Missing {marker}")
+                    time.sleep(0.1)
+
+            def keys(*sequence: str):
+                for chord in sequence:
+                    control.command("send-key", {"keys": [{"type": "qcode", "data": key}
+                                                            for key in chord.split("+")], "hold-time": 80})
+                    time.sleep(0.45)
+
+            def capture(name: str):
+                path = directory / (name + ".ppm")
+                control.command("screendump", {"filename": path.name})
+                width, height, pixels = ppm(private_path(path, regular=True).read_bytes())
+                if (width, height) != (1280, 720):
+                    raise ValueError("Unexpected display geometry")
+                report[name] = sha256(path)
+                # The launcher hint and result occupy the same row, away from clocks.
+                return b"".join(pixels[(y * width + 220) * 3:(y * width + 710) * 3] for y in range(150, 189))
+
+            wait_for(SERVICES_READY)
+            time.sleep(6)
+            keys("meta_l+a", *["down"] * 5)
+            time.sleep(2)
+            before = capture("selected")
+            if "QSIMJOB:DESKTOP:" in serial(directory / "serial.txt", live=True):
+                raise ValueError("Result before the first user action")
+            results = []
+            for number in (1, 2):
+                keys("ret")
+                wait_for(f"QSIMJOB:DESKTOP:{number:020d}")
+                time.sleep(3)
+                results.append(capture(f"result-{number}"))
+            if results[0] == before or results[0] != results[1]:
+                raise ValueError("Missing or inconsistent repeated result pixels")
+            keys("esc", "f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
         report["raw_qemu_exit"] = process.returncode
-        text = serial(directory / "serial.txt")
-        if process.returncode != 33:
-            raise ValueError("Raw QEMU exit is not 33")
-        report["observed"] = validate_serial(text)
+        report["observed"] = validate_serial(serial(directory / "serial.txt"), process.returncode)
         if source_hash() != frozen or validate_build(frozen) != manifest:
             raise ValueError("Source/build changed during run")
         report["passed"] = True
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
+        if control is not None:
+            control.close()
         if process is not None and process.poll() is None:
             process.kill()
             process.wait()
