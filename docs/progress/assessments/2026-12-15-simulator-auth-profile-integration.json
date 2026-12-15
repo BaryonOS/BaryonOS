@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "b03deef1acd977682a3ba0edd8c0526a5121a346",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 preserve the separate AUTH and simulator roles and verify the resident network service",
+  "previous_score": 46,
+  "summary": "The integrated source includes #1042. Dedicated AUTH and keylock shutdown and both native simulator jobs passed on the combined kernel. The normal runner refused early exit, failure and timeout while the desktop survived. The updated runner rejected five changes to the network service evidence and rechecked two native jobs in 88 and 87 ticks. The #1071 host assessment is preserved. No default simulator, login, physical QPU, or hardware acceptance."
+}
