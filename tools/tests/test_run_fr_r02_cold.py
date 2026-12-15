@@ -93,6 +93,20 @@ class ColdStartRunner(unittest.TestCase):
         cold.launcher_args(SCRIPT.replace('"-no-reboot"', '"-drive", "if=virtio,readonly=on,file=fat:esp",\n'
                                           '        "-no-reboot"'), "s", "q")
 
+    def test_base_launcher_cannot_select_other_backends_or_malformed_keys(self):
+        for flag, value in [
+            ("-nic", "bridge,br=test"),
+            ("-nic", "tap,script=x"),
+            ("-device", "usb-host,hostbus=1,hostaddr=2"),
+            ("-device", "VGA,vgamem_mb=32,romfile=VGA.rom"),
+            ("-object", "rng-builtin,id=other"),
+            ("-drive", "if=virtio,bad/key=x,file=fat:esp"),
+            ("-drive", "if=virtio,=x,file=fat:esp"),
+        ]:
+            with self.subTest(flag=flag, value=value), self.assertRaises(ValueError):
+                cold.launcher_args(SCRIPT.replace('"-no-reboot"', f'"{flag}", "{value}"'), "s", "q")
+        cold.check_options(["-nic", "none", "-object", "rng-builtin,id=rng0"])
+
     def test_manifest_must_cover_every_file_and_name_one_launcher(self):
         def check(files, listed=None, hashes=None):
             with tempfile.TemporaryDirectory() as folder:

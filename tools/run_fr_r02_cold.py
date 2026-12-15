@@ -45,6 +45,17 @@ OPTIONS = {"-L", "-machine", "-accel", "-cpu", "-smp", "-m", "-display", "-monit
 FLAGS = {"-nodefaults", "-no-reboot"}
 PATH_KEYS = {"file", "romfile"}
 REPLACED = {"-accel", "-display", "-serial"}
+# Pin the base array independently of the bundle. Network profiles append
+# the reviewed NETWORK array only after the launcher itself has matched.
+PINNED_VALUES = {
+    "-nic": {"none"},
+    "-object": {"rng-builtin,id=rng0"},
+    "-device": {
+        "VGA,vgamem_mb=16,romfile=VGA.rom",
+        "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+        "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
+    },
+}
 
 
 def ready(raw: bytes, feature: str) -> bool:
@@ -88,8 +99,12 @@ def check_options(args: list[str]) -> None:
         if flag not in OPTIONS or index + 1 == len(args):
             raise ValueError(f"launcher option {flag!r} is not allowed")
         value = args[index + 1]
+        if flag in PINNED_VALUES and value not in PINNED_VALUES[flag]:
+            raise ValueError(f"unreviewed launcher value for {flag}")
         for part in [] if flag in REPLACED else value.split(","):
             key, equals, target = part.partition("=")
+            if equals and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key):
+                raise ValueError(f"invalid launcher key for {flag}")
             if flag == "-drive" and not equals:
                 raise ValueError(f"launcher -drive part {part!r} has no key")
             if any(c in (target if equals else key) for c in "/\\:~") or ".." in part:
