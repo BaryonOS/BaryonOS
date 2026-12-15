@@ -233,6 +233,20 @@ class ArchiveScrub(unittest.TestCase):
             with self.subTest(size=len(data)), self.assertRaises(ValueError):
                 ep.scrub_archive({"capture": data}, self.scrubber)
 
+    def test_opaque_utf16_unicode_accounts_and_uppercase_hashes(self):
+        raw = LINUX_ROOT.encode()
+        for codec in ("utf-16-le", "utf-16-be"):
+            path = (S + "home" + S + "üfixture").encode(codec)
+            for data in (path, gzip.compress(path, mtime=0), b"\x7fELF!" + path):
+                with self.subTest(codec=codec, size=len(data)), self.assertRaises(ValueError):
+                    ep.scrub_archive({"capture": data}, self.scrubber)
+        for codec in ("utf-8", "utf-16"):
+            manifest = (sha(raw).upper() + "  serial.txt").encode(codec)
+            out = ep.scrub_archive({"serial.txt": raw, "SUMS": manifest}, self.scrubber)
+            self.assertEqual(out.files["SUMS"].decode(codec).split()[0].lower(), sha(out.files["serial.txt"]))
+            with self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "capture": gzip.compress(manifest, mtime=0)}, self.scrubber)
+
     def test_utf16_hash_references_are_rebound(self):
         for codec in ("utf-16-le", "utf-16-be"):
             raw = ("\ufeff" + LINUX_ROOT + "/run").encode(codec)
@@ -371,6 +385,14 @@ class PrivateCapture(unittest.TestCase):
                         tool.main()
                     self.assertFalse(dest.exists())
                     self.assertEqual(log.read_bytes(), raw)
+                    log.unlink()
+                    other = root / "outside.txt"
+                    other.write_bytes(b"outside")
+                    log.symlink_to(other)
+                    with self.assertRaises(ValueError):
+                        tool.main()
+                    self.assertFalse(dest.exists())
+                    log.unlink()
                     log.write_bytes(LINUX_ROOT.encode())
                     self.assertEqual(tool.main(), 0)
                     published = (dest / "0-normal" / "serial.txt").read_bytes()

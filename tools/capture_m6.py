@@ -5,7 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from common import ROOT, BUILD, save_json, sha256, source_hash
-from evidence_paths import report as scrub_report, scrub_tree
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from m6_disk import Volume, synthetic_initial, verify_volume
 from run_m6 import (BOOT, FAILURES, UNKNOWN, WINDOWS_CRASH_EXIT, normal_success,
                     oracle_policy, unique_markers)
@@ -189,7 +189,7 @@ def _stage(dest, suite, frozen):
                 if read_json(meta)["returncode"] != 0: raise ValueError("Failed host command")
                 paths = [evidence.with_name(stem+suffix) for suffix in (".stdout.txt", ".json", ".stderr.txt")]
             for path in paths:
-                text = path.read_text(encoding="utf-8").rstrip()
+                text = capture_source(path, BUILD).read_text(encoding="utf-8").rstrip()
                 (dest/path.name).write_text(text+"\n" if text else "", encoding="utf-8", newline="\n")
         else:
             raise ValueError(f"Missing evidence: {evidence}")

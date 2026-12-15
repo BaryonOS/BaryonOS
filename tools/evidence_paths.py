@@ -48,7 +48,7 @@ import privacy_diff_scan as privacy  # noqa: E402
 
 MAX_EXPANDED_LOG = 32 * 1024 * 1024
 PATH_RULES = ("home-path", "windows-user-path", "macos-user-path")
-HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
 # A replaced root must end at a path boundary: /x/repo must not match /x/repo2.
 TAIL = r"(?![\w.-])"
 
@@ -168,18 +168,22 @@ def _encode(text: str, original: bytes) -> bytes:
 
 def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> None:
     # Search raw strings and NUL-interleaved strings without changing binary bytes.
-    def check(raw: bytes) -> None:
-        text = raw.decode("utf-8", errors="replace")
+    def check(text: str) -> None:
         # A binary prefix can end in a word character just before a drive letter.
         text = re.sub(r"(?<=\w)(?=[a-zA-Z]:[\\/])", " ", text)
         if hashes is not None:
-            hashes.update(HASH.findall(text))
+            # A binary prefix or suffix can itself end or start with a hex digit.
+            hashes.update(value.lower() for value in re.findall(r"[0-9a-fA-F]{64,}", text))
         if scrubber.text(text) != text:
             raise ValueError("host identity in opaque evidence")
 
-    check(data)
+    check(data.decode("utf-8", errors="replace"))
     if b"\x00" in data:
-        check(data.replace(b"\x00", b""))
+        check(data.replace(b"\x00", b"").decode("utf-8", errors="replace"))
+        # Dropping NULs alone loses Unicode names. Binary prefixes can shift alignment.
+        for start in (0, 1):
+            for codec in ("utf-16-le", "utf-16-be"):
+                check(data[start:].decode(codec, errors="replace"))
 
 
 def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None) -> bytes:
@@ -233,6 +237,8 @@ class Result:
 def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> Result:
     """Scrub a name -> bytes archive and rebind raw hashes to published hashes."""
     scrubber = scrubber or Scrubber.for_host()
+    if any(scrubber.text(name) != name for name in files):
+        raise ValueError("host identity in evidence file name")
     opaque_hashes = set()
     out = {name: _publishable(data, scrubber, opaque_hashes) for name, data in files.items()}
     # superseded hash -> current hash of the same file
@@ -244,10 +250,10 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             if is_binary(data):
                 continue
             text = _decode(data)
-            hits = [match for match in HASH.findall(text) if match in current]
+            hits = [match for match in HASH.findall(text) if match.lower() in current]
             if not hits:
                 continue
-            new = HASH.sub(lambda match: current.get(match.group(0), match.group(0)), text)
+            new = HASH.sub(lambda match: current.get(match.group(0).lower(), match.group(0)), text)
             new = _encode(new, data)
             old_hash, new_hash = _sha(data), _sha(new)
             out[name] = new
@@ -262,9 +268,20 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
     else:
         raise ValueError("hash references did not converge")
     # Opaque bytes cannot be rebound, even when a nested manifest changed.
-    if not opaque_hashes.isdisjoint(current):
+    if any(digest in token for token in opaque_hashes for digest in current):
         raise ValueError("opaque evidence refers to a superseded hash")
     return Result(out, sorted(name for name in out if out[name] != files[name]), rebound)
+
+
+def capture_source(path: Path, root: Path) -> Path:
+    """Require one ordinary, unaliased file beneath the single-writer run root before copying."""
+    relative = path.absolute().relative_to(root.absolute())
+    if root.is_symlink() or ".." in relative.parts or path.resolve(strict=True) != root.resolve(strict=True) / relative:
+        raise ValueError("unexpected evidence source path")
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("expected an unaliased evidence file")
+    return path
 
 
 def _regular_files(directory: Path) -> dict[str, Path]:

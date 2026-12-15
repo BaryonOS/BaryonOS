@@ -21,7 +21,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
-from evidence_paths import report as scrub_report, scrub_tree
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 import run_update
 
 # Capture tools write only to a NEW direct child of this directory.
@@ -303,7 +303,7 @@ def publish(report: dict, evidence: Path | None) -> None:
         target = evidence / report["case"]
         target.mkdir()
         save_json(target / "result.json", report)
-        shutil.copy2(run_dir / "serial.txt", target / "serial.txt")
+        shutil.copy2(capture_source(run_dir / "serial.txt", run_dir), target / "serial.txt")
     print(f"B04 secure-boot {report['case']}: expected={report['expected']} passed={report['passed']} "
           f"raw={report['raw_qemu_exit']} timeout={report['timed_out']} duration={report['duration_s']:.1f}s {run_dir}")
     for problem in report["problems"]:

@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from common import BUILD, ROOT
-from evidence_paths import report as scrub_report, scrub_tree
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 
 
 def main() -> int:
@@ -19,7 +19,7 @@ def main() -> int:
     destination.relative_to((ROOT / "docs/verification").resolve())
     if destination.exists():
         raise FileExistsError(f"{destination} exists; use a new destination")
-    summary_path = BUILD / "keyring-gate.json"
+    summary_path = capture_source(BUILD / "keyring-gate.json", BUILD)
     summary = json.loads(summary_path.read_text())
     if summary.get("status") != "completed" or summary.get("passed") is not True:
         raise ValueError("only a completed, passing B01 gate can be captured")
@@ -34,9 +34,8 @@ def main() -> int:
 def _stage(destination: Path, summary_path: Path, summary: dict) -> None:
     shutil.copy2(summary_path, destination / "keyring-gate.json")
     for index, stage in enumerate(summary["stages"]):
-        run = Path(stage["run_directory"]).resolve(strict=True)
-        run.relative_to((BUILD / "run").resolve())
-        report = json.loads((run / "result.json").read_text())
+        run = Path(stage["run_directory"])
+        report = json.loads(capture_source(run / "result.json", BUILD / "run").read_text())
         if report.get("passed") is not True or report["source_sha256"] != summary["source_sha256"]:
             raise ValueError(f"stage {index} is not a passing run of the frozen source")
         target = destination / f"{index}-{stage['case']}"
@@ -44,7 +43,7 @@ def _stage(destination: Path, summary_path: Path, summary: dict) -> None:
             raise ValueError("invalid stage name")
         target.mkdir()
         for name in ("result.json", "serial.txt", "stderr.txt"):
-            shutil.copy2(run / name, target / name)
+            shutil.copy2(capture_source(run / name, BUILD / "run"), target / name)
     # Publish without host paths (#713); the raw run directories stay local.
     print(scrub_report(scrub_tree(destination)))
     sums = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(destination).as_posix()}"
