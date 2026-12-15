@@ -106,7 +106,9 @@ pub fn frozen(a: &Slots, b: &Slots) -> bool {
 /// one above the current set's and the digests of the exact encoded records.
 /// Init commits `seal`, `approvals` and `rcv` first and this record last
 /// ([`COMMIT_ORDER`]); a record that does not change is copied byte for byte.
-/// `Busy` while the slots hold anything but one complete set (freeze).
+/// Selection errors propagate from [`select`], including `NoSet` when neither
+/// side is complete or the sequences tie. With a selected set, an occupied
+/// second side requires recovery first and returns `Busy`.
 /// `next.d1_revision` is `d1_revision` (an ordinary write) or one above it (a
 /// rotation, S-ADR #1056 item 3); any other value is a caller bug: `Format`.
 pub fn stage(

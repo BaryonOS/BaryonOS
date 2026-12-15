@@ -741,6 +741,10 @@ fn staging_fills_set_seq_and_digests_and_respects_the_freeze() {
 
     let mut staging = empty.clone();
     staging[1] = Some(seal.clone());
+    for side in [&empty, &staging] {
+        let missing = sets::stage(&slots(&empty), &slots(side), 77, state(), &seal, &appr, RCV);
+        assert_eq!(missing.err(), Some(O2Error::NoSet));
+    }
     let busy = sets::stage(
         &slots(&one),
         &slots(&staging),
