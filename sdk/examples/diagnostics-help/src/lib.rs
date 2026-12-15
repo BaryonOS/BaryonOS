@@ -39,8 +39,11 @@ const ROW: u32 = 36;
 const LINE: u32 = 24;
 const FOOTER: u32 = 32;
 const TOPIC_BODY: u32 = CONTENT + 84;
-const TAB_DIAGNOSTICS_X: u32 = PAD + 96;
-const TAB_END_X: u32 = PAD + 240;
+const TAB_DIAGNOSTICS_X: u32 = PAD + 76;
+const TAB_SYSTEM_X: u32 = PAD + 184;
+const TAB_END_X: u32 = PAD + 272;
+const SYSTEM_ROW: u32 = 28;
+const SYSTEM_ROWS: usize = 4;
 
 /// A compact header leaves one full text line at the accepted 176px minimum.
 /// Coordinates are shared by paint, scrolling and hit testing.
@@ -102,6 +105,16 @@ pub enum Source {
 pub enum Tab {
     Help,
     Diagnostics,
+    System,
+}
+
+/// Information already available to this process. No journal or host data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SystemInfo {
+    pub surface: (u32, u32),
+    pub window: (u16, u16),
+    pub scale_percent: u32,
+    pub kernel_abi: Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,6 +166,7 @@ pub struct Semantics {
 pub struct App {
     geometry: Geometry,
     scale: u32,
+    kernel_abi: Option<(u32, u32)>,
     tab: Tab,
     topic: usize,
     open: bool,
@@ -201,6 +215,14 @@ pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
 
 impl App {
     pub fn new(geometry: Geometry, scale: u32) -> Result<Self, Error> {
+        Self::new_with_abi(geometry, scale, None)
+    }
+
+    pub fn new_with_abi(
+        geometry: Geometry,
+        scale: u32,
+        kernel_abi: Option<(u32, u32)>,
+    ) -> Result<Self, Error> {
         if geometry.validate().is_err() || !(1..=2).contains(&scale) {
             return Err(Error::Configuration);
         }
@@ -215,6 +237,7 @@ impl App {
         Ok(Self {
             geometry,
             scale,
+            kernel_abi,
             tab: Tab::Help,
             topic: 0,
             open: false,
@@ -255,8 +278,19 @@ impl App {
         self.entries[..count].iter().flatten().copied()
     }
 
+    pub fn system_info(&self) -> SystemInfo {
+        let r = self.geometry.assigned;
+        SystemInfo {
+            surface: (self.geometry.width, self.geometry.height),
+            window: (r.width, r.height),
+            scale_percent: self.scale * 100,
+            kernel_abi: self.kernel_abi,
+        }
+    }
+
     pub fn semantics(&self) -> Semantics {
         let status = match (self.tab, self.open, self.source) {
+            (Tab::System, _, _) => "Systeemgegevens",
             (Tab::Help, false, _) => "Kies een onderwerp",
             (Tab::Help, true, _) => "Hulp, offline",
             (Tab::Diagnostics, _, Source::NotGranted) => "Geen diagnosebron toegekend",
@@ -355,12 +389,16 @@ impl App {
                 _ => self.wrapped_count(self.diagnostic_message().1),
             },
             (Tab::Help, false) => TOPICS.len(),
+            (Tab::System, _) => SYSTEM_ROWS,
         }
     }
 
     fn page(&self) -> usize {
         let layout = self.layout();
         match (self.tab, self.open) {
+            (Tab::System, _) => {
+                ((self.logical_height() - FOOTER - layout.content) / SYSTEM_ROW) as usize
+            }
             (Tab::Help, false) => {
                 ((self.logical_height() - FOOTER - layout.content) / ROW) as usize
             }
@@ -392,13 +430,14 @@ impl App {
         }
     }
 
-    fn key(&mut self, key: PhysicalKey) {
+    fn key(&mut self, key: PhysicalKey, shift: bool) {
         let last = TOPICS.len() - 1;
         let (page, max) = (self.page(), self.max_scroll());
         match key {
-            PhysicalKey::Tab => self.switch(match self.tab {
-                Tab::Help => Tab::Diagnostics,
-                Tab::Diagnostics => Tab::Help,
+            PhysicalKey::Tab => self.switch(match (self.tab, shift) {
+                (Tab::Help, false) | (Tab::System, true) => Tab::Diagnostics,
+                (Tab::Diagnostics, false) | (Tab::Help, true) => Tab::System,
+                (Tab::System, false) | (Tab::Diagnostics, true) => Tab::Help,
             }),
             PhysicalKey::F1 => self.switch(Tab::Help),
             _ if self.tab == Tab::Help && !self.open => match key {
@@ -435,8 +474,10 @@ impl App {
         if (layout.header..layout.header + layout.tabs).contains(&y) {
             if x < TAB_DIAGNOSTICS_X {
                 self.switch(Tab::Help);
-            } else if x < TAB_END_X {
+            } else if x < TAB_SYSTEM_X {
                 self.switch(Tab::Diagnostics);
+            } else if x < TAB_END_X {
+                self.switch(Tab::System);
             }
         } else if self.tab == Tab::Help
             && (layout.content..self.logical_height() - FOOTER).contains(&y)
@@ -469,11 +510,12 @@ impl App {
             Event::Key(key) => {
                 self.focused = true;
                 if !matches!(key.action, KeyAction::Release)
+                    && !(key.key == PhysicalKey::Tab && key.action == KeyAction::Repeat)
                     && !key.modifiers.alt()
                     && !key.modifiers.super_key()
                     && !key.modifiers.control()
                 {
-                    self.key(key.key);
+                    self.key(key.key, key.modifiers.shift());
                 }
             }
             Event::Mouse { input, x, y } => {
@@ -501,7 +543,7 @@ impl App {
 
     fn export_parts(&self, emit: &mut impl FnMut(&[u8])) -> Result<(), Error> {
         match (self.tab, self.open) {
-            (Tab::Help, false) => return Err(Error::NothingToExport),
+            (Tab::Help, false) | (Tab::System, _) => return Err(Error::NothingToExport),
             (Tab::Help, true) => {
                 let topic = &TOPICS[self.topic];
                 for part in [PRODUCT, " hulp: ", topic.title, "\n\n"] {
@@ -643,6 +685,7 @@ impl App {
         for (tab, x, label) in [
             (Tab::Help, PAD, "Hulp"),
             (Tab::Diagnostics, TAB_DIAGNOSTICS_X, "Diagnose"),
+            (Tab::System, TAB_SYSTEM_X, "Systeem"),
         ] {
             let active = self.tab == tab;
             let color = if active {
@@ -715,6 +758,7 @@ impl App {
                 self.lines(p, layout.topic_body, topic.lines, palette.text);
             }
             (Tab::Diagnostics, _) => self.diagnostics(p, width, palette),
+            (Tab::System, _) => self.system(p, width),
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
@@ -722,7 +766,9 @@ impl App {
         let hint = match (self.tab, self.open) {
             (Tab::Help, false) => "Enter openen · Tab Diagnose",
             (Tab::Help, true) => "Esc terug · Tab Diagnose",
-            (Tab::Diagnostics, _) => "Tab Hulp · F1 Hulp",
+            (Tab::Diagnostics, _) => "Tab Systeem · F1 Hulp",
+            (Tab::System, _) if self.max_scroll() > 0 => "Tab Hulp · Blader met pijltjes",
+            (Tab::System, _) => "Tab Hulp",
         };
         p.text(
             PAD,
@@ -772,6 +818,64 @@ impl App {
                 ],
             ),
             Source::Granted { .. } => ("Geen meldingen", &["Er zijn geen meldingen."]),
+        }
+    }
+
+    fn system(&self, p: &mut Paint<'_>, width: u32) {
+        let info = self.system_info();
+        let (w, h) = info.window;
+        let rows = [
+            ("Werkvlak", Some(info.surface), " x ", " px"),
+            ("Venster", Some((u32::from(w), u32::from(h))), " x ", " px"),
+            ("Schaal", Some((info.scale_percent, 0)), "", "%"),
+            ("Kernel-ABI", info.kernel_abi, ".", ""),
+        ];
+        for (index, (label, value, separator, unit)) in rows
+            .into_iter()
+            .skip(self.scroll)
+            .take(self.page())
+            .enumerate()
+        {
+            let y = self.layout().content + index as u32 * SYSTEM_ROW;
+            p.text(
+                PAD,
+                y + 3,
+                label,
+                Size::Body,
+                Weight::Regular,
+                p.palette.text,
+            );
+            let mut first = [0; 20];
+            let mut last = [0; 20];
+            let (left, right) = match value {
+                Some((a, b)) => (
+                    core::str::from_utf8(decimal(a.into(), &mut first)).unwrap_or("?"),
+                    core::str::from_utf8(decimal(b.into(), &mut last)).unwrap_or("?"),
+                ),
+                None => ("Onbekend", ""),
+            };
+            let parts = [
+                left,
+                if value.is_some() { separator } else { "" },
+                if separator.is_empty() { "" } else { right },
+                unit,
+            ];
+            let total: u32 = parts
+                .iter()
+                .map(|part| p.measure(part, Size::Body, Weight::Semibold))
+                .sum();
+            let mut x = (width - PAD).saturating_sub(total);
+            for part in parts {
+                p.text(
+                    x,
+                    y + 3,
+                    part,
+                    Size::Body,
+                    Weight::Semibold,
+                    p.palette.accent,
+                );
+                x += p.measure(part, Size::Body, Weight::Semibold);
+            }
         }
     }
 

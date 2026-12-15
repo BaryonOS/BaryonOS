@@ -197,11 +197,16 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     assert_eq!(app.export(&mut exact), Ok(text.len()));
 
     press(&mut app, PhysicalKey::Tab);
+    assert_eq!(app.semantics().tab, Tab::System);
+    let mut buffer = [0xAA; 64];
+    assert_eq!(app.export(&mut buffer), Err(Error::NothingToExport));
+    assert_eq!(buffer, [0xAA; 64]);
+    press(&mut app, PhysicalKey::Tab);
     assert_eq!(app.export(&mut [0u8; 4096]), Err(Error::NothingToExport));
     press(&mut app, PhysicalKey::Enter);
     let help = export(&app);
     assert!(help.starts_with("Baryon OS hulp: Welkom bij Baryon OS\n\n"));
-    assert!(help.ends_with("Met Tab wissel je tussen Hulp en Diagnose.\n"));
+    assert!(help.ends_with("Met Tab ga je naar het volgende tabblad.\n"));
 }
 
 #[test]
@@ -625,5 +630,95 @@ fn assigned_origin_offsets_input_but_surface_tiles_remain_local() {
                 "assigned origin changed local pixels at tile {index}"
             );
         }
+    }
+}
+
+#[test]
+fn system_reports_only_the_app_surface_and_runtime_and_refreshes_after_rebind() {
+    let mut app = App::new_with_abi(geometry(640, 400), 1, Some((1, 11))).unwrap();
+    click(&mut app, 248, 70);
+    assert_eq!(app.semantics().tab, Tab::System);
+    assert_eq!(app.semantics().source, Source::NotGranted);
+    let info = app.system_info();
+    assert_eq!(info.kernel_abi, Some((1, 11)));
+    assert_eq!(info.surface, (680, 420));
+    assert_eq!(info.window, (640, 400));
+    assert_eq!(info.scale_percent, 100);
+    let frame = present(&mut app);
+    let mut changed = geometry(480, 300);
+    changed.epoch += 1;
+    app.rebind(changed).unwrap();
+    assert!(!app.semantics().presented);
+    assert_eq!(app.system_info().window, (480, 300));
+    assert_eq!(app.system_info().surface, (520, 320));
+    assert_eq!(app.system_info().kernel_abi, info.kernel_abi);
+    assert_eq!(app.semantics().tab, Tab::System);
+    assert_ne!(frame, present(&mut system_without_abi()));
+}
+
+fn system_without_abi() -> App {
+    let mut app = app();
+    click(&mut app, 248, 70);
+    assert_eq!(app.system_info().kernel_abi, None);
+    app
+}
+
+#[test]
+fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
+    for scale in [1u16, 2] {
+        let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
+        app.input(Event::Key(KeyboardEvent {
+            key: PhysicalKey::Tab,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_shift: true,
+                ..Default::default()
+            },
+        }))
+        .unwrap();
+        assert_eq!(app.semantics().tab, Tab::System);
+        assert_eq!(app.system_info().scale_percent, u32::from(scale) * 100);
+        let s = u32::from(scale);
+        let width = 320 * s;
+        let (x, y) = (209 * s, 62 * s);
+        let mut pixels = [0; 256];
+        app.render_tile(u64::from(y / 8 * (width / 32) + x / 32), &mut pixels)
+            .unwrap();
+        assert_eq!(
+            pixels[((y % 8) * 32 + x % 32) as usize],
+            theme::MATERIAAL.accent
+        );
+        let check_page = |app: &App, labels: [&str; 2]| {
+            for (row, label) in labels.into_iter().enumerate() {
+                visible_text(
+                    app,
+                    (width, 176 * s),
+                    s,
+                    (24, 71 + row as u32 * 28),
+                    label,
+                    theme::MATERIAAL.background,
+                    theme::MATERIAAL.text,
+                );
+            }
+        };
+        check_page(&app, ["Werkvlak", "Venster"]);
+        let start = app.generation();
+        press(&mut app, PhysicalKey::End);
+        assert!(app.generation() > start);
+        check_page(&app, ["Schaal", "Kernel-ABI"]);
+        let last = app.generation();
+        press(&mut app, PhysicalKey::PageDown);
+        assert_eq!(app.generation(), last);
+        press(&mut app, PhysicalKey::Tab);
+        assert_eq!(app.semantics().tab, Tab::Help);
+        app.input(mouse(
+            40 + 250 * u32::from(scale),
+            20 + 48 * u32::from(scale),
+            false,
+        ))
+        .unwrap();
+        assert_eq!(app.semantics().tab, Tab::System);
+        press(&mut app, PhysicalKey::F1);
+        assert_eq!(app.semantics().tab, Tab::Help);
     }
 }

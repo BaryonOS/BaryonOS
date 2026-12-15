@@ -16,7 +16,7 @@ pub const TOPICS: &[Topic] = &[
             "",
             "Kies een onderwerp met de pijltoetsen en druk op",
             "Enter om het te openen. Met Esc ga je terug naar de lijst.",
-            "Met Tab wissel je tussen Hulp en Diagnose.",
+            "Met Tab ga je naar het volgende tabblad.",
         ],
     },
     Topic {
@@ -31,7 +31,13 @@ pub const TOPICS: &[Topic] = &[
             "  Page Up en Page Down: een scherm verder of terug",
             "  Enter of spatie: onderwerp openen",
             "  Esc: terug naar de lijst",
-            "  Tab: wisselen tussen Hulp en Diagnose",
+            "  Tab: Hulp, Diagnose en Systeem",
+            "  Shift+Tab: vorig tabblad",
+            "",
+            "Systeem toont de afmetingen van het werkvlak",
+            "en dit venster in pixels, plus de schaal.",
+            "Kernel-ABI is de versie van de interface",
+            "waarmee de app met de kernel communiceert.",
         ],
     },
     Topic {
