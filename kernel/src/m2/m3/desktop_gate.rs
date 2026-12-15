@@ -73,9 +73,8 @@ impl Gate {
                 if screen == f.screen {
                     return f.f12 > presses;
                 }
-                if f.generation == generation {
-                    return false;
-                }
+                // A screen transition consumes all presses sampled so far,
+                // even if the generation did not advance.
             }
             self.deleted_stop = Some((f.screen, f.generation, f.f12));
             return false;
@@ -179,6 +178,26 @@ mod tests {
         }
         assert!(!Gate::new().observe(view(1, 0, 0, 1), true, 14, 42));
     }
+    #[test]
+    fn screen_change_consumes_f12_even_at_the_same_generation() {
+        let mut gate = Gate::new();
+        let mut f = Frame {
+            screen: 8,
+            generation: 3,
+            f12: 1,
+            ..Frame::default()
+        };
+        assert!(!gate.observe(f, false, 14, 42));
+        f.screen = 1;
+        f.f12 = 2;
+        assert!(!gate.observe(f, false, 14, 42));
+        f.screen = 8;
+        f.generation += 1;
+        assert!(!gate.observe(f, false, 14, 42));
+        f.f12 += 1;
+        assert!(gate.observe(f, false, 14, 42));
+    }
+
     #[test]
     fn save_alone_and_more_keys_cannot_stop() {
         let mut g = Gate::new();
