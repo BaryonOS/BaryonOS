@@ -327,6 +327,18 @@ class SynchronisationTests(unittest.TestCase):
         run_quietly(fake, apply=True, add_missing=False)
         self.assertEqual(fake.mutations, [])
 
+    def test_default_scan_reconciles_membership_beyond_500_items(self):
+        items = [item(None, item_id=f"old-{n}") for n in range(500)]
+        items.extend([item(pr(number=1), "In Review", "current"),
+                      item(pr("MERGED", number=2), "In Review", "merged")])
+        fake = FakeGitHub(items, [], [pr(number=1), pr(number=3)], page_size=50)
+        with mock.patch.dict(os.environ, {"BARYON_PROJECTS_TOKEN": "x"}, clear=True), \
+                mock.patch.object(sys, "argv", ["project_classification.py", "--apply"]), \
+                mock.patch.object(pc, "graphql", fake), mock.patch.object(pc, "report_hygiene"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pc.main(), 0)
+        self.assertCountEqual(fake.mutations, [("update", "merged", "s-done"), ("add", "PR3")])
+
     def test_truncated_scan_never_adds(self):
         fake = self.fixture()
         output = run_quietly(fake, apply=True, limit=1)

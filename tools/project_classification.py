@@ -471,7 +471,7 @@ def main():
     parser.add_argument("--organization", default="BaryonOS")
     parser.add_argument("--repository", default="BaryonOS/BaryonOS")
     parser.add_argument("--project", type=int, default=5)
-    parser.add_argument("--limit", type=int, default=500)
+    parser.add_argument("--limit", type=int, default=1000)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--no-add-missing", action="store_true",
                         help="Do not add open issues/PRs missing from the project")
