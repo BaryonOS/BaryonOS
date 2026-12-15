@@ -74,7 +74,7 @@ WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-key
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
-NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal")
+NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal", "test-system-nas-key1-spoof")
 # A03 KS (#536, B I4b): TEST issuer cases, one case per build, in no product list.
 TASK_GRANT_KS_FEATURES = ("test-task-grant-volume-ks1", "test-task-grant-volume-ks1-n5b", "test-task-grant-volume-ks1-n15", "test-task-grant-volume-ks3", "test-task-grant-volume-ks4", "test-task-grant-volume-ks5", "test-task-grant-volume-ks-i5", "test-task-grant-volume-ks-i5-fault", "test-task-grant-volume-ks-i1a-forged")
 TASK_GRANT_VOLUME_FEATURES = ("native-task-grant-volume", "test-task-grant-volume-denied", "test-task-grant-volume-session-observe", "test-task-grant-volume-ask", "test-task-grant-volume-ask-denied", "test-task-grant-volume-ask-timeout", "test-task-grant-volume-ask-unowned", "test-task-grant-volume-helper-same-session", "test-task-grant-volume-ask-helper-same-session", *TASK_GRANT_KS_FEATURES)
@@ -204,7 +204,8 @@ KERNEL_FEATURES += ["test-h03-audio-full"]
 KERNEL_FEATURES += ["test-h03-audio-right"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
-ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load")
+# R4c: the weight-pool profile builds the same users plus its own reference digest.
+ARTIFACT_FEATURES = ("native-ai-artifact", "native-ai-artifact-load", "native-ai-artifact-weights")
 KERNEL_FEATURES += list(ARTIFACT_FEATURES)
 # B02 box 2 slice 1: REL-05 S7 anchor_read over the CRB fixture (own line, same reason).
 KERNEL_FEATURES += ["native-tpm-s7-anchor"]
@@ -439,7 +440,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         qsim_report = {"job": job, "canary": canary, "job_elf": inspect_user(output / "ai-job-native.elf")}
     elif kernel_feature in ARTIFACT_FEATURES:
         from run_ai_artifact import build_users as build_artifact_users
-        extra_env, qsim_report = build_artifact_users()
+        extra_env, qsim_report = build_artifact_users(weights=kernel_feature == "native-ai-artifact-weights")
     elif kernel_feature in ("native-qsim", "native-smp-qsim", "native-smp-m3-soak"):
         output = BUILD / "users/qsim"
         run_logged([sys.executable, "-B", str(ROOT / "experiments/quantum/native/build.py"),

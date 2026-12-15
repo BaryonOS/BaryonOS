@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "72745ff99992a8f3d34e2d828ccc79891d850e9f",
+  "assessment_basis": "parent_commit",
+  "branch": "r/c6-limits-recovery-plans-20261210",
+  "task": "Preserve the dated C6 decisions and the current full VM correction",
+  "previous_score": 46,
+  "summary": "The full acceptance matrix and subsequent text remain byte-identical to main at c0c43f06e. Six recovery rows remain open. The C6 limits apply only to that candidate. This records existing decisions without granting release acceptance."
+}

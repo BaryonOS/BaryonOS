@@ -426,7 +426,7 @@ class ProductSettleLifecycle(unittest.TestCase):
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
-                  feature=runner.FEATURES[0], during=b"", snapshots=()):
+                  feature=runner.FEATURES[0], during=b"", snapshots=(), rewrite=None):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -457,7 +457,7 @@ class SmokeLifecycle(unittest.TestCase):
                 return process.returncode
 
             def serial(_path):
-                transcript = MANIFESTS + STARTING + during
+                transcript = MANIFESTS + STARTING + (rewrite(now[0]) if rewrite else during)
                 transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
                     transcript += record()
@@ -489,6 +489,21 @@ class SmokeLifecycle(unittest.TestCase):
                 report = runner.run(timeout, firmware[2], firmware[3], [])
             self.assertEqual(json.loads((build / "window-session-net-report.json").read_text()), report)
             return report
+
+    def test_identical_snapshots_reuse_only_the_live_verdict(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        with mock.patch.object(runner, "apps_ready", wraps=runner.apps_ready) as check:
+            self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
+            self.assertEqual(check.call_count, 2)  # One live parse and an independent final read.
+
+        def rewrite(now):
+            return complete.replace(b"255", b"031") if 1 <= now < 4 else complete
+
+        report = self.run_smoke(8, feature=apps, rewrite=rewrite)
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
 
     def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
         apps = "native-window-session-apps"

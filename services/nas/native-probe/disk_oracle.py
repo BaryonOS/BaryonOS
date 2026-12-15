@@ -23,27 +23,27 @@ CORE_GENERATION = 11
 VOLUME_GENERATION = 21
 # ADR-P02-GUEST-VOLUME-20261209: the guest's volume domain 1 (objects 8..15).
 GUEST_OBJECTS = range(volume_disk.PER_DOMAIN, volume_disk.OBJECTS)
-# Bounds analyse's fixture search over guest objects; far above two checkpoint
-# generations plus staging per boot.
-GUEST_CLOCK_LIMIT = 64
 
 
 def check_clocks(table: dict, generation: int, label: str) -> None:
-    """Domain 0 holds exactly `generation` NAS publications; domain 1 is bounded."""
+    """Domain 0 holds exactly `generation` NAS publications; domain 1 none.
+    B/K N3 (#1025): domain 1 stays untouched until the oracle validates the
+    sealed record framing of the guest's checkpoint (ADR item 5c)."""
     clocks = table["clocks"]
-    if clocks[0] != generation or not 0 <= clocks[1] <= GUEST_CLOCK_LIMIT:
+    if clocks[0] != generation or clocks[1] != 0:
         raise ValueError(f"unexpected {label} volume publication count or domain")
 
 
 def untouched_or_sealed(decoded: dict) -> bool:
-    """Domain-0 objects 1..7 untouched; domain-1 objects ciphertext only.
-    shortcut: rejects any plaintext fixture only; check the sealed record
-    framing once the guest writes its checkpoint (ADR item 5c)."""
+    """Domain-0 objects 1..7 and every domain-1 object untouched.
+    shortcut: domain 1 must be empty, since no content check can tell sealed
+    records from ordinary plaintext yet; accept domain-1 versions only once
+    the oracle validates the sealed record framing (ADR item 5c)."""
     objects = decoded["objects"]
     return (
         all(obj["revision"] == 0 for obj in objects[1:volume_disk.PER_DOMAIN])
-        and all(v["content_revision"] is None
-                for obj in objects[volume_disk.PER_DOMAIN:] for v in obj["versions"])
+        and all(obj["revision"] == 0 and not obj["versions"]
+                for obj in objects[volume_disk.PER_DOMAIN:])
         and all(c["revision"] == 0 for c in decoded["collections"])
     )
 

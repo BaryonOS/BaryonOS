@@ -43,6 +43,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("native-display-input.yml", "native-display-input", "Preserve compact evidence and report archive availability"),
     ("native-foundation.yml", "native-ai-artifact", "Preserve compact evidence and report archive availability"),
     ("native-foundation.yml", "native-ai-artifact", "Preserve fill-load compact evidence and report archive availability"),
+    ("native-foundation.yml", "native-ai-artifact", "Preserve weight-pool compact evidence and report archive availability"),
     ("native-foundation.yml", "native-foundation", "Preserve compact evidence and report archive availability"),
     ("native-hid-input.yml", "native-hid-input", "Preserve compact source-bound reports only"),
     ("native-hw-inventory.yml", "native-hw-inventory", "Preserve compact evidence and report archive availability"),

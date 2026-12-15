@@ -237,6 +237,9 @@ test-h03-audio-right = ["test-h03-audio-ipc"]
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
 native-ai-artifact-load = ["native-ai-artifact"]
+# L01 R4c: separately accounted weight pool above the general pool (AI-only
+# 1,536 MiB guest); kernel-filled synthetic weight artifact, no ring-3 fill.
+native-ai-artifact-weights = ["native-ai-artifact-load"]
 test-sdk-app-denied = ["native-sdk-app"]
 # A03 grant broker; reuses the sdk-app dispatch with a three-process manifest.
 # ipc-wait: the broker probes client reply endpoints (A03-T2c-3, owner option A).
@@ -379,6 +382,9 @@ test-system-nas-overview-unbound = ["native-system-nas-probe"]
 # R41/FR-P01-S1, TEST-only (STAGE 15): native invitation refusals (forged
 # nonce, wrong ingress, replay, expiry). Writable, not a recover stage.
 test-system-nas-invite-refusal = ["native-system-nas-probe"]
+# P02 step 3b (a2), K #592 addendum 15a: the normal flow plus one administrator
+# SEND on the guest's shared KEY1 RECV; the guest must drop its message.
+test-system-nas-key1-spoof = ["native-system-nas-probe"]
 # Real NIC integration; the base joint profile never probes or maps a NIC.
 native-system-net = ["native-system", "dep:virtio-net-driver"]
 test-system-net-recover = ["native-system-net", "test-system-recover"]

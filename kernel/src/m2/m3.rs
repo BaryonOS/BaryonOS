@@ -545,6 +545,10 @@ const SYSTEM_INIT_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_INIT_ELF"));
 #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const SYSTEM_APP_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_APP_ELF"));
+/// ADR-P02-GUEST-VOLUME-20261209 item 4: the unmodified Key Service ELF for the
+/// NAS probe's queue-only instance; slot 1 holds the administrator role there.
+#[cfg(feature = "native-system-nas-probe")]
+const NAS_KEY_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NAS_KEY_SERVICE_ELF"));
 #[cfg(all(
     feature = "native-system",
     not(feature = "native-system-materiaal"),
@@ -1053,6 +1057,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 KS: the same client ELF as the role-4 TEST session service.
         #[cfg(feature = "test-task-grant-volume-ks")]
         5 => KEYRING_SERVICE_ELF,
+        // ADR-P02-GUEST-VOLUME-20261209 item 4: the queue-only Key Service and
+        // the NAS probe ELF in its recovery-principal role (startup word 120).
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::KEYS => NAS_KEY_SERVICE_ELF,
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::RECOVERY => SYSTEM_APP_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1277,8 +1287,12 @@ impl State {
             feature = "test-system-nas-overview",
             feature = "test-system-nas-overview-unbound"
         )) {
-            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
-            5
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen; slots 5
+            // and 6 the queue-only Key Service and recovery principal.
+            7
+        } else if cfg!(feature = "native-system-nas-probe") {
+            // ADR-P02-GUEST-VOLUME-20261209 item 4: slots 4 and 5.
+            6
         } else if cfg!(feature = "native-system") {
             4
         } else if cfg!(feature = "native-supervisor") {
@@ -1352,7 +1366,7 @@ impl State {
         #[cfg(feature = "native-sdk-app")]
         sdk_app::manifest(self);
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::manifest(self);
+        ai_artifact::manifest_entry(self);
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         supervisor::manifest(self);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
@@ -1735,7 +1749,7 @@ impl State {
         #[cfg(feature = "native-ai-artifact-load")]
         ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::poll(state);
+        ai_artifact::poll_entry(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
         if let Some(next) = qsim::poll(state) {
             return Some(next);
@@ -2753,7 +2767,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
         #[cfg(feature = "native-ai-artifact")]
         if matches!(number, 0xA0..=0xAF) {
-            let (rax, rdx) = ai_artifact::syscall(state, current, number, args);
+            let (rax, rdx) = ai_artifact::syscall_entry(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }

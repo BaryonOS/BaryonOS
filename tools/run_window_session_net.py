@@ -41,6 +41,7 @@ record, no failure marker and QEMU still running after a 10 s settle.
 from __future__ import annotations
 import argparse
 from contextlib import ExitStack
+from copy import deepcopy
 import json
 from pathlib import Path
 import os
@@ -359,6 +360,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     deadline = start + timeout
     settled = None
     settle_completed = False
+    previous = None
+    ready = False
     alive = False
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
@@ -373,7 +376,12 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if not evaluate_product(case, serial, evidence, feature=feature)[0]:
+                # Only reuse a live verdict for identical bytes and QMP evidence.
+                # Liveness, deadlines and the independent post-stop check remain fresh.
+                if previous != (serial, evidence):
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature)
+                    previous = (serial, deepcopy(evidence))
+                if not ready:
                     settled = None
                 elif settled is None:
                     settled = time.monotonic() + settle
