@@ -41,7 +41,7 @@ class Verdict(unittest.TestCase):
 
     def test_network_snapshot_must_follow_current_boot(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-                    b"WINDOW:INITMASK:00000000000000000063\n"
+                    b"WINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         startup = MANIFESTS + record()
         for transcript in (snapshot + startup, startup + snapshot + b"BOOT:EBS_OK\n",
@@ -52,7 +52,7 @@ class Verdict(unittest.TestCase):
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
-                    b"WINDOW:INITMASK:00000000000000000063\r"
+                    b"WINDOW:INITMASK:00000000000000000255\r"
                     b"WINDOW:INIT:SNAPSHOT:END\r\n")
         transcript = MANIFESTS + record() + snapshot
         self.assertTrue(runner.apps_ready(transcript))
