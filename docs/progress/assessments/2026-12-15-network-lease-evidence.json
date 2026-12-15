@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "d1d8e5b5fd3c0e24c12cbd876ef2292e4dc65c73",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-1215",
+  "task": "Verify product network lease diagnostics and candidate digest refusal",
+  "previous_score": 46,
+  "summary": "The default, product-link and no-nic cases passed in QEMU against native-window-session-apps. Host coverage verifies that a live unsettled lease and a process exit have distinct diagnostics and a mismatched archive digest stops before extraction. No long-term budget, physical network or release acceptance follows. Score unchanged."
+}

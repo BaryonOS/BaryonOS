@@ -231,6 +231,23 @@ class ColdStartRunner(unittest.TestCase):
             self.assertEqual(len(report["boots"]), 1)
             self.assertIn("OSError: spawn", report["boots"][0]["failure"])
 
+    @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "Linux runner")
+    def test_wrong_candidate_digest_stops_before_extraction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "candidate.zip"
+            archive.write_bytes(b"unexpected archive")
+            argv = ["runner", "--zip", str(archive), "--expected-zip-sha256", "0" * 64,
+                    "--label", "dev", "--cores", str(min(os.sched_getaffinity(0))), "--stop", "key"]
+            with (unittest.mock.patch.object(cold, "BUILD", Path(tmp)),
+                  unittest.mock.patch.object(sys, "argv", argv),
+                  unittest.mock.patch.object(cold, "environment", return_value={"PATH": ""}),
+                  unittest.mock.patch.object(shutil, "which", return_value="qemu"),
+                  unittest.mock.patch.object(zipfile, "ZipFile") as extract):
+                with self.assertRaisesRegex(ValueError, "expected candidate digest"):
+                    cold.main()
+                extract.assert_not_called()
+                self.assertFalse((Path(tmp) / "run").exists())
+
     def test_a_clean_boot_passes(self):
         self.assertTrue(self.boot()["passed"])
 

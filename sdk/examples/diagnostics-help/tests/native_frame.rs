@@ -1,5 +1,6 @@
 //! Host frames for tools/run_diagnostics_help.py: the same library rendered at
-//! the native calculator-slot body (320x484, scale 1). Writes binary PPMs only
+//! the native calculator-slot body (320x484, scale 1) inside the 1280x720
+//! surface and slot rectangle the kernel ABI assigns. Writes binary PPMs only
 //! when OS_DIAGNOSTICS_FRAME_DIRECTORY is set; both modes verify dimensions,
 //! complete non-overlapping tile coverage and distinct app states.
 //! This proves the native shell shows the library's frame, not that the
@@ -41,18 +42,20 @@ fn frame(app: &App) -> Vec<u8> {
 
 #[test]
 fn native_slot_frames() {
+    // The exact surface and slot rectangle the kernel ABI assigns the app
+    // natively, so host frames match the QEMU body crop pixel for pixel.
     let geometry = Geometry {
-        width: u32::from(WIDTH),
-        height: u32::from(HEIGHT),
+        width: 1280,
+        height: 720,
         assigned: Rectangle {
-            x: 0,
-            y: 0,
+            x: 932,
+            y: 140,
             width: WIDTH,
             height: HEIGHT,
         },
         epoch: 1,
     };
-    let mut app = App::new(geometry, 1).unwrap();
+    let mut app = App::new_with_abi(geometry, 1, Some((1, 11))).unwrap();
     let help = frame(&app);
     app.input(Event::Key(KeyboardEvent {
         key: PhysicalKey::Tab,
@@ -62,8 +65,16 @@ fn native_slot_frames() {
     .unwrap();
     assert_eq!(app.semantics().tab, Tab::Diagnostics);
     let diagnostics = frame(&app);
+    app.input(Event::Key(KeyboardEvent {
+        key: PhysicalKey::Tab,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    }))
+    .unwrap();
+    assert_eq!(app.semantics().tab, Tab::System);
+    let system = frame(&app);
     let header = format!("P6\n{WIDTH} {HEIGHT}\n255\n");
-    for image in [&help, &diagnostics] {
+    for image in [&help, &diagnostics, &system] {
         assert!(image.starts_with(header.as_bytes()));
         assert_eq!(
             image.len(),
@@ -71,9 +82,12 @@ fn native_slot_frames() {
         );
     }
     assert_ne!(help, diagnostics);
+    assert_ne!(diagnostics, system);
+    assert_ne!(help, system);
     if let Some(directory) = std::env::var_os("OS_DIAGNOSTICS_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("help.ppm"), help).unwrap();
         std::fs::write(directory.join("diagnostics.ppm"), diagnostics).unwrap();
+        std::fs::write(directory.join("system.ppm"), system).unwrap();
     }
 }

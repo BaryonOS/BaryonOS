@@ -41,6 +41,9 @@ pub struct Evidence {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Observation {
+    /// Probe word 504 (SCREEN). 1 Material, 2 Editor, 3 ConfirmClose,
+    /// 4 Rename, 5 Organize, 6 History, 7 Filter, 8 Deleted, 9 ConfirmPurge.
+    /// The recovery probe requires 8 and 9 with no loaded draft.
     pub screen: u64,
     pub dirty: bool,
     pub draft_length: u64,
@@ -579,6 +582,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.input_failed && !self.controller.document().is_uncertain() {
             view.status = Status::InputLost;
             view.can_save = false;
+            view.can_delete = false;
         }
         let damage = self.controller.paint_damage();
         // Tiles outside controller damage are covered by RETAIN runs.

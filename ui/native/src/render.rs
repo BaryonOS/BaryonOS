@@ -1245,7 +1245,7 @@ impl<'a> Frame<'a> {
                     menu.item(index),
                     menu_label(index, self.view.tool),
                     menu.selected == index,
-                    !matches!(index, 2 | 4) || self.view.can_save,
+                    self.view.menu_enabled(index),
                     if index == 4 {
                         ButtonStyle::Danger
                     } else {
@@ -1299,7 +1299,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "BaryonOS",
+                label: UI.product,
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1379,7 +1379,7 @@ impl<'a> Frame<'a> {
                 (4, SemanticId::DeleteDocument),
                 (3, SemanticId::CancelDocumentMenu),
             ] {
-                let enabled = !matches!(index, 2 | 4) || self.view.can_save;
+                let enabled = self.view.menu_enabled(index);
                 visit(SemanticNode {
                     id,
                     parent: Some(SemanticId::DocumentMenuDialog),

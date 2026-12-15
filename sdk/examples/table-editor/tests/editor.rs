@@ -518,3 +518,16 @@ fn edits_count_stored_changes_and_held_enter_never_toggles_the_draft() {
         assert_eq!(editor.edits(), 2);
     }
 }
+
+#[test]
+fn direct_set_invalidates_the_frame_only_on_a_stored_change() {
+    let mut editor = Editor::sample().unwrap();
+    let before = editor.generation();
+    editor.set(1, 2, "8").unwrap();
+    assert_eq!(editor.generation(), before + 1);
+    assert_eq!(editor.table().cell(1, 2), Some("8.00"));
+    editor.set(1, 2, "8.00").unwrap();
+    assert_eq!(editor.set(1, 2, "oops"), Err(Refusal::NotANumber));
+    assert_eq!(editor.generation(), before + 1);
+    assert_eq!(editor.table().cell(1, 2), Some("8.00"));
+}

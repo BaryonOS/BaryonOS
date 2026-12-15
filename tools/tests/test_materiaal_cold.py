@@ -809,6 +809,15 @@ class ProductSaveEvidenceTests(unittest.TestCase):
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
 
+    def test_crlf_readiness_still_requires_a_complete_latest_snapshot(self):
+        for viewer, mask in ((False, 31), (True, 255)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"031\n", f"{mask:03d}\n".encode()).replace(b"\n", b"\r\n")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                stale = full + self.snapshot(7).replace(b"\n", b"\r\n")
+                self.assertFalse(runner.product_ready(stale, viewer=viewer))
+
     def test_viewer_readiness_requires_all_eight_roles(self):
         full = self.ready.replace(b"031\n", b"255\n")
         self.assertTrue(runner.product_ready(full, viewer=True))

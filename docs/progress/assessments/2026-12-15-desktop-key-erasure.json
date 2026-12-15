@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "1d7c6bcbc5bef2cd38106d309a1eb69e41e47e2f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-five-1215",
+  "task": "Verify key erasure and service teardown in the combined desktop",
+  "previous_score": 46,
+  "summary": "The five-application guest passed the packaged persistence run, recovery checks, link withdrawal with restart and shutdown, and three product networking cases. Two builds matched on one host. The three KVM starts are development evidence only. The 100-start budget, hardware and complete release remain unverified. Score unchanged."
+}

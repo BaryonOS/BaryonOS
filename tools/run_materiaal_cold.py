@@ -156,7 +156,7 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
         return False
     # Ignore partial serial lines. Earlier snapshots can describe a different
     # set of live roles, including a full set before a service restart.
-    complete = raw.split(b"\n")[:-1]
+    complete = [line.removesuffix(b"\r") for line in raw.split(b"\n")[:-1]]
     begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
     manifest = b"WINDOW:MANIFEST:PASS"
     if manifest not in complete or begin not in complete:

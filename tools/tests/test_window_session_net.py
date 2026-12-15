@@ -475,7 +475,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertTrue(report["alive_at_stop"])
         self.assertFalse(report["settled_while_running"])
         self.assertFalse(report["passed"])
-        self.assertIn("before settling", report["error"])
+        self.assertEqual(report["error"], "The run ended before the lease settled")
 
     def test_poll_sleep_cannot_cross_the_run_deadline_and_pass(self):
         # The first lease is at 0.25 s; its settle deadline is at 5.25 s.
@@ -488,6 +488,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertFalse(report["alive_at_stop"])
         self.assertFalse(report["settled_while_running"])
         self.assertFalse(report["passed"])
+        self.assertEqual(report["error"], "QEMU exited by itself (35)")
         self.assertEqual(report["raw_qemu_exit"], 35)
 
     def test_final_serial_still_overrides_a_completed_settle(self):
