@@ -48,9 +48,15 @@ SHA-2, AES and POLYVAL. Host-only signing and peer fixtures still use AWS-LC.
 | aes-gcm 0.11.1 | 2026-08-21 | Apache-2.0 OR MIT | 1.85 | [RustCrypto/AEADs](https://github.com/RustCrypto/AEADs/tree/2eff6ccb137850202ad581afb6e947f302ccbbcf) |
 | ed25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/ed25519-dalek) |
 | hmac 0.13.0 (project memory-hygiene variant, [`services/keyring/vendor/hmac-0.13.0`](../keyring/vendor/README.md)) | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
-| ml-kem 0.3.7 | 2026-12-09 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/65955a2b65e1e212887a5c5b99ced39819bdccb2/ml-kem) |
+| ml-kem 0.3.8 | 2026-12-12 | Apache-2.0 OR MIT | 1.89 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/9bcd024f0d18641e967ce1e05e86acad31b4ddaf/ml-kem) |
 | sha2 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/9efc7ca3478f4618751e7ad3391f86e774d753f1) |
 | x25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/x25519-dalek) |
+
+The transitive dependency `cpufeatures` 0.3.2 uses a build script to query the
+compiler's target feature names and generate a Rust macro in Cargo's output
+directory. The x86 SIMD paths in `ml-kem` 0.3.8 and `keccak` 0.2.3 require
+the `sse2` target feature. The freestanding `x86_64-unknown-none` target
+does not enable it.
 
 HMAC uses the project's patched copy of upstream 0.13.0 (path dependency, same
 algorithm). The patch erases the normalized key block and the ipad/opad buffer
@@ -248,7 +254,7 @@ freestanding build, whose crate list contains no aws-lc/rcgen):
 |---|---|---|---|
 | rustls (dev features `aws_lc_rs,std,tls12`) | 0.23.49 | Apache-2.0 OR ISC OR MIT | Existing pin; normal graph stays `custom-provider` only |
 | rustls-webpki (dev feature `alloc`) | 0.103.16 | ISC | Existing transitive pin; no longer used by the tests since N03-T2c (SPKI now via rustls `ParsedCertificate`) |
-| rcgen (`aws_lc_rs`, no default features) | 0.14.10 | MIT OR Apache-2.0 | `build = false`; no `ring` selected |
+| rcgen (`aws_lc_rs`, no default features) | 0.14.12 | MIT OR Apache-2.0 | `build = false`; no `ring` selected |
 | aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs. Also a direct dev-dependency (`=1.19.0`, feature `aws-lc-sys` only, the version rustls already locks) so the B1 record test takes its key and IV as owned `rand::generate` output |
 | aws-lc-sys | 0.47.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | `builder/main.rs` compiles bundled AWS-LC C/assembly; local build script reported `Building with: CC` (cmake unused); needs a host C compiler |
 | cc, cmake, jobserver, shlex, find-msvc-tools, dunce, fs_extra, pkg-config, libc | lockfile | MIT OR Apache-2.0 family (dunce: CC0-1.0 OR MIT-0 OR Apache-2.0; fs_extra: MIT) | aws-lc-sys build helpers |
