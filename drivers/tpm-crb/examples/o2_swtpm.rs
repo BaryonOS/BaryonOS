@@ -613,7 +613,15 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
     tpm.ok("NV_Increment(epoch)", increment)?;
     println!("CHECK NV_Increment under PolicySecret(EAO) + PolicyCommandCode accepted");
     // A wrong EAO authValue fails PolicySecret; the EAO is noDA, so
-    // TPM_RC_BAD_AUTH, not counted towards lockout.
+    // TPM_RC_BAD_AUTH, not counted towards lockout. The epoch must not move.
+    let read = Request::NvReadCounter {
+        index: epoch,
+        auth: pw(),
+    };
+    let before = match tpm.ok("NV_Read(epoch, before wrong authValue)", read)? {
+        Response::Counter(v) if v > 0 => v,
+        other => return Err(format!("epoch read: {other:?}")),
+    };
     let wrong = random();
     assert_ne!(&wrong, eao_av());
     let s = tpm.policy_session("StartAuthSession(policy)", false)?;
@@ -640,6 +648,12 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         Response::Counter(v) if v > 0 => v,
         other => return Err(format!("epoch read: {other:?}")),
     };
+    if value != before {
+        return Err(format!(
+            "epoch moved after a wrong EAO authValue: {before} -> {value}"
+        ));
+    }
+    println!("CHECK epoch unchanged after a wrong EAO authValue ({value})");
     if policy_nv(tpm, "PolicyNV(epoch <= value)", IDX_EPOCH, value)? != 0 {
         return Err("PolicyNV at the epoch value refused".into());
     }
@@ -708,12 +722,13 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         }
         other => return Err(format!("VerifySignature(other digest): {other:?}")),
     }
-    // The ticket covers SIGNED, not H(approvedPolicy || policyRef).
+    // Match the fresh session's zero policy digest first. Only the ticket
+    // (parameter 4) covers SIGNED instead of H(approvedPolicy || policyRef).
     let s = tpm.policy_session("StartAuthSession(policy)", false)?;
     let policy_ref = *b"baryon-o2-u\x01\x00\x00\x00";
     let authorize = Request::PolicyAuthorize {
         session: s,
-        approved_policy: &[0x41; DIGEST],
+        approved_policy: &[0; DIGEST],
         policy_ref: &policy_ref,
         key_sign: &name,
         ticket: &ticket,
@@ -723,7 +738,7 @@ fn recovery(tpm: &mut Tpm, srk: ObjectHandle) -> Step<ObjectHandle> {
         authorize,
         |c, r| c.decode(r),
     )? {
-        Err(Error::Tpm(rc)) => {
+        Err(Error::Tpm(rc @ 0x4C4)) => {
             println!("CHECK PolicyAuthorize with a mismatched ticket refused rc=0x{rc:03X}")
         }
         other => return Err(format!("PolicyAuthorize: {other:?}")),

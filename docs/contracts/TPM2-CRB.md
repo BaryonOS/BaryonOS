@@ -180,6 +180,14 @@ largest combination (a 32 B password with 64 B of NV data, 131 B) fits since
 `MAX_COMMAND` became 512 B; a command larger than the caller's buffer is
 refused before any output byte changes.
 
+The HAUTH loader writes dictionary attack parameters only after setting
+the lockout authorization in the same boot. With an existing authorization,
+it accepts the pinned parameters read-only. A mismatch stops the boot with
+`DA_UNVERIFIED` before attempting a lockout command. This includes a power
+cut between setting the authorization and pinning the parameters. Recovery
+must establish lockout authority separately. The owner proof alone is
+insufficient.
+
 For the cold-freshness anchor and M1-HAUTH
 (`docs/implementation/COLD-FRESHNESS-ANCHOR.md`, TEST profile only) the codec
 additionally encodes: `NV_DefineSpace` of an extend index (exactly 32 B);

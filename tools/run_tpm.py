@@ -31,6 +31,7 @@ SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "f
         "loader-hauth-owner-squat": (0, "owner-squat"), "loader-hauth-unbound": (1, "unbound"),
         "loader-hauth-cut": (0, "cut"), "loader-hauth-owner-squat-empty": (0, "owner-squat-empty"),
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
+        "loader-hauth-foreign-lockout": (0, "foreign-lockout"),
         "loader-hauth-foreign-planted": (0, "foreign-planted"),
         **{f"loader-hauth-cut-{seed}": (0, seed) for seed in ("hauth-defined", "hauth-written", "lrec-written")},
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
@@ -96,6 +97,8 @@ HALT = {("loader-hauth-no-rng", 0): (0, (PROVISION, CLOSED, "LOADER-HAUTH:FAIL:R
         ("loader-hauth-unbound", 1): (5, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:UNBOUND:0000000000000000")),
         # Planted HAUTH and BOUND LREC under a foreign ownerAuth: PolicySecret(owner) refuses HAUTH[:32].
         ("loader-hauth-foreign-planted", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:OWNER_MISMATCH:0000000000000000")),
+        ("loader-hauth-foreign-lockout", 0): (5, (EXISTING, "LOADER-HAUTH:BOUND", KEPT, CLOSED,
+                                                  "LOADER-HAUTH:FAIL:DA_UNVERIFIED:0000000000000000")),
         ("loader-hauth-unenrolled", 0): (0, (CLOSED, *UNENROLLED)),
         ("loader-hauth-cleared", 1): (0, (CLOSED, *UNENROLLED))}
 HALT_EXIT = 35  # loader serial::exit(0x11), as tools/test.py pins for M1:FAIL
@@ -394,7 +397,7 @@ def run(case):
     destination = BUILD / f"tpm-{case}-report.json"
     report = {"schema_version": 1, "passed": False, "case": case,
               "source_fingerprint_version": 3, "source_sha256": frozen,
-              "scope": "fixed QEMU CRB MMIO, property query, release, isolation and missing-device refusal; loader-probe adds read-only firmware TCG2 SubmitCommand and EFI_RNG_PROTOCOL presence before EBS, loader-rng the same with a TEST virtio-rng device; loader-hauth adds TEST M1-HAUTH BOUND provisioning (HAUTH, LREC, ownerAuth, lockoutAuth) and the PCR 13 CLOSED extend in a disposable swtpm state, checked against the firmware TCG2 event log, then a second boot on that state; loader-hauth-no-rng halts after that extend without a firmware RNG and never reaches the kernel; the pre-seeded cases prepare the disposable state with raw swtpm commands first (platform HAUTH squat, foreign ownerAuth, owner HAUTH squat under a foreign or the empty ownerAuth, one DA-counted failure on a removed scratch index, flipped LREC binding after a provisioning boot, power cuts after each provisioning step up to the one between the ownerAuth and lockoutAuth changes, a never-provisioned TPM and a TPM2_Clear after a provisioning boot) and record public state before and after; only boots that pin MODE:PROVISION run the TEST enrollment loader, every other HAUTH boot the verify-only loader, which halts TPM_UNENROLLED with RECOVERY:REQUIRED on an unset ownerAuth; no product keys, genesis, ACCEPTED or antirollback"}
+              "scope": "fixed QEMU CRB MMIO, property query, release, isolation and missing-device refusal; loader-probe adds read-only firmware TCG2 SubmitCommand and EFI_RNG_PROTOCOL presence before EBS, loader-rng the same with a TEST virtio-rng device; loader-hauth adds TEST M1-HAUTH BOUND provisioning (HAUTH, LREC, ownerAuth, lockoutAuth) and the PCR 13 CLOSED extend in a disposable swtpm state, checked against the firmware TCG2 event log, then a second boot on that state; loader-hauth-no-rng halts after that extend without a firmware RNG and never reaches the kernel; the pre-seeded cases prepare the disposable state with raw swtpm commands first (platform HAUTH squat, foreign ownerAuth, owner HAUTH squat under a foreign or the empty ownerAuth, one DA-counted failure on a removed scratch index, independent lockout authority with unpinned DA parameters, flipped LREC binding after a provisioning boot, power cuts after each provisioning step up to the one between the ownerAuth and lockoutAuth changes, a never-provisioned TPM and a TPM2_Clear after a provisioning boot) and record public state before and after; only boots that pin MODE:PROVISION run the TEST enrollment loader, every other HAUTH boot the verify-only loader, which halts TPM_UNENROLLED with RECOVERY:REQUIRED on an unset ownerAuth; no product keys, genesis, ACCEPTED or antirollback"}
     if case in ANCHOR_READ_CASES:
         report["scope"] = ("REL-05 S7 slice 1, TEST-only domain-0 NV_Read through a live ANCHOR "
                            "grant and private completion; seeded genesis or absent index in a "

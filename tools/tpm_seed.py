@@ -24,6 +24,7 @@ HAUTH, LREC = 0x0100B304, 0x0100B305
 LREC_MAGIC, LREC_BINDING_LEN = b"NOSLRC01", 16
 # TEST scratch index for the DA seed; defined and undefined within that seed.
 SCRATCH = 0x0100B3DA
+RH_LOCKOUT = 0x4000000A
 RH_OWNER, RH_NULL, RS_PW, RH_PLATFORM = 0x40000001, 0x40000007, 0x40000009, 0x4000000C
 CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace": 0x12A,
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
@@ -235,6 +236,12 @@ def lockout_cut(tpm):
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_OWNER), password(), b2(secret[:32]))
 
 
+def foreign_lockout(tpm):
+    """Valid owner binding but independently provisioned lockout authority and default DA policy."""
+    lockout_cut(tpm)
+    tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_LOCKOUT), password(), b2(os.urandom(32)))
+
+
 def anchor_seeded(tpm):
     """ANCHOR0 defined as anchor_domain(0) and extended once with the golden genesis event; checked on the TPM
     against the golden genesis chain and the WRITTEN Name without printing either."""
@@ -267,7 +274,7 @@ SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_sq
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut,
-         "foreign-planted": foreign_planted,
+         "foreign-planted": foreign_planted, "foreign-lockout": foreign_lockout,
          "fresh": fresh, "clear": clear,
          # The anchor TEST cases: genesis, absent index, or one prior advance.
          "anchor-seeded": anchor_seeded, "anchor-unseeded": fresh,

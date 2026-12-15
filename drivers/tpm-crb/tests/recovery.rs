@@ -473,7 +473,7 @@ fn eao_create_carries_one_fixed_data_byte_and_decodes_only_into_caller_buffers()
     );
     assert_eq!(&public[..], &eao_public(0xc3)[..]);
     let mut sign = eao_public(0xc3);
-    sign[7] |= 0x20; // sign
+    sign[7] |= 0x20; // objectAttributes bit 5: sensitiveDataOrigin
     let mut bad = vec![
         pak_created(&pak_public(1, 2)),
         eao_created(&sign),
