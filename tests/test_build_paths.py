@@ -57,5 +57,20 @@ class PrivateBuildRoots(unittest.TestCase):
             self.reject_without_side_effects(root, link)
 
 
+class ToolchainPaths(unittest.TestCase):
+    def test_native_remaps_include_default_and_configured_toolchain_roots(self):
+        import build_users
+
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).absolute()
+            custom = home / "tool chains"
+            for extra, root in (({}, home / ".rustup"), ({"RUSTUP_HOME": str(custom)}, custom)):
+                with self.subTest(root=root):
+                    flags = build_users.path_remaps({"HOME": str(home), **extra})
+                    self.assertIn(f"--remap-path-prefix={root}=/rustup-home", flags)
+                    self.assertIn(f"--remap-path-prefix={build_users.ROOT}=/baryon-os", flags)
+                    self.assertEqual(flags[-1], f"--remap-path-prefix={home / '.cargo'}=/cargo-home")
+
+
 if __name__ == "__main__":
     unittest.main()
