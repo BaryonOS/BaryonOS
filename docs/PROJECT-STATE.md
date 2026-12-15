@@ -1,5 +1,150 @@
 # Current project status
 
+## Native product integration checkpoint — 11 December 2026
+
+The existing release workstream [#530](https://github.com/BaryonOS/BaryonOS/issues/530)
+and draft [PR #1115](https://github.com/BaryonOS/BaryonOS/pull/1115) remain the
+integration route. The project owner's temporary takeover mandate covers the
+unavailable domain owners; protected review and acceptance holds remain binding.
+
+Frozen source `9dcc6cbed5c485294f68ffd0e12232529b807fb8` builds the ordinary
+`native-window-session-net` product with `desktop-mode` loader. Source fingerprint
+v3 is `2d2b3020ea4760c52775b4f6e5d412a9055da0b346c6468d7ab7d5b8e0c49420`.
+The inspected ZIP is `BaryonOS-integrated-9dcc6cbe.zip`, SHA-256
+`0a6809307db794c2d21a7b91ac775ed000917db437edefc7d0249e5122e9b84b`.
+The actual two-VM cold workflow passes: create/save, negative search, positive
+body-only search before opening, reopen/append/save, and independent stopped-disk
+decoding. Its report SHA-256 is
+`e9b916ea39586665a69748b8aa17c17c0adf396784f2f0b049a91ebfc2496855`.
+Both VMs were stopped by host QMP quit; this is not clean-shutdown, crash-recovery,
+100-cold-start or endurance acceptance.
+
+The integrated source includes acknowledged-input handling in Materiaal, a
+separate Save/Discard/Cancel application-close decision, authenticated app close
+adapters, and trusted menu/Alt+F4 routing. A close request waits for preceding app
+input and replies; only a real observed process end removes the window. The
+ordinary native UI-close attempts confirm both app exit paths and exact saved/
+discarded bytes. Their complete gate remains failed because the driver sent F10
+to Start/Search after the last window closed; the next frozen candidate must use
+Escape to return to Desktop before F10. The missing viewer window-close handler
+was also repaired and passes its 36 app host tests and native cross-build.
+The targeted window suites pass 37 tests, including incremental/full pixel
+agreement, and the separate app/controller tests and native cross-builds pass.
+
+On source `069f5f78`, native execution also confirms monotonic registration of all
+ten processes in the three-app normal profile, genuine viewer exit, and subsequent
+Materiaal storage. Two driver limitations remain recorded: a second Calculator
+result is not proven and two intermediate focus captures were overwritten. The
+separate recovery probe passes live viewer rebind, viewer self-exit, compositor
+replacement without resurrecting it, and survivor edit/save. These are bounded
+execution records; the viewer still lacks the real document-selection portal.
+
+The bounded independent review accepts the repaired network evidence limit and
+the then-current 20-minute CI budget through `ec734394`. Main `45cb19df` (#998)
+has since added its separate C4 resolve gate and 30-minute budget. This merge
+preserves that native gate, its evidence, budget and mode-16 binding alongside the
+new product checks; it retains main's stricter privacy parser. Final published-head D2 and
+applicable hosted CI remain open. Local network-namespace execution is unavailable
+with EPERM. The full acceptance matrix, authentication/encryption, complete native
+application integration, reproducibility difference, physical and human evidence
+remain open. The score is unchanged at **46/100**. Continue through #530 by
+finishing the native close workflow, publishing the coherent tree in #1115,
+rebuilding the published source and reviewing the exact resulting evidence.
+
+## PR #998 integration repair — 11 December 2026
+
+The project owner's explicit assignment covers conflict resolution and queue entry
+for `n/window-session-net`, starting at `adc6f08a3a50fe4fc5e82ce4455323d68b7c0d93`.
+Main `e2ad24872d8fb398675d954d97562feee9847d81` is integrated without rewriting
+history. The build-profile conflict retains both the window-network profiles and
+`native-window-session-keystate`. C4 resolve moves to mode 16 so the existing
+subgrant helper retains mode 15; the manifest, client and scripted resolver must
+agree. The runner must observe the full live settle interval and report wrapper
+timeouts as failures. Capability grants, required gates and acceptance criteria
+are unchanged. The separate same-address renewal report issue remains tracked in
+#1106; no fix for that deferred issue is claimed here.
+
+Write scope: the conflicting build profile list, C4 mode bindings and comments,
+resolver regression tests, window-network runner and tests, a C4 resolve step in
+the existing scale-1 window CI job with its evidence contract, and this checkpoint
+and the unchanged-score assessment. The C4 test uses separate build/target paths
+so packaging still consumes the normal window-network image.
+
+Local verification: 205 targeted host tests passed before the runner extension;
+the final runner and DNS-oracle suites pass all 48 tests, and all 109 workflow
+contract tests pass. An independent source review approves the workflow delta.
+Rust formatting,
+privacy and progress checks pass. The native subgrant regression passes in QEMU
+10.0.13 with raw exit 33. C4 resolve builds successfully, but its local execution
+stops before QEMU because the execution environment denies the private network
+namespace's interface query. The guard remains intact. Hosted acceptance must
+therefore run C4 resolve and the default network smoke on the final head; local
+host/build results do not stand in for those native checks.
+
+Hosted follow-up on `403c97d6306cbc10aef6d74cb40b87144737e949`: the CI
+host-quality and QEMU smoke jobs pass, as do the network-service/subgrant and
+complete native-window workflows. The scale-1 normal/package job proves C4
+resolve with raw QEMU exit 33 (12.63 s), followed by successful packaging:
+https://github.com/BaryonOS/BaryonOS/actions/runs/48775747317/job/149962231042.
+Its default network smoke also passes (21.307 s). This evidence is bound to that
+head; it does not accept a later integration head automatically. The remaining
+privacy-commits failure is the trusted base scanner mistaking a console marker
+identifier in historical commit `997e4c92880f` for a literal device serial.
+Prerequisite #1114 repairs that parser case without changing the allowlist,
+history or required gates, and must land before the final #998 gate run.
+
+Main advanced to `4e336362a6ed377b715b337491858481dbb52628` (#982) and is
+integrated locally without conflicts. The merged six-phase cold-library contract
+and C4 evidence paths pass all 157 workflow, runner and DNS-oracle tests on local
+integration `7c6de538`; an independent delta review finds no blocker. A duplicate
+unittest import is also corrected. Final published-head checks remain required.
+The privacy prerequisite #1114 has landed on main as
+`877556e12fbe4756c92118ab2b8cc3aee37d0ecb`, and that actual main commit is
+integrated. The final review also identified literals hidden within wrapped
+expressions. The final #998 correction checks every nested literal in the RHS;
+only the exact historical END-marker length used as a slice bound remains
+eligible. This preserves the historical console fixture without excluding
+opaque literal values. All 61 scanner tests pass, including the original trim
+fixture and nested string, bytes, numeric, formatted-string, container and call
+arguments. The tested scanner also accepts the complete existing #998 history.
+The final trusted-main per-commit check and source review precede publication;
+final hosted gates remain required. The duplicate TEST-profile renewal finding
+remains tracked in #1106.
+The score remains 46/100; see
+[the assessment](progress/assessments/2026-12-11-pr998-conflicts.json).
+
+## PR #998 prerequisite — privacy scanner syntax correction — 11 December 2026
+
+The owner's PR #998 integration task exposed two false positives in the trusted
+base scanner's per-commit check. In an older network-runner test commit, Python
+expressions assembling synthetic console bytes are mistaken for device serial
+values. The final tree is clean, but the history check correctly retains old
+commits in its scope. The correction must therefore land on main before #998 can
+pass the existing trusted-base check.
+
+Lead scope: the scanner's interpretation of Python expressions and focused
+counterexamples, with independent review. Historical commits, allowlists,
+workflow gates and privacy criteria stay intact. The exception now requires a
+fixed literal manifest-pass marker buffer and refuses every additional syntactic
+binding of that name, including local shadowing and parameters. Visible namespace,
+dynamic-execution or reflection mechanisms withdraw the exemption for the whole
+blob, including obtaining or passing references and ordinary aliases. This is a
+conservative syntax check, not general runtime dataflow analysis. All 59 scanner tests pass,
+including rejection of literal values, comments/docstrings and a real historical
+finding that was later deleted. The repaired scanner passes the complete #998
+history through `403c97d6306cbc10aef6d74cb40b87144737e949`; the trusted old scanner
+also accepts this correction's added lines. Progress and whitespace checks pass.
+The hosted reviews identified declaration-value, shadowing and dynamic namespace
+gaps; the added counterexamples cover these cases. A regex prefilter avoids Python
+parsing for files with no added serial-field candidate; selected files still use
+the complete historical blob, and other rules and path findings remain active.
+Independent delta review approves the narrow marker grammar, syntactic fallback
+and prefilter. Main `4e336362a6ed377b715b337491858481dbb52628` is the integration
+base for the renewed published head; required hosted checks remain the landing
+condition.
+This fixes a detection error and accepts no OS criterion; the score
+remains 46/100. See [the assessment](progress/assessments/2026-12-11-pr998-privacy-prerequisite.json).
+
 ## Current handoff — progress reassessment — 24 November 2026
 
 **Assessment: 41 → 43/100.** All 30 previously open criteria were reassessed
@@ -2817,6 +2962,8 @@ reference to the archive; their branches stay in place.
 
 **Decisions requested from the project owner (ADR-082):** D1 sync wait on guests with more vCPUs than runner CPUs (recommended: liveness only on the five listed cases, 2 s elsewhere); D2 the same for the scratch phase, after a per-CPU progress counter and two negative cases; D3 clock median without host-charged periods, with a bound on the host share; D4 no change to the `SMP:TIMER:RATIO` band; D5 host watchdog of the `m3-load` cases 60 s → 120 s.
 
+*Update of 10 December 2026 (project owner, [issue 503, comment 7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848)): no longer open. The project owner decided D1–D5 of ADR-082 on 13 November 2026; see the checkpoint "K06 step 5f: ADR-082 D1–D5 implemented and verified" above.*
+
 **Open review items:** C7, C8, C9, C11, F02 (remaining witness gaps), F08, F11 and F14 in section 4 of TIMING-REPAIR.md.
 
 **Executed on `4616fb3` (local, 4 host CPUs, QEMU 8.2.2, `NOS_QEMU_MACHINE=pc-q35-8.2`), every command exit 0:** `cargo fmt --all -- --check`; `cargo clippy --locked -p boot-protocol -p smp-lock --all-targets -- -D warnings`; `cargo test --locked -p boot-protocol -p smp-lock` (432 s); the Python list of the `host-quality` job (`tools/tests`: 313 tests); `tools/build.py` and `tools/run_smp.py --case` for `four`, `eight`, `nine-capacity`, `one`, `two-single`, `m3-two`, `lock-stuck`, `sync-stall`, `sync-slow`, `sync-lost-update`, `clock-masked`, `clock-divisor`. Summary: `timing-investigation/repair/final-verification.txt`. `python3 tools/progress.py --check`: exit 0.
@@ -2864,6 +3011,8 @@ reference to the archive; their branches stay in place.
 **Investigation (project owner's instruction; diagnostic, QEMU 8.2.2, 4 host CPUs, not acceptance):** [TIMING-INVESTIGATION.md](verification/k06-smp-sched/TIMING-INVESTIGATION.md). 143 boots at 4, 8 and 9 guest vCPUs on 4 and 2 host CPUs. No kernel or synchronisation defect demonstrated: exact totals in every completed boot, progress in every 50 ms window of 24 traced boots. Sync and scratch tails appear only when the guest oversubscribes the host (FIFO ticket-lock handoff to a descheduled vCPU thread); idle clock drift is one-sided and also occurs without oversubscription (lost PIT edges in QEMU).
 
 **Open decision:** ADR-082 in [DECISIONS.md](DECISIONS.md) is a proposal with three parts (AC-3 margin logging; progress-bounded liveness with a hard cap and a separate performance gate; one-sided clock precision) and ten negative regression cases. **Nothing is implemented and no deadline or contract is changed** until the project owner decides per part.
+
+*Update of 10 December 2026 (project owner, [issue 503, comment 7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848)): no longer open. The project owner decided D1–D5 of ADR-082 on 13 November 2026; see the checkpoint "K06 step 5f: ADR-082 D1–D5 implemented and verified" above.*
 
 **Not done:** hosted distributions; any measurement on QEMU 10.2.1; implementation of any ADR-082 part.
 

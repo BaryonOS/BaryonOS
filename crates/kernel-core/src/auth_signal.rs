@@ -26,8 +26,8 @@ pub const EPOCH_CEILING: u64 = i64::MAX as u64;
 /// #614 c7581743490).
 pub const FIXED_ROLES: usize = 8;
 /// AUTH role slot: after the fixed roles and, when the profile has it, the
-/// resident network service. The kernel passes the result to [`AuthSignal::new`];
-/// no component uses a literal AUTH slot.
+/// resident network service. This is the minimum slot. Profiles with other
+/// roles must reserve those slots too before assigning AUTH.
 pub const fn auth_slot(with_net: bool) -> usize {
     FIXED_ROLES + with_net as usize
 }
@@ -143,9 +143,9 @@ impl AuthSignal {
     fn retire_latch(&mut self, slot: usize) {
         if slot == self.auth_slot {
             self.e1.drop_unconsumed();
-        } else {
-            self.e2.drop_unconsumed();
         }
+        // Neither principal can carry pending readiness into a new instance.
+        self.e2.drop_unconsumed();
     }
 
     /// The 0x92 LOCK path, after a granted LOCK: epoch + 1 (held at
@@ -205,6 +205,8 @@ impl AuthSignal {
             return NOT_AUTHENTICATED;
         }
         self.e1 = Latch::Consumed;
+        // O8: only UNLOCK READY sent after this grant can complete T5f-2.
+        self.e2.drop_unconsumed();
         0
     }
 
@@ -496,6 +498,25 @@ mod tests {
         let before = s;
         assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
+    }
+
+    #[test]
+    fn early_unlock_ready_cannot_complete_a_later_first_gate() {
+        for restart in [false, true] {
+            let mut s = booted();
+            assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
+            let mut caller = AUTH;
+            if restart {
+                s.retired(AUTH_SLOT);
+                caller.pid += 1;
+                s.launched(AUTH_SLOT, caller.pid);
+            }
+            assert_eq!(s.signal(caller, call(E1, 1), 1), 0);
+            assert_eq!(s.t5f1(1), 0);
+            assert_eq!(s.t5f2(1), NOT_AUTHENTICATED);
+            assert_eq!(s.signal(KEY, call(E2, 1), 2), 0);
+            assert_eq!(s.t5f2(2), 0);
+        }
     }
 
     #[test]

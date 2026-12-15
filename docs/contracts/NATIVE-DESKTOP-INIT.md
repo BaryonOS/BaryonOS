@@ -16,7 +16,7 @@ Native IPC comes directly from the SDK. The shared input-daemon library
 provides only the existing Ipc/NativeIpc adapter and capability cleanup;
 init performs no driver, policy or display I/O.
 
-Private DATA startup page: 1024 bytes at 0x40010000, all fields u64:
+Private DATA startup page: 1024 bytes at 0x40020000, all fields u64:
 
 | Byte | Value |
 | --- | --- |
@@ -134,7 +134,8 @@ Init words: 400SourceReady,408PolicyReady,416CompReady,424AppStartupReady,
 432actualFocusACK,440GOsendOk,448STOPsendOk,456STOP_REFUSED,
 464actualRetireACK,472ControllerReplySendOk,480phase,488fatal code,
 496rejections,504closed received capabilities,512AppDONE,
-520registryreceives,528InitReadyTick,536StartTick. Phases are
+520registryreceives,528InitReadyTick,536StartTick,
+544 restart intent (1 = restart, otherwise power off). Phases are
 Boot0/Focus1/Go2/Running3/Stop4/Retire5/Reply6/Stopped7/Failed8.
 These are supporting observations, not authority or independent evidence
 of rendering, storage or correct shutdown.

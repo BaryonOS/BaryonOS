@@ -18,7 +18,7 @@ if spec is None or spec.loader is None:
     raise ImportError('cannot load tools/build_users.py')
 inspector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inspector)
-DATA, GUARD = 0x40010000, 0x40023000
+DATA, GUARD = 0x40020000, 0x40033000
 
 
 def exact_artifact_probe(path):
@@ -29,7 +29,7 @@ def exact_artifact_probe(path):
     if plan['entry'] != 0x40000000 or len(plan['segments']) != 3:
         raise ValueError('artifact probe entry/segment count')
     text, data, guard = plan['segments']
-    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 0x10000
+    if not (text['address'] == 0x40000000 and text['flags'] == 5 and 0 < text['memsz'] <= 0x20000
             and data['address'] == DATA and data['flags'] == 6 and data['filesz'] == 0x1000
             and data['address'] + data['memsz'] == GUARD
             and guard['address'] == GUARD and guard['flags'] == 4 and guard['memsz'] == 0x1000):
@@ -41,12 +41,12 @@ class ArtifactProbe(unittest.TestCase):
     def test_layout_matches_the_kernel_script(self):
         plan = exact_artifact_probe(ELF)
         text, data, guard = plan['segments']
-        # An unaligned 64 KiB range from 0x40013001 ends exactly on the guard page.
-        self.assertEqual((0x40013001 + 65536 - 1) & ~0xfff, GUARD)
-        # The good unaligned read at 0x40012001 stays in writable pages (17 of them).
-        last = 0x40012001 + 65536 - 1
+        # An unaligned 64 KiB range from 0x40023001 ends exactly on the guard page.
+        self.assertEqual((0x40023001 + 65536 - 1) & ~0xfff, GUARD)
+        # The good unaligned read at 0x40022001 stays in writable pages (17 of them).
+        last = 0x40022001 + 65536 - 1
         self.assertLess(last, GUARD)
-        self.assertEqual((last >> 12) - (0x40012001 >> 12) + 1, 17)
+        self.assertEqual((last >> 12) - (0x40022001 >> 12) + 1, 17)
         self.assertFalse(guard['flags'] & 1 or guard['flags'] & 2)
         self.assertFalse(data['flags'] & 1)
 

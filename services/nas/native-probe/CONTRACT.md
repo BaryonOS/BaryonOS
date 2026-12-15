@@ -31,7 +31,7 @@ ELFs and `build-report.json` under `build/nas-probe/users`. Binaries stay
 out of Git. The builder uses the existing `inspect_user`, logging and
 hash helpers; no second ELF loader or filesystem.
 
-Both images keep startup data `0x40010000`, at most one RW/NX page.
+Both images keep startup data `0x40020000`, at most one RW/NX page.
 The probe uses the same 64-KiB stack `0x7ffef000..0x7ffff000` and the existing
 64-KiB private heap `0x60000000..0x60010000`. Only the NAS role places one
 valid `Workspace` in the heap, without heap growth, allocator or second
@@ -57,11 +57,51 @@ Proposed slots, still to be bound by the root integrator:
 | 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
 | 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
-| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination |
+| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209), SEND to the queue-only Key Service's KEY1 `app` ingress, one shared RECV for the KEY1 reply and the blob (option b), SEND for the blob to the recovery principal |
 | 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
+| 4 (5 in P04 box 2 stages) | queue-only Key Service / unmodified Key Service ELF | entropy source, RECV on the KEY1 `app` ingress (domain 0) and on a domain-1 ingress that no process can send to, SEND reply to the guest, RECV on the administrative ingress, SEND reply to the recovery principal |
+| 5 (6 in P04 box 2 stages) | user-side recovery principal / `nas-probe.elf` | SEND to the Key Service's administrative ingress, RECV on its own reply, SEND/RECV blob pair with the guest; nothing else |
 
 In the P04 box 2 stages the NAS (slot 0) also holds a third RECV ingress, the
 overview ingress, and a SEND to the screen's reply endpoint.
+
+Key custody (ADR-P02-GUEST-VOLUME-20261209 item 4): the queue-only Key
+Service and the recovery principal follow the probe roles in every stage, so
+the existing slots and PIDs keep their numbers; neither has a session and
+neither exits, and the kernel reaps both after the stage like the volume
+service. The guest is the Key Service's single manifest `app` PID and uses only
+its domain-0 ingress for `SEAL_RECORD`/`UNSEAL_RECORD`. Only the recovery
+principal holds the administrative KEY1 SEND (ADR-051 `EXPORT_PERSISTENT`/
+`RESTORE_PERSISTENT`); give the NAS, administrator, volume service, guest and
+screen no handle to that ingress. The recovery principal holds no NAS, volume,
+network, launch, block or entropy handle. Its blob pair with the guest carries
+only the wrapped 120-byte key-state blob. Before the session bootstrap the
+kernel checks every process's complete handle set by its free-slot count and
+both directions of this custody, and emits `NAS:KEY_CUSTODY:PASS`. In this
+stage the recovery principal parks on the blob receive endpoint. A timer
+expiry renews the wait. No custody operation is pending, so receiving a blob
+closes any attached handles and fails the probe without logging its contents.
+The wrapped relay, sealed round trip and persistent restore remain open.
+The NAS may retry a busy entropy request only before a ticket is issued.
+A hard failure, failed yield or exhausted retry budget refuses the operation.
+
+Shared guest RECV (K/B option b, #592 addenda 2 and 4): the guest owns four
+RECV endpoints (`MAX_OWNED_ENDPOINTS`), so the KEY1 reply and the blob arrive
+on one guest RECV (word 528). Its only SEND holders are the Key Service (its
+word 88) and the recovery principal (its word 72), two distinct processes; the
+custody check counts them before the bootstrap. The guest learns both expected
+PIDs only from the kernel-written words 536 and 560. Binding rules for the
+step that first receives on it: demultiplex on the kernel-stamped sender PID
+and the message shape only, never a payload field (B-P02-1); a message from
+any other PID, or of the wrong shape for its sender, is dropped and counted,
+never served; an entry is invalid once its process exits, and the guest then
+fails closed until a fresh bootstrap record (B-P02-2); at most one blob per
+custody operation, never echoed, logged or forwarded, and a second blob in
+flight is dropped and counted (B-P02-3); the KEY1 reply is drained before a
+blob, so a blob flood cannot starve it. Native negatives with that step: a
+third-process spoof is dropped, a blob flood does not starve the KEY1 reply,
+and the recovery principal exiting mid-operation fails closed with no partial
+custody state (B-P02-4).
 
 Only the trusted kernel manifest mints/delegates these existing
 process-bound capabilities. No NAS/guest request can create capabilities.
@@ -72,8 +112,9 @@ A role field or PID in a payload grants no authority.
 
 NAS owns volume domain 0, object 0. The second volume ingress remains
 isolated; assign a different manifest PID and close unused delegated
-SEND handles before start. Give administrator/guest no NAS volume, block,
-entropy, launch or network grant. Handles are slot/generation **within one process**; equal numbers
+SEND handles before start. Give the administrator no volume grant; give the
+guest only the domain-1 volume pair; give neither a block, entropy, launch or
+network grant. The Key Service alone holds an entropy source besides the NAS. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
 For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
@@ -85,6 +126,19 @@ account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
 Transport/TLS, peer pins and LAN/internet rights remain NET ownership.
 
+Fixture limitation (ADR-P02-GUEST-VOLUME-20261209): volume domain 1 lives on
+the same disposable disk as the NAS volume, because the probe runs on one
+QEMU machine. It represents client-local storage. The NAS and the provider
+never read it; the disk oracle checks that domain-0 objects 1..7 stay
+untouched and that domain 1 is untouched (clock 0, no versions) until it can
+validate the sealed record framing of the guest's checkpoint (K/B N3, #1025).
+
+The volume service's domain-1 client identity (VOLUME word 168) is the guest
+PID (K/B N3, #592 addendum 17). At boot the kernel requires that this PID
+holds a SEND reaching the domain-1 ingress and differs from the domain-0
+client (word 160), else `CLIENT_AUTHORITY` fails; the service still refuses
+to start when both words are equal.
+
 ## Startup words
 
 All offsets are bytes in the existing private startup page. Not listed:
@@ -92,27 +146,95 @@ zero. The existing volume service uses its **own unmodified** layout, except
 that the kernel writes VOLUME word 112 in every stage (0, or the fault
 stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 
-| Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) |
-|---|---|---|---|
-| 32 | 1 | 1 | 1 |
-| 48 | 0 | entropy handle | 0 |
-| 56 | NAS admin SEND | admin RECV | NAS guest SEND |
-| 64 | own NAS reply RECV | guest RECV | own NAS reply RECV |
-| 72 | guest coordination SEND | admin reply SEND | admin coordination SEND |
-| 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
-| 88 | 0 | volume SEND | 0 |
-| 96 | 0 | volume reply RECV | 0 |
-| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
-| 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
-| 120 | 0 | 1 | 3 |
-| 160 | NAS PID | admin PID | NAS PID |
-| 168 | guest PID | guest PID | admin PID |
-| 176 | own PID | own PID | own PID |
-| 184 | 0 | volume PID | 0 |
-| 200 | guest-exit observation | 0 | 0 |
-| 216 | 0 | 0 | offline: NAS-exit observation |
-| 480 | 0 | `SESSION_OBSERVE` handle | 0 |
-| 488 | 0 | administrator `user_id` (fixture 1) | 0 |
+| Offset | Administrator (role 0) | NAS (role 1) | Guest (role 3) | Recovery principal (role 5) |
+|---|---|---|---|---|
+| 32 | 1 | 1 | 1 | 1 |
+| 48 | 0 | entropy handle | 0 | 0 |
+| 56 | NAS admin SEND | admin RECV | NAS guest SEND | KEY1 administrative SEND |
+| 64 | own NAS reply RECV | guest RECV | own NAS reply RECV | own KEY1 reply RECV |
+| 72 | guest coordination SEND | admin reply SEND | admin coordination SEND | blob SEND to the guest |
+| 80 | guest coordination RECV | guest reply SEND | admin coordination RECV | blob RECV from the guest |
+| 88 | 0 | volume SEND | domain-1 volume SEND | 0 |
+| 96 | 0 | volume reply RECV | domain-1 volume reply RECV | 0 |
+| 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same | same |
+| 208 | 0 | repair: 1 after `finish_cleanup` | 0 | 0 |
+| 120 | 0 | 1 | 3 | 5 |
+| 160 | NAS PID | admin PID | NAS PID | Key Service PID |
+| 168 | guest PID | guest PID | admin PID | guest PID |
+| 176 | own PID | own PID | own PID | own PID |
+| 184 | 0 | volume PID | volume PID | 0 |
+| 200 | guest-exit observation | 0 | 0 | 0 |
+| 216 | 0 | 0 | offline: NAS-exit observation | 0 |
+| 480 | 0 | `SESSION_OBSERVE` handle | 0 | 0 |
+| 488 | 0 | administrator `user_id` (fixture 1) | 0 | 0 |
+| 520 | 0 | 0 | KEY1 `app` SEND (domain 0) | 0 |
+| 528 | 0 | 0 | shared RECV: KEY1 reply and blob from the recovery principal (option b) | 0 |
+| 536 | 0 | 0 | Key Service PID | 0 |
+| 544 | 0 | 0 | blob SEND to the recovery principal | 0 |
+| 552 | 0 | 0 | 0 (no separate blob RECV) | 0 |
+| 560 | 0 | 0 | recovery principal PID | 0 |
+| 576 | 0 | 0 | KEY1 replies accepted on the shared RECV (step 3b) | 0 |
+| 584 | 0 | 0 | shared-RECV drops: unknown sender | 0 |
+| 592 | 0 | 0 | shared-RECV drops: wrong shape (tag, length or caps) | 0 |
+| 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
+| 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
+| 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
+| 640 | 0 | 0 | revoke repair: 1 for pending STATUS, then 2 for stale refusal | 0 |
+| 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
+| 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
+| 632 | 0 | 0 | normal: 1 after every domain-1 object and collection was served, empty | 0 |
+
+The guest writes words 576–608; the kernel only reads them. Where the guest
+runs the main flow (normal, recover, repair, revoke repair and the screen
+stages) it sends one KEY1 STATUS and receives the reply through the shared
+RECV demux, which accepts only the kernel-recorded sender PID and the expected
+shape. At the guest exit the kernel requires words 576–608 to be
+`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`), with
+two exceptions. Repair (flood): the recovery principal queues four blobs
+outside any custody operation before the STATUS; the guest drops at least one
+and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
+and fault-purge repair open a shared receive operation. The guest submits
+KEY1 STATUS and publishes word 640 as 1 before consuming its reply. Once
+the recovery principal is waiting and the operation is pending, the kernel
+emits NAS:RECOVERY_PENDING:PASS, reaps that principal, sets guest word 568
+and emits NAS:RECOVERY_OFFLINE:PASS. The guest invalidates the record before
+receiving the reply. A stale refusal and failed attempt to reopen the record
+advance word 640 to 2. At guest exit the kernel requires both that value and
+the five counts [0, 0, 0, 0, 1]. This tests an interrupted receive operation.
+No persistent key import or wrapped-blob recovery is exercised.
+
+Spoof (`key1_spoof`, kernel feature `test-system-nas-key1-spoof`, step 3b (a2)
+per K's choice on #592): the normal flow on a new disk, with word 112 still 0.
+Before the shared RECV's root closes, the kernel delegates one extra SEND on it
+to the administrator. It writes the handle to administrator word 624 and
+only after validating the complete authority set emits
+`NAS:INJECT:KEY1_SPOOF:PASS` before `NAS:KEY_CUSTODY:PASS`. Only this feature
+admits that third SEND holder in the custody check; every other stage still
+requires exactly two. Before its invitation the administrator sends one
+message on it that copies the Key Service's STATUS reply byte for byte, so the
+guest drops it as an unknown sender and accepts the real reply: `[1, 1, 0, 0,
+0]`. At the administrator's exit the kernel closes that SEND (the slot is
+counted in the administrator's free-slot equation until then) and emits
+`NAS:INJECT:KEY1_SPOOF_REVOKED:PASS`. The guest's replay pair is not exported
+in this stage.
+
+B N3: in the normal stage the guest sends one STAT for domain-0 object 1
+through its domain-1 pair. The volume service binds the domain to the ingress
+and answers `Access` before any disk access; the guest then sets word 616 and
+the kernel requires it (`DOMAIN0_REFUSAL`). On the same pair it then reads
+every domain-1 object and collection (STAT and collection STAT only); each is
+served and never used, the guest sets word 632 and the kernel requires it
+(`DOMAIN1_SERVED`). Both words are 0 in every other stage. The disk oracle
+still requires domain-0 objects 1..7 and all of domain 1 untouched.
+
+The recovery principal sets word 40 to 5 once its four handles are checked,
+then waits; it never exits. The queue-only Key Service uses its own unmodified
+layout: 48 entropy, 56 domain-0 (`app`) ingress RECV, 80 domain-1 ingress RECV
+(no sender), 88 reply SEND to the guest, 96 administrative ingress RECV, 104
+administrative reply SEND, 160 guest PID, 168 recovery principal PID, 176 own
+PID; words 112 and 120 stay 0 (no requester-crash case, no RANDOM ingress). At
+the end of every stage the kernel requires its state word 192 to be 1 (Ready)
+and its administrative counter word 384 to be 0 before it reaps both.
 
 In the normal fixture, only kernel `observe_exit(GUEST)` sets admin word 200
 from 0 to 1 and emits `NAS:GUEST_OFFLINE:PASS`. The administrator never writes
@@ -152,6 +274,25 @@ NAS or volume authority.
 Opcodes: 1 Invite, 2 Accept, 3 Open, 4 Stage, 5 Commit, 6 Read, 7 Usage,
 8 SetQuota, 9 Revoke, 10 Evict, 11 Shutdown, 12 UsageAt, 13 Close, 14 Cancel,
 15 Head.
+
+Retention after withdrawal (#943). In native-core/src/lib.rs, Service::revoke
+retains a Revoked record indefinitely, including across restart. The cleared
+invitation cannot expire into a free slot. The record still occupies one of
+the four namespace slots and retains its quota and stored objects. Only the
+administrator can advance it through Service::evict, which removes the stored
+objects and retains the Evicted record, then Service::purge, which frees the
+slot. Neither time nor quota pressure triggers automatic removal.
+
+Status meaning after a namespace purge (#943; native-core `purge`): a
+`NotFound` reply for an id that was valid before means that the namespace was
+withdrawn and purged. Withdrawing a namespace is `Evict` followed by `purge`;
+`purge` is not a wire opcode and is accepted only for an `Evicted` row.
+`Denied` means the caller has no authority for the request. `Conflict` means an
+authorized caller hit a state precondition, such as `purge` on a row that is
+not `Evicted`. A client shows a known share that answers `NotFound` as
+withdrawn by the NAS administrator; none of these replies grants or restores a
+right.
+
 The parser also checks **unused fields per opcode**, token form,
 reply form and empty error replies. Session decoding grants no rights:
 the core re-checks caller, live handle, namespace and epoch.
@@ -502,8 +643,13 @@ not move.
    guest presents C exactly as delivered: `Accept` gives `Denied` and
    `Open` gives `Denied`. The administrator re-reads C after the guest's
    refusals and at the end; the row does not move.
+6. Cross-offer invitation (S4; host twin in #914): right after step 2 the
+   guest presents A's exact nonce and expiry with B's namespace and gets
+   `Denied`, then with an unknown namespace and gets `NotFound`. B's row
+   is re-read at the end and A's after step 2: nothing moved, and the
+   disk oracle's generation and revision count no extra write.
 
-Counts (administrator, NAS, guest): (16, 1), (17, 8), (1, 7). The guest's
+Counts (administrator, NAS, guest): (16, 1), (17, 10), (1, 9). The guest's
 one `RIGHTS_DENIED` is its refused RECV on the administrator ingress; the
 wrong-ingress Accept is a reply, not a NAS rights refusal. The kernel
 prints `NAS:STAGE_TICKS` before the case marker, and the runner requires
@@ -526,6 +672,9 @@ nonce and expiry, and `VolumeStorage::replace` validates every snapshot
 before it writes, so a `Revoked` row that keeps them is never published
 (such a mutant failed the administrator's `Revoke`, step 96, with core
 generation 4). No single-condition mutant of `accept` turns that call green.
+For S4, an `accept` that looks the offer up by nonce before namespace
+accepts A through B's namespace and fails the guest (step 96); on the base
+without the S4 calls that mutant stays green.
 
 Evidence limit: local QEMU IPC with PID-based TEST identities. The
 "incorrect peer" over the network, separate LAN/internet permission and

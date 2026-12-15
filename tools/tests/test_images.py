@@ -109,7 +109,7 @@ class SequenceTests(unittest.TestCase):
 def elf(label: str) -> bytes:
     data=bytearray(8193);data[:7]=b"\x7fELF\x02\x01\x01"
     struct.pack_into("<HHIQQQIHHH",data,16,2,62,1,0x40000000,64,0,0,64,56,2)
-    struct.pack_into("<IIQQQQQQ",data,64,1,6,4096,0x40010000,0x40010000,1024,1024,4096)
+    struct.pack_into("<IIQQQQQQ",data,64,1,6,4096,0x40020000,0x40020000,1024,1024,4096)
     struct.pack_into("<IIQQQQQQ",data,120,1,5,8192,0x40000000,0x40000000,1,1,4096)
     data[8192]=0xc3
     return bytes(data)+label.encode()

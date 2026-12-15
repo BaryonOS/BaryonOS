@@ -1,5 +1,5 @@
 <a id="nieuw-os--volledige-testrelease"></a>
-# Nieuw OS — full test release
+# Baryon OS — full test release
 
 **Status: in progress; full product acceptance remains open.** This is the
 binding release assignment and acceptance register. A documentation checkpoint,
@@ -9,6 +9,8 @@ an individual milestone or a passing partial VM test does not constitute deliver
 ## Objective, source and progress
 
 The recorded `/goal`, as stated by the project owner, is:
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 > Realiseer de volledige native testrelease van Nieuw OS volgens docs/FULL-TEST-RELEASE.md. Blijf implementeren, integreren, testen en repareren tot alle verplichte functionele, visuele, beveiligings- en herstelcriteria aantoonbaar slagen op het geleverde releaseimage. Behoud de volledige productomvang en architectuur; vervang ontbrekende functies niet door mocks, verborgen bediening of uitstel. Gebruik beschikbare agents voor onafhankelijk werk. Bewaar bij een harde blokkade of limiet de exacte werkstand en hervatstap. Meld voltooiing uitsluitend met het complete testpakket en herleidbaar acceptatiebewijs.
 
@@ -100,7 +102,7 @@ and run paths. No personal disk, real NAS content, account or physical
 device may be attached without specific authorization. Network/NAS peers are
 bounded protocol-conforming test servers with synthetic data. Host tools
 may build, observe and emulate; they do not perform missing OS client,
-cryptographic, storage, UI or inference functions on behalf of Nieuw OS.
+cryptographic, storage, UI or inference functions on behalf of Baryon OS.
 
 <a id="aftekenmodel"></a>
 ### Sign-off model
@@ -144,6 +146,99 @@ FR-U01/FR-A02 show real Materiaal and editor frames in GUI source `5e126b7`; the
 FR-A03 has a passing native PNG/JPEG decoder test on `844ec40` after a targeted repair of the actual JPEG stack-guard failure. Stack, heap and pixel oracles are preserved; independent artifact verification passes. This does not sign off an image viewer, full format coverage or native OOM/recovery. All nine CI workflows on that exact source pass, including five mandatory native foundation steps. On the later combined source `9596abc`, all nine workflows with the five real foundation steps pass again; the separate GUI chain still fails after 20.000 PIT ticks (twenty thousand) with two actually presented frames. [Combined CI](verification/full-release-ci-9596abc/README.md) and [failing GUI output](verification/full-release-gui-9596abc/README.md). [Decoder evidence](verification/full-release-images-844ec40/README.md) and [CI evidence](verification/full-release-ci-844ec40/README.md).
 
 The full assignment, stable IDs, required profiles and evidence levels remain unchanged. Exact current execution is recorded at the top of PROJECT-STATE and in WORK-QUEUE; a restricted fixture profile does not replace VM-FR.
+
+<a id="owner-correction-20261209"></a>
+## Owner correction of 9 December 2026: full VM scope and four registrations
+
+Binding project-owner correction of 9 December 2026 (about 13:35Z,
+[issue 503, comment 7552679020](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020)),
+recorded in [ADR-PRODUCT-NAME-20261209](decisions/ADR-PRODUCT-NAME-20261209.md).
+It adds no new requirement and removes none.
+
+- Friday 11 December 2026 remains the delivery target for the full agreed
+  functional VM scope. Deferred physical tests and human or external review do
+  not defer user functions, native couplings or parts of the chosen UI/UX.
+- Every row records four things separately: missing implementation, missing
+  integration, missing executed evidence, and deferred physical (H) or human
+  (A) review. Open H/A evidence never explains a missing app or service.
+- A design, a test fixture or a "not available" message does not replace an
+  agreed user function. The AI product coupling (FR-L01–FR-L03) is open
+  implementation and integration, not an exclusion.
+- Orbitaal applies to the whole system, including the own apps and their full
+  visible workspaces, dialogs, component states, motion and accessibility
+  settings; not only the shell.
+- Each owner maps its own rows to existing code, branch or PR, the missing
+  work, the next verifiable result and the current blocker. No owner reduces
+  the scope unilaterally; infeasibility is reported with remaining work, cause
+  and recovery plan.
+- The visible product name is exactly "Baryon OS". Technical identifiers,
+  historical evidence and the verbatim assignment below keep their wording.
+
+<a id="integrated-candidate-coverage"></a>
+## Integrated candidate coverage
+
+The integrated candidate is an internal integration step towards the delivery of Friday 11 December 2026. It does not narrow the agreed scope. That delivery remains the full agreed native Baryon OS test release with the Orbitaal UI/UX (project-owner decision, [#530 c7552269687](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7552269687)). The table records the observed behavior of the dated candidate. All FR rows remain open, including those marked *missing*. The [temporary C6 limits](#c6-temporary-limits) apply only to that candidate.
+
+### Candidate 2 (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Source | main `7db521a8d037ab8de1b626e7a7d65288c1dda450`; source fingerprint v3 `23591a9a0d942302a2bb1ed290a3f96a17b30e245306b8994a1d9dd43f705f0e` |
+| Profile | `python3 -B tools/build.py --kernel-feature native-window-session` (loader `desktop-mode`, 1280×720, 100 %), exit 0. This profile builds the `sdk/examples/window-session` compositor with the trusted shell, taskbar and apps ([U, #530 c7552216234](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7552216234)). Candidate 1 (`native-system-session-preview`, main `5c37df3d`) built the older `ui/native` path and is superseded. |
+| Image | `esp/kernel.elf` `4fe667e56283de2cf05d30f91b499878ea0fff4445f8aeaf2b088335cd8e67a2`; `esp/EFI/BOOT/BOOTX64.EFI` `fd2b0527363b2d0174791354a5fc3937bcb79f04cb76204cc32ba41600460263` |
+| Package | `tools/package_windows_qemu.py` without changes, exit 0. ZIP `fe3957f70fce8bed64d2fae978d9c70903de5f82ad100b3d91a18b78be186db1`. Firmware: distribution packages `ovmf` 2025.11-3ubuntu7.4 and `seabios` 1.17.0-1ubuntu1. The bundle manifest classifies the session as `public-workspace-research` with `authentication_integrated: false`. |
+| Interactive walk | Contents of the extracted ZIP, booted with the launcher's QEMU arguments on a Linux host. Differences from the Windows launcher: KVM instead of WHPX or TCG, and no display plus a QMP socket instead of SDL. Input went through QMP keyboard and relative-pointer events; screenshots came from QMP `screendump`. First frame `af3fc48c0c75f78c68840f24235f3c801b094f614d676dc25d1d776c75362dc4` (PPM). The Windows launcher itself was not run. |
+| Scripted native route | The runner accepts only the fault-injecting probe image, so the same source was built as `native-window-session-probe` in a separate build and target directory. `tools/run_window_session.py --clipboard --workspace`: `passed: true`, `native_gate: true`, raw QEMU exit 33, 40.9 s, KVM, `pc-q35-8.2`. This is probe evidence for the product routes, not evidence about the product image. |
+
+| Route | FR rows | State | Observed on candidate 2 | Gap and owner |
+|---|---|---|---|---|
+| Boot to the workspace | FR-K01, FR-U01, FR-U04 | partial | The packaged image boots to a workspace with the document app and Calculator open, a top bar and a taskbar (Zoeken, Materiaal, Rekenmachine, Systeem), within 8 s under KVM. | The visible product name is still "Nieuw OS"; the label "Materiaal" must become "Bestanden / Files" (project-owner decision of 3 December, [#503 c7581719186](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7581719186)) (U); the Orbitaal slices S1–S8 have not landed (U). The clock shows "--:--" and the lock screen shows "Datum en tijd nog niet beschikbaar" (U with K). The bundle, launcher and README still say "NieuwOS" (U, then CI). |
+| First use and local profile | FR-S01 | missing | There is no onboarding. The session starts as a public VM guest; the user chooser shows "Lokale gebruiker · nog niet gekoppeld". | Onboarding and a persistent local profile (U, with B for keys and S for storage). |
+| Lock and unlock | FR-S02, FR-B04 | partial | Meta+L locks. Unlocking goes Welcome → "Wie gaat er werken?" → "Open testsessie" without a secret, and the app state is intact afterwards. The screen states "schermbediening is geen accountbeveiliging". The probe route shows that input stays with the shell while locked. | Authentication with a real key boundary (B with U). |
+| Open apps, window control, switching | FR-K02, FR-U01, FR-U02 | partial | Minimise, restore through the taskbar, Alt+Tab focus switching and Alt+N notifications work interactively. The probe route also covers window moves, the window menu, the clipboard and high contrast. Only two apps exist. | The remaining agreed apps (A; see below). |
+| Create, edit, rename, save and reopen a document | FR-A01, FR-A02 | partial | New document, typed text, Opslaan (revision 1), Hernoemen, and leaving with unsaved changes (Bewaren / Annuleren / Wijzigingen verwerpen), then saved (revision 2). Calculator: 12*3 = 36; 1/0 shows "Delen door nul kan niet." | Large UTF-8 input, external revision changes, I/O errors and full storage were not exercised. |
+| Data after a cold restart | FR-O01, FR-S04 | partial | After a host power cut (QMP `quit`) and a new boot on the same disk image, the document reopens with its name, its content and revision 2. One run only. | Independent byte inspection of the disk (D evidence) and a repeated cold leg on this profile (S). |
+| Search | FR-O07, FR-A01, FR-U03 | partial | The search overlay lists apps, material, settings and actions. Library search finds a document by a word in its name, but not by a word that occurs only in its content. For no results it shows "Nog geen documenten", which is misleading. | Content search (S with B02; interface draft #982). Copy for the no-result state (U). |
+| Settings | FR-S03 | missing | Quick Settings only. "Beweging verminderen" cannot be changed ("Deze native slice gebruikt geen animaties."); connection and storage are shown as status only. | A settings service with persistence after a restart (U with S). |
+| Shut down and restart | FR-S04 | failing | "Afsluiten" ends every session process cleanly (`WINDOW:CLEANUP:PASS`, `LIVE_PROCESSES:0`). The VM then stays on for more than 60 s with the last frame frozen on the session menu. "Opnieuw starten" is labelled not available. | Power-off after the session ends and an honest final state (K, which is already working on the hanging session menu). Restart (K with U). |
+| Network and browser | FR-N01–N04, FR-A05 | missing | The launcher starts QEMU with `-nic none`; the top bar shows "Offline". | Network coupling into the product profile (N; #972 is in flight). Network device in the launcher (CI with N). |
+| NAS | FR-P01–P06 | missing | Not present in the candidate. | NAS coupling and user-facing states (P; #984 is a draft). Recovery plans for FR-P03, FR-P05 and FR-P06: see [Recovery plans for open rows](#recovery-plans-open-rows). |
+| Further apps and app management | FR-A03–A15 | missing | Only the document app and Calculator. | Image viewer, PDF, audio, video, screenshot, system information and help, installation, update and removal, default tools, tables and presentations (A; #944 is queued). |
+| Audio and USB devices | FR-H01, FR-H02 | missing | The launcher configures no audio or USB device. | Audio broker and USB/xHCI wiring (H). |
+| On-device AI | FR-L01–L03 | missing | Not present. | The L test fixtures are not a user function. A "not available" text does not replace the agreed function; FR-L01–L03 are open implementation and integration ([#503 c7552679020](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020)). Recovery plans: see [Recovery plans for open rows](#recovery-plans-open-rows). |
+| Frosted surfaces (Frost) | FR-U04 | missing | No backdrop blur in the image. | Real backdrop blur `frosted_rounded_rect` in `ui/graphics` (L). Native KVM frame-budget check in the candidate (R). |
+| Permissions, denials and recovery | FR-K03, FR-U03 | partial | The unsaved-change guard and the calculator's error state work. The probe route passes its fault-injection and recovery phases. | Denial and revocation routes in the product image were not exercised (B with A). |
+| Distribution of the package | FR-R04 | partial | The ZIP is built from main. The licence audit fails on the Open Sans, Inter and Noto texts until #983 lands. Dispatched ZIPs are kept for 14 days once #985 lands. | Licence texts (J, #983). Retention (CI, #985). |
+| Endurance and cold starts | FR-R02 | IN PROGRESS | Not run on candidate 2. The budget file and the cold-start and 24 h runners are being built (#530 c7553279125). | R, decided by the project owner (#530 c7553419736). C3 was not run; its 100-cold-start series moved to C4, which had not run by 2026-12-10 10:35Z ([#530 c7581250598](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7581250598)). C4: 24 h as regression and reference evidence. C6: 100 cold starts and the full 24 h, ending Sat ~09:00Z. Stays IN PROGRESS until the C6 runs are complete and verified. HW-FR stays open separately. |
+
+Not run on candidate 2: the Windows launcher on a Windows host, the 200 % profile, hosted CI runs, physical hardware and human review.
+
+<a id="c6-temporary-limits"></a>
+### Temporary limits for candidate C6
+
+The project owner accepted three limits for the C6 candidate only ([#503 c7582231650](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582231650)). They are not accepted exclusions: every FR row stays `open`, and the final product requirements and acceptance criteria are not lowered. Each limit stays in this list until its recovery has landed.
+
+| Limit | FR rows | State | Scope of the acceptance | Recovery and owner |
+|---|---|---|---|---|
+| Two windows: one app beside the shell | FR-K02, FR-U01 | TEMPORARY, open | C6 only (item 1). Not a permanent product limit. | After Friday 11 December, U and K give priority to a scalable compositor that runs several applications and windows at the same time. |
+| An app crash looks like a clean close | FR-K02, FR-U03 | TEMPORARY, open | C6 only (item 2). Document data, fault isolation and diagnostic crash recording are kept. | After C6: a clear, accessible crash notice with a suitable recovery option (U). The init notice that tells the compositor an app has ended is #1054 (K), the R init change stacked on it, and #1048 (U). |
+| Screenshot app | FR-A09 | open | Moves to after Friday (item 3). | A builds the app after Friday. U completes the capture contract correctly first. |
+
+<a id="recovery-plans-open-rows"></a>
+### Recovery plans for open rows
+
+This record reflects the decisions, dependencies and PR states on 10 December 2026. All temporary exceptions apply to C6 alone. The acceptance matrix below remains binding for the full release.
+
+The project owner decided that these rows stay open with concrete recovery plans and assigned dependencies, with no artificial acceptance and no permanent scope restriction ([#503 c7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848), items 7 and 8). None of them blocks C6. Dates are targets set by the owning specialists, not commitments.
+
+| FR row | State | State on 10 December | Recovery steps and owner | Dependencies |
+|---|---|---|---|---|
+| FR-L01 enable/remove local AI and choose a model | open | Weight-pool design R4a (#957) and core R4b (#966) are on main. The weight-pool profile R4c is draft #1063. | 1. Land R4c with its native weights run (`AIART:WEIGHTS:PASS`) (L; K and B review). 2. Model-store write gate: a signed model manifest in its own trust domain, chunks checked into a `Filling` generation and sealed only on a full match (B; host draft targeted for 10 December, native coupling on `native-window-session` after that). 3. Model download over native TLS by the model store only, with one name-bound destination grant; inference keeps no network permission (L with N; VM download from a local test peer targeted for 16 December). | K #977 for native runs in CI; N #998 and the launcher network device; B trust-domain decision for model manifests. |
+| FR-L02 use AI with explicitly selected context | open | R5a (#1006, draft): a reference forward pass in the ring-3 AI job on a synthetic model, bit-exact against the host oracle. | 1. R5b: weights from the sealed weight-pool artifact on R4c (L). 2. A context broker that passes only the context the user selected, with refusal of unselected or unreadable context (L with B). 3. A user entry point in the shell for the working function (L with U). | FR-L01 steps 1–2; FR-K03. |
+| FR-L03 cancel AI and control permitted actions | open | No native cancellation or action broker. | 1. Cancellation during a forward pass and job quotas, with memory and CPU pressure and a model crash as negatives (L with K). 2. A scoped action broker with deny and revoke, and refusal of helper, socket and upload requests (L with B). | FR-L02 step 1; FR-K03; K07, A03, B06. |
+| FR-P03 synchronize, resume and resolve conflicts | open | P02 slice 3: guest store (#1025, draft) and shared guest receive with custody check (#1037, draft). | 1. Host model of revisions: a generation per object, resume from the last acknowledged generation, and a conflict that keeps both versions instead of a silent last-writer-wins (P). 2. Native one-VM slice: resume after a cold restart during a transfer, and two-writer conflict detection, raw exit 33 (P, after P02 step 3b). 3. Two-VM sync over the N03 peer channel (P with N). Plan: [#592 c7582397858](https://github.com/BaryonOS/BaryonOS/issues/592#issuecomment-7582397858). | P02 step 3b (P; K and B review); N03 peer identity and its stable peer record (N with B). |
+| FR-P05 add devices and rotate/recover user keys | open | Device-authority contract proposal (D1–D8, [#592 c7553068669](https://github.com/BaryonOS/BaryonOS/issues/592#issuecomment-7553068669)); answers from S, K and B. | 1. Host model of D2–D5 with every listed negative, including the refusal for a locked or other user and revocation that does not depend on whether a process is alive (P). 2. VM-FR slice with TEST keys: two test clients and the NAS (P; B, K and S review). | B's answers D1/D3/D4/D6/D7 (TPM 2.0 backend under owner decision 10, swtpm under TEST in VM-FR); P02 step 3; N03. |
+| FR-P06 choose optional external ciphertext storage | open | Provider rules in ENCRYPTED-OBJECT-STORAGE; N04 broker destination slices on main. | 1. Host adapter model: put, get and list of opaque sealed objects, with detection of reading, reordering and rollback, and no automatic fallback (P). 2. Native adapter over N's broker to a TEST endpoint, raw exit 33 (P with N). 3. Provider selection in the UI with plain-language limits, through the trusted dialog (U). | N: destination grant for one explicitly selected provider host; a real external provider host needs a separate owner decision. B: review of what the provider can observe (sizes, timing). |
 
 <a id="acceptatiematrix"></a>
 ## Acceptance matrix
@@ -368,6 +463,8 @@ substantively intact through summaries, compaction and handoff.
 
 <a id="oorspronkelijke-opdracht--onverkort"></a>
 ## Original assignment — unabridged
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 The following quotation from the project owner contains 14 numbered sections.
 The SHA-256 of the exact UTF-8 text between the markers, excluding the

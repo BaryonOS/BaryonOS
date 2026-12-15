@@ -415,3 +415,47 @@ fn leaf_retirement_revokes_its_offered_gesture_without_revoking_the_peer() {
     assert!(queues[1].authorizes_clipboard(PIDS[1], peer));
     assert!(queues[1].has_pending());
 }
+
+#[test]
+fn last_active_app_has_its_own_one_use_offer_and_revocation_watermark() {
+    let mut broker = Broker::new();
+    let mut initial = queues();
+    copy(&mut broker, &mut initial, "2+3");
+    let mut leaf = Queue::new(77, 8, EPOCH).unwrap();
+    leaf.push(Event::Key(key(PhysicalKey::V))).unwrap();
+    let bytes = leaf
+        .handle(
+            77,
+            &wire::Request {
+                operation: wire::Operation::Peek,
+                id: 1,
+                epoch: EPOCH,
+                arg0: 0,
+                arg1: 0,
+            }
+            .encode(),
+        )
+        .unwrap();
+    let header = Header {
+        operation: Operation::Paste,
+        request: 2,
+        epoch: EPOCH,
+        sequence: u64::from_le_bytes(bytes[48..56].try_into().unwrap()),
+        generation: u64::from_le_bytes(bytes[56..64].try_into().unwrap()),
+    };
+    for (index, focus, pid) in [(7, 0, 77), (7, 7, 42), (8, 8, 77)] {
+        let pending = broker.accept(index, focus, pid, &leaf, Request { header, text: "" });
+        assert_eq!(broker.reply(&pending, focus, &leaf).status, Status::Denied);
+    }
+    let pending = broker.accept(7, 7, 77, &leaf, Request { header, text: "" });
+    let reply = broker.reply(&pending, 7, &leaf);
+    assert_eq!(reply.status, Status::Ok);
+    assert_eq!(reply.text, "2+3");
+    let duplicate = broker.accept(7, 7, 77, &leaf, Request { header, text: "" });
+    assert_eq!(broker.reply(&duplicate, 7, &leaf).status, Status::Used);
+    leaf.cancel(CancelReason::FocusLost).unwrap();
+    assert_eq!(broker.reply(&pending, 7, &leaf).status, Status::Denied);
+    let oversized: [Queue; 9] =
+        core::array::from_fn(|i| Queue::new(100 + i as u64, i as u64 + 1, EPOCH).unwrap());
+    assert!(broker.revoke(&oversized).is_err());
+}

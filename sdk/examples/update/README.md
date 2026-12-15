@@ -13,8 +13,8 @@ sectors between the kernel broker and that core.
 
 The build (`build.py`) explicitly enables this test feature and pins the
 portable curve25519 backend; `update-core` pins sha2 to `force-soft`.
-The separate linker script gives code 256 KiB from `0x40030000`;
-the startup page remains at `0x40010000`.
+The separate linker script gives code 256 KiB from `0x40040000`;
+the startup page remains at `0x40020000`.
 
 ```sh
 python3 -B sdk/examples/update/build.py

@@ -67,6 +67,18 @@ steps the administrator needs no connection, permission or decryption key from t
 A full guest quota does not block the administration transactions. Tombstones are
 not reused: a new offer gets a new namespace.
 
+`Revoked` and `Evicted` tombstones occupy a namespace slot until the
+administrator removes one with `purge`, an optional third transaction that is
+accepted only for an `Evicted` row (otherwise `Conflict`). Withdrawing an offer
+and freeing its slot is therefore `evict` followed by `purge`. A `Revoked` row
+that still holds ciphertext is never removed implicitly. `purge` moves the
+highest occupied row into the freed slot, so the snapshot stays gap-free and
+remains readable by earlier v1 builds; the moved row's sessions and uploads
+continue. After `purge` a stale invitation, `open` or `usage` call for the old
+id is `NotFound` instead of `Denied`; both fail closed, and the old id
+is never reissued because every offer draws a fresh random id. A storage error
+during `purge` retires the instance like every other publication.
+
 This is logical deletion of this service copy, not physical secure
 erase, deletion of independent backups or local client files.
 The storage adapter must also clean up its own temporary snapshots and any
@@ -88,7 +100,7 @@ offer old ciphertext or end availability. The client must
 verify AEAD binding and trusted revision history independently.
 A schema validator does not detect every semantically valid bit change.
 
-For this first build step: four namespaces including tombstones, four
+For this first build step: four namespaces including unpurged tombstones, four
 object slots per namespace, 1.024 ciphertext bytes per object, sixteen sessions
 and eight uploads. Copy-on-write reservation counts both the old and new bytes.
 These are visible probe limits, not accepted daily capacity.

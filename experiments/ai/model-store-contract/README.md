@@ -23,7 +23,7 @@ provider-count checks. Dropping the opaque handle delegates cleanup to the
 concrete store adapter; the root contract itself supplies no provider.
 
 Before any bytes are exposed to a parser, the verifier hashes a complete read
-pass with pinned `sha2 0.11.1` (`default-features = false`). A positive
+pass with pinned `sha2 0.11.3` (`default-features = false`). A positive
 short-read is hashed and advances by its returned count; zero before declared
 EOF, stale generation, corruption, overflow, oversized counts, cancellation,
 or digest mismatch aborts and drops the handle. Only a matching full-stream
@@ -119,3 +119,16 @@ formatting, and the explicit software-backend bare-metal build above. Strict
 preflight, the standard OS build, and QEMU smoke also passed. No model artifact
 was downloaded, and no native model-store execution or performance claim was
 established.
+
+Dependency update verification, 10 December 2026 (Dependabot, `sha2` 0.11.1 →
+0.11.3 here, in `../model-format` and in the `../reference-forward` lockfile):
+crates.io release of 30 November 2026, published through GitHub trusted
+publishing from `RustCrypto/hashes`, licence `MIT OR Apache-2.0`, minimum Rust
+1.88; checksum `820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c`
+equals every lockfile, and no other package changes. Upstream 0.11.2 (yanked)
+refactored the `soft` backends; 0.11.3 fixes aarch64, big-endian and 32-bit
+RISC-V backends only. With Rust 1.90.0 and 1.100.0, the 4 unit and 18 contract
+tests, warning-denying Clippy, formatting and the explicit software-backend
+bare-metal build above exited 0; `../model-format` passed its 14 tests, Clippy,
+formatting and the same scalar bare-metal build with Rust 1.90.0. Native/QEMU
+execution was not repeated.

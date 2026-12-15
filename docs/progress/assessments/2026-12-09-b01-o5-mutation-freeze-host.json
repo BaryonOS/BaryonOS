@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "612398cc09385d4d42e72ebe991e102fd75044cf",
+  "assessment_basis": "parent_commit",
+  "branch": "b/o5-mutation-freeze",
+  "task": "B01-LOCK O5 mutation freeze in the host keyring core (freeze_for_lock, lock_ready)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The host keyring core gains the O5 mutation freeze: from the first freeze call every key mutation is refused fail closed, the live state including pending allocations and revocations is committed through the write-ahead store at a fresh generation, and lock_ready is true only after that commit returned Ok and no commit was uncertain. Host tests show refused durable and legacy mutations without store calls, a cold instance that keeps every allocation and the pending revocation, a retry after Failed and no readiness after Unknown. This is host evidence only; the native LOCK path does not yet require lock_ready (H05-T5d-P), so no B01 acceptance follows.",
+  "criteria": [
+    "B01"
+  ]
+}

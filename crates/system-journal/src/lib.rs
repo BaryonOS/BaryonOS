@@ -5,6 +5,11 @@ pub use crash::{
     BuildIdentity, CrashRecord, CrashRecordError, FaultClass, FaultContext, ProcessIdentity,
     RestartOutcome, ServiceIdentity, ServicePhase,
 };
+mod view;
+pub use view::{
+    CrashSummary, ExportSummary, JournalQuery, JournalView, Page, PrivilegedDetail,
+    EXPORT_HEADER_BYTES, EXPORT_MAGIC, EXPORT_RECORD_BYTES, MAX_PAGE_RECORDS,
+};
 
 pub const MAX_METADATA_FIELDS: usize = 4;
 const PRODUCER_COUNT: usize = 8;
@@ -282,6 +287,11 @@ pub enum JournalError {
     SequenceExhausted,
     RecordOutOfRange,
     InvalidCrashRecord,
+    InvalidQuery,
+    OutOfScope,
+    PrivilegedDenied,
+    InvalidPageSize,
+    BufferTooSmall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -346,19 +356,43 @@ impl JournalAdmin {
         reader: Reader,
         scopes: &[Subsystem],
     ) -> Result<ReaderPermit, JournalError> {
-        if scopes.is_empty() || scopes.len() > 8 {
+        self.mint_reader(reader, scopes, false)
+    }
+
+    /// Mints a permit that may additionally request privileged detail; never for the diagnostics app.
+    pub fn privileged_reader(
+        &self,
+        reader: Reader,
+        scopes: &[Subsystem],
+    ) -> Result<ReaderPermit, JournalError> {
+        if reader != Reader::SystemAdministrator {
             return Err(JournalError::Unauthorized);
         }
-        let mut allowed_subsystems = 0u8;
-        for subsystem in scopes {
-            allowed_subsystems |= 1 << (*subsystem as u8);
+        self.mint_reader(reader, scopes, true)
+    }
+
+    fn mint_reader(
+        &self,
+        reader: Reader,
+        scopes: &[Subsystem],
+        privileged: bool,
+    ) -> Result<ReaderPermit, JournalError> {
+        if scopes.is_empty() || scopes.len() > 8 {
+            return Err(JournalError::Unauthorized);
         }
         Ok(ReaderPermit {
             journal_id: self.journal_id,
             _reader: reader,
-            allowed_subsystems,
+            allowed_subsystems: subsystem_mask(scopes),
+            privileged,
         })
     }
+}
+
+fn subsystem_mask(subsystems: &[Subsystem]) -> u8 {
+    subsystems
+        .iter()
+        .fold(0u8, |mask, subsystem| mask | 1 << (*subsystem as u8))
 }
 
 pub struct ProducerPermit {
@@ -370,6 +404,7 @@ pub struct ReaderPermit {
     journal_id: JournalId,
     _reader: Reader,
     allowed_subsystems: u8,
+    privileged: bool,
 }
 
 #[derive(Clone, Copy)]

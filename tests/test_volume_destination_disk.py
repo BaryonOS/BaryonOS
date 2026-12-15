@@ -488,7 +488,10 @@ def single_rule_copies() -> dict[str, tuple[bytearray, int]]:
     two = copy(records(700, 1100))
     out: dict[str, tuple[bytearray, int]] = {
         "magic": (patched(base, 7, "<B", 2), SECTORS),
-        "version": (patched(base, 8, "<H", 2), SECTORS),
+        # Above every version the service mounts: since S09 wiring W1 it mounts
+        # through the v2 rule, where a v1 layout with version 2 is a valid v2
+        # copy (destination_disk.as_v2); version 3 is the I1 future version.
+        "version": (patched(base, 8, "<H", 3), SECTORS),
         "count 17": (patched(base, 10, "<B", 17), SECTORS),
         "header padding": (patched(base, 12, "<B", 1), SECTORS),
         "sequence 0": (patched(copy([]), 32, "<Q", 0), SECTORS),
