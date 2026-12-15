@@ -38,7 +38,10 @@ fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
             .unwrap();
         let at = |x: i32, y: i32| pixels[(y as u32 * w + x as u32) as usize];
         let active = scene.task_button(0);
-        let bar = at(w as i32 - 4 * s as i32, h as i32 - 4 * s as i32);
+        let bar = at(
+            scene.dock().x + 32 * s as i32,
+            scene.dock().y + 4 * s as i32,
+        );
         let hovered = at(hover.x + 6 * s as i32, hover.y + 40 * s as i32);
         let focused = at(active.x + 6 * s as i32, active.y + 40 * s as i32);
         let header = at(4, 4);
@@ -59,7 +62,7 @@ fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
             }
         }
         // The minimized marker is actually painted on the hovered button.
-        let marker = at(hover.x + 16 * s as i32, hover.y + 36 * s as i32);
+        let marker = at(hover.x + 24 * s as i32, hover.y + 45 * s as i32);
         assert_eq!(marker, DOCK_MARKER);
         // Veld text inside main's header (notice/placeholder/move hint).
         assert!(contrast(HEADER_TEXT, header) >= 4.5);

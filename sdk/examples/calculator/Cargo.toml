@@ -11,6 +11,7 @@ resolver = "2"
 [features]
 native = []
 host-oracle = []
+locale-nl = ["nieuw-os-graphics/locale-nl"]
 
 [dependencies]
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l01-r4c-ai-profile-prep-20261209",
+  "criteria": [
+    "L01"
+  ],
+  "task": "L01 R4c: opt-in TEST profile native-ai-artifact-weights. A separately accounted weight pool (K-R4-1..8, B-R4b-1) is admitted above the general pool in an AI-only 1,536 MiB single-CPU guest; the kernel fills a synthetic 65,535-page artifact, seals it, refuses a map before verification, rejects a flipped generation 1 (never mapped, released and proven zero), then verifies generation 2 against the host reference, maps it RO/NX, scans and unmaps it, and releases it with every frame proven zero. run_ai_artifact.py --weights checks the strict serial sequence, both host digests and the pool accounting. The final stage now completes the chunked release in place, because no probe is left to trigger a further poll. Local native preview only (with K #977 merged); the hosted job is a CI follow-up.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. L01 remains open (owner decision #503 c7582382848 item 7). R4c adds a weight-pool TEST profile and a local native preview; it is not a user-visible install path, forward pass or hosted acceptance."
+}

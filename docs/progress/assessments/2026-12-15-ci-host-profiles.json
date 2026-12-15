@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "56f7c1bd41283d5ef68f121a857891f876e42980",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-host-profiles-1215",
+  "task": "Reduce Rust coverage and window oracle time with checked host test profiles (#494).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The same Rust coverage tests and host pixel oracles retain debug assertions and overflow checks. Guest builds, TCG acceptance, the advisory KVM comparison and evidence requirements are unchanged."
+}

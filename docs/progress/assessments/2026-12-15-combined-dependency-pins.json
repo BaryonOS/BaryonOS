@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8c261dad2b5153308a0368cc6ca8127f2448e0d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/deps-1215",
+  "task": "Integrate the three host and document import dependency updates",
+  "previous_score": 46,
+  "summary": "Identical seven-file implementation trees in both application orders. Archive checksums and retained licences verified. Host simulator, bare core and document import library checks passed. CLI produced 83 exact outputs and 1432 expected refusals. No native desktop or hardware acceptance."
+}

@@ -2,9 +2,12 @@
 
 This is an experimental VM test build of the custom x86_64 kernel with the
 native desktop profile (see `manifest.json`). `native-window-session` opens
-a public research workspace at 1280×720 with Materiaal and Rekenmachine,
+a public research workspace at 1280×720 with Files and Calculator,
 custom windows and proportional text. The profile starts eight isolated
-processes for the two applications and their system services. No account,
+processes for the two applications and their system services.
+`native-window-session-net` adds the network service. The networked
+`native-window-session-apps` profile also includes Photos in its own process,
+for ten initial processes in total. No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens
 directly and is not a secured personal user session.
 
@@ -70,11 +73,21 @@ loader and firmware to the source version.
    and OVMF variables under `state\`. To reset only the VM to its empty initial
    state, close QEMU completely and remove `state\volume.img` and
    `state\OVMF_VARS.fd`; the launcher recreates them.
+   OVMF adds about 3.5 KiB of console records to `state\OVMF_VARS.fd` on
+   every start. When the store fills up, the firmware tidies it during one
+   slow start. At half capacity the launcher checks the store against its
+   template before considering a reset. It recognises only the recorded
+   firmware boot options, language, hotkeys and timeout defaults. A different
+   layout, an unknown option, an update rollback floor or Secure Boot keys
+   prevent the reset. The launcher reports why it kept the store. A changed
+   order of the firmware's own boot entries alone does not prevent a reset.
+   Only one launcher can use a folder at a time. A second start from the same
+   folder stops with a message until the first QEMU window is closed.
 
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only EFI
 directory. No directly attached host disk, USB pass-through or clipboard
-integration is configured. Only a `native-window-session-net` bundle gets a
+integration is configured. Only the `native-window-session-net` and `native-window-session-apps` bundles get a
 network device: QEMU user networking (libslirp NAT), so outbound guest traffic
 goes through this PC's own internet connection. Only the guest's DHCP network
 service uses it; no app has a network path yet, and no host port is forwarded
@@ -106,6 +119,10 @@ provide Windows runtime acceptance for this new window session. QEMU documents
 limitations for legacy VGA and SIMD access to MMIO; the launcher does not
 disable security measures to work around them. A more modern GPU driver and
 fewer rendering transactions remain separate improvements.
+
+Bundles with Photos include the original image decoder notices in
+`licenses/image-codec-NOTICE.md`. The launcher verifies this file against
+the bundle manifest before creating VM state.
 
 The firmware files are supplied with their corresponding copyright notices
 under `licenses\`. The Open Sans Regular/Semibold 1.10 atlas is embedded in

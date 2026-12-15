@@ -2,7 +2,11 @@
 #[allow(dead_code)]
 mod common;
 use common::*;
-use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_document_session::{
+    volume::{Buffers, Error as StorageError},
+    EditMode,
+};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
@@ -65,6 +69,36 @@ fn mutations(host: &Host) -> usize {
 }
 
 #[test]
+fn localized_creation_preserves_the_title_and_contents_of_an_existing_document() {
+    run(|| {
+        for original in [b"Nieuw document".as_slice(), b"Sketch 17".as_slice()] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, original, b"Original");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            saved(&mut ui, "Second");
+            assert_eq!(ui.document().draft().unwrap().object, 1);
+            ui.request_back().unwrap();
+            ui.open(1).unwrap();
+            assert_eq!(ui.view().title, UI.new_document.as_bytes());
+            assert_eq!(ui.view().contents, Some("Second"));
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            assert_eq!(ui.view().title, original);
+            assert_eq!(ui.view().contents, Some("Original"));
+        }
+    });
+}
+
+#[test]
 fn cancelled_names_and_stale_semantic_actions_preserve_document_and_disk() {
     run(|| {
         let host = Host::new();
@@ -87,7 +121,7 @@ fn cancelled_names_and_stale_semantic_actions_preserve_document_and_disk() {
         let mut seq = 0;
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().title, b"Nieuw document");
+        assert_eq!(ui.view().title, UI.new_document.as_bytes());
         assert_eq!(ui.view().contents, Some("Werk blijft bewaard."));
         assert_eq!(
             ui.activate_semantic(SemanticId::FormConfirm, generation),
@@ -235,7 +269,7 @@ fn collection_success_followed_by_stale_object_failure_is_truthful_and_nonreplay
 }
 
 #[test]
-fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
+fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content() {
     run(|| {
         let host = Host::new();
         let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -260,10 +294,257 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_real_names_only() {
         assert_eq!(ui.view().objects.len(), 1);
         ui.set_search_query("onbekend").unwrap();
         assert!(ui.view().objects.is_empty());
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        assert_eq!(
+            nodes[..count]
+                .iter()
+                .find(|node| node.id == SemanticId::MaterialList)
+                .unwrap()
+                .label,
+            UI.fs_no_matches
+        );
+        ui.set_search_query("").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(ui.view().objects[0].object, 0);
+        assert_eq!(host.borrow_mut().bytes(0), b"One");
+        // "one" occurs only in the content of "Reisnotities" (SEARCH, 24).
+        ui.set_search_query("one").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        ui.set_search_query("onbekend").unwrap();
         assert_eq!(mutations(&host.borrow()), before);
         ui.create().unwrap();
         assert_eq!(ui.document().draft().unwrap().object, 1);
         assert_eq!(host.borrow_mut().bytes(0), b"One");
+    });
+}
+
+#[test]
+fn a_failed_content_search_shows_name_matches_and_says_so() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut()
+            .seed_named(0, b"Boodschappen", b"reis later");
+        host.borrow_mut().seed_named(1, b"Reisnotities", b"duinen");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        // SEARCH fails with an I/O error on the content read (cold cache):
+        // name matches only, and the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        let first = ui.view().objects[0];
+        assert_eq!(&first.name[..first.name_length], b"Reisnotities");
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        assert_eq!(
+            nieuw_os_materiaal::render::status_label(ui.view().status),
+            UI.fs_search_names_only
+        );
+        assert!(nieuw_os_graphics::text::labels::ENGLISH
+            .fs_search_names_only
+            .contains("Only names"));
+        assert!(nieuw_os_graphics::text::labels::DUTCH
+            .fs_search_names_only
+            .contains("alleen namen"));
+        // A later search that works finds the content match and clears the notice.
+        host.borrow_mut().disk.fail_reads = false;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 2, "name and content match");
+        assert_eq!(ui.view().status, Status::Ready);
+        // Clearing the query after a failed search clears the notice.
+        host.borrow_mut().disk.fail_reads = true;
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, Status::SearchNamesOnly);
+        ui.set_search_query("").unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
+        // A failed search never hides a status that is not quiet.
+        ui.set_search_query("").unwrap();
+        assert!(ui.open(1).is_err(), "the content read fails");
+        let failed = ui.view().status;
+        assert!(matches!(failed, Status::Failed(_)), "{failed:?}");
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().status, failed);
+    });
+}
+
+fn assert_no_cached_hits(ui: &mut Controller<'_, Port>) {
+    assert!(ui.view().objects.is_empty());
+    assert!(
+        !ui.view().list_loaded,
+        "denied access is not a successful empty search"
+    );
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    assert!(nodes[..count]
+        .iter()
+        .all(|node| !matches!(node.id, SemanticId::Object(_))));
+    assert_eq!(
+        ui.activate_semantic(SemanticId::Object(0), ui.view().generation),
+        Err(Error::InvalidInput)
+    );
+}
+
+#[test]
+fn revoked_search_binding_discards_names_and_hits_without_restoring_them_on_clear() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reisnotities", b"duinen");
+        host.borrow_mut()
+            .seed_named(1, b"Boodschappen", b"reis later");
+        let binding = host.borrow_mut().service.open_create_only(0).unwrap();
+        host.borrow_mut().binding = volume_core::service::Binding::CreateOnly(binding);
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().objects.len(), 2);
+        let before = mutations(&host.borrow());
+        // The real service refuses all reads on the ended binding, including SEARCH.
+        host.borrow_mut().service.end_binding(binding);
+        let denied = Error::Storage(StorageError::Service(volume_core::Status::Access));
+        assert_eq!(ui.set_search_query("reis"), Err(denied));
+        assert_eq!(ui.view().status, Status::Failed(denied));
+        assert_no_cached_hits(&mut ui);
+        let requests = host.borrow().requests.len();
+        ui.set_search_query("").unwrap();
+        assert_no_cached_hits(&mut ui);
+        assert_eq!(host.borrow().requests.len(), requests);
+        assert_eq!(ui.view().status, Status::Failed(denied));
+        assert_eq!(ui.set_search_query("reis"), Err(denied));
+        assert_no_cached_hits(&mut ui);
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
+fn lost_search_session_cannot_repopulate_cached_names_after_a_query_is_cleared() {
+    run(|| {
+        for wrong_peer in [false, true] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Reisnotities", b"duinen");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.set_search_query("reis").unwrap();
+            assert_eq!(ui.view().objects.len(), 1);
+            if wrong_peer {
+                host.borrow_mut().wrong_peer = true;
+            } else {
+                let root = host.borrow().request_root;
+                host.borrow_mut().engine.revoke(2, root).unwrap();
+            }
+            let failure = ui.set_search_query("reis").unwrap_err();
+            if wrong_peer {
+                assert!(matches!(
+                    failure,
+                    Error::Storage(StorageError::Protocol { .. })
+                ));
+            } else {
+                assert!(matches!(
+                    failure,
+                    Error::Storage(StorageError::Interrupted { .. })
+                ));
+            }
+            assert!(ui.document().is_closed());
+            assert_eq!(host.borrow().closed.len(), 2);
+            assert_no_cached_hits(&mut ui);
+            let sends = host.borrow().sends;
+            for query in ["", "reis", ""] {
+                assert_eq!(
+                    ui.set_search_query(query),
+                    Err(Error::Storage(StorageError::Closed))
+                );
+                assert_no_cached_hits(&mut ui);
+            }
+            assert_eq!(
+                host.borrow().sends,
+                sends,
+                "a lost session needs fresh grants"
+            );
+        }
+    });
+}
+
+#[test]
+fn a_failed_refresh_also_discards_search_cache_after_session_loss() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reisnotities", b"duinen");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("reis").unwrap();
+        host.borrow_mut().wrong_peer = true;
+        assert!(matches!(
+            ui.refresh(),
+            Err(Error::Storage(StorageError::Protocol { .. }))
+        ));
+        assert_no_cached_hits(&mut ui);
+        assert_eq!(
+            ui.set_search_query(""),
+            Err(Error::Storage(StorageError::Closed))
+        );
+        assert_no_cached_hits(&mut ui);
+    });
+}
+
+#[test]
+fn closing_a_clean_session_discards_cached_search_results() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reisnotities", b"duinen");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("reis").unwrap();
+        ui.close_clean().unwrap();
+        assert_no_cached_hits(&mut ui);
+        assert_eq!(
+            ui.set_search_query(""),
+            Err(Error::Storage(StorageError::Closed))
+        );
+        assert_no_cached_hits(&mut ui);
     });
 }
 
