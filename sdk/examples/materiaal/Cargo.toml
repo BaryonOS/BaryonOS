@@ -37,7 +37,7 @@ bench = false
 
 [profile.release]
 # Bound the scalar renderer and library actions within the fixed RX code budget.
-opt-level = "s"
+opt-level = "z"
 panic = "abort"
 codegen-units = 1
 lto = false
