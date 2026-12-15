@@ -603,7 +603,7 @@ class ProductBundleTests(unittest.TestCase):
         emulator = self.root / "qemu"
         emulator.write_bytes(b"host lifecycle fixture, never executed")
         (self.root / "tools").mkdir()
-        for name in ("run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+        for name in ("run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                      "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py"):
             (self.root / "tools" / name).write_bytes(name.encode())
         width, height = 1280, 720
@@ -803,9 +803,49 @@ class ProductBundleTests(unittest.TestCase):
 
 class ProductSaveEvidenceTests(unittest.TestCase):
     ready = b"BOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nWINDOW:MANIFEST:PASS\n" \
-            b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n"
+            b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\n" \
+            b"WINDOW:INIT:SNAPSHOT:END\n"
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
+
+    def test_crlf_readiness_still_requires_a_complete_latest_snapshot(self):
+        for viewer, mask in ((False, 31), (True, 63)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"31\n", f"{mask}\n".encode()).replace(b"\n", b"\r\n")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                stale = full + self.snapshot(7).replace(b"\n", b"\r\n")
+                self.assertFalse(runner.product_ready(stale, viewer=viewer))
+
+    def test_mixed_snapshot_delimiters_and_pending_final_cr(self):
+        raw = self.ready.replace(b"BEGIN\n", b"BEGIN\r").replace(b"END\n", b"END\r\n")
+        self.assertTrue(runner.product_ready(raw))
+        self.assertFalse(runner.product_ready(raw[:-1]))
+        ack = self.ack.replace(b"\n", b"\r")
+        with self.assertRaises(ValueError):
+            runner.product_acks(raw + ack, final=True)
+        self.assertEqual(runner.product_acks(raw + ack + b"\n", final=True),
+                         runner.product_acks(self.ack, final=True))
+
+    def test_ack_only_does_not_establish_a_cr_only_console(self):
+        with self.assertRaisesRegex(ValueError, "Truncated"):
+            runner.product_acks(self.ack.replace(b"\n", b"\r"), final=True)
+
+    def test_cr_only_transcripts_require_complete_snapshots_and_final_acks(self):
+        for viewer, mask in ((False, 31), (True, 63)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"31\n", f"{mask}\n".encode()).replace(b"\n", b"\r")
+                ack = self.ack.replace(b"\n", b"\r")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                self.assertFalse(runner.product_ready(full + self.snapshot(7).replace(b"\n", b"\r"),
+                                                      viewer=viewer))
+                self.assertEqual(runner.product_acks(full + ack, final=True),
+                                 runner.product_acks(self.ready + self.ack, final=True))
+                with self.assertRaises(ValueError):
+                    runner.product_acks(full + ack[:-1], final=True)
+                with self.assertRaises(ValueError):
+                    runner.product_acks(self.ready + self.ack[:-1] + b"\r", final=True)
 
     def test_viewer_readiness_requires_all_six_roles(self):
         full = self.ready.replace(b"31\n", b"63\n")
@@ -815,6 +855,40 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             with self.subTest(mask=mask):
                 partial = self.ready.replace(b"00000000000000000031", f"{mask:020d}".encode())
                 self.assertFalse(runner.product_ready(partial, viewer=True))
+
+    @staticmethod
+    def snapshot(mask):
+        return (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                + f"WINDOW:INITMASK:{mask:020d}\n".encode()
+                + b"WINDOW:INIT:SNAPSHOT:END\n")
+
+    def test_product_ready_requires_latest_closed_snapshot_with_one_matching_mask(self):
+        prefix = self.ready.split(b"WINDOW:INIT:SNAPSHOT:BEGIN")[0]
+        snap = self.snapshot
+        # A valid transition from incomplete roles to full: only the latest
+        # newline-closed snapshot counts, so the intermediate state is not ready.
+        self.assertFalse(runner.product_ready(prefix + snap(31), viewer=True))
+        self.assertTrue(runner.product_ready(prefix + snap(31) + snap(63), viewer=True))
+        for name, raw, viewer in (
+            ("snapshot before manifest", snap(31) + prefix, False),
+            ("missing begin",
+             prefix + b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n",
+             False),
+            ("truncated end without newline", prefix + snap(63)[:-1], True),
+            ("duplicate masks",
+             prefix + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+             b"WINDOW:INITMASK:00000000000000000031\n"
+             b"WINDOW:INITMASK:00000000000000000031\n"
+             b"WINDOW:INIT:SNAPSHOT:END\n", False),
+            ("stale full then lower mask in a later snapshot",
+             prefix + snap(63) + snap(31), True),
+            ("new unclosed snapshot",
+             prefix + snap(31) + b"WINDOW:INIT:SNAPSHOT:BEGIN\n", False),
+            ("mask outside snapshot",
+             prefix + snap(7) + b"WINDOW:INITMASK:00000000000000000031\n", False),
+        ):
+            with self.subTest(case=name):
+                self.assertFalse(runner.product_ready(raw, viewer=viewer))
 
     def test_complete_real_serial_contract_and_pending_ack(self):
         self.assertTrue(runner.product_ready(self.ready))
