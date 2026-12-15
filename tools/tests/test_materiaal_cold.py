@@ -817,6 +817,22 @@ class ProductSaveEvidenceTests(unittest.TestCase):
                 stale = full + self.snapshot(7).replace(b"\n", b"\r\n")
                 self.assertFalse(runner.product_ready(stale, viewer=viewer))
 
+    def test_cr_only_transcripts_require_complete_snapshots_and_final_acks(self):
+        for viewer, mask in ((False, 31), (True, 63)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"31\n", f"{mask}\n".encode()).replace(b"\n", b"\r")
+                ack = self.ack.replace(b"\n", b"\r")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                self.assertFalse(runner.product_ready(full + self.snapshot(7).replace(b"\n", b"\r"),
+                                                      viewer=viewer))
+                self.assertEqual(runner.product_acks(full + ack, final=True),
+                                 runner.product_acks(self.ready + self.ack, final=True))
+                with self.assertRaises(ValueError):
+                    runner.product_acks(full + ack[:-1], final=True)
+                with self.assertRaises(ValueError):
+                    runner.product_acks(self.ready + self.ack[:-1] + b"\r", final=True)
+
     def test_viewer_readiness_requires_all_six_roles(self):
         full = self.ready.replace(b"31\n", b"63\n")
         self.assertTrue(runner.product_ready(full, viewer=True))
