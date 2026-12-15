@@ -552,3 +552,41 @@ fn refused_resize_pair_leaves_the_full_budget_for_later_images() {
         );
     }
 }
+
+#[test]
+fn refused_image_tints_cannot_brighten_a_luminosity_mask() {
+    for space in [
+        "/DeviceGray",
+        "[/Separation /Ink /DeviceGray 7 0 R]",
+        "[/DeviceN [/Ink] /DeviceGray 7 0 R]",
+    ] {
+        let form = format!(
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+             /Group << /S /Transparency /CS /DeviceGray >> \
+             /Resources << /ColorSpace << /Spot {space} >> /XObject << /Im 6 0 R >> >> >>"
+        );
+        for selected in [space, "/Spot"] {
+            let image = BLACK_GREY.replace("/DeviceGray", selected);
+            let doc = page(
+                "/G0 gs 0 0 10 10 re f",
+                "/ExtGState << /G0 << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+                &[
+                    (&form, b"10 0 0 10 0 0 cm /Im Do"),
+                    (&image, &[255]),
+                    (
+                        "<< /FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [16777217] >>",
+                        &[],
+                    ),
+                ],
+            );
+            let (alpha, refused, _) = render(&doc);
+            let valid = space == "/DeviceGray";
+            assert_eq!(alpha, if valid { 255 } else { 0 }, "{space} {selected}");
+            assert_eq!(
+                refused.undecoded,
+                if valid { 0 } else { 1 },
+                "{space} {selected}"
+            );
+        }
+    }
+}

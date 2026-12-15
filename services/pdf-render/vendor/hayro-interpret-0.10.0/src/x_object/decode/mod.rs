@@ -36,6 +36,11 @@ fn decode_context<'a>(
         .get::<u8>(BPC)
         .or_else(|| dict.get::<u8>(BITS_PER_COMPONENT));
     let color_space = obj.color_space.clone();
+    // Only an omitted colour space may be inferred from decoded samples.
+    // A rejected explicit space must reach the renderer as a decode failure.
+    if color_space.is_none() && (dict.contains_key(CS) || dict.contains_key(COLORSPACE)) {
+        return None;
+    }
     let is_indexed = obj.color_space.as_ref().is_some_and(|cs| cs.is_indexed());
 
     let decode_params = ImageDecodeParams {

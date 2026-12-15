@@ -304,7 +304,7 @@
     },
     "src/x_object/decode/mod.rs": {
      "upstream_sha256": "c3b02a04161ec2ff0b461254d41930827e5aa4d74bc58c4f5c20638f1588c97f",
-     "local_sha256": "a4abf491b5b9af5ac2227beb8859b77b66d55aa8257d0859e1a65857b226598b"
+     "local_sha256": "8286a2594aab88db611036d58751df604d9048d5e66cf71354d4f45029a6685e"
     },
     "src/x_object/form.rs": {
      "upstream_sha256": "a0bf4907ee3ffe99d685c4d1693117e732a924d868738d277102195e9775ad9b",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "c66968b209e098335e52faaec01ec40ffa8cc608e57801fac5ac349a31fa587b"
+ "fork_patch_sha256": "dc27bcf03afd95bf74fb3626e4e96c9f85eedf96cf029639a79400e07ffa83c2"
 }

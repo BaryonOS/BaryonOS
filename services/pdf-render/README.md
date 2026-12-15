@@ -211,7 +211,9 @@ For non-default 8-bit decoding and 16-bit samples, the decoder consumes at
 most the declared sample count, even when the stream has trailing bytes.
 The same bound applies when unpacking colour-key masks. A failure to
 decode an active graphics-state transfer function (`/TR` or `/TR2`) in a
-luminosity mask invalidates the entire mask. Stencil-pattern allocation
+luminosity mask invalidates the entire mask. If an explicit image colour
+space cannot be resolved, decoding fails before the codec fallback. An
+omitted colour space can still be inferred from the image. Stencil-pattern allocation
 refusals count once against the image or sub-pixmap budget that rejected
 the buffer.
 The 64 MiB image limit also applies to the widest full-image intermediate
