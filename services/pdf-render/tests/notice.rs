@@ -151,10 +151,10 @@ fn the_text_holds_no_document_content() {
     }
 }
 
-/// Test 3: the announcement fires once per page change, not on a redraw; turning back
+/// Test 3: an unchanged redraw stays silent. Returning to a page
 /// announces again, and a page without refusals announces nothing.
 #[test]
-fn the_announcement_fires_once_per_page_change() {
+fn only_a_changed_page_or_notice_triggers_an_announcement() {
     let mut a = Announcer::default();
     assert_eq!(a.show(1, Notice::Partial), Some(PARTIAL));
     assert_eq!(a.show(1, Notice::Partial), None);

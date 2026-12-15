@@ -5,7 +5,8 @@
 //! own. The texts carry no document content and no counts. The viewer shows
 //! [`Notice::text`] in a status line in its chrome and gives the same text to
 //! a SEM1 `Role::Status` node, which `ui/native` announces with
-//! `Live::Polite`. [`Announcer`] fires once per page change, never for a redraw.
+//! `Live::Polite`. [`Announcer`] announces a nonempty notice when the page
+//! or its notice changes. An unchanged redraw stays silent.
 
 use crate::{InterpreterSettings, Page, Pixmap, PixmapSettings, RenderCache, RenderError};
 use hayro::Refusals;
