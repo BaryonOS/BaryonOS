@@ -106,47 +106,63 @@ def serial(path: Path, *, live: bool = False) -> str:
 
 
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
-    private_path(BUILD)
-    # A run that fails before it publishes must not leave an older pass in place.
-    private_path(BUILD / "native-window-qsim-result.json").unlink(missing_ok=True)
-    frozen = source_hash()
-    manifest = validate_build(frozen)
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("window-qsim-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
-    shutil.copytree(BUILD / "esp", directory / "esp")
-    check_esp(directory / "esp", manifest)
-    for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
-                                  (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
-        info = original.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
-            raise ValueError("Invalid external firmware/ROM")
-        publish(directory / name, original.read_bytes())
-    # A fresh disposable volume image; never a host disk.
-    volume_disk.create_image(directory / "volume.img", "empty")
-    check_image(directory / "volume.img")
-    # The same machine and device contract as run_window_session.py.
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
-               "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
-               "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    report = {"schema_version": 1, "passed": False, "kernel_feature": FEATURE, "source_sha256": frozen,
-              "source_fingerprint_version": 3, "command": command, "run_directory": str(directory),
+    private_path(BUILD).mkdir(parents=True, exist_ok=True)
+    latest = private_path(BUILD / "native-window-qsim-result.json")
+    latest.unlink(missing_ok=True)
+    report = {"schema_version": 1, "passed": False, "kernel_feature": FEATURE,
+              "source_fingerprint_version": 3,
               "scope": "Two local L02 jobs from the five-app session. No external NIC or physical QPU."}
     start = time.monotonic()
-    deadline = start + timeout
-    process = control = None
+    process = control = directory = None
+    stage = "directory"
     try:
+        attempt = private_path(BUILD / "run" / ("window-qsim-" + uuid.uuid4().hex))
+        attempt.mkdir(parents=True)
+        directory = attempt
+        report["run_directory"] = str(directory)
+        stage = "source"
+        frozen = source_hash()
+        report["source_sha256"] = frozen
+        stage = "build"
+        manifest = validate_build(frozen)
+        stage = "environment"
+        env = environment()
+        qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+        stage = "firmware"
+        code, variables = firmware()
+        stage = "esp"
+        shutil.copytree(BUILD / "esp", directory / "esp")
+        check_esp(directory / "esp", manifest)
+        stage = "rom"
+        for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
+                                      (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
+            info = original.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid external firmware/ROM")
+            publish(directory / name, original.read_bytes())
+        stage = "volume"
+        # A fresh disposable volume image; never a host disk.
+        volume_disk.create_image(directory / "volume.img", "empty")
+        check_image(directory / "volume.img")
+        stage = "command"
+        # The same machine and device contract as run_window_session.py.
+        command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+                   "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
+                   "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                   "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                   "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+                   "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                   "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                   "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+                   "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        report["command"] = command
+        stage = "launch"
+        start = time.monotonic()
+        deadline = start + timeout
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+            stage = "guest"
             control = QmpPipe(process, deadline)
 
             def wait_for(marker: str):
@@ -199,7 +215,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             raise ValueError("Source/build changed during run")
         report["passed"] = True
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error_stage"] = stage
+        report["error"] = type(error).__name__ if stage != "guest" else f"{type(error).__name__}: {error}"
     finally:
         if control is not None:
             control.close()
@@ -207,11 +224,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             process.kill()
             process.wait()
         report["seconds"] = time.monotonic() - start
-        publish_json(directory / "result.json", report)
-        publish_json(BUILD / "native-window-qsim-result.json", report)
+        if directory is not None:
+            publish_json(directory / "result.json", report)
+        publish_json(latest, report)
     print(f"Native window-session qsim accepted={report['passed']}")
     if "error" in report:
-        print(report["error"])
+        print(report["error_stage"], report["error"])
     return report
 
 

@@ -1,4 +1,7 @@
 """Host checks for the ordering and budgets of the interactive L02 runner."""
+import contextlib
+import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -7,6 +10,7 @@ import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build
+import run_fpu
 import run_window_qsim as runner
 
 
@@ -141,17 +145,57 @@ class DesktopQuantum(unittest.TestCase):
             with self.assertRaises(UnicodeDecodeError):
                 runner.serial(path, live=True)
 
-    def test_failed_build_check_removes_an_older_passing_result(self):
+    def test_setup_failure_replaces_stale_success_and_never_starts_a_guest(self):
+        for stage in ("source", "build", "firmware", "rom", "launch"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                (root / "esp").mkdir()
+                latest = root / "native-window-qsim-result.json"
+                latest.write_text('{"passed": true}')
+                rom = root / "empty.rom"
+                rom.touch()
+                digest = unittest.mock.Mock(return_value="0" * 64)
+                validate = unittest.mock.Mock(return_value={})
+                firmware = unittest.mock.Mock(return_value=(rom, rom))
+                if stage == "launch":
+                    rom.write_bytes(b"fixture")
+                elif stage != "rom":
+                    step = {"source": digest, "build": validate, "firmware": firmware}[stage]
+                    step.side_effect = ValueError("private detail")
+                output = io.StringIO()
+                with unittest.mock.patch.object(run_fpu, "ROOT", root), \
+                        unittest.mock.patch.multiple(runner, BUILD=root, source_hash=digest, validate_build=validate,
+                                                     firmware=firmware, environment=lambda: {"PATH": ""},
+                                                     check_esp=lambda *args: None, check_image=lambda path: None,
+                                                     qemu_accel=lambda: "tcg", qemu_machine=lambda: "fixture"), \
+                        unittest.mock.patch.object(runner.volume_disk, "create_image"), \
+                        unittest.mock.patch.object(runner.subprocess, "Popen", side_effect=OSError("private detail")) as start, \
+                        unittest.mock.patch.object(sys, "argv", ["runner", "--bios-rom", str(rom), "--vga-rom", str(rom)]), \
+                        contextlib.redirect_stdout(output):
+                    self.assertEqual(runner.main(), 1)
+                self.assertEqual(start.call_count, int(stage == "launch"))
+                report = json.loads(latest.read_text())
+                self.assertIs(report["passed"], False)
+                self.assertEqual(report["error_stage"], stage)
+                self.assertNotIn("raw_qemu_exit", report)
+                self.assertNotIn("private detail", output.getvalue() + latest.read_text())
+                attempt, = (root / "run").glob("window-qsim-*/result.json")
+                self.assertEqual(json.loads(attempt.read_text()), report)
+                if stage != "source":
+                    self.assertEqual(report["source_sha256"], "0" * 64)
+
+    def test_unsafe_result_path_is_never_replaced(self):
         with tempfile.TemporaryDirectory() as folder:
-            build_dir = Path(folder)
-            stale = build_dir / "native-window-qsim-result.json"
-            stale.write_text('{"passed": true}')
-            with unittest.mock.patch.multiple(runner, BUILD=build_dir, private_path=lambda path, **_: path,
-                                              source_hash=lambda: "0" * 64,
-                                              validate_build=unittest.mock.Mock(side_effect=ValueError("stale build"))):
-                with self.assertRaisesRegex(ValueError, "stale build"):
-                    runner.run(timeout=1, bios_rom=build_dir / "bios", vga_rom=build_dir / "vga")
-            self.assertFalse(stale.exists())
+            root = Path(folder).resolve()
+            original = root / "unrelated"
+            original.write_text("unchanged")
+            latest = root / "native-window-qsim-result.json"
+            latest.symlink_to(original)
+            with unittest.mock.patch.object(run_fpu, "ROOT", root), unittest.mock.patch.object(runner, "BUILD", root):
+                with self.assertRaises(ValueError):
+                    runner.run(timeout=1, bios_rom=original, vga_rom=original)
+            self.assertTrue(latest.is_symlink())
+            self.assertEqual(original.read_text(), "unchanged")
 
     def test_profile_is_in_the_window_and_kernel_feature_lists(self):
         self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
