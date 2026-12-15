@@ -381,11 +381,13 @@ fn unpack_samples(
 
             Some(buf)
         }
-        8 => Some(data.iter().map(|value| *value as u16).collect()),
+        // Fork (limits): colour-key masks cannot sample trailing stream data.
+        8 => Some(data.iter().take(capacity).map(|value| *value as u16).collect()),
         16 => Some(
             data.as_chunks::<2>()
                 .0
                 .iter()
+                .take(capacity)
                 .map(|value| u16::from_be_bytes([value[0], value[1]]))
                 .collect(),
         ),

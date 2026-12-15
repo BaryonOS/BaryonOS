@@ -383,3 +383,91 @@ fn a_mixed_resize_never_upscales_the_working_buffer() {
         assert!(largest < MIB, "allocated {largest} bytes for {matrix}");
     }
 }
+
+#[test]
+fn color_key_samples_stop_at_the_last_pixel() {
+    let raw = vec![0_u8; 2 * MIB];
+    for parameters in ["8 /Decode [0.1 0.9]", "16"] {
+        let image = BLACK_GREY.replace(
+            "Component 8",
+            &format!("Component {parameters} /Mask [0 0]"),
+        );
+        let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (&image, &raw), &[]));
+        assert_eq!((alpha, refusals), (0, Refusals::default()));
+        assert!(largest < MIB, "{parameters}: allocated {largest} bytes");
+    }
+}
+
+#[test]
+fn a_refused_graphics_transfer_invalidates_the_luminosity_mask() {
+    // One f32 beyond the 64 MiB decoded limit. No large input is needed.
+    let masked = |transfer: &str| {
+        let form = format!(
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+             /Group << /S /Transparency /CS /DeviceGray >> \
+             /Resources << /ExtGState << /Ink << {transfer} >> >> >> >>"
+        );
+        page(
+            "/G0 gs 0 0 10 10 re f",
+            "/ExtGState << /G0 << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+            &[
+                (&form, b"/Ink gs 1 g 0 0 10 10 re f"),
+                (
+                    "<< /FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [16777217] >>",
+                    &[],
+                ),
+            ],
+        )
+    };
+    let (alpha, refusals, _) = render(&masked("/TR /Identity"));
+    assert_eq!((alpha, refusals), (255, Refusals::default()));
+    for transfer in ["/TR 6 0 R", "/TR2 6 0 R", "/TR /Identity /TR2 6 0 R"] {
+        let (alpha, refusals, _) = render(&masked(transfer));
+        assert_eq!(alpha, 0, "{transfer}");
+        assert_eq!(refusals.undecoded, 1, "{transfer}");
+    }
+}
+
+#[test]
+fn refused_stencil_pattern_counts_the_rejected_buffer_once() {
+    use pdf_render::hayro::{RenderSettings, render};
+    use std::num::NonZeroU64;
+
+    let document = page(
+        "/Pattern cs /P0 scn 10 0 0 10 0 0 cm /Im1 Do",
+        "/Pattern << /P0 5 0 R >> /XObject << /Im1 6 0 R >>",
+        &[
+            (
+                "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >> >>",
+                b"0 0 10 10 re f",
+            ),
+            (
+                "<< /Type /XObject /Subtype /Image /ImageMask true /Width 1 /Height 1 /BitsPerComponent 1 >>",
+                &[0],
+            ),
+        ],
+    );
+    let pages = document.pages();
+    for (limit, alpha, skipped) in [(100, 255, 0), (99, 0, 1)] {
+        let settings = RenderSettings {
+            max_pixels: NonZeroU64::new(limit),
+            ..Default::default()
+        };
+        let cache = RenderCache::new();
+        let image = render(
+            &pages[0],
+            &cache,
+            &InterpreterSettings::default(),
+            &settings,
+            &PixmapSettings::default(),
+        );
+        assert_eq!(image.data()[55].a, alpha);
+        assert_eq!(
+            cache.take_refusals(),
+            Refusals {
+                sub_pixmaps: skipped,
+                ..Refusals::default()
+            }
+        );
+    }
+}

@@ -343,7 +343,9 @@ pub fn interpret<'a>(
             }
             TypedInstruction::SetGraphicsState(gs) => {
                 if let Some(gs) = resources.get_ext_g_state(gs.0) {
-                    handle_gs(&gs, context, resources);
+                    if !handle_gs(&gs, context, resources) {
+                        device.refused_form();
+                    }
                 }
             }
             TypedInstruction::StrokePath(_) => {

@@ -2589,7 +2589,18 @@
          let Some(rect) = annot.get::<Rect>(RECT) else {
              return;
          };
-@@ -408,19 +414,29 @@
+@@ -337,7 +343,9 @@
+             }
+             TypedInstruction::SetGraphicsState(gs) => {
+                 if let Some(gs) = resources.get_ext_g_state(gs.0) {
+-                    handle_gs(&gs, context, resources);
++                    if !handle_gs(&gs, context, resources) {
++                        device.refused_form();
++                    }
+                 }
+             }
+             TypedInstruction::StrokePath(_) => {
+@@ -408,19 +416,29 @@
              TypedInstruction::RenderingIntent(_) => {}
              TypedInstruction::NonStrokeColorNamed(n) => {
                  context.fill_paint_mut().color = n.0.into_iter().map(|n| n.as_f32()).collect();
@@ -2629,7 +2640,7 @@
              }
              TypedInstruction::BeginMarkedContentWithProperties(bdc) => {
                  let properties = bdc
-@@ -583,9 +599,10 @@
+@@ -583,9 +601,10 @@
                  let cache = context.interpreter_cache.object_cache.clone();
                  let warning_sink = context.settings.warning_sink.clone();
                  let transfer_function = context.compositing().transfer_function.clone();
@@ -2642,7 +2653,7 @@
                          |name| context.get_color_space(resources, name),
                          &warning_sink,
                          &cache,
-@@ -593,6 +610,9 @@
+@@ -593,6 +612,9 @@
                      )
                  }) {
                      x_object.draw(resources, context, device);
@@ -2652,7 +2663,7 @@
                  }
              }
              TypedInstruction::InlineImage(i) => {
-@@ -619,10 +639,17 @@
+@@ -619,10 +641,17 @@
  
                  let transfer_function = context.compositing().transfer_function.clone();
  
@@ -2691,6 +2702,27 @@
  
  /// A transfer function.
  #[derive(Clone, Debug)]
+@@ -267,10 +267,17 @@
+     dict: &Dict<'a>,
+     context: &mut Context<'a>,
+     parent_resources: &Resources<'a>,
+-) {
++) -> bool {
++    // Fork (limits): a failed transfer function leaves a luminosity mask
++    // incomplete. Report the refusal once, even when both keys are present.
++    let mut transfer_ok = true;
+     for key in dict.keys() {
+-        handle_gs_single(dict, key.clone(), context, parent_resources);
+-    }
++        let transfer = matches!(key.as_str(), "TR" | "TR2");
++        if handle_gs_single(dict, key.clone(), context, parent_resources).is_none() && transfer {
++            transfer_ok = false;
++        }
++    }
++    transfer_ok
+ }
+ 
+ pub(crate) fn handle_gs_single<'a>(
 --- a/hayro-interpret-0.10.0/src/lib.rs
 +++ b/hayro-interpret-0.10.0/src/lib.rs
 @@ -25,10 +25,57 @@
@@ -3096,6 +3128,21 @@
                  .enumerate()
                  .map(|(index, value)| {
                      decode_component(
+@@ -347,11 +381,13 @@
+ 
+             Some(buf)
+         }
+-        8 => Some(data.iter().map(|value| *value as u16).collect()),
++        // Fork (limits): colour-key masks cannot sample trailing stream data.
++        8 => Some(data.iter().take(capacity).map(|value| *value as u16).collect()),
+         16 => Some(
+             data.as_chunks::<2>()
+                 .0
+                 .iter()
++                .take(capacity)
+                 .map(|value| u16::from_be_bytes([value[0], value[1]]))
+                 .collect(),
+         ),
 --- a/hayro-interpret-0.10.0/src/x_object/form.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/form.rs
 @@ -8,7 +8,7 @@

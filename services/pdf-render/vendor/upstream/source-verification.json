@@ -248,7 +248,7 @@
     },
     "src/interpret/mod.rs": {
      "upstream_sha256": "e03e18338ec84749bcba700a31f4b5b62bd5008404f30479dacc1a842e969f6c",
-     "local_sha256": "86021d08244082064e3d6fdc1fa546151afab9434b8898f4bcc62f2bd6a5b28a"
+     "local_sha256": "370bfb71c1923518ad156170a700ad4a0188ae67f23307f89c061373c0eaf0b3"
     },
     "src/interpret/path.rs": {
      "upstream_sha256": "816db45fea451c7c07f57f84394fe1874f6a617f512667354ba78ff4412f9018",
@@ -260,7 +260,7 @@
     },
     "src/interpret/state.rs": {
      "upstream_sha256": "314bdfbade1a764aaa43879710c8223c4bbc28c940655683bb398d0183d57b16",
-     "local_sha256": "01619867e68278de211c1b047b5408a2784e6c7cf707ad1eceead03d41007eb5"
+     "local_sha256": "09406abd0d84c5a5757196c0fd7b2ec9e72c47de73a4002545c517eba60e2c7c"
     },
     "src/interpret/text.rs": {
      "upstream_sha256": "2dcc538e1537a0bc53fbbc8b11e17f8c9078bf4294d4b7fa44f196fce472eee0",
@@ -304,7 +304,7 @@
     },
     "src/x_object/decode/mod.rs": {
      "upstream_sha256": "c3b02a04161ec2ff0b461254d41930827e5aa4d74bc58c4f5c20638f1588c97f",
-     "local_sha256": "3b2f1dfb0fd185304ce7d2c65a18151e32f58c5e08fa9e86555d8e1adbd53127"
+     "local_sha256": "a4abf491b5b9af5ac2227beb8859b77b66d55aa8257d0859e1a65857b226598b"
     },
     "src/x_object/form.rs": {
      "upstream_sha256": "a0bf4907ee3ffe99d685c4d1693117e732a924d868738d277102195e9775ad9b",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "36996d3791b3c62fa8a6b439ab0396ed6fed2b870e4d15896822635c446fe732"
+ "fork_patch_sha256": "a52cffd4582de0c61a911ea219903399f223767f0cf8d821c373259d249ef8c4"
 }
