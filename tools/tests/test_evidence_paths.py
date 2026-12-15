@@ -211,6 +211,15 @@ class ArchiveScrub(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ep.scrub_archive({"log.gz": blob}, self.scrubber)
 
+    def test_gzip_checks_decoded_utf16_without_nul_bytes(self):
+        value = "測試識別"
+        scrubber = ep.Scrubber(root=LINUX_ROOT, denylist=[value])
+        for encoding in ("utf-16-le", "utf-16-be"):
+            raw = ("\ufeff" + value).encode(encoding)
+            self.assertNotIn(b"\x00", raw)
+            with self.subTest(encoding=encoding), self.assertRaises(ValueError):
+                ep.scrub_archive({"log.gz": gzip.compress(raw, mtime=0)}, scrubber)
+
     def test_compression_cannot_hide_malformed_utf16(self):
         for bom in (b"\xff\xfe", b"\xfe\xff"):
             for payload in (bom + b"x", gzip.compress(bom + b"x", mtime=0)):
@@ -427,6 +436,11 @@ class PrivateCapture(unittest.TestCase):
                     self.assertFalse(dest.exists())
                     log.unlink()
                     log.write_bytes(LINUX_ROOT.encode())
+                    collision = ep.Scrubber(root=LINUX_ROOT, denylist=[sha(b"<repo>")[4:20]])
+                    with unittest.mock.patch.object(ep.Scrubber, "for_host", return_value=collision):
+                        with self.assertRaisesRegex(ValueError, "checksum"):
+                            tool.main()
+                    self.assertFalse(dest.exists())
                     self.assertEqual(tool.main(), 0)
                     published = (dest / "0-normal" / "serial.txt").read_bytes()
                     self.assertNotIn(USER.encode(), published)

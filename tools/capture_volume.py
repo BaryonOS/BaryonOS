@@ -2,13 +2,12 @@
 """Copy compact, hash-bound M6e gate evidence (no disk images) into docs/verification."""
 from __future__ import annotations
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import shutil
 import tempfile
 from common import BUILD, ROOT, sha256
-from evidence_paths import capture_source, report as scrub_report, scrub_tree
+from evidence_paths import publication_checksums, capture_source, report as scrub_report, scrub_tree
 
 
 def main() -> int:
@@ -34,7 +33,6 @@ def main() -> int:
 
 def _stage(destination: Path, summary_bytes: bytes, summary: dict) -> None:
     (destination / "volume-gate.json").write_bytes(summary_bytes)
-    sums = []
     for index, stage in enumerate(summary["stages"]):
         run = Path(stage["run_directory"])
         report_bytes = capture_source(run / "result.json", BUILD / "run").read_bytes()
@@ -51,11 +49,9 @@ def _stage(destination: Path, summary_bytes: bytes, summary: dict) -> None:
         for name in ("serial.txt", "stderr.txt"):
             shutil.copy2(capture_source(run / name, BUILD / "run"), target / name)
     # Publish without host paths (#713); the raw run directories stay local.
-    print(scrub_report(scrub_tree(destination)))
-    for path in sorted(destination.rglob("*")):
-        if path.is_file():
-            sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(destination).as_posix()}")
-    (destination / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    published = scrub_tree(destination)
+    print(scrub_report(published))
+    (destination / "SHA256SUMS").write_text(publication_checksums(published.files), encoding="utf-8")
 
 
 if __name__ == "__main__":

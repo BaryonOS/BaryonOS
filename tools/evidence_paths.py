@@ -207,7 +207,9 @@ def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None
         if len(expanded) > MAX_EXPANDED_LOG or is_binary(expanded):
             raise ValueError("expected a bounded compressed text log")
         if _encoding(expanded) != "utf-8":
-            _decode(expanded)  # Apply the same strict BOM check as for a plain text log.
+            decoded = _decode(expanded)
+            if scrubber.text(decoded) != decoded:
+                raise OpaqueIdentity("host identity in compressed evidence")
         _check_opaque(expanded, scrubber, hashes)
     return out
 
@@ -289,6 +291,16 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
     if any(digest in token for token in opaque_hashes for digest in current):
         raise ValueError("opaque evidence refers to a superseded hash")
     return Result(out, sorted(name for name in out if out[name] != files[name]), rebound)
+
+
+def publication_checksums(files: dict[str, bytes]) -> str:
+    """Bind the final published bytes. Reject collisions without editing checksums."""
+    if any(any(c in name for c in "\r\n\\") for name in files):
+        raise ValueError("ambiguous checksum file name")
+    sums = "".join(f"{_sha(data)}  {name}\n" for name, data in sorted(files.items()))
+    if Scrubber.for_host().text(sums) != sums:
+        raise ValueError("checksum list conflicts with identity policy")
+    return sums
 
 
 def capture_source(path: Path, root: Path) -> Path:
