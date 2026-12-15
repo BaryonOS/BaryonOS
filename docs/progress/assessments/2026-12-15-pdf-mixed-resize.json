@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "b213f34a9f12f644d9c371470adb4eaf750742e9",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a04-hayro-vendor",
+  "task": "Limit mixed-axis PDF image buffers while retaining the work bound",
+  "previous_score": 46,
+  "summary": "The two-axis allocation regression failed before the repair at 16777216 bytes. Both orientations now stay below 1 MiB per allocation for these fixtures. All 18 renderer tests, 12 vendor tests, provenance, format, Clippy and bare target checks passed. Native viewer acceptance remains open."
+}
