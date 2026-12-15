@@ -519,11 +519,22 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// Painted status area, bottom-anchored on `Layout::status`. A label that
+    /// Workspace panels use a single small line. Other screens are bottom-anchored on `Layout::status`. A label that
     /// wraps beyond that rect grows upward only on screens whose content
     /// provably ends above it (UX-SR11); other screens keep the layout rect,
     /// so one-line statuses paint exactly as before.
     pub fn status_area(&self) -> Rect {
+        if is_workspace(self.view.screen) {
+            let viewport = self.view.viewport;
+            let scale = viewport.scale();
+            let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+            return Rect {
+                x: 24,
+                y: viewport.logical_height() - 40,
+                width: viewport.logical_width() - 48,
+                height: font.height().div_ceil(scale.factor()),
+            };
+        }
         self.status_area_for(self.status_text())
     }
     /// Painted and announced status text: the full label where it fits its
@@ -1179,7 +1190,7 @@ impl<'a> Frame<'a> {
             );
         }
         if is_workspace(self.view.screen) {
-            paint.workspace(self.view, layout, self.status_text());
+            paint.workspace(self.view, layout, self.status_text(), self.status_area());
         }
         if self.view.screen == Screen::ConfirmClose {
             // Opaque application-local backdrop: no half-obscured controls or
@@ -2387,7 +2398,7 @@ impl Paint<'_> {
             );
         }
     }
-    fn workspace(&mut self, view: View<'_>, l: Layout, status: &str) {
+    fn workspace(&mut self, view: View<'_>, l: Layout, status: &str, area: Rect) {
         use core::fmt::Write;
         let palette = self.palette;
         self.fill(
@@ -2712,10 +2723,10 @@ impl Paint<'_> {
             ButtonStyle::Secondary,
         );
         self.elided(
-            24,
-            view.viewport.logical_height() - 40,
+            area.x,
+            area.y,
             status,
-            view.viewport.logical_width() - 48,
+            area.width,
             (Size::Small, Weight::Regular),
             if matches!(
                 view.status,
