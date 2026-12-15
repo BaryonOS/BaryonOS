@@ -112,3 +112,25 @@ pub fn compositor_stop_complete(
 ) -> Result<bool, Error> {
     Ok(sent || kind(observe()?).is_some())
 }
+
+/// Allow a busy entropy broker to drain before shutdown. The same 200-tick
+/// budget as the control send covers a device reply and a completed lease.
+/// Each retry uses the original deadline, even after a long deschedule.
+pub fn lock_for_shutdown(
+    mut lock: impl FnMut() -> Result<(), Error>,
+    mut ticks: impl FnMut() -> Result<u64, Error>,
+    mut yield_now: impl FnMut() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let start = ticks()?;
+    loop {
+        match lock() {
+            Err(error) if error.is_again() => {
+                yield_now()?;
+                if ticks()?.wrapping_sub(start) >= 200 {
+                    return Err(error);
+                }
+            }
+            result => return result,
+        }
+    }
+}

@@ -804,9 +804,35 @@ class ProductBundleTests(unittest.TestCase):
 
 class ProductSaveEvidenceTests(unittest.TestCase):
     ready = b"BOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nWINDOW:MANIFEST:PASS\n" \
-            b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n"
+            b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\n" \
+            b"WINDOW:INIT:SNAPSHOT:END\n"
     ack = b"SAVE:ACK:COUNT:00000000000000000001\nSAVE:ACK:OBJECT:00000000000000000000\n" \
           b"SAVE:ACK:LENGTH:00000000000000000011\n"
+
+    def test_crlf_readiness_still_requires_a_complete_latest_snapshot(self):
+        for viewer, mask in ((False, 31), (True, 255)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"031\n", f"{mask:03d}\n".encode()).replace(b"\n", b"\r\n")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                stale = full + self.snapshot(7).replace(b"\n", b"\r\n")
+                self.assertFalse(runner.product_ready(stale, viewer=viewer))
+
+    def test_cr_only_transcripts_require_complete_snapshots_and_final_acks(self):
+        for viewer, mask in ((False, 31), (True, 255)):
+            with self.subTest(viewer=viewer):
+                full = self.ready.replace(b"031\n", f"{mask:03d}\n".encode()).replace(b"\n", b"\r")
+                ack = self.ack.replace(b"\n", b"\r")
+                self.assertTrue(runner.product_ready(full, viewer=viewer))
+                self.assertFalse(runner.product_ready(full[:-1], viewer=viewer))
+                self.assertFalse(runner.product_ready(full + self.snapshot(7).replace(b"\n", b"\r"),
+                                                      viewer=viewer))
+                self.assertEqual(runner.product_acks(full + ack, final=True),
+                                 runner.product_acks(self.ready + self.ack, final=True))
+                with self.assertRaises(ValueError):
+                    runner.product_acks(full + ack[:-1], final=True)
+                with self.assertRaises(ValueError):
+                    runner.product_acks(self.ready + self.ack[:-1] + b"\r", final=True)
 
     def test_viewer_readiness_requires_all_eight_roles(self):
         full = self.ready.replace(b"031\n", b"255\n")
@@ -816,6 +842,40 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             with self.subTest(mask=mask):
                 partial = self.ready.replace(b"00000000000000000031", f"{mask:020d}".encode())
                 self.assertFalse(runner.product_ready(partial, viewer=True))
+
+    @staticmethod
+    def snapshot(mask):
+        return (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                + f"WINDOW:INITMASK:{mask:020d}\n".encode()
+                + b"WINDOW:INIT:SNAPSHOT:END\n")
+
+    def test_product_ready_requires_latest_closed_snapshot_with_one_matching_mask(self):
+        prefix = self.ready.split(b"WINDOW:INIT:SNAPSHOT:BEGIN")[0]
+        snap = self.snapshot
+        # A valid transition from incomplete roles to full: only the latest
+        # newline-closed snapshot counts, so the intermediate state is not ready.
+        self.assertFalse(runner.product_ready(prefix + snap(31), viewer=True))
+        self.assertTrue(runner.product_ready(prefix + snap(31) + snap(255), viewer=True))
+        for name, raw, viewer in (
+            ("snapshot before manifest", snap(31) + prefix, False),
+            ("missing begin",
+             prefix + b"WINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n",
+             False),
+            ("truncated end without newline", prefix + snap(255)[:-1], True),
+            ("duplicate masks",
+             prefix + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+             b"WINDOW:INITMASK:00000000000000000031\n"
+             b"WINDOW:INITMASK:00000000000000000031\n"
+             b"WINDOW:INIT:SNAPSHOT:END\n", False),
+            ("stale full then lower mask in a later snapshot",
+             prefix + snap(255) + snap(31), True),
+            ("new unclosed snapshot",
+             prefix + snap(31) + b"WINDOW:INIT:SNAPSHOT:BEGIN\n", False),
+            ("mask outside snapshot",
+             prefix + snap(7) + b"WINDOW:INITMASK:00000000000000000031\n", False),
+        ):
+            with self.subTest(case=name):
+                self.assertFalse(runner.product_ready(raw, viewer=viewer))
 
     def test_ready_mask_cannot_hide_a_later_process_loss(self):
         full = self.ready.replace(b"031\n", b"255\n")

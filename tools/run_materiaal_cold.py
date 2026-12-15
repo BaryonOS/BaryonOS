@@ -108,11 +108,17 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     return manifest
 
 
-def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
-    """Only complete, ordered production ACK triples count; content is verified off-VM."""
+def _product_serial(raw: bytes) -> bytes:
     if not isinstance(raw, bytes) or len(raw) > preview.SERIAL_LIMIT:
         raise ValueError("Invalid product serial transcript")
-    text = raw.decode("utf-8", "strict")
+    # A trailing CR in an LF stream may still be awaiting its LF. Only
+    # translate CR delimiters when the entire transcript uses them.
+    return raw if b"\n" in raw else raw.replace(b"\r", b"\n")
+
+
+def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
+    """Only complete, ordered production ACK triples count; content is verified off-VM."""
+    text = _product_serial(raw).decode("utf-8", "strict")
     # No app is deliberately closed during this workflow. The kernel can
     # continue after an app dies without clearing its startup bit.
     if any(marker in text for marker in ("FAIL", "PANIC", "WINDOW:EXIT_SLOT:",
@@ -144,6 +150,7 @@ def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
 
 
 def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
+    raw = _product_serial(raw)
     product_acks(raw)
     lines = raw.decode("utf-8", "strict").splitlines()
     markers = (*preview.BOOT, "WINDOW:MANIFEST:PASS")
@@ -152,10 +159,22 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
         raise ValueError("Product boot sequence is duplicated or out of order")
     # recovery::ready_mask counts the compositor and both input roles in
     # addition to the apps. The extended profile includes three extra apps.
+    if observed != list(markers):
+        return False
+    # Ignore partial serial lines. Earlier snapshots can describe a different
+    # set of live roles, including a full set before a service restart.
+    complete = [line.removesuffix(b"\r") for line in raw.split(b"\n")[:-1]]
+    begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
+    manifest = b"WINDOW:MANIFEST:PASS"
+    if manifest not in complete or begin not in complete:
+        return False
+    start = len(complete) - 1 - complete[::-1].index(begin)
+    current = complete[start + 1:]
+    if start <= complete.index(manifest) or current.count(end) != 1:
+        return False
     mask = 255 if viewer else 31
-    return (observed == list(markers)
-            and f"WINDOW:INITMASK:{mask:020d}" in lines
-            and lines.count("WINDOW:INIT:SNAPSHOT:END") > 0)
+    masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 
 
 def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:

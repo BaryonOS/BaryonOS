@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FR-N01 Friday-candidate boot smoke: the product window session with the
-resident ring-3 network service (kernel feature native-window-session-net).
+resident ring-3 network service (kernel features native-window-session-net or -apps).
 
 QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
 harness re-executes itself as PID 1 of a private user, network and mount
@@ -29,7 +29,7 @@ WINDOWNET:CASE:PASS and raw QEMU exit 33; they are TEST profiles, not the
 product image.
 
 `--case product-link` and `--case no-nic` boot the product image itself
-(native-window-session-net or -release only) and, like the default case, end
+(native-window-session-net, -apps or -release only) and, like the default case, end
 with a runner stop of a still-running session. product-link: after the first
 libslirp lease, one QMP set_link off, the withdrawn status record (address,
 router and prefix 0, WITHDRAWALS 1), set_link on and the re-lease (LEASES 2);
@@ -63,8 +63,8 @@ from run_net_link import check_qmp
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
-# The -release profile (R, C4) folds green product features onto -net; nothing else is accepted.
-FEATURES = ("native-window-session-net", "native-window-session-release")
+# The apps and release profiles include the resident service from -net.
+FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
@@ -154,14 +154,40 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
-def evaluate_product(case: str, serial: bytes, link_control: dict | None = None) -> tuple[bool, str | None]:
-    """Product-image verdict before the settle; the runner adds the liveness rule."""
+def _normalise_serial(serial: bytes) -> bytes:
+    # Preserve a trailing CR when LF is in use. The next read may complete
+    # a CRLF delimiter. Pure CR transcripts have no LF anywhere.
+    if b"\n" in serial:
+        return serial.replace(b"\r\n", b"\n")
+    return serial.replace(b"\r", b"\n")
+
+
+def apps_ready(serial: bytes) -> bool:
+    """The latest init snapshot must show all six roles before settling."""
+    begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
+    end = b"WINDOW:INIT:SNAPSHOT:END"
+    lines = _normalise_serial(serial).split(b"\n")[:-1]
+    if begin not in lines:
+        return False
+    final = lines[len(lines) - lines[::-1].index(begin):]
+    if final.count(end) != 1:
+        return False
+    masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+
+
+def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
+                     feature: str = FEATURES[0]) -> tuple[bool, str | None]:
+    """Product-image verdict before the settle. The runner adds the liveness rule."""
+    # Report the guest failure even if startup never produced an init snapshot.
+    if failure := FAILURE.search(serial):
+        return False, failure.group().decode(errors="replace")
+    if feature == "native-window-session-apps" and not apps_ready(serial):
+        return False, "missing complete six-role window init snapshot"
+    serial = _normalise_serial(serial)
     if case == "default":
         return evaluate(serial)
     try:
-        failure = FAILURE.search(serial)
-        if failure:
-            raise ValueError(failure.group().decode(errors="replace"))
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
             raise ValueError("missing manifest marker")
         found = records(serial)
@@ -345,7 +371,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if settled is None and evaluate_product(case, serial, evidence)[0]:
+                if settled is None and evaluate_product(case, serial, evidence, feature=feature)[0]:
                     settled = time.monotonic() + settle
                 if settled is not None and process.poll() is None:
                     observed = time.monotonic()
@@ -375,11 +401,13 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         serial = b""
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control)
+    passed, error = evaluate_product(case, serial, link_control, feature=feature)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
-        passed, error = False, f"QEMU exited by itself ({process.returncode}) or the run ended before settling"
+        passed = False
+        error = ("The run ended before the lease settled" if alive
+                 else f"QEMU exited by itself ({process.returncode})")
     report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
