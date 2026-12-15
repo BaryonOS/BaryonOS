@@ -471,3 +471,84 @@ fn refused_stencil_pattern_counts_the_rejected_buffer_once() {
         );
     }
 }
+
+#[test]
+fn refused_tint_invalidates_luminosity_mask_for_both_paints() {
+    for space in [
+        "/DeviceGray",
+        "[/Separation /Ink /DeviceGray 6 0 R]",
+        "[/DeviceN [/Ink] /DeviceGray 6 0 R]",
+    ] {
+        let form = format!(
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] \
+             /Group << /S /Transparency /CS /DeviceGray >> \
+             /Resources << /ColorSpace << /Spot {space} >> >> >>"
+        );
+        for content in [
+            "/Spot cs 1 sc 0 0 10 10 re f",
+            "/Spot CS 1 SC 10 w 0 5 m 10 5 l S",
+        ] {
+            let doc = page(
+                "/G0 gs 0 0 10 10 re f",
+                "/ExtGState << /G0 << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+                &[
+                    (&form, content.as_bytes()),
+                    (
+                        "<< /FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [16777217] >>",
+                        &[],
+                    ),
+                ],
+            );
+            let (alpha, refused, _) = render(&doc);
+            let valid = space == "/DeviceGray";
+            assert_eq!(alpha, if valid { 255 } else { 0 }, "{space} {content}");
+            assert_eq!(
+                refused.undecoded,
+                if valid { 0 } else { 1 },
+                "{space} {content}"
+            );
+        }
+    }
+}
+
+#[test]
+fn refused_resize_pair_leaves_the_full_budget_for_later_images() {
+    use pdf_render::hayro::{RenderSettings, render};
+    use std::num::NonZeroU64;
+    let tall = BLACK_GREY.replace("/Height 1", "/Height 100");
+    let square = tall
+        .replace("/Height 100", "/Height 10")
+        .replace("/Width 1 ", "/Width 10 ");
+    for (image, mask) in [(BLACK_GREY, tall.as_str()), (tall.as_str(), BLACK_GREY)] {
+        let paired = image.replace(">>", "/SMask 6 0 R >>");
+        // Both working buffers fit, but the taller component exceeds the resize work bound.
+        let doc = page(
+            "q 100 0 0 1 0 0 cm /Pair Do Q q 10 0 0 10 0 0 cm /Good Do /Good Do /Good Do /Good Do Q",
+            "/XObject << /Pair 5 0 R /Good 7 0 R >>",
+            &[
+                (&paired, &[0; 100]),
+                (mask, &[255; 100]),
+                (&square, &[0; 100]),
+            ],
+        );
+        let cache = RenderCache::new();
+        let image = render(
+            &doc.pages()[0],
+            &cache,
+            &InterpreterSettings::default(),
+            &RenderSettings {
+                max_pixels: NonZeroU64::new(100),
+                ..Default::default()
+            },
+            &PixmapSettings::default(),
+        );
+        assert_eq!(image.data()[55].a, 255);
+        assert_eq!(
+            cache.take_refusals(),
+            Refusals {
+                images: 1,
+                ..Refusals::default()
+            }
+        );
+    }
+}
