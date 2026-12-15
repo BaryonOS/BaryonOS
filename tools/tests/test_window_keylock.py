@@ -15,6 +15,19 @@ class WindowKeylock(unittest.TestCase):
             with self.subTest(transcript=transcript), self.assertRaises(ValueError):
                 session.check_keylock_shutdown(transcript, 0)
 
+    def test_shutdown_requires_complete_serial_lines(self):
+        for apps, mask in ((False, 31), (True, 255)):
+            lines = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
+                     b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
+                     b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
+                     b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
+            for delimiter in (b"\n", b"\r", b"\r\n"):
+                with self.subTest(apps=apps, delimiter=delimiter):
+                    raw = delimiter.join((*lines, b""))
+                    session.check_keylock_shutdown(raw, 0, apps=apps)
+                    with self.assertRaises(ValueError):
+                        session.check_keylock_shutdown(raw[:-1], 0, apps=apps)
+
     def test_keylock_cannot_replace_another_gate(self):
         for options in (dict(smoke=False), dict(smoke=True, xhci_session=True),
                         dict(smoke=True, recovery_handshake=True), dict(smoke=True, av=True)):

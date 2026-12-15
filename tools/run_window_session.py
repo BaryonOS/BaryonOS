@@ -517,7 +517,9 @@ def check_keylock_shutdown(raw: bytes, status: int, *, apps: bool = False) -> No
     """Verify a single F10 shutdown after LOCK. No account or unlock claim."""
     if status != 0 or any(marker in raw for marker in (b":FAIL", b"PANIC", b"WINDOW:FAULT_SLOT:", b"\0")):
         raise ValueError("Failed guest or unexpected exit during key erasure")
-    lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")[:-1]
+    # In a CRLF stream a trailing CR can still be half a delimiter.
+    normalised = raw.replace(b"\r\n", b"\n") if b"\n" in raw else raw.replace(b"\r", b"\n")
+    lines = normalised.split(b"\n")[:-1]
     mask = 255 if apps else 31
     expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
                 b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
