@@ -126,7 +126,14 @@ Fixture limitation (ADR-P02-GUEST-VOLUME-20261209): volume domain 1 lives on
 the same disposable disk as the NAS volume, because the probe runs on one
 QEMU machine. It represents client-local storage. The NAS and the provider
 never read it; the disk oracle checks that domain-0 objects 1..7 stay
-untouched and that domain 1 holds ciphertext only.
+untouched and that domain 1 is untouched (clock 0, no versions) until it can
+validate the sealed record framing of the guest's checkpoint (K/B N3, #1025).
+
+The volume service's domain-1 client identity (VOLUME word 168) is the guest
+PID (K/B N3, #592 addendum 17). At boot the kernel requires that this PID
+holds a SEND reaching the domain-1 ingress and differs from the domain-0
+client (word 160), else `CLIENT_AUTHORITY` fails; the service still refuses
+to start when both words are equal.
 
 ## Startup words
 
@@ -162,6 +169,52 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 544 | 0 | 0 | blob SEND to the recovery principal | 0 |
 | 552 | 0 | 0 | 0 (no separate blob RECV) | 0 |
 | 560 | 0 | 0 | recovery principal PID | 0 |
+| 576 | 0 | 0 | KEY1 replies accepted on the shared RECV (step 3b) | 0 |
+| 584 | 0 | 0 | shared-RECV drops: unknown sender | 0 |
+| 592 | 0 | 0 | shared-RECV drops: wrong shape (tag, length or caps) | 0 |
+| 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
+| 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
+| 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
+| 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
+| 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
+| 632 | 0 | 0 | normal: 1 after every domain-1 object and collection was served, empty | 0 |
+
+The guest writes words 576–608; the kernel only reads them. Where the guest
+runs the main flow (normal, recover, repair, revoke repair and the screen
+stages) it sends one KEY1 STATUS and receives the reply through the shared
+RECV demux, which accepts only the kernel-recorded sender PID and the expected
+shape. At the guest exit the kernel requires words 576–608 to be
+`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`), with
+two exceptions. Repair (flood): the recovery principal queues four blobs
+outside any custody operation before the STATUS; the guest drops at least one
+and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
+(and `fault_purge_repair`, which reuses it): once the recovery principal waits,
+the kernel reaps it, emits `NAS:RECOVERY_OFFLINE:PASS` and sets guest word 568;
+the guest marks the record stale and refuses the reply, so the words are
+`[0, 0, 0, 0, 1]`.
+
+Spoof (`key1_spoof`, kernel feature `test-system-nas-key1-spoof`, step 3b (a2)
+per K's choice on #592): the normal flow on a new disk, with word 112 still 0.
+Before the shared RECV's root closes, the kernel delegates one extra SEND on it
+to the administrator, writes it to administrator word 624 and emits
+`NAS:INJECT:KEY1_SPOOF:PASS` before `NAS:KEY_CUSTODY:PASS`. Only this feature
+admits that third SEND holder in the custody check; every other stage still
+requires exactly two. Before its invitation the administrator sends one
+message on it that copies the Key Service's STATUS reply byte for byte, so the
+guest drops it as an unknown sender and accepts the real reply: `[1, 1, 0, 0,
+0]`. At the administrator's exit the kernel closes that SEND (the slot is
+counted in the administrator's free-slot equation until then) and emits
+`NAS:INJECT:KEY1_SPOOF_REVOKED:PASS`. The guest's replay pair is not exported
+in this stage.
+
+B N3: in the normal stage the guest sends one STAT for domain-0 object 1
+through its domain-1 pair. The volume service binds the domain to the ingress
+and answers `Access` before any disk access; the guest then sets word 616 and
+the kernel requires it (`DOMAIN0_REFUSAL`). On the same pair it then reads
+every domain-1 object and collection (STAT and collection STAT only); each is
+served and never used, the guest sets word 632 and the kernel requires it
+(`DOMAIN1_SERVED`). Both words are 0 in every other stage. The disk oracle
+still requires domain-0 objects 1..7 and all of domain 1 untouched.
 
 The recovery principal sets word 40 to 5 once its four handles are checked,
 then waits; it never exits. The queue-only Key Service uses its own unmodified

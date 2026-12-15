@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod shared_recv;
 pub mod volume_transport;
 
 use nieuw_os_nas_client::Remote;
