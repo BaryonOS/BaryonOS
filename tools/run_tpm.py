@@ -347,6 +347,15 @@ def fresh_state():
     return directory
 
 
+def fresh_snapshot():
+    """Only the disposable comparison state may be removed."""
+    directory = fresh_state()
+    try:
+        return tpm_seed.snapshot(*swtpm(), directory)
+    finally:
+        shutil.rmtree(directory)
+
+
 @contextmanager
 def backend(report, directory=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot."""
@@ -481,7 +490,7 @@ def run(case):
                     directory = directory or fresh_state()
                     entry["seeded"] = tpm_seed.seed(*swtpm(), directory, SEED[case][1])
                     # §7.9: nothing the loader reads tells a cleared TPM from a new one.
-                    if SEED[case][1] == "clear" and entry["seeded"] != tpm_seed.snapshot(*swtpm(), fresh_state()):
+                    if SEED[case][1] == "clear" and entry["seeded"] != fresh_snapshot():
                         raise ValueError("A cleared TPM must look exactly like a never-provisioned one")
                 with backend(report, directory) as control:
                     guest(control, boot)

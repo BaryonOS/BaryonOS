@@ -16,6 +16,20 @@ from tools.tests import test_ipc_wait
 
 
 class NativeTpmTranscriptTests(unittest.TestCase):
+    def test_comparison_state_is_disposable_even_on_snapshot_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(probe, "ROOT", Path(tmp)), \
+                patch.object(probe, "BUILD", Path(tmp)), patch.object(probe, "swtpm", return_value=("test", {})):
+            retained = probe.fresh_state()
+            sentinel = retained / "state" / "keep"
+            sentinel.write_bytes(b"fixture")
+            with patch.object(tpm_seed, "snapshot", side_effect=[{"new": True}, ValueError("fixture")]):
+                self.assertEqual(probe.fresh_snapshot(), {"new": True})
+                self.assertEqual(list(retained.parent.iterdir()), [retained])
+                with self.assertRaisesRegex(ValueError, "fixture"):
+                    probe.fresh_snapshot()
+            self.assertEqual(list(retained.parent.iterdir()), [retained])
+            self.assertEqual(sentinel.read_bytes(), b"fixture")
+
     LOADER = ("LOADER-TPM:TCG2:PRESENT\nLOADER-TPM:BANKS:000000000000000f\n"
               "LOADER-TPM:PERMANENT:0000000000000400\nLOADER-TPM:PCR13:ZERO\n"
               "LOADER-TPM:PASS\nLOADER-TPM:RNG:ABSENT\n")

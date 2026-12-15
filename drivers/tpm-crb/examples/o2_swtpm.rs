@@ -331,7 +331,14 @@ fn finish_unseal(
         Ok(Ok(_)) if matches => Ok(Ok(())),
         Ok(Ok(_)) => Err(format!("{name}: unsealed data differs")),
         Ok(Err(e)) => {
-            flush().map_err(|cleanup| format!("{name}: {e:?}, flush: {cleanup}"))?;
+            // A failed flush must never satisfy an expected-refusal check.
+            if let Err(cleanup) = flush() {
+                let cause = match e {
+                    Error::Tpm(rc) => format!("refused rc=0x{rc:03X} class={:?}", refusal(rc)),
+                    other => format!("{other:?}"),
+                };
+                return Err(format!("{name}: {cause}, flush: {cleanup}"));
+            }
             Ok(Err(e))
         }
         Err(e) => {
@@ -1083,4 +1090,19 @@ fn protocol_error_flushes_once_and_preserves_refusal() {
             assert!(matches!(result, Ok(Err(Error::Protocol))));
         }
     }
+}
+
+#[test]
+fn refused_unseal_with_failed_flush_cannot_pass_as_expected_refusal() {
+    let mut plain = [0x5a; MAX_SEALED];
+    let mut calls = 0;
+    let err = finish_unseal("fixture", &mut plain, Ok(Err(Error::Tpm(0x98e))), || {
+        calls += 1;
+        Err("cleanup".into())
+    })
+    .unwrap_err();
+    assert_eq!(calls, 1);
+    assert!(plain.iter().all(|&b| b == 0));
+    assert!(err.contains("refused rc=0x98E class=AuthFail"), "{err}");
+    assert!(err.contains("flush: cleanup"));
 }
