@@ -163,10 +163,17 @@ class WorkflowVerifierTests(unittest.TestCase):
     def test_integrated_workflows_preserve_all_reporting_cases(self):
         """Every recorded preservation call exists once and the verifier judged every call."""
         report = self.report()
-        # The frozen 8 Nov verifier pins package retention at one day; the owner's
-        # 9 Dec feedback-period decision keeps manual test versions for 14 days.
-        # test_ci_workflows pins the current values of all three uploads.
-        self.assertEqual(report["failed_checks"], ["retention"])
+        # The frozen 8 Nov verifier compares against v4.6.2 and one-day
+        # retention. Check the reviewed replacement independently here.
+        # test_ci_workflows pins the current retention for each upload.
+        action = self.repo / ".github/actions/preserve-evidence/action.yml"
+        steps = yaml.load(action.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["runs"]["steps"]
+        uploads = [step["uses"] for step in steps
+                   if step.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(uploads, [
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+        ] * 3)
+        self.assertEqual(report["failed_checks"], ["immutable-action-version", "retention"])
         calls = self.preservation_calls()
         self.assertEqual(record_problems(calls), [])
         workflows = sorted({".github/workflows/" + workflow for workflow, _job, _name in calls})

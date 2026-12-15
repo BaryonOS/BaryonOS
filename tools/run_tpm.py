@@ -27,10 +27,13 @@ from run import run_guest
 import tpm_seed
 
 # Pre-seeded M1-HAUTH cases: (boot before which tools/tpm_seed.py prepares the state, seed).
-SEED = {"loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "foreign-owner"),
+DA_CUT = "loader-hauth-da-cut"
+SEED = {DA_CUT: (0, "da-cut"),
+        "loader-hauth-squat": (0, "squat"), "loader-hauth-foreign-owner": (0, "foreign-owner"),
         "loader-hauth-owner-squat": (0, "owner-squat"), "loader-hauth-unbound": (1, "unbound"),
         "loader-hauth-cut": (0, "cut"), "loader-hauth-owner-squat-empty": (0, "owner-squat-empty"),
         "loader-hauth-da-counted": (0, "da-counted"), "loader-hauth-lockout-cut": (0, "lockout-cut"),
+        "loader-hauth-foreign-lockout": (0, "foreign-lockout"),
         "loader-hauth-foreign-planted": (0, "foreign-planted"),
         **{f"loader-hauth-cut-{seed}": (0, seed) for seed in ("hauth-defined", "hauth-written", "lrec-written")},
         # REL-05 §7.9: a never-provisioned TPM, and a TPM2_Clear after a provisioning boot.
@@ -68,15 +71,18 @@ LOADER = {"loader-probe": "tpm-loader-probe-test", "loader-rng": "tpm-loader-pro
           **dict.fromkeys(("loader-hauth", "loader-hauth-no-rng",
                            *(case for case in SEED if case not in ANCHOR_CASES)),
                           "tpm-hauth-provision-test")}
-BOOTS = {"loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
+BOOTS = {"loader-hauth-da-counted": 2, DA_CUT: 2, "loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
          "loader-hauth-lockout-cut": 2, "loader-hauth-cleared": 2, **dict.fromkeys(CUTS, 2)}
 # Cases whose non-halt boots must provision or verify exactly like loader-hauth (or as REPAIRED).
-PROVISIONED = ("loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat-empty",
+PROVISIONED = (DA_CUT, "loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat-empty",
                "loader-hauth-da-counted", "loader-hauth-lockout-cut", "loader-hauth-cleared", *CUTS)
 # The only case whose seed leaves a nonzero DA lockout counter; every other reads 0.
 DA_SEEDED = ("loader-hauth-da-counted",)
 PROVISION, EXISTING = "LOADER-HAUTH:MODE:PROVISION", "LOADER-HAUTH:MODE:EXISTING"
 SET, KEPT = "LOADER-HAUTH:LOCKOUT:SET", "LOADER-HAUTH:LOCKOUT:KEPT"
+# HAUTH DA parameters (maxTries 32, recoveryTime 600 s, lockoutRecovery 86400 s) are
+# verified before lockout is reported, and kept unwritten when already set.
+DA_SET, DA_KEPT = "LOADER-HAUTH:DAPARAMS:SET", "LOADER-HAUTH:DAPARAMS:KEPT"
 CLOSED = "LOADER-HAUTH:HALT:PCR13:CLOSED"
 # REL-05 §7.9, section 10.1: without ownerAuth a cleared TPM is indistinguishable from a
 # never-provisioned one, so the verify-only loader halts both without a write.
@@ -93,6 +99,8 @@ HALT = {("loader-hauth-no-rng", 0): (0, (PROVISION, CLOSED, "LOADER-HAUTH:FAIL:R
         ("loader-hauth-unbound", 1): (5, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:UNBOUND:0000000000000000")),
         # Planted HAUTH and BOUND LREC under a foreign ownerAuth: PolicySecret(owner) refuses HAUTH[:32].
         ("loader-hauth-foreign-planted", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:OWNER_MISMATCH:0000000000000000")),
+        ("loader-hauth-foreign-lockout", 0): (5, (EXISTING, "LOADER-HAUTH:BOUND", CLOSED,
+                                                  "LOADER-HAUTH:FAIL:DA_UNVERIFIED:0000000000000000")),
         ("loader-hauth-unenrolled", 0): (0, (CLOSED, *UNENROLLED)),
         ("loader-hauth-cleared", 1): (0, (CLOSED, *UNENROLLED))}
 HALT_EXIT = 35  # loader serial::exit(0x11), as tools/test.py pins for M1:FAIL
@@ -103,7 +111,7 @@ LOADER_MARKERS = ("LOADER-TPM:TCG2:PRESENT", "LOADER-TPM:PCR13:ZERO", "LOADER-TP
 # Provisioned boots: (mode, lockout step, TPMA_PERMANENT ownerAuthSet | lockoutAuthSet).
 HAUTH_MODE = ((PROVISION, SET, 0), (EXISTING, KEPT, 5))
 # The seeded cut between the ownerAuth and lockoutAuth changes: the loader only sets lockoutAuth.
-REPAIRED = {("loader-hauth-lockout-cut", 0): (EXISTING, SET, 1)}
+REPAIRED = {(DA_CUT, 0): (EXISTING, SET, 1), ("loader-hauth-lockout-cut", 0): (EXISTING, SET, 1)}
 
 
 def hauth_mode(case, boot):
@@ -122,9 +130,16 @@ def loader(case, boot=0):
     return LOADER[case] if (halt[1][0] if halt else hauth_mode(case, boot)[0]) == PROVISION else VERIFY
 
 
+def policy_steps(case, boot):
+    _, lockout, _ = hauth_mode(case, boot)
+    if lockout == KEPT:
+        return DA_KEPT, KEPT
+    return (DA_KEPT if case == DA_CUT else DA_SET), SET
+
+
 def hauth_markers(case, boot):
-    mode, lockout, _ = hauth_mode(case, boot)
-    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", lockout, "LOADER-HAUTH:PCR13:CLOSED",
+    mode, _, _ = hauth_mode(case, boot)
+    return ("LOADER-HAUTH:BEGIN", mode, "LOADER-HAUTH:BOUND", *policy_steps(case, boot), "LOADER-HAUTH:PCR13:CLOSED",
             "LOADER-HAUTH:EVENTLOG:CLOSED", "LOADER-HAUTH:READ:REFUSED", "LOADER-HAUTH:OWNER:REFUSED",
             "LOADER-HAUTH:RESIDUE:NONE", "LOADER-HAUTH:PASS")
 
@@ -181,8 +196,12 @@ def evaluate(stdout, case, boot=0):
         if stdout.splitlines().count(marker) != 1:
             raise ValueError(f"Expected exactly one {marker}")
     if case in PROVISIONED:
-        mode, lockout, bits = hauth_mode(case, boot)
-        if ({PROVISION, EXISTING, SET, KEPT} - {mode, lockout}) & set(stdout.splitlines()):
+        mode, _, bits = hauth_mode(case, boot)
+        lines = stdout.splitlines()
+        first, second = policy_steps(case, boot)
+        if not lines.index("LOADER-HAUTH:BOUND") < lines.index(first) < lines.index(second) < lines.index("LOADER-HAUTH:PCR13:CLOSED"):
+            raise ValueError("HAUTH policy and lockout steps out of order")
+        if ({PROVISION, EXISTING, SET, KEPT, DA_SET, DA_KEPT} - {mode, first, second}) & set(lines):
             raise ValueError("HAUTH boot mode does not match the swtpm state")
         permanent = re.findall(r"^LOADER-HAUTH:PERMANENT:([0-9a-f]{16})$", stdout, re.M)
         if len(permanent) != 1 or (int(permanent[0], 16) & 0x5) != bits:
@@ -328,6 +347,15 @@ def fresh_state():
     return directory
 
 
+def fresh_snapshot():
+    """Only the disposable comparison state may be removed."""
+    directory = fresh_state()
+    try:
+        return tpm_seed.snapshot(*swtpm(), directory)
+    finally:
+        shutil.rmtree(directory)
+
+
 @contextmanager
 def backend(report, directory=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot."""
@@ -389,7 +417,7 @@ def run(case):
     destination = BUILD / f"tpm-{case}-report.json"
     report = {"schema_version": 1, "passed": False, "case": case,
               "source_fingerprint_version": 3, "source_sha256": frozen,
-              "scope": "fixed QEMU CRB MMIO, property query, release, isolation and missing-device refusal; loader-probe adds read-only firmware TCG2 SubmitCommand and EFI_RNG_PROTOCOL presence before EBS, loader-rng the same with a TEST virtio-rng device; loader-hauth adds TEST M1-HAUTH BOUND provisioning (HAUTH, LREC, ownerAuth, lockoutAuth) and the PCR 13 CLOSED extend in a disposable swtpm state, checked against the firmware TCG2 event log, then a second boot on that state; loader-hauth-no-rng halts after that extend without a firmware RNG and never reaches the kernel; the pre-seeded cases prepare the disposable state with raw swtpm commands first (platform HAUTH squat, foreign ownerAuth, owner HAUTH squat under a foreign or the empty ownerAuth, one DA-counted failure on a removed scratch index, flipped LREC binding after a provisioning boot, power cuts after each provisioning step up to the one between the ownerAuth and lockoutAuth changes, a never-provisioned TPM and a TPM2_Clear after a provisioning boot) and record public state before and after; only boots that pin MODE:PROVISION run the TEST enrollment loader, every other HAUTH boot the verify-only loader, which halts TPM_UNENROLLED with RECOVERY:REQUIRED on an unset ownerAuth; no product keys, genesis, ACCEPTED or antirollback"}
+              "scope": "fixed QEMU CRB MMIO, property query, release, isolation and missing-device refusal; loader-probe adds read-only firmware TCG2 SubmitCommand and EFI_RNG_PROTOCOL presence before EBS, loader-rng the same with a TEST virtio-rng device; loader-hauth adds TEST M1-HAUTH BOUND provisioning (HAUTH, LREC, ownerAuth, lockoutAuth) and the PCR 13 CLOSED extend in a disposable swtpm state, checked against the firmware TCG2 event log, then a second boot on that state; loader-hauth-no-rng halts after that extend without a firmware RNG and never reaches the kernel; the pre-seeded cases prepare the disposable state with raw swtpm commands first (platform HAUTH squat, foreign ownerAuth, owner HAUTH squat under a foreign or the empty ownerAuth, one DA-counted failure on a removed scratch index, independent lockout authority with unpinned DA parameters, flipped LREC binding after a provisioning boot, power cuts after each provisioning step up to the one between the ownerAuth and lockoutAuth changes, a never-provisioned TPM and a TPM2_Clear after a provisioning boot) and record public state before and after; only boots that pin MODE:PROVISION run the TEST enrollment loader, every other HAUTH boot the verify-only loader, which halts TPM_UNENROLLED with RECOVERY:REQUIRED on an unset ownerAuth; no product keys, genesis, ACCEPTED or antirollback"}
     if case in ANCHOR_READ_CASES:
         report["scope"] = ("REL-05 S7 slice 1, TEST-only domain-0 NV_Read through a live ANCHOR "
                            "grant and private completion; seeded genesis or absent index in a "
@@ -462,14 +490,16 @@ def run(case):
                     directory = directory or fresh_state()
                     entry["seeded"] = tpm_seed.seed(*swtpm(), directory, SEED[case][1])
                     # §7.9: nothing the loader reads tells a cleared TPM from a new one.
-                    if SEED[case][1] == "clear" and entry["seeded"] != tpm_seed.snapshot(*swtpm(), fresh_state()):
+                    if SEED[case][1] == "clear" and entry["seeded"] != fresh_snapshot():
                         raise ValueError("A cleared TPM must look exactly like a never-provisioned one")
                 with backend(report, directory) as control:
                     guest(control, boot)
                 directory = control.parent
                 # Sensitivity: the loader's 0x20E read must show the seeded DA-counted failure.
-                if case in DA_SEEDED and report["observed"]["HAUTH_DA_COUNTER"] != entry["seeded"]["lockout_counter"]:
-                    raise ValueError("The loader did not read the seeded DA lockout counter")
+                if case in DA_SEEDED:
+                    seed = entry["seeded"] if boot == 0 else report["boots"][0]["seeded"]
+                    if report["observed"]["HAUTH_DA_COUNTER"] != seed["lockout_counter"]:
+                        raise ValueError("The loader did not read the seeded DA lockout counter")
                 if case in SEED:
                     # Public state after the boot; a halt must leave the seeded state as it was.
                     entry["after"] = tpm_seed.snapshot(*swtpm(), directory)

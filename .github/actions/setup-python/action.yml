@@ -1,5 +1,5 @@
 name: Pinned CI Python
-description: Python 3.12.12 for the standard Ubuntu runner and optional host harness dependencies.
+description: Python 3.15.3 for the standard Ubuntu runner and optional host harness dependencies.
 inputs:
   host-dependencies:
     description: Install the YAML parser used by the agent-gate host tests.
@@ -10,11 +10,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Python 3.12.12
+    - name: Python 3.15.3
       if: ${{ inputs.system-python != 'true' }}
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12.12'
+        python-version: '3.15.3'
         architecture: x64
     - name: Pinned host harness dependency
       if: ${{ inputs.host-dependencies == 'true' }}
@@ -27,7 +27,7 @@ runs:
       shell: bash
       run: |
         python3 --version
-        python3 -c 'import sys; assert sys.version_info[:3] == (3, 12, 12), sys.version'
+        python3 -c 'import sys; assert sys.version_info[:3] == (3, 15, 3), sys.version'
     - name: Verify Ubuntu 26.04 system Python
       if: ${{ inputs.system-python == 'true' }}
       shell: bash

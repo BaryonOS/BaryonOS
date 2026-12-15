@@ -18,7 +18,9 @@ updates:
         patterns:
           - "github/codeql-action*"
   - package-ecosystem: pip
-    directory: /.github/actions/setup-python
+    directories:
+      - /.github/actions/setup-python
+      - /.github/actions/setup-python/coverage
     schedule:
       interval: weekly
       day: monday
