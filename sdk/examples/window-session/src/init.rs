@@ -151,14 +151,12 @@ fn lock_before_exit() {
         return;
     }
     let power = handle(160);
-    for _ in 0..1024 {
-        match native::lock_keyring(power) {
-            Ok(()) => return,
-            Err(error) if error.is_again() => native::yield_now().unwrap_or_else(|_| fail(20)),
-            Err(_) => fail(20),
-        }
-    }
-    fail(20)
+    app_exit::lock_for_shutdown(
+        || native::lock_keyring(power),
+        native::monotonic_ticks,
+        native::yield_now,
+    )
+    .unwrap_or_else(|_| fail(20));
 }
 
 #[inline(never)]
