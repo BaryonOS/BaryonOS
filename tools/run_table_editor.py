@@ -228,17 +228,26 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
-        if process is not None and process.poll() is None:
-            try:
-                process.wait(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+        cleanup_errors = []
         if process is not None:
+            try:
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except Exception as error:
+                cleanup_errors.append(f"process: {type(error).__name__}")
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
             report["qmp_trace"] = control.trace
-            control.close()
+            try:
+                control.close()
+            except Exception as error:
+                cleanup_errors.append(f"QMP: {type(error).__name__}")
+        if cleanup_errors:
+            report.update(passed=False, cleanup_errors=cleanup_errors)
         report["duration_s"] = time.monotonic() - start
         if created:
             publish_json(directory / "result.json", report)

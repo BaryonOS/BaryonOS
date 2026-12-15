@@ -258,7 +258,16 @@ fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     );
     app.input(Event::Cancel(CancelReason::Resync)).unwrap();
     assert!(!app.semantics().focused);
+    let cancelled = app.semantics();
+    app.input(Event::Key(KeyboardEvent {
+        key: PhysicalKey::Escape,
+        action: KeyAction::Release,
+        modifiers: KeyboardModifiers::default(),
+    }))
+    .unwrap();
+    assert_eq!(app.semantics(), cancelled);
     press(&mut app, PhysicalKey::F1);
+    assert!(app.semantics().focused);
     assert_eq!(app.semantics().tab, Tab::Help);
 }
 

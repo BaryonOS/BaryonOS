@@ -467,12 +467,11 @@ impl App {
             Event::PointerLeave => {}
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
+                if matches!(key.action, KeyAction::Release) {
+                    return Ok(());
+                }
                 self.focused = true;
-                if !matches!(key.action, KeyAction::Release)
-                    && !key.modifiers.alt()
-                    && !key.modifiers.super_key()
-                    && !key.modifiers.control()
-                {
+                if !key.modifiers.alt() && !key.modifiers.super_key() && !key.modifiers.control() {
                     self.key(key.key);
                 }
             }
