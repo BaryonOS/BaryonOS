@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "97d5ad539766b5b8e631442f71f6c2676e07fddb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "FR-A14 header, navigation, repeat, row rendering and native wait handling",
+  "previous_score": 46,
+  "summary": "QEMU showed the initial and edited sample frames and returned 33 after F10. The five-app product built. Host tests exercised canonical cells, refused last-column removal, safe header handling, large tables, keyboard edges and early guest exit. Document persistence and accessibility remain unaccepted."
+}

@@ -97,6 +97,14 @@ def validate_build(frozen: str) -> dict:
     return manifest
 
 
+def check_wait(process: subprocess.Popen, deadline: float, phase: str) -> None:
+    status = process.poll()
+    if status is not None:
+        raise RuntimeError(f"QEMU exited with status {status} while waiting for {phase}")
+    if time.monotonic() >= deadline:
+        raise TimeoutError(f"Table editor timed out waiting for {phase}")
+
+
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     private_path(BUILD)
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
@@ -125,14 +133,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                     return dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                 frame_sha256=sha256(path), seconds=time.monotonic() - start)
                 path.unlink()
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise TimeoutError(f"Table editor {name} frame never matched the host oracle")
+            check_wait(process, deadline, f"{name} frame to match the host oracle")
             time.sleep(0.2)
 
     def wait_serial(name: str, predicate) -> None:
         while not predicate(serial(directory / "serial.txt")):
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise TimeoutError(f"Table editor never observed {name}")
+            check_wait(process, deadline, name)
             time.sleep(0.05)
 
     try:

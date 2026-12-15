@@ -14,7 +14,7 @@ import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build
@@ -61,6 +61,22 @@ def fixture_code(source: str) -> str:
 
 
 class SmokeContract(unittest.TestCase):
+    def test_early_exit_takes_precedence_over_expired_deadline(self):
+        process = Mock()
+        for status in (0, 35, -9):
+            with self.subTest(status=status):
+                process.poll.return_value = status
+                with self.assertRaisesRegex(RuntimeError, f"QEMU exited.*{status}.*edited"):
+                    table.check_wait(process, 0, "edited frame")
+
+    def test_live_guest_can_still_time_out(self):
+        process = Mock()
+        process.poll.return_value = None
+        with patch.object(table.time, "monotonic", return_value=10):
+            table.check_wait(process, 11, "focus")
+            with self.assertRaisesRegex(TimeoutError, "focus"):
+                table.check_wait(process, 10, "focus")
+
     def test_native_editor_applies_keys_only_in_the_acknowledged_branch(self):
         """Check the actual native dispatch; a superseded offer must not edit."""
         source = (Path(table.ROOT) / "sdk/examples/table-editor/src/app.rs").read_text()
