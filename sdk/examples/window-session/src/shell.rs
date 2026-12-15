@@ -769,14 +769,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Boot-monotonic time from the trusted adapter. Drives the UI timeout and
     /// the lockout countdown only; the service enforces its own clock.
     pub fn advance_time(&mut self, now_ms: u64) -> bool {
-        if let Err(error) = self.flow.advance_time(now_ms) {
+        let result = self.flow.advance_time(now_ms);
+        // A timeout consumes the new instant. A backwards tick does not.
+        if result != Err(FlowError::InvalidTime) {
+            self.now_ms = now_ms;
+        }
+        if let Err(error) = result {
             if self.page == Page::Unlocking && self.local_account().is_some() {
                 self.open(Page::Auth);
             }
             self.show_failure(error);
             return true;
         }
-        self.now_ms = now_ms;
         if self.countdown {
             self.refresh_countdown();
             return true;
@@ -1493,14 +1497,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
+            if key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key() {
+                return Effect::take(false, Command::None);
+            }
             let backspace = key.key == PhysicalKey::Backspace;
-            let byte = character(key.key).map(|b| {
-                if key.modifiers.shift() {
-                    b.to_ascii_uppercase()
-                } else {
-                    b
-                }
-            });
+            let byte =
+                ui_core::us_character(key.key, key.modifiers.shift(), key.modifiers.caps_lock);
             match action {
                 // No credential is collected unless the broker accepts one.
                 23 if self.password_available() => {
@@ -2219,5 +2221,118 @@ mod orbitaal_contrast {
                 assert!(ratio(line, bg) >= 3.0, "line {line:06x} on {bg:06x}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod profile_input_tests {
+    use super::*;
+    use crate::session::{BrokerTicket, AUTH_TIMEOUT_MS};
+    use ui_core::KeyboardModifiers;
+
+    #[derive(Default)]
+    struct PendingBroker {
+        attempts: usize,
+        translated: bool,
+    }
+
+    impl AuthBroker for PendingBroker {
+        fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
+            method == AuthMethod::Password
+        }
+
+        fn begin(&mut self, _: AuthRequest, input: &[u8]) -> Result<(), AuthFailure> {
+            self.attempts += 1;
+            self.translated = input == b"Aa!?.";
+            Ok(())
+        }
+
+        fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+            panic!("a pending request cannot grant access")
+        }
+    }
+
+    fn entry() -> Shell<PendingBroker> {
+        let mut shell =
+            Shell::with_services(true, PendingBroker::default(), UnavailableEnrolment, &[]);
+        shell
+            .flow
+            .select_account(Account::LocalUser(AccountId::new(1).unwrap()))
+            .unwrap();
+        shell.open(Page::Auth);
+        shell
+    }
+
+    fn type_key(shell: &mut Shell<PendingBroker>, key: PhysicalKey, modifiers: KeyboardModifiers) {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers,
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+
+    #[test]
+    fn immediate_retry_after_timeout_uses_the_accepted_monotonic_time() {
+        let mut shell = entry();
+        shell.advance_time(15);
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        shell.submit();
+        let deadline = shell.flow.pending_request().unwrap().deadline_ms();
+        assert!(shell.advance_time(deadline));
+        assert_eq!(shell.held_secret_bytes(), 0);
+        type_key(&mut shell, PhysicalKey::B, KeyboardModifiers::default());
+        shell.submit();
+        assert_eq!(shell.broker.attempts, 2);
+        assert_eq!(
+            shell.flow.pending_request().unwrap().deadline_ms(),
+            deadline + AUTH_TIMEOUT_MS
+        );
+        assert!(shell.advance_time(deadline - 1));
+        assert_eq!(shell.now_ms, deadline);
+        assert!(shell.flow.pending_request().is_none());
+        assert!(shell.flow.identity().is_none());
+    }
+
+    #[test]
+    fn profile_input_uses_shift_caps_and_punctuation_without_typing_shortcuts() {
+        use PhysicalKey::*;
+        let mut shell = entry();
+        let caps = KeyboardModifiers {
+            caps_lock: true,
+            ..Default::default()
+        };
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..Default::default()
+        };
+        type_key(&mut shell, A, caps);
+        type_key(
+            &mut shell,
+            A,
+            KeyboardModifiers {
+                right_shift: true,
+                ..caps
+            },
+        );
+        type_key(&mut shell, Digit1, shift);
+        type_key(&mut shell, Slash, shift);
+        type_key(&mut shell, Period, caps);
+        type_key(
+            &mut shell,
+            C,
+            KeyboardModifiers {
+                left_control: true,
+                ..shift
+            },
+        );
+        shell.submit();
+        assert!(shell.broker.translated);
+        assert_eq!(shell.held_secret_bytes(), 0);
+        assert!(shell.flow.identity().is_none());
     }
 }
