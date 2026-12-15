@@ -2,6 +2,7 @@
 //! literal and operation result must fit +/-9_999_999_999.999999999. With
 //! |raw|<=10^19-1, |a*b|<10^38<i128::MAX and |a*10^9|<10^28.
 //! Checks remain explicit. No float, allocator, libc, host or prepared answer.
+
 pub const SCALE: i128 = 1_000_000_000;
 pub const MAX_RAW: i128 = 9_999_999_999_999_999_999;
 pub const MAX_INPUT: usize = 256;
@@ -25,17 +26,6 @@ pub struct Error {
 impl Error {
     const fn new(kind: Kind, position: usize) -> Self {
         Self { kind, position }
-    }
-    pub const fn label(self) -> &'static str {
-        match self.kind {
-            Kind::Empty => "Voer een berekening in.",
-            Kind::Syntax => "Controleer de berekening.",
-            Kind::DivideByZero => "Delen door nul kan niet.",
-            Kind::Range => "Getal buiten bereik: maximaal 10 gehele cijfers.",
-            Kind::TooLong => "Maximaal 256 tekens. Je invoer blijft behouden.",
-            Kind::Nesting => "Maximaal 32 geneste tekens. Je invoer blijft behouden.",
-            Kind::Unsupported => "Gebruik cijfers, + - * / ( ) en een komma of punt.",
-        }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

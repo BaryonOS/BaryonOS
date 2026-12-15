@@ -9,6 +9,11 @@ use super::*;
 #[cfg(feature = "test-system-lock")]
 use capability_core::Message;
 
+#[cfg(not(any(
+    feature = "native-system-lock",
+    feature = "native-window-session-keylock"
+)))]
+compile_error!("select a LOCK profile with an init POWER capability");
 #[cfg(feature = "native-smp-m3")]
 compile_error!("LOCK does not handle a quarantined teardown yet (B01-KEYRING-LOCK §6)");
 #[cfg(all(feature = "test-system-lock", feature = "test-system-s3"))]
@@ -131,7 +136,7 @@ pub(crate) fn erased() -> bool {
 }
 /// Every event: after a LOCK, LOCKED latches only once `m3_restore` scrubbed the
 /// whole service stack and read it back as zero; a LOCK without that halts.
-pub(super) fn latch() {
+pub(crate) fn latch() {
     let st = state();
     // A ring-3 0x92 reaches this in its own kernel entry, before m3_restore has
     // run the scrub; LOCKED (and so `erased`) stays false until a later entry.

@@ -229,7 +229,12 @@ fn panel_controls_labels_and_modifier_scope_are_bounded_on_every_display() {
                 && r.y + r.height as i32 <= h as i32
         );
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        assert!(small.measure("Tab kiezen · Delete verwijderen · Esc terug") <= 392 * s);
+        use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+        assert_eq!(ENGLISH.no_notifications, "No notifications");
+        assert_eq!(DUTCH.no_notifications, "Geen meldingen");
+        for labels in [ENGLISH, DUTCH] {
+            assert!(small.measure(labels.notice_hint) <= 392 * s);
+        }
         for shift in [false, true] {
             let key = KeyboardEvent {
                 key: PhysicalKey::N,

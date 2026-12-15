@@ -34,6 +34,7 @@ const _: fn() = || {
 };
 
 pub mod health;
+pub mod o2;
 pub mod persistent;
 pub mod random;
 pub mod records;

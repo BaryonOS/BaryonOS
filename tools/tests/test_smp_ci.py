@@ -101,6 +101,28 @@ class SmpCiAggregationTests(unittest.TestCase):
         self.assertEqual(jobs["smp-final-gate"]["needs"], "smp-matrix-aggregate")
 
     @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
+    def test_lock_checks_share_the_ordinary_smp_selection_and_keep_host_isolation(self):
+        import yaml
+
+        path = Path(__file__).resolve().parents[2] / ".github/workflows/native-smp.yml"
+        jobs = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+        native, legacy = jobs["native-smp"], jobs["experimental-m3-m4-smp"]
+        for field in ("if", "needs", "runs-on"):
+            self.assertEqual(native[field], legacy[field])
+        checks = [(name, step) for name, job in jobs.items() for step in job["steps"]
+                  if "-p smp-lock" in step.get("run", "")]
+        (name, step), = checks
+        self.assertEqual(name, "experimental-m3-m4-smp")
+        self.assertEqual(step["env"]["CARGO_TARGET_DIR"], native["env"]["CARGO_TARGET_DIR"])
+        self.assertNotEqual(step["env"]["CARGO_TARGET_DIR"], legacy["env"]["NOS_TARGET_DIR"])
+        self.assertEqual(step["if"], "${{ !cancelled() }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertEqual(step["run"].splitlines(), [
+            "cargo +1.100.0 test --locked -p smp-lock",
+            "cargo +1.100.0 clippy --locked -p smp-lock --all-targets -- -D warnings",
+        ])
+
+    @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
     def test_clock_diagnostics_cannot_launch_acceptance_jobs(self):
         import yaml
 

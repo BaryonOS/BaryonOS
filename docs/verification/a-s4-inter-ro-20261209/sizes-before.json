@@ -1,0 +1,26 @@
+{
+  "calculator-app": {
+    "readonly_pt_load_memsz": 284212,
+    "rodata": 284212,
+    "rodata_margin_to_512kib": 240076,
+    "text": 84118
+  },
+  "materiaal-app": {
+    "readonly_pt_load_memsz": 295452,
+    "rodata": 295452,
+    "rodata_margin_to_512kib": 228836,
+    "text": 165523
+  },
+  "window-compositor": {
+    "readonly_pt_load_memsz": 290548,
+    "rodata": 290548,
+    "rodata_margin_to_512kib": 233740,
+    "text": 99187
+  },
+  "window-init": {
+    "readonly_pt_load_memsz": 768,
+    "rodata": 768,
+    "rodata_margin_to_512kib": 523520,
+    "text": 10069
+  }
+}

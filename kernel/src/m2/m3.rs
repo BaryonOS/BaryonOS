@@ -148,6 +148,8 @@ mod keyring;
 #[cfg(feature = "milestone-m4")]
 mod m4;
 #[cfg(feature = "native-system-net")]
+// The TLS1 TEST roster uses neither the N01 baseline nor the link fixtures.
+#[cfg_attr(feature = "test-net-service-tls1", allow(dead_code))]
 mod network;
 #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
 mod qsim;
@@ -194,13 +196,23 @@ mod supervisor;
 #[cfg_attr(feature = "native-system-nas-probe", path = "m3/nas.rs")]
 #[cfg_attr(feature = "native-task-grant-volume", path = "m3/task_grant_volume.rs")]
 #[cfg_attr(
-    all(feature = "native-net-service", not(feature = "test-net-service-dhcp")),
+    all(
+        feature = "native-net-service",
+        not(feature = "test-net-service-dhcp"),
+        not(feature = "test-net-service-tls1")
+    ),
     path = "m3/network_service.rs"
 )]
 #[cfg_attr(feature = "test-net-service-dhcp", path = "m3/network_dhcp.rs")]
+#[cfg_attr(feature = "test-net-service-tls1", path = "m3/network_tls1.rs")]
 mod system;
 #[cfg(feature = "native-window-session")]
 mod window_session;
+/// Roles, the resident network service and the extra app slots.
+#[cfg(feature = "native-window-session")]
+const WINDOW_SESSION_SLOTS: usize = window_session::SLOTS;
+#[cfg(not(feature = "native-window-session"))]
+const WINDOW_SESSION_SLOTS: usize = 0;
 // The volume manifest owns exactly four process slots (five with the A03 dialog)
 // and the session bindings.
 // Before this guard such a union failed only at runtime in MANIFEST_STATE.
@@ -334,7 +346,12 @@ compile_error!(
         any(
             feature = "native-system-random",
             feature = "native-system-images",
-            feature = "native-system-net",
+            // The window-session network profile owns its explicit ninth
+            // slot (window_net.rs); no probe slot is shared.
+            all(
+                feature = "native-system-net",
+                not(feature = "native-window-session-net")
+            ),
             feature = "native-cap-digest-bench"
         )
     ),
@@ -528,6 +545,10 @@ const SYSTEM_INIT_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_INIT_ELF"));
 #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
 #[cfg_attr(feature = "native-net-service", allow(dead_code))]
 const SYSTEM_APP_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_APP_ELF"));
+/// ADR-P02-GUEST-VOLUME-20261209 item 4: the unmodified Key Service ELF for the
+/// NAS probe's queue-only instance; slot 1 holds the administrator role there.
+#[cfg(feature = "native-system-nas-probe")]
+const NAS_KEY_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NAS_KEY_SERVICE_ELF"));
 #[cfg(all(
     feature = "native-system",
     not(feature = "native-system-materiaal"),
@@ -540,12 +561,23 @@ const SYSTEM_WORKER_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_WORKER_ELF"));
 const RANDOM_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_RANDOM_PROBE_ELF"));
 #[cfg(feature = "native-system-images")]
 const IMAGE_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_IMAGE_PROBE_ELF"));
-#[cfg(all(feature = "native-system-net", not(feature = "native-net-service")))]
+#[cfg(all(
+    feature = "native-system-net",
+    not(feature = "native-net-service"),
+    not(feature = "native-window-session-net")
+))]
 const NET_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_NET_PROBE_ELF"));
-#[cfg(feature = "native-net-service")]
+#[cfg(any(feature = "native-net-service", feature = "native-window-session-net"))]
 const NETWORK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_SERVICE_ELF"));
 #[cfg(feature = "native-net-service")]
+#[cfg_attr(feature = "test-net-service-tls1", allow(dead_code))]
 const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"));
+#[cfg(feature = "test-net-service-tls1")]
+const TLS_PRINCIPAL_ELF: &[u8] = include_bytes!(env!("NOS_TLS_PRINCIPAL_ELF"));
+#[cfg(feature = "test-net-service-tls1")]
+const TLS1_CONSUMER_ELF: &[u8] = include_bytes!(env!("NOS_TLS1_CONSUMER_ELF"));
+#[cfg(all(feature = "test-net-service-dhcp", feature = "test-net-service-tls1"))]
+compile_error!("test-net-service-tls1 is a separate roster from the N02 DHCP profiles");
 #[cfg(feature = "native-net-service")]
 const NET_SERVICE_PROCESSES: usize = system::PROCESSES;
 #[cfg(not(feature = "native-net-service"))]
@@ -555,7 +587,12 @@ const HEAP: u64 = 0x60000000;
 // B03: ML-DSA-65 verification in the ring-3 update service needs about
 // 200 KiB of stack; this profile maps 512 KiB instead of the usual 64 KiB.
 // The unmapped guard below the stack stays.
-const STACK: u64 = if cfg!(feature = "native-update") {
+// N03 TLS1 TEST roster: the rustls/ML-KEM handshake gets the same 512 KiB;
+// the roster measures modified stack words and requires headroom.
+const STACK: u64 = if cfg!(any(
+    feature = "native-update",
+    feature = "test-net-service-tls1"
+)) {
     0x7ff7f000
 } else {
     0x7ffef000
@@ -1020,6 +1057,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         // A03 KS: the same client ELF as the role-4 TEST session service.
         #[cfg(feature = "test-task-grant-volume-ks")]
         5 => KEYRING_SERVICE_ELF,
+        // ADR-P02-GUEST-VOLUME-20261209 item 4: the queue-only Key Service and
+        // the NAS probe ELF in its recovery-principal role (startup word 120).
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::KEYS => NAS_KEY_SERVICE_ELF,
+        #[cfg(feature = "native-system-nas-probe")]
+        slot if slot == system::RECOVERY => SYSTEM_APP_ELF,
         _ => panic!("system workers are launched by init"),
     }
 }
@@ -1227,10 +1270,9 @@ impl State {
         };
         let initial = if cfg!(feature = "native-net-service") {
             NET_SERVICE_PROCESSES
-        } else if cfg!(any(
-            feature = "native-system-materiaal-probe",
-            feature = "native-window-session"
-        )) {
+        } else if cfg!(feature = "native-window-session") {
+            WINDOW_SESSION_SLOTS
+        } else if cfg!(feature = "native-system-materiaal-probe") {
             8
         } else if cfg!(feature = "native-system-materiaal") {
             7
@@ -1245,8 +1287,12 @@ impl State {
             feature = "test-system-nas-overview",
             feature = "test-system-nas-overview-unbound"
         )) {
-            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen.
-            5
+            // P04 box 2 (K c7386214864): slot 4 is the LP-21 screen; slots 5
+            // and 6 the queue-only Key Service and recovery principal.
+            7
+        } else if cfg!(feature = "native-system-nas-probe") {
+            // ADR-P02-GUEST-VOLUME-20261209 item 4: slots 4 and 5.
+            6
         } else if cfg!(feature = "native-system") {
             4
         } else if cfg!(feature = "native-supervisor") {
@@ -1320,7 +1366,7 @@ impl State {
         #[cfg(feature = "native-sdk-app")]
         sdk_app::manifest(self);
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::manifest(self);
+        ai_artifact::manifest_entry(self);
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         supervisor::manifest(self);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
@@ -1703,7 +1749,7 @@ impl State {
         #[cfg(feature = "native-ai-artifact-load")]
         ai_block::poll(state.ticks);
         #[cfg(feature = "native-ai-artifact")]
-        ai_artifact::poll(state);
+        ai_artifact::poll_entry(state);
         #[cfg(any(feature = "native-qsim", feature = "native-smp-m3-soak"))]
         if let Some(next) = qsim::poll(state) {
             return Some(next);
@@ -2590,7 +2636,7 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "native-system")]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
-            || cfg!(feature = "test-system-net-link") && number == 0x74
+            || cfg!(feature = "native-net-link") && number == 0x74
             || cfg!(feature = "native-window-session") && number == 0x53;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
@@ -2598,7 +2644,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || number == 0x90;
         #[cfg(feature = "test-system-s3")]
         let supervisor_call = supervisor_call || number == 0x91;
-        #[cfg(feature = "native-system-lock")]
+        #[cfg(feature = "keyring-lock-core")]
         let supervisor_call = supervisor_call || number == 0x92;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
@@ -2671,7 +2717,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = 0;
         }
         // B01-LOCK (ADR-KEYRING-LOCK-20261126): init-only LOCK behind POWER.
-        #[cfg(feature = "native-system-lock")]
+        #[cfg(feature = "keyring-lock-core")]
         if number == 0x92 {
             let code = system::lock(state, current, args);
             state.processes[current].context[14] = code as u64;
@@ -2694,8 +2740,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "native-system-net")]
-        if matches!(number, 0x70..=0x72) || cfg!(feature = "test-system-net-link") && number == 0x74
-        {
+        if matches!(number, 0x70..=0x72) || cfg!(feature = "native-net-link") && number == 0x74 {
             let (rax, rdx) = network::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
@@ -2722,7 +2767,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || matches!(number, 0xA0..=0xAF);
         #[cfg(feature = "native-ai-artifact")]
         if matches!(number, 0xA0..=0xAF) {
-            let (rax, rdx) = ai_artifact::syscall(state, current, number, args);
+            let (rax, rdx) = ai_artifact::syscall_entry(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -2772,6 +2817,8 @@ fn event(source: *const u64) -> *const u64 {
             let (rax, rdx) = m4::syscall(state, current, number, args);
             #[cfg(feature = "milestone-m6b")]
             m5::ipc_result(current, number, rax);
+            #[cfg(feature = "test-net-service-ai-deny")]
+            system::ipc_result(current, number, rax);
             #[cfg(feature = "native-ai-artifact")]
             if matches!(number, 0x10 | 0x12) {
                 ai_artifact::after_close(state, current);

@@ -49,7 +49,7 @@ SHA-2, AES and POLYVAL. Host-only signing and peer fixtures still use AWS-LC.
 | ed25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/ed25519-dalek) |
 | hmac 0.13.0 (project memory-hygiene variant, [`services/keyring/vendor/hmac-0.13.0`](../keyring/vendor/README.md)) | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
 | ml-kem 0.3.4 | 2026-10-31 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/6855b16a6cca9fc1c3eaea76776a7cd50ad67846/ml-kem) |
-| sha2 0.11.2 | 2026-11-25 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/3ae6b7f0d93643ae33be3cd342556a847f9c8e15) |
+| sha2 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/9efc7ca3478f4618751e7ad3391f86e774d753f1) |
 | x25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/x25519-dalek) |
 
 HMAC uses the project's patched copy of upstream 0.13.0 (path dependency, same
@@ -85,7 +85,11 @@ independent review of the native integration remain open.
 
 ## P3 test-certificate profile
 
-The optional `p3-test` feature enables the [P3 test-certificate profile](../../docs/implementation/N03-P3-TEST-PEERS.md).
+The `tls1` feature provides the service state machine and the parameterised
+[P3 certificate checks](../../docs/implementation/N03-P3-TEST-PEERS.md).
+It carries no trust root, identity, fixture clock or signing material.
+The `p3-test` feature adds the host TEST peer, fixture generator and their
+tests. The native principal requests it only in its TEST profiles.
 The proposed native TLS principal and its consumer interface are specified in
 the [N03 native authenticated transport contract](../../docs/implementation/N03-NATIVE-TRANSPORT.md).
 

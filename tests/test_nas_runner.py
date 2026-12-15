@@ -49,7 +49,8 @@ COUNTS = {"normal": [(16, 1), (27, 7), (11, 6)], "recover": [(4, 0), (4, 5), (0,
           "recover_other_user": [(0, 1), (0, 1), (0, 0)],
           "overview": [(16, 1), (32, 22), (11, 6), (5, 15)],
           "overview_unbound": [(16, 1), (27, 7), (11, 6), (0, 0)],
-          "invite_refusal": [(16, 1), (17, 10), (1, 9)]}
+          "invite_refusal": [(16, 1), (17, 10), (1, 9)],
+          "key1_spoof": [(16, 1), (27, 7), (11, 6)]}
 REFUSAL = ("admin_unbound", "admin_locked", "recover_other_user")
 SCREEN = ("overview", "overview_unbound")
 READ_ONLY = ("recover", *REFUSAL)
@@ -71,17 +72,21 @@ def transcript(case, ticks=7000):
                     ("DISK_FLUSHES", int(case not in READ_ONLY))])
     head = ["NAS:REPLAY_INPUT:PASS"] if case == "recover" else []
     head += ["NAS:OVERVIEW_GRANT:PASS"] if case in SCREEN else []
-    head += ["NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
+    head += ["NAS:INJECT:KEY1_SPOOF:PASS"] if case == "key1_spoof" else []
+    head += ["NAS:KEY_CUSTODY:PASS", "NAS:SESSION_BOOTSTRAP:PASS", "NAS:MANIFEST:PASS"]
     export = {"normal": ["NAS:REPLAY_EXPORT:PASS", "NAS:GUEST_OFFLINE:PASS"],
               "interrupt": ["NAS:PURGE_INTERRUPTED:PASS"],
               "offline": ["NAS:NAS_OFFLINE:PASS"],
               "revoke_interrupt": ["NAS:REVOKE_INTERRUPTED:PASS"],
+              "revoke_repair": ["NAS:RECOVERY_PENDING:PASS", "NAS:RECOVERY_OFFLINE:PASS"],
               "fault_purge": ["NAS:VOLUME_FAULT:PASS"],
               "fault_commit": ["NAS:VOLUME_FAULT:PASS"],
               **{refusal: ["NAS:ADMIN_REFUSED:PASS"] for refusal in REFUSAL},
               "overview": ["NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_DONE:PASS"],
               "overview_unbound": ["NAS:GUEST_OFFLINE:PASS", "NAS:SCREEN_REFUSED:PASS",
-                                   "NAS:SCREEN_DONE:PASS"]}.get(case, [])
+                                   "NAS:SCREEN_DONE:PASS"],
+              "key1_spoof": ["NAS:GUEST_OFFLINE:PASS",
+                             "NAS:INJECT:KEY1_SPOOF_REVOKED:PASS"]}.get(case, [])
     screen = ["NAS:SCREEN_SESSION:PASS"] if case in SCREEN else []
     return "\n".join([*runner.BOOT, *head,
                       *[f"NAS:{name}:{value:020d}" for name, value in numbers],
@@ -152,8 +157,10 @@ class NasRunnerTests(unittest.TestCase):
                         serial.replace("NAS:SCREEN_DONE:PASS\nNAS:BROKERS:PASS\n",
                                        "NAS:BROKERS:PASS\nNAS:SCREEN_DONE:PASS\n"),
                         # The screen's grant must be judged before the bootstrap.
-                        serial.replace("NAS:OVERVIEW_GRANT:PASS\nNAS:SESSION_BOOTSTRAP:PASS\n",
-                                       "NAS:SESSION_BOOTSTRAP:PASS\nNAS:OVERVIEW_GRANT:PASS\n"),
+                        serial.replace("NAS:OVERVIEW_GRANT:PASS\nNAS:KEY_CUSTODY:PASS\n"
+                                       "NAS:SESSION_BOOTSTRAP:PASS\n",
+                                       "NAS:KEY_CUSTODY:PASS\nNAS:SESSION_BOOTSTRAP:PASS\n"
+                                       "NAS:OVERVIEW_GRANT:PASS\n"),
                         serial.replace("NAS:CASE:" + case.upper(), "NAS:CASE:NORMAL")):
                 with self.subTest(case=case):
                     self.assertNotEqual(bad, serial)
@@ -317,7 +324,7 @@ class NasRunnerTests(unittest.TestCase):
                           "revoke_interrupt", "revoke_repair", "fault_purge",
                           "fault_purge_repair", "fault_commit", "fault_commit_resume",
                           "admin_unbound", "admin_locked", "recover_other_user",
-                          "overview", "overview_unbound", "invite_refusal"])
+                          "overview", "overview_unbound", "invite_refusal", "key1_spoof"])
         self.assertEqual(runner.FEATURES["fault_purge"], "test-system-nas-fault-purge")
         self.assertEqual(runner.FEATURES["fault_commit"], "test-system-nas-fault-commit")
         self.assertEqual(runner.FEATURES["fault_purge_repair"], "test-system-nas-revoke-repair")
@@ -352,6 +359,17 @@ class NasRunnerTests(unittest.TestCase):
                 "NAS:DISK_WRITES:00000000000000000001", "NAS:DISK_WRITES:00000000000000000000")),
             ("revoke_repair", transcript("revoke_repair").replace(
                 "NAS:BROKERS:PASS", marker + "NAS:BROKERS:PASS")),
+            # Exit without a pending operation does not prove B-P02-4.
+            ("revoke_repair", transcript("revoke_repair").replace(
+                "NAS:RECOVERY_PENDING:PASS\n", "")),
+            ("fault_purge_repair", transcript("fault_purge_repair").replace(
+                "NAS:RECOVERY_PENDING:PASS\nNAS:RECOVERY_OFFLINE:PASS",
+                "NAS:RECOVERY_OFFLINE:PASS\nNAS:RECOVERY_PENDING:PASS")),
+            # P02 step 3b (c): the kernel must reap the recovery principal.
+            ("revoke_repair", transcript("revoke_repair").replace(
+                "NAS:RECOVERY_OFFLINE:PASS\n", "")),
+            ("repair", transcript("repair").replace(
+                "NAS:BROKERS:PASS", "NAS:RECOVERY_OFFLINE:PASS\nNAS:BROKERS:PASS")),
             ("interrupt", transcript("interrupt").replace(
                 "NAS:PURGE_INTERRUPTED:PASS\n", marker)),
         ]
@@ -433,6 +451,73 @@ class NasRunnerTests(unittest.TestCase):
         ]:
             with self.subTest(case=case, text=text[-80:]), self.assertRaises(ValueError):
                 runner.evaluate(case, text, 33, False)
+
+    def test_spoof_stage_needs_its_labelled_injection_and_revocation(self):
+        # K #592 addendum 15a (a2): the injection marker precedes the custody
+        # verdict, the revocation follows the guest's exit, and neither may
+        # appear in any other stage.
+        case = "key1_spoof"
+        self.assertEqual(runner.FEATURES[case], "test-system-nas-key1-spoof")
+        self.assertIn(case, runner.NO_HANDOFF)
+        self.assertNotIn(case, runner.PARENTS)
+        self.assertEqual(runner.COUNTS[case], runner.COUNTS["normal"])
+        serial = transcript(case)
+        runner.evaluate(case, serial, 33, False)
+        inject = "NAS:INJECT:KEY1_SPOOF:PASS\n"
+        revoked = "NAS:INJECT:KEY1_SPOOF_REVOKED:PASS\n"
+        custody = "NAS:KEY_CUSTODY:PASS\n"
+        offline = "NAS:GUEST_OFFLINE:PASS\n"
+        for bad in (serial.replace(inject, ""),
+                    serial.replace(inject + custody, custody + inject),
+                    serial.replace(revoked, ""),
+                    serial.replace(offline + revoked, revoked + offline),
+                    serial.replace(offline, "NAS:REPLAY_EXPORT:PASS\n" + offline),
+                    serial.replace("NAS:CASE:KEY1_SPOOF:PASS", "NAS:CASE:NORMAL:PASS"),
+                    serial.replace(revoked, "NAS:FAIL:SPOOF_REVOKE\n"),
+                    # Duplicating a legitimate marker is not evidence.
+                    serial.replace(inject, inject + inject),
+                    serial.replace(revoked, revoked + revoked)):
+            with self.subTest(bad=bad[-60:]):
+                self.assertNotEqual(bad, serial)
+                with self.assertRaises(ValueError):
+                    runner.evaluate(case, bad, 33, False)
+        # (a2): each marker is rejected individually when inserted into any
+        # other stage; every other stage's clean transcript passes first.
+        for other in runner.FEATURES:
+            if other == case:
+                continue
+            clean = transcript(other)
+            runner.evaluate(other, clean, 33, False)
+            for marker in (inject, revoked):
+                with self.subTest(case=other, marker=marker.strip()):
+                    bad = clean.replace(custody, marker + custody)
+                    self.assertNotEqual(bad, clean)
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(other, bad, 33, False)
+        lines = [inject.strip(), revoked.strip(), "NAS:CASE:KEY1_SPOOF:PASS",
+                 "NAS:FAIL:SPOOF_REVOKE"]
+        self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"),
+                         "\n".join(lines) + "\n")
+
+    def test_every_stage_needs_the_key_custody_verdict_before_the_bootstrap(self):
+        # ADR-P02-GUEST-VOLUME-20261209 item 5(d): a missing, repeated or late
+        # KEY1 custody verdict, or its kernel failure, fails every stage.
+        marker = "NAS:KEY_CUSTODY:PASS\n"
+        for case in runner.FEATURES:
+            serial = transcript(case)
+            for bad in (serial.replace(marker, ""),
+                        serial.replace(marker, marker + marker),
+                        serial.replace(marker, "").replace(
+                            "NAS:MANIFEST:PASS\n", "NAS:MANIFEST:PASS\n" + marker),
+                        serial.replace(marker, "NAS:FAIL:KEY_CUSTODY\n"),
+                        serial.replace("NAS:CLEANUP:PASS\n", "NAS:FAIL:KEY_SERVICE_STATE\n")):
+                with self.subTest(case=case, bad=bad[-60:]):
+                    self.assertNotEqual(bad, serial)
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, bad, 33, False)
+        lines = ["NAS:KEY_CUSTODY:PASS", "NAS:FAIL:KEY_CUSTODY", "NAS:FAIL:KEY_SERVICE_STATE"]
+        self.assertEqual(runner.safe_serial_evidence("\n".join(lines) + "\n"),
+                         "\n".join(lines) + "\n")
 
     def test_new_markers_and_failures_survive_safe_serial(self):
         lines = ["NAS:PURGE_INTERRUPTED:PASS", "NAS:CASE:INTERRUPT:PASS", "NAS:CASE:REPAIR:PASS",
