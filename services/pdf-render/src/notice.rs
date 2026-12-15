@@ -7,6 +7,7 @@
 //! a SEM1 `Role::Status` node, which `ui/native` announces with
 //! `Live::Polite`. [`Announcer`] fires once per page change, never for a redraw.
 
+use crate::{InterpreterSettings, Page, Pixmap, PixmapSettings, RenderCache, RenderError};
 use hayro::Refusals;
 
 /// What the status line of the shown page says.
@@ -25,7 +26,7 @@ const NOTHING: &str = "Deze pagina kan niet worden weergegeven.";
 
 impl Notice {
     /// The notice for one rendered page. `drawn` is the renderer's own signal
-    /// (see [`page_drawn`]), never derived here from the counters.
+    /// (see [`render_with_notice`]), never derived here from the counters.
     pub fn of(refusals: Refusals, drawn: bool) -> Self {
         if refusals == Refusals::default() {
             Self::None
@@ -46,14 +47,28 @@ impl Notice {
     }
 }
 
-/// Whether anything of the page content was drawn, as the renderer knows it.
-/// The fork refuses a page's content as a whole (B's decision c7592737982), so
-/// a refused content stream means nothing was drawn.
-// shortcut: a page whose only drawing is a refused image or a refused Form
-// XObject counts as drawn, so it gets the partial text (U c7593452634);
-// upgrade to a device-level "painted" flag if U asks.
-pub fn page_drawn(refusals: &Refusals) -> bool {
-    refusals.contents == 0
+/// Render the document layer once, before the viewer adds its page background.
+/// A refused object may be the only mark on a valid content stream. Only
+/// inspect coverage after a refusal, without exposing document data to SEM1.
+pub fn render_with_notice<'a>(
+    page: &'a Page<'a>,
+    cache: &RenderCache<'a>,
+    interpreter: &InterpreterSettings,
+    x_scale: f32,
+    y_scale: f32,
+) -> Result<(Pixmap, Notice), RenderError> {
+    let settings = PixmapSettings {
+        x_scale,
+        y_scale,
+        ..PixmapSettings::default() // Transparent, including on white pages.
+    };
+    let (layer, refusals) = crate::render_page(page, cache, interpreter, &settings)?;
+    let notice = if refusals == Refusals::default() {
+        Notice::None
+    } else {
+        Notice::of(refusals, layer.data().iter().any(|pixel| pixel.a != 0))
+    };
+    Ok((layer, notice))
 }
 
 /// Announces a notice politely once per page change, not again on a redraw;

@@ -5,7 +5,7 @@
 use pdf_render::hayro::hayro_interpret::InterpreterSettings;
 use pdf_render::hayro::hayro_syntax::Pdf;
 use pdf_render::hayro::{PixmapSettings, Refusals, RenderCache};
-use pdf_render::notice::{Announcer, Notice, page_drawn};
+use pdf_render::notice::{Announcer, Notice, render_with_notice};
 use pdf_render::render_page;
 
 const PARTIAL: &str = "Een deel van deze pagina kan niet worden weergegeven.";
@@ -51,9 +51,13 @@ fn content() -> Vec<u8> {
 
 /// A RunLength content stream one run past the 64 MiB filter cap, so it is refused.
 fn content_over_the_cap() -> Vec<u8> {
+    stream_over_the_cap("")
+}
+
+fn stream_over_the_cap(dict: &str) -> Vec<u8> {
     let mut data = [129, b' '].repeat(64 * 1024 * 1024 / 128 + 1);
     data.push(128);
-    stream("/Filter /RunLengthDecode", &data)
+    stream(&format!("{dict} /Filter /RunLengthDecode"), &data)
 }
 
 /// A 1×65537 image drawn 4096 wide: its resize is over the work bound, so it is refused
@@ -80,8 +84,16 @@ fn render(pdf: &Pdf) -> Refusals {
 }
 
 fn notice(pdf: &Pdf) -> Notice {
-    let refusals = render(pdf);
-    Notice::of(refusals, page_drawn(&refusals))
+    let pages = pdf.pages();
+    render_with_notice(
+        &pages[0],
+        &RenderCache::new(),
+        &InterpreterSettings::default(),
+        1.0,
+        1.0,
+    )
+    .unwrap()
+    .1
 }
 
 /// The page with a refused image, the page whose only content stream is refused, and a
@@ -89,7 +101,7 @@ fn notice(pdf: &Pdf) -> Notice {
 fn image_page() -> Pdf {
     let image = stream(
         "",
-        format!("BT ({TEXT}) Tj ET q 4096 0 0 1 0 0 cm /Im1 Do Q").as_bytes(),
+        format!("BT ({TEXT}) Tj ET 0 0 2 2 re f q 4096 0 0 1 0 0 cm /Im1 Do Q").as_bytes(),
     );
     doc(
         "4 0 R",
@@ -162,7 +174,7 @@ fn the_announcement_fires_once_per_page_change() {
 fn the_whole_page_text_is_used_when_nothing_was_drawn() {
     let refusals = render(&refused_page());
     assert_eq!(refusals.contents, 1);
-    assert!(!page_drawn(&refusals));
+    assert_eq!(notice(&refused_page()), Notice::Nothing);
     assert_eq!(Notice::of(refusals, false).text(), Some(NOTHING));
 }
 
@@ -186,9 +198,32 @@ fn the_text_follows_the_drawn_signal_not_the_counter() {
     );
     let refusals = render(&two);
     assert_eq!(refusals.contents, 1);
-    assert!(!page_drawn(&refusals));
-    assert_eq!(
-        Notice::of(refusals, page_drawn(&refusals)).text(),
-        Some(NOTHING)
+    let shown = notice(&two);
+    assert_eq!(shown, Notice::Nothing);
+    assert_eq!(shown.text(), Some(NOTHING));
+}
+
+#[test]
+fn no_visible_content_remains_after_the_only_object_is_refused() {
+    let image = stream("", b"q 4096 0 0 1 0 0 cm /Obj Do Q");
+    let form = stream_over_the_cap("/Type /XObject /Subtype /Form /BBox [0 0 10 10]");
+    for (command, object) in [(image, refused_image()), (stream("", b"/Obj Do"), form)] {
+        let pdf = doc(
+            "4 0 R",
+            "/XObject << /Obj 5 0 R >>",
+            &[(4, command), (5, object)],
+        );
+        assert_eq!(notice(&pdf), Notice::Nothing);
+    }
+}
+
+#[test]
+fn a_white_mark_is_visible_content_beside_a_refused_image() {
+    let command = stream("", b"1 g 9 9 1 1 re f q 4096 0 0 1 0 0 cm /Obj Do Q");
+    let pdf = doc(
+        "4 0 R",
+        "/XObject << /Obj 5 0 R >>",
+        &[(4, command), (5, refused_image())],
     );
+    assert_eq!(notice(&pdf), Notice::Partial);
 }
