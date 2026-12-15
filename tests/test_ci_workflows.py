@@ -2846,6 +2846,43 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertLess(job["steps"].index(build), job["steps"].index(package))
         self.assertGreaterEqual(int(job["timeout-minutes"]), WINDOW_SETUP_MINUTES)
 
+    def test_scale_one_network_checks_join_before_packaging(self):
+        # CI-HOSTED: exercise the Bash join and build isolation with fake exit codes only.
+        job = "normal-and-package"
+        steps = self.jobs[job]["steps"]
+        step = self.step(job, "--kernel-feature test-window-session-net-resolve")
+        self.assertIn("matrix.scale == 1", step["if"])
+        self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
+        fixture = r'''
+python3() {
+    case "$*" in
+        *tools/build.py*) role=build ;;
+        *"--case resolve"*) role=resolve ;;
+        *tools/run_window_session_net.py*) role=smoke ;;
+        *) return 42 ;;
+    esac
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        for fail in ("none", "smoke", "build", "resolve"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
+                           FAIL=fail, NOS_BUILD_DIR="normal", NOS_TARGET_DIR="target", CARGO_TARGET_DIR="host")
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                self.assertEqual((root / "smoke").read_text().splitlines(), ["normal", "target", "host"])
+                paths = (root / "build").read_text().splitlines()
+                self.assertEqual(paths, [str(root / name) for name in (
+                    "build/window-session-ci/net-resolve", "target/window-session-ci-net-resolve",
+                    "target/window-session-ci-net-resolve-host")])
+                if fail == "build":
+                    self.assertFalse((root / "resolve").exists())
+                else:
+                    self.assertEqual((root / "resolve").read_text().splitlines(), paths)
+
     def test_packaging_override_after_failed_gate_is_rejected(self):
         """An `always()` job condition would package after a failed native leg."""
         line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
