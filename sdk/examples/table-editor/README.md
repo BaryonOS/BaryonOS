@@ -3,7 +3,8 @@
 TASK-PLATFORM-M7-CSV-TABLE, base `d10b5cda`. A small app-local
 `no_std + alloc` table with a **host-only** file consumer:
 import CSV, edit cells as text, export and reopen.
-This is not a native spreadsheet app, formula engine, window or XLSX compatibility.
+This is not a formula engine or XLSX compatibility. The native shell below is
+a first FR-A14 step, not a finished table tool.
 No new registry dependency, kernel ABI, runtime or rights layer.
 
 ## Usage and format
@@ -72,5 +73,39 @@ cargo +1.90.0 build --offline --locked --release --lib --manifest-path sdk/examp
 Host tests cover real CLI processes, import/edit/export/reopen,
 Unicode/quotes/multiline/empty/BOM, exact budget limits, error transactions,
 literal formulas and deterministic malformed mutations.
-The cross-build proves only target compilation; no native app start,
-renderer, volume storage, undo/formulas, XLSX/Office parity or release acceptance.
+The cross-build proves only target compilation; no volume storage,
+undo/formulas, XLSX/Office parity or release acceptance.
+
+## Native table editor (A-FMT-1, FR-A14 step 1)
+
+`Table` also inserts and deletes rows and columns (transactional, within
+`Limits`; the last column of a non-empty table stays, because CSV cannot write
+a zero-cell record). `editor::Editor` adds a cursor, a draft cell and typed
+columns: row 0 is the literal header, `Kind::Number` cells accept only
+`-?digits(.d{1,2})?` and are stored canonically (`12` becomes `12.00`).
+Column kinds are app state only; the CSV file does not store them yet.
+Refusals (not a number, number too large, row/column/cell/text limit,
+last column) change nothing and are shown as `REFUSED: ...`.
+`editor::NATIVE_LIMITS` (256 rows, 16 columns, 32-byte cells, 32 KiB text)
+bounds the table inside the app's private 512 KiB arena.
+
+Keys: arrows, Home/End; typing or Enter/F2 opens a draft; Enter commits,
+Escape cancels, Backspace deletes; Delete clears a cell; Insert adds a row
+below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,
+Shift+Delete the column. Other Ctrl/Alt/Super combinations are ignored.
+
+`render::Frame` draws the table with the project's 5x7 font (read back from
+`ui_core::Canvas`) into SUR1 tiles. `src/app.rs` (feature `native`,
+`build.py`, `linker.ld`) runs it in the window-session calculator slot via
+`NOS_FORMAT_APP=table-editor python3 -B tools/build.py --kernel-feature
+native-window-session-probe`, with the slot's six endpoint grants unchanged.
+`tools/run_table_editor.py --smoke` compares the app body with a host oracle
+(`tests/native_fixture.rs`, the same view code, so not an independent font
+check), types a fixed key script after F6 focus, requires the kernel slot
+snapshot to show the exact outcome and the edited body, then F10 and raw exit 33.
+
+**Not done in this step:** the table is a built-in sample labelled
+`SAMPLE TABLE - NOT SAVED`; open, save and reopen through document-session,
+persisted column kinds, conflict and I/O-error handling, mouse input,
+detach/rebind on compositor recovery, accessibility and hardware runs.
+FR-A14 remains open.
