@@ -265,3 +265,46 @@ fn repeated_start_keeps_focus_and_announces_the_named_simulation() {
         }
     }
 }
+
+#[test]
+fn wrapped_deadline_expires_once_and_never_notifies_a_replacement() {
+    let mut jobs = Jobs::default();
+    let start = u64::MAX - TIMEOUT / 2;
+    let job = jobs.begin(7, start).unwrap();
+    let deadline = start.wrapping_add(TIMEOUT);
+    assert_eq!(jobs.expire(deadline - 1), None);
+    assert_eq!(jobs.expire(deadline), Some(7));
+    assert_eq!(jobs.expire(deadline + 1), None);
+    assert_eq!(jobs.finish(&reply(job, 2082, 2014), 7), None);
+    jobs.deliver(8, true, |_| panic!("retired timeout"));
+    assert!(!jobs.pending());
+}
+
+#[test]
+fn backpressured_counts_are_discarded_on_replacement_before_reactivation() {
+    let mut jobs = Jobs::default();
+    let first = jobs.begin(7, 0).unwrap();
+    let old = reply(first, 2082, 2014);
+    assert_eq!(jobs.finish(&old, 7), Some([2082, 2014]));
+    let mut attempts = 0;
+    jobs.deliver(7, true, |_| {
+        attempts += 1;
+        false
+    });
+    assert_eq!(attempts, 1);
+    assert!(jobs.pending());
+    jobs.deliver(8, false, |_| panic!("inactive compositor"));
+    assert!(!jobs.pending());
+    jobs.deliver(8, true, |_| panic!("retired counts"));
+    let next = jobs.begin(8, 1).unwrap();
+    assert_eq!(jobs.finish(&old, 8), None);
+    assert_eq!(jobs.finish(&reply(next, 2020, 2076), 8), Some([2020, 2076]));
+    let mut delivered = Vec::new();
+    jobs.deliver(8, true, |bytes| {
+        delivered.extend_from_slice(bytes);
+        true
+    });
+    assert_eq!(delivered, [RESULT, 228, 7, 0, 0, 28, 8, 0, 0]);
+    jobs.deliver(8, true, |_| panic!("duplicate result"));
+    assert!(!jobs.pending());
+}
