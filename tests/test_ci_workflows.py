@@ -382,6 +382,26 @@ class DependabotContractTests(unittest.TestCase):
             Loader=UniqueKeyLoader,
         )
 
+    def test_javascript_coverage_has_a_locked_weekly_update_path(self):
+        """Keep host tooling out of product workspaces and verify every registry pin."""
+        directory = ".github/tools/coverage"
+        entry, = [update for update in self.config["updates"]
+                  if update["package-ecosystem"] == "npm" and update.get("directory") == "/" + directory]
+        self.assertEqual(entry["schedule"]["interval"], "weekly")
+        self.assertEqual(entry["open-pull-requests-limit"], "1")
+        manifest = json.loads((ROOT / directory / "package.json").read_text(encoding="utf-8"))
+        self.assertIs(manifest["private"], True)
+        version = manifest["dependencies"]["c8"]
+        self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
+        packages = json.loads((ROOT / directory / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+        self.assertEqual(packages[""]["dependencies"], manifest["dependencies"])
+        self.assertEqual(packages["node_modules/c8"]["version"], version)
+        for path, package in packages.items():
+            if path:
+                with self.subTest(path=path):
+                    self.assertTrue(package["resolved"].startswith("https://registry.npmjs.org/"))
+                    self.assertRegex(package["integrity"], r"^sha512-[A-Za-z0-9+/]{86}==$")
+
     def test_every_update_uses_the_repository_maintenance_label(self):
         """Unrecognised labels leave dependency PRs unclassified (#494)."""
         for update in self.config["updates"]:
@@ -1371,6 +1391,17 @@ python3() {
                 if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(len(pins), 1)
         self.assertRegex(pins[0], r"^coverage==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
+
+    def test_coverage_uses_the_local_locked_reporter(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        commands = [s.get("run", "") for s in steps]
+        installs = [line.strip() for command in commands for line in command.splitlines()
+                    if line.strip().startswith("npm ")]
+        self.assertEqual(installs, [
+            'npm ci --prefix "${RUNNER_TEMP}/ci-coverage" --ignore-scripts --no-audit --no-fund',
+        ])
+        report, = [command for command in commands if "--temp-directory build/coverage-raw/node/raw" in command]
+        self.assertTrue(report.startswith('"${RUNNER_TEMP}/ci-coverage/node_modules/.bin/c8" report '))
 
     def test_cargo_llvm_cov_is_a_checksum_pinned_release_binary(self):
         """#494 B3: the required host gate verifies the upstream archive before extracting it."""
