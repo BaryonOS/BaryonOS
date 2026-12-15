@@ -55,6 +55,31 @@ class HostLogRouting(unittest.TestCase):
                     expected = original + '\n' if original else ''
                     self.assertEqual((destination / (self.stem + member)).read_text(), expected)
 
+    def test_sibling_raw_checks_are_bound_to_the_calling_suite(self):
+        import capture_m6b
+        import capture_m6c
+
+        for tool in (capture_m6b, capture_m6c):
+            build = self.root / tool.__name__
+            with self.subTest(tool=tool.__name__), patch.object(tool, "BUILD", build), \
+                    patch.object(tool, "is_success", return_value=True):
+                for root in (build, self.build):
+                    directory = root / "run" / tool.__name__
+                    directory.mkdir(parents=True)
+                    for name in (*tool.M1_ARTIFACTS, "serial.txt", "stderr.txt"):
+                        path = directory / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b"")
+                    report = dict(passed=True, run_directory=str(directory), source_fingerprint_version=3,
+                                  source_sha256="fixture", stdout="", stderr="", raw_qemu_exit=33,
+                                  timed_out=False, artifact_sha256={name: tool.sha256(directory / name)
+                                                                   for name in tool.M1_ARTIFACTS})
+                    if root == build:
+                        tool.check_m1_run(directory, report, "fixture")
+                    else:
+                        with self.assertRaises(ValueError):
+                            tool.check_m1_run(directory, report, "fixture")
+
     def test_sibling_capture_suites_reject_links_in_their_own_build_roots(self):
         import capture_m6b
         import capture_m6c

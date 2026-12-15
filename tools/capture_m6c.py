@@ -91,7 +91,7 @@ def check_host_group(name, evidence, expected_hashes, seen=None):
 
 def check_m1_run(directory, report, frozen):
     require_artifacts(report, 'm1')
-    raw_checks(directory, report, frozen)
+    raw_checks(directory, report, frozen, BUILD)
     if (not is_success(report['raw_qemu_exit'], report['stdout'], report['timed_out'])
             or 'M6C:' in report['stdout'] or 'volume_path' in report):
         raise ValueError('Final M1 must be an ordinary M1 run')
@@ -112,9 +112,9 @@ def required_groups():
 
 def check_run(directory,report,frozen):
     require_artifacts(report, 'm6c')
-    raw_checks(directory,report,frozen)
+    raw_checks(directory,report,frozen, BUILD)
     case=report['case']
-    image=inside_run(report['volume_path'])
+    image=inside_run(report['volume_path'], BUILD)
     metadata=read_json(directory/'volume-manifest.json', BUILD)
     if metadata!=read_json(image.parent/'volume.json', BUILD):
         raise ValueError('Volume manifest changed after run')
@@ -154,7 +154,7 @@ def check_run(directory,report,frozen):
     elif not normal_success(report['raw_qemu_exit'],report['stdout'],report['timed_out'],case):
         raise ValueError('Raw normal guest evidence failed')
     if case=='recover':
-        previous=inside_run(report['previous_stage']); old=read_json(previous/'result.json', BUILD)
+        previous=inside_run(report['previous_stage'], BUILD); old=read_json(previous/'result.json', BUILD)
         if (previous==directory or old.get('case') in ('recover','corrupt','legacy') or old.get('passed') is not True
                 or old['source_sha256']!=frozen or old['volume_path']!=report['volume_path']
                 or old['disk_oracle']['identity']!=volume.identity
@@ -189,7 +189,7 @@ def capture(destination=None):
         evidence=Path(group['evidence'])
         if not evidence.is_absolute(): evidence=ROOT/evidence
         if case is not None:
-            directory=inside_run(evidence); report=read_json(directory/'result.json', BUILD)
+            directory=inside_run(evidence, BUILD); report=read_json(directory/'result.json', BUILD)
             if case=='m1':
                 check_m1_run(directory,report,frozen)
             else:

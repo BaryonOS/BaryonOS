@@ -20,29 +20,32 @@ def main() -> int:
     if destination.exists():
         raise FileExistsError(f"{destination} exists; use a new destination")
     summary_path = capture_source(BUILD / "update-gate.json", BUILD)
-    summary = json.loads(summary_path.read_text())
+    summary_bytes = summary_path.read_bytes()
+    summary = json.loads(summary_bytes.decode("utf-8"))
     if summary.get("status") != "completed" or summary.get("passed") is not True:
         raise ValueError("only a completed, passing B03 gate can be captured")
     with tempfile.TemporaryDirectory(prefix="capture-", dir=BUILD) as temporary:
         staged = Path(temporary)
-        _stage(staged, summary_path, summary)
+        _stage(staged, summary_bytes, summary)
         shutil.copytree(staged, destination)
     print(f"captured {len(summary['stages'])} stages into {destination}")
     return 0
 
 
-def _stage(destination: Path, summary_path: Path, summary: dict) -> None:
-    shutil.copy2(summary_path, destination / "update-gate.json")
+def _stage(destination: Path, summary_bytes: bytes, summary: dict) -> None:
+    (destination / "update-gate.json").write_bytes(summary_bytes)
     for index, stage in enumerate(summary["stages"]):
         run = Path(stage["run_directory"])
-        report = json.loads(capture_source(run / "result.json", BUILD / "run").read_text())
+        report_bytes = capture_source(run / "result.json", BUILD / "run").read_bytes()
+        report = json.loads(report_bytes.decode("utf-8"))
         if report.get("passed") is not True or report["source_sha256"] != summary["source_sha256"]:
             raise ValueError(f"stage {index} is not a passing run of the frozen source")
         target = destination / f"{index}-{stage['stage']}"
         if target.parent != destination or "\\" in target.name:
             raise ValueError("invalid stage name")
         target.mkdir()
-        for name in ("result.json", "serial.txt", "stderr.txt"):
+        (target / "result.json").write_bytes(report_bytes)
+        for name in ("serial.txt", "stderr.txt"):
             shutil.copy2(capture_source(run / name, BUILD / "run"), target / name)
     # Publish without host paths (#713); the raw run directories stay local.
     print(scrub_report(scrub_tree(destination)))

@@ -166,6 +166,10 @@ def _encode(text: str, original: bytes) -> bytes:
     return text.encode(_encoding(original), errors="surrogateescape")
 
 
+class OpaqueIdentity(ValueError):
+    """An identity match which cannot be removed by rewriting opaque bytes."""
+
+
 def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> None:
     # Search raw strings and NUL-interleaved strings without changing binary bytes.
     def check(text: str) -> None:
@@ -175,7 +179,7 @@ def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> N
             # A binary prefix or suffix can itself end or start with a hex digit.
             hashes.update(value.lower() for value in re.findall(r"[0-9a-fA-F]{64,}", text))
         if scrubber.text(text) != text:
-            raise ValueError("host identity in opaque evidence")
+            raise OpaqueIdentity("host identity in opaque evidence")
 
     check(data.decode("utf-8", errors="replace"))
     if b"\x00" in data:
@@ -202,6 +206,8 @@ def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None
             raise ValueError("invalid compressed evidence") from None
         if len(expanded) > MAX_EXPANDED_LOG or is_binary(expanded):
             raise ValueError("expected a bounded compressed text log")
+        if _encoding(expanded) != "utf-8":
+            _decode(expanded)  # Apply the same strict BOM check as for a plain text log.
         _check_opaque(expanded, scrubber, hashes)
     return out
 
@@ -241,6 +247,9 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
         raise ValueError("host identity in evidence file name")
     opaque_hashes = set()
     out = {name: _publishable(data, scrubber, opaque_hashes) for name, data in files.items()}
+    for name, data in out.items():
+        if data != files[name] and HASH.findall(_decode(data)) != HASH.findall(_decode(files[name])):
+            raise ValueError("identity removal would alter a digest")
     # superseded hash -> current hash of the same file
     current = {_sha(files[name]): _sha(out[name]) for name in out if out[name] != files[name]}
     rebound = 0
@@ -254,6 +263,8 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             if not hits:
                 continue
             new = HASH.sub(lambda match: current.get(match.group(0).lower(), match.group(0)), text)
+            if scrubber.text(new) != new:
+                raise ValueError("rebound digest conflicts with identity policy")
             new = _encode(new, data)
             old_hash, new_hash = _sha(data), _sha(new)
             out[name] = new
@@ -269,7 +280,9 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
         raise ValueError("hash references did not converge")
     # Inspect NUL-separated text after rebinding normal checksum records.
     if current:
-        for data in out.values():
+        for name, data in out.items():
+            if any(digest in name.lower() for digest in current):
+                raise ValueError("evidence file name contains a superseded hash")
             if b"\x00" in data and not is_binary(data) and _encoding(data) == "utf-8":
                 _check_opaque(data, scrubber, opaque_hashes)
     # Opaque bytes cannot be rebound, even when a nested manifest changed.
@@ -343,7 +356,11 @@ def main(argv: list[str] | None = None) -> int:
         files = _regular_files(target) if target.is_dir() else {target.name: target}
         for path in files.values():
             data = path.read_bytes()
-            if _publishable(data, scrubber) != data:
+            try:
+                matched = _publishable(data, scrubber) != data
+            except OpaqueIdentity:
+                matched = True
+            if matched:
                 print("host path or identity found")
                 status = 1
     return status

@@ -211,6 +211,27 @@ class ArchiveScrub(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ep.scrub_archive({"log.gz": blob}, self.scrubber)
 
+    def test_compression_cannot_hide_malformed_utf16(self):
+        for bom in (b"\xff\xfe", b"\xfe\xff"):
+            for payload in (bom + b"x", gzip.compress(bom + b"x", mtime=0)):
+                with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "UTF-16"):
+                    ep.scrub_archive({"log": payload}, self.scrubber)
+
+    def test_immutable_filename_cannot_retain_a_superseded_digest(self):
+        raw = LINUX_ROOT.encode()
+        name = f"logs/{sha(raw).upper()}.txt"
+        sums = f"{sha(raw)}  {name}".encode()
+        with self.assertRaisesRegex(ValueError, "file name"):
+            ep.scrub_archive({name: raw, "SUMS": sums}, self.scrubber)
+
+    def test_denylist_collision_must_not_damage_or_publish_a_checksum(self):
+        raw = LINUX_ROOT.encode()
+        for digest in (sha(b"unchanged"), sha(b"<repo>")):
+            scrubber = ep.Scrubber(root=LINUX_ROOT, denylist=[digest[5:17]])
+            with self.subTest(digest=digest), self.assertRaisesRegex(ValueError, "digest"):
+                ep.scrub_archive({"raw": raw, "other": b"unchanged",
+                                  "SUMS": f"{sha(raw)}  raw\n{sha(b'unchanged')}  other".encode()}, scrubber)
+
     def test_opaque_manifests_must_not_retain_superseded_hashes(self):
         raw = ("\ufeff" + LINUX_ROOT + "/run").encode("utf-16-le")
         log_manifest = (sha(raw) + "  serial.txt").encode()
@@ -334,6 +355,12 @@ class TreeAndCli(unittest.TestCase):
                 status = ep.main(["check", str(path)])
             self.assertEqual(status, 1)
             self.assertNotIn(USER, output.getvalue())
+            for blob in (gzip.compress(LINUX_ROOT.encode(), mtime=0), b"\x7fELF" + LINUX_ROOT.encode()):
+                path.write_bytes(blob)
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(ep.main(["check", str(path)]), 1)
+                self.assertNotIn(USER, output.getvalue())
+                self.assertEqual(path.read_bytes(), blob)
             path.write_text("<repo>/build")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ep.main(["check", str(path)]), 0)
@@ -373,7 +400,7 @@ class PrivateCapture(unittest.TestCase):
                 run = build / "run" / "sample"
                 run.mkdir(parents=True)
                 name = tool.__name__.removeprefix("capture_")
-                dest = root / "docs" / "verification" / name
+                dest = root / "docs" / "verification" / "nested" / name
                 stage = dict(run_directory=str(run), case="normal", stage="normal")
                 summary = dict(passed=True, status="completed", source_sha256="fixture", stages=[stage])
                 (build / f"{name}-gate.json").write_text(json.dumps(summary))

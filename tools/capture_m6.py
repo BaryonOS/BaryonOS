@@ -1,5 +1,6 @@
 """Recheck actual M6a raw evidence, image bytes and recovery links before copying."""
 from __future__ import annotations
+import hashlib
 import json
 import shutil
 import tempfile
@@ -43,11 +44,11 @@ def validate_coverage(groups, runs):
         raise ValueError("M6a requires 49 distinct actual VM invocations")
     for name, case, parent in expected:
         if case is None: continue
-        directory = str(inside_run(by_name[name]["evidence"]))
+        directory = str(inside_run(by_name[name]["evidence"], BUILD))
         report = by_dir[directory]
         if (report.get("case") if case != "m1" else "m1") != case:
             raise ValueError("M6a group did not run its exact required case")
-        if parent is not None and report["previous_stage"] != str(inside_run(by_name[parent]["evidence"])):
+        if parent is not None and report["previous_stage"] != str(inside_run(by_name[parent]["evidence"], BUILD)):
             raise ValueError("Recovery belongs to a different mutator/crash stage")
     normal = [run for run in runs if run.get("case") == "normal"]
     if len(normal) != 2:
@@ -62,9 +63,9 @@ def validate_coverage(groups, runs):
         raise ValueError("Actual two-image comparison no longer matches its evidence")
 
 
-def inside_run(path):
+def inside_run(path, build_root):
     path = Path(path).absolute()
-    path.relative_to(BUILD / "run")
+    path.relative_to(build_root / "run")
     if path.resolve(strict=True) != path:
         raise ValueError("unexpected evidence source path")
     return path
@@ -75,14 +76,15 @@ def read_json(path, build_root):
     return json.loads(capture_source(Path(path), build_root).read_text(encoding="utf-8"))
 
 
-def raw_checks(directory, report, frozen):
-    if (inside_run(report["run_directory"]) != directory or report.get("passed") is not True
+def raw_checks(directory, report, frozen, build_root):
+    if (inside_run(report["run_directory"], build_root) != directory or report.get("passed") is not True
             or report["source_fingerprint_version"] != 3 or report["source_sha256"] != frozen):
         raise ValueError(f"M6a run/source binding failed: {directory}")
     for name, key in (("serial.txt", "stdout"), ("stderr.txt", "stderr")):
-        if capture_source(directory/name, directory).read_bytes().decode("utf-8", "replace") != report[key]:
+        raw = capture_source(directory/name, directory).read_bytes()
+        if raw.decode("utf-8", "replace") != report[key]:
             raise ValueError(f"Changed raw output: {directory/name}")
-        if report.get("case") and sha256(directory/name) != report[name.split('.')[0] + "_sha256"]:
+        if report.get("case") and hashlib.sha256(raw).hexdigest() != report[name.split('.')[0] + "_sha256"]:
             raise ValueError(f"Changed raw byte hash: {directory/name}")
     for name, expected in report["artifact_sha256"].items():
         artifact = capture_source(directory/name, directory)
@@ -92,9 +94,9 @@ def raw_checks(directory, report, frozen):
 
 
 def check_m6(directory, report, frozen):
-    raw_checks(directory, report, frozen)
+    raw_checks(directory, report, frozen, BUILD)
     case = report["case"]
-    image = inside_run(report["volume_path"])
+    image = inside_run(report["volume_path"], BUILD)
     metadata = read_json(image.parent / "volume.json", BUILD)
     volume = Volume(image.parent, metadata["seed"], synthetic_initial(metadata["seed"], metadata["variant"]),
                     metadata["variant"], metadata["scratch"], metadata["identity"])
@@ -133,7 +135,7 @@ def check_m6(directory, report, frozen):
     elif not normal_success(report["raw_qemu_exit"], report["stdout"], report["timed_out"], case):
         raise ValueError(f"M6a raw guest markers/exit failed: {directory}")
     if case == "recover":
-        previous = inside_run(report["previous_stage"])
+        previous = inside_run(report["previous_stage"], BUILD)
         original = read_json(previous/"result.json", BUILD)
         if (original.get("passed") is not True or original.get("case") == "recover"
                 or original["volume_path"] != report["volume_path"] or previous == directory
@@ -173,10 +175,10 @@ def _stage(dest, suite, frozen):
         evidence = Path(group["evidence"])
         if not evidence.is_absolute(): evidence = ROOT/evidence
         if evidence.is_dir():
-            evidence = inside_run(evidence)
+            evidence = inside_run(evidence, BUILD)
             report = read_json(evidence/"result.json", BUILD)
             if group["name"] == "m1-regression-after-m6a":
-                raw_checks(evidence, report, frozen)
+                raw_checks(evidence, report, frozen, BUILD)
                 if (not is_success(report["raw_qemu_exit"], report["stdout"], report["timed_out"])
                         or "M6A:" in report["stdout"] or "volume_path" in report):
                     raise ValueError("M1 baseline is not an ordinary M1 run")
