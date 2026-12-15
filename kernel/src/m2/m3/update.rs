@@ -10,7 +10,11 @@ use capability_core::{BlockScope, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE}
 use virtio_blk_driver::{Device, Discovery, DmaPool};
 use virtio_core::{Binding, Completion, Operation, Phase, Policy};
 
-const TIMEOUT: u64 = 64;
+const DATA_TIMEOUT: u64 = 64;
+// FLUSH can wait for the entire image to reach durable storage. Match
+// the volume broker's 100 Hz PIT budget for this barrier only. Expiry
+// still makes the mutation uncertain and initiates reset without retry.
+const FLUSH_TIMEOUT: u64 = 500;
 const RESET_TIMEOUT: u64 = 10;
 /// Granted scope: the whole slot store (update-core `STORE_SECTORS`; the
 /// host harness pins this constant against the format crate).
@@ -410,9 +414,13 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         return Err(-8);
     }
     let capacity = r.device.as_ref().ok_or(-14)?.capacity;
+    let timeout = match op {
+        Operation::Flush => FLUSH_TIMEOUT,
+        Operation::Read { .. } | Operation::Write { .. } => DATA_TIMEOUT,
+    };
     let request = r
         .policy
-        .prepare(binding, op, capacity, s.ticks, TIMEOUT)
+        .prepare(binding, op, capacity, s.ticks, timeout)
         .map_err(err)?;
     if let Err(error) = r
         .device
