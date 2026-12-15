@@ -73,6 +73,12 @@ pub(super) fn observe(s: &mut State) {
         print_number(b"QSIMJOB:SESSION_ALIVE_TICKS:", s.ticks - second);
         SECOND_AT.store(0, Relaxed);
     }
+    // The final IPC reply can reach the desktop before the service
+    // publishes its counters. Retry on the next sample without consuming
+    // this desktop count or reading the preceding suite's report.
+    if word(s, SERVICE, 48) != 1 || word(s, CALLER, 48) != 1 {
+        return;
+    }
     if LAST.swap(count, Relaxed) == count || count == 0 {
         return;
     }
