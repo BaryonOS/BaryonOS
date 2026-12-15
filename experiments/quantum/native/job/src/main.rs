@@ -295,6 +295,8 @@ fn service() {
     let (mut max_work, mut peak_arena) = (0u64, 0usize);
     loop {
         let request = receive_request();
+        // Keep completion visible while idle, then clear it on the next suite.
+        if requests == 0 { write(48, 0); }
         requests += 1;
         match request {
             Request::Submit(submit) => {

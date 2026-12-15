@@ -160,6 +160,11 @@ fn lock_before_exit() {
     .unwrap_or_else(|_| fail(20));
 }
 
+fn send_once(to: SendEndpoint, payload: &[u8]) -> bool {
+    let message = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
+    native::send(to, &message).is_ok()
+}
+
 fn expire_job(jobs: &mut Jobs) {
     if jobs.expire(tick()).is_some() {
         // Sticky for this process pair. Failure delivery can outlive a full registry.
@@ -193,9 +198,8 @@ fn run() -> ! {
     let mut restarts = 0u64;
     let mut rejected = 0u64;
     let caller = support::word(568);
-    let mut advertised = 0;
     let mut jobs = Jobs::default();
-    let local = if caller != 0 && boot.app_count == 5 {
+    let mut local = if caller != 0 && boot.app_count == 5 {
         Some(SendEndpoint::from_handle(handle(560)))
     } else {
         None
@@ -206,7 +210,7 @@ fn run() -> ! {
             jobs.deliver(
                 boot.generation,
                 running && !recovering && !stopping,
-                |bytes| try_send(boot.comp, bytes),
+                |bytes| send_once(boot.comp, bytes),
             );
         }
         let mut registry_empty = false;
@@ -244,7 +248,7 @@ fn run() -> ! {
                     && !recovering
                     && m.tag() == CONTROL
                     && m.payload() == [quantum::RUN]
-                    && advertised == boot.generation
+                    && jobs.advertised_to(boot.generation)
                 {
                     // A duplicate must not cancel an in-flight job or replace its result.
                     if jobs.pending() {
@@ -339,15 +343,19 @@ fn run() -> ! {
         if running && !recovering && !stopping {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
                 ProcessStatus::Running => {
-                    if local.is_some()
-                        && advertised != boot.generation
-                        && !jobs.pending()
-                        && try_send(boot.comp, &[quantum::AVAILABLE])
-                    {
-                        advertised = boot.generation;
+                    if local.is_some() {
+                        jobs.advertise(boot.generation, tick(), |bytes| {
+                            send_once(boot.comp, bytes)
+                        });
                     }
                 }
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
+                    // Init observes the loss even if the kernel's next sample
+                    // sees a replacement. A normal stop never enters recovery.
+                    if local.is_some() && (jobs.retire_compositor() || support::word(584) != 0) {
+                        support::put(584, 1);
+                        local = None;
+                    }
                     // App-owned reply endpoints survive peer death. Retire
                     // their exact old presentation leaves before waiting for
                     // app control: an in-flight RPC must return to its owner.

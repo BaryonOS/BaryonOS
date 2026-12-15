@@ -207,7 +207,8 @@ impl Scene {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
             let detail = shell.detail();
-            let quantum_status = shell.page() == Page::Launcher && detail != UI.launcher_hint;
+            let quantum_status =
+                shell.page() == Page::Launcher && !detail.is_empty() && detail != UI.launcher_hint;
             out.push(Node {
                 id: PANEL,
                 parent: ROOT,

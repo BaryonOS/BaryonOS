@@ -35,6 +35,8 @@ impl Job {
 #[derive(Default)]
 pub struct Jobs {
     sequence: u64,
+    advertised: u64,
+    last_attempt: Option<u64>,
     pending: Option<(Job, u64)>,
     // A shutdown may be cancelled. Keep its terminal notification until the
     // originating compositor receives it or is replaced.
@@ -42,6 +44,34 @@ pub struct Jobs {
 }
 
 impl Jobs {
+    pub fn advertised_to(&self, generation: u64) -> bool {
+        generation != 0 && self.advertised == generation
+    }
+
+    /// The caller performs one nonblocking send. A full endpoint cannot
+    /// monopolize init while the registry and job deadlines need service.
+    pub fn advertise(&mut self, generation: u64, now: u64, send: impl FnOnce(&[u8]) -> bool) {
+        if generation == 0
+            || self.advertised_to(generation)
+            || self.pending()
+            || self.last_attempt == Some(now)
+        {
+            return;
+        }
+        self.last_attempt = Some(now);
+        if send(&[AVAILABLE]) {
+            self.advertised = generation;
+        }
+    }
+
+    /// Discard undelivered results. Only unfinished execution needs the
+    /// fixed process pair to be torn down when its compositor disappears.
+    pub fn retire_compositor(&mut self) -> bool {
+        self.advertised = 0;
+        self.outcome = None;
+        self.pending.take().is_some()
+    }
+
     pub fn begin(&mut self, generation: u64, now: u64) -> Option<Job> {
         if generation == 0 || self.pending() {
             return None;

@@ -308,3 +308,40 @@ fn backpressured_counts_are_discarded_on_replacement_before_reactivation() {
     jobs.deliver(8, true, |_| panic!("duplicate result"));
     assert!(!jobs.pending());
 }
+
+#[test]
+fn availability_retries_once_per_tick_and_only_until_accepted() {
+    use nieuw_os_window_session::quantum::AVAILABLE;
+    let mut jobs = Jobs::default();
+    jobs.advertise(1, 40, |payload| {
+        assert_eq!(payload, &[AVAILABLE]);
+        false
+    });
+    jobs.advertise(1, 40, |_| panic!("busy loop"));
+    assert!(!jobs.advertised_to(1));
+    jobs.advertise(1, 41, |_| true);
+    assert!(jobs.advertised_to(1));
+    jobs.advertise(1, 42, |_| panic!("already sent"));
+    assert!(!jobs.retire_compositor());
+    assert!(!jobs.advertised_to(2));
+    jobs.advertise(2, 43, |_| true);
+    assert!(jobs.advertised_to(2));
+}
+
+#[test]
+fn losing_the_compositor_retires_active_work_but_not_an_idle_pair() {
+    let mut jobs = Jobs::default();
+    let job = jobs.begin(7, 42).unwrap();
+    jobs.advertise(8, 43, |_| panic!("unfinished job"));
+    assert!(jobs.retire_compositor());
+    assert!(!jobs.pending());
+    assert_eq!(jobs.finish(&reply(job, 2048, 2048), 8), None);
+    assert!(!jobs.retire_compositor());
+
+    let done = jobs.begin(8, 44).unwrap();
+    assert!(jobs.finish(&reply(done, 2048, 2048), 8).is_some());
+    jobs.deliver(8, true, |_| false);
+    assert!(!jobs.retire_compositor());
+    assert!(!jobs.pending());
+    jobs.deliver(9, true, |_| panic!("retired result"));
+}
