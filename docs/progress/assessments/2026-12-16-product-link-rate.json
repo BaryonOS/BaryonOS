@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "05caab3f1e8966abcf6153412dadd0f100fa9c39",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/link-rate-1215",
+  "task": "Replace lifetime carrier exhaustion with a bounded product link rate for #1043",
+  "previous_score": 46,
+  "summary": "FR-N01 and FR-R02 remain open. On 16f633d49 the isolated KVM product retained a lease after 1026 transitions and latched offline under overload. Both guests shut down cleanly. The three fixed-budget gates returned 33. The follow-up changes only a comment and a simulated half-hour cadence test. The 35 driver tests passed. Accelerated transitions do not establish the full elapsed FR-R02 cycle or physical NIC behavior."
+}
