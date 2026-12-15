@@ -211,7 +211,7 @@ the software backends beyond the constant-time implementation of the crates them
   old evidence for app ingress is not used as evidence for this boundary.
 - **Code budget.** The service with the portable crypto backends is 50 KiB of code;
   the example uses its own linker script with 128 KiB of code from
-  `0x40020000` and a separate entry page at `0x40000000`, within the
+  `0x40030000` and a separate entry page at `0x40000000`, within the
   existing user limits of the kernel (`0x40000000–0x60000000`).
 
 ## 8. Remediation review 29 October 2026

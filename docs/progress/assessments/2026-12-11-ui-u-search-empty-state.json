@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-11",
+  "source_commit": "58b0924d1b1456c00e7ab7183397e58ccb02b7ae",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/u-files-naming-sweep",
+  "task": "UI-U integration repair: distinguish a native library search miss from an empty library",
+  "previous_score": 46,
+  "criteria": [
+    "U03",
+    "U05"
+  ],
+  "summary": "46/100 unchanged. The native renderer now displays Geen resultaten with search recovery guidance when a nonempty query has no matches, including the home preview and the existing list accessibility label. A genuinely empty library keeps its original copy. Status layout measures the same body text that is painted. On Rust 1.100.0, the library_contract and render_regressions host suites pass all 28 tests, including actual rendered list-body comparisons and exact restoration after clearing the query at 100% and 200%, normal and high contrast, down to 320x240 logical pixels. The real controller and volume-service host path confirms that clearing a missed search recovers the existing document without changing stored bytes. Replacing the renderer with the original parent source makes both added regression checks fail (raw cargo exit 101); the repaired bytes were restored. Clippy --all-targets -D warnings and fmt --check pass. These are host-render and host-service results, not native QEMU execution, product-image acceptance, human accessibility evidence or full content-search implementation. Native product integration and the applicable hosted gates remain open. No criterion status, rubric, weight or score changes."
+}

@@ -1,5 +1,5 @@
 <a id="nieuw-os--volledige-testrelease"></a>
-# Nieuw OS — full test release
+# Baryon OS — full test release
 
 **Status: in progress; full product acceptance remains open.** This is the
 binding release assignment and acceptance register. A documentation checkpoint,
@@ -9,6 +9,8 @@ an individual milestone or a passing partial VM test does not constitute deliver
 ## Objective, source and progress
 
 The recorded `/goal`, as stated by the project owner, is:
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 > Realiseer de volledige native testrelease van Nieuw OS volgens docs/FULL-TEST-RELEASE.md. Blijf implementeren, integreren, testen en repareren tot alle verplichte functionele, visuele, beveiligings- en herstelcriteria aantoonbaar slagen op het geleverde releaseimage. Behoud de volledige productomvang en architectuur; vervang ontbrekende functies niet door mocks, verborgen bediening of uitstel. Gebruik beschikbare agents voor onafhankelijk werk. Bewaar bij een harde blokkade of limiet de exacte werkstand en hervatstap. Meld voltooiing uitsluitend met het complete testpakket en herleidbaar acceptatiebewijs.
 
@@ -100,7 +102,7 @@ and run paths. No personal disk, real NAS content, account or physical
 device may be attached without specific authorization. Network/NAS peers are
 bounded protocol-conforming test servers with synthetic data. Host tools
 may build, observe and emulate; they do not perform missing OS client,
-cryptographic, storage, UI or inference functions on behalf of Nieuw OS.
+cryptographic, storage, UI or inference functions on behalf of Baryon OS.
 
 <a id="aftekenmodel"></a>
 ### Sign-off model
@@ -144,6 +146,33 @@ FR-U01/FR-A02 show real Materiaal and editor frames in GUI source `5e126b7`; the
 FR-A03 has a passing native PNG/JPEG decoder test on `844ec40` after a targeted repair of the actual JPEG stack-guard failure. Stack, heap and pixel oracles are preserved; independent artifact verification passes. This does not sign off an image viewer, full format coverage or native OOM/recovery. All nine CI workflows on that exact source pass, including five mandatory native foundation steps. On the later combined source `9596abc`, all nine workflows with the five real foundation steps pass again; the separate GUI chain still fails after 20.000 PIT ticks (twenty thousand) with two actually presented frames. [Combined CI](verification/full-release-ci-9596abc/README.md) and [failing GUI output](verification/full-release-gui-9596abc/README.md). [Decoder evidence](verification/full-release-images-844ec40/README.md) and [CI evidence](verification/full-release-ci-844ec40/README.md).
 
 The full assignment, stable IDs, required profiles and evidence levels remain unchanged. Exact current execution is recorded at the top of PROJECT-STATE and in WORK-QUEUE; a restricted fixture profile does not replace VM-FR.
+
+<a id="owner-correction-20261209"></a>
+## Owner correction of 9 December 2026: full VM scope and four registrations
+
+Binding project-owner correction of 9 December 2026 (about 13:35Z,
+[issue 503, comment 7552679020](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020)),
+recorded in [ADR-PRODUCT-NAME-20261209](decisions/ADR-PRODUCT-NAME-20261209.md).
+It adds no new requirement and removes none.
+
+- Friday 11 December 2026 remains the delivery target for the full agreed
+  functional VM scope. Deferred physical tests and human or external review do
+  not defer user functions, native couplings or parts of the chosen UI/UX.
+- Every row records four things separately: missing implementation, missing
+  integration, missing executed evidence, and deferred physical (H) or human
+  (A) review. Open H/A evidence never explains a missing app or service.
+- A design, a test fixture or a "not available" message does not replace an
+  agreed user function. The AI product coupling (FR-L01–FR-L03) is open
+  implementation and integration, not an exclusion.
+- Orbitaal applies to the whole system, including the own apps and their full
+  visible workspaces, dialogs, component states, motion and accessibility
+  settings; not only the shell.
+- Each owner maps its own rows to existing code, branch or PR, the missing
+  work, the next verifiable result and the current blocker. No owner reduces
+  the scope unilaterally; infeasibility is reported with remaining work, cause
+  and recovery plan.
+- The visible product name is exactly "Baryon OS". Technical identifiers,
+  historical evidence and the verbatim assignment below keep their wording.
 
 <a id="integrated-candidate-coverage"></a>
 ## Integrated candidate coverage
@@ -407,6 +436,8 @@ substantively intact through summaries, compaction and handoff.
 
 <a id="oorspronkelijke-opdracht--onverkort"></a>
 ## Original assignment — unabridged
+
+*Editorial note (ADR-PRODUCT-NAME-20261209): the current visible product name is "Baryon OS"; the quotation below keeps its original wording.*
 
 The following quotation from the project owner contains 14 numbered sections.
 The SHA-256 of the exact UTF-8 text between the markers, excluding the

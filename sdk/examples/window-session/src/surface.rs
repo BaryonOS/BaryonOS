@@ -9,13 +9,16 @@ pub struct TrackedReceiver {
 impl TrackedReceiver {
     pub fn new(peer: u64, geometry: Geometry, timeout: u64) -> Result<Self, Error> {
         Ok(Self {
-            inner: Receiver::new_retained(peer, geometry, timeout)?,
+            // Accepts SUR1 version 2 per epoch; version-1 peers are unchanged.
+            inner: Receiver::new_retained_batched(peer, geometry, timeout)?,
             staged: false,
             frame_started: false,
         })
     }
     pub fn has_pending(&self) -> bool {
-        self.staged || (self.frame_started && self.inner.completed_frame().is_none())
+        // A closed receiver (a version-2 epoch retires itself) never progresses.
+        !self.inner.is_closed()
+            && (self.staged || (self.frame_started && self.inner.completed_frame().is_none()))
     }
     pub fn completed_frame(&self) -> Option<u64> {
         self.inner.completed_frame()
@@ -59,6 +62,23 @@ impl TrackedReceiver {
             // own clear. Only a successful partial frame still needs work.
             self.staged = false;
             if reply.status().is_err() {
+                self.frame_started = false;
+            }
+        }
+        result
+    }
+    /// `commit_with` for SUR1 version 2. `Ok(None)` is a deferred batch tile:
+    /// it was blitted and gets no reply, and its frame stays started.
+    pub fn commit_batched<E>(
+        &mut self,
+        token: CommitReady,
+        now: u64,
+        blit: impl FnOnce(Rectangle, &[u8]) -> Result<(), E>,
+    ) -> Result<Option<Reply>, Error> {
+        let result = self.inner.commit_batched(token, now, blit);
+        if let Ok(reply) = &result {
+            self.staged = false;
+            if reply.as_ref().is_some_and(|reply| reply.status().is_err()) {
                 self.frame_started = false;
             }
         }

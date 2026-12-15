@@ -31,7 +31,7 @@ ELFs and `build-report.json` under `build/nas-probe/users`. Binaries stay
 out of Git. The builder uses the existing `inspect_user`, logging and
 hash helpers; no second ELF loader or filesystem.
 
-Both images keep startup data `0x40010000`, at most one RW/NX page.
+Both images keep startup data `0x40020000`, at most one RW/NX page.
 The probe uses the same 64-KiB stack `0x7ffef000..0x7ffff000` and the existing
 64-KiB private heap `0x60000000..0x60010000`. Only the NAS role places one
 valid `Workspace` in the heap, without heap growth, allocator or second
@@ -57,7 +57,7 @@ Proposed slots, still to be bound by the root integrator:
 | 0 | NAS / `nas-probe.elf` | two RECV ingresses, two SEND replies, SEND/RECV to own volume domain, entropy source, `SESSION_OBSERVE` (P04 box 1) |
 | 1 | administrator / `nas-probe.elf` | SEND to NAS admin ingress, RECV on own NAS reply, SEND/RECV to guest coordination |
 | 2 | existing volume service / `nas-volume.elf` | scoped block READ/WRITE/FLUSH (cold READ-only), two own RECV ingresses and fixed SEND replies |
-| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination |
+| 3 | guest / `nas-probe.elf` | SEND to NAS guest ingress, RECV on own NAS reply, SEND/RECV to admin coordination, SEND/RECV to volume domain 1 only (ADR-P02-GUEST-VOLUME-20261209) |
 | 4 | screen / `nas-probe.elf` (P04 box 2 stages only) | SEND only to the NAS overview ingress, RECV on own NAS reply; nothing else |
 
 In the P04 box 2 stages the NAS (slot 0) also holds a third RECV ingress, the
@@ -72,8 +72,9 @@ A role field or PID in a payload grants no authority.
 
 NAS owns volume domain 0, object 0. The second volume ingress remains
 isolated; assign a different manifest PID and close unused delegated
-SEND handles before start. Give administrator/guest no NAS volume, block,
-entropy, launch or network grant. Handles are slot/generation **within one process**; equal numbers
+SEND handles before start. Give the administrator no volume grant; give the
+guest only the domain-1 volume pair; give neither a block, entropy, launch or
+network grant. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
 For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
@@ -84,6 +85,12 @@ process origin, **not** a cryptographic device identity or persistent
 account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
 Transport/TLS, peer pins and LAN/internet rights remain NET ownership.
+
+Fixture limitation (ADR-P02-GUEST-VOLUME-20261209): volume domain 1 lives on
+the same disposable disk as the NAS volume, because the probe runs on one
+QEMU machine. It represents client-local storage. The NAS and the provider
+never read it; the disk oracle checks that domain-0 objects 1..7 stay
+untouched and that domain 1 holds ciphertext only.
 
 ## Startup words
 
@@ -100,15 +107,15 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 64 | own NAS reply RECV | guest RECV | own NAS reply RECV |
 | 72 | guest coordination SEND | admin reply SEND | admin coordination SEND |
 | 80 | guest coordination RECV | guest reply SEND | admin coordination RECV |
-| 88 | 0 | volume SEND | 0 |
-| 96 | 0 | volume reply RECV | 0 |
+| 88 | 0 | volume SEND | domain-1 volume SEND |
+| 96 | 0 | volume reply RECV | domain-1 volume reply RECV |
 | 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 |
 | 120 | 0 | 1 | 3 |
 | 160 | NAS PID | admin PID | NAS PID |
 | 168 | guest PID | guest PID | admin PID |
 | 176 | own PID | own PID | own PID |
-| 184 | 0 | volume PID | 0 |
+| 184 | 0 | volume PID | volume PID |
 | 200 | guest-exit observation | 0 | 0 |
 | 216 | 0 | 0 | offline: NAS-exit observation |
 | 480 | 0 | `SESSION_OBSERVE` handle | 0 |

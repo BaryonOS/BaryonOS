@@ -11,6 +11,7 @@ renderer). A design or simulation is never evidence of a working OS feature.
 | [AUDIT-2026-11-13.md](AUDIT-2026-11-13.md) | Phase A audit of the current native UI with QEMU screenshots | Done |
 | [BRAND.md](BRAND.md) | BaryonOS mark, variants, wordmark, how the mark informs the system | Wordmark v2 (Saira 600 at 125 % width), selected by a pre-registered AI review, not a human test (route (a) was not blind; see the [record](../verification/logotype-review-20261114/README.md)); the original raster wordmark stays the reference and reversible fallback, and v1 (Archivo) is in Git history; the project owner can redirect it |
 | [NAMING-AND-IA.md](NAMING-AND-IA.md) | Naming review, recommended names, IA, vocabulary, localisation, old → new mapping | Proposal P-NAMES-1, awaiting project-owner decision |
+| [RECOVERY-UX.md](RECOVERY-UX.md) | Herstelcode (recovery key) creation, unlock-failure screens and the Herstel environment for ADR-O2-RECOVERY-20261210: texts, states, accessibility, acceptance tests | U proposal; design only, not built |
 | [NAS-ADMIN-SCREEN-COPY.md](NAS-ADMIN-SCREEN-COPY.md) | Copy table for the P04 box 2 NAS administration screen (LP-21): rows, status, refresh, read failures, reserved action labels | U copy, read-only screen until box 6; not built |
 | [NATIVE-FEASIBILITY.md](NATIVE-FEASIBILITY.md) | Renderer capabilities, test oracles, plan for the native slice | Analysis |
 | [CONCEPTS.md](CONCEPTS.md) | Three visual directions, rubric critique and selection | Orbitaal selected, v2 revision pending |

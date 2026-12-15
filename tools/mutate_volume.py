@@ -131,10 +131,10 @@ MUTANTS = [
     ("legacy-guard-install", SERVICE,
      "                    | wire::INSTALL_BEGIN\n                    | wire::INSTALL_APPEND\n"
      "                    | wire::INSTALL_COMMIT\n", "", "rust"),
+    # The session-continuation set moved into `continues` (#477).
     ("v7-install-binding", SERVICE,
-     "            wire::APPEND | wire::COMMIT | wire::ABORT | wire::INSTALL_APPEND | wire::INSTALL_COMMIT\n"
-     "        ) && !self.sessions[domain]",
-     "            wire::APPEND | wire::COMMIT | wire::ABORT\n        ) && !self.sessions[domain]", "rust"),
+     "        wire::APPEND | wire::COMMIT | wire::ABORT | wire::INSTALL_APPEND | wire::INSTALL_COMMIT\n    )\n}",
+     "        wire::APPEND | wire::COMMIT | wire::ABORT\n    )\n}", "rust"),
     ("v7-install-token-required", UPLOAD,
      "    let required = matches!(\n        h.operation,\n"
      "        wire::APPEND | wire::COMMIT | wire::ABORT | wire::INSTALL_APPEND | wire::INSTALL_COMMIT\n",

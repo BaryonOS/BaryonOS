@@ -2,7 +2,7 @@
 //! not a new OS bootstrap ABI and gives this app no ability to create handles.
 use core::arch::global_asm;
 
-const STARTUP: u64 = 0x40010000;
+const STARTUP: u64 = 0x40020000;
 
 global_asm!(
     r#"

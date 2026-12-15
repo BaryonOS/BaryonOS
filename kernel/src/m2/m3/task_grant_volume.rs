@@ -27,6 +27,8 @@
 //! sessions; the broker holds `SESSION_OBSERVE` only. See `mod ks`.
 //! This module replaces `system` via a path attribute in m3.rs.
 use super::*;
+#[cfg(feature = "test-task-grant-volume-ask")]
+use capability_core::Message;
 use capability_core::{
     BlockScope, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, MAX_PROCESSES, RECV, SEND,
     SESSION_ACTIVE, SESSION_ISSUE, SESSION_OBSERVE,
@@ -64,7 +66,21 @@ compile_error!("choose exactly one task-grant volume ask case");
 /// N9 (#536): the non-ask profile with the helper bound to the owner's
 /// session. Same user, same session record, other PID: every helper request is
 /// still denied, because a grant binds the kernel-supplied sender PID.
-const SAME_SESSION: bool = cfg!(feature = "test-task-grant-volume-helper-same-session");
+const SAME_SESSION: bool = cfg!(feature = "test-task-grant-volume-helper-same-session") || ASK_SAME;
+/// N9 ask (B n1, #536): the ask profile with the helper in the owner's session.
+const ASK_SAME: bool = cfg!(feature = "test-task-grant-volume-ask-helper-same-session");
+#[cfg(all(
+    feature = "test-task-grant-volume-ask-helper-same-session",
+    any(
+        feature = "test-task-grant-volume-denied",
+        feature = "test-task-grant-volume-ask-denied",
+        feature = "test-task-grant-volume-ask-timeout",
+        feature = "test-task-grant-volume-ask-unowned",
+        feature = "test-task-grant-volume-session-observe",
+        feature = "test-task-grant-volume-ks"
+    )
+))]
+compile_error!("N9 ask runs on the plain ask profile only");
 #[cfg(all(
     feature = "test-task-grant-volume-helper-same-session",
     any(
@@ -108,9 +124,26 @@ const SESSION_MISMATCH: u64 = 272;
 /// Client words in ask mode: the ask flag and `OP_ASK` statuses.
 const ASK_FLAG: u64 = 80;
 const ASK_STATUS: u64 = 344;
-/// Kernel-counted broker `session_of` calls on the helper's manifest PID.
+/// Kernel-counted broker `session_of` calls on the helper's manifest PID,
+/// split by path (B n1 on #920). The request path is the first query after
+/// each received helper message (one per request, `decide` or `ask`); every
+/// other one is a dialog re-query (`Dialog::tick`, `decide`, the commit),
+/// whose number depends on how many PIT ticks pass before the DECISION.
 #[cfg(feature = "test-task-grant-volume-ask")]
 static N7_HELPER_OF: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "test-task-grant-volume-ask")]
+static N7_HELPER_DIALOG_OF: AtomicU64 = AtomicU64::new(0);
+/// Sender PID of the broker's last kernel-delivered message, while no
+/// helper query has followed it yet; 0 once one has.
+#[cfg(feature = "test-task-grant-volume-ask")]
+static N7_LAST_FROM: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "test-task-grant-volume-ask")]
+pub(super) fn n7_received(slot: usize, message: &Message) {
+    if slot == BROKER {
+        N7_LAST_FROM.store(message.sender_pid, Ordering::Relaxed);
+    }
+}
 
 #[cfg(feature = "test-task-grant-volume-ask")]
 pub(super) fn n7_count(s: &State, slot: usize, number: u64, args: [u64; 6], rax: i64) {
@@ -119,7 +152,12 @@ pub(super) fn n7_count(s: &State, slot: usize, number: u64, args: [u64; 6], rax:
         && args[1] == s.processes[HELPER].pid
         && rax == 0
     {
-        N7_HELPER_OF.fetch_add(1, Ordering::Relaxed);
+        if N7_LAST_FROM.swap(0, Ordering::Relaxed) == s.processes[HELPER].pid {
+            &N7_HELPER_OF
+        } else {
+            &N7_HELPER_DIALOG_OF
+        }
+        .fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -724,11 +762,26 @@ fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
     } else {
         0
     };
-    let prompts = first + second;
+    // N9 ask (B n1): `covers` is keyed by the sender PID, so the helper's ask
+    // in the owner's session is never answered from the owner's grant with
+    // zero prompts. It is queued and prompted under its own PID; the stub grants.
+    let helper_ask = if ASK_SAME {
+        entry(helper.pid, OP_ASK, 1, OK) | (1 << 8)
+    } else {
+        entry(helper.pid, OP_ASK, 1, NO)
+    };
+    let helper_prompt = (helper.pid << 32) | (1 << 16) | (RIGHT_READ << 8) | verdict;
+    let prompts = first + second + ASK_SAME as u64;
+    let second_prompt = if second == 1 { prompt } else { 0 };
+    let prompt_log: &[u64] = if ASK_SAME {
+        &[prompt, helper_prompt, prompt]
+    } else {
+        &[prompt, second_prompt]
+    };
     for (offset, value) in [
         (ASK_LOG, 3),
         (ASK_LOG + 8, asked(first)),
-        (ASK_LOG + 16, entry(helper.pid, OP_ASK, 1, NO)),
+        (ASK_LOG + 16, helper_ask),
         (ASK_LOG + 24, asked(second)),
         (DIALOG_REFUSED, 0),
     ] {
@@ -740,13 +793,14 @@ fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
     }
     require(
         word(s, DIALOG, PROMPTS) == prompts
-            && word(s, DIALOG, PROMPT_LOG) == prompt
-            && word(s, DIALOG, PROMPT_LOG + 8) == if second == 1 { prompt } else { 0 }
+            && (0..)
+                .zip(prompt_log)
+                .all(|(i, &v)| word(s, DIALOG, PROMPT_LOG + i * 8) == v)
             && word(s, DIALOG, SESSION_MISMATCH) == 0,
         b"ASK_DIALOG",
     );
     require(
-        owner.asks == [status; 2] && helper.asks == [NO, 0],
+        owner.asks == [status; 2] && helper.asks == [if ASK_SAME { OK } else { NO }, 0],
         b"ASK_STATUSES",
     );
     #[cfg(feature = "test-task-grant-volume-ask")]
@@ -755,6 +809,12 @@ fn ask_evidence(s: &State, owner: ClientEvidence, helper: ClientEvidence) {
         // ask adds one. Counted in the kernel syscall path, not by ring 3.
         let helper_of = N7_HELPER_OF.load(Ordering::Relaxed);
         print_number(b"TASKGRANT:N7_HELPER_SESSION_OF:", helper_of);
+        // N9 ask: `Dialog::tick`, the decision and the commit re-query the
+        // helper's binding a tick-dependent number of times, counted apart.
+        print_number(
+            b"TASKGRANT:N7_HELPER_DIALOG_SESSION_OF:",
+            N7_HELPER_DIALOG_OF.load(Ordering::Relaxed),
+        );
         require(helper_of == 5, b"N7_SESSION_OF");
     }
 }
@@ -839,13 +899,15 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     // The dialog's deny leaves the owner exactly where no fixture grant does.
     let denied = DENIED || ASK_DENIED || ASK_TIMEOUT || UNOWNED;
     let granted = if denied { NO } else { OK };
+    // N9 ask: the helper's own prompted grant serves its READ and CLOSE.
+    let helper_own = if ASK_SAME { OK } else { NO };
     // The broker's own decision log, in serving order (see task_grant.rs).
     let expected = [
         entry(owner, OP_READ, 1, granted),
         entry(owner, OP_WRITE, 1, NO),
         entry(owner, OP_READ, 2, NO),
-        entry(helper, OP_READ, 1, NO),
-        entry(helper, OP_CLOSE, 1, NO),
+        entry(helper, OP_READ, 1, helper_own),
+        entry(helper, OP_CLOSE, 1, helper_own),
         entry(owner, OP_READ, 1, granted),
         entry(owner, OP_CLOSE, 1, granted),
         entry(owner, OP_READ, 1, NO),
@@ -882,6 +944,8 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     );
     let (read_ok, denials, close_ok, fixtures, held) = if denied {
         (0, 12, 0, 0, 0)
+    } else if ASK_SAME {
+        (5, 5, 2, 2, 1)
     } else {
         (4, 7, 1, 2, 1)
     };
@@ -915,12 +979,13 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             == [
                 granted, NO, NO, RESUME, granted, granted, NO, granted, RESUME, granted,
             ]
-            && helper_evidence.statuses == [GO, NO, NO, GO, NO, GO, NO, 0, 0, 0],
+            && helper_evidence.statuses == [GO, helper_own, helper_own, GO, NO, GO, NO, 0, 0, 0],
         b"CLIENT_STATUSES",
     );
     let content = if denied { [0, 0] } else { content_words() };
     require(
-        owner_evidence.content == content && helper_evidence.content == [0, 0],
+        owner_evidence.content == content
+            && helper_evidence.content == if ASK_SAME { content } else { [0, 0] },
         b"CONTENT",
     );
     #[cfg(feature = "test-task-grant-volume-session-observe")]
@@ -973,6 +1038,15 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
 
     if denied {
         serial::write(b"TASKGRANT:DENIED:PASS\nTASKGRANT:HELPER_DENIED:PASS\n");
+    } else if ASK_SAME {
+        // N9 ask: the helper reads on its own prompted grant, so the
+        // forged-actor and helper-denied claims are not made here.
+        serial::write(
+            b"TASKGRANT:VOLUME_READ_OK:PASS\nTASKGRANT:OWNER_READ:PASS\n\
+TASKGRANT:OWNER_LIMITS:PASS\nTASKGRANT:UNKNOWN_OBJECT_DENIED:PASS\n\
+TASKGRANT:CLOSE_REVOKES:PASS\nTASKGRANT:FORGED_RETIRE_DENIED:PASS\n\
+TASKGRANT:EXIT_RETIRES:PASS\n",
+        );
     } else {
         serial::write(
             b"TASKGRANT:VOLUME_READ_OK:PASS\nTASKGRANT:OWNER_READ:PASS\n\
@@ -983,13 +1057,19 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         );
     }
     if ASK {
-        serial::write(b"TASKGRANT:ASK_ROUTE:PASS\nTASKGRANT:N7_OTHER_USER_ASK:PASS\n");
+        serial::write(b"TASKGRANT:ASK_ROUTE:PASS\n");
+    }
+    if ASK && !ASK_SAME {
+        serial::write(b"TASKGRANT:N7_OTHER_USER_ASK:PASS\n");
     }
     if UNOWNED {
         // Both routes denied (ask above, READ in the log) with zero prompts.
         serial::write(b"TASKGRANT:N7A_UNOWNED_DENIED:PASS\n");
     }
-    if SAME_SESSION {
+    if ASK_SAME {
+        // B n1: the helper's ask was prompted under its own PID, not covered.
+        serial::write(b"TASKGRANT:N9_ASK_HELPER_PROMPTED:PASS\n");
+    } else if SAME_SESSION {
         // The unchanged log above: same session and user, other PID, denied.
         serial::write(b"TASKGRANT:N9_SAME_SESSION_HELPER_DENIED:PASS\n");
     }
@@ -1030,7 +1110,9 @@ TASKGRANT:EXIT_RETIRES:PASS\n",
         b"FRAME_CLEANUP",
     );
     serial::write(b"TASKGRANT:CLEANUP:PASS\n");
-    serial::write(if UNOWNED {
+    serial::write(if ASK_SAME {
+        b"TASKGRANT:CASE:VOLUME_ASK_HELPER_SAME_SESSION:PASS\n"
+    } else if UNOWNED {
         b"TASKGRANT:CASE:VOLUME_ASK_UNOWNED:PASS\n"
     } else if ASK_TIMEOUT {
         b"TASKGRANT:CASE:VOLUME_ASK_TIMEOUT:PASS\n"

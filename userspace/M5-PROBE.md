@@ -23,9 +23,9 @@ negative ELF mutations. Opcode presence is not an executed syscall.
 
 ## Fixed memory and fields
 
-RX starts at `0x40000000`; private RW at `0x40010000` with three pages.
-Message input is at `0x40011000`, output at `0x40012000`, separate
-RO/NX data at `0x40013000`. `m5_runtime.rs` uses scalar int80 and copies
+RX starts at `0x40000000`; private RW at `0x40020000` with three pages.
+Message input is at `0x40021000`, output at `0x40022000`, separate
+RO/NX data at `0x40023000`. `m5_runtime.rs` uses scalar int80 and copies
 output directly into its own values before a next syscall replaces output.
 The offsets below are u64 fields from RW; no frame is shared between
 processes.

@@ -250,3 +250,63 @@ fn another_recovery_starts_at_pause_and_rejects_every_previous_ready_generation(
     assert!(!again.can_rebind(current, 3, 0));
     assert!(again.can_rebind(current, 31, 0));
 }
+
+#[test]
+fn each_manifest_app_must_pause_and_rebind_with_current_service_identities() {
+    use nieuw_os_window_session::recovery::{app_mask, ready_bit_with_apps, ready_mask};
+    for count in [3, 6, 8] {
+        let apps = app_mask(count).unwrap();
+        let all = ready_mask(count).unwrap();
+        let mut recovery = Recovery::begin_with_apps(old(), count).unwrap();
+        for missing in 0..count {
+            assert!(!recovery.can_restart(apps & !(1 << missing)));
+        }
+        assert!(!recovery.can_rebind(fresh(), all, 0));
+        recovery.installed(fresh(), apps).unwrap();
+        let mut mask = u16::from(apps);
+        for (role, offset) in [(3, 0), (1, 1), (2, 2)] {
+            let bytes = ready(fresh(), role);
+            for app in 0..count {
+                assert_eq!(
+                    ready_bit_with_apps(fresh(), Some(app), READY, &bytes, count),
+                    None
+                );
+            }
+            assert_eq!(
+                ready_bit_with_apps(
+                    fresh(),
+                    Some(count + offset),
+                    READY,
+                    &ready(old(), role),
+                    count
+                ),
+                None
+            );
+            assert!(!recovery.can_rebind(fresh(), mask, 0));
+            mask |=
+                ready_bit_with_apps(fresh(), Some(count + offset), READY, &bytes, count).unwrap();
+        }
+        assert_eq!(mask, all);
+        recovery.rebind_sent(fresh(), mask, 0).unwrap();
+        for missing in 0..count {
+            assert!(!recovery.complete(apps & !(1 << missing)));
+        }
+        assert!(recovery.complete(apps));
+    }
+    for invalid in [0, 1, 9, usize::MAX] {
+        assert!(app_mask(invalid).is_none());
+        assert!(ready_mask(invalid).is_none());
+        assert!(Recovery::begin_with_apps(old(), invalid).is_err());
+    }
+}
+
+#[test]
+fn extra_app_retirement_is_scoped_to_the_active_manifest() {
+    use nieuw_os_window_session::retirement::record_for_apps;
+    assert_eq!(record_for_apps(0, 2, 3), Some(4));
+    assert_eq!(record_for_apps(4, 0, 3), Some(5));
+    assert_eq!(record_for_apps(0, 2, 2), None);
+    assert_eq!(record_for_apps(8, 2, 3), None);
+    assert_eq!(record_for_apps(0, 7, 8), Some(128));
+    assert_eq!(record_for_apps(0, 8, 8), None);
+}

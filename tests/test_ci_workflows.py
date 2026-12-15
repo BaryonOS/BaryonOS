@@ -7,6 +7,7 @@ native QEMU acceptance.
 """
 
 import ast
+import contextlib
 import fnmatch
 import hashlib
 import importlib.util
@@ -17,6 +18,7 @@ from pathlib import Path
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -24,6 +26,8 @@ import tempfile
 import tomllib
 import unicodedata
 import unittest
+from unittest import mock
+import zipfile
 
 import yaml
 
@@ -36,6 +40,11 @@ CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 ACTIONLINT_VERSION = "1.7.12"
 ACTIONLINT_SHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 ACTIONLINT_TAG_COMMIT = "914e7df21a07ef503a81201c76d2b11c789d3fca"
+CHECKED_HOST_PROFILE = {
+    "CARGO_PROFILE_TEST_OPT_LEVEL": "1",
+    "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
+}
 CARGO_LLVM_COV_VERSION = "0.9.1"
 CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
 CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
@@ -814,7 +823,12 @@ class WorkflowContractTests(unittest.TestCase):
         prefix = "build/window-session-ci/"
         self.assertEqual(set(self.preserve_inputs(preserve, {"scale": "1"}, env)["required-paths"].split()), {
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
-            prefix + "evidence/package.json", prefix + "evidence/package.sha256"})
+            prefix + "evidence/package.json", prefix + "evidence/package.sha256",
+            prefix + "normal/window-session-net-report.json",
+            prefix + "net-resolve/manifest.json",
+            prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
+            prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
@@ -824,6 +838,27 @@ class WorkflowContractTests(unittest.TestCase):
         (workspace / missing).write_bytes(b'{"synthetic_archive_metadata": true}\n')
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "present-normal")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_window_packaged_cold_result_is_required_beyond_build_and_network_evidence(self):
+        """CI-COLD retention: build/network proof cannot hide a missing product cold result."""
+        workspace, env, _, _, _ = self.window_evidence_fixture("native-scale1")
+        job = self.workflows[WINDOW_WORKFLOW]["jobs"]["normal-and-package"]
+        preserve, = [step for step in job["steps"] if step.get("uses") == "./.github/actions/preserve-evidence"]
+        inputs = self.preserve_inputs(preserve, {"scale": "1"}, env)
+        for name in inputs["required-paths"].split():
+            target = workspace / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                target.write_bytes(b'{"synthetic_archive_metadata": true}\n')
+        missing = "build/window-session-ci/normal/product-cold/product-cold-result.json"
+        (workspace / missing).unlink()
+        result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-product-cold")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(receipt["unretained_required_paths"], [missing])
+        (workspace / missing).write_bytes(b'{"synthetic_archive_metadata": true}\n')
+        result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "present-product-cold")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(receipt["unretained_required_paths"], [])
 
     def test_window_proof_index_rejects_stale_or_ambiguous_source(self):
         """A previous head or two matching run directories cannot supply current proof."""
@@ -1027,8 +1062,8 @@ class WorkflowContractTests(unittest.TestCase):
                 observed[tokens[-1]] = tokens[0]
         self.assertEqual(observed, {
             case: f"NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n01-ci-{case}"
-            for case in ("normal", "client-exit", "revoke", "helper", "device-reset", "exhaustion", "baseline", "baseline-leak",
-                         "ai-deny")
+            for case in ("normal", "client-exit", "revoke", "subgrant", "helper", "device-reset", "exhaustion", "baseline",
+                         "baseline-leak", "ai-deny")
         })
         preserve, = [step for step in service["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]
@@ -1202,6 +1237,18 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_checked_profile_is_local_to_rust_coverage(self):
+        ci = self.workflows[".github/workflows/ci.yml"]
+        steps = ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name") == "Root Rust host tests"]
+        lines = step["run"].replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line) for line in lines if "llvm-cov --locked" in line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
+        self.assertIn("--cobertura", command)
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
+
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
@@ -1326,7 +1373,7 @@ class WorkflowContractTests(unittest.TestCase):
         step = self.host_python_step()
         for key in ("if", "continue-on-error", "shell"):
             self.assertNotIn(key, step)
-        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
         self.assert_host_python_lanes(step["run"])
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
@@ -2053,15 +2100,16 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(workflow["on"], {"workflow_run": {
             "workflows": ["CI"], "types": ["requested", "completed"],
             "branches": ["gh-readonly-queue/main/**"],
-        }})
+        }, "schedule": [{"cron": "4,24,44 * * * *"}]})  # resume-only pass (#1040 Q1)
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(workflow["concurrency"], {
             "group": "retired-merge-group-cleanup", "cancel-in-progress": "false",
         })
         self.assertEqual(list(workflow["jobs"]), ["cleanup"])
         job = workflow["jobs"]["cleanup"]
-        condition = ("github.event.workflow_run.event == 'merge_group' && "
-                     "github.event.workflow_run.head_repository.full_name == github.repository")
+        condition = ("github.event_name == 'schedule' || "
+                     "(github.event.workflow_run.event == 'merge_group' && "
+                     "github.event.workflow_run.head_repository.full_name == github.repository)")
         self.assertEqual(job["if"], condition)
         self.assertEqual(job["runs-on"], "ubuntu-slim")
         self.assertEqual(job["timeout-minutes"], "5")
@@ -2069,7 +2117,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                          {"actions": "write", "contents": "read", "pull-requests": "read"})
         for key in ("needs", "continue-on-error", "strategy", "defaults", "container", "services", "env"):
             self.assertNotIn(key, job)
-        checkout, cleanup = job["steps"]
+        checkout, cleanup, name_record, save_record = job["steps"]
         self.assertEqual(checkout["uses"], "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
         # No ref, repository or persisted credentials: workflow_run uses the default branch.
         self.assertEqual(checkout["with"], {
@@ -2081,14 +2129,25 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(cleanup["run"],
                          "python3 -B tools/merge_hold_recheck.py --cleanup-retired-groups --apply")
         self.assertEqual(cleanup["env"],
-                         {"GH_TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}"})
+                         {"GH_TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}",
+                          "DEFERRED_FILE": "deferred-runs.txt"})
+        # The deferral record: run ids only, saved on main, even after a failed pass (#1040 Q2).
+        self.assertEqual(name_record["if"], "always() && hashFiles('deferred-runs.txt') != ''")
+        self.assertEqual(name_record["run"], 'echo "key=merge-queue-deferred-$(paste -sd- '
+                                             'deferred-runs.txt)" >> "$GITHUB_OUTPUT"')
+        self.assertNotIn("env", name_record)
+        self.assertEqual(save_record["if"], "always() && steps.record.outputs.key != ''")
+        self.assertEqual(save_record["uses"],
+                         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9")
+        self.assertEqual(save_record["with"], {"path": "deferred-runs.txt",
+                                               "key": "${{ steps.record.outputs.key }}"})
         for step in (checkout, cleanup):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
         with open(ROOT / ".github/ci-impact.toml", "rb") as handle:
             catalogue = tomllib.load(handle)
         entry, = [row for row in catalogue["workflow"] if row["path"] == path]
-        self.assertEqual(entry["events"], ["workflow_run"])
+        self.assertEqual(entry["events"], ["workflow_run", "schedule"])
         self.assertEqual(entry["job"], [{
             "id": "cleanup", "class": "operational", "activation": "workflow-run",
             "condition": condition, "timeout_minutes": 5, "evidence": [],
@@ -2380,7 +2439,7 @@ WINDOW_STEP_ASSERTS = {
     "--library-cold-parent": {
         'assert report["passed"] is True and report["library_gate"] is True',
         'assert report["library_cold"] is True and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 4',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 6',
         'assert report["volume_sha256"] == report["library_parent"]["volume_sha256"]',
     },
     "--readonly --readonly-parent": {
@@ -2531,6 +2590,10 @@ FETCH_MANIFESTS = {
     "sdk/Cargo.toml", "sdk/examples/materiaal/Cargo.toml", "sdk/examples/input-service/Cargo.toml",
     "sdk/examples/window-session/Cargo.toml", "sdk/examples/calculator/Cargo.toml",
     "ui/graphics/Cargo.toml", "ui/native/Cargo.toml", "ui/surface-protocol/Cargo.toml",
+    # native-window-session-net (scale-1 leg, #1014) also needs the network-service closures.
+    "sdk/examples/system/Cargo.toml", "sdk/examples/keyring/Cargo.toml",
+    "sdk/examples/volume-docs/Cargo.toml", "services/network-service/protocol/Cargo.toml",
+    "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
 }
 
 
@@ -2569,13 +2632,17 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
     def test_assertion_moved_between_steps_is_rejected(self):
         """Swapping the library write and cold phase counts must fail."""
         write = 'len(report["phases"]) == 11'
-        four = 'len(report["phases"]) == 4'
-        self.assertEqual((self.text.count(write), self.text.count(four)), (1, 1))
-        swapped = self.text.replace(write, "@@WRITE@@").replace(four, write).replace("@@WRITE@@", four)
+        six = 'len(report["phases"]) == 6'
+        # Anchored on the cold step's own preceding line: other steps may also pin six phases.
+        cold = ('assert report["library_cold"] is True and report["native_gate"] is False\n'
+                '          assert report["raw_qemu_exit"] == 33 and ')
+        self.assertEqual((self.text.count(write), self.text.count(cold + six)), (1, 1))
+        swapped = (self.text.replace(write, "@@WRITE@@").replace(cold + six, cold + write)
+                   .replace("@@WRITE@@", six))
         jobs = yaml.load(swapped, Loader=UniqueKeyLoader)["jobs"]
         problems = window_step_problems(jobs)
         self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
-        self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + four, problems)
+        self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + six, problems)
 
     def test_harness_flag_sets_are_unchanged(self):
         invocations = set()
@@ -2650,6 +2717,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("NOS_WINDOW", json.dumps(job))
         commands = self.runs("host-checks")
         for required in ("tools/test_window_session.py", "tools.tests.test_package_windows_qemu",
+                         "tools/test_image_viewer.py",
                          "tools/preflight.py --strict", "sdk/examples/window-session/Cargo.toml",
                          "ui/surface-protocol/Cargo.toml", "ui/graphics/Cargo.toml",
                          "for crate in materiaal calculator", "dpkg-query -W qemu-system-x86 ovmf seabios"):
@@ -2659,6 +2727,25 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertRegex(commands, rf"cargo \+1\.100\.0 {operation}\b")
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
+
+    def test_scene_optimisation_is_local_to_checked_host_tests(self):
+        script = self.step("host-checks", "scene-host.txt")["run"]
+        lines = script.replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
+        cargo = command.index("cargo")
+        settings = dict(arg.split("=", 1) for arg in command[:cargo])
+        self.assertEqual(settings, CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+            "sdk/examples/window-session/Cargo.toml", "2>&1",
+        ])
+        tcg = self.step("native-window-session", "gate_timeout=1800")
+        kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
+        for step in (tcg, kvm):
+            self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
+            self.assertIn("tools/run_window_session.py", step["run"])
+            self.assertNotIn("tools/build.py", step["run"])
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
@@ -2743,7 +2830,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
         self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
-                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session' }}")
+                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
         self.assertTrue(job["env"]["NOS_BUILD_DIR"].endswith("/build/window-session-ci/normal"))
         commands = self.runs("normal-and-package")
         self.assertNotIn("probe", commands)
@@ -2802,6 +2889,243 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.step("readonly-compile", "--kernel-feature test-window-session-readonly")
         self.assertGreaterEqual(int(job["timeout-minutes"]), WINDOW_SETUP_MINUTES)
 
+
+
+class NativeProductColdWorkflowTests(unittest.TestCase):
+    """CI-COLD: execute the real packaging driver with a mocked child process.
+
+    ZIP parsing, safe extraction, source/executable pins and the existing bundle
+    validator are real. Child reports below are explicitly host fixtures: no VM,
+    kernel boot, native acceptance or GitHub Actions run is represented.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        workflow = yaml.load((ROOT / WINDOW_WORKFLOW).read_text(), Loader=UniqueKeyLoader)
+        cls.job = workflow["jobs"]["normal-and-package"]
+        cls.step = next(step for step in cls.job["steps"] if "--product-bundle" in step.get("run", ""))
+        cls.driver = cls.step["run"].split("<<'PY_PRODUCT_COLD'\n", 1)[1].rsplit("\nPY_PRODUCT_COLD", 1)[0]
+        compile(cls.driver, "native-window-session product cold driver", "exec")
+        sys.path.insert(0, str(ROOT / "tools"))
+        import volume_disk
+        cls.empty = volume_disk.empty_image_bytes()
+
+    def setUp(self):
+        (ROOT / "build").mkdir(exist_ok=True)
+        self.temporary = tempfile.TemporaryDirectory(prefix="ci-product-cold-", dir=ROOT / "build")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.build = self.root / "normal"
+        self.evidence = self.root / "evidence"
+        self.build.mkdir()
+        self.evidence.mkdir()
+        self.source = "1" * 40
+        self.source_sha = "2" * 64
+        self.payload = {
+            "esp/kernel.elf": b"host-only kernel fixture; never executed",
+            "esp/EFI/BOOT/BOOTX64.EFI": b"host-only loader fixture; never executed",
+            "OVMF_CODE.fd": b"host firmware fixture",
+            "OVMF_VARS.template.fd": b"host variables fixture",
+            "bios-256k.bin": b"host ROM fixture",
+            "VGA.rom": b"host VGA fixture",
+            "volume.empty.img": self.empty,
+        }
+        self.manifest = {
+            "schema_version": 1, "source_commit": self.source,
+            "source_fingerprint_version": 3, "source_sha256": self.source_sha,
+            "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
+            "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
+            "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
+                     "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
+            "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+                      for name, data in self.payload.items()},
+        }
+        self.build_manifest = {
+            "source_sha256": self.source_sha, "kernel_feature": "native-window-session-net",
+            "kernel": {"sha256": self.manifest["files"]["esp/kernel.elf"]["sha256"]},
+            "loader": {"sha256": self.manifest["files"]["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"]},
+        }
+        self.archive = self.evidence / "BaryonOS-Venstersessie-Windows-QEMU.zip"
+        self.child_calls = []
+        self.report_overrides = {}
+        self.child_exit = 0
+        self.write_inputs()
+
+    def write_inputs(self, extra=(), mode=None):
+        """Create bounded host inputs in the packager's documented ZIP format."""
+        self.manifest_bytes = (json.dumps(self.manifest, sort_keys=True) + "\n").encode()
+        with zipfile.ZipFile(self.archive, "w", allowZip64=False) as archive:
+            entries = [*self.payload.items(), ("manifest.json", self.manifest_bytes), *extra]
+            for name, data in entries:
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.external_attr = (mode if mode is not None and name == "esp/kernel.elf" else 0o100644) << 16
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, data)
+        (self.evidence / "source.json").write_text(json.dumps({
+            "source_commit": self.source, "source_sha256": self.source_sha, "source_fingerprint_version": 3,
+        }))
+        (self.build / "manifest.json").write_text(json.dumps(self.build_manifest))
+        self.write_receipt()
+
+    def write_receipt(self):
+        (self.evidence / "package.json").write_text(json.dumps({
+            "output": str(self.archive), "sha256": hashlib.sha256(self.archive.read_bytes()).hexdigest(),
+            "source_commit": self.source, "source_sha256": self.source_sha,
+        }))
+
+    def child(self, command, **options):
+        """Record argv and bytes at the handoff; do not execute guest or firmware bytes."""
+        if command == ["git", "rev-parse", "HEAD"]:
+            return subprocess.CompletedProcess(command, 0, stdout=self.source + "\n")
+        self.assertEqual(command[:4], [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py"])
+        self.assertTrue(options["check"])
+        self.assertNotIn("shell", options)
+        self.assertEqual(options["timeout"], 210)
+        values = dict(zip(command[4::2], command[5::2]))
+        self.assertEqual(set(values), {"--build-dir", "--product-bundle", "--expected-source",
+                                     "--manifest-sha256", "--kernel-sha256", "--loader-sha256", "--timeout"})
+        self.assertEqual(values["--timeout"], "180")
+        bundle = Path(values["--product-bundle"])
+        self.assertEqual(bundle.parent, self.build)
+        self.assertEqual(stat.S_IMODE(bundle.stat().st_mode), 0o700)
+        self.assertEqual((bundle / "esp/kernel.elf").read_bytes(), self.payload["esp/kernel.elf"])
+        self.assertEqual((bundle / "manifest.json").read_bytes(), self.manifest_bytes)
+        self.assertEqual({p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_file()},
+                         {*self.payload, "manifest.json"})
+        self.child_calls.append(values)
+        options["stdout"].write(b"HOST FIXTURE: child process was not run\n")
+        if self.child_exit:
+            raise subprocess.CalledProcessError(self.child_exit, command)
+        report = {
+            "passed": True, "expected_source_commit": values["--expected-source"],
+            "expected_manifest_sha256": values["--manifest-sha256"],
+            "expected_kernel_sha256": values["--kernel-sha256"],
+            "expected_loader_sha256": values["--loader-sha256"],
+            "ordinary_ui_reopen_verified": True, "independent_disk_verification": True,
+            "guest_network": "no NIC or network backend", **self.report_overrides,
+        }
+        (Path(values["--build-dir"]) / "product-cold-result.json").write_text(json.dumps(report))
+        return subprocess.CompletedProcess(command, 0)
+
+    def run_driver(self):
+        env = {"NOS_BUILD_DIR": str(self.build), "CI_EVIDENCE_DIR": str(self.evidence),
+               "NOS_WINDOW_NORMAL_FEATURE": "native-window-session-net"}
+        with mock.patch.dict(os.environ, env), mock.patch("subprocess.run", side_effect=self.child), \
+                mock.patch.object(sys, "path", list(sys.path)), contextlib.redirect_stdout(io.StringIO()):
+            exec(compile(self.driver, "native-window-session product cold driver", "exec"), {"__name__": "__main__"})
+
+    def test_driver_hands_exact_product_bytes_and_independent_pins_to_the_existing_runner(self):
+        self.run_driver()
+        self.assertEqual(len(self.child_calls), 1)
+        arguments = self.child_calls[0]
+        self.assertEqual(arguments["--expected-source"], self.source)
+        self.assertEqual(arguments["--manifest-sha256"], hashlib.sha256(self.manifest_bytes).hexdigest())
+        self.assertEqual(arguments["--kernel-sha256"], self.build_manifest["kernel"]["sha256"])
+        self.assertEqual(arguments["--loader-sha256"], self.build_manifest["loader"]["sha256"])
+        self.assertEqual(Path(arguments["--build-dir"]), self.build / "product-cold")
+        self.assertFalse(Path(arguments["--product-bundle"]).exists(), "private extraction must be cleaned")
+        pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
+        self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
+        self.assertEqual(pins["app_count"], 2)
+
+    def test_step_is_after_packaging_fail_closed_and_uses_existing_evidence_preservation(self):
+        steps = self.job["steps"]
+        package = next(step for step in steps if "tools/package_windows_qemu.py" in step.get("run", ""))
+        self.assertEqual(steps.index(self.step), steps.index(package) + 1)
+        self.assertEqual(self.step["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", self.step)
+        self.assertNotIn("${{", self.step["run"])
+        self.assertEqual(self.step["timeout-minutes"], "5")
+        self.assertEqual(self.job["timeout-minutes"], "30")
+        preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
+        for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
+                     "normal/product-cold/product-cold-result.json"):
+            self.assertIn("build/window-session-ci/" + path, preserve["with"]["required-paths"])
+        self.assertIn("build/window-session-ci/normal/product-cold/", preserve["with"]["path"])
+        self.assertEqual(preserve["if"], "${{ always() }}")
+        self.assertEqual(preserve["with"]["full-evidence"],
+                         "${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}")
+        network = next(step for step in steps if "tools/run_window_session_net.py" in step.get("run", ""))
+        self.assertLess(steps.index(network), steps.index(package))
+        self.assertIn("--timeout 600", network["run"])
+
+    def test_archive_path_traversal_and_aliases_are_rejected_before_child_execution(self):
+        for name in ("../outside.txt", "/absolute.txt", "a/../outside.txt", "a//b", "a\\b", "ESP/kernel.elf"):
+            with self.subTest(name=name):
+                self.write_inputs(extra=[(name, b"host fixture")])
+                with self.assertRaisesRegex(ValueError, "Noncanonical, duplicate or linked"):
+                    self.run_driver()
+                self.assertEqual(self.child_calls, [])
+                self.assertFalse((self.root / "outside.txt").exists())
+                (self.build / "product-cold").rmdir()
+                self.assertEqual(list(self.build.glob("product-cold-bundle-*")), [])
+
+    def test_link_member_is_rejected_before_extraction(self):
+        self.write_inputs(mode=0o120777)
+        with self.assertRaisesRegex(ValueError, "Noncanonical, duplicate or linked"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+
+    def test_member_count_bound_is_checked_before_extracting_any_member(self):
+        self.write_inputs(extra=[(f"extra-{i}.txt", b"x") for i in range(250)])
+        with self.assertRaisesRegex(ValueError, "member count"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+        self.assertEqual(list(self.build.glob("product-cold-bundle-*")), [])
+
+    def test_declared_member_size_bound_is_checked_before_decompression(self):
+        data = bytearray(self.archive.read_bytes())
+        # Modify only a central-directory size field in this synthetic ZIP;
+        # the early size guard must reject it without trying to inflate bytes.
+        offset = data.index(b"PK\x01\x02")
+        data[offset + 24:offset + 28] = (128 * 1024 * 1024 + 1).to_bytes(4, "little")
+        self.archive.write_bytes(data)
+        self.write_receipt()
+        with self.assertRaisesRegex(ValueError, "member size"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+
+    def test_undeclared_file_is_rejected_by_the_existing_complete_inventory_validator(self):
+        self.write_inputs(extra=[("extra.txt", b"not declared by this host fixture")])
+        with self.assertRaisesRegex(ValueError, "undeclared or missing"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+
+    def test_source_and_executable_pins_cannot_be_chosen_only_from_the_zip(self):
+        self.build_manifest["kernel"]["sha256"] = "f" * 64
+        self.write_inputs()
+        with self.assertRaisesRegex(ValueError, "executable differs"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+
+    def test_cold_ui_contract_rejects_a_three_app_product_before_execution(self):
+        self.manifest["session"]["app_count"] = 3
+        self.write_inputs()
+        with self.assertRaisesRegex(ValueError, "two-app session contract"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+
+    def test_packaging_receipt_hash_is_checked_before_extraction(self):
+        self.archive.write_bytes(self.archive.read_bytes() + b"changed after packaging")
+        with self.assertRaisesRegex(ValueError, "differs from the packaging receipt"):
+            self.run_driver()
+        self.assertEqual(self.child_calls, [])
+        self.assertFalse((self.build / "product-cold").exists())
+
+    def test_runner_failure_remains_failure_and_keeps_its_log_and_pins(self):
+        self.child_exit = 23
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            self.run_driver()
+        self.assertEqual(failed.exception.returncode, 23)
+        self.assertTrue((self.evidence / "product-cold-pins.json").is_file())
+        self.assertIn(b"HOST FIXTURE", (self.evidence / "product-cold.txt").read_bytes())
+        self.assertEqual(list(self.build.glob("product-cold-bundle-*")), [])
+
+    def test_exit_zero_cannot_replace_the_source_bound_passing_result(self):
+        self.report_overrides = {"passed": False}
+        with self.assertRaisesRegex(ValueError, "unbound or failed"):
+            self.run_driver()
+        self.assertEqual(len(self.child_calls), 1)
 
 
 class NativeCoreOnlyClosureTests(unittest.TestCase):
