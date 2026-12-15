@@ -17,7 +17,6 @@ pub const CURSOR: u32 = 0x0028_5a8c;
 
 const LINE: u32 = 12;
 const GRID_TOP: u32 = 2 * LINE;
-const GUTTER: u32 = 24;
 const CELL: u32 = 72;
 const PAD: u32 = 3;
 const ADVANCE: u32 = 6;
@@ -50,6 +49,7 @@ impl Write for Line {
 
 fn reason(refusal: Refusal) -> &'static str {
     match refusal {
+        Refusal::HeaderInUse => "DELETE DATA ROWS FIRST",
         Refusal::NotANumber => "NOT A NUMBER",
         Refusal::NumberTooLarge => "NUMBER TOO LARGE",
         Refusal::Table(Error::RowLimit) => "ROW LIMIT REACHED",
@@ -120,6 +120,7 @@ pub struct Frame<'a> {
     editor: &'a Editor,
     font: Font,
     scale: u32,
+    gutter: u32,
     rows_visible: usize,
     columns_visible: usize,
     first_row: usize,
@@ -136,7 +137,9 @@ impl<'a> Frame<'a> {
         let rows_visible = (height.saturating_sub(GRID_TOP) / LINE)
             .saturating_sub(1)
             .max(1) as usize;
-        let columns_visible = (width.saturating_sub(GUTTER) / CELL).max(1) as usize;
+        let digits = editor.table().rows().max(1).ilog10() + 1;
+        let gutter = 2 * PAD + digits.max(3) * ADVANCE;
+        let columns_visible = (width.saturating_sub(gutter) / CELL).max(1) as usize;
         let (row, column) = editor.cursor();
         let table = editor.table();
         let mut title = Line::new();
@@ -164,6 +167,7 @@ impl<'a> Frame<'a> {
             editor,
             font: Font::new(),
             scale,
+            gutter,
             rows_visible,
             columns_visible,
             first_row: (row + 1).saturating_sub(rows_visible),
@@ -206,13 +210,13 @@ impl<'a> Frame<'a> {
             return BACKGROUND;
         }
         let row = (band > 0).then(|| self.first_row + band - 1);
-        if x < GUTTER {
+        if x < self.gutter {
             let Some(row) = row.filter(|row| *row < table.rows()) else {
                 return HEADER;
             };
             let mut number = Line::new();
             let _ = write!(number, "{}", row + 1);
-            return if inner_y == 0 || x == GUTTER - 1 {
+            return if inner_y == 0 || x == self.gutter - 1 {
                 GRID
             } else if text(number.as_bytes(), PAD, top + PAD) {
                 TEXT
@@ -220,9 +224,9 @@ impl<'a> Frame<'a> {
                 HEADER
             };
         }
-        let slot = ((x - GUTTER) / CELL) as usize;
+        let slot = ((x - self.gutter) / CELL) as usize;
         let column = self.first_column + slot;
-        let (left, inner_x) = (GUTTER + slot as u32 * CELL, (x - GUTTER) % CELL);
+        let (left, inner_x) = (self.gutter + slot as u32 * CELL, (x - self.gutter) % CELL);
         if slot >= self.columns_visible || column >= table.columns() {
             return if row.is_none() { HEADER } else { BACKGROUND };
         }

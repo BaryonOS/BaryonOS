@@ -89,10 +89,15 @@ last column) change nothing and are shown as `REFUSED: ...`.
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 32-byte cells, 32 KiB text)
 bounds the table inside the app's private 512 KiB arena.
 
-Keys: arrows, Home/End; typing or Enter/F2 opens a draft; Enter commits,
+Arrow keys move one cell. Home and End select the first and last column
+of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
+Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
+Enter commits,
 Escape cancels, Backspace deletes; Delete clears a cell; Insert adds a row
 below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,
-Shift+Delete the column. Other Ctrl/Alt/Super combinations are ignored.
+Shift+Delete the column. Delete the data rows before removing the header
+to prevent a data row from becoming a label. Other Ctrl/Alt/Super
+combinations are ignored.
 
 `render::Frame` draws the table with the project's 5x7 font (read back from
 `ui_core::Canvas`) into SUR1 tiles. `src/app.rs` (feature `native`,

@@ -249,6 +249,7 @@ fn rows_and_columns_insert_and_delete_with_cursor_and_types() {
 fn rebuilding_a_table_after_deleting_every_row_and_column_restores_column_types() {
     let mut editor = Editor::sample().unwrap();
     for _ in 0..4 {
+        keys(&mut editor, &[Down]);
         press(&mut editor, Delete, control());
     }
     for _ in 0..3 {
@@ -379,4 +380,141 @@ fn view_marks_the_sample_cursor_and_refusals_deterministically() {
     let mut tile = [7u32; 256];
     frame.tile(312, 480, 8, 4, &mut tile);
     assert!(tile[32..].iter().all(|pixel| *pixel == 7));
+}
+
+#[test]
+fn deleting_header_cannot_promote_a_data_row() {
+    let mut editor = Editor::sample().unwrap();
+    let before = export(&editor);
+    press(&mut editor, Delete, control());
+    assert_eq!(export(&editor), before);
+    assert_eq!(editor.cursor(), (0, 0));
+    assert_eq!(editor.edits(), 0);
+    assert_eq!(editor.refusal(), Some(Refusal::HeaderInUse));
+    keys(&mut editor, &[Down]);
+    press(&mut editor, Delete, control());
+    assert_eq!(editor.table().cell(0, 0), Some("Item"));
+    assert_eq!(editor.table().cell(1, 0), Some("Pens"));
+    assert_eq!(editor.edits(), 1);
+}
+
+#[test]
+fn refused_last_column_delete_keeps_the_current_cell_editable() {
+    let table = Table::import(b"Name\nAda\n", NATIVE_LIMITS).unwrap();
+    let mut editor = Editor::new(table, vec![Kind::Text]).unwrap();
+    keys(&mut editor, &[Down]);
+    press(&mut editor, Delete, shift());
+    assert_eq!(editor.refusal(), Some(Refusal::Table(Error::LastColumn)));
+    assert_eq!(editor.table().columns(), 1);
+    assert_eq!(editor.edits(), 0);
+    keys(&mut editor, &[X, Enter]);
+    assert_eq!(editor.table().cell(1, 0), Some("x"));
+    assert_eq!(editor.edits(), 1);
+    assert_eq!(editor.refusal(), None);
+}
+
+#[test]
+fn last_row_number_is_legible_at_both_scales() {
+    let table = Table::import(&b"x\n".repeat(4096), Limits::default()).unwrap();
+    let mut editor = Editor::new(table, vec![Kind::Text]).unwrap();
+    for _ in 1..4096 {
+        keys(&mut editor, &[Down]);
+    }
+    for scale in [1, 2] {
+        let frame = Frame::new(&editor, 320 * scale, 48 * scale, scale);
+        // Rightmost ink of the fourth digit of "4096", then padding and a divider.
+        assert!((39..46).any(|y| frame.pixel(25 * scale, y * scale) == render::TEXT));
+        assert_eq!(frame.pixel(29 * scale, 40 * scale), render::GRID);
+        assert_eq!(frame.pixel(31 * scale, 40 * scale), render::CURSOR);
+    }
+}
+
+#[test]
+fn control_home_end_and_arrows_jump_to_the_sheet_edges_without_editing() {
+    let mut editor = Editor::sample().unwrap();
+    let before = export(&editor);
+    let (edits, refusals) = (editor.edits(), editor.refusals());
+    press(&mut editor, Down, control());
+    assert_eq!(editor.cursor(), (3, 0), "Ctrl+Down keeps the column");
+    press(&mut editor, Right, control());
+    assert_eq!(editor.cursor(), (3, 2), "Ctrl+Right keeps the row");
+    press(&mut editor, Up, control());
+    assert_eq!(editor.cursor(), (0, 2));
+    press(&mut editor, Left, control());
+    assert_eq!(editor.cursor(), (0, 0));
+    press(&mut editor, End, control());
+    assert_eq!(editor.cursor(), (3, 2));
+    press(&mut editor, Home, control());
+    assert_eq!(editor.cursor(), (0, 0));
+    // Plain Home and End still only move within the row.
+    keys(&mut editor, &[Down, Down, Right, End]);
+    assert_eq!(editor.cursor(), (2, 2));
+    keys(&mut editor, &[Home]);
+    assert_eq!(editor.cursor(), (2, 0));
+    // The draft stays uncommitted: Ctrl+Home is ignored while editing.
+    keys(&mut editor, &[Down, Right, Digit5]);
+    assert_eq!(editor.draft(), Some("5"));
+    press(&mut editor, Home, control());
+    assert_eq!(editor.draft(), Some("5"));
+    keys(&mut editor, &[Escape]);
+    // Shift and Alt chords are not navigation.
+    let cursor = editor.cursor();
+    let mut ctrl_shift = control();
+    ctrl_shift.left_shift = true;
+    press(&mut editor, Home, ctrl_shift);
+    let mut ctrl_alt = control();
+    ctrl_alt.left_alt = true;
+    press(&mut editor, End, ctrl_alt);
+    assert_eq!(editor.cursor(), cursor);
+    // Movement changes no CSV and counts no edit or refusal.
+    assert_eq!(export(&editor), before);
+    assert_eq!((editor.edits(), editor.refusals()), (edits, refusals));
+    assert_eq!(editor.draft(), None);
+    assert_eq!(editor.refusal(), None);
+}
+
+#[test]
+fn control_edge_navigation_is_safe_on_an_empty_table() {
+    let table = Table::import(b"", NATIVE_LIMITS).unwrap();
+    let mut editor = Editor::new(table, vec![]).unwrap();
+    assert_eq!((editor.table().rows(), editor.table().columns()), (0, 0));
+    for key in [Home, End, Up, Down, Left, Right] {
+        press(&mut editor, key, control());
+        assert_eq!(editor.cursor(), (0, 0));
+    }
+    assert_eq!(export(&editor), "");
+    assert_eq!((editor.edits(), editor.refusals()), (0, 0));
+    assert_eq!(editor.refusal(), None);
+}
+
+#[test]
+fn edits_count_stored_changes_and_held_enter_never_toggles_the_draft() {
+    for enter in [Enter, KeypadEnter] {
+        let mut editor = Editor::sample().unwrap();
+        let before = export(&editor);
+        let repeat = KeyboardEvent {
+            key: enter,
+            action: KeyAction::Repeat,
+            modifiers: KeyboardModifiers::default(),
+        };
+        keys(&mut editor, &[enter, enter]);
+        assert_eq!(editor.edits(), 0);
+        editor.key(repeat);
+        assert_eq!(editor.draft(), None);
+        keys(&mut editor, &[Down, Right, Digit2]);
+        editor.key(repeat);
+        assert_eq!(editor.draft(), Some("2"));
+        keys(&mut editor, &[enter]);
+        assert_eq!(editor.draft(), None);
+        assert_eq!(editor.edits(), 0);
+        assert_eq!(export(&editor), before);
+        keys(&mut editor, &[Digit3, enter, Delete, Delete]);
+        assert_eq!(editor.edits(), 2);
+        assert_eq!(editor.table().cell(1, 1), Some(""));
+        keys(&mut editor, &[X, enter]);
+        editor.key(repeat);
+        assert_eq!(editor.draft(), Some("x"));
+        assert_eq!(editor.refusals(), 1);
+        assert_eq!(editor.edits(), 2);
+    }
 }

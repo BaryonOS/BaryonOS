@@ -32,6 +32,7 @@ enum Change {
 pub enum Refusal {
     NotANumber,
     NumberTooLarge,
+    HeaderInUse,
     Table(Error),
 }
 
@@ -177,6 +178,10 @@ impl Editor {
 
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
+        self.commit_cell(row, column, text).map(|_| ())
+    }
+
+    fn commit_cell(&mut self, row: usize, column: usize, text: &str) -> Result<Change, Refusal> {
         let kind = self
             .kind(column)
             .ok_or(Refusal::Table(Error::CellOutOfBounds))?;
@@ -187,15 +192,23 @@ impl Editor {
         } else {
             text
         };
+        // Compare after normalisation, so e.g. 2 and 2.00 are the same edit.
+        if self.table.cell(row, column) == Some(text) {
+            return Ok(Change::View);
+        }
         self.table
             .set_cell(row, column, text)
-            .map_err(Refusal::Table)
+            .map_err(Refusal::Table)?;
+        Ok(Change::Content)
     }
 
     /// One key from the focused-app input stream. Releases are ignored;
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
     pub fn key(&mut self, event: KeyboardEvent) {
-        if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
+        if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
+            || (event.action == KeyAction::Repeat
+                && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
+        {
             return;
         }
         let m = event.modifiers;
@@ -230,8 +243,8 @@ impl Editor {
         match key {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 let text = self.draft.take().unwrap_or_default();
-                match self.set(self.row, self.column, &text) {
-                    Ok(()) => Ok(Change::Content),
+                match self.commit_cell(self.row, self.column, &text) {
+                    Ok(change) => Ok(change),
                     Err(refusal) => {
                         // Keep the draft so the user can correct it.
                         self.draft = Some(text);
@@ -285,6 +298,20 @@ impl Editor {
             }
             (Home, false, false, false) => self.column = 0,
             (End, false, false, false) => self.column = columns.saturating_sub(1),
+            // Ctrl jumps to the sheet edges and keeps the other coordinate;
+            // saturating arithmetic keeps zero-sized tables safe.
+            (Home, false, true, false) => {
+                self.row = 0;
+                self.column = 0;
+            }
+            (End, false, true, false) => {
+                self.row = rows.saturating_sub(1);
+                self.column = columns.saturating_sub(1);
+            }
+            (Up, false, true, false) => self.row = 0,
+            (Down, false, true, false) => self.row = rows.saturating_sub(1),
+            (Left, false, true, false) => self.column = 0,
+            (Right, false, true, false) => self.column = columns.saturating_sub(1),
             (Enter | KeypadEnter | F2, false, false, false) if rows > 0 => {
                 let current = self.table.cell(row, column).unwrap_or("");
                 // Cells beyond the draft budget are never truncated silently.
@@ -295,8 +322,7 @@ impl Editor {
                 return Ok(Change::View);
             }
             (Delete, false, false, false) if rows > 0 => {
-                self.set(row, column, "")?;
-                return Ok(Change::Content);
+                return self.commit_cell(row, column, "");
             }
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
@@ -325,6 +351,9 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
+                if row == 0 && rows > 1 {
+                    return Err(Refusal::HeaderInUse);
+                }
                 table(self.table.delete_row(row))?;
                 self.row = row.min(self.table.rows().saturating_sub(1));
                 return Ok(Change::Content);
