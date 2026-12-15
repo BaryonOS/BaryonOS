@@ -957,6 +957,20 @@ fn product_link_refills_across_generation_wraps_without_resetting_epoch() {
 }
 
 #[test]
+fn product_link_survives_half_hour_cycles_on_the_guest_clock() {
+    let mut m = LinkMonitor::new(FEATURE_STATUS, 1024).unwrap();
+    m.observe_at(0, 0, true).unwrap();
+    for cycle in 1..=513u64 {
+        let tick = cycle * 30 * 60 * 100;
+        let edge = cycle * 2;
+        m.observe_at(tick, (edge - 1) as u8, false).unwrap();
+        assert_eq!(m.state(), Ok(Some((edge, false))));
+        m.observe_at(tick + 1, edge as u8, true).unwrap();
+        assert_eq!(m.state(), Ok(Some((edge + 1, true))));
+    }
+}
+
+#[test]
 fn product_link_refill_uses_only_elapsed_ticks_and_never_revives_a_fault() {
     for tick in [108, 109] {
         let mut m = LinkMonitor::new(FEATURE_STATUS, 1).unwrap();

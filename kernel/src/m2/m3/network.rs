@@ -1095,7 +1095,7 @@ pub(super) mod link {
                 epoch,
             );
         }
-        // epoch <= BUDGET + 1: the shift cannot lose bits.
+        // At most 1 + BUDGET + elapsed PIT ticks / 10, below 2^63 even at u64::MAX.
         Ok(epoch << 1 | u64::from(up))
     }
 
