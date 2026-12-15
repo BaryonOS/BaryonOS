@@ -154,8 +154,25 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
-def evaluate_product(case: str, serial: bytes, link_control: dict | None = None) -> tuple[bool, str | None]:
-    """Product-image verdict before the settle; the runner adds the liveness rule."""
+def apps_ready(serial: bytes) -> bool:
+    """The latest init snapshot must show all six roles before settling."""
+    begin = b"WINDOW:INIT:SNAPSHOT:BEGIN"
+    end = b"WINDOW:INIT:SNAPSHOT:END"
+    lines = serial.split(b"\n")[:-1]
+    if begin not in lines:
+        return False
+    final = lines[len(lines) - lines[::-1].index(begin):]
+    if final.count(end) != 1:
+        return False
+    masks = [line for line in final[:final.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
+    return masks == [b"WINDOW:INITMASK:00000000000000000063"]
+
+
+def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
+                     feature: str = FEATURES[0]) -> tuple[bool, str | None]:
+    """Product-image verdict before the settle. The runner adds the liveness rule."""
+    if feature == "native-window-session-apps" and not apps_ready(serial):
+        return False, "missing complete six-role window init snapshot"
     if case == "default":
         return evaluate(serial)
     try:
@@ -345,7 +362,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if settled is None and evaluate_product(case, serial, evidence)[0]:
+                if settled is None and evaluate_product(case, serial, evidence, feature=feature)[0]:
                     settled = time.monotonic() + settle
                 if settled is not None and process.poll() is None:
                     observed = time.monotonic()
@@ -375,7 +392,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         serial = b""
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control)
+    passed, error = evaluate_product(case, serial, link_control, feature=feature)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
