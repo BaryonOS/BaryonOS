@@ -525,6 +525,12 @@ pub fn suspend(power: Handle) -> Result<(), Error> {
     zero_return(call(0x91, [power.raw(), 0, 0, 0, 0, 0]))
 }
 
+/// B01 internal LOCK. Only init's POWER handle authorizes Key Service teardown.
+/// The kernel verifies erasure separately before completing shutdown.
+pub fn lock_keyring(power: Handle) -> Result<(), Error> {
+    zero_return(call(0x92, [power.raw(), 0, 0, 0, 0, 0]))
+}
+
 // A03 session principal, `test-session-principal` profile only
 // (docs/implementation/A03-SESSION-KERNEL-FIXTURE.md), not a published ABI.
 // Handles are passed as raw values so refusal tests can present forged ones;

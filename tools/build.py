@@ -70,7 +70,7 @@ WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-se
 WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-apps", *WINDOW_NET_CLIENT_FEATURES)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
-WINDOW_FEATURES += ("native-window-session-keystate",)
+WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-keylock")
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
