@@ -58,9 +58,9 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
     let viewport = Viewport::new(800, 720, Scale::Percent100, 1).unwrap();
     let frame = Frame::new(view(viewport, &objects));
 
-    let mut nodes = [SemanticNode::EMPTY; 16];
+    let mut nodes = [SemanticNode::EMPTY; 17];
     let count = frame.semantics(&mut nodes).unwrap();
-    assert_eq!(count, 16);
+    assert_eq!(count, 17);
     assert_eq!(
         nodes[..count]
             .iter()
@@ -76,7 +76,7 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
         .any(|node| node.id == SemanticId::NextPage));
     assert_eq!(nodes[count - 1].id, SemanticId::Status);
 
-    let mut short = [SemanticNode::EMPTY; 15];
+    let mut short = [SemanticNode::EMPTY; 16];
     assert!(frame.semantics(&mut short).is_err());
     assert!(short.iter().all(|node| node.id == SemanticId::Empty));
 }
@@ -209,6 +209,8 @@ fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library(
             for (width, height, scale) in [
                 (1280, 720, Scale::Percent100),
                 (1920, 1080, Scale::Percent200),
+                (320, 288, Scale::Percent100),
+                (640, 576, Scale::Percent200),
                 (320, 300, Scale::Percent100),
                 (640, 600, Scale::Percent200),
                 (320, 240, Scale::Percent100),
@@ -248,6 +250,15 @@ fn search_miss_renders_distinct_empty_copy_and_clearing_it_restores_the_library(
                         }),
                         "{width}x{height}, {scale:?}, high contrast {high_contrast}: search miss reused empty-library copy"
                     );
+                    // The button is painted before the empty copy. Neither the
+                    // title nor a second body line may overwrite its pixels.
+                    let button = layout.recently_deleted.physical(scale);
+                    for y in button.y..button.y + button.height {
+                        let start = (y * width + button.x) as usize;
+                        let end = start + button.width as usize;
+                        assert_eq!(&empty[start..end], &missing[start..end],
+                                   "empty copy overlaps Recently deleted at {width}x{height}, y={y}");
+                    }
                     ui.set_search_query("").unwrap();
                     let mut cleared_view = ui.view();
                     cleared_view.high_contrast = high_contrast;
@@ -861,23 +872,22 @@ fn sr11_library_failure_status_fits_below_the_rows() {
         let last = layout.object(rows - 1);
         let row_floor = last.y + last.height + 1;
         assert_status_fits(view(viewport, &objects), layout.status.x, row_floor);
-        // An unbreakable name wraps past its row: the status grows only below
-        // it, else keeps its layout rect (no free space, as at height 240).
-        let name = core::str::from_utf8(&long[0].name).unwrap();
-        let names = (0..rows)
-            .map(|row| {
-                let rect = layout.object(row);
-                rect.y + 6 + wrapped_lines(name, rect.width - 96, *scale) * design::LINE_HEIGHT
-            })
-            .max()
-            .unwrap();
+        // A long name may be elided but must never paint in the footer.
+        let pixels = image(&Frame::new(view(viewport, &objects)), *width, *height);
+        let titled = image(&Frame::new(view(viewport, &long)), *width, *height);
+        let footer = ((last.y + last.height) * scale.factor() * width) as usize;
+        assert_eq!(
+            pixels[footer..],
+            titled[footer..],
+            "name overflow at {width}x{height}"
+        );
         for status in failures() {
             let mut state = view(viewport, &long);
             state.status = status;
             let area = Frame::new(state).status_area();
             assert!(
-                area == layout.status || area.y >= names.max(row_floor) + 16,
-                "{width}x{height} {status:?}: status meets a wrapped name"
+                area == layout.status || area.y >= row_floor + 16,
+                "{width}x{height} {status:?}: status meets the last row"
             );
         }
     }
@@ -923,6 +933,9 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::ClipboardSelection,
         Status::ClipboardTooLong,
         Status::ClipboardUnavailable,
+        Status::Deleted,
+        Status::Undeleted,
+        Status::Purged,
     ]
     .into_iter()
     .chain(failures())
@@ -956,6 +969,8 @@ fn sr11_every_status_fits_on_every_compact_screen() {
             Screen::Organize,
             Screen::History,
             Screen::Filter,
+            Screen::Deleted,
+            Screen::ConfirmPurge,
         ] {
             for status in every_status() {
                 let mut state = view(viewport, &objects);
@@ -994,6 +1009,16 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         Weight::Regular,
                         viewport.scale() == Scale::Percent200,
                     );
+                    assert_eq!(
+                        (area.x, area.y, area.width, area.height),
+                        (
+                            24,
+                            viewport.logical_height() - 40,
+                            viewport.logical_width() - 48,
+                            small.height().div_ceil(viewport.scale().factor())
+                        ),
+                        "{at}"
+                    );
                     let fits = |label: &str| {
                         small.measure(label).div_ceil(viewport.scale().factor())
                             <= viewport.logical_width() - 48
@@ -1004,7 +1029,7 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                         "{at}: compact copy although the full label fits"
                     );
                 }
-                if matches!(screen, Screen::Material | Screen::Editor) {
+                {
                     let mut nodes = [SemanticNode::EMPTY; 64];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let node = nodes[..count]

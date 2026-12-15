@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "a1b4322243f620ef57d3636ad0a4230371c391fb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-recovery-1215",
+  "task": "FR-O03 review of the recovery stop barrier and retained-name validation",
+  "previous_score": 46,
+  "summary": "The corrected F12 baseline passed eight host gate tests. The SDK rejected the overlong retained name under the real version selector. All 68 SDK tests passed. The normal, delete, undelete and purge probes each passed with QEMU exit 33. These probe results do not establish full product or hardware acceptance. FR-O03 remains open."
+}

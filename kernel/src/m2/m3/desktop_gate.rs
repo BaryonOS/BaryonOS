@@ -17,6 +17,7 @@ pub struct Frame {
 #[derive(Default)]
 pub struct Gate {
     phase: u8,
+    deleted_stop: Option<(u64, u64, u64)>,
     generation: u64,
     object: u64,
     revision: u64,
@@ -28,6 +29,7 @@ impl Gate {
     pub const fn new() -> Self {
         Self {
             phase: 0,
+            deleted_stop: None,
             generation: 0,
             object: 0,
             revision: 0,
@@ -55,6 +57,29 @@ impl Gate {
                 && f.draft_sum == self.sum
                 && f.f12 > self.f12;
         }
+        // A no-save stop is armed only by a clean Recently deleted view.
+        // On return to Files, sample F12 again so an earlier press cannot
+        // close the restored view. Saving still requires the full normal chain.
+        if self.phase == 0
+            && !recovery
+            && f.save_acks == 0
+            && f.dirty == 0
+            && (f.screen == 8 || (f.screen == 1 && self.deleted_stop.is_some()))
+        {
+            if let Some((screen, generation, presses)) = self.deleted_stop {
+                if f.generation < generation {
+                    return false;
+                }
+                if screen == f.screen {
+                    return f.f12 > presses;
+                }
+                // A screen transition consumes all presses sampled so far,
+                // even if the generation did not advance.
+            }
+            self.deleted_stop = Some((f.screen, f.generation, f.f12));
+            return false;
+        }
+        self.deleted_stop = None;
         if f.generation <= self.generation || f.dirty != 0 {
             return false;
         }
@@ -122,6 +147,57 @@ mod tests {
             ..Frame::default()
         }
     }
+    #[test]
+    fn unsaved_view_stops_only_clean_after_f12_outside_recovery() {
+        let view = |screen, dirty, save_acks, f12| Frame {
+            generation: 3,
+            screen,
+            dirty,
+            save_acks,
+            f12,
+            ..Frame::default()
+        };
+        let mut gate = Gate::new();
+        assert!(!gate.observe(view(1, 0, 0, 1), false, 14, 42));
+        assert!(!gate.observe(view(8, 0, 0, 1), false, 14, 42));
+        assert!(!gate.observe(view(8, 0, 0, 1), false, 14, 42));
+        assert!(gate.observe(view(8, 0, 0, 2), false, 14, 42));
+        let mut restored = view(1, 0, 0, 2);
+        restored.generation += 1;
+        assert!(!gate.observe(restored, false, 14, 42));
+        restored.f12 += 1;
+        assert!(gate.observe(restored, false, 14, 42));
+        for f in [
+            view(8, 0, 0, 0),
+            view(8, 1, 0, 1),
+            view(8, 0, 1, 1),
+            view(2, 0, 0, 1),
+            view(9, 0, 0, 1),
+        ] {
+            assert!(!Gate::new().observe(f, false, 14, 42));
+        }
+        assert!(!Gate::new().observe(view(1, 0, 0, 1), true, 14, 42));
+    }
+    #[test]
+    fn screen_change_consumes_f12_even_at_the_same_generation() {
+        let mut gate = Gate::new();
+        let mut f = Frame {
+            screen: 8,
+            generation: 3,
+            f12: 1,
+            ..Frame::default()
+        };
+        assert!(!gate.observe(f, false, 14, 42));
+        f.screen = 1;
+        f.f12 = 2;
+        assert!(!gate.observe(f, false, 14, 42));
+        f.screen = 8;
+        f.generation += 1;
+        assert!(!gate.observe(f, false, 14, 42));
+        f.f12 += 1;
+        assert!(gate.observe(f, false, 14, 42));
+    }
+
     #[test]
     fn save_alone_and_more_keys_cannot_stop() {
         let mut g = Gate::new();

@@ -109,6 +109,9 @@ fn exercise_states(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
     dialog.focus = Focus::SaveAndBack;
     visit("dialog", dialog);
     let mut menu = editor;
+    // Preserve the frozen synthetic menu with both action styles enabled.
+    // The controller tests exercise real read-only and new-draft policy.
+    menu.revision = 1;
     menu.document_menu = Some(DocumentMenu {
         bounds: nieuw_os_materiaal::Rect {
             x: 24,
@@ -156,6 +159,37 @@ fn viewports() -> impl Iterator<Item = Viewport> {
 }
 
 #[test]
+fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
+    for viewport in viewports() {
+        exercise_states(viewport, |name, mut state| {
+            if name != "menu" {
+                return;
+            }
+            let bounds = state
+                .document_menu
+                .unwrap()
+                .item(4)
+                .physical(viewport.scale());
+            state.tool = DocumentTool::Write;
+            state.editable = true;
+            assert!(state.can_save && state.revision == 1);
+            let enabled = pixels(state);
+            state.revision = 0;
+            let disabled = pixels(state);
+            let mut changed = false;
+            for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
+                if *a != b {
+                    let i = i as u32;
+                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        });
+    }
+}
+
+#[test]
 fn default_source_fingerprints() {
     // Frozen after integrating Veld with the current Horizon baseline. Includes
     // all 12 states per viewport, so high contrast must not alter default pixels.
@@ -173,22 +207,23 @@ fn default_source_fingerprints() {
     // Files control focus (12 Dec 2026): only the rounded outlines of New
     // and the dialog Save button changed. Restoring the former stroke and outset
     // reproduced all twelve prior hashes. The scan-line test checks the gap.
+    // FR-O03 reserves space for Recently deleted in Files at both scales.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0xf6f70a637d9039f7,
-            0xfd52cfe61e777e46,
-            0xdef399a2a9bf1085,
-            0xb1f4d394a0c16d8a,
-            0x6aeb0d3a70389c97,
-            0x078f14c5d32c74b6,
+            0x298f64df4643c60c,
+            0x7f937d16e1ce1f5f,
+            0xb18b53965ddb9546,
+            0x54940d7eff1f5628,
+            0x6e618e336690ac7c,
+            0x00c3b22d81e1d7f8,
         ],
         "nl" => [
-            0xc5f7db33073fae6a,
-            0xaa93673f091a6ddc,
-            0x215b504b33cec5ed,
-            0x9e0ab666484503d3,
-            0xd13ad03df5f523a0,
-            0x4491ba4d49b8f52c,
+            0x7906b37dad182013,
+            0xe433d336f0f2176b,
+            0xc8ad263fcc47e217,
+            0x33b32d79e5e0331e,
+            0x75cf1ab18da41ada,
+            0x8429ee25107adf49,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
