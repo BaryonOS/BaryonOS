@@ -255,9 +255,9 @@ freestanding build, whose crate list contains no aws-lc/rcgen):
 | rustls (dev features `aws_lc_rs,std,tls12`) | 0.23.49 | Apache-2.0 OR ISC OR MIT | Existing pin; normal graph stays `custom-provider` only |
 | rustls-webpki (dev feature `alloc`) | 0.103.16 | ISC | Existing transitive pin; no longer used by the tests since N03-T2c (SPKI now via rustls `ParsedCertificate`) |
 | rcgen (`aws_lc_rs`, no default features) | 0.14.12 | MIT OR Apache-2.0 | `build = false`; no `ring` selected |
-| aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs. Also a direct dev-dependency (`=1.19.0`, feature `aws-lc-sys` only, the version rustls already locks) so the B1 record test takes its key and IV as owned `rand::generate` output |
-| aws-lc-sys | 0.47.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | `builder/main.rs` compiles bundled AWS-LC C/assembly; local build script reported `Building with: CC` (cmake unused); needs a host C compiler |
-| cc, cmake, jobserver, shlex, find-msvc-tools, dunce, fs_extra, pkg-config, libc | lockfile | MIT OR Apache-2.0 family (dunce: CC0-1.0 OR MIT-0 OR Apache-2.0; fs_extra: MIT) | aws-lc-sys build helpers |
+| aws-lc-rs | 1.20.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs. Also a direct dev-dependency (`=1.20.0`, feature `aws-lc-sys` only, the same version selected for rustls) so the B1 record test takes its key and IV as owned `rand::generate` output |
+| aws-lc-sys | 0.48.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | `builder/main.rs` compiles bundled AWS-LC C/assembly; the host tests require a C compiler |
+| cc, cmake, jobserver, shlex, find-msvc-tools, dunce, pkg-config, libc | lockfile | MIT OR Apache-2.0 family (dunce: CC0-1.0 OR MIT-0 OR Apache-2.0) | aws-lc-sys build helpers |
 | time, time-core, deranged, num-conv, powerfmt, yasna | lockfile | MIT OR Apache-2.0 | rcgen certificate encoding |
 
 The lockfile also lists optional packages (for example x509-parser, ring
