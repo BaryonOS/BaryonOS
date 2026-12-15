@@ -26,6 +26,7 @@ volume-core = { path = "../../../services/volume" }
 [dev-dependencies]
 capability-core = { path = "../../../crates/capability-core" }
 kernel-core = { path = "../../../crates/kernel-core" }
+nieuw-os-window-session = { path = "../window-session" }
 
 [[bin]]
 name = "materiaal-app"

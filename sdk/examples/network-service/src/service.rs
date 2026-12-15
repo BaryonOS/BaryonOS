@@ -43,6 +43,10 @@ fn bump(offset: u64) {
 fn link_down(error: nieuw_os_sdk_runtime::Error) -> bool {
     error == nieuw_os_sdk_runtime::Error::Kernel(native::NET_LINK_DOWN)
 }
+/// 0x74 refusals: the device is unusable for the rest of the boot (no NIC,
+/// quarantine or any stop), or it lacks VIRTIO_NET_F_STATUS (link assumed up).
+const NET_OFFLINE: nieuw_os_sdk_runtime::Error = nieuw_os_sdk_runtime::Error::Kernel(-14);
+const NET_NO_STATUS: nieuw_os_sdk_runtime::Error = nieuw_os_sdk_runtime::Error::Kernel(-15);
 fn now() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(3))
 }
@@ -62,7 +66,7 @@ struct Pending {
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds; a failed read is an error, never a constant
-/// fallback. A busy broker is waited out for at most BUSY_TICKS; one draw then
+/// fallback. Wait up to BUSY_TICKS or 100,000 yields. One draw then
 /// waits for at most 100,000 yielding polls or until the
 /// keyring's 64-tick device timeout, whichever ends first. After that timeout
 /// the keyring broker stays offline for every grant for the rest of the boot.
@@ -72,14 +76,14 @@ struct Entropy {
 }
 /// The broker serves one request at a time. Another holder keeps it busy
 /// (EAGAIN) for at most its 64-tick device deadline plus the 64-tick completed
-/// lease; two such cycles are waited out by the clock, not by a yield count
+/// lease. Allow two cycles, with a second bound if the clock stalls
 /// (a yield takes far longer on hosted TCG than locally).
 const BUSY_TICKS: u64 = 256;
 fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
     let deadline = native::monotonic_ticks()
         .map_err(|_| ())?
         .saturating_add(BUSY_TICKS);
-    loop {
+    for _ in 0..100_000 {
         match native::entropy_request(source, length) {
             Err(error)
                 if error.is_again() && native::monotonic_ticks().map_err(|_| ())? < deadline =>
@@ -89,6 +93,7 @@ fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
             ticket => return ticket.map_err(|_| ()),
         }
     }
+    Err(())
 }
 impl RandomSource for Entropy {
     type Error = ();
@@ -112,8 +117,22 @@ struct Bridge {
     link: Option<(u64, bool)>,
     /// A changed `(epoch, up)` sampled before the loop read its clock.
     seen: Option<(u64, bool)>,
+    /// Resident profile: a broker error on an offline device degrades
+    /// instead of exiting (B C2 on #998); every other profile still fails.
+    degrade: bool,
+    /// The broker reported the device offline; set only when `degrade`.
+    offline: bool,
 }
 impl Bridge {
+    /// A refused or failed broker call: final for the service, unless this is
+    /// the resident profile and the kernel reports the device offline.
+    fn broker_error(&mut self, code: u64) {
+        if self.degrade && native::net_link(self.source) == Err(NET_OFFLINE) {
+            self.offline = true;
+        } else {
+            fail(code)
+        }
+    }
     /// Queries the link before the loop reads its clock, so the tick handed to
     /// link_down/link_up is never earlier than the kernel's edge tick.
     fn observe_link(&mut self) {
@@ -171,7 +190,7 @@ impl Bridge {
                     bump(TX_EDGE_COMPLETED)
                 }
                 Err(e) if e.is_again() => {}
-                Err(_) => fail(12),
+                Err(_) => return self.broker_error(12),
             }
         }
         if usable && service.can_receive_frame() {
@@ -189,7 +208,7 @@ impl Bridge {
                 // The link went down since the last query; the next loop
                 // observes the new epoch.
                 Err(e) if e.is_again() || link_down(e) => {}
-                Err(_) => fail(15),
+                Err(_) => return self.broker_error(15),
             }
         }
         // Once both owners retired no configuration is needed any more.
@@ -238,7 +257,7 @@ impl Bridge {
                     }
                     // Refused before submission; the frame stays queued.
                     Err(e) if e.is_again() || link_down(e) => {}
-                    Err(_) => fail(13),
+                    Err(_) => self.broker_error(13),
                 }
             }
         }
@@ -331,11 +350,159 @@ impl Bridge {
 pub extern "C" fn _start() -> ! {
     run()
 }
+mod lease_report;
+use lease_report::{RESIDENT_GATEWAY, RESIDENT_PREFIX, RESIDENT_SEQUENCE};
+const RESIDENT_LINK_EPOCH: u64 = 712;
+/// `Service` has two fixed client slots. The resident manifest issues no
+/// endpoint to or from this process, so no message can ever name these
+/// senders; they only satisfy the library's distinct non-zero rule.
+const NO_CLIENTS: [u64; 2] = [u64::MAX, u64::MAX - 1];
+/// Desktop-session profile (`native-window-session-net`): DHCP on the granted
+/// NIC and a lease report for the kernel's read-only status record. No client
+/// or control channel, no destination reachable by anyone, and no exit.
+/// The carrier is followed through 0x74 (product feature `native-net-link`):
+/// a down edge withdraws the lease, an up edge acquires one again. Without a
+/// NIC, or once the device is offline, the service withdraws, keeps
+/// reporting and sleeps in bounded waits instead of exiting (B C2 on #998).
+#[inline(never)]
+fn resident() -> ! {
+    let epoch = support::word(40);
+    let source = NetworkSource::from_handle(handle(48));
+    let entropy = EntropySource::from_handle(handle(104));
+    if epoch == 0
+        || source.handle() == entropy.handle()
+        || [56, 64, 72, 80, 88, 96, 152, 160]
+            .iter()
+            .any(|at| support::word(*at) != 0)
+    {
+        fail(4)
+    }
+    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
+    let mut seed = [0; 8];
+    native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
+    let random_seed = u64::from_le_bytes(seed);
+    seed.fill(0);
+    let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
+    let (mut ra, mut rb, mut ta, mut tb) = ([0; 4096], [0; 4096], [0; 4096], [0; 4096]);
+    let unused = Destination {
+        ipv4: [192, 0, 2, 1],
+        tcp_first: 9,
+        tcp_count: 1,
+        udp_port: 0,
+    };
+    let mut service = Service::new_dhcp(
+        DhcpConfiguration {
+            epoch,
+            pids: NO_CLIENTS,
+            link: LinkConfig {
+                mac: [2, 0, 0, 0, 0, 7],
+                random_seed,
+            },
+            destinations: [unused; 2],
+        },
+        Buffers {
+            storage: &mut storage,
+            rx_frame: &mut rx,
+            tx_frame: &mut tx,
+            rx_sockets: [&mut ra, &mut rb],
+            tx_sockets: [&mut ta, &mut tb],
+        },
+        ProbeTiming::new(0, 100, 100).unwrap_or_else(|_| fail(9)),
+        // SAFETY: DNS is const-initialised; this is the only reference ever
+        // taken, kept for the process lifetime, one thread.
+        unsafe { &mut *ptr::addr_of_mut!(DNS) },
+        now(),
+    )
+    .unwrap_or_else(|_| fail(9));
+    let mut bridge = Bridge {
+        source,
+        pending: None,
+        rx: [0; 1514],
+        dhcp: Some(Entropy {
+            source: entropy,
+            draws: 0,
+        }),
+        watch: true,
+        link: None,
+        seen: None,
+        degrade: true,
+        offline: false,
+    };
+    let mut reported = None;
+    let mut reported_link_epoch = 0;
+    let mut withdrawn = false;
+    support::put(400, 1);
+    loop {
+        if bridge.watch && !bridge.offline {
+            // Sampled before the clock, as observe_link does.
+            match native::net_link(source) {
+                Ok(sample) if bridge.link.map(|l| l.0) != Some(sample.0) => {
+                    bridge.seen = Some(sample)
+                }
+                Ok(_) => {}
+                Err(e) if e.is_again() => {}
+                Err(NET_OFFLINE) => bridge.offline = true,
+                Err(NET_NO_STATUS) => {
+                    bridge.watch = false;
+                    service.link_up(now()).unwrap_or_else(|_| fail(38));
+                }
+                Err(_) => fail(42),
+            }
+        }
+        let tick = now();
+        if !bridge.offline {
+            bridge.step(&mut service, tick);
+        }
+        if bridge.offline && !withdrawn {
+            // Final for this boot: the broker never brings a stopped device
+            // back. Withdraw a configuration the link may still carry.
+            if !bridge.watch || bridge.link.is_some_and(|l| l.1) {
+                service.link_down(tick).unwrap_or_else(|_| fail(41));
+            }
+            bridge.pending = None;
+            withdrawn = true;
+        }
+        bump(408);
+        let lease = service
+            .dhcp_configuration(tick)
+            .unwrap_or_else(|_| fail(39))
+            .map(|l| {
+                let gateway = l.routers().first().copied().unwrap_or([0; 4]);
+                (l.address, l.prefix_len, gateway)
+            });
+        let link_epoch = bridge.link.map_or(0, |(epoch, _)| epoch);
+        if lease != reported || link_epoch != reported_link_epoch {
+            let (address, prefix, gateway) = lease.unwrap_or(([0; 4], 0, [0; 4]));
+            bump(RESIDENT_SEQUENCE);
+            support::put(584, u64::from(u32::from_be_bytes(address)));
+            support::put(RESIDENT_GATEWAY, u64::from(u32::from_be_bytes(gateway)));
+            support::put(RESIDENT_PREFIX, u64::from(prefix));
+            support::put(RESIDENT_LINK_EPOCH, link_epoch);
+            if lease != reported {
+                bump(if lease.is_some() { 560 } else { 568 });
+            }
+            bump(RESIDENT_SEQUENCE);
+            reported = lease;
+            reported_link_epoch = link_epoch;
+        }
+        support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));
+        if bridge.offline {
+            // Degraded: no device work is left, so sleep instead of spinning.
+            native::ipc_wait(&[], now().saturating_add(100)).unwrap_or_else(|_| fail(43));
+        } else {
+            native::yield_now().unwrap_or_else(|_| fail(28));
+        }
+    }
+}
 #[inline(never)]
 fn run() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(1));
     if support::word(32) != MAGIC {
         fail(2)
+    }
+    if support::word(176) == 3 {
+        resident()
     }
     let epoch = support::word(40);
     let source = NetworkSource::from_handle(handle(48));
@@ -470,6 +637,20 @@ fn run() -> ! {
         )
     }
     .unwrap_or_else(|_| fail(9));
+    // Trusted manifest word only: the N04 subgrant profile holds slot 1
+    // ungranted until the policy authority subgrants it (ADR-NET-ISSUER 2A).
+    let subgrant = match support::word(216) {
+        0 => false,
+        1 if control.is_some() => true,
+        _ => fail(43),
+    };
+    if subgrant
+        && !service
+            .hold_for_subgrant(1, now())
+            .unwrap_or_else(|_| fail(43))
+    {
+        fail(43)
+    }
     if dhcp && !watch {
         // Startup link notification only; link control is out of this profile.
         service.link_up(now()).unwrap_or_else(|_| fail(38));
@@ -485,12 +666,15 @@ fn run() -> ! {
         watch,
         link: None,
         seen: None,
+        degrade: false,
+        offline: false,
     };
-    let mut leased: Option<u64> = None;
+    let mut leased = None;
     let mut pending: [Option<wire::Packet>; 2] = [None, None];
     let mut disabled = [false; 2];
     let mut drain = false;
     let mut revoked_at = 0;
+    let mut subgranted_at = 0;
     support::put(LIVE_SOCKETS, service.live_sockets());
     support::put(400, 1);
     loop {
@@ -499,24 +683,14 @@ fn run() -> ! {
         bridge.step(&mut service, tick);
         bump(408);
         if dhcp {
-            let address = service
+            let lease = service
                 .dhcp_configuration(tick)
                 .unwrap_or_else(|_| fail(39))
-                .map(|lease| u64::from(u32::from_be_bytes(lease.address)));
-            if address != leased {
-                if let Some(address) = address {
-                    bump(560);
-                    if support::word(576) == 0 {
-                        support::put(576, address);
-                    }
-                    support::put(584, address);
-                    support::put(616, tick);
-                } else {
-                    bump(568);
-                    support::put(592, tick);
-                }
-                leased = address;
-            }
+                .map(|lease| {
+                    let gateway = lease.routers().first().copied().unwrap_or([0; 4]);
+                    (lease.address, lease.prefix_len, gateway)
+                });
+            lease_report::publish(&mut leased, lease, tick);
             support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));
         }
         if let Some((endpoint, pid)) = control {
@@ -532,7 +706,7 @@ fn run() -> ! {
                     // endpoint may stop the service or withdraw an app grant.
                     if message.sender() != pid
                         || message.tag() != CONTROL
-                        || !matches!(p.len(), 16 | 24)
+                        || !matches!(p.len(), 16 | 24 | 40)
                         || word(8) != epoch
                     {
                         fail(18)
@@ -552,6 +726,24 @@ fn run() -> ! {
                             let handled = now();
                             service.revoke(slot, handled).unwrap_or_else(|_| fail(31));
                             revoked_at = handled.max(1);
+                        }
+                        (b"NETSUB01", 40) if subgrant => {
+                            let slot = |at| {
+                                usize::try_from(word(at))
+                                    .ok()
+                                    .filter(|slot| *slot < 2)
+                                    .unwrap_or_else(|| fail(18))
+                            };
+                            let (parent, child) = (slot(16), slot(24));
+                            let port = u16::try_from(word(32)).unwrap_or_else(|_| fail(18));
+                            let handled = now();
+                            // A refused subgrant leaves the child held: Access only.
+                            if service
+                                .subgrant(parent, child, port, handled)
+                                .unwrap_or_else(|_| fail(44))
+                            {
+                                subgranted_at = handled.max(1);
+                            }
                         }
                         _ => fail(18),
                     }
@@ -644,6 +836,7 @@ fn run() -> ! {
             (536, u64::from(disabled[0]) | (u64::from(disabled[1]) << 1)),
             (544, service.revoked_mask()),
             (552, revoked_at),
+            (624, subgranted_at),
             (LIVE_SOCKETS, service.live_sockets()),
         ] {
             support::put(at, value)

@@ -158,12 +158,28 @@ class AiLeakSequenceTest(unittest.TestCase):
                 ai_leak_sequence(bad)
 
 
+
+class SubgrantSequenceTest(unittest.TestCase):
+    """A malformed subgrant serial fails the report instead of crashing the runner."""
+
+    def test_repeated_subgrant_marker_is_a_failed_report(self):
+        from run_network_service import sequence
+        serial = (Path(__file__).parent / "data/network-service-subgrant.serial").read_text()
+        release = next(l for l in serial.splitlines() if l.startswith("NETSVC:SUBGRANT_RELEASE_TICKS:"))
+        grant = next(l for l in serial.splitlines() if l.startswith("NETSVC:SUBGRANT_TICKS:"))
+        for name, extra in (("release twice", release), ("grant after release", grant)):
+            bad = serial.replace(release, release + "\n" + extra, 1)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "Duplicate, reordered or late subgrant"):
+                sequence(bad, "subgrant")
+
+
 class AfterPairBoundsTest(unittest.TestCase):
     """ADR-K-SCHED-CONTINUE I4: the service runner bounds each case's AFTER count."""
 
     def test_min_and_max_accepted_max_plus_one_rejected(self):
         from run_network_service import check_after_pairs
-        for case, low, high in (("normal", 0, 2), ("revoke", 0, 3), ("device-reset", 0, 0), ("baseline", 1, 2)):
+        for case, low, high in (("normal", 0, 2), ("revoke", 0, 3), ("device-reset", 0, 0), ("baseline", 1, 2),
+                               ("subgrant", 0, 3)):
             with self.subTest(case):
                 check_after_pairs(case, low)
                 check_after_pairs(case, high)

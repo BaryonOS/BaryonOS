@@ -60,6 +60,181 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules(WIN.replace("\\", "\\\\")), ["windows-user-path"])
 
 
+class PythonSerialExpressions(unittest.TestCase):
+    PRELUDE = ("MANIFESTS = b'NET:MANIFEST:PASS\\nWINDOW:MANIFEST:PASS\\n'\n"
+               "STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)\n")
+    EXPRESSION = "ser" + "ial = MANIFESTS + STARTING + record()"
+    VALUE = "AB12" + "CD34" + "EF"
+
+    def source_rules(self, body, path="tools/probe.py", prelude=PRELUDE):
+        data = (prelude + body).encode() if isinstance(body, str) else prelude.encode() + body
+        names = scan.python_serial_names(path, data)
+        return [rule for number, line in enumerate(scan._text(data), 1)
+                for rule in scan.scan_line(path, line, [], [], names.get(number, ()))]
+
+    def test_composed_console_buffers_from_the_historical_commit_pass(self):
+        truncated = "ser" + 'ial = MANIFESTS + record()[:-len(b"NET:STATUS:END\\n")]'
+        for expression in (self.EXPRESSION, truncated):
+            with self.subTest(expression=expression):
+                body = "def check():\n    " + expression + "\n"
+                self.assertEqual(self.source_rules(body), [])
+                # Without a complete parsed source the text rule remains conservative.
+                self.assertEqual(rules(expression, "tools/probe.py"), ["serial-field"])
+
+    def test_real_values_and_undeclared_opaque_names_are_still_found(self):
+        for assignment in (f'serial = "{self.VALUE}"', f"serial = '{self.VALUE}'",
+                           f"serial = {self.VALUE}", f"serial = {self.VALUE} + record()",
+                           f'serial = "{self.VALUE}" + record()',
+                           "ser" + f'ial = MANIFESTS + "{self.VALUE}"',
+                           "ser" + f"ial = MANIFESTS + b'{self.VALUE}'",
+                           "ser" + f"ial = MANIFESTS + f'{self.VALUE}'",
+                           f'ID_SERIAL = "{self.VALUE}"', f"serial_number = {self.VALUE}"):
+            with self.subTest(assignment=assignment):
+                self.assertEqual(self.source_rules(assignment), ["serial-field"])
+        self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS"), ["serial-field"])
+
+    def test_nested_rhs_literals_keep_the_serial_finding(self):
+        marker = repr(b"NET:STATUS:END\n")
+        scalar = repr(self.VALUE.encode())
+        for expression in (f"wrap({self.VALUE!r})", f"wrap({scalar})", "wrap(12345678)",
+                           f"wrap(f'{self.VALUE}')", "wrap(f'{record()}')", f"wrap([{scalar}])",
+                           f"wrap(({scalar},))", f"wrap({{'entry': {scalar}}})",
+                           f"outer(inner({scalar}))", f"record(value={scalar})", f"{self.VALUE!r}.encode()",
+                           f"record({scalar})[:-len({marker})]",
+                           f"record()[:-len({marker})] + wrap({marker})"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS + " + expression), ["serial-field"])
+
+    def test_status_marker_exemption_requires_the_exact_slice_context(self):
+        marker = repr(b"NET:STATUS:END\n")
+        for expression in (f"record({marker})", f"len({marker})", f"record()[-len({marker}):]",
+                           f"record()[:len({marker})]", f"record()[::len({marker})]",
+                           f"record()[0:-len({marker})]", f"record()[:-len({marker}):1]",
+                           f"record()[:-helpers.len({marker})]", f"record()[:-size({marker})]",
+                           f"record()[:-len({marker}, extra)]", f"record()[:-len({marker}, mode=flag)]",
+                           f"record()[:-len(data={marker})]", "record()[:-len('NET:STATUS:END\\n')]",
+                           "record()[:-len(b'NET:STATUS:END')]", "record()[:-len(b'NET:STATUS:END\\nextra')]"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.source_rules("ser" + "ial = MANIFESTS + " + expression), ["serial-field"])
+
+    def test_module_initializers_must_be_fixed_marker_buffers(self):
+        for value in (self.VALUE, self.VALUE.encode(), self.VALUE + "\n", self.VALUE + " suffix\n",
+                      b"OPAQUE:CONTENT\n", b"NET:STATUS:BEGIN\n", b"NET:MANIFEST:PASS:PAYLOAD\n",
+                      b"NET:MANIFEST:PASS\n" + self.VALUE.encode() + b"\n"):
+            with self.subTest(value=value):
+                prelude = f"MANIFESTS = {value!r}\n"
+                self.assertEqual(self.source_rules(self.EXPRESSION, prelude=prelude), ["serial-field"])
+        for initializer in ("unknown_buffer", "read_buffer()", "f'NET:MANIFEST:PASS\\n'", "b''"):
+            with self.subTest(initializer=initializer):
+                prelude = f"MANIFESTS = {initializer}\n"
+                self.assertEqual(self.source_rules(self.EXPRESSION, prelude=prelude), ["serial-field"])
+        labelled = "BOARD_" + "SERIAL:" + "ABC" + "DEF" + "\n"
+        self.assertEqual(self.source_rules(self.EXPRESSION, prelude=f"MANIFESTS = {labelled!r}\n"),
+                         ["serial-field", "serial-field"])
+
+    def test_any_other_binding_withdraws_the_constant_name_exemption(self):
+        expression = self.EXPRESSION
+        scalar = repr(self.VALUE.encode())
+        for body in (f"def check():\n    MANIFESTS = {scalar}\n    {expression}\n",
+                     f"def check(MANIFESTS):\n    {expression}\n",
+                     f"def check(*, MANIFESTS):\n    {expression}\n",
+                     f"class Device:\n    MANIFESTS = {scalar}\n    {expression}\n",
+                     expression + f"\nMANIFESTS = {scalar}\n",
+                     expression + "\nMANIFESTS = b'NET:MANIFEST:PASS\\n'\n",
+                     expression + "\ndel MANIFESTS\n",
+                     f"(MANIFESTS := {scalar})\n" + expression,
+                     "import device as MANIFESTS\n" + expression,
+                     "from device import MANIFESTS\n" + expression,
+                     "from device import *\n" + expression,
+                     "def MANIFESTS():\n    pass\n" + expression,
+                     "class MANIFESTS:\n    pass\n" + expression,
+                     "try:\n    pass\nexcept Exception as MANIFESTS:\n    " + expression,
+                     "for MANIFESTS in buffers:\n    " + expression,
+                     "with read_buffer() as MANIFESTS:\n    " + expression,
+                     "match buffer:\n    case MANIFESTS:\n        " + expression,
+                     "match buffer:\n    case [*MANIFESTS]:\n        " + expression,
+                     "match buffer:\n    case {'kind': _, **MANIFESTS}:\n        " + expression,
+                     "def check():\n    global MANIFESTS\n    " + expression,
+                     "def outer():\n    MANIFESTS = b''\n    def check():\n"
+                     "        nonlocal MANIFESTS\n        " + expression):
+            with self.subTest(body=body):
+                self.assertEqual(self.source_rules(body), ["serial-field"])
+
+    def test_namespace_references_and_aliases_disable_the_exemption(self):
+        for reference in ("globals", "locals", "vars", "exec", "eval", "compile", "getattr", "setattr",
+                          "delattr", "__import__", "__builtins__", "builtins", "object.__getattribute__",
+                          "object.__setattr__", "object.__delattr__", "record.__globals__", "module.__dict__",
+                          "frame.f_globals", "frame.f_locals", "frame.f_builtins", "sys.modules",
+                          "sys._getframe", "sys._current_frames", "inspect.currentframe", "inspect.stack",
+                          "inspect.getouterframes", "inspect.getinnerframes", "inspect.getmodule",
+                          "inspect.getattr_static", "inspect.getmembers", "operator.attrgetter",
+                          "operator.methodcaller", "importlib.import_module", "generator.gi_frame"):
+            for operation in (f"alias = {reference}\n", f"accept({reference})\n"):
+                with self.subTest(operation=operation):
+                    self.assertEqual(self.source_rules(operation + self.EXPRESSION), ["serial-field"])
+        for imported in ("from helpers import globals as namespace",
+                         "from builtins import exec as execute", "import builtins as runtime",
+                         "from sys import modules as registry", "from sys import _getframe as frame",
+                         "from inspect import currentframe as frame",
+                         "from operator import attrgetter as field",
+                         "from importlib import import_module as load"):
+            with self.subTest(imported=imported):
+                self.assertEqual(self.source_rules(imported + "\n" + self.EXPRESSION), ["serial-field"])
+
+    def test_dynamic_namespace_writes_before_or_after_use_keep_the_text_finding(self):
+        scalar = repr(self.VALUE.encode())
+        for write in (f"globals()['MANIFESTS'] = {scalar}",
+                      f"globals().update(MANIFESTS={scalar})",
+                      f"namespace = globals\nnamespace()['MANIFESTS'] = {scalar}",
+                      f"namespace = locals()\nnamespace['MANIFESTS'] = {scalar}",
+                      f"setattr(module, 'MANIFESTS', {scalar})",
+                      f"namespace = getattr(module, '__' + 'dict__')\nnamespace['MANIFESTS'] = {scalar}",
+                      "execute = exec\nexecute('MANIFESTS = bytes()')",
+                      f"sys.modules[__name__].MANIFESTS = {scalar}",
+                      f"inspect.currentframe().f_globals['MANIFESTS'] = {scalar}",
+                      f"record.__globals__['MANIFESTS'] = {scalar}"):
+            for body in (write + "\n" + self.EXPRESSION, self.EXPRESSION + "\n" + write):
+                with self.subTest(body=body):
+                    self.assertEqual(self.source_rules(body), ["serial-field"])
+
+    def test_namespace_words_in_comments_or_strings_do_not_disable_static_code(self):
+        for suffix in ("  # globals exec __dict__", "; note = 'globals exec __dict__'"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.source_rules(self.EXPRESSION + suffix), [])
+
+    def test_comments_strings_and_docstrings_never_gain_code_exemptions(self):
+        for body in ("# " + self.EXPRESSION, repr(self.EXPRESSION),
+                     '"""\n' + self.EXPRESSION + '\n"""',
+                     "def check():\n    '''\n    " + self.EXPRESSION + "\n    '''\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self.source_rules(body), ["serial-field"])
+
+    def test_only_the_exact_name_match_is_exempted(self):
+        for suffix in (f'; serial_number = "{self.VALUE}"', f'  # serial: {self.VALUE}',
+                       f'; detail = "serial: {self.VALUE}"'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.source_rules(self.EXPRESSION + suffix), ["serial-field"])
+        self.assertEqual(self.source_rules(self.EXPRESSION + f'; path = "{HOME}"; key = "{KEY}"'),
+                         ["home-path", "key-material"])
+        data = (self.PRELUDE + self.EXPRESSION + "  # zz-synthetic-host").encode()
+        line = scan._text(data)[-1]
+        names = scan.python_serial_names("tools/probe.py", data)
+        self.assertEqual(scan.scan_line("tools/probe.py", line, [], ["zz-synthetic-host"], names[3]),
+                         ["local-denylist"])
+
+    def test_unicode_prefixes_use_character_spans_and_leave_later_findings_intact(self):
+        prefixed = "\u00e9 = '\u03bb'; " + self.EXPRESSION
+        self.assertEqual(self.source_rules(prefixed), [])
+        self.assertEqual(self.source_rules(prefixed + f'; serial_number = "{self.VALUE}"'), ["serial-field"])
+
+    def test_non_python_or_unparseable_sources_keep_the_text_scan(self):
+        self.assertEqual(self.source_rules(self.EXPRESSION, path="docs/probe.md"), ["serial-field"])
+        for body in (self.EXPRESSION + "\ninvalid(", self.EXPRESSION + "\n\x00",
+                     self.EXPRESSION.encode() + b"\n\xff", self.EXPRESSION + "\n# separator\u2028text"):
+            with self.subTest(body=body):
+                self.assertEqual(self.source_rules(body), ["serial-field"])
+
+
 class PatternGaps(unittest.TestCase):
     def test_variants_found_by_the_D2_review(self):
         user = "Zq" + "synth"
@@ -252,6 +427,69 @@ class Diff(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()):
             code = scan.main(["--base", "HEAD~1", "--head", "HEAD"])
         return code, out.getvalue()
+
+    def test_source_prefilter_skips_non_candidates_without_skipping_findings(self):
+        value = PythonSerialExpressions.VALUE
+        for path, content in (("clean.py", "answer = 42\n"), (f"serial={value}.py", "answer = 42\n"),
+                              ("notes.md", SERIAL + "\n"), ("network.py", f"host = {PRIVATE!r}\n")):
+            (self.repo / path).write_text(content, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "no Python serial candidate in content")
+        with mock.patch.object(scan, "python_serial_names", side_effect=AssertionError("unexpected parse")):
+            code, output = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("notes.md:1: serial-field", output)
+        self.assertIn("network.py:1: private-ip", output)
+        self.assertIn("<path withheld: it contains a finding>:0: serial-field", output)
+        self.assertNotIn(value, output)
+
+    def test_source_prefilter_ignores_unchanged_serial_candidates(self):
+        path = self.repo / "probe.py"
+        original = PythonSerialExpressions.PRELUDE + PythonSerialExpressions.EXPRESSION + "\n"
+        path.write_text(original, encoding="utf-8")
+        self.git("add", "probe.py")
+        self.git("commit", "-q", "-m", "existing console buffer")
+        path.write_text(original + "# an ordinary new comment\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "no added serial candidate")
+        with mock.patch.object(scan, "python_serial_names", side_effect=AssertionError("unexpected parse")):
+            self.assertEqual(self.run_main()[0], 0)
+
+    def test_source_prefilter_parses_the_full_selected_commit_blob(self):
+        path = self.repo / "probe.py"
+        original = PythonSerialExpressions.PRELUDE + "namespace = globals()\n"
+        path.write_text(original, encoding="utf-8")
+        self.git("add", "probe.py")
+        self.git("commit", "-q", "-m", "existing dynamic namespace access")
+        changed = original + PythonSerialExpressions.EXPRESSION + "\n"
+        path.write_text(changed, encoding="utf-8")
+        (self.repo / "unrelated.py").write_text("answer = 42\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "add one candidate")
+        with mock.patch.object(scan, "python_serial_names", wraps=scan.python_serial_names) as parse:
+            code, output = self.run_main()
+        parse.assert_called_once_with("probe.py", changed.encode())
+        self.assertEqual(code, 1)
+        self.assertIn("probe.py:4: serial-field", output)
+
+    def test_python_source_context_applies_to_diff_and_every_historical_commit(self):
+        path = self.repo / "probe.py"
+        original = PythonSerialExpressions.PRELUDE + PythonSerialExpressions.EXPRESSION + "\n"
+        path.write_text(original, encoding="utf-8")
+        self.git("add", "probe.py")
+        self.git("commit", "-q", "-m", "console buffer")
+        self.assertEqual(self.run_main()[0], 0)
+        path.write_text(original + '"""\n' + SERIAL + '\n"""\n', encoding="utf-8")
+        self.git("commit", "-q", "-am", "serial data in docstring")
+        path.write_text(original, encoding="utf-8")
+        self.git("commit", "-q", "-am", "remove serial data")
+        output = io.StringIO()
+        with mock.patch.object(scan, "ROOT", self.repo), contextlib.redirect_stdout(output), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = scan.main(["--each-commit", "--base", "HEAD~3", "--head", "HEAD"])
+        self.assertEqual(code, 1)
+        self.assertIn("probe.py:5: serial-field", output.getvalue())
+        self.assertNotIn("probe.py:3: serial-field", output.getvalue())
+        self.assertNotIn(SERIAL, output.getvalue())
 
     def test_a_path_holding_a_value_is_withheld_from_the_report(self):
         mac = "-".join(["08", "1b", "2c", "3d", "4e", "5f"])

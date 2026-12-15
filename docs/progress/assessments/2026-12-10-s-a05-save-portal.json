@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "6c1150a9b1db1302ad9e28279d17a98a40e90584",
+  "assessment_basis": "parent_commit",
+  "branch": "s/a05-save-portal",
+  "task": "FR-A05 save step: create-only save-portal library in nieuw-os-document-session for A's download portal (PR 1062)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged; no criterion is claimed and FR-A05 stays open. New no_std module save_portal: Body collects a fetched body in caller storage (refuses a declared or delivered length over the storage, wipes on abort) and store() saves it as a new volume object through DocumentSession::create, so an occupied slot answers Failed and is never overwritten. Outcome mapping for the app: Saved only after COMMIT returned Ok; Full, Quota, Stale, Io, an occupied slot and an unknown delivery (lost COMMIT reply) give Failed; Access, NoSys, a read-only session and an endpoint revoked before sending give Unavailable. Five host tests run against the real volume Service and capability engine (create once, no overwrite, quota exhaustion after two 64 KiB objects, read-only and revoked endpoint, lost COMMIT reply). Limits: host only; no native wiring, no portal endpoint grant or CreateOnly binding issued (decided with K and B), no Escape-before-COMMIT cancellation path yet, and the body bound stays the volume MAX_LENGTH (64 KiB, 64,896 B once sealed)."
+}

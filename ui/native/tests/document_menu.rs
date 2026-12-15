@@ -3,6 +3,7 @@ mod common;
 
 use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, InputEnvelope, Screen, Status},
@@ -167,7 +168,7 @@ fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_
                 .iter()
                 .find(|n| n.id == SemanticId::DocumentMenu)
                 .unwrap();
-            assert_eq!(button.label, "Documentacties openen");
+            assert_eq!(button.label, UI.editor_open_actions);
             click(ui, &mut sequence, button.bounds);
             assert!(ui.view().document_menu.is_some());
             let menu = ui.view().document_menu.unwrap();
@@ -609,10 +610,10 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
             let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             for (index, id, label) in [
-                (0, SemanticId::SelectAll, "Alles selecteren"),
-                (1, SemanticId::DocumentTool, "Lezen"),
-                (2, SemanticId::Save, "Opslaan"),
-                (3, SemanticId::CancelDocumentMenu, "Annuleren"),
+                (0, SemanticId::SelectAll, UI.editor_select_all),
+                (1, SemanticId::DocumentTool, UI.editor_read),
+                (2, SemanticId::Save, UI.editor_save),
+                (3, SemanticId::CancelDocumentMenu, UI.editor_cancel),
             ] {
                 let node = nodes[..count].iter().find(|n| n.id == id).unwrap();
                 assert_eq!(node.label, label);

@@ -261,3 +261,17 @@ was merged; after the merge only the spin gate, its red control, the
   in: the K5 per-disk volume fixtures (#623), the loader `TPM_UNENROLLED`
   halt and the `tools/run_window_session.py` change; hosted CI runs them.
 - Physical hardware.
+
+### Helper hardening after the runs
+
+On 10 Dec 2026 every unguarded `cd` in [`ab-k.sh`](ab-k.sh),
+[`win-abc-run.sh`](win-abc-run.sh) and
+[`net-link-ab-run.sh`](net-link-ab-run.sh) became `cd … || exit 1` (in
+`net-link-ab-run.sh` the run's `exit.txt` then records `exit=cd-failed`,
+the summary records the stop and the helper exits before the next run),
+so a failed `cd` can no longer build or run in another side's tree.
+[`net-ab-run.sh`](net-ab-run.sh) already chained its `cd` with `&&`. The runs
+recorded above used the earlier form. For the net-link gate, the distinct
+and stable per-side durations with raw exit 33 are consistent with every
+run using its intended tree; the other helpers' records were not
+re-examined for this change.

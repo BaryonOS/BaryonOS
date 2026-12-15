@@ -52,7 +52,9 @@ CLIPBOARD_PHASES = ("clipboard-copied", "clipboard-numeric", "clipboard-back",
 CALCULATOR_CLIPBOARD_PHASES = ("clipboard-unsupported", "clipboard-pasted", "clipboard-calculator-copied",
                               "calculator-high-contrast", "calculator-contrast-restored")
 CALCULATOR_BODY = (932, 140, 320, 484)
-SWITCHER_MAX_PIXELS = 1_400_000
+# Complete scene backing, including the inactive slots and frost tail.
+# Must match scene::MAX_PIXELS; the Rust oracle rejects a different byte length.
+SWITCHER_MAX_PIXELS = 1_750_000
 WINDOW_MOVE_OFFSETS = {
     "move-open": (0, 0), "move-coarse": (16, 16), "move-fine": (17, 15),
     "move-committed": (17, 15), "move-cancel-open": (17, 15),
@@ -67,8 +69,9 @@ WORKSPACE_REGIONS = {
     "search": ((382, 96, 516, 232),),
     "selected": ((0, 0, 1280, 114), (0, 114, 28, 510), (908, 114, 372, 26),
                  (908, 140, 24, 484), (1252, 140, 28, 484), (0, 624, 1280, 96)),
-    "window-menu": ((844, 120, 284, 168),),
-    "window-menu-next": ((844, 120, 284, 168),),
+    # Orbital menu interior, inset by the 8 px corner radius on every side.
+    "window-menu": ((784, 115, 284, 212),),
+    "window-menu-next": ((784, 115, 284, 212),),
     "window-minimized": ((16, 64, 904, 576), (0, 650, 1280, 70)),
     "window-empty": ((0, 44, 1280, 676),),
     "window-restored": ((0, 650, 1280, 70),),
@@ -84,8 +87,8 @@ HIDPI_WORKSPACE_REGIONS = {
     "search": ((444, 192, 1032, 464),),
     "selected": ((0, 0, 1920, 228), (0, 228, 56, 660), (1176, 228, 744, 52),
                  (1176, 280, 48, 608), (1864, 280, 56, 608), (0, 888, 1920, 192)),
-    "window-menu": ((1048, 240, 568, 336),),
-    "window-menu-next": ((1048, 240, 568, 336),),
+    "window-menu": ((928, 230, 568, 424),),
+    "window-menu-next": ((928, 230, 568, 424),),
     "window-minimized": ((32, 128, 1168, 792), (0, 940, 1920, 140)),
     "window-empty": ((0, 88, 1920, 992),),
     "window-restored": ((0, 940, 1920, 140),),
@@ -568,7 +571,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False) -> dict:
+        xhci_session: bool = False, leaf_loss: bool = False) -> dict:
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -647,7 +650,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     if av:
-        # Opt-in FR-H01/FR-H02 devices at fixed slots 00:07/00:08; the default line is unchanged.
+        # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):
         raise ValueError("Cold library emulator or configuration differs from parent")
@@ -1454,7 +1457,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     shell_key("esc")
                     # The trusted title affordance hides the window, not its
                     # process, document owner, surface geometry or revision.
-                    move(body[0] + body[2] - 22 * scale, body[1] - 21 * scale)
+                    move(body[0] + body[2] - 70 * scale, body[1] - 26 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     workspace_wait("window-minimized")
                     shell_key("alt", "f9")
@@ -1466,9 +1469,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if any(numbers(after, f"WINDOW:{role}:KEYS")[-1] != count
                            for role, count in hidden_keys.items()):
                         raise ValueError("A minimized app received keyboard input")
-                    # Main/#167 owns the first dock slot for Search; restore
-                    # Material through its current second trusted slot.
-                    move(240 * scale, height - 40 * scale)
+                    # The centred two-app Orbit places Files after Menu and Search.
+                    move(width // 2 - 58 * scale, height - 40 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     wait("window-restored", lambda raw, s: comp(raw).get("FOCUSED") == 0
                          and s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM
@@ -1622,6 +1624,32 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         "app_input": locked_input,
                     }
                     report["locked_f7_gate"] = True
+                    if leaf_loss:
+                        # #589 option B, TEST injection (fault-injection build only):
+                        # F11 makes Materiaal's next surface reply expire, so the
+                        # compositor retires leaf 0 on the real lost-reply path.
+                        # This proves fallback, peer input and lock/unlock; no recovery claim.
+                        if comp(observed_serial()).get("FOCUSED") != 0:
+                            key("f6")
+                        shell_key("f11")
+                        shell_key("down")
+                        wait("leaf-retired", lambda raw, s:
+                             comp(raw).get("RETIRED") == 1 and comp(raw).get("SHELL_READY") == 1)
+                        key("f6")
+                        key("1")
+                        shell_key("meta_l", "l")
+                        wait("leaf-loss-locked", lambda raw, s:
+                             comp(raw).get("SHELL") == 0 and comp(raw).get("SHELL_READY") == 1)
+                        # Enter on Lock opens Users (1); the guest is the
+                        # focused first control there, a second Enter opens Auth.
+                        shell_key("ret")
+                        observe("leaf-loss users", lambda raw: comp(raw).get("SHELL") == 1)
+                        shell_key("ret")
+                        observe("leaf-loss guest auth", lambda raw: comp(raw).get("SHELL") == 2)
+                        shell_key("ret")
+                        wait("leaf-loss-unlocked", lambda raw, s: comp(raw).get("SHELL") == 4
+                             and comp(raw).get("SHELL_READY") == 1 and comp(raw).get("RETIRED") == 1)
+                        report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = observed_serial()
@@ -1761,10 +1789,13 @@ if __name__ == "__main__":
     parser.add_argument("--readonly-mode", action="store_true", help="With --readonly: the client read-only mode leaf (U03), where the client refuses edits and the service rejects nothing")
     parser.add_argument("--calculator-recall", action="store_true", help="Only recall/draft restoration, native pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
-    parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:07.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
+    parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; --av must reach USB:SESSION:READY/XHCI:SESSION:LIVE, without --av NO_DEVICE")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
+    parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()
+    if args.leaf_loss and not args.workspace:
+        parser.error("--leaf-loss needs --workspace")
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,
@@ -1773,6 +1804,7 @@ if __name__ == "__main__":
                             library=args.library, library_parent=args.library_cold_parent,
                             calculator_recall=args.calculator_recall, calculator_undo=args.calculator_undo,
                             calculator_result=args.calculator_result,
+                            leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session)["passed"] else 1)

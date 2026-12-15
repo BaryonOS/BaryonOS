@@ -417,20 +417,21 @@ pub fn net_receive(source: NetworkSource, out: &mut [u8]) -> Result<usize, Error
     }
 }
 
-/// Test-profile refusal (kernel feature `test-system-net-link`, H04-T3): the
-/// NIC link is down or not yet observed. Distinct from Offline (-14), which
+/// Link-watch refusal (kernel feature `native-net-link`, H04-T3): the NIC
+/// link is down or not yet observed. Distinct from Offline (-14), which
 /// means the device itself is unusable, and from Again (-8).
 pub const NET_LINK_DOWN: i64 = -23;
 
-/// Test-profile TX result (kernel feature `test-system-net-link`, H04-TXDOWN):
+/// Link-watch TX result (kernel feature `native-net-link`, H04-TXDOWN):
 /// returned only by `net_poll_tx` (0x71) when the kernel observed a link edge
 /// between publication and collection. The device completed the descriptor,
 /// but the frame may or may not have left it. It is a completion, not a
 /// refusal, and carries no length: never read it as a length-0 success.
 pub const NET_TX_EDGE: i64 = -27;
 
-/// H04-T3 test profile only (syscall 0x74): the kernel-owned `(epoch, up)` of
-/// the NIC link for the NetworkSource owner. Read-only; it returns no device
+/// Syscall 0x74 (kernel feature `native-net-link`, product and H04-T3 test
+/// profiles): the kernel-owned `(epoch, up)` of the NIC link for the
+/// NetworkSource owner. Read-only; it returns no device
 /// registers, MAC or rights. Kernels without the profile return NoSys; a
 /// device without VIRTIO_NET_F_STATUS returns -15 (link assumed active).
 pub fn net_link(source: NetworkSource) -> Result<(u64, bool), Error> {
