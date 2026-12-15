@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "81a95ab92dc2ec9656daa6a229d6550adbf82db3",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "Keep simulator submission nonblocking and include setup in the runner elapsed time.",
+  "previous_score": 46,
+  "summary": "FR-L04 remains open. Nine focused tests per locale and 16 runner tests passed. The reference guest returned 33. Two simulator jobs completed inside a five-app TCG desktop. Three failure fixtures rejected normal acceptance and reached clean shutdown. A separate forced refusal allowed two later jobs. These checks cover local simulation only. The previous head failed the separate CodeQL result gate. A new review and hosted verification are required. No score change."
+}
