@@ -267,10 +267,17 @@ pub(crate) fn handle_gs<'a>(
     dict: &Dict<'a>,
     context: &mut Context<'a>,
     parent_resources: &Resources<'a>,
-) {
+) -> bool {
+    // Fork (limits): a failed transfer function leaves a luminosity mask
+    // incomplete. Report the refusal once, even when both keys are present.
+    let mut transfer_ok = true;
     for key in dict.keys() {
-        handle_gs_single(dict, key.clone(), context, parent_resources);
+        let transfer = matches!(key.as_str(), "TR" | "TR2");
+        if handle_gs_single(dict, key.clone(), context, parent_resources).is_none() && transfer {
+            transfer_ok = false;
+        }
     }
+    transfer_ok
 }
 
 pub(crate) fn handle_gs_single<'a>(
