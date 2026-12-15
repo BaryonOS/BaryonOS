@@ -463,7 +463,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return false;
                 }
                 line.clear();
-                let _ = write!(line, "Bell · 4096 · 00 = {zero} · 11 = {one}");
+                let _ = write!(
+                    line,
+                    "{} · Bell · 4096 · 00 = {zero} · 11 = {one}",
+                    UI.quantum_result
+                );
             }
             _ => return false,
         }
@@ -935,6 +939,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         (p.width >= 800 * scale).then_some(520 * scale)
     }
 
+    pub(crate) fn menu_detail_bounds(&self, panel: Rect, scale: u32) -> Rect {
+        let column = Self::menu_divider(panel, scale).unwrap_or(panel.width);
+        Rect::new(
+            panel.x + 24 * scale as i32,
+            panel.y + 79 * scale as i32,
+            column - 48 * scale,
+            Font::new(Size::Body, Weight::Regular, scale == 2).height(),
+        )
+    }
+
     pub fn controls(
         &self,
         width: u32,
@@ -1256,8 +1270,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             64..=85 => return self.activate_setting(action),
-            136 if self.page == Page::Launcher && !self.quantum_pending => {
+            136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
+                    if self.quantum_pending {
+                        line.set(UI.quantum_busy);
+                        return Command::None;
+                    }
                     self.quantum_pending = true;
                     line.set(UI.quantum_running);
                     return Command::RunQuantum;
@@ -1711,7 +1729,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, P.text);
             }
             c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), P.border);
-            c.text(p.x + 24 * s, p.y + 79 * s, self.detail(), body, P.muted);
+            let detail = self.menu_detail_bounds(p, scale);
+            c.text(detail.x, detail.y, self.detail(), body, P.muted);
             if let Some(column) = Self::menu_divider(p, scale) {
                 let x = p.x + column as i32;
                 c.fill_rect(

@@ -95,8 +95,17 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
         for _ in 0..5 {
             key(&mut shell, PhysicalKey::Down);
         }
+        let focus = shell.focus();
+        let hidden = shell.hidden;
         assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::RunQuantum);
         assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::None);
+        assert_eq!(shell.page(), Page::Launcher);
+        assert_eq!(shell.focus(), focus);
+        assert_eq!(shell.hidden, hidden);
+        assert_eq!(
+            shell.detail(),
+            nieuw_os_graphics::text::labels::UI.quantum_busy
+        );
         assert!(!shell.quantum_update(&[RESULT; 8]));
         assert!(!shell.quantum_update(&[RESULT; 9]));
         let mut data = vec![RESULT];
@@ -156,5 +165,90 @@ fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
         jobs.fail(3);
         jobs.deliver(4, true, |_| panic!("different compositor"));
         assert!(jobs.begin(4, TIMEOUT + 3).is_some());
+    }
+}
+
+#[test]
+fn repeated_start_keeps_focus_and_announces_the_named_simulation() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::{
+        quantum::AVAILABLE,
+        scene::{sem1, Scene},
+        shell::{Command, Page},
+    };
+    use ui_core::{
+        semantics::{Live, Node, Role, States},
+        KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
+    };
+
+    // The full five-surface scene exceeds MAX_PIXELS at 2x. The shell
+    // test above also exercises the 2x controls without allocating surfaces.
+    for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 1)] {
+        let mut scene = Scene::with_apps(w, h, scale, &[1, 2, 3, 4, 5]).unwrap();
+        assert!(scene.shell.quantum_update(&[AVAILABLE]));
+        scene.shell.open(Page::Launcher);
+        let press = |scene: &mut Scene, key| {
+            scene
+                .shell
+                .key(
+                    KeyboardEvent {
+                        action: KeyAction::Press,
+                        key,
+                        modifiers: KeyboardModifiers::default(),
+                    },
+                    w,
+                    h,
+                    scale,
+                )
+                .command
+        };
+        for _ in 0..5 {
+            press(&mut scene, PhysicalKey::Down);
+        }
+        let hidden = scene.shell.hidden;
+        let (started, busy) = match UI.language_tag {
+            "nl" => ("Quantumsimulatie gestart", "Quantumsimulatie loopt al"),
+            "en" => (
+                "Quantum simulation started",
+                "Quantum simulation already running",
+            ),
+            _ => panic!("missing translation"),
+        };
+        for (command, label) in [(Command::RunQuantum, started), (Command::None, busy)] {
+            assert_eq!(press(&mut scene, PhysicalKey::Enter), command);
+            assert_eq!(scene.shell.page(), Page::Launcher);
+            assert_eq!(scene.shell.hidden, hidden);
+            assert_eq!(scene.shell.focus(), 5);
+            let mut out = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut out).unwrap();
+            let nodes = &out[..count];
+            let button = nodes
+                .iter()
+                .find(|n| n.states.contains(States::FOCUSED))
+                .unwrap();
+            assert_eq!((button.role, button.label), (Role::Button, UI.quantum_run));
+            assert_eq!(scene.shell.detail(), label);
+            let status = nodes.iter().find(|n| n.role == Role::Status).unwrap();
+            let panel = scene.shell.panel(w, h, scale);
+            let column = if panel.width >= 800 * scale {
+                520 * scale
+            } else {
+                panel.width
+            };
+            assert_eq!(status.bounds.x, panel.x as u32 + 24 * scale);
+            assert_eq!(status.bounds.y, panel.y as u32 + 79 * scale);
+            assert_eq!(status.bounds.width, column - 48 * scale);
+            let body = nieuw_os_graphics::Font::new(
+                nieuw_os_graphics::Size::Body,
+                nieuw_os_graphics::Weight::Regular,
+                scale == 2,
+            );
+            assert!(body.measure(label) <= status.bounds.width);
+            assert_eq!((status.label, status.live), (label, Live::Polite));
+            assert!(
+                (status.bounds.y + status.bounds.height) as i32
+                    <= scene.shell.controls(w, h, scale)[0].unwrap().bounds.y
+            );
+        }
     }
 }
