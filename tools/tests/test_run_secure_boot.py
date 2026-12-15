@@ -305,7 +305,7 @@ class RunCaseVerdictTests(unittest.TestCase):
             run_dir = Path(result["run_directory"])
             self.assertTrue((run_dir / "serial.txt").exists())
             self.assertFalse((run_dir / "result.json").exists())
-            sb.publish(result, None)
+            sb.save_local_report(result)
             self.assertTrue(json.loads((run_dir / "result.json").read_text())["passed"])
 
 
@@ -355,6 +355,61 @@ class EvidenceDestinationTests(unittest.TestCase):
                 sb.main(["--case", "all", "--evidence", str(target)])
         self.assertEqual(seen, [True])
         self.assertFalse(target.exists())
+
+    def test_rejected_reports_leave_only_local_diagnostics(self):
+        target = self.root / "rejected-capture"
+        run = self.root.parent / "local"
+        run.mkdir()
+        (run / "serial.txt").write_bytes(b"serial")
+        result = dict(report("signed", "boot", True), run_directory=str(run),
+                      raw_qemu_exit=33, timed_out=False, duration_s=1.0)
+
+        def reject(staged):
+            self.assertTrue((staged / "signed" / "result.json").exists())
+            self.assertEqual(list(target.iterdir()), [])
+            raise ValueError("publication refused")
+
+        with unittest.mock.patch.object(sb, "prepare", return_value=({}, Path("loader"), "f")), \
+                unittest.mock.patch.object(sb, "run_case", return_value=result), \
+                unittest.mock.patch.object(sb, "scrub_tree", side_effect=reject):
+            with self.assertRaisesRegex(ValueError, "publication refused"):
+                sb.main(["--case", "signed", "--evidence", str(target)])
+        self.assertFalse(target.exists())
+        self.assertEqual((run / "serial.txt").read_bytes(), b"serial")
+        self.assertEqual(json.loads((run / "result.json").read_text())["run_directory"], str(run))
+
+    def test_staging_failures_keep_all_local_verdicts_after_refusal_proof(self):
+        for owner, operation in ((sb.tempfile, "TemporaryDirectory"), (sb, "capture_source")):
+            with self.subTest(operation=operation):
+                target = self.root / operation
+                runs = self.root.parent / "runs" / operation
+
+                def complete(case, *_):
+                    run = runs / case
+                    run.mkdir(parents=True)
+                    (run / "serial.txt").write_text(case)
+                    expected = sb.CASES[case][3]
+                    # Without a passing refusal, even an initially successful boot is unproven.
+                    return dict(report(case, expected, expected == "boot"), run_directory=str(run),
+                                raw_qemu_exit=33 if expected == "boot" else -9,
+                                timed_out=expected != "boot", duration_s=1.0)
+
+                with unittest.mock.patch.object(sb, "prepare", return_value=({}, Path("loader"), "f")), \
+                        unittest.mock.patch.object(sb, "run_case", side_effect=complete), \
+                        unittest.mock.patch.object(owner, operation, side_effect=OSError("cannot stage")) as fail:
+                    with self.assertRaisesRegex(OSError, "cannot stage"):
+                        sb.main(["--case", "all", "--evidence", str(target)])
+                fail.assert_called_once()
+                self.assertFalse(target.exists())
+                self.assertCountEqual([p.parent.name for p in runs.glob("*/result.json")], sb.ORDER)
+                for case in sb.ORDER:
+                    self.assertEqual((runs / case / "serial.txt").read_text(), case)
+                    saved = json.loads((runs / case / "result.json").read_text())
+                    self.assertEqual(saved["case"], case)
+                    self.assertFalse(saved["passed"])
+                    if sb.CASES[case][3] == "boot":
+                        self.assertIsNone(saved["secure_boot_proof"])
+                        self.assertIn("unproven", saved["problems"][0])
 
     def test_crashed_case_keeps_other_reports_and_fails(self):
         target = self.root / "partial-capture"
