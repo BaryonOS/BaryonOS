@@ -3342,7 +3342,8 @@ class RecomputeTests(TestCase):
         """ADR-CI-MERGE-GROUP-SELECT-20261126 end to end: real git, the real selector, a select catalogue."""
         import test_ci_impact as fixture  # noqa: PLC0415 - shared git fixture
 
-        with tempfile.TemporaryDirectory() as tmp:
+        # The in-process Git reads must see the same repository as the fixture writer.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, fixture.GIT_ENV, clear=True):
             repo = fixture.Repo(tmp)
             files = dict(fixture.BASE_FILES)
             files[".github/ci-impact.toml"] = fixture.MERGE_GROUP_SELECT
