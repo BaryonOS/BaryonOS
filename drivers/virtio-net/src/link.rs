@@ -14,6 +14,9 @@ pub struct Event {
 pub struct Tracker {
     last: Option<Event>,
     remaining: u32,
+    capacity: u32,
+    last_tick: Option<u64>,
+    partial_ticks: u64,
     fault: Option<Error>,
 }
 
@@ -27,8 +30,31 @@ impl Tracker {
         Ok(Self {
             last: None,
             remaining: transition_budget,
+            capacity: transition_budget,
+            last_tick: None,
+            partial_ticks: 0,
             fault: None,
         })
+    }
+
+    /// Explicit product policy only. The test profiles keep their fixed budget.
+    pub(super) fn refill(&mut self, now: u64) -> Result<(), Error> {
+        const TICKS_PER_EDGE: u64 = 10;
+        self.state()?;
+        let elapsed = now
+            .checked_sub(self.last_tick.unwrap_or(now))
+            .ok_or(Error::StaleEpoch)?;
+        self.last_tick = Some(now);
+        let ticks = self.partial_ticks.saturating_add(elapsed);
+        let missing = self.capacity - self.remaining;
+        self.remaining += (ticks / TICKS_PER_EDGE).min(u64::from(missing)) as u32;
+        // Never bank even a fractional edge while the bucket is full.
+        self.partial_ticks = if self.remaining == self.capacity {
+            0
+        } else {
+            ticks % TICKS_PER_EDGE
+        };
+        Ok(())
     }
 
     /// No usable link state is exposed after reset or exhaustion.
