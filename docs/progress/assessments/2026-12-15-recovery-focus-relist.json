@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "084fa54070e1118db2cbd5edaa260857b21fa68b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-recovery-1215",
+  "task": "Files recovery focus, status bounds, history and relist failures",
+  "previous_score": 46,
+  "summary": "At e2c6f8b70, 217 tests per locale and four native Materiaal cases passed with raw 33. At 084fa5407 the additional history regression and two listed deletion cases passed. These checks cover guest recovery and specific host interactions. Full desktop, hardware and human acceptance remain open."
+}
