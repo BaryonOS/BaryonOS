@@ -4396,6 +4396,7 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "audio-clip",
     "document-export",
     "document-import",
+    "download-portal",
     "image-crop",
     "image-export",
     "image-viewer",

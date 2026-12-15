@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 36
+revision = 37
 
 [policy]
 mode = "select"
@@ -149,6 +149,12 @@ crate = "sdk/examples/image-viewer"
 when = "root"
 inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs", "services/image-codec/fixtures/**"]
 evidence = ["sdk/examples/image-viewer/src/main.rs:14", "sdk/examples/image-viewer/src/main.rs:11", "sdk/examples/image-viewer/tests/viewer.rs:7", "sdk/examples/image-viewer/tests/viewer.rs:8"]
+
+[[crate_escape]]
+crate = "sdk/examples/download-portal"
+when = "root"
+inputs = ["sdk/examples/calculator/src/bootstrap.rs", "sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/download-portal/src/main.rs:14", "sdk/examples/download-portal/src/main.rs:11"]
 
 [[crate_escape]]
 crate = "sdk/examples/image-export"
@@ -413,6 +419,13 @@ id = "ai-reference-forward"
 check_name = "component-quality (ai-reference-forward)"
 matrix = { component = "ai-reference-forward", manifest = "experiments/ai/reference-forward/Cargo.toml", toolchain = "1.100.0" }
 cargo = ["experiments/ai/reference-forward/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
+id = "download-portal"
+check_name = "component-quality (download-portal)"
+matrix = { component = "download-portal", manifest = "sdk/examples/download-portal/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["sdk/examples/download-portal/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
