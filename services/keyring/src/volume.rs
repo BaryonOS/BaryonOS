@@ -260,13 +260,14 @@ pub fn parse_unwrap_reply(
     reply: &[u8; wire::SIZE],
 ) -> Result<OpeningDek, Error> {
     let body = reply_body(wire::UNSEAL_RECORD, request, reply, DEK_BYTES)?;
-    // Copy straight into the owning value so no stack copy of the DEK outlives it.
-    let mut opening = OpeningDek {
+    // An all-zero key cannot be produced by SealingDek::from_random.
+    if body.iter().all(|byte| *byte == 0) {
+        return Err(Error::Reply);
+    }
+    Ok(OpeningDek {
         id,
-        dek: [0u8; DEK_BYTES],
-    };
-    opening.dek.copy_from_slice(body);
-    Ok(opening)
+        dek: body.try_into().map_err(|_| Error::Reply)?,
+    })
 }
 
 /// An unwrapped DEK. It only opens records; writing always takes a fresh DEK.

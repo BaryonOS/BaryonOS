@@ -680,6 +680,12 @@ fn api_dek_wrap_uses_the_reference_wire_and_refuses_bad_replies() {
         Some(Error::Reply),
         "wrap reply"
     );
+    let empty_key = wire::reply(&unwrap_header, Status::Ok, &[0; DEK_BYTES]);
+    assert_eq!(
+        unwrap_err(rev, &unwrap_header, &empty_key),
+        Some(Error::Reply),
+        "zero DEK"
+    );
     let long_body = &unwrap_reply[wire::HEADER..wire::HEADER + DEK_BYTES + 1];
     assert_eq!(
         unwrap_err(
