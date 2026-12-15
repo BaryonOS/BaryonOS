@@ -97,14 +97,18 @@ fn exchange(
 }
 
 /// Fresh DEK bytes from KEY1 RANDOM, checked against the request.
-fn random_dek(key1: &mut impl Key1, requests: &mut Requests) -> Result<[u8; DEK_BYTES], Status> {
+fn random_dek(
+    key1: &mut impl Key1,
+    requests: &mut Requests,
+    id: RevisionId,
+) -> Result<SealingDek, Status> {
     let mut request =
         wire::random_request(requests.next()?, DEK_BYTES).map_err(|_| Status::Invalid)?;
     let mut prefix = [0u8; wire::RANDOM_PREFIX];
     prefix.copy_from_slice(&request[wire::HEADER..wire::HEADER + wire::RANDOM_PREFIX]);
     let mut reply = [0u8; wire::SIZE];
     let sent = exchange(key1, &mut request, &mut reply)?;
-    let result = random_reply(&sent, &prefix, &reply);
+    let result = random_reply(&sent, &prefix, &mut reply, id);
     clear_bytes(&mut reply);
     result
 }
@@ -112,8 +116,9 @@ fn random_dek(key1: &mut impl Key1, requests: &mut Requests) -> Result<[u8; DEK_
 fn random_reply(
     sent: &Header,
     prefix: &[u8; wire::RANDOM_PREFIX],
-    reply: &[u8; wire::SIZE],
-) -> Result<[u8; DEK_BYTES], Status> {
+    reply: &mut [u8; wire::SIZE],
+    id: RevisionId,
+) -> Result<SealingDek, Status> {
     let header = Header::decode(reply).ok_or(Status::Protocol)?;
     if header.op != wire::RANDOM | wire::REPLY || header.request != sent.request {
         return Err(Status::Protocol);
@@ -125,20 +130,24 @@ fn random_reply(
             Status::Protocol
         });
     }
-    let body = &reply[wire::HEADER..];
+    let body = &mut reply[wire::HEADER..];
     if usize::from(header.length) != wire::RANDOM_PREFIX + DEK_BYTES
         || body[..wire::RANDOM_PREFIX] != prefix[..]
     {
         return Err(Status::Protocol);
     }
-    let mut dek = [0u8; DEK_BYTES];
-    dek.copy_from_slice(&body[wire::RANDOM_PREFIX..wire::RANDOM_PREFIX + DEK_BYTES]);
-    Ok(dek)
+    let bytes = &mut body[wire::RANDOM_PREFIX..wire::RANDOM_PREFIX + DEK_BYTES];
+    SealingDek::from_random(id, bytes.try_into().map_err(|_| Status::Protocol)?).map_err(status)
 }
 
 /// Chunks a sealed revision of `length` plaintext bytes occupies.
 pub const fn sealed_chunks(length: usize) -> usize {
-    length.div_ceil(PAYLOAD)
+    // Even empty content must bind the revision and kind to a nonce and tag.
+    if length == 0 {
+        1
+    } else {
+        length.div_ceil(PAYLOAD)
+    }
 }
 
 fn chunk(kind: RecordKind, schema: u16, index: usize, total: usize) -> Chunk {
@@ -188,8 +197,7 @@ fn seal_into(
     if plaintext.len() > MAX_SEALED_LENGTH || out.len() < chunks * CHUNK {
         return Err(Status::Range);
     }
-    let mut dek =
-        SealingDek::from_random(target.id, random_dek(key1, requests)?).map_err(status)?;
+    let mut dek = random_dek(key1, requests, target.id)?;
     for index in 0..chunks {
         let c = chunk(target.kind, target.schema, index, plaintext.len());
         let start = index * PAYLOAD;

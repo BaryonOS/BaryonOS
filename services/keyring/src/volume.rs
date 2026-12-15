@@ -112,15 +112,15 @@ pub struct SealingDek {
 }
 
 impl SealingDek {
-    /// `bytes` must come from KEY1 RANDOM. The input copy is wiped.
-    pub fn from_random(id: RevisionId, mut bytes: [u8; DEK_BYTES]) -> Result<Self, Error> {
+    /// `bytes` must come from KEY1 RANDOM. The caller's buffer is wiped on success and error.
+    pub fn from_random(id: RevisionId, bytes: &mut [u8; DEK_BYTES]) -> Result<Self, Error> {
         if usize::from(id.domain) >= DOMAINS || bytes.iter().all(|byte| *byte == 0) {
             bytes.zeroize();
             return Err(Error::Invalid);
         }
         let sealing = Self {
             id,
-            dek: bytes,
+            dek: *bytes,
             counter: 0,
         };
         bytes.zeroize();
@@ -397,7 +397,8 @@ mod tests {
             object: 1,
             revision: 1,
         };
-        let mut sealing = SealingDek::from_random(id, core::array::from_fn(|i| i as u8)).unwrap();
+        let mut sealing =
+            SealingDek::from_random(id, &mut core::array::from_fn(|i| i as u8)).unwrap();
         sealing.counter = u64::MAX - 2;
         let chunk = Chunk {
             kind: RecordKind::Content,

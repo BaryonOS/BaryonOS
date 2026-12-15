@@ -160,7 +160,7 @@ fn known_answer_records() {
         TEXT
     );
     // The crate API: a fresh DEK seals with counters 0 and 1, as the vectors do.
-    let mut sealing = SealingDek::from_random(id(CHUNK0), dek()).unwrap();
+    let mut sealing = SealingDek::from_random(id(CHUNK0), &mut dek()).unwrap();
     let mut out = [0u8; 26 + volume::RECORD_OVERHEAD];
     let n = sealing.seal(&api(CHUNK0), TEXT, &mut out).unwrap();
     assert_eq!(&out[..n], &seal(&dek(), 0, CHUNK0, TEXT)[..]);
@@ -338,9 +338,9 @@ fn opening(
     service: &mut Service,
     source: &mut TestEntropy,
     rev: RevisionId,
-    key: [u8; DEK_BYTES],
+    mut key: [u8; DEK_BYTES],
 ) -> OpeningDek {
-    let request = SealingDek::from_random(rev, key)
+    let request = SealingDek::from_random(rev, &mut key)
         .unwrap()
         .wrap_request(1, 0)
         .unwrap();
@@ -440,7 +440,7 @@ fn api_refuses_every_binding_and_tamper_and_wipes_the_output() {
 fn api_chunks_open_only_complete_and_in_index_order() {
     let (mut service, mut source) = started();
     let rev = id(CHUNK0);
-    let mut sealing = SealingDek::from_random(rev, dek()).unwrap();
+    let mut sealing = SealingDek::from_random(rev, &mut dek()).unwrap();
     let parts: [&[u8]; 3] = [b"Baryon OS ", b"volume ", b"record v1"];
     let mut records = Vec::new();
     for (index, part) in parts.iter().enumerate() {
@@ -483,16 +483,20 @@ fn api_chunks_open_only_complete_and_in_index_order() {
 #[test]
 fn api_seal_refusals_consume_no_counter() {
     let rev = id(CHUNK0);
-    let zero = [0u8; DEK_BYTES];
+    let mut zero = [0u8; DEK_BYTES];
     assert!(matches!(
-        SealingDek::from_random(rev, zero),
+        SealingDek::from_random(rev, &mut zero),
         Err(Error::Invalid)
     ));
+    let mut invalid = dek();
     assert!(matches!(
-        SealingDek::from_random(RevisionId { domain: 2, ..rev }, dek()),
+        SealingDek::from_random(RevisionId { domain: 2, ..rev }, &mut invalid),
         Err(Error::Invalid)
     ));
-    let mut sealing = SealingDek::from_random(rev, dek()).unwrap();
+    assert_eq!(invalid, zero);
+    let mut valid = dek();
+    let mut sealing = SealingDek::from_random(rev, &mut valid).unwrap();
+    assert_eq!(valid, zero);
     let mut out = [0x55; 26 + volume::RECORD_OVERHEAD];
     let chunk = api(CHUNK0);
     for (what, c, text, size, expected) in [
@@ -566,7 +570,7 @@ fn api_dek_blob_round_trip_and_refusals() {
 fn api_dek_wrap_uses_the_reference_wire_and_refuses_bad_replies() {
     let (mut service, mut source) = started();
     let rev = id(CHUNK0);
-    let sealing = SealingDek::from_random(rev, dek()).unwrap();
+    let sealing = SealingDek::from_random(rev, &mut dek()).unwrap();
     let request = sealing.wrap_request(1, 0).unwrap();
     assert_eq!(
         request,

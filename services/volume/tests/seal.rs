@@ -116,6 +116,7 @@ fn round_trip_at_chunk_boundaries() {
     let mut fake = Fake::started();
     let mut requests = Requests::new();
     for length in [
+        0,
         1,
         PAYLOAD - 1,
         PAYLOAD,
@@ -144,6 +145,24 @@ fn round_trip_at_chunk_boundaries() {
         .unwrap();
         assert_eq!(&out[..read], &plain[..], "{length}");
     }
+}
+
+#[test]
+fn empty_content_still_requires_an_authenticated_record() {
+    let mut fake = Fake::started();
+    let mut requests = Requests::new();
+    let t = target(5, 1);
+    let (blob, mut records) = seal(&mut fake, &mut requests, &t, &[]);
+    assert_eq!(sealed_chunks(0), 1);
+    assert_eq!(
+        open_object(&mut fake, &mut requests, &t, &blob, 0, &[], &mut []),
+        Err(Status::Range)
+    );
+    records[0] ^= 1;
+    assert_eq!(
+        open_object(&mut fake, &mut requests, &t, &blob, 0, &records, &mut []),
+        Err(Status::Corrupt)
+    );
 }
 
 #[test]
