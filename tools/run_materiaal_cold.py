@@ -15,6 +15,7 @@ import time
 import uuid
 
 import materiaal_cold as cold
+from product_serial import normalise_serial
 import run_materiaal_preview as preview
 from soak_check import soak_check
 import volume_disk
@@ -111,14 +112,19 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
 def _product_serial(raw: bytes) -> bytes:
     if not isinstance(raw, bytes) or len(raw) > preview.SERIAL_LIMIT:
         raise ValueError("Invalid product serial transcript")
-    # A trailing CR in an LF stream may still be awaiting its LF. Only
-    # translate CR delimiters when the entire transcript uses them.
-    return raw if b"\n" in raw else raw.replace(b"\r", b"\n")
+    return normalise_serial(raw)
 
 
 def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
     """Only complete, ordered production ACK triples count; content is verified off-VM."""
     text = _product_serial(raw).decode("utf-8", "strict")
+    # An isolated ACK is not evidence that the console uses CR alone.
+    # Require the preceding product manifest in that framing before
+    # accepting a final CR without LF as a complete record.
+    if final and raw.endswith(b"\r") and b"\n" not in raw:
+        prefix = raw.partition(b"SAVE:ACK:")[0]
+        if b"WINDOW:MANIFEST:PASS" not in prefix.split(b"\r")[:-1]:
+            raise ValueError("Truncated final product transcript")
     # No app is deliberately closed during this workflow. The kernel can
     # continue after an app dies without clearing its startup bit.
     if any(marker in text for marker in ("FAIL", "PANIC", "WINDOW:EXIT_SLOT:",
@@ -331,7 +337,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
             runner_source_commit=subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10).strip(),
             runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
-                "run_materiaal_cold.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
+                "run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                 "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py")},
         )
         empty = (directory / "volume.empty.img").read_bytes()
