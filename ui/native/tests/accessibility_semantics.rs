@@ -441,11 +441,24 @@ fn reading_order_guard(ui: &mut Controller<'_, Port>, seq: &mut u64, name: &str)
     for reverse in [false, true] {
         for _ in 0..24 {
             let tree = nodes(ui);
-            let order: Vec<SemanticId> = tree
+            let mut order: Vec<SemanticId> = tree
                 .iter()
                 .filter(|n| n.enabled && focusable(n.role, n.actions))
                 .map(|n| n.id)
                 .collect();
+            // The accessibility tree contains only visible rows. Expand the
+            // complete ordered list before checking either direction of Tab.
+            if screen == Screen::Deleted {
+                order.retain(|id| !matches!(id, SemanticId::DeletedItem(_)));
+                order.splice(
+                    0..0,
+                    ui.view()
+                        .workspace
+                        .deleted()
+                        .iter()
+                        .map(|entry| SemanticId::DeletedItem(entry.object)),
+                );
+            }
             let at = order
                 .iter()
                 .position(|id| *id == focused(ui))
@@ -488,6 +501,10 @@ enum State {
     History,
     /// History with two earlier versions, so both version slots are shown.
     HistoryTwoVersions,
+    /// FR-O03 "Recent verwijderd" with three rows, empty, and its confirm.
+    Deleted,
+    DeletedEmpty,
+    ConfirmPurge,
 }
 
 /// Controls each state must still expose, disabled, in the semantic tree.
@@ -527,6 +544,7 @@ fn guard_state_in(w: u32, h: u32, scale: Scale, state: State, mode: EditMode) {
     ui.resize(Viewport::new(w * factor, h * factor, scale, 2).unwrap())
         .unwrap();
     ui.refresh().unwrap();
+    let mut seq = 0;
     match state {
         State::Material => {}
         State::MaterialPaged => {
@@ -539,6 +557,28 @@ fn guard_state_in(w: u32, h: u32, scale: Scale, state: State, mode: EditMode) {
             ui.activate_semantic(SemanticId::CollectionFilter, generation)
                 .unwrap();
             assert_eq!(ui.view().screen, Screen::Filter);
+        }
+        State::Deleted | State::DeletedEmpty | State::ConfirmPurge => {
+            let deletions = if matches!(state, State::DeletedEmpty) {
+                0
+            } else {
+                3
+            };
+            for object in 0..deletions {
+                ui.open(object).unwrap();
+                key(&mut ui, &mut seq, PhysicalKey::Menu, false);
+                let generation = ui.view().generation;
+                ui.activate_semantic(SemanticId::DeleteDocument, generation)
+                    .unwrap();
+            }
+            let generation = ui.view().generation;
+            ui.activate_semantic(SemanticId::RecentlyDeleted, generation)
+                .unwrap();
+            assert_eq!(ui.view().screen, Screen::Deleted);
+            if matches!(state, State::ConfirmPurge) {
+                key(&mut ui, &mut seq, PhysicalKey::Delete, true);
+                assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+            }
         }
         _ => {
             ui.open(0).unwrap();
@@ -589,7 +629,6 @@ fn guard_state_in(w: u32, h: u32, scale: Scale, state: State, mode: EditMode) {
             .unwrap_or_else(|| panic!("{name}: disabled {id:?} missing from the semantic tree"));
         assert!(!node.enabled, "{name}: {id:?} should be disabled");
     }
-    let mut seq = 0;
     reading_order_guard(&mut ui, &mut seq, &name);
 }
 
@@ -625,6 +664,9 @@ fn semantic_order_is_reading_order_and_tab_follows_it_on_every_screen() {
                     State::ConfirmClose,
                     State::History,
                     State::HistoryTwoVersions,
+                    State::Deleted,
+                    State::DeletedEmpty,
+                    State::ConfirmPurge,
                 ] {
                     guard_state(w, h, scale, state);
                 }

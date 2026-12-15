@@ -1122,7 +1122,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let frame = Frame::new(ui.view());
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 8 + volume_core::PER_DOMAIN);
+        assert_eq!(count, 9 + volume_core::PER_DOMAIN);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1142,7 +1142,8 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
     }
 
     // Six visible entries, pagination and the real search/filter fields need
-    // sixteen nodes; short output remains untouched on failure.
+    // sixteen nodes plus "Recent verwijderd" (FR-O03); short output remains
+    // untouched on failure.
     ui.resize(Viewport::new(800, 720, Scale::Percent100, 3).unwrap())
         .unwrap();
     {
@@ -1150,7 +1151,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert_eq!(frame.layout().list_rows(), 6);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 16);
+        assert_eq!(count, 17);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1176,7 +1177,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
         assert_semantic_tree(&nodes, count);
-        assert_eq!(count, 11);
+        assert_eq!(count, 12);
         let previous = nodes[..count]
             .iter()
             .find(|node| node.id == SemanticId::PreviousPage)

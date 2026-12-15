@@ -64,6 +64,7 @@ pub struct Host {
     app_send: u64,
     app_receive: u64,
     pub drop_commit: bool,
+    pub deny_domain_stat: bool,
     pub wrong_peer: bool,
     pub requests: Vec<wire::Header>,
     pub sends: usize,
@@ -100,6 +101,7 @@ impl Host {
             app_send,
             app_receive,
             drop_commit: false,
+            deny_domain_stat: false,
             wrong_peer: false,
             requests: Vec::new(),
             sends: 0,
@@ -119,13 +121,17 @@ impl Host {
         assert_eq!(u16::from_le_bytes([body[0], body[1]]), upload::VERSION);
         let header = wire::header(&body);
         self.requests.push(header);
-        let reply = self.service.handle_for_bound(
-            0,
-            request.sender_pid,
-            self.binding,
-            &body,
-            &mut self.disk,
-        );
+        let reply = if self.deny_domain_stat && header.operation == wire::DOMAIN_STAT {
+            upload::wrap(wire::error_reply(&header, EPOCH, Status::Access, 0), 0)
+        } else {
+            self.service.handle_for_bound(
+                0,
+                request.sender_pid,
+                self.binding,
+                &body,
+                &mut self.disk,
+            )
+        };
         if self.drop_commit && header.operation == wire::COMMIT {
             return;
         }
