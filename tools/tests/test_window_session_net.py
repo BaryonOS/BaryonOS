@@ -274,9 +274,13 @@ class ProductCases(unittest.TestCase):
                  (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
                  (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
                  (CYCLE, [False, True], "done")]
-        for serial, expected, phase in steps:
-            hook(serial, None)
-            self.assertEqual((toggles, hook.phase), (expected, phase))
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                hook.phase = "wait-lease"
+                toggles.clear()
+                for serial, expected, phase in steps:
+                    hook(serial.replace(b"\n", eol), None)
+                    self.assertEqual((toggles, hook.phase), (expected, phase))
 
 
 
@@ -284,7 +288,7 @@ class ProductSettleLifecycle(unittest.TestCase):
     """Fake-clock/process tests of the host verdict, never guest evidence."""
 
     def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
-                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None):
+                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None, link_eol=None):
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
             root = Path(temporary)
             (root / "esp").mkdir()
@@ -309,7 +313,16 @@ class ProductSettleLifecycle(unittest.TestCase):
 
             process = Process()
 
+            toggles = []
+            if link_eol is not None:
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "toggle",
+                                                 lambda _, up, process: toggles.append(up)))
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "evidence",
+                                                 lambda hook: control(toggles, hook.phase)))
+
             def serial(_):
+                if link_eol is not None:
+                    return CYCLE.replace(b"\n", link_eol)
                 if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
                     raise ValueError("serial log exceeds size limit")
                 result = MANIFESTS + STARTING
@@ -339,10 +352,20 @@ class ProductSettleLifecycle(unittest.TestCase):
             )
             for owner, name, value in mocks:
                 stack.enter_context(patch.object(owner, name, value))
-            report = runner.run(timeout, root / "bios", root / "vga", [])
+            case = "default" if link_eol is None else "product-link"
+            report = runner.run(timeout, root / "bios", root / "vga", [], case)
             import json
-            self.assertEqual(json.loads((root / "window-session-net-report.json").read_text()), report)
+            suffix = "" if case == "default" else "-product-link"
+            self.assertEqual(json.loads((root / f"window-session-net{suffix}-report.json").read_text()), report)
             return report
+
+    def test_link_report_retains_all_records_for_every_line_ending(self):
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                report = self.run_clock_case(link_eol=eol)
+                self.assertEqual(report["records"], runner.records(CYCLE))
+                self.assertTrue(report["passed"], report["error"])
+                self.assertEqual(report["link_control"], control())
 
     def test_slow_cleanup_cannot_complete_an_unfinished_guest_settle(self):
         for delay in (0.0, 0.4, 10.0):
@@ -383,7 +406,7 @@ class ProductSettleLifecycle(unittest.TestCase):
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
-                  feature=runner.FEATURES[0], during=b""):
+                  feature=runner.FEATURES[0], during=b"", snapshots=()):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -415,6 +438,7 @@ class SmokeLifecycle(unittest.TestCase):
 
             def serial(_path):
                 transcript = MANIFESTS + STARTING + during
+                transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
                     transcript += record()
                 return transcript + (shutdown_suffix if stopped[0] else b"")
@@ -469,6 +493,18 @@ class SmokeLifecycle(unittest.TestCase):
             report = self.run_smoke(10, feature=apps, during=complete, shutdown_suffix=suffix)
             self.assertTrue(report["settled_while_running"])
             self.assertFalse(report["passed"])
+
+    def test_restored_app_readiness_requires_a_fresh_settle_interval(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        changes = ((0.5, complete.replace(b"255", b"031")), (5.0, complete))
+        short = self.run_smoke(9, feature=apps, during=complete, snapshots=changes)
+        self.assertFalse(short["settled_while_running"])
+        self.assertFalse(short["passed"])
+        recovered = self.run_smoke(11, feature=apps, during=complete, snapshots=changes)
+        self.assertTrue(recovered["passed"])
+        self.assertGreaterEqual(recovered["duration_s"], 5.0 + runner.SETTLE_S)
 
     def test_completed_live_settle_passes(self):
         report = self.run_smoke(10, shutdown_delay=2)
