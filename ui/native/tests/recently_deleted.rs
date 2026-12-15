@@ -820,3 +820,47 @@ fn new_draft_can_be_saved_but_not_deleted_until_committed() {
         assert_eq!(ui.view().status, Status::Deleted);
     });
 }
+
+#[test]
+fn refused_row_delete_preserves_the_previous_clean_editor_after_return() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.open(1).unwrap();
+        ui.insert("Mijn ").unwrap();
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        input.press(&mut ui, PhysicalKey::Escape);
+        assert!(ui.document().is_dirty());
+        assert_eq!(ui.view().contents, Some("Mijn Brood, kaas."));
+        ui.save().unwrap();
+        assert!((0..10_000).any(|_| ui.advance_save().unwrap()));
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::Material);
+        let saved = ui.document().draft().unwrap();
+        assert_eq!(saved.object, 1);
+        assert_eq!(saved.contents, b"Mijn Brood, kaas.");
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        host.borrow_mut()
+            .seed_named(0, b"Reisnotities", b"Ander werk.");
+        let conflict = Error::Storage(StorageError::Conflict);
+        assert_eq!(
+            input.key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            ),
+            Err(conflict)
+        );
+        assert_eq!(ui.view().status, Status::Failed(conflict));
+        let saved = ui.document().draft().unwrap();
+        assert_eq!(saved.object, 1);
+        assert_eq!(saved.contents, b"Mijn Brood, kaas.");
+        assert_eq!(host.borrow_mut().bytes(1), b"Mijn Brood, kaas.");
+    });
+}

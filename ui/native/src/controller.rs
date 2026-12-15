@@ -158,6 +158,7 @@ pub struct View<'a> {
     pub list_scroll: usize,
     pub contents: Option<&'a str>,
     pub title: &'a [u8],
+    /// Displayed committed revision. New drafts have no revision yet.
     pub revision: u64,
     pub caret: usize,
     pub caret_trailing: bool,
@@ -165,7 +166,6 @@ pub struct View<'a> {
     pub scroll: usize,
     pub editable: bool,
     pub can_save: bool,
-    pub can_delete: bool,
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
@@ -179,7 +179,7 @@ impl View<'_> {
     pub(crate) fn menu_enabled(&self, index: usize) -> bool {
         match index {
             2 => self.can_save,
-            4 => self.can_delete,
+            4 => self.can_save && !self.saving && self.revision != 0,
             0 | 1 | 3 => true,
             _ => false,
         }
@@ -456,7 +456,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             list_scroll: self.list_scroll,
             contents,
             title: draft.map_or(&[], |d| d.name),
-            revision: draft.map_or(0, |d| d.loaded_revision),
+            // Do not display a reused slot's private CAS base as the new
+            // document's revision, or enable Delete before its first commit.
+            revision: draft
+                .filter(|_| self.document.has_saved_document())
+                .map_or(0, |d| d.loaded_revision),
             caret: self.caret,
             caret_trailing: self.caret_trailing,
             anchor: self.anchor,
@@ -471,13 +475,6 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.screen,
                     Screen::Editor | Screen::ConfirmClose | Screen::History
                 ) || self.tool == DocumentTool::Write),
-            // A dirty edit to an existing object still explains NeedsSave.
-            // A new draft has no saved object to move to Recently deleted.
-            can_delete: writable_text
-                && self.screen == Screen::Editor
-                && self.tool == DocumentTool::Write
-                && self.document.has_saved_document()
-                && !self.document.is_saving(),
             can_inspect,
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
@@ -1069,16 +1066,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        if let Err(error) = self.document.open(entry.object) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if let Err(error) = self.document.delete(entry.revision) {
-            // The row was opened only to attempt this delete.
-            self.document
-                .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
-            return Err(self.failed(Error::Storage(error)));
-        }
+        self.document
+            .delete_listed(&entry)
+            .map_err(|error| self.failed(Error::Storage(error)))?;
+        self.undo.clear();
         self.workspace.metadata = None;
         self.status = Status::Deleted;
         self.refresh()?;

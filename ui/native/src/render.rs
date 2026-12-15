@@ -802,7 +802,10 @@ impl<'a> Frame<'a> {
                     } else {
                         paint.medium(layout.content_left + 52, top, title, p.text);
                     }
-                    if layout.beside_recently_deleted(top + 32, d::LINE_HEIGHT) {
+                    let body_width = available.saturating_sub(52);
+                    let body_height =
+                        wrapped_lines(body, body_width, viewport.scale()) * d::LINE_HEIGHT;
+                    if layout.beside_recently_deleted(top + 32, body_height) {
                         paint.elided(
                             layout.content_left + 52,
                             top + 32,
@@ -816,7 +819,7 @@ impl<'a> Frame<'a> {
                             layout.content_left + 52,
                             top + 32,
                             body,
-                            available.saturating_sub(52),
+                            body_width,
                             p.muted,
                         );
                     }
