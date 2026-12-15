@@ -1063,7 +1063,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(observed, {
             case: f"NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n01-ci-{case}"
             for case in ("normal", "client-exit", "revoke", "subgrant", "helper", "device-reset", "exhaustion", "baseline",
-                         "baseline-leak", "ai-deny")
+                         "baseline-leak", "ai-deny", "ai-deny-leak")
         })
         preserve, = [step for step in service["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]

@@ -1210,6 +1210,19 @@ class PowerHarnessTests(unittest.TestCase):
             with self.subTest(case=case, raw=raw), self.assertRaises(ValueError):
                 evaluate(case, power_transcript(case), raw, raw is None)
 
+    def test_incomplete_power_diagnostics_distinguish_failure_markers_without_echoing_serial(self):
+        boot = "\n".join((*BOOT, "SYSTEM:MANIFEST:PASS", ""))
+        for reason in ("APP_OR_INIT_RESULT", "POWER_EVIDENCE", "TIMEOUT"):
+            with self.subTest(reason=reason), self.assertRaises(ValueError) as failure:
+                evaluate("power", boot + f"SYSTEM:FAIL:{reason}\n", 35, False)
+            self.assertIn(reason, str(failure.exception))
+            self.assertIn("SYSTEM:BROKERS:PASS", str(failure.exception))
+        for tail in ("SYSTEM:FAIL:TIMEOUT_EXTRA", "SYSTEM:CASE:EXTRA", "SYSTEM:FAIL:TIMEOUT\nSYSTEM:FAIL:EXTRA"):
+            with self.subTest(tail=tail), self.assertRaises(ValueError) as failure:
+                evaluate("power", boot + tail + "\n", 35, False)
+            self.assertNotIn("EXTRA", str(failure.exception))
+            self.assertNotIn("TIMEOUT", str(failure.exception))
+
     def test_power_needs_gate_and_exact_s5_tail(self):
         marker = expected_markers("power")[-2]
         for tail in (["SYSTEM:POWER:GATE:PASS", marker, "M1:PASS", S5_TAIL[0]],

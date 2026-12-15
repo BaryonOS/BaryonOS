@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! One acceptance ELF, three isolated manifest roles. Code possession is not
+//! One acceptance ELF, isolated manifest roles. Code possession is not
 //! authority: only the role-specific kernel-granted endpoints authorize use.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
@@ -14,6 +14,9 @@ use core::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use nieuw_os_nas_client::{Client as SyncClient, State};
 use nieuw_os_nas_core::{
     Entropy, Error as NasError, NamespaceStatus, Service, Session, Upload, Workspace, TOKEN_BYTES,
+};
+use nieuw_os_nas_probe::shared_recv::{
+    Accepted, Dropped, SharedRecv, BLOB_BYTES, BLOB_TAG, KEY1_SIZE, KEY1_TAG,
 };
 use nieuw_os_nas_probe::{
     dispatch, user_principal, volume_transport, Delivery, Frame, Ingress, LocalBinding, NaspRemote,
@@ -79,6 +82,8 @@ const SCREEN_REPLY: u64 = 504;
 const SCREEN_PID: u64 = 512;
 /// Refusal stages: administrator word 40 while it waits to be reaped.
 const REFUSED: u64 = 4;
+/// Recovery principal (role 5) word 40 once its startup handles are checked.
+const RECOVERY_WAITING: u64 = 5;
 /// Word 40 = 3 and exit 4: the fixture exit of a NAS that saw the injected
 /// `Io` and is poisoned. Never 0 (success), 1 (step failure) or 2/3.
 const FAULTED: u64 = 3;
@@ -313,7 +318,11 @@ impl Transport for Rpc {
 struct NativeEntropy(EntropySource);
 impl Entropy for NativeEntropy {
     fn fill(&mut self, out: &mut [u8; 32]) -> Result<(), NasError> {
-        let ticket = native::entropy_request(self.0, out.len()).map_err(|_| NasError::Entropy)?;
+        let ticket = nieuw_os_nas_probe::request_entropy_ticket(
+            LIMIT,
+            || native::entropy_request(self.0, out.len()),
+            native::yield_now,
+        )?;
         native::entropy_wait(self.0, ticket, out, LIMIT).map_err(|_| NasError::Entropy)
     }
 }
@@ -495,7 +504,26 @@ fn named(op: Op, namespace: [u8; 32]) -> Frame {
     frame.namespace = namespace;
     frame
 }
+/// Step 3b (a2), spoof stage only: the kernel-delegated SEND on the guest's
+/// shared KEY1 RECV (administrator word 624, 0 in every other stage).
+const SPOOF_SEND: u64 = 624;
+
 fn admin(recover: bool) -> ! {
+    if support::word(SPOOF_SEND) != 0 {
+        // Before the invitation, so the message is queued ahead of the guest's
+        // KEY1 STATUS. It copies the Key Service's STATUS reply exactly, so
+        // only the kernel-stamped sender PID can make the guest drop it.
+        let mut spoof = [0u8; KEY1_SIZE];
+        spoof[0] = 0x81;
+        spoof[2..4].copy_from_slice(&14u16.to_le_bytes());
+        spoof[4..12].copy_from_slice(&1u64.to_le_bytes());
+        send(
+            SendEndpoint::from_handle(handle(SPOOF_SEND)),
+            KEY1_TAG,
+            &spoof,
+        )
+        .unwrap_or_else(|_| fail(191));
+    }
     let mut rpc = Rpc::new(56, 64, 160);
     let invitation = if recover {
         let usage = rpc.call(Frame::new(Op::UsageAt, 1), None);
@@ -610,6 +638,133 @@ fn admin(recover: bool) -> ! {
     finish()
 }
 
+/// Step 3b: guest evidence words. 576 = KEY1 replies accepted; 584..608 =
+/// dropped unknown-sender, wrong-shape, extra-blob and stale messages.
+const KEY1_ACCEPTED: u64 = 576;
+const KEY1_DROPPED: [(u64, Dropped); 4] = [
+    (584, Dropped::Unknown),
+    (592, Dropped::Shape),
+    (600, Dropped::Blob),
+    (608, Dropped::Stale),
+];
+
+/// Step 3b (c): kernel-written guest word once it has reaped the recovery
+/// principal (`NAS_EXITED` semantics); only the revoke-repair stage sets it.
+const RECOVERY_EXITED: u64 = 568;
+/// TEST handshake: 1 after the guest submits STATUS in an open operation,
+/// 2 only after the stale reply is refused and the record cannot reopen.
+const RECOVERY_OPERATION: u64 = 640;
+/// Step 3b (b): blobs the recovery principal queues in the repair stage.
+const FLOOD: usize = 4;
+/// B N3: guest word set to 1 once a domain-0 object id on its domain-1 volume
+/// pair came back `Access`, before any disk access (normal stage only).
+const DOMAIN0_REFUSED: u64 = 616;
+
+/// K/B N3: guest word set to 1 once its own domain 1 was served and empty.
+const DOMAIN1_SERVED: u64 = 632;
+
+/// B N3: STAT of domain-0 object 1 through the guest's domain-1 pair (words
+/// 88/96, peer 184). The volume service binds the domain to the ingress the
+/// request arrived on, so the id must be refused, never served. Then the
+/// positive case on the same pair: every domain-1 object and collection is
+/// served, read-only, and never used, so domain 1 stays untouched on disk.
+fn domain1_pair() {
+    let mut client = Client::new(Rpc::new(88, 96, 184), 1, 1);
+    check(matches!(client.stat(1), Err((Status::Access, 0))), 189);
+    support::put(DOMAIN0_REFUSED, 1);
+    check(
+        volume_core::archive::never_used(&mut client, 1) == Ok(true),
+        192,
+    );
+    support::put(DOMAIN1_SERVED, 1);
+}
+
+/// Receives one message on the shared RECV and classifies it on the
+/// kernel-stamped sender PID and the shape only.
+fn next(shared: &mut SharedRecv, from: ReceiveEndpoint) -> (Result<Accepted, Dropped>, [u8; 16]) {
+    for _ in 0..LIMIT {
+        bump(8);
+        match native::receive(from) {
+            Ok(message) => {
+                let caps = message.cap_count();
+                if caps != 0 {
+                    native::close_received_caps(&message).unwrap_or_else(|_| fail(182));
+                }
+                let payload = message.payload();
+                let kind = shared.classify(message.sender(), message.tag(), payload.len(), caps);
+                let mut head = [0u8; 16];
+                if kind == Ok(Accepted::Key1) {
+                    head.copy_from_slice(&payload[..16]);
+                }
+                return (kind, head);
+            }
+            Err(error) if error.is_again() => native::yield_now().unwrap_or_else(|_| fail(184)),
+            Err(_) => fail(185),
+        }
+    }
+    fail(186)
+}
+
+/// One KEY1 STATUS round trip. The reply arrives on the shared RECV (word
+/// 528) and is demultiplexed on the kernel-stamped sender PID and the shape
+/// only; the expected PIDs are the kernel-written words 536 and 560.
+fn key_status() {
+    let mut shared =
+        SharedRecv::new(support::word(536), support::word(560)).unwrap_or_else(|| fail(180));
+    let from = ReceiveEndpoint::from_handle(handle(528));
+    let mode = support::word(112);
+    if mode == REPAIR {
+        // The first queued blob, outside any custody operation, is dropped.
+        check(next(&mut shared, from).0 == Err(Dropped::Blob), 187);
+    }
+    let exited = mode == REVOKE_REPAIR;
+    if exited {
+        check(shared.begin(), 197);
+    }
+    let mut request = [0u8; KEY1_SIZE];
+    request[0] = 1; // STATUS, empty body
+    request[4..12].copy_from_slice(&1u64.to_le_bytes());
+    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
+    if exited {
+        support::put(RECOVERY_OPERATION, 1);
+        let mut seen = false;
+        for _ in 0..LIMIT {
+            if support::word(RECOVERY_EXITED) == 1 {
+                seen = true;
+                break;
+            }
+            native::yield_now().unwrap_or_else(|_| fail(184));
+        }
+        check(seen, 188);
+        shared.exited(support::word(560));
+    }
+    loop {
+        let (kind, reply) = next(&mut shared, from);
+        if kind == Ok(Accepted::Key1) {
+            // STATUS | REPLY, request 1, status Ok, 14-byte body.
+            check(
+                reply[0] == 0x81
+                    && reply[2..4] == 14u16.to_le_bytes()
+                    && reply[4..12] == 1u64.to_le_bytes()
+                    && reply[12..16] == [0; 4],
+                183,
+            );
+            support::put(KEY1_ACCEPTED, 1);
+            break;
+        }
+        // Fail closed: after the exit the record is stale, so the reply is
+        // refused and no further message is awaited.
+        if exited && kind == Err(Dropped::Stale) {
+            check(!shared.live() && !shared.begin(), 198);
+            support::put(RECOVERY_OPERATION, 2);
+            break;
+        }
+    }
+    for (at, kind) in KEY1_DROPPED {
+        support::put(at, shared.dropped(kind));
+    }
+}
+
 fn guest(recover: bool) -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
     let bytes = receive(
@@ -623,6 +778,10 @@ fn guest(recover: bool) -> ! {
         invitation.op == if recover { Op::UsageAt } else { Op::Invite },
         42,
     );
+    key_status();
+    if support::word(112) == 0 {
+        domain1_pair();
+    }
     let namespace = invitation.namespace;
     rpc.call(Frame::new(Op::UsageAt, 1), Some(NasError::Denied));
     rpc.call(named(Op::Revoke, namespace), Some(NasError::Denied));
@@ -1382,6 +1541,43 @@ fn guest_resume(resume: bool) -> ! {
     finish()
 }
 
+/// Role 5, the user-side recovery principal (ADR-P02-GUEST-VOLUME-20261209
+/// item 4): words 56/64 its KEY1 administrative SEND and reply RECV, 72/80
+/// its blob SEND to the guest and blob RECV. No custody operation is
+/// outstanding in this stage. Unexpected data must fail the probe.
+fn recovery() -> ! {
+    for at in [56, 64] {
+        handle(at);
+    }
+    let to_guest = SendEndpoint::from_handle(handle(72));
+    if support::word(112) == REPAIR {
+        // Step 3b (b): blobs outside any custody operation, queued before the
+        // guest's KEY1 STATUS; FLOOD stays below the queue capacity of 16.
+        for _ in 0..FLOOD {
+            send(to_guest, BLOB_TAG, &[0u8; BLOB_BYTES]).unwrap_or_else(|_| fail(190));
+        }
+    }
+    let blob = ReceiveEndpoint::from_handle(handle(80));
+    support::put(40, RECOVERY_WAITING);
+    loop {
+        let now = native::monotonic_ticks().unwrap_or_else(|_| fail(193));
+        let cancellation = TimerCancellation::new();
+        let timer = TimerRegistration::at(
+            now.checked_add(REFUSAL_WAIT).unwrap_or_else(|| fail(193)),
+            &cancellation,
+        );
+        match clock::wait_until(&[WaitCondition::receive(blob)], &timer) {
+            Ok(WaitOutcome::TimedOut) => continue,
+            Ok(WaitOutcome::Ready(_)) => {
+                let message = native::receive(blob).unwrap_or_else(|_| fail(194));
+                native::close_received_caps(&message).unwrap_or_else(|_| fail(195));
+                fail(196);
+            }
+            _ => fail(193),
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn nas_main() -> ! {
     native::check_abi().unwrap_or_else(|_| fail(97));
@@ -1407,6 +1603,7 @@ pub extern "C" fn nas_main() -> ! {
         (0, _) => admin(recover),
         (1, _) => server(mode),
         (3, _) => guest(recover),
+        (5, _) => recovery(),
         _ => fail(99),
     }
 }

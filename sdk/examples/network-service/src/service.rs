@@ -66,25 +66,31 @@ struct Pending {
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds; a failed read is an error, never a constant
-/// fallback. One draw first retries a busy broker for at most 100,000 yields
-/// (`entropy_request`), then waits for at most 100,000 yielding polls or until
-/// the keyring's 64-tick device timeout, whichever ends first: at most 200,000
-/// yields in all. After that timeout the keyring broker stays offline for every
-/// grant for the rest of the boot.
+/// fallback. Wait up to BUSY_TICKS or 100,000 yields. One draw then
+/// waits for at most 100,000 yielding polls or until the
+/// keyring's 64-tick device timeout, whichever ends first. After that timeout
+/// the keyring broker stays offline for every grant for the rest of the boot.
 struct Entropy {
     source: EntropySource,
     draws: u64,
 }
-/// The keyring broker holds one request at a time and refuses another with
-/// -8 (busy). In the window session the keyring service shares it, so a busy
-/// refusal is retried for at most 100,000 yields; every other error is final.
+/// The broker serves one request at a time. Another holder keeps it busy
+/// (EAGAIN) for at most its 64-tick device deadline plus the 64-tick completed
+/// lease. Allow two cycles, with a second bound if the clock stalls
+/// (a yield takes far longer on hosted TCG than locally).
+const BUSY_TICKS: u64 = 256;
 fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
+    let deadline = native::monotonic_ticks()
+        .map_err(|_| ())?
+        .saturating_add(BUSY_TICKS);
     for _ in 0..100_000 {
         match native::entropy_request(source, length) {
-            Err(nieuw_os_sdk_runtime::Error::Kernel(-8)) => {
-                native::yield_now().map_err(|_| ())?;
+            Err(error)
+                if error.is_again() && native::monotonic_ticks().map_err(|_| ())? < deadline =>
+            {
+                native::yield_now().map_err(|_| ())?
             }
-            result => return result.map_err(|_| ()),
+            ticket => return ticket.map_err(|_| ()),
         }
     }
     Err(())

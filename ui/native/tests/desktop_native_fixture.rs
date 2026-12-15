@@ -123,10 +123,10 @@ fn render_native_session_walkthrough_oracle() {
             key(&mut ui, &mut sequence, PhysicalKey::Tab);
             key(&mut ui, &mut sequence, PhysicalKey::Tab);
             key(&mut ui, &mut sequence, PhysicalKey::Enter);
-            for physical in [PhysicalKey::M, PhysicalKey::A, PhysicalKey::T] {
+            for physical in [PhysicalKey::B, PhysicalKey::E, PhysicalKey::S] {
                 key(&mut ui, &mut sequence, physical);
             }
-            assert_eq!(ui.view().desktop.unwrap().query(), "mat");
+            assert_eq!(ui.view().desktop.unwrap().query(), "bes");
             snapshot(&ui, "search", Page::Search, directory.as_deref());
             key(&mut ui, &mut sequence, PhysicalKey::Enter);
             snapshot(&ui, "material", Page::Material, directory.as_deref());
