@@ -1098,3 +1098,47 @@ fn tab_cancels_the_pressed_footer_action_before_changing_rows() {
         }
     });
 }
+
+#[test]
+fn resize_preserves_enabled_page_focus_until_both_rows_fit() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let host = seeded();
+            ui!(host, EditMode::ReadWrite, ui);
+            let mut input = Input(0);
+            select_second_deleted_row_by_click(&mut ui, &mut input);
+            let s = scale.factor();
+            let requests = host.borrow().requests.len();
+            for (page, row) in [(Focus::Previous, 0), (Focus::Next, 1)] {
+                ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                    .unwrap();
+                let layout = Frame::new(ui.view()).layout();
+                assert_eq!(layout.form_cancel.width, 168);
+                if page == Focus::Previous {
+                    for _ in 0..3 {
+                        input.press(&mut ui, PhysicalKey::Tab);
+                    }
+                } else {
+                    // Reverse traversal keeps the first row selected.
+                    input.shift(&mut ui, PhysicalKey::Tab);
+                    input.shift(&mut ui, PhysicalKey::Tab);
+                }
+                assert_eq!(ui.view().focus, page);
+                ui.resize(Viewport::new(321 * s, 241 * s, scale, 1).unwrap())
+                    .unwrap();
+                assert_eq!(ui.view().focus, page);
+                input.press(&mut ui, PhysicalKey::Enter);
+                assert_eq!(ui.view().focus, Focus::DeletedItem(row));
+            }
+            for _ in 0..3 {
+                input.press(&mut ui, PhysicalKey::Tab);
+            }
+            assert_eq!(ui.view().focus, Focus::Previous);
+            ui.resize(Viewport::new(640 * s, 416 * s, scale, 1).unwrap())
+                .unwrap();
+            assert_eq!(ui.view().focus, Focus::DeletedItem(1));
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+    });
+}
