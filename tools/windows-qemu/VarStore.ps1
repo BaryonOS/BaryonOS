@@ -51,7 +51,14 @@ foreach ($device in @(
 }
 
 # Defaults observed with the bundled OVMF under both TCG and KVM.
+# The console device paths share the COM1 instance. Preserve any other device or ordering.
+$serialPath = "02-01-0C-00-D0-41-03-0A-00-00-00-00-01-01-06-00-00-1F-02-01-0C-00-D0-41-01-05-00-00-00-00-" +
+    "03-0E-13-00-00-00-00-00-00-C2-01-00-00-00-00-00-08-01-01-03-0A-14-00-D6-A0-15-AD-EC-8B-CF-4A-A0-73-D0-1D-E7-7E-2D-88"
 $BaryonOSFirmwareDefaults = @{
+    ConIn = "02-01-0C-00-D0-41-03-0A-00-00-00-00-01-01-06-00-00-1F-02-01-0C-00-D0-41-03-03-00-00-00-00-7F-01-04-00-" +
+        "$serialPath-7F-01-04-00-03-0F-0B-00-FF-FF-FF-FF-03-01-01-7F-FF-04-00"
+    ConOut = "02-01-0C-00-D0-41-03-0A-00-00-00-00-01-01-06-00-00-01-02-03-08-00-00-01-01-80-7F-01-04-00-$serialPath-7F-FF-04-00"
+    ErrOut = "$serialPath-7F-FF-04-00"
     Timeout = "00-00"
     PlatformLang = "65-6E-00"
     Lang = "65-6E-67-00"
@@ -123,7 +130,7 @@ function Update-BaryonOSVarStore {
                 if ($name -cmatch "^Boot[0-9A-F]{4}\z") {
                     if ($size -ge 8 -and [BitConverter]::ToString($value) -cin $BaryonOSFirmwareBoot[$name]) { $firmwareBoot[$name] = $true }
                     elseif (-not $foreign) { $foreign = $name }
-                } elseif ($name -cmatch "^(Key[0-9A-F]{4}|Timeout|Lang|PlatformLang)\z") {
+                } elseif ($name -cmatch "^(Key[0-9A-F]{4}|Timeout|Lang|PlatformLang|ConIn|ConOut|ErrOut)\z") {
                     if (-not $foreign -and (-not $size -or [BitConverter]::ToString($value) -cne $BaryonOSFirmwareDefaults[$name])) {
                         $foreign = $name
                     }
