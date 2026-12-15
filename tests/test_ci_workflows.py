@@ -1355,6 +1355,23 @@ python3() {
             with self.subTest(fixture=reference):
                 self.assertEqual(uses_reference_is_pinned(reference), expected)
 
+    def test_python_coverage_installs_only_the_pinned_binary(self):
+        """Keep coverage installation separate from the shared parser setup."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        commands = [step["run"] for step in steps if "python3 -m pip install" in step.get("run", "")]
+        command, = commands
+        install, = [line for line in command.replace("\\\n", " ").splitlines()
+                    if line.strip().startswith("python3 -m pip install")]
+        requirement = ".github/actions/setup-python/coverage/requirements.txt"
+        self.assertEqual(shlex.split(install), [
+            "python3", "-m", "pip", "install", "--disable-pip-version-check", "--no-deps",
+            "--only-binary=:all:", "--require-hashes", "--requirement", requirement,
+        ])
+        pins = [line.strip() for line in (ROOT / requirement).read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r"^coverage==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
+
     def test_cargo_llvm_cov_is_a_checksum_pinned_release_binary(self):
         """#494 B3: the required host gate verifies the upstream archive before extracting it."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]

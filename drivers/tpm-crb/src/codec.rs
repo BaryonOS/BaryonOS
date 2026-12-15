@@ -53,6 +53,38 @@ const SRK_HEAD: [u8; 22] = [
     0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
 ];
 const SRK_PUBLIC: usize = 90;
+/// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
+/// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
+/// index authValue stays empty and writes stay policy-only (K's condition).
+pub const EPOCH_ATTRIBUTES: u32 = 0x0204_0018;
+/// O2 PAK template head (K C4): ECC, SHA-256, fixedTPM | fixedParent |
+/// sensitiveDataOrigin | userWithAuth | noDA | sign (restricted and decrypt
+/// clear), empty authPolicy, NULL symmetric, ECDSA-SHA256, NIST P-256, NULL
+/// KDF. The unique field follows: empty in `Create`, two 32 B coordinates
+/// in the returned public area.
+const PAK_HEAD: [u8; 20] = [
+    0x00, 0x23, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00, 0x0b,
+    0x00, 0x03, 0x00, 0x10,
+];
+/// `TPMT_PUBLIC` of the PAK as `Create` returns it and `LoadPak` takes it.
+pub const PAK_PUBLIC: usize = 88;
+/// O2 epoch authority object template head (B, #1060 @797ac0c4): keyedHash,
+/// SHA-256, fixedTPM | fixedParent | userWithAuth | noDA (sign, decrypt and
+/// sensitiveDataOrigin clear), empty authPolicy, NULL scheme. The unique
+/// digest follows: empty in `Create`, 32 B in the returned area.
+const EAO_HEAD: [u8; 12] = [
+    0x00, 0x08, 0x00, 0x0b, 0x00, 0x00, 0x04, 0x52, 0x00, 0x00, 0x00, 0x10,
+];
+/// `TPMT_PUBLIC` of the EAO as `Create` returns it and `LoadEao` takes it.
+pub const EAO_PUBLIC: usize = 46;
+/// Fixed non-secret EAO data (B, #1060 @b9b7b9f4): a keyedHash data object
+/// needs non-empty data with sensitiveDataOrigin clear (swtpm 0.10.1 refuses
+/// empty data with TPM_RC_ATTRIBUTES); only the authValue matters.
+const EAO_DATA: [u8; 1] = [0x00];
+const ALG_ECDSA: u16 = 0x0018;
+const ST_VERIFIED: u16 = 0x8022;
+const ST_HASHCHECK: u16 = 0x8024;
+const EO_UNSIGNED_LE: u16 = 0x0009;
 const NT_ORDINARY: u32 = 0;
 const NT_COUNTER: u32 = 1;
 const NT_EXTEND: u32 = 4;
@@ -125,6 +157,55 @@ impl ObjectHandle {
     pub const fn raw(self) -> u32 {
         self.0
     }
+}
+/// SHA-256 object name: nameAlg `0x000b` followed by the 32 B digest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name([u8; 34]);
+impl Name {
+    pub fn new(bytes: [u8; 34]) -> Result<Self, Error> {
+        if u16at(&bytes, 0) == ALG_SHA256 {
+            Ok(Self(bytes))
+        } else {
+            Err(Error::Input)
+        }
+    }
+    pub const fn bytes(&self) -> &[u8; 34] {
+        &self.0
+    }
+}
+/// ECDSA P-256 signature; the decoder left-pads shorter r and s with zeros.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EcdsaP256 {
+    pub r: [u8; DIGEST],
+    pub s: [u8; DIGEST],
+}
+/// `TPMT_TK_VERIFIED` from `VerifySignature`, passed unchanged to
+/// `PolicyAuthorize`. Only the decoder creates one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct VerifiedTicket {
+    hierarchy: u32,
+    digest: [u8; MAX_DIGEST],
+    len: u8,
+}
+impl VerifiedTicket {
+    pub const fn hierarchy(&self) -> u32 {
+        self.hierarchy
+    }
+}
+impl core::fmt::Debug for VerifiedTicket {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("VerifiedTicket")
+            .field("hierarchy", &self.hierarchy)
+            .field("len", &self.len)
+            .finish_non_exhaustive()
+    }
+}
+/// The PAK's public point, from a public area `decode_pak` accepted.
+pub fn pak_point(public: &[u8; PAK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
+    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
+    x.copy_from_slice(&public[22..54]);
+    y.copy_from_slice(&public[56..88]);
+    (x, y)
 }
 /// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
 /// tell apart; everything else is `Other`.
@@ -326,6 +407,14 @@ pub enum Request<'a> {
         auth: Password<'a>,
         new_auth: Password<'a>,
     },
+    /// `DictionaryAttackParameters` on `TPM_RH_LOCKOUT`: `lockout_auth` is the
+    /// lockout authValue (in clear in the buffer, as above); times in seconds.
+    DictionaryAttackParameters {
+        lockout_auth: Password<'a>,
+        max_tries: u32,
+        recovery_time: u32,
+        lockout_recovery: u32,
+    },
     /// `NV_ReadPublic` decoded into type, attributes, size and `authPolicy`.
     NvReadPublicArea {
         index: NvIndex,
@@ -403,6 +492,75 @@ pub enum Request<'a> {
     FlushObject {
         handle: ObjectHandle,
     },
+    /// `Sign` of a SHA-256 digest with the PAK (ECDSA-SHA256, NULL hashcheck
+    /// ticket). The password is in the command buffer in clear (vTPM only;
+    /// hardware needs a salted HMAC session, #1060 item 2): the caller wipes it.
+    Sign {
+        key: ObjectHandle,
+        auth: Password<'a>,
+        digest: &'a [u8; DIGEST],
+    },
+    /// `VerifySignature` (ECDSA-SHA256); a bad signature stays `Error::Tpm`.
+    VerifySignature {
+        key: ObjectHandle,
+        digest: &'a [u8; DIGEST],
+        signature: &'a EcdsaP256,
+    },
+    /// `PolicyAuthorize` with a 0..=32 B `policy_ref`.
+    PolicyAuthorize {
+        session: PolicySession,
+        approved_policy: &'a [u8; DIGEST],
+        policy_ref: &'a [u8],
+        key_sign: &'a Name,
+        ticket: &'a VerifiedTicket,
+    },
+    /// `PolicyNV` with `authHandle` = `nvIndex` = `index` (empty AUTHREAD
+    /// password), offset 0: the 8 B index value, unsigned, is at most `bound`.
+    PolicyNvCounterAtMost {
+        session: PolicySession,
+        index: NvIndex,
+        bound: u64,
+    },
+    /// `PolicySecret` with `authHandle` = a loaded object (the EAO, #1060
+    /// @b9b7b9f4), otherwise
+    /// as [`Request::PolicySecret`]; the password is in the buffer in clear.
+    PolicySecretObject {
+        session: PolicySession,
+        key: ObjectHandle,
+        auth: Password<'a>,
+    },
+    /// Owner-authorized (empty ownerAuth, K C5) `NV_DefineSpace` of the O2
+    /// epoch: an 8 B counter with [`EPOCH_ATTRIBUTES`] and `auth_policy`.
+    NvDefineEpoch {
+        index: NvIndex,
+        auth_policy: &'a [u8; DIGEST],
+    },
+    /// `Create` of the PAK under `parent` (empty parent authValue) with the
+    /// fixed K C4 template; `auth_value` is in the buffer in clear. The
+    /// response decodes only through [`Command::decode_pak`].
+    CreatePak {
+        parent: ObjectHandle,
+        auth_value: Password<'a>,
+    },
+    /// `Load` of the stored PAK (empty parent authValue).
+    LoadPak {
+        parent: ObjectHandle,
+        private: &'a [u8],
+        public: &'a [u8; PAK_PUBLIC],
+    },
+    /// `Create` of the epoch authority object under `parent` (empty parent
+    /// authValue, data [`EAO_DATA`]) with the fixed template; `auth_value` is in the
+    /// buffer in clear. Decodes only through [`Command::decode_eao`].
+    CreateEao {
+        parent: ObjectHandle,
+        auth_value: Password<'a>,
+    },
+    /// `Load` of the stored EAO (empty parent authValue).
+    LoadEao {
+        parent: ObjectHandle,
+        private: &'a [u8],
+        public: &'a [u8; EAO_PUBLIC],
+    },
 }
 /// Response authorization trailer the decoder demands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -433,6 +591,10 @@ pub(crate) enum Expectation {
     Object { primary: bool },
     Created { policy: [u8; DIGEST] },
     Unsealed,
+    Signature,
+    Verified,
+    PakCreated,
+    EaoCreated,
 }
 pub struct Command<'a> {
     bytes: &'a [u8],
@@ -489,6 +651,41 @@ impl Command<'_> {
         public.copy_from_slice(area);
         Ok(wrapped.len())
     }
+    /// Decode the response to [`Request::CreatePak`] into `private` and
+    /// `public` (to store and pass to [`Request::LoadPak`]); returns the
+    /// private length. Use [`pak_point`] for the public point. Outputs are
+    /// written only after every check.
+    pub fn decode_pak(
+        &self,
+        response: &[u8],
+        private: &mut [u8; MAX_PRIVATE],
+        public: &mut [u8; PAK_PUBLIC],
+    ) -> Result<usize, Error> {
+        if !matches!(self.expect, Expectation::PakCreated) {
+            return Err(Error::Input);
+        }
+        let (wrapped, area) = pak_created(self.sessions, response)?;
+        private[..wrapped.len()].copy_from_slice(wrapped);
+        public.copy_from_slice(area);
+        Ok(wrapped.len())
+    }
+    /// Decode the response to [`Request::CreateEao`] into `private` and
+    /// `public` (for [`Request::LoadEao`]); returns the private length.
+    /// Outputs are written only after every check.
+    pub fn decode_eao(
+        &self,
+        response: &[u8],
+        private: &mut [u8; MAX_PRIVATE],
+        public: &mut [u8; EAO_PUBLIC],
+    ) -> Result<usize, Error> {
+        if !matches!(self.expect, Expectation::EaoCreated) {
+            return Err(Error::Input);
+        }
+        let (wrapped, area) = eao_created(self.sessions, response)?;
+        private[..wrapped.len()].copy_from_slice(wrapped);
+        public.copy_from_slice(area);
+        Ok(wrapped.len())
+    }
     /// Decode the response to [`Request::Unseal`] into `out`; returns the
     /// secret length. `out` is written only after every check; the caller
     /// wipes it and `response` after use.
@@ -525,6 +722,57 @@ fn created<'r>(
     r.end()?;
     Ok((wrapped, area))
 }
+/// outPrivate and outPublic of a CreatePak response, after every check.
+fn pak_created(sessions: Tail, response: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+    template_created(sessions, response, PAK_PUBLIC, check_pak_public)
+}
+/// outPrivate and outPublic of a CreateEao response, after every check.
+fn eao_created(sessions: Tail, response: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+    template_created(sessions, response, EAO_PUBLIC, check_eao_public)
+}
+fn template_created(
+    sessions: Tail,
+    response: &[u8],
+    public_len: usize,
+    check: fn(&[u8]) -> Result<(), Error>,
+) -> Result<(&[u8], &[u8]), Error> {
+    let mut r = Reader::new(envelope(sessions, response)?);
+    let wrapped = r.tpm2b()?;
+    let area = r.tpm2b()?;
+    if wrapped.is_empty() || wrapped.len() > MAX_PRIVATE || area.len() != public_len {
+        return Err(Error::Length);
+    }
+    check(area)?;
+    r.tpm2b()?;
+    creation_tail(&mut r)?;
+    r.end()?;
+    Ok((wrapped, area))
+}
+fn check_eao_public(area: &[u8]) -> Result<(), Error> {
+    if area[..12] != EAO_HEAD || u16at(area, 12) != DIGEST as u16 {
+        return Err(Error::Protocol);
+    }
+    Ok(())
+}
+fn check_pak_public(area: &[u8]) -> Result<(), Error> {
+    if area[..20] != PAK_HEAD
+        || u16at(area, 20) != DIGEST as u16
+        || u16at(area, 54) != DIGEST as u16
+    {
+        return Err(Error::Protocol);
+    }
+    Ok(())
+}
+/// `TPM2B_ECC_PARAMETER` of 1..=32 B, left-padded to 32.
+fn ecc_parameter(r: &mut Reader<'_>) -> Result<[u8; DIGEST], Error> {
+    let v = r.tpm2b()?;
+    if v.is_empty() || v.len() > DIGEST {
+        return Err(Error::Protocol);
+    }
+    let mut out = [0; DIGEST];
+    out[DIGEST - v.len()..].copy_from_slice(v);
+    Ok(out)
+}
 /// outData of an Unseal response, after every check.
 fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     let mut r = Reader::new(envelope(sessions, response)?);
@@ -538,13 +786,21 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
 /// Responses the transport hands over raw, for the caller's `decode_create`
 /// or `decode_unsealed`.
 pub(crate) const fn raw(expect: Expectation) -> bool {
-    matches!(expect, Expectation::Created { .. } | Expectation::Unsealed)
+    matches!(
+        expect,
+        Expectation::Created { .. }
+            | Expectation::Unsealed
+            | Expectation::PakCreated
+            | Expectation::EaoCreated
+    )
 }
 /// The checks of `decode_create`/`decode_unsealed` without any output.
 pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Result<(), Error> {
     match expect {
         Expectation::Created { policy } => created(&policy, sessions, bytes).map(drop),
         Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
+        Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
+        Expectation::EaoCreated => eao_created(sessions, bytes).map(drop),
         _ => Err(Error::Input),
     }
 }
@@ -668,6 +924,18 @@ impl Writer<'_> {
 /// All input/output bounds are checked before any output byte is changed.
 /// The returned command borrows only the exact initialized request prefix.
 pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>, Error> {
+    let request = match request {
+        Request::NvDefineEpoch { index, auth_policy } => Request::NvDefineSpace {
+            owner_auth: Password(&[]),
+            public: NvDefinition {
+                index,
+                attributes: EPOCH_ATTRIBUTES,
+                auth_policy: Some(auth_policy),
+                size: 8,
+            },
+        },
+        other => other,
+    };
     let (len, cc, sessions, expect, mutating) = match &request {
         Request::Startup(_) => (12, 0x144, Tail::None, Expectation::Empty, false),
         Request::SelfTest { .. } => (11, 0x143, Tail::None, Expectation::Empty, false),
@@ -831,6 +1099,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::SessionEmpty,
             true,
         ),
+        Request::DictionaryAttackParameters { lockout_auth, .. } => (
+            39 + lockout_auth.0.len(),
+            0x13a,
+            Tail::Password,
+            Expectation::SessionEmpty,
+            true,
+        ),
         Request::PcrRead { pcr } => {
             check_pcr(*pcr)?;
             (20, 0x17e, Tail::None, Expectation::Pcr { pcr: *pcr }, false)
@@ -925,6 +1200,69 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::Unsealed,
             false,
         ),
+        Request::Sign { auth, .. } => (
+            73 + auth.0.len(),
+            0x15d,
+            Tail::Password,
+            Expectation::Signature,
+            false,
+        ),
+        Request::VerifySignature { .. } => (120, 0x177, Tail::None, Expectation::Verified, false),
+        Request::PolicyAuthorize {
+            policy_ref, ticket, ..
+        } => {
+            if policy_ref.len() > DIGEST {
+                return Err(Error::Input);
+            }
+            let len = 94 + policy_ref.len() + usize::from(ticket.len);
+            (len, 0x16a, Tail::None, Expectation::Empty, false)
+        }
+        Request::PolicyNvCounterAtMost { .. } => {
+            (49, 0x149, Tail::Password, Expectation::SessionEmpty, false)
+        }
+        Request::PolicySecretObject { auth, .. } => (
+            41 + auth.0.len(),
+            0x151,
+            Tail::Password,
+            Expectation::NullTicket,
+            false,
+        ),
+        // Rewritten to NvDefineSpace above.
+        Request::NvDefineEpoch { .. } => return Err(Error::Input),
+        Request::CreatePak { auth_value, .. } => (
+            65 + auth_value.0.len(),
+            0x153,
+            Tail::Password,
+            Expectation::PakCreated,
+            false,
+        ),
+        Request::LoadPak {
+            private, public, ..
+        } => {
+            if private.is_empty() || private.len() > MAX_PRIVATE {
+                return Err(Error::Input);
+            }
+            check_pak_public(&public[..])?;
+            let expect = Expectation::Object { primary: false };
+            (119 + private.len(), 0x157, Tail::Password, expect, false)
+        }
+        Request::CreateEao { auth_value, .. } => (
+            56 + auth_value.0.len(),
+            0x153,
+            Tail::Password,
+            Expectation::EaoCreated,
+            false,
+        ),
+        Request::LoadEao {
+            private, public, ..
+        } => {
+            if private.is_empty() || private.len() > MAX_PRIVATE {
+                return Err(Error::Input);
+            }
+            check_eao_public(&public[..])?;
+            let expect = Expectation::Object { primary: false };
+            (77 + private.len(), 0x157, Tail::Password, expect, false)
+        }
     };
     if len > MAX_COMMAND || out.len() < len {
         return Err(Error::Length);
@@ -1079,6 +1417,18 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.auth(auth);
             w.tpm2b(new_auth.0);
         }
+        Request::DictionaryAttackParameters {
+            lockout_auth,
+            max_tries,
+            recovery_time,
+            lockout_recovery,
+        } => {
+            w.u32(RH_LOCKOUT);
+            w.auth(lockout_auth);
+            w.u32(max_tries);
+            w.u32(recovery_time);
+            w.u32(lockout_recovery);
+        }
         Request::PcrRead { pcr } => w.selection(pcr),
         Request::PcrReadBank { pcr, alg } => w.put(&selection(pcr, alg)),
         Request::PcrExtend { pcr, auth, digest } => {
@@ -1170,6 +1520,110 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.put(&[0]);
             w.tpm2b(auth_value);
         }
+        Request::Sign { key, auth, digest } => {
+            w.u32(key.0);
+            w.auth(auth);
+            w.tpm2b(digest);
+            w.u16(ALG_ECDSA);
+            w.u16(ALG_SHA256);
+            w.u16(ST_HASHCHECK);
+            w.u32(RH_NULL);
+            w.u16(0);
+        }
+        Request::VerifySignature {
+            key,
+            digest,
+            signature,
+        } => {
+            w.u32(key.0);
+            w.tpm2b(digest);
+            w.u16(ALG_ECDSA);
+            w.u16(ALG_SHA256);
+            w.tpm2b(&signature.r);
+            w.tpm2b(&signature.s);
+        }
+        Request::PolicyAuthorize {
+            session,
+            approved_policy,
+            policy_ref,
+            key_sign,
+            ticket,
+        } => {
+            w.u32(session.0);
+            w.tpm2b(approved_policy);
+            w.tpm2b(policy_ref);
+            w.tpm2b(&key_sign.0);
+            w.u16(ST_VERIFIED);
+            w.u32(ticket.hierarchy);
+            w.tpm2b(&ticket.digest[..usize::from(ticket.len)]);
+        }
+        Request::PolicyNvCounterAtMost {
+            session,
+            index,
+            bound,
+        } => {
+            w.u32(index.0);
+            w.u32(index.0);
+            w.u32(session.0);
+            w.auth(Password(&[]));
+            w.tpm2b(&bound.to_be_bytes());
+            w.u16(0);
+            w.u16(EO_UNSIGNED_LE);
+        }
+        Request::PolicySecretObject { session, key, auth } => {
+            w.u32(key.0);
+            w.u32(session.0);
+            w.auth(auth);
+            w.u16(0);
+            w.u16(0);
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::NvDefineEpoch { .. } => {}
+        Request::CreatePak { parent, auth_value } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.u16((4 + auth_value.0.len()) as u16);
+            w.tpm2b(auth_value.0);
+            w.u16(0);
+            w.u16(PAK_HEAD.len() as u16 + 4);
+            w.put(&PAK_HEAD);
+            w.put(&[0; 4]);
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::LoadPak {
+            parent,
+            private,
+            public,
+        } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.tpm2b(private);
+            w.tpm2b(public);
+        }
+        Request::CreateEao { parent, auth_value } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.u16((4 + EAO_DATA.len() + auth_value.0.len()) as u16);
+            w.tpm2b(auth_value.0);
+            w.tpm2b(&EAO_DATA);
+            w.u16(EAO_HEAD.len() as u16 + 2);
+            w.put(&EAO_HEAD);
+            w.u16(0);
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::LoadEao {
+            parent,
+            private,
+            public,
+        } => {
+            w.u32(parent.0);
+            w.auth(Password(&[]));
+            w.tpm2b(private);
+            w.tpm2b(public);
+        }
     }
     debug_assert_eq!(w.at, len);
     Ok(Command {
@@ -1255,6 +1709,10 @@ pub enum Response {
         handle: ObjectHandle,
         name: [u8; 34],
     },
+    /// `Sign`.
+    Signature(EcdsaP256),
+    /// `VerifySignature`.
+    Verified(VerifiedTicket),
 }
 /// Decoded `NV_ReadPublic`. nameAlg is SHA-256 by construction; the name is
 /// returned unverified (this codec has no hash), so a caller that relies on
@@ -1297,7 +1755,11 @@ pub(crate) fn validate(
 ) -> Result<Response, Error> {
     if matches!(
         expect,
-        Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed
+        Expectation::Secret
+            | Expectation::Created { .. }
+            | Expectation::Unsealed
+            | Expectation::PakCreated
+            | Expectation::EaoCreated
     ) {
         return Err(Error::Input);
     }
@@ -1310,8 +1772,38 @@ pub(crate) fn validate(
             }
             Ok(Response::Empty)
         }
-        Expectation::Secret | Expectation::Created { .. } | Expectation::Unsealed => {
-            Err(Error::Input)
+        Expectation::Secret
+        | Expectation::Created { .. }
+        | Expectation::Unsealed
+        | Expectation::PakCreated
+        | Expectation::EaoCreated => Err(Error::Input),
+        Expectation::Signature => {
+            let mut r = Reader::new(body);
+            if r.u16()? != ALG_ECDSA || r.u16()? != ALG_SHA256 {
+                return Err(Error::Protocol);
+            }
+            let (sig_r, sig_s) = (ecc_parameter(&mut r)?, ecc_parameter(&mut r)?);
+            r.end()?;
+            Ok(Response::Signature(EcdsaP256 { r: sig_r, s: sig_s }))
+        }
+        Expectation::Verified => {
+            let mut r = Reader::new(body);
+            if r.u16()? != ST_VERIFIED {
+                return Err(Error::Protocol);
+            }
+            let hierarchy = u32at(r.take(4)?, 0);
+            let d = r.tpm2b()?;
+            r.end()?;
+            if !(DIGEST..=MAX_DIGEST).contains(&d.len()) {
+                return Err(Error::Protocol);
+            }
+            let mut digest = [0; MAX_DIGEST];
+            digest[..d.len()].copy_from_slice(d);
+            Ok(Response::Verified(VerifiedTicket {
+                hierarchy,
+                digest,
+                len: d.len() as u8,
+            }))
         }
         Expectation::Digest => {
             if body.len() != 2 + DIGEST || usize::from(u16at(body, 0)) != DIGEST {

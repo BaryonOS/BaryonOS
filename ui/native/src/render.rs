@@ -279,7 +279,7 @@ impl Layout {
             layout.rename.y = 80;
             layout.organize.y = 80;
             layout.history.y = 80;
-            if viewport.logical_width() >= 784 && viewport.logical_height() < 360 {
+            if viewport.logical_height() < 360 {
                 // The title moves to the top row (`editor_title`), so the editor
                 // starts under the Rename row and keeps one full text line.
                 let bottom = layout.editor.y + layout.editor.height;
@@ -288,9 +288,6 @@ impl Layout {
                     .saturating_sub(layout.editor.y)
                     .max(32 + d::LINE_HEIGHT);
             } else {
-                // shortcut: at 700..783 and heights below 288 this still leaves
-                // no full text line; those frames are frozen by the UI/UX ruling
-                // until a follow-up may change them.
                 layout.editor.y += 56;
                 layout.editor.height = layout.editor.height.saturating_sub(56);
             }
@@ -421,7 +418,7 @@ impl Layout {
         let size = if compact { Size::Body } else { Size::Title };
         let line = Font::new(size, Weight::Semibold, self.scale == Scale::Percent200).height()
             / self.scale.factor();
-        if compact && self.width >= 784 {
+        if compact && self.width >= 700 {
             // Between Tool and Save on the top row, clear of the Rename row.
             let x = self.tool.x + self.tool.width + 12;
             return Rect {
@@ -1001,8 +998,6 @@ impl<'a> Frame<'a> {
                     );
                 }
                 let title = core::str::from_utf8(self.view.title).unwrap_or(UI.fs_unreadable_name);
-                // shortcut: compact 700..783 keeps its frozen y 76 overlap with
-                // the Rename row until its frames may change.
                 let place = layout.editor_title();
                 paint.elided(
                     place.x,
