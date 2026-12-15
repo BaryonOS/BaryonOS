@@ -40,6 +40,11 @@ CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 ACTIONLINT_VERSION = "1.7.12"
 ACTIONLINT_SHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 ACTIONLINT_TAG_COMMIT = "914e7df21a07ef503a81201c76d2b11c789d3fca"
+CHECKED_HOST_PROFILE = {
+    "CARGO_PROFILE_TEST_OPT_LEVEL": "1",
+    "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+    "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
+}
 CARGO_LLVM_COV_VERSION = "0.9.1"
 CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
 CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
@@ -1232,6 +1237,18 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_checked_profile_is_local_to_rust_coverage(self):
+        ci = self.workflows[".github/workflows/ci.yml"]
+        steps = ci["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name") == "Root Rust host tests"]
+        lines = step["run"].replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line) for line in lines if "llvm-cov --locked" in line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
+        self.assertIn("--cobertura", command)
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
+
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
@@ -1356,7 +1373,7 @@ class WorkflowContractTests(unittest.TestCase):
         step = self.host_python_step()
         for key in ("if", "continue-on-error", "shell"):
             self.assertNotIn(key, step)
-        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
         self.assert_host_python_lanes(step["run"])
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
@@ -2230,7 +2247,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         leaves = next(wf for wf in catalogue["workflow"] if wf["path"] == ".github/workflows/component-leaves.yml")
         matrix = [variant["matrix"] for job in leaves["job"] if job["id"] == "component-quality"
                   for variant in job["variant"]]
-        self.assertEqual(len(matrix), 17)
+        components = [entry["component"] for entry in matrix]
+        self.assertEqual(sorted(c for c in set(components) if components.count(c) > 1), [],
+                         "duplicate component-leaves entries")
+        self.assertEqual(sorted(REQUIRED_LEAF_COMPONENTS - set(components)), [],
+                         "recorded component-leaves entries are missing")
         self.assertTrue({"artifact-store", "materiaal-ui"}.isdisjoint(
             entry["component"] for entry in matrix
         ))
@@ -2717,14 +2738,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
         cargo = command.index("cargo")
         settings = dict(arg.split("=", 1) for arg in command[:cargo])
-        self.assertEqual(settings["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
-        self.assertEqual(settings["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
-        self.assertIn("CARGO_PROFILE_TEST_OPT_LEVEL", settings)
+        self.assertEqual(settings, CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:], [
             "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
             "sdk/examples/window-session/Cargo.toml", "2>&1",
         ])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), len(settings))
+        tcg = self.step("native-window-session", "gate_timeout=1800")
+        kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
+        for step in (tcg, kvm):
+            self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
+            self.assertIn("tools/run_window_session.py", step["run"])
+            self.assertNotIn("tools/build.py", step["run"])
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
@@ -4314,6 +4339,32 @@ class MergeGroupGateTests(unittest.TestCase):
                         plan.pop("plan_id")
                         plan.pop("catalogue")
                     self.assertEqual(gated, ungated)
+
+
+# Independent record of the standalone components the component-leaves matrix must
+# keep (test_deduplication_keeps_host_and_scalar_component_coverage). It replaces a
+# total count that every new leaf had to bump, which made parallel pull requests
+# conflict. A recorded leaf that disappears fails; a new leaf needs no edit here.
+# Defined after every line that .github/ci-impact.toml cites, so no citation moves.
+REQUIRED_LEAF_COMPONENTS = frozenset({
+    "acpi-power",
+    "ai-model-reader",
+    "ai-reference-forward",
+    "audio-clip",
+    "document-export",
+    "document-import",
+    "image-crop",
+    "image-export",
+    "image-viewer",
+    "net-config",
+    "net-fetch",
+    "power-lifecycle-core",
+    "presentation",
+    "spreadsheet",
+    "table-editor",
+    "usb",
+    "virtio-snd",
+})
 
 
 if __name__ == "__main__":
