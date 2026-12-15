@@ -110,7 +110,8 @@ class FailedRun(unittest.TestCase):
             (root / "code").write_bytes(b"fixture")
             peer = Mock()
             peer.poll.return_value = None
-            peer.wait.side_effect = [subprocess.TimeoutExpired("peer", 30), -9] if stage == "shutdown" else [-9]
+            slow_shutdown = stage in ("shutdown", "both")
+            peer.wait.side_effect = [subprocess.TimeoutExpired("peer", 30), -9] if slow_shutdown else [-9]
             summary = root / "tls1-positive-report.json"
             summary.write_text('{"passed":true}', encoding="utf-8")
             with (patch.object(runner, "BUILD", root),
@@ -119,7 +120,7 @@ class FailedRun(unittest.TestCase):
                   patch.object(runner, "environment", return_value={"PATH": ""}),
                   patch.object(runner, "firmware", return_value=(root / "code", root / "code")),
                   patch.object(runner.shutil, "which", return_value=sys.executable),
-                  patch.object(runner.subprocess, "check_output", return_value="fixture"),
+                  patch.object(runner.subprocess, "check_output", return_value="fixture") as meta,
                   patch.object(runner.subprocess, "Popen", return_value=peer) as launch,
                   patch.object(runner, "await_peer", create=True) as ready,
                   patch.object(runner, "execute_native", return_value=(33, b"", b"", False, False)) as vm):
@@ -129,21 +130,35 @@ class FailedRun(unittest.TestCase):
                     ready.side_effect = RuntimeError("no response")
                 elif stage == "guest":
                     vm.side_effect = subprocess.TimeoutExpired("qemu", 1)
+                elif stage == "both":
+                    vm.return_value = (None, b"", b"", True, False)
+                elif stage == "git-metadata":
+                    meta.side_effect = [OSError("private-path")]
+                elif stage == "qemu-metadata":
+                    meta.side_effect = ["fixture", subprocess.TimeoutExpired("private-path", 10)]
                 result = runner.run_tls1("positive", 1, "source", "peer", [])
             self.assertFalse(result["passed"])
             self.assertIn("error", result)
             self.assertNotIn("private-path", result["error"])
+            self.assertNotIn("private-path", json.dumps(result))
             self.assertEqual(json.loads(summary.read_text()), result)
             run = Path(result["run_directory"])
             self.assertEqual(json.loads((run / "result.json").read_text()), result)
-            if stage != "spawn":
+            self.assertIs(result["timed_out"], stage in ("guest", "both"))
+            self.assertEqual(result.get("timeout_stage"),
+                             {"guest": "guest execution", "both": "guest execution",
+                              "shutdown": "peer shutdown",
+                              "qemu-metadata": "qemu metadata"}.get(stage))
+            if stage not in ("spawn", "git-metadata", "qemu-metadata"):
                 peer.kill.assert_called_once()
-                self.assertEqual(peer.wait.call_count, 2 if stage == "shutdown" else 1)
-            if stage in ("spawn", "ready"):
+                self.assertEqual(peer.wait.call_count, 2 if slow_shutdown else 1)
+            if stage in ("spawn", "ready", "git-metadata", "qemu-metadata"):
                 vm.assert_not_called()
+            if stage in ("git-metadata", "qemu-metadata"):
+                launch.assert_not_called()
 
     def test_guest_and_peer_errors_replace_both_verdicts(self):
-        for stage in ("spawn", "ready", "guest", "shutdown"):
+        for stage in ("spawn", "ready", "guest", "shutdown", "both", "git-metadata", "qemu-metadata"):
             with self.subTest(stage=stage):
                 self.exercise(stage)
 
