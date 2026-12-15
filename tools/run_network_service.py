@@ -635,7 +635,8 @@ def ai_leak_sequence(stdout):
             exit_tick = integer(int(match.group(1)), 1, 6000)
             continue
         match = re.fullmatch(r"NETSVC:AI_FENCE:([0-9]{20}):([0-9]{20})", line)
-        if match and exit_tick is not None and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0:
+        if (match and exit_tick is not None and len(fence) < len(AI_FENCE)
+                and int(match.group(1)) == AI_FENCE[len(fence)] and int(match.group(2)) == 0):
             fence.append(int(match.group(1)))
             continue
         raise ValueError("Unexpected evidence in the AI leak case: " + line)
