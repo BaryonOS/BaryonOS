@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "52ebd75280361b4f0b8321910fa4cad9f91d7038",
+  "assessment_basis": "parent_commit",
+  "branch": "h/t5f1-auth-signal-20261210",
+  "task": "Exercise the one-shot signal contract across AUTH replacement",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. Explicit retirement and direct replacement retain a completed authentication chain as spent until LOCK. All 275 host tests and three build-path tests passed. Both QEMU profiles completed lock and shutdown with zero live processes and handles. The AUTH variant used the shutdown probe with its feature selector adjusted. Neither smoke run demonstrates a live AUTH principal, actual post-wake grant enforcement or login."
+}
