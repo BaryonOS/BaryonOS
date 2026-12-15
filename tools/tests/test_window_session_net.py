@@ -39,6 +39,25 @@ class Verdict(unittest.TestCase):
                     case, b"KEYRING:FAIL:UNLOCK\n", feature="native-window-session-apps"),
                     (False, "KEYRING:FAIL:UNLOCK"))
 
+    def test_network_snapshot_must_follow_current_boot(self):
+        snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                    b"WINDOW:INITMASK:00000000000000000063\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        startup = MANIFESTS + record()
+        for transcript in (snapshot + startup, startup + snapshot + b"BOOT:EBS_OK\n",
+                           startup + snapshot + MANIFESTS, startup + snapshot + MANIFESTS + snapshot):
+            with self.subTest(transcript=transcript):
+                self.assertFalse(runner.evaluate_product(
+                    "default", transcript, feature="native-window-session-apps")[0])
+
+    def test_mixed_serial_records_keep_line_boundaries(self):
+        snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
+                    b"WINDOW:INITMASK:00000000000000000063\r"
+                    b"WINDOW:INIT:SNAPSHOT:END\r\n")
+        transcript = MANIFESTS + record() + snapshot
+        self.assertTrue(runner.apps_ready(transcript))
+        self.assertFalse(runner.apps_ready(transcript[:-1]))
+
     def test_complete_serial_snapshot_suffix_verdict(self):
         snapshot = (
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
@@ -289,8 +308,9 @@ class ProductSettleLifecycle(unittest.TestCase):
 
     def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
                        ready_at=0.0, exit_at=None, late_failure=False, serial_error=None, link_eol=None):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
-            root = Path(temporary)
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            stack.enter_context(patch("run_fpu.ROOT", root))
             (root / "esp").mkdir()
             for name in ("qemu", "code", "vars", "bios", "vga"):
                 (root / name).write_bytes(b"mock host input, never executed")
@@ -550,7 +570,7 @@ class NamespaceWrapper(unittest.TestCase):
             stack.enter_context(mock.patch("run_fpu.ROOT", build))
             stack.enter_context(mock.patch.object(runner, "BUILD", build))
             stack.enter_context(mock.patch.object(runner, "require_user_namespace"))
-            stack.enter_context(mock.patch.object(runner, "namespace_ids", return_value=["user", "net", "mount", "pid"]))
+            stack.enter_context(mock.patch.object(runner.slirp, "namespace_ids", return_value=["user", "net", "mount", "pid"]))
             child = stack.enter_context(mock.patch.object(
                 runner.subprocess, "run", side_effect=runner.subprocess.TimeoutExpired("unshare", 61)))
             for case in runner.CASES:
@@ -569,7 +589,10 @@ class NamespaceWrapper(unittest.TestCase):
                     self.assertIsNone(report["raw_qemu_exit"])
                     self.assertEqual(report["records"], [])
                     self.assertEqual(report["error"], "namespace wrapper timed out after 61s")
-                    self.assertIn("--kill-child", child.call_args.args[0])
+                    command = child.call_args.args[0]
+                    self.assertEqual(report["command"], command)
+                    self.assertEqual(command[-5:], ["--inside", "user", "net", "mount", "pid"])
+                    self.assertIn("--kill-child", command)
                     self.assertEqual(child.call_args.kwargs["timeout"], 61)
 
 
