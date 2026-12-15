@@ -6,6 +6,7 @@
 
 pub mod acpi;
 pub mod firmware;
+pub mod floor;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub mod graphics;
 #[cfg(feature = "smp-legacy-wire")]

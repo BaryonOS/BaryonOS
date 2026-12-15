@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "8061e31fd3c807a39a81d9bf68cb9234d896b4bf",
+  "assessment_basis": "parent_commit",
+  "branch": "p/nas-probe-test-image-20261209",
+  "task": "Friday 11 Dec candidate option A: package the NAS probe as a separately bootable, labelled TEST image",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. A P-owned script builds the NAS probe kernel feature and writes a self-contained nas-probe-TEST folder (ESP, empty disposable volume, README, schema-1 manifest with label TEST, file hashes, QEMU args and limitations); unit tests cover wrong feature, missing files, existing output and hash consistency, and one boot of the packaged folder reached raw exit 33. This is packaging only: tools/test_nas.py remains the acceptance gate, the Windows launcher variant is not run, and no network peer, LAN, hardware or criterion acceptance is claimed.",
+  "criteria": [
+    "P01"
+  ]
+}

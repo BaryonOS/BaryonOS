@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "parent_commit",
+  "branch": "g/release-scope-amend-20261210",
+  "task": "G: record owner decision item 6 of 10 December 2026 (issue 503 comment 7582382848) as an amendment of ADR-RELEASE-SCOPE-20261203 item 3 (per-track rubric-v3 rows replace the missing scope table; no approval of new weights, scores or criteria), and mark the ADR-082 open-decision lines in docs/PROJECT-STATE.md as decided on 13 November 2026",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Governance record and outdated-status correction only; no criterion, weight, rubric, implementation or evidence changes."
+}

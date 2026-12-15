@@ -62,7 +62,7 @@ fn device_preflight() {
     rt::expect(rt::call(0x41, [cap, ticket, rt::OUT, 319, 0, 0]), -11);
     rt::expect(rt::call(0x41, [cap, ticket ^ (1 << 63), rt::OUT, 320, 0, 0]), -1);
     rt::expect(rt::call(0x41, [cap, ticket, 0, 320, 0, 0]), -3);
-    rt::expect(rt::call(0x41, [cap, ticket, 0x40013000, 320, 0, 0]), -3);
+    rt::expect(rt::call(0x41, [cap, ticket, 0x40023000, 320, 0, 0]), -3);
     for _ in 0..rt::LIMIT {
         let (code, value) = rt::call(0x41, [cap, ticket, rt::OUT, 320, 0, 0]);
         if code == 0 {

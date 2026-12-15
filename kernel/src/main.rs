@@ -34,6 +34,16 @@ compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel
 // through the A03 session calls, which live only in m2/m3.rs.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-system-nas-probe"))]
 compile_error!("native-system-nas-probe exists only in the current m2 kernel");
+// The legacy module and the synthetic HID image do not run the required LOCK path.
+#[cfg(all(
+    feature = "native-window-session-keylock",
+    any(feature = "native-hid-input-probe", feature = "native-smp-legacy")
+))]
+compile_error!("window LOCK requires the current window init and Key Service");
+
+// The legacy window session has no extra app slots; it would silently omit the apps.
+#[cfg(all(feature = "native-smp-legacy", feature = "native-window-session-apps"))]
+compile_error!("native-window-session-apps exists only in the current m2 kernel");
 // m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
 #[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
 compile_error!("test-session-principal exists only in the current m2 kernel");
@@ -56,6 +66,7 @@ mod memory;
 mod serial;
 #[cfg(all(
     feature = "native-xhci-probe",
+    not(feature = "session-xhci-hid"),
     any(
         feature = "milestone-m3",
         feature = "native-smp",
@@ -67,6 +78,19 @@ mod serial;
     )
 ))]
 compile_error!("native-xhci-probe exclusively owns the single-CPU IF0 DMA fixture");
+// The session variant lives beside milestone-m3/framebuffer but keeps the
+// single-CPU invariant: its live state is touched only under KERNEL at IF=0.
+#[cfg(all(
+    feature = "session-xhci-hid",
+    any(
+        feature = "native-smp",
+        feature = "native-smp-legacy",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "native-acpi-s3"
+    )
+))]
+compile_error!("session-xhci-hid requires the single-CPU IF0 session");
 // Other native profiles reach this list through milestone-m3, framebuffer,
 // native-smp, native-xhci-probe or acpi-s3-core; a new profile that implies none
 // of them must be added here.

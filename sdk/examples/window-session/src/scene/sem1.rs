@@ -11,8 +11,9 @@
 //!   instead of describing a screen without the overlay that is on top.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
-use super::{Scene, APP_NAMES, WINDOWS, WORK_NAMES};
-use crate::shell::{Page, DOCK_ITEMS};
+use super::{app_name, Scene, WORK_NAMES};
+use crate::shell::{Field, Page};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
@@ -36,22 +37,18 @@ pub const DOCK: u32 = 20;
 /// Dock item with index `i` (0, 1 windows; 2 search) is `DOCK_ITEM + i`.
 pub const DOCK_ITEM: u32 = 21;
 pub const SYSTEM: u32 = 24;
+/// Icon-only dock button that opens the app launcher.
+pub const LAUNCHER: u32 = 25;
+/// Additional boot slots start after the fixed Search, Settings and Menu ids.
+pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
-/// Capability request line `i` is `REQUEST + i`.
+/// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
-pub const MAX_SHELL_NODES: usize = 24;
-
-/// The capability page's request lines, as drawn.
-const REQUEST_LINES: [&str; 4] = [
-    "Programma: Bestanden",
-    "Bestanden: gekozen document",
-    "Handeling: lezen · bestemming: dit apparaat",
-    "Duur: deze handeling · later intrekbaar",
-];
+pub const MAX_SHELL_NODES: usize = 48;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -95,7 +92,7 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: "Baryon OS",
+            label: UI.product,
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -104,6 +101,8 @@ impl Scene {
             parent: ROOT,
             role: Role::Timer,
             label: self.shell.clock(),
+            description: (!self.shell.blocks_apps() && self.shell.clock_valid())
+                .then(|| self.shell.orbit_date()),
             bounds: rect(self.clock_bounds())?,
             ..Node::default()
         })?;
@@ -116,13 +115,13 @@ impl Scene {
                 label: if self.notification_is_present() {
                     self.clipboard_notice.label()
                 } else {
-                    "Meldingen · Alt+N"
+                    UI.notifications
                 },
                 bounds: rect(self.clipboard_notice_bounds())?,
                 live: Live::Polite,
                 ..Node::default()
             })?;
-            for index in [1 - self.focused, self.focused] {
+            for &index in self.stacking_order() {
                 if !self.visible(index) {
                     continue;
                 }
@@ -136,24 +135,42 @@ impl Scene {
                         States::ENABLED
                     },
                     label: WORK_NAMES[index],
-                    description: Some(APP_NAMES[index]),
+                    description: Some(app_name(index)),
                     bounds: rect(self.frame(index))?,
                     ..Node::default()
                 })?;
             }
-            let dock = self.dock();
+            let orbit = self.orbit();
+            let dock = orbit.bar;
             out.push(Node {
                 id: DOCK,
                 parent: ROOT,
                 role: Role::Toolbar,
+                label: UI.orbit,
                 states: States::ENABLED,
                 bounds: rect(dock)?,
                 ..Node::default()
             })?;
-            for (x, width, label, _, index) in DOCK_ITEMS {
-                let active = index < WINDOWS && self.focused == index && !shell.hidden[index];
+            out.push(Node {
+                id: DOCK_ITEM + 2,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.search,
+                bounds: rect(orbit.search)?,
+                ..Node::default()
+            })?;
+            for index in 0..self.active_count {
+                if shell.closed[index] {
+                    continue;
+                }
+                let active = self.focused == index && !shell.hidden[index];
                 out.push(Node {
-                    id: DOCK_ITEM + index as u32,
+                    id: if index < 2 {
+                        DOCK_ITEM + index as u32
+                    } else {
+                        EXTRA_DOCK_ITEM + (index - 2) as u32
+                    },
                     parent: DOCK,
                     role: Role::Button,
                     states: if active {
@@ -161,29 +178,28 @@ impl Scene {
                     } else {
                         States::ENABLED
                     },
-                    label,
-                    bounds: rect(Rect::new(
-                        x * s as i32,
-                        dock.y + 8 * s as i32,
-                        width * s,
-                        48 * s,
-                    ))?,
+                    label: app_name(index),
+                    bounds: rect(orbit.app(index))?,
                     ..Node::default()
                 })?;
             }
-            // The drawn label has no box; its hit region is the right dock end.
+            out.push(Node {
+                id: LAUNCHER,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.menu,
+                description: Some("Super+A"),
+                bounds: rect(orbit.menu)?,
+                ..Node::default()
+            })?;
             out.push(Node {
                 id: SYSTEM,
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: "Systeem",
-                bounds: rect(Rect::new(
-                    (self.width - 180 * s) as i32,
-                    dock.y,
-                    180 * s,
-                    dock.height,
-                ))?,
+                label: UI.settings,
+                bounds: rect(orbit.settings)?,
                 ..Node::default()
             })?;
         } else {
@@ -196,7 +212,7 @@ impl Scene {
                 states: States::ENABLED | States::MODAL,
                 label: match (lock, shell.clock_valid()) {
                     (true, true) => shell.clock(),
-                    (true, false) => "Welkom",
+                    (true, false) => UI.lock_welcome,
                     (false, _) => shell.heading(),
                 },
                 description: Some(shell.detail()).filter(|d| !lock && !d.is_empty()),
@@ -204,8 +220,8 @@ impl Scene {
                 ..Node::default()
             })?;
             let body = Font::new(Size::Body, Weight::Regular, s == 2);
-            if shell.page() == Page::Capability {
-                for (line, label) in REQUEST_LINES.into_iter().enumerate() {
+            for (line, label) in shell.lines().into_iter().enumerate() {
+                if !label.is_empty() {
                     out.push(Node {
                         id: REQUEST + line as u32,
                         parent: PANEL,
@@ -227,18 +243,35 @@ impl Scene {
                 .flatten()
                 .enumerate()
             {
-                let field = shell.is_search_field(index);
+                let field = shell.field(index);
                 let mut states = States::ENABLED;
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
                 }
+                if shell.selected_result(index) {
+                    states = states | States::SELECTED;
+                }
+                // INV-7: a secret field exposes neither value nor length.
+                if let Some(Field::Secure { filled }) = field {
+                    states = states | States::SENSITIVE;
+                    if filled {
+                        states = states | States::HAS_CONTENT;
+                    }
+                }
                 out.push(Node {
-                    id: CONTROL + index as u32,
+                    id: shell.control_id(index),
                     parent: PANEL,
-                    role: if field { Role::TextField } else { Role::Button },
+                    role: match field {
+                        Some(Field::Text(_)) => Role::TextField,
+                        Some(Field::Secure { .. }) => Role::SecureTextField,
+                        None => Role::Button,
+                    },
                     states,
                     label: control.label,
-                    value: field.then(|| shell.query()),
+                    value: match field {
+                        Some(Field::Text(value)) => Some(value),
+                        _ => None,
+                    },
                     bounds: rect(control.bounds)?,
                     ..Node::default()
                 })?;

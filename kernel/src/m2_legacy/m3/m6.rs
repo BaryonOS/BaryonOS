@@ -1142,7 +1142,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
         if case() == 2 {
             assert_eq!(r.scratch_writes, 2);
             assert_eq!(r.scratch_reads, 8);
-            let source = input_bytes(&input_plan(s, 0, 0x40013f01).unwrap());
+            let source = input_bytes(&input_plan(s, 0, 0x40023f01).unwrap());
             assert!(source[..255].iter().all(|b| *b == 0xe1));
             assert!(r.errors[3] > 0);
             assert!(

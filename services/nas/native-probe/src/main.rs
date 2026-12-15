@@ -1053,6 +1053,7 @@ fn delivered(step: u64) -> Frame {
 /// R41/FR-P01-S1, guest: the forged nonce, the one valid Accept, its replay,
 /// and the expiry of the separate invite B on the kernel monotonic clock.
 /// R41/FR-P01-S5: the withdrawn C, intact, opens no authority.
+/// R41/FR-P01-S4: A's invitation presented for B's or an unknown namespace.
 fn guest_invite_refusal() -> ! {
     let mut rpc = Rpc::new(56, 64, 160);
     let a = delivered(160);
@@ -1073,6 +1074,15 @@ fn guest_invite_refusal() -> ! {
     let mut forged = accept_of(&a);
     forged.data[0] ^= 1;
     rpc.call(forged, Some(NasError::Denied));
+    // S4: A's exact nonce and expiry on B's namespace bind to nothing (host
+    // twin: #914); an unknown namespace is NotFound. B's row is re-read at
+    // the end (159): no durable write.
+    forged = accept_of(&a);
+    forged.namespace = b.namespace;
+    rpc.call(forged, Some(NasError::Denied));
+    forged = accept_of(&a);
+    forged.namespace = [0xEE; 32];
+    rpc.call(forged, Some(NasError::NotFound));
     // S5: the withdrawn offer, presented exactly as delivered: no Accept and
     // no Open turns it back into authority (host twin: #899).
     rpc.call(accept_of(&c), Some(NasError::Denied));

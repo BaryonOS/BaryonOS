@@ -1,0 +1,15 @@
+[package]
+name = "nieuw-os-audio-player"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[dependencies]
+nieuw-os-audio-clip = { path = "../audio-clip" }
+
+[profile.release]
+panic = "abort"

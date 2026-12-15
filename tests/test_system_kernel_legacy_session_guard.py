@@ -31,6 +31,13 @@ class LegacySessionGuardTests(unittest.TestCase):
         return subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True,
                               check=False, timeout=1800)
 
+    def test_keylock_requires_current_window_init_and_key_service(self):
+        for other in ("native-smp-legacy", "native-hid-input-probe"):
+            with self.subTest(other=other):
+                result = self.check("native-window-session-keylock," + other)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("window LOCK requires the current window init and Key Service", result.stderr)
+
     def test_session_fixture_on_the_legacy_kernel_hits_the_guard(self):
         result = self.check("test-session-principal,native-smp-legacy")
         self.assertNotEqual(result.returncode, 0, result.stdout)

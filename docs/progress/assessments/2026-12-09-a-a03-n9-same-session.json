@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "43da61b971d70ae10deba137492ea19f4e6cfa4a",
+  "assessment_basis": "parent_commit",
+  "branch": "a/a03-n7a-n9-markers",
+  "task": "A03 N9 (#536): native helper bound to the owner's session, stacked on #900 (N7a) and #853 handover head eb36360d.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. On source commit 43da61b9 the TEST leaf test-task-grant-volume-helper-same-session binds the helper to the owner's session key; the bootstrap check requires record(helper) == record(owner). volume-helper-same-session passed raw 33 with the unchanged plain-volume broker log, N9_SAME_SESSION_HELPER_DENIED and its exclusive case marker; at the helper's exit key_o stayed Active (owner already exited, N9_OWNER_LIVE_AT_HELPER_EXIT = 0). B's causal mutant (local patch: READ authorised on request.claimed_actor, never committed) turned the case red with raw 35 and FAIL:BROKER_LOG at log index 3. Regression volume, volume-ask and volume-session-observe passed raw 33 before a whitespace-only rustfmt change; N9 passed raw 33 again after it; 20 host oracle tests passed. Still open: an owner READ after the helper's exit (the fixed client order ends the owner first), the helper OP_ASK on the ask profile (B n1, NOT RUN), hosted CI and B exact-head review. A03 remains open; this assessment claims no criterion.",
+  "criteria": [
+    "A03"
+  ]
+}

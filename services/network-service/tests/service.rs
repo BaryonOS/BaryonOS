@@ -2,7 +2,7 @@
 use nieuw_os_net_protocol::{build_udp_ipv4, UdpIpv4Tx};
 use nieuw_os_net_stack::{Config, PacketDevice, SocketStorage};
 use nieuw_os_network_service::{
-    wire::{ConnectionState, HeaderFields, Operation, Packet, Status, DATA},
+    wire::{ConnectionState, HeaderFields, Operation, Packet, Status, DATA, FAMILY_IPV6},
     Buffers, Configuration, Destination, Fault, Service,
 };
 use smoltcp::{
@@ -77,6 +77,7 @@ fn request(
             argument: arg,
             address,
             port,
+            family: 0,
         },
         data,
     )
@@ -240,6 +241,49 @@ fn udp_corruption_scope_and_full_slot_preserve_first_datagram() {
         assert_eq!(c.malformed_frames, 3);
         assert_eq!(c.dropped_datagrams, 1);
         assert_eq!(c.udp_received, 2);
+    });
+}
+/// N04: every UDP destination port, from each owner's granted source port and
+/// from an ungranted one. Only each owner's own (source, 45000 + slot) pair is
+/// delivered; nothing else is queued and no probe produces any frame.
+#[test]
+fn every_udp_destination_port_is_closed_except_each_owners_grant() {
+    service!(s, configuration(), {
+        s.poll(0).unwrap();
+        assert!(s.transmission_at(0).unwrap().is_none());
+        let mut frame = [0; 1514];
+        for source_port in [9000, 9001, 9002] {
+            for destination_port in 0..=u16::MAX {
+                let n = build_udp_ipv4(
+                    UdpIpv4Tx {
+                        destination_mac: [2, 0, 0, 0, 0, 7],
+                        source_mac: [2, 0, 0, 0, 0, 1],
+                        source_ipv4: PEER,
+                        destination_ipv4: LOCAL,
+                        source_port,
+                        destination_port,
+                        identification: 1,
+                        ttl: 64,
+                        mtu: 1500,
+                    },
+                    b"sweep",
+                    &mut frame,
+                )
+                .unwrap();
+                s.ingress(&frame[..n], 0).unwrap();
+            }
+        }
+        s.poll(0).unwrap();
+        assert!(
+            s.transmission_at(0).unwrap().is_none(),
+            "no reply to any probe"
+        );
+        let c = s.counters();
+        assert_eq!((c.udp_received, c.dropped_datagrams), (2, 0));
+        assert_eq!(c.malformed_frames, 3 * 65_536 - 2);
+        let p = request(Operation::ReceiveUdp, 1, 0, 0, [0; 4], 0, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).data(), b"sweep");
+        assert_eq!(rpc(&mut s, 1, &p, 0).data(), b"sweep");
     });
 }
 #[test]
@@ -1283,6 +1327,221 @@ fn retire_slot_after_wire_retire_is_idempotent_and_keeps_the_count() {
         );
     });
 }
+
+/// N04 item 4 (ADR-NET-ISSUER-20261125, decision 2A): a held helper slot has
+/// no authority until the policy authority subgrants one port of its parent.
+#[test]
+fn subgrant_refuses_unheld_self_depth_two_and_ports_outside_the_parent() {
+    service!(s, configuration(), {
+        // B's Q2 condition: a slot that was never held cannot be subgranted.
+        assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(false));
+        assert!(s.hold_for_subgrant(1, 0).unwrap());
+        assert!(!s.hold_for_subgrant(1, 0).unwrap(), "held twice");
+        // Held: the manifest grant of slot 1 is unusable, including UDP.
+        for (id, op, port) in [(1, Operation::OpenTcp, 8090), (2, Operation::SendUdp, 9001)] {
+            let (arg, data) = if op == Operation::SendUdp {
+                (1, &b"u"[..])
+            } else {
+                (300, &[][..])
+            };
+            let p = request(op, id, 0, arg, PEER, port, data);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access, "{op:?}");
+        }
+        s.ingress(&datagram(1, 9001, b"held"), 0).unwrap();
+        let p = request(Operation::ReceiveUdp, 3, 0, 0, [0; 4], 0, &[]);
+        assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access);
+        for (parent, child, port) in [
+            (0, 0, 8080), // self
+            (1, 0, 8080), // held parent, unheld child
+            (0, 1, 8079), // below the parent's range
+            (0, 1, 8085), // above the parent's range
+            (0, 1, 8090), // the child's own manifest port
+            (0, 2, 8080), // no such slot
+            (2, 1, 8080), // no such slot
+        ] {
+            assert_eq!(
+                s.subgrant(parent, child, port, 0),
+                Ok(false),
+                "{parent}->{child}:{port}"
+            );
+        }
+        assert_eq!(s.subgrant(0, 1, 8082, 0), Ok(true));
+        // B-972-1: the parent that has never sent a request is still refused.
+        assert!(!s.hold_for_subgrant(0, 0).unwrap(), "parent held");
+        // Exactly one parent port: no other port, address or UDP.
+        for (id, op, address, port, want) in [
+            (4, Operation::OpenTcp, PEER, 8083, Status::Access),
+            (5, Operation::OpenTcp, [192, 0, 2, 9], 8082, Status::Access),
+            (6, Operation::SendUdp, PEER, 0, Status::Access),
+            (7, Operation::SendUdp, PEER, 9001, Status::Access),
+            (8, Operation::OpenTcp, PEER, 8082, Status::Ok),
+        ] {
+            let (arg, data) = if op == Operation::SendUdp {
+                (1, &b"u"[..])
+            } else {
+                (300, &[][..])
+            };
+            let p = request(op, id, 0, arg, address, port, data);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), want, "{op:?} {port}");
+        }
+        // No second grant, no depth two, no re-hold of a used slot.
+        assert_eq!(s.subgrant(0, 1, 8083, 0), Ok(false));
+        assert_eq!(s.subgrant(1, 0, 8082, 0), Ok(false));
+        assert!(
+            !s.hold_for_subgrant(1, 0).unwrap(),
+            "re-held a subgranted slot"
+        );
+        // The parent keeps its own full grant.
+        let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8084, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+    });
+}
+
+/// Revoking the parent resets the helper's live connection and the helper is
+/// never revived; the policy fence does not touch an unrelated slot's state.
+#[test]
+fn parent_revocation_cascades_to_live_helper_without_revival() {
+    service!(s, configuration(), {
+        peer!(dev, peer, sockets, handle, {
+            assert!(s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(true));
+            let mut id = 1;
+            let token = rpc(
+                &mut s,
+                1,
+                &request(Operation::OpenTcp, id, 0, 3000, PEER, 8080, &[]),
+                0,
+            )
+            .header()
+            .connection;
+            let mut tick = 0;
+            let state = |s: &mut Service<'_>, id: &mut u64, tick| {
+                *id += 1;
+                rpc(
+                    s,
+                    1,
+                    &request(Operation::State, *id, token, 0, [0; 4], 0, &[]),
+                    tick,
+                )
+                .header()
+                .argument
+            };
+            while state(&mut s, &mut id, tick) != ConnectionState::Established as u32 {
+                step(&mut s, &mut dev, &mut peer, &mut sockets, tick, None);
+                tick += 1;
+                assert!(tick < 100, "helper handshake did not complete");
+            }
+            assert!(sockets.get_mut::<Socket>(handle).is_active());
+            s.revoke(0, tick).unwrap();
+            assert_eq!(s.revoked_mask(), 3, "revocation did not cascade");
+            while sockets.get_mut::<Socket>(handle).is_active() {
+                step(&mut s, &mut dev, &mut peer, &mut sockets, tick, None);
+                tick += 1;
+                assert!(tick < 300, "peer never observed the helper reset");
+            }
+            assert_eq!(state(&mut s, &mut id, tick), ConnectionState::Closed as u32);
+            id += 1;
+            let p = request(Operation::OpenTcp, id, 0, 300, PEER, 8080, &[]);
+            assert_eq!(rpc(&mut s, 1, &p, tick).status(), Status::Access);
+            // No revival: neither a new hold nor a new subgrant.
+            assert!(!s.hold_for_subgrant(1, tick).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, tick), Ok(false));
+        });
+    });
+}
+
+/// Revoking the helper alone leaves the parent's grant intact.
+#[test]
+fn helper_revocation_does_not_reach_the_parent() {
+    service!(s, configuration(), {
+        assert!(s.hold_for_subgrant(1, 0).unwrap());
+        assert_eq!(s.subgrant(0, 1, 8081, 0), Ok(true));
+        s.revoke(1, 0).unwrap();
+        assert_eq!(s.revoked_mask(), 2);
+        let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8081, &[]);
+        assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+        assert_eq!(s.subgrant(0, 1, 8081, 0), Ok(false));
+    });
+}
+/// Retiring the parent, by its own Retire or by the trusted adapter, ends the
+/// helper's delegated grant as revocation does; the helper never revives.
+#[test]
+fn parent_retirement_revokes_the_helper() {
+    for adapter in [false, true] {
+        service!(s, configuration(), {
+            assert!(s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(true));
+            if adapter {
+                s.retire_slot(0, 0).unwrap();
+            } else {
+                let p = request(Operation::Retire, 1, 0, 0, [0; 4], 0, &[]);
+                assert_eq!(rpc(&mut s, 0, &p, 0).status(), Status::Ok);
+            }
+            assert_eq!(s.revoked_mask(), 2, "retirement did not reach the helper");
+            let p = request(Operation::OpenTcp, 1, 0, 300, PEER, 8080, &[]);
+            assert_eq!(rpc(&mut s, 1, &p, 0).status(), Status::Access);
+            assert!(!s.hold_for_subgrant(1, 0).unwrap());
+            assert_eq!(s.subgrant(0, 1, 8080, 0), Ok(false));
+        });
+    }
+}
+fn ipv6_request(op: Operation, id: u64, arg: u32, port: u16, data: &[u8]) -> Packet {
+    Packet::request(
+        HeaderFields {
+            operation: op,
+            request: id,
+            epoch: 19,
+            connection: 0,
+            argument: arg,
+            address: [0; 4],
+            port,
+            family: FAMILY_IPV6,
+        },
+        data,
+    )
+    .unwrap()
+}
+#[test]
+fn family_6_is_refused_before_any_ipv4_grant_comparison() {
+    service!(s, configuration(), {
+        let mut v6 = [0; 16];
+        v6[..4].copy_from_slice(&[0x20, 0x01, 0x0d, 0xb8]);
+        v6[15] = 1;
+        let mut udp = v6.to_vec();
+        udp.extend_from_slice(b"x");
+        for (id, p) in [
+            (1, ipv6_request(Operation::OpenTcp, 1, 300, 8080, &v6)),
+            (2, ipv6_request(Operation::SendUdp, 2, 1, 9000, &udp)),
+            (
+                3,
+                ipv6_request(Operation::Resolve, 3, 11, 0, b"example.org"),
+            ),
+        ] {
+            let reply = rpc(&mut s, 0, &p, 0);
+            assert_eq!(reply.status(), Status::Access, "request {id}");
+            assert_eq!(reply.header().family, FAMILY_IPV6);
+        }
+        // A mapped address whose embedded IPv4 is the granted PEER never
+        // reaches the grant: the codec refuses it as Malformed.
+        let mut mapped = *ipv6_request(Operation::OpenTcp, 4, 300, 8080, &v6).bytes();
+        mapped[48..58].fill(0);
+        mapped[58..60].copy_from_slice(&[0xff, 0xff]);
+        mapped[60..64].copy_from_slice(&PEER);
+        let reply = s.handle(0, 11, 0, &mapped, 0).unwrap().unwrap();
+        assert_eq!(reply.status(), Status::Malformed);
+        assert_eq!(reply.header().family, FAMILY_IPV6);
+        assert_eq!(s.counters().opened, 0);
+        // The IPv4 grant still works afterwards.
+        let granted = rpc(
+            &mut s,
+            0,
+            &request(Operation::OpenTcp, 5, 0, 300, PEER, 8080, &[]),
+            0,
+        );
+        assert_eq!(granted.status(), Status::Ok);
+    });
+}
+
 #[test]
 fn udp_port_zero_grants_no_udp_and_accepts_no_datagram() {
     let mut config = configuration();

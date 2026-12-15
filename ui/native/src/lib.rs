@@ -14,6 +14,7 @@ pub mod render;
 pub mod sem1;
 pub mod session;
 pub mod text;
+pub mod undo;
 pub mod workspace;
 
 pub const TILE_WIDTH: u32 = 32;

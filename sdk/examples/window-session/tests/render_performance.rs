@@ -24,6 +24,166 @@ fn compare(scene: &Scene, rectangle: Rect, backing: &[u32]) {
 }
 
 #[test]
+fn title_control_feedback() {
+    let backing = backing();
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        scene.select(0).unwrap();
+        let button = scene.close_button(0);
+        let x = button.x as u32 + button.width / 2;
+        let y = button.y as u32 + button.height / 2;
+        // Sample an interior pixel away from the glyph and cursor.
+        let sample = Rect::new(
+            button.x + 7 * scale as i32,
+            button.y + 12 * scale as i32,
+            1,
+            1,
+        );
+        let pixel = |scene: &Scene| {
+            let mut pixels = [0];
+            scene.render(sample, &mut pixels, &backing).unwrap();
+            pixels[0]
+        };
+        scene.mouse(0, 0, false, false).unwrap();
+        let normal = pixel(&scene);
+        scene.mouse(x, y, false, false).unwrap();
+        let hover = pixel(&scene);
+        scene.mouse(x, y, true, true).unwrap();
+        let pressed = pixel(&scene);
+        // Leave while held, then release outside: the press is cancelled.
+        scene.mouse(0, 0, false, true).unwrap();
+        scene.mouse(0, 0, false, false).unwrap();
+        let cancelled = pixel(&scene);
+        assert_eq!(scene.take_close_request(), None);
+        assert_ne!(
+            pressed, hover,
+            "press did not change hover at scale {scale}"
+        );
+        assert_ne!(hover, normal, "hover tint missing at scale {scale}");
+        assert_ne!(pressed, normal, "pressed tint missing at scale {scale}");
+        assert_eq!(
+            cancelled, normal,
+            "pixel not restored after cancelled press at scale {scale}"
+        );
+    }
+}
+
+#[test]
+fn title_control_damage_follows_ownership_even_without_motion() {
+    use nieuw_os_window_session::scene::Damage;
+
+    fn covers(damage: &mut Damage, button: Rect) {
+        let mut area = 0;
+        while let Some(tile) = damage.next_tile() {
+            let w = (tile.x + tile.width as i32).min(button.x + button.width as i32)
+                - tile.x.max(button.x);
+            let h = (tile.y + tile.height as i32).min(button.y + button.height as i32)
+                - tile.y.max(button.y);
+            area += w.max(0) * h.max(0);
+        }
+        assert_eq!(area as u32, button.width * button.height);
+    }
+
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        scene.select(0).unwrap();
+        let button = scene.close_button(0);
+        let x = button.x as u32 + 20 * scale;
+        let y = button.y as u32 + 16 * scale;
+        scene.update_pointer(x, y, &mut damage);
+        covers(&mut damage, button);
+        damage.track_title_controls(&scene);
+        assert!(!damage.has_pending());
+        assert!(scene.palette_open());
+        damage.track_title_controls(&scene);
+        covers(&mut damage, button);
+        assert!(scene.palette_close());
+        damage.track_title_controls(&scene);
+        covers(&mut damage, button);
+        scene
+            .mouse_with_damage(x, y, true, true, &mut damage)
+            .unwrap();
+        covers(&mut damage, button);
+        scene
+            .mouse_with_damage(0, 0, false, true, &mut damage)
+            .unwrap();
+        covers(&mut damage, button);
+        scene
+            .mouse_with_damage(0, 0, false, false, &mut damage)
+            .unwrap();
+        while damage.next_tile().is_some() {}
+
+        // Cover the target with another window's body. A stationary pointer
+        // must never light up the control underneath.
+        scene.windows[1].body.x = x as i32 - 40;
+        scene.windows[1].body.y = y as i32 - 10;
+        scene.select(1).unwrap();
+        scene.pointer = (x, y);
+        damage.track_title_controls(&scene);
+        assert!(!damage.has_pending());
+        scene.select(0).unwrap();
+        damage.track_title_controls(&scene);
+        covers(&mut damage, button);
+    }
+}
+
+#[test]
+fn rounded_frame_preserves_the_full_app_surface_and_owns_its_margins() {
+    const APP: u32 = 0x00ff_00ff;
+    let backing = vec![APP; MAX_PIXELS];
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        scene.select(0).unwrap();
+        scene.pointer = (0, 0);
+        let body = scene.windows[0].body;
+        let frame = scene.frame(0);
+        let mut pixels = vec![0; (body.width * body.height) as usize];
+        scene.render_reference(body, &mut pixels, &backing).unwrap();
+        assert!(pixels.iter().all(|&pixel| pixel == APP));
+        let bottom = body.y + body.height as i32 - 1;
+        let right = body.x + body.width as i32 - 1;
+        for x in [body.x, (body.x + right) / 2, right] {
+            for y in [body.y, bottom] {
+                scene.pointer = (0, 0);
+                compare(&scene, Rect::new(x, y, 1, 1), &backing);
+                assert_eq!(
+                    scene.mouse(x as u32, y as u32, true, true).unwrap(),
+                    Some(0)
+                );
+                scene.mouse(x as u32, y as u32, false, false).unwrap();
+            }
+        }
+        // A transparent corner or a painted margin must never send an
+        // out-of-bounds press, even with a second window underneath.
+        let edge = frame.y + frame.height as i32 - 1;
+        let original = scene.windows[1].body;
+        for (x, y) in [
+            (frame.x, edge),
+            (frame.x + frame.width as i32 - 1, edge),
+            (frame.x, bottom - 40),
+            ((body.x + right) / 2, edge),
+        ] {
+            scene.pointer = (0, 0);
+            let rect = Rect::new(x, y, 1, 1);
+            compare(&scene, rect, &backing);
+            let mut tile = [0];
+            scene.render(rect, &mut tile, &backing).unwrap();
+            assert_ne!(tile[0], APP, "app pixel at frame edge {rect:?}");
+            let peer = &mut scene.windows[1].body;
+            peer.x = (x - peer.width as i32 / 2).max(8);
+            peer.y = edge + 2 - peer.height as i32;
+            assert!(peer.contains(x, y));
+            for (down, held) in [(true, true), (false, true), (false, false)] {
+                assert_eq!(scene.mouse(x as u32, y as u32, down, held).unwrap(), None);
+                assert_eq!(scene.focused, 0);
+            }
+            scene.windows[1].body = original;
+        }
+    }
+}
+
+#[test]
 fn opaque_tiles_match_composite_at_both_scales_focuses_and_overlaps() {
     let pixels = backing();
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {

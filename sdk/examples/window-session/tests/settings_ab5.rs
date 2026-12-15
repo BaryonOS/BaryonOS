@@ -1,0 +1,374 @@
+//! Orbitaal settings token and native raster contracts. The old illustrative
+//! permission matrix is deliberately absent: a product cannot display grants
+//! or recovery material that no trusted service supplied.
+use nieuw_os_graphics::{tokens, Canvas, Rect};
+use nieuw_os_window_session::settings::{self, colors, Settings, Target, Theme, View, THEMES};
+
+fn luminance(c: u32) -> f64 {
+    let lin = |v: u32| {
+        let s = f64::from(v & 255) / 255.0;
+        if s <= 0.040_45 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c)
+}
+fn ratio(a: u32, b: u32) -> f64 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+#[test]
+fn roles_come_from_the_orbitaal_tokens() {
+    let light = colors(Theme::Light);
+    assert_eq!(
+        (light.panel, light.pane, light.inset),
+        (0xedf0f7, 0xfbfcfe, 0xffffff)
+    );
+    for (theme, places, focus, text) in [
+        (
+            Theme::Dark,
+            [
+                tokens::dark::PLACE_DEVICE,
+                tokens::dark::PLACE_NAS,
+                tokens::dark::PLACE_INTERNET,
+            ],
+            tokens::dark::COLOR_FOCUS,
+            tokens::dark::COLOR_TEXT,
+        ),
+        (
+            Theme::Light,
+            [
+                tokens::light::PLACE_DEVICE,
+                tokens::light::PLACE_NAS,
+                tokens::light::PLACE_INTERNET,
+            ],
+            tokens::light::COLOR_FOCUS,
+            tokens::light::COLOR_TEXT,
+        ),
+        (
+            Theme::Contrast,
+            [
+                tokens::contrast::PLACE_DEVICE,
+                tokens::contrast::PLACE_NAS,
+                tokens::contrast::PLACE_INTERNET,
+            ],
+            tokens::contrast::COLOR_FOCUS,
+            tokens::contrast::COLOR_TEXT,
+        ),
+    ] {
+        let k = colors(theme);
+        assert_eq!(k.places, places.map(|c| c & 0xff_ffff), "{theme:?}");
+        assert_eq!(k.focus, focus & 0xff_ffff);
+        assert_eq!(k.text, text & 0xff_ffff);
+        assert_ne!(k.selection, k.panel, "{theme:?}: selection must show");
+    }
+}
+
+fn render(state: &Settings, scale: u32) -> Vec<u32> {
+    let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    let mut c = Canvas::new(area, &mut pixels).unwrap();
+    state.draw(
+        &mut c,
+        area,
+        scale,
+        View {
+            query: "",
+            focus: 0,
+            reduced_motion: true,
+            app_count: 2,
+            network_detail: "Netwerk niet beschikbaar",
+        },
+    );
+    pixels
+}
+
+#[test]
+fn keyboard_focus_distinguishes_controls_from_rows() {
+    let mut state = Settings::new();
+    for theme in THEMES {
+        assert_eq!(state.theme(), theme);
+        let k = colors(theme);
+        for scale in [1, 2] {
+            let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+            let mut view = View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            };
+            let entries = state.controls(area, scale, view);
+            for target in [
+                Target::Search,
+                Target::Category(0),
+                Target::Lock,
+                Target::Back,
+            ] {
+                let (index, entry) = entries
+                    .iter()
+                    .flatten()
+                    .enumerate()
+                    .find(|(_, entry)| entry.target == target)
+                    .unwrap();
+                view.focus = index;
+                let b = entry.bounds;
+                let x = b.x as u32;
+                let mid = b.y as u32 + b.height / 2;
+                for visible in [true, false] {
+                    state.set_focus_visible(visible);
+                    let mut pixels = vec![0; (area.width * area.height) as usize];
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    state.draw(&mut c, area, scale, view);
+                    let at = |x: u32| pixels[(mid * area.width + x) as usize] & 0xff_ffff;
+                    if matches!(target, Target::Category(_) | Target::Back) {
+                        assert_eq!(at(x + scale) == k.focus, visible, "{theme:?} {target:?}");
+                        assert_ne!(at(x - scale), k.focus);
+                    } else {
+                        for distance in 1..=4 * scale {
+                            assert_eq!(
+                                at(x - distance) == k.focus,
+                                visible && distance > 2 * scale,
+                                "{theme:?} {target:?} scale={scale} distance={distance}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        state.cycle_theme();
+    }
+}
+
+#[test]
+fn settings_use_orbital_symbols() {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    let state = Settings::new();
+    let k = colors(state.theme());
+    for scale in [1, 2] {
+        let s = scale as i32;
+        let width = 960 * scale;
+        let pixels = render(&state, scale);
+        let area = Rect::new(0, 0, width, 690 * scale);
+        let entry = state
+            .controls(
+                area,
+                scale,
+                View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )
+            .into_iter()
+            .flatten()
+            .find(|e| e.target == Target::Category(8))
+            .unwrap();
+        let b = entry.bounds;
+        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
+        let row = Rect::new(
+            b.x + 10 * s,
+            b.y + (b.height as i32 - 18 * s) / 2,
+            18 * scale,
+            18 * scale,
+        );
+        for (r, symbol, color) in [
+            (header, Symbol::Settings, k.text),
+            (row, Symbol::Accessibility, k.muted),
+        ] {
+            let mut expected = vec![k.panel; (r.width * r.height) as usize];
+            Canvas::new(r, &mut expected)
+                .unwrap()
+                .symbol(r, symbol, color);
+            for y in 0..r.height {
+                for x in 0..r.width {
+                    let got =
+                        pixels[((r.y as u32 + y) * width + r.x as u32 + x) as usize] & 0xff_ffff;
+                    let want = expected[(y * r.width + x) as usize] & 0xff_ffff;
+                    assert_eq!(got, want, "{scale}x at {x},{y}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
+    let mut state = Settings::new();
+    for theme in THEMES {
+        assert_eq!(state.theme(), theme);
+        let k = colors(theme);
+        for scale in [1, 2] {
+            let pixels = render(&state, scale);
+            let at =
+                |x: u32, y: u32| pixels[(y * scale * 960 * scale + x * scale) as usize] & 0xff_ffff;
+            assert_eq!(at(4, 300), k.panel);
+            assert_eq!(at(950, 300), k.pane);
+            assert_eq!(at(264, 300), k.line);
+            let area = Rect::new(0, 0, 960 * scale, 690 * scale);
+            let selected = state
+                .controls(
+                    area,
+                    scale,
+                    View {
+                        query: "",
+                        focus: 0,
+                        reduced_motion: true,
+                        app_count: 2,
+                        network_detail: "Netwerk niet beschikbaar",
+                    },
+                )
+                .into_iter()
+                .flatten()
+                .find(|e| e.target == Target::Category(settings::SELECTED))
+                .unwrap();
+            let x = selected.bounds.x as u32 + selected.bounds.width - 8 * scale;
+            let y = selected.bounds.y as u32 + selected.bounds.height / 2;
+            assert_eq!(
+                pixels[(y * 960 * scale + x) as usize] & 0xff_ffff,
+                k.selection
+            );
+        }
+        state.cycle_theme();
+    }
+}
+
+#[test]
+fn settings_do_not_draw_the_old_invented_permission_matrix() {
+    let mut state = Settings::new();
+    for _ in THEMES {
+        let k = colors(state.theme());
+        let pixels = render(&state, 1);
+        // Place colours signalled invented per-app grants in the prototype.
+        // No provider has supplied such a grant, so none may be drawn.
+        for place in k.places {
+            assert!(!pixels.iter().any(|pixel| pixel & 0xff_ffff == place));
+        }
+        state.cycle_theme();
+    }
+}
+
+#[test]
+fn contrast_from_token_values_in_all_themes() {
+    for theme in THEMES {
+        let k = colors(theme);
+        let text_min = if theme == Theme::Contrast { 7.0 } else { 4.5 };
+        let backgrounds = [k.panel, k.pane, k.inset, k.selection];
+        for bg in backgrounds {
+            for fg in [k.text, k.muted, k.subtle] {
+                let r = ratio(fg, bg);
+                assert!(r >= text_min, "{theme:?} text {fg:06x} on {bg:06x}: {r:.2}");
+            }
+            let r = ratio(k.focus, bg);
+            assert!(r >= 3.0, "{theme:?} focus on {bg:06x}: {r:.2}");
+        }
+        assert!(ratio(k.tile_fg, k.tile) >= text_min, "{theme:?} tile");
+        // UI components on the card: place nodes, field border, switch track.
+        for ui in [k.places[0], k.places[1], k.places[2], k.line_strong, k.text] {
+            let r = ratio(ui, k.inset);
+            assert!(r >= 3.0, "{theme:?} UI {ui:06x}: {r:.2}");
+        }
+    }
+}
+
+#[test]
+fn settings_search_keeps_the_same_action_for_both_languages() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+
+    let state = Settings::new();
+    for (index, aliases) in [
+        (0, [ENGLISH.system, DUTCH.system]),
+        (1, [ENGLISH.devices, DUTCH.devices]),
+        (2, ["network", "NETWERK"]),
+        (3, [ENGLISH.display, DUTCH.display]),
+        (4, ["Apps", "apps"]),
+        (5, [ENGLISH.users, DUTCH.users]),
+        (6, ["storage", "opslag"]),
+        (7, ["language", "taal"]),
+        (8, [ENGLISH.accessibility, DUTCH.accessibility]),
+        (9, ["security", "beveiliging"]),
+        (10, ["Updates", "updates"]),
+    ] {
+        for query in aliases {
+            assert_eq!(state.first_match(query), Some(index), "{query}");
+            let entry = state.controls(
+                Rect::new(0, 0, 960, 690),
+                1,
+                View {
+                    query,
+                    focus: 0,
+                    reduced_motion: true,
+                    app_count: 2,
+                    network_detail: "",
+                },
+            )[1]
+            .unwrap();
+            assert_eq!(entry.target, Target::Category(index), "{query}");
+            assert_eq!(entry.label, settings::CATEGORIES[index].0);
+        }
+    }
+    assert_eq!(state.first_match("no such category"), None);
+}
+
+#[test]
+fn about_aliases_keep_the_active_label_and_open_on_enter() {
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
+    use nieuw_os_window_session::shell::{Page, Shell};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+
+    let state = Settings::new();
+    for query in [
+        ENGLISH.about,
+        DUTCH.about,
+        "Over Baryon OS",
+        "about",
+        "OVER BARYON",
+    ] {
+        let result = state.controls(
+            Rect::new(0, 0, 960, 690),
+            1,
+            View {
+                query,
+                focus: 0,
+                reduced_motion: true,
+                app_count: 2,
+                network_detail: "",
+            },
+        )[1]
+        .unwrap();
+        assert_eq!(result.target, Target::About, "{query}");
+        assert_eq!(result.label, UI.about);
+    }
+
+    let mut shell = Shell::new(false);
+    for key in [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+        PhysicalKey::O,
+        PhysicalKey::V,
+        PhysicalKey::E,
+        PhysicalKey::R,
+        PhysicalKey::Enter,
+    ] {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(shell.heading(), UI.about);
+    assert!(shell.query().is_empty());
+}

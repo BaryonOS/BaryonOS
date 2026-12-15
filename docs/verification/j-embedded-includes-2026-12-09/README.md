@@ -19,13 +19,18 @@ inventory." Source commit: `7c42143e63d06b5487a0a48542f97f59f6082bb0`, profile
    against the checksum in every `Cargo.lock` the register names. In `.rs`,
    `.S`, `.s` and `.asm` files it finds `include_bytes!`, `include_str!`,
    `include!`, `env!("NOS_*_ELF")` and `.incbin`. Each literal target is
-   resolved to its size and SHA-256.
+   resolved to its size and SHA-256. Macros are matched across lines, so
+   multiline invocations are included; the line number is that of the
+   macro name.
 2. **Classification.** Each hit is marked as a doc attribute, test/example
    path or code. Registry code hits need a recorded disposition:
    - The `dev` test-vector modules of aead, cipher and digest. The script
      verifies the `#[cfg(feature = "dev")] pub mod dev;` gate. It also verifies
      that no selected `Cargo.toml` requests feature `dev` in a normal or target
      dependency table.
+   - The AVX2 fuzz corpus of poly1305 (`src/fuzz.rs`, 9 sites). The script
+     verifies the `#[cfg(any(fuzzing, test))] mod fuzz;` gate, so the module
+     is not compiled when poly1305 is built as a dependency.
    - The Noto Sans Mono raster glyphs. Their licence record is
      [`j10-copying-noto.md`](../../legal/j10-copying-noto.md).
 3. **Published bytes.** The nine selected executables are given with
@@ -41,9 +46,14 @@ inventory." Source commit: `7c42143e63d06b5487a0a48542f97f59f6082bb0`, profile
 
 ## Results
 
+Revision of 2026-12-09: the first version matched macros line by line and
+missed the nine multiline `include_bytes!` sites in `poly1305-0.9.1/src/fuzz.rs`
+(review finding on #945). They are now inventoried and classified as cfg-gated;
+no other result changed.
+
 | Measure | Value |
 | --- | --- |
-| Packages / hits / code hits | 55 / 178 / 159 |
+| Packages / hits / code hits | 55 / 187 / 159 |
 | Model-format target suffixes or targets ≥ 1 MiB | 0 |
 | Unclassified registry hits / unresolved project code hits | 0 / 0 |
 | Kernel `env!("NOS_*_ELF")` payload sites | 96 (45 names, profile-gated) |

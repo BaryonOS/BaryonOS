@@ -102,6 +102,37 @@ pub fn data(body: &[u8; SIZE]) -> &[u8] {
     &body[64..64 + length]
 }
 
+/// META record size and records per reply (S09-CATALOG-V2 5.4).
+pub const META_RECORD: usize = 32;
+pub const META_MAX: usize = 5;
+const _: () = assert!(META_RECORD * META_MAX <= DATA);
+
+/// One META record (S09-CATALOG-V2 5.4): entry ID, backup time, verified
+/// sequence, source, state (1 = `deleting`), six zero bytes. The verified
+/// sequence is reported only on the control lane, 0 elsewhere; the record
+/// never carries the owner. Not yet served: META waits for the v2 service.
+pub fn meta_record(
+    id: u64,
+    entry: &crate::catalog::v2::Attributes,
+    control_lane: bool,
+) -> [u8; META_RECORD] {
+    let mut out = [0; META_RECORD];
+    put64(&mut out, 0, id);
+    out[8..16].copy_from_slice(&entry.backup_time.to_le_bytes());
+    put64(
+        &mut out,
+        16,
+        if control_lane {
+            entry.verified_sequence
+        } else {
+            0
+        },
+    );
+    out[24] = entry.time_source;
+    out[25] = u8::from(entry.deleting);
+    out
+}
+
 /// Backup time and source of a SEAL at feature level 2 (S09-CATALOG-V2 5.4):
 /// `aux` carries the time (i64 as u64) and `count` the source, under the rule
 /// of 4.1; a v1 SEAL (both 0) gives "unknown" (0, 0). `None` is `Invalid`.

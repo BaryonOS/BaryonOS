@@ -1684,6 +1684,20 @@ impl Engine {
     /// Kernel-only, after the child is registered: the spawner receives the
     /// only handle to a fresh `Process` object; the child itself holds none.
     pub fn create_process(&mut self, owner: u64, child: u64) -> Result<u64, Error> {
+        self.create_process_with(owner, child, PROCESS_RIGHTS)
+    }
+    /// `create_process` with a non-empty subset of `PROCESS_RIGHTS`, such as an
+    /// `OBSERVE`-only status handle. Process handles carry no `DERIVE`, so this
+    /// is the only way to hand out a narrower one.
+    pub fn create_process_with(
+        &mut self,
+        owner: u64,
+        child: u64,
+        rights: u64,
+    ) -> Result<u64, Error> {
+        if rights == 0 || rights & !PROCESS_RIGHTS != 0 {
+            return Err(Error::Invalid);
+        }
         let p = self.process(owner)?;
         self.process(child)?;
         if child == owner || self.children.iter().any(|c| c.live && c.child == child) {
@@ -1715,7 +1729,7 @@ impl Engine {
             },
             Id::NONE,
             owner,
-            PROCESS_RIGHTS,
+            rights,
             0,
         );
         Ok(self.attach(p, slot, self.node_id(node)))

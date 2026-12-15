@@ -2,6 +2,7 @@
 //! floating point, runtime font parser or document/storage dependency.
 #![no_std]
 #![forbid(unsafe_code)]
+pub mod blur;
 pub mod damage;
 
 #[cfg(not(feature = "inter-atlas"))]
@@ -16,6 +17,7 @@ pub mod mark;
 mod mark_geometry;
 pub mod text;
 pub mod theme;
+pub mod tokens;
 
 pub use icon::Icon;
 pub use text::{Font, Size, Weight};
@@ -312,6 +314,27 @@ impl<'a> Canvas<'a> {
         icon::draw(self, r, icon, color, stroke);
     }
 }
+/// Pixel coverage of an opaque rounded fill, for clipped surfaces and hits.
+/// Match the canvas's four quarter-pixel samples and geometry limits exactly.
+pub fn rounded_coverage(rect: Rect, radius: u32, x: i32, y: i32) -> u8 {
+    if rect.width > 1_048_576 || rect.height > 1_048_576 || !rect.contains(x, y) {
+        return 0;
+    }
+    let radius = radius.min(rect.width / 2).min(rect.height / 2);
+    let mut count = 0u16;
+    for sy in [1, 3] {
+        for sx in [1, 3] {
+            count += u16::from(rounded_sample(
+                rect,
+                radius,
+                i64::from(x) * 4 + sx,
+                i64::from(y) * 4 + sy,
+            ));
+        }
+    }
+    (count * 255 / 4) as u8
+}
+
 fn rounded_sample(r: Rect, radius: u32, x: i64, y: i64) -> bool {
     let left = i64::from(r.x) * 4;
     let top = i64::from(r.y) * 4;

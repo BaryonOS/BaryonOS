@@ -877,3 +877,163 @@ fn head_cannot_observe_uncertain_storage_until_recovery() {
         assert_eq!(recovered.head(ALICE, fresh, 0), Ok(u64::from(committed)));
     }
 }
+
+fn fill(service: &mut Service<'_, Memory>, entropy: &mut TestEntropy) -> Vec<Invitation> {
+    (0..NAMESPACES)
+        .map(|i| {
+            let peer = Principal([20 + i as u8; 32]);
+            pair(service, entropy, peer)
+        })
+        .collect()
+}
+
+#[test]
+fn only_an_explicit_purge_of_an_evicted_tombstone_frees_a_slot() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let rows = fill(&mut service, &mut entropy);
+    let offer = |s: &mut Service<'_, Memory>, e: &mut TestEntropy| {
+        s.invite(ADMIN, ALICE, MAX_QUOTA, 100, 10, e)
+    };
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    let victim = &rows[1];
+    let owner = victim.recipient;
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::Conflict)
+    );
+    service.revoke(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::Conflict)
+    );
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    service.evict(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(service.purge(owner, &victim.namespace), Err(Error::Denied));
+    assert_eq!(service.purge(ADMIN, &[9; 32]), Err(Error::NotFound));
+    service.purge(ADMIN, &victim.namespace).unwrap();
+    assert_eq!(
+        service.purge(ADMIN, &victim.namespace),
+        Err(Error::NotFound)
+    );
+
+    let mut service = Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+    assert!(matches!(
+        service.usage(ADMIN, &victim.namespace),
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        service.open(owner, &victim.namespace),
+        Err(Error::NotFound)
+    ));
+    assert_eq!(service.accept(owner, victim, 100), Err(Error::NotFound));
+    for row in rows.iter().filter(|r| r.namespace != victim.namespace) {
+        assert_eq!(
+            service.usage(ADMIN, &row.namespace).unwrap().status,
+            NamespaceStatus::Active
+        );
+    }
+    let fresh = offer(&mut service, &mut entropy).unwrap();
+    assert!(rows.iter().all(|r| r.namespace != fresh.namespace));
+    assert!(matches!(
+        offer(&mut service, &mut entropy),
+        Err(Error::Full)
+    ));
+    service.accept(ALICE, &fresh, 100).unwrap();
+}
+
+#[test]
+fn purge_compacts_rows_and_the_moved_row_keeps_its_live_handles() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let a = pair(&mut service, &mut entropy, ALICE);
+    let b = pair(&mut service, &mut entropy, BOB);
+    let old = service.open(ALICE, &a.namespace).unwrap();
+    let bs = service.open(BOB, &b.namespace).unwrap();
+    let first = service.stage(BOB, bs, 0, 0, &[6; 40]).unwrap();
+    service.commit(BOB, bs, first).unwrap();
+    let pending = service.stage(BOB, bs, 1, 0, &[7; 20]).unwrap();
+    service.evict(ADMIN, &a.namespace).unwrap();
+    service.purge(ADMIN, &a.namespace).unwrap();
+
+    let moved = service.usage_at(ADMIN, 0).unwrap();
+    assert_eq!(moved.namespace, b.namespace);
+    assert_eq!((moved.used, moved.reserved), (40, 20));
+    assert!(matches!(service.usage_at(ADMIN, 1), Err(Error::NotFound)));
+    assert_eq!(service.commit(BOB, bs, pending), Ok(1));
+    let mut out = [0; 40];
+    assert_eq!(service.read(BOB, bs, 0, 1, &mut out), Ok(40));
+    assert_eq!(out, [6; 40]);
+
+    // A new offer to the same owner lands in the freed slot with epoch 1;
+    // the handle from the purged namespace must stay dead there.
+    let again = pair(&mut service, &mut entropy, ALICE);
+    assert_eq!(
+        service.usage_at(ADMIN, 1).unwrap().namespace,
+        again.namespace
+    );
+    assert_eq!(service.usage(ADMIN, &again.namespace).unwrap().epoch, 1);
+    assert_eq!(
+        service.read(ALICE, old, 0, 1, &mut [0; 8]),
+        Err(Error::Stale)
+    );
+    assert!(matches!(
+        service.stage(ALICE, old, 0, 0, &[1]),
+        Err(Error::Stale)
+    ));
+    assert_eq!(service.usage(ADMIN, &b.namespace).unwrap().reserved, 0);
+}
+
+#[test]
+fn purging_the_last_row_frees_it_in_place() {
+    let mut work = Box::new(Workspace::new());
+    let (mut service, _, mut entropy) = fixture(&mut work);
+    let a = pair(&mut service, &mut entropy, ALICE);
+    let b = pair(&mut service, &mut entropy, BOB);
+    let session = service.open(ALICE, &a.namespace).unwrap();
+    service.evict(ADMIN, &b.namespace).unwrap();
+    service.purge(ADMIN, &b.namespace).unwrap();
+    assert_eq!(service.usage_at(ADMIN, 0).unwrap().namespace, a.namespace);
+    assert!(matches!(service.usage_at(ADMIN, 1), Err(Error::NotFound)));
+    assert!(service.stage(ALICE, session, 0, 0, &[1]).is_ok());
+}
+
+#[test]
+fn crash_at_the_purge_commit_leaves_only_a_possible_durable_outcome() {
+    let mut work = Box::new(Workspace::new());
+    for committed in [false, true] {
+        let (mut service, disk, mut entropy) = fixture(&mut work);
+        let a = pair(&mut service, &mut entropy, ALICE);
+        let b = pair(&mut service, &mut entropy, BOB);
+        service.evict(ADMIN, &a.namespace).unwrap();
+        fail_next(&disk, 1, committed);
+        assert_eq!(service.purge(ADMIN, &a.namespace), Err(Error::Unknown));
+        assert!(service.is_poisoned());
+        assert_eq!(
+            service.purge(ADMIN, &a.namespace),
+            Err(Error::ReopenRequired)
+        );
+        disk.0.borrow_mut().fail_at = None;
+        let mut service =
+            Service::recover(service.into_storage(), &mut entropy, &mut work).unwrap();
+        let a_left = service.usage(ADMIN, &a.namespace);
+        if committed {
+            assert!(matches!(a_left, Err(Error::NotFound)));
+            assert_eq!(service.usage_at(ADMIN, 0).unwrap().namespace, b.namespace);
+        } else {
+            assert_eq!(a_left.unwrap().status, NamespaceStatus::Evicted);
+            service.purge(ADMIN, &a.namespace).unwrap();
+        }
+        assert_eq!(
+            service.usage(ADMIN, &b.namespace).unwrap().status,
+            NamespaceStatus::Active
+        );
+        assert!(service.open(BOB, &b.namespace).is_ok());
+    }
+}

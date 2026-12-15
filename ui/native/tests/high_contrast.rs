@@ -54,6 +54,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         can_inspect: false,
         saving: false,
         document_dirty: false,
+        app_close_requested: false,
         cursor: None,
         document_menu: None,
     }
@@ -160,15 +161,37 @@ fn default_source_fingerprints() {
     // all 12 states per viewport, so high contrast must not alter default pixels.
     // U04: the three viewports of 784 logical px or wider changed once, when
     // the editor's Rename/Organize/History row moved off the Tool button.
-    // All six changed once more for the Materiaal -> Bestanden copy (owner, 3 Dec).
-    let expected = [
-        0x1f0f6112f670cfdd,
-        0xc59a9088ab6d70a6,
-        0x74111c772575320f,
-        0x2d4f175ff8049a86,
-        0xc433e5c90704eb0a,
-        0x33b57230db29cd96,
-    ];
+    // A-S4/S8 (9 Dec 2026): all six changed once for the Inter atlas (the
+    // calculator dev-dependency enables `inter-atlas` in test builds) and the
+    // removed dock "Lokaal" chip.
+    // Product integration (11 Dec 2026): the search hint now states its real
+    // name/content scope. Reverting only that hint reproduced all six previous
+    // hashes; the role-pair, focus, selection and error contrast checks stay on.
+    // Binding (#1123, 12 Dec 2026) changed the exposed desktop at all six sizes.
+    // Orbital v2 Files (12 Dec 2026) replaces the old app glyph and labels. Both
+    // locales cover the same states at both scales, including text pixels.
+    // Files control focus (12 Dec 2026): only the rounded outlines of New
+    // and the dialog Save button changed. Restoring the former stroke and outset
+    // reproduced all twelve prior hashes. The scan-line test checks the gap.
+    let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "en" => [
+            0xf6f70a637d9039f7,
+            0xfd52cfe61e777e46,
+            0xdef399a2a9bf1085,
+            0xb1f4d394a0c16d8a,
+            0x6aeb0d3a70389c97,
+            0x078f14c5d32c74b6,
+        ],
+        "nl" => [
+            0xc5f7db33073fae6a,
+            0xaa93673f091a6ddc,
+            0x215b504b33cec5ed,
+            0x9e0ab666484503d3,
+            0xd13ad03df5f523a0,
+            0x4491ba4d49b8f52c,
+        ],
+        tag => panic!("Missing default render fingerprints for {tag}"),
+    };
     let mut actual = [0; 6];
     for (index, viewport) in viewports().enumerate() {
         let mut hash = 0xcbf29ce484222325u64;

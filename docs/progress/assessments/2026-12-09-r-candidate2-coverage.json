@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-09",
+  "source_commit": "7db521a8d037ab8de1b626e7a7d65288c1dda450",
+  "assessment_basis": "parent_commit",
+  "branch": "r/candidate2-coverage-20261209",
+  "task": "R: integrated candidate 2 on the native-window-session profile; interactive route walk on the packaged Windows QEMU ZIP; coverage table in docs/FULL-TEST-RELEASE.md (#530)",
+  "previous_score": 46,
+  "criteria": [
+    "R01"
+  ],
+  "summary": "46/100 unchanged. Documentation only: the new section 'Integrated candidate coverage' records candidate 2 (main 7db521a8, profile native-window-session, kernel.elf 4fe667e5, BOOTX64.EFI fd2b0527, ZIP fe3957f7) and a route table with an owner for each gap. Evidence: local KVM boot of the packaged image with QMP input and screenshots, a document saved and reopened after a host power cut, and the probe route --clipboard --workspace with raw QEMU exit 33. Shutdown leaves the VM running; settings, onboarding, authentication, network, NAS, audio/USB, AI, Frost and most apps are missing in the candidate. No FR row or rubric criterion is accepted; R01 needs the full daily product on VM-FR and HW-FR."
+}

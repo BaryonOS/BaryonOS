@@ -3,17 +3,35 @@
 //! Coordinates and rectangles use physical pixels; app surfaces are copied
 //! into compositor-owned backing before rendering.
 
-use nieuw_os_graphics::{theme, Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_graphics::blur::frost_scratch_len_downsampled;
+use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::tokens::dark::MATERIAL_GLASS;
+use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
+use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
+use crate::orbit::Orbit;
 use crate::shell::Shell;
+use nieuw_os_graphics::icon::orbital::Symbol;
 
 pub mod sem1;
 
-pub const MAX_PIXELS: usize = 1_400_000;
-pub const WINDOWS: usize = 2;
+/// Fixed backing capacity under the native image's mapping budget. Every
+/// active surface and dock Frost must fit; larger manifest/viewport pairs are
+/// refused. Three apps at 1920x1080, scale 2 need 1,722,728 words.
+pub const MAX_PIXELS: usize = 1_750_000;
+pub const WINDOWS: usize = MAX_APPS;
+const TITLE_HEIGHT: u32 = 52;
+const FRAME_RADIUS: u32 = 15;
+// Keep even the outermost app pixel inside the arc: 11² + 9² < 15².
+const FRAME_SIDE: u32 = 4;
+const FRAME_BOTTOM: u32 = 6;
+/// Dock Frost: logical blur radius and downsample factor (ui/graphics bench:
+/// factor 4 fits the frame budget at scale 2).
+pub const FROST_BLUR: u32 = 16;
+pub const FROST_FACTOR: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug)]
@@ -22,12 +40,39 @@ pub struct Window {
     pub geometry: Geometry,
     pub offset: usize,
 }
-const APP_NAMES: [&str; WINDOWS] = ["Bestanden", "Rekenmachine"];
-const WORK_NAMES: [&str; WINDOWS] = ["Mijn bestanden", "Berekening"];
-const WORK_TYPES: [&str; WINDOWS] = ["Documenten", "Gereedschap"];
+fn app_name(index: usize) -> &'static str {
+    window_slot(index).map_or("", |slot| slot.label)
+}
+const WORK_NAMES: [&str; WINDOWS] = [
+    UI.files,
+    UI.calculator,
+    UI.photos,
+    UI.sheets,
+    UI.diagnostics,
+    UI.downloads,
+    "",
+    "",
+];
+const WORK_TYPES: [&str; WINDOWS] = [
+    UI.documents,
+    UI.tools,
+    UI.photos,
+    UI.sheets,
+    UI.system,
+    UI.files,
+    "",
+    "",
+];
 const WORK_ALIASES: [&[&str]; WINDOWS] = [
     &[
         "bestanden",
+        "mijn bestanden",
+        "mijn materiaal",
+        "nebula",
+        "documents",
+        "folders",
+        "mappen",
+        "documenten",
         "verkenner",
         "explorer",
         "finder",
@@ -35,17 +80,29 @@ const WORK_ALIASES: [&[&str]; WINDOWS] = [
         "nautilus",
         "dolphin",
     ],
-    &["calculator", "rekenen"],
+    &[
+        "calculator",
+        "rekenen",
+        "rekenmachine",
+        "berekening",
+        "gereedschap",
+        "tools",
+    ],
+    &["foto", "afbeeldingen", "images", "photos"],
+    &["tabellen", "spreadsheet"],
+    &["diagnostics", "status"],
+    &["download"],
+    &[],
+    &[],
 ];
-const MOVE_HINT: &str =
-    "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
-const MOVE_HINT_SHORT: &str = "Verplaatsen · Enter · Esc";
-/// Veld text on the trusted header (0x18242f); contrast is covered by tests.
-pub const HEADER_TEXT: u32 = 0xc5ccc9;
+const MOVE_HINT: &str = UI.move_hint;
+const MOVE_HINT_SHORT: &str = UI.move_hint_short;
+/// Veld text on the trusted header (Orbitaal panel); contrast is covered by tests.
+pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
 /// Keys that always reach the trusted shell or the outer native routes.
 /// Shift+F10 remains the application context-menu chord.
 pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
-    (key.key == PhysicalKey::L && key.modifiers.super_key())
+    (matches!(key.key, PhysicalKey::L | PhysicalKey::A) && key.modifiers.super_key())
         || matches!(
             key.key,
             PhysicalKey::F3 | PhysicalKey::Menu | PhysicalKey::F12
@@ -87,7 +144,7 @@ impl ProgramPalette {
     fn matches(&self, index: usize) -> bool {
         let query = &self.query[..self.length];
         query.is_empty()
-            || [APP_NAMES[index], WORK_NAMES[index], WORK_TYPES[index]]
+            || [app_name(index), WORK_NAMES[index], WORK_TYPES[index]]
                 .iter()
                 .chain(WORK_ALIASES[index].iter())
                 .any(|label| {
@@ -97,9 +154,6 @@ impl ProgramPalette {
                         .any(|part| part.eq_ignore_ascii_case(query))
                 })
     }
-    fn first_match(&self) -> Option<usize> {
-        (0..WINDOWS).find(|index| self.matches(*index))
-    }
 }
 pub struct Scene {
     pub shell: Shell,
@@ -107,6 +161,9 @@ pub struct Scene {
     pub height: u32,
     pub scale: u32,
     pub windows: [Window; WINDOWS],
+    active_count: usize,
+    /// Bottom to top; only the active prefix participates in rendering/input.
+    order: [usize; WINDOWS],
     pub focused: usize,
     retired: [bool; WINDOWS],
     pub pointer: (u32, u32),
@@ -121,7 +178,9 @@ pub struct Scene {
     window_menu_open: bool,
     window_menu_target: usize,
     window_menu_selected: usize,
+    close_request: Option<usize>,
     overlay_pointer: bool,
+    close_press: Option<usize>,
     keyboard_move: Option<KeyboardMove>,
     notifications_open: bool,
     notice_dismissed: bool,
@@ -129,7 +188,39 @@ pub struct Scene {
     switcher: Option<usize>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
+    /// Reduced transparency: the dock is opaque glass and Frost is never
+    /// computed. A later U05 "no blur" setting switches only this.
+    pub transparency_opaque: bool,
+    /// Backing index of the dock Frost cache, after the active app surfaces.
+    frost_offset: usize,
+    /// The wallpaper uses the screen size. The cached crop follows the dock.
+    frost: Option<(u32, u32, Rect)>,
+    /// Frost computations so far; a cache hit does not count.
+    pub frost_renders: u64,
 }
+/// Backing words the dock Frost needs: the cache plus its blur scratch.
+fn frost_len(width: u32, scale: u32) -> usize {
+    let height = 64 * scale;
+    (width * height) as usize
+        + frost_scratch_len_downsampled(width, height, 22 * scale, FROST_FACTOR)
+}
+
+fn window_definition(index: usize, width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let material_width = (width - 400).clamp(480, 960);
+    let body_height = (height - 210).clamp(260, 620);
+    match index {
+        0 => (28, 114, material_width, body_height),
+        1 => (width - 348, 140, 320, body_height - 26),
+        _ => (
+            (72 + (index as u32 - 2) * 32).min(width - 348),
+            (144 + (index as u32 - 2) * 24)
+                .min(Orbit::new(width, height, 1).bar.y as u32 - 260 - FRAME_BOTTOM),
+            320,
+            260,
+        ),
+    }
+}
+
 impl Scene {
     /// Construct the two-window scene for a supported physical-pixel viewport.
     ///
@@ -137,22 +228,36 @@ impl Scene {
     /// physical viewport no larger than 1920×1080, and both surface epochs
     /// nonzero. The backing store must fit within [`MAX_PIXELS`].
     pub fn new(width: u32, height: u32, scale: u32, epochs: [u64; 2]) -> Result<Self, Invalid> {
+        Self::with_apps(width, height, scale, &epochs)
+    }
+
+    /// Construct only the app windows named by this boot manifest. Capacity
+    /// does not make an inactive slot visible, focusable or addressable.
+    pub fn with_apps(width: u32, height: u32, scale: u32, epochs: &[u64]) -> Result<Self, Invalid> {
         if !matches!(scale, 1 | 2)
             || width > 1920
             || height > 1080
             || width / scale < 800
             || height / scale < 500
+            || !(2..=WINDOWS).contains(&epochs.len())
             || epochs.contains(&0)
+            || (0..epochs.len()).any(|index| window_slot(index).is_none())
         {
             return Err(Invalid);
         }
         let (w, h) = (width / scale, height / scale);
-        let mw = (w - 400).clamp(480, 960);
-        let bh = (h - 210).clamp(260, 620);
-        let definitions = [(28, 114, mw, bh), (w - 348, 140, 320, bh - 26)];
+        let active_count = epochs.len();
+        let mut shell = Shell::new(false);
+        if !shell.configure_apps(active_count) {
+            return Err(Invalid);
+        }
         let mut offset = 0;
         let windows = core::array::from_fn(|i| {
-            let (x, y, ww, hh) = definitions[i];
+            let (x, y, ww, hh) = if i < active_count {
+                window_definition(i, w, h)
+            } else {
+                (0, 0, 0, 0)
+            };
             let window = Window {
                 body: Rect::new(
                     (x * scale) as i32,
@@ -163,7 +268,7 @@ impl Scene {
                 geometry: Geometry {
                     width,
                     height,
-                    epoch: epochs[i],
+                    epoch: epochs.get(i).copied().unwrap_or(0),
                     assigned: Rectangle {
                         x: 0,
                         y: 0,
@@ -176,18 +281,26 @@ impl Scene {
             offset += (ww * hh * scale * scale) as usize;
             window
         });
-        if offset > MAX_PIXELS {
+        if offset + frost_len(width, scale) > MAX_PIXELS {
             return Err(Invalid);
         }
-        for window in windows {
+        for window in &windows[..active_count] {
             window.geometry.validate().map_err(|_| Invalid)?;
         }
         Ok(Self {
-            shell: Shell::new(false),
+            shell,
             width,
             height,
             scale,
             windows,
+            active_count,
+            order: core::array::from_fn(|i| {
+                if i < active_count {
+                    (i + 1) % active_count
+                } else {
+                    i
+                }
+            }),
             focused: 0,
             retired: [false; WINDOWS],
             pointer: (width / 2, height / 2),
@@ -202,7 +315,9 @@ impl Scene {
             window_menu_open: false,
             window_menu_target: 0,
             window_menu_selected: 0,
+            close_request: None,
             overlay_pointer: false,
+            close_press: None,
             keyboard_move: None,
             notifications_open: false,
             notice_dismissed: false,
@@ -210,17 +325,103 @@ impl Scene {
             switcher: None,
             switcher_keys: [false; PhysicalKey::Menu as usize + 1],
             switcher_mouse_capture: false,
+            transparency_opaque: false,
+            frost_offset: offset,
+            frost: None,
+            frost_renders: 0,
         })
+    }
+
+    pub fn active_count(&self) -> usize {
+        self.active_count
+    }
+
+    pub fn stacking_order(&self) -> &[usize] {
+        &self.order[..self.active_count]
+    }
+
+    fn palette_matches(&self, index: usize) -> bool {
+        index < self.active_count && !self.shell.closed[index] && self.palette.matches(index)
+    }
+
+    fn first_palette_match(&self) -> Option<usize> {
+        (0..self.active_count).find(|index| self.palette_matches(*index))
+    }
+
+    fn next_window(&self, start: usize, reverse: bool, live_only: bool) -> Option<usize> {
+        (1..=self.active_count)
+            .map(|step| {
+                if reverse {
+                    (start + self.active_count - step) % self.active_count
+                } else {
+                    (start + step) % self.active_count
+                }
+            })
+            .find(|index| !self.shell.closed[*index] && (!live_only || !self.retired[*index]))
+    }
+
+    /// Recomputes the dock Frost into `backing` only when what lies behind
+    /// the dock changed (screen size or dock geometry; the wallpaper is fixed per
+    /// palette). Returns whether it computed. The app surfaces in `backing`
+    /// are never touched; the cache follows them.
+    pub fn refresh_frost(&mut self, backing: &mut [u32]) -> Result<bool, Invalid> {
+        let dock = self.dock();
+        let key = (self.width, self.height, dock);
+        if self.transparency_opaque || self.frost == Some(key) {
+            return Ok(false);
+        }
+        self.frost = None;
+        let cache = (dock.width * dock.height) as usize;
+        let end = self.frost_offset + frost_len(dock.width, self.scale);
+        let (cache, scratch) = backing
+            .get_mut(self.frost_offset..end)
+            .ok_or(Invalid)?
+            .split_at_mut(cache);
+        let mut c = Canvas::new(dock, cache).map_err(|_| Invalid)?;
+        // shortcut: Frost samples the wallpaper only; windows moved under the
+        // dock are not blurred into it. Key the cache on window frames too
+        // if the dock ever shows them through.
+        theme::wallpaper(
+            &mut c,
+            Rect::new(0, 0, self.width, self.height),
+            theme::ORBITAAL_DARK,
+        );
+        c.frosted_rounded_rect_downsampled(
+            dock,
+            22 * self.scale,
+            FROST_BLUR * self.scale,
+            MATERIAL_GLASS & 0x00ff_ffff,
+            (MATERIAL_GLASS >> 24) as u8,
+            FROST_FACTOR,
+            scratch,
+        )
+        .map_err(|_| Invalid)?;
+        self.frost = Some(key);
+        self.frost_renders += 1;
+        Ok(true)
+    }
+
+    /// The cached dock Frost when it is current and transparency is on.
+    pub fn frost_backdrop<'b>(&self, backing: &'b [u32]) -> Option<(Rect, &'b [u32])> {
+        let dock = self.dock();
+        let len = (dock.width * dock.height) as usize;
+        (!self.transparency_opaque && self.frost == Some((self.width, self.height, dock)))
+            .then(|| backing.get(self.frost_offset..self.frost_offset + len))
+            .flatten()
+            .map(|pixels| (dock, pixels))
     }
 
     /// Return the title-bar frame for a valid window index.
     pub fn frame(&self, index: usize) -> Rect {
+        if index >= self.active_count {
+            return Rect::default();
+        }
         let b = self.windows[index].body;
         Rect::new(
-            b.x,
-            b.y - 42 * self.scale as i32,
-            b.width,
-            b.height + 42 * self.scale,
+            b.x - (FRAME_SIDE * self.scale) as i32,
+            b.y - (TITLE_HEIGHT * self.scale) as i32,
+            b.width + 2 * FRAME_SIDE * self.scale,
+            b.height + (TITLE_HEIGHT + FRAME_BOTTOM) * self.scale,
         )
     }
     pub fn workspace_mode(&self) -> WorkspaceMode {
@@ -231,6 +432,9 @@ impl Scene {
             && (self.mode == WorkspaceMode::Work || self.focused == index)
     }
     pub fn window_state(&self, index: usize) -> Option<WindowState> {
+        if index >= self.active_count {
+            return None;
+        }
         self.shell.hidden.get(index).map(|hidden| {
             if *hidden {
                 WindowState::Minimized
@@ -243,11 +447,15 @@ impl Scene {
         !self.retired[self.focused] && self.visible(self.focused)
     }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
-        if index >= WINDOWS {
+        if index >= self.active_count {
             return Err(Invalid);
         }
-        if self.focused == index && !self.shell.hidden[1 - index] {
-            self.select(1 - index)?;
+        if self.focused == index {
+            if let Some(peer) = (0..self.active_count)
+                .find(|peer| *peer != index && !self.shell.hidden[*peer] && !self.retired[*peer])
+            {
+                self.select(peer)?;
+            }
         }
         self.shell.hidden[index] = true;
         self.cancel_pointer();
@@ -259,7 +467,7 @@ impl Scene {
         }
         self.minimize_state(index)?;
         self.close_window_menu(damage);
-        for index in 0..WINDOWS {
+        for index in 0..self.active_count {
             damage.mark(self.paint_bounds(index));
         }
         damage.mark(self.dock());
@@ -279,6 +487,7 @@ impl Scene {
     }
     /// Close every Veld overlay; a keyboard move returns to its origin.
     fn close_overlays(&mut self, damage: &mut Damage) {
+        self.close_press = None;
         if self.palette_close() {
             damage.mark(self.palette_paint_bounds());
             damage.mark(self.dock());
@@ -374,10 +583,11 @@ impl Scene {
     }
     fn position_window(&mut self, index: usize, x: i32, y: i32) -> Result<(), Invalid> {
         let body = self.windows[index].body;
-        let x = x.clamp(0, (self.width - body.width) as i32);
+        let side = (FRAME_SIDE * self.scale) as i32;
+        let x = x.clamp(side, (self.width - body.width) as i32 - side);
         let y = y.clamp(
-            94 * self.scale as i32,
-            (self.height - body.height - 72 * self.scale) as i32,
+            (self.header().height + (TITLE_HEIGHT + 8) * self.scale) as i32,
+            self.dock().y - (body.height + FRAME_BOTTOM * self.scale) as i32,
         );
         if (body.x, body.y) != (x, y) {
             let moves = self.moves.checked_add(1).ok_or(Invalid)?;
@@ -387,25 +597,61 @@ impl Scene {
         }
         Ok(())
     }
-    pub fn window_menu_button(&self, index: usize) -> Rect {
-        if index >= WINDOWS {
+    /// The title control under the pointer, if any. The flag is true only while
+    /// this window's close press is captured. Topmost visible frame only.
+    fn title_hover(&self) -> Option<(usize, Rect, bool)> {
+        if self.shell.blocks_apps()
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+            || self.drag.is_some()
+            || self.switcher_mouse_capture
+            || (self.overlay_pointer && self.close_press.is_none())
+        {
+            return None;
+        }
+        let (x, y) = (self.pointer.0 as i32, self.pointer.1 as i32);
+        let &index = self
+            .stacking_order()
+            .iter()
+            .rev()
+            .find(|&&i| self.visible(i) && self.frame(i).contains(x, y))?;
+        let bounds = [
+            self.window_menu_button(index),
+            self.minimize_button(index),
+            self.close_button(index),
+        ]
+        .into_iter()
+        .find(|button| button.contains(x, y))?;
+        let close = bounds == self.close_button(index);
+        if close && self.is_retired(index) {
+            return None;
+        }
+        let pressed = close && self.close_press == Some(index);
+        (!self.overlay_pointer || pressed).then_some((index, bounds, pressed))
+    }
+    /// The compositor owns these Orbital title controls. Paint and hit testing
+    /// share a 40 × 32 logical box with 2 px gaps and an 8 px inset from the app edge.
+    fn title_button(&self, index: usize, from_right: u32) -> Rect {
+        if index >= self.active_count {
             return Rect::default();
         }
         let frame = self.frame(index);
         let s = self.scale;
         Rect::new(
-            frame.x + frame.width as i32 - 72 * s as i32,
-            frame.y + 7 * s as i32,
-            28 * s,
-            28 * s,
+            frame.x + frame.width as i32 - ((48 + FRAME_SIDE + 42 * from_right) * s) as i32,
+            frame.y + ((TITLE_HEIGHT - 32) / 2 * s) as i32,
+            40 * s,
+            32 * s,
         )
     }
+    pub fn window_menu_button(&self, index: usize) -> Rect {
+        self.title_button(index, 2)
+    }
     pub fn minimize_button(&self, index: usize) -> Rect {
-        let mut r = self.window_menu_button(index);
-        if index < WINDOWS {
-            r.x += 36 * self.scale as i32;
-        }
-        r
+        self.title_button(index, 1)
+    }
+    pub fn close_button(&self, index: usize) -> Rect {
+        self.title_button(index, 0)
     }
     /// Physical pixels; the anchor survives closing for shadow damage repair.
     pub fn window_menu_bounds(&self) -> Rect {
@@ -413,9 +659,9 @@ impl Scene {
         let button = self.window_menu_button(self.window_menu_target);
         Rect::new(
             button.x.clamp(12 * s as i32, (self.width - 312 * s) as i32),
-            (button.y + 33 * s as i32).clamp(52 * s as i32, (self.height - 260 * s) as i32),
+            (button.y + 35 * s as i32).clamp(52 * s as i32, (self.height - 304 * s) as i32),
             300 * s,
-            184 * s,
+            228 * s,
         )
     }
     fn window_menu_paint_bounds(&self) -> Rect {
@@ -460,19 +706,72 @@ impl Scene {
         match self.window_menu_selected {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            _ => {
+            2 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
                     WorkspaceMode::Work => WorkspaceMode::Focus,
                     WorkspaceMode::Focus => WorkspaceMode::Work,
                 };
             }
+            3 => self.request_close(self.window_menu_target),
+            _ => return Err(Invalid),
         }
         Ok(())
     }
+    fn request_close(&mut self, index: usize) {
+        if !self.shell.blocks_apps() && self.visible(index) && !self.is_retired(index) {
+            self.close_request = Some(index);
+        }
+    }
+    /// Intent only: visibility changes after the trusted process-end notice.
+    pub fn take_close_request(&mut self) -> Option<usize> {
+        self.close_request.take()
+    }
+    /// Alt+F4 belongs to the shell, including its repeat and release tail.
+    /// Dismiss an overlay first; never close an app behind a trusted cover.
+    fn close_key(&mut self, key: KeyboardEvent, damage: &mut Damage) -> Result<bool, Invalid> {
+        if key.key != PhysicalKey::F4 {
+            return Ok(false);
+        }
+        let index = key.key as usize;
+        if key.action == KeyAction::Release
+            && (self.palette_keys[index] || self.cancelled_keys[index])
+        {
+            self.palette_keys[index] = false;
+            self.cancelled_keys[index] = false;
+            return Ok(true);
+        }
+        if key.action != KeyAction::Press && self.cancelled_keys[index] {
+            return Ok(true);
+        }
+        if self.palette_keys[index] {
+            return Ok(true);
+        }
+        if !key.modifiers.alt()
+            || key.modifiers.control()
+            || key.modifiers.shift()
+            || key.modifiers.super_key()
+        {
+            return Ok(false);
+        }
+        if key.action == KeyAction::Press {
+            self.cancelled_keys[index] = false;
+            self.palette_keys[index] = true;
+            if !self.shell.blocks_apps() {
+                if self.switcher_is_open() {
+                    self.close_switcher(false, damage)?;
+                } else if self.overlay_is_open() {
+                    self.close_overlays(damage);
+                } else {
+                    self.request_close(self.focused);
+                }
+            }
+        }
+        Ok(true)
+    }
     pub fn toggle_focus(&mut self, damage: &mut Damage) {
         self.cancel_keyboard_move(damage);
-        for index in 0..WINDOWS {
+        for index in 0..self.active_count {
             damage.mark(self.paint_bounds(index));
         }
         self.mode = match self.mode {
@@ -483,9 +782,9 @@ impl Scene {
     }
     pub fn arrange(&mut self, damage: &mut Damage) {
         self.cancel_keyboard_move(damage);
-        let old = [self.paint_bounds(0), self.paint_bounds(1)];
+        let old: [Rect; WINDOWS] = core::array::from_fn(|i| self.paint_bounds(i));
         self.arrange_positions();
-        for (index, bounds) in old.into_iter().enumerate() {
+        for (index, bounds) in old.into_iter().take(self.active_count).enumerate() {
             damage.mark(bounds);
             damage.mark(self.paint_bounds(index));
         }
@@ -493,28 +792,28 @@ impl Scene {
     fn arrange_positions(&mut self) {
         self.cancel_pointer();
         self.mode = WorkspaceMode::Work;
-        for index in 0..WINDOWS {
+        for index in 0..self.active_count {
+            let (x, y, _, _) =
+                window_definition(index, self.width / self.scale, self.height / self.scale);
             let body = &mut self.windows[index].body;
-            body.x = if index == 0 {
-                28 * self.scale as i32
-            } else {
-                (self.width - body.width - 28 * self.scale) as i32
-            };
-            body.y = (if index == 0 { 114 } else { 140 }) * self.scale as i32;
+            body.x = (x * self.scale) as i32;
+            body.y = (y * self.scale) as i32;
         }
     }
-    /// Desktop pointer targets owned by Veld inside main's header: the notice
-    /// area and the system clock, both opening the Alt+N panel, and never
-    /// while a shell page covers the apps.
+    /// The header notice and Orbit clock open the Alt+N panel only on the desktop.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
         !self.shell.blocks_apps()
             && (self.clipboard_notice_bounds().contains(x as i32, y as i32)
                 || self.clock_bounds().contains(x as i32, y as i32))
     }
-    /// Main's header clock (drawn at `width - 128`), left of the session icon.
+    /// Use the same visible clock for notification input and the semantic timer.
     pub fn clock_bounds(&self) -> Rect {
         let s = self.scale;
-        Rect::new((self.width - 136 * s) as i32, 0, 76 * s, 44 * s)
+        if self.shell.blocks_apps() {
+            Rect::new((self.width - 136 * s) as i32, 0, 76 * s, 44 * s)
+        } else {
+            self.orbit().status
+        }
     }
     /// Main's trusted shell header; Veld state is drawn inside it, never over it.
     fn header(&self) -> Rect {
@@ -566,31 +865,57 @@ impl Scene {
 
     pub fn switcher_bounds(&self) -> Rect {
         let s = self.scale;
+        let count = (0..self.active_count)
+            .filter(|index| !self.shell.closed[*index])
+            .count();
+        let width = if count <= 2 { 620 } else { 740 };
+        let height = if count <= 3 {
+            292
+        } else {
+            440.min(self.height / s - 104)
+        };
         Rect::new(
-            (self.width - 620 * s) as i32 / 2,
-            (self.height - 292 * s) as i32 / 2,
-            620 * s,
-            292 * s,
+            (self.width - width * s) as i32 / 2,
+            (self.height - height * s) as i32 / 2,
+            width * s,
+            height * s,
         )
     }
 
     pub fn switcher_card(&self, index: usize) -> Rect {
-        if index >= WINDOWS {
+        if index >= self.active_count || self.shell.closed[index] {
             return Rect::default();
         }
         let r = self.switcher_bounds();
         let s = self.scale;
+        let count = (0..self.active_count)
+            .filter(|index| !self.shell.closed[*index])
+            .count();
+        let columns = count.clamp(1, 3) as u32;
+        let rows = (count as u32).div_ceil(columns);
+        let position = (0..index)
+            .filter(|other| !self.shell.closed[*other])
+            .count() as u32;
+        // Keep the approved two-card geometry byte-for-byte; additional
+        // manifest windows use a bounded grid within the same overlay.
+        let gap = if count <= 2 { 4 } else { 8 };
+        let width = (r.width / s - 52 - (columns - 1) * gap) / columns;
+        let height = if rows == 1 {
+            174
+        } else {
+            (r.height / s - 118 - (rows - 1) * 8) / rows
+        };
         Rect::new(
-            r.x + (26 + index as i32 * 286) * s as i32,
-            r.y + 58 * s as i32,
-            282 * s,
-            174 * s,
+            r.x + ((26 + (position % columns) * (width + gap)) * s) as i32,
+            r.y + ((58 + (position / columns) * (height + 8)) * s) as i32,
+            width * s,
+            height * s,
         )
     }
 
     /// Fit a live app image inside its card without stretching its aspect ratio.
     pub fn switcher_preview(&self, index: usize) -> Result<Rect, Invalid> {
-        if index >= WINDOWS {
+        if index >= self.active_count || self.shell.closed[index] {
             return Err(Invalid);
         }
         let body = self.windows[index].body;
@@ -599,7 +924,7 @@ impl Scene {
         }
         let card = self.switcher_card(index);
         let s = self.scale;
-        let (maxw, maxh) = (250 * s, 112 * s);
+        let (maxw, maxh) = (card.width - 32 * s, card.height - 62 * s);
         let (w, h) =
             if u64::from(body.width) * u64::from(maxh) > u64::from(body.height) * u64::from(maxw) {
                 (
@@ -631,7 +956,7 @@ impl Scene {
             }
             self.switcher = None;
             damage.mark(self.switcher_bounds());
-            for index in 0..WINDOWS {
+            for index in 0..self.active_count {
                 damage.mark(self.paint_bounds(index));
             }
             damage.mark(self.dock());
@@ -646,6 +971,9 @@ impl Scene {
         key: KeyboardEvent,
         damage: &mut Damage,
     ) -> Result<bool, Invalid> {
+        if self.close_key(key, damage)? {
+            return Ok(true);
+        }
         let index = key.key as usize;
         if self.switcher_is_open() {
             // Trusted shell, lock and recovery shortcuts must not be trapped
@@ -673,7 +1001,11 @@ impl Scene {
                 }
                 (PhysicalKey::Tab, KeyAction::Press)
                 | (PhysicalKey::Left | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
-                    self.switcher = self.switcher.map(|selected| 1 - selected);
+                    let reverse = key.key == PhysicalKey::Left
+                        || (key.key == PhysicalKey::Tab && key.modifiers.shift());
+                    self.switcher = self
+                        .switcher
+                        .and_then(|selected| self.next_window(selected, reverse, false));
                     damage.mark(self.switcher_bounds());
                 }
                 _ => {}
@@ -692,6 +1024,10 @@ impl Scene {
             || key.modifiers.control()
             || key.modifiers.super_key()
             || self.shell.blocks_apps()
+            || (0..self.active_count)
+                .filter(|index| !self.shell.closed[*index])
+                .count()
+                < 2
         {
             return Ok(false);
         }
@@ -703,7 +1039,7 @@ impl Scene {
         // move rejects; roll the move back to its origin first.
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
-        self.switcher = Some(1 - self.focused);
+        self.switcher = self.next_window(self.focused, key.modifiers.shift(), false);
         self.switcher_keys[index] = true;
         self.switcher_keys[PhysicalKey::LeftAlt as usize] = key.modifiers.left_alt;
         self.switcher_keys[PhysicalKey::RightAlt as usize] = key.modifiers.right_alt;
@@ -730,7 +1066,7 @@ impl Scene {
         }
         self.palette.query[self.palette.length] = byte;
         self.palette.length += 1;
-        self.palette.selected = self.palette.first_match();
+        self.palette.selected = self.first_palette_match();
         true
     }
 
@@ -741,7 +1077,7 @@ impl Scene {
         }
         self.palette.length -= 1;
         self.palette.query[self.palette.length] = 0;
-        self.palette.selected = self.palette.first_match();
+        self.palette.selected = self.first_palette_match();
         true
     }
 
@@ -752,16 +1088,16 @@ impl Scene {
             return false;
         }
         let before = self.palette.selected;
-        let start = before.unwrap_or(if reverse { 0 } else { WINDOWS - 1 });
-        self.palette.selected = (1..=WINDOWS)
+        let start = before.unwrap_or(if reverse { 0 } else { self.active_count - 1 });
+        self.palette.selected = (1..=self.active_count)
             .map(|step| {
                 if reverse {
-                    (start + WINDOWS - step) % WINDOWS
+                    (start + self.active_count - step) % self.active_count
                 } else {
-                    (start + step) % WINDOWS
+                    (start + step) % self.active_count
                 }
             })
-            .find(|index| self.palette.matches(*index));
+            .find(|index| self.palette_matches(*index));
         self.palette.selected != before
     }
 
@@ -769,7 +1105,7 @@ impl Scene {
     pub fn palette_selected(&self) -> Option<usize> {
         self.palette
             .selected
-            .filter(|index| self.palette.open && self.palette.matches(*index))
+            .filter(|index| self.palette.open && self.palette_matches(*index))
     }
 
     /// Close the palette and clear its query and selection.
@@ -785,13 +1121,12 @@ impl Scene {
     }
     /// Physical pixels, stable while open and after close for damage repair.
     pub fn palette_bounds(&self) -> Rect {
-        let width = 540 * self.scale;
-        Rect::new(
-            (self.width - width) as i32 / 2,
-            84 * self.scale as i32,
-            width,
-            256 * self.scale,
-        )
+        let columns = if self.active_count <= 3 { 1 } else { 2 };
+        let rows = (self.active_count as u32).div_ceil(columns);
+        let width = (if columns == 1 { 540 } else { 740 }) * self.scale;
+        let height = (144 + rows * 56) * self.scale;
+        let top = (84 * self.scale).min(self.height - 72 * self.scale - height);
+        Rect::new((self.width - width) as i32 / 2, top as i32, width, height)
     }
     pub fn palette_paint_bounds(&self) -> Rect {
         let r = self.palette_bounds();
@@ -804,25 +1139,27 @@ impl Scene {
         )
     }
     fn palette_row(&self, index: usize) -> Option<Rect> {
-        if !self.palette.open || index >= WINDOWS || !self.palette.matches(index) {
+        if !self.palette.open || index >= self.active_count || !self.palette_matches(index) {
             return None;
         }
         let row = (0..index)
-            .filter(|other| self.palette.matches(*other))
+            .filter(|other| self.palette_matches(*other))
             .count();
         let bounds = self.palette_bounds();
         let s = self.scale;
+        let columns = if self.active_count <= 3 { 1 } else { 2 };
+        let row_width = (bounds.width - 32 * s - (columns - 1) * 8 * s) / columns;
         Some(Rect::new(
-            bounds.x + 16 * s as i32,
-            bounds.y + (96 + row as i32 * 56) * s as i32,
-            bounds.width - 32 * s,
+            bounds.x + (16 * s + row as u32 % columns * (row_width + 8 * s)) as i32,
+            bounds.y + (96 + row as i32 / columns as i32 * 56) * s as i32,
+            row_width,
             48 * s,
         ))
     }
 
     /// Return the matching app row under a physical-pixel position.
     pub fn palette_hit(&self, x: u32, y: u32) -> Option<usize> {
-        (0..WINDOWS).find(|index| {
+        (0..self.active_count).find(|index| {
             self.palette_row(*index)
                 .is_some_and(|row| row.contains(x as i32, y as i32))
         })
@@ -861,7 +1198,7 @@ impl Scene {
         if self.shell.blocks_apps() {
             return Ok(false);
         }
-        let frames = [self.paint_bounds(0), self.paint_bounds(1)];
+        let frames = core::array::from_fn(|i| self.paint_bounds(i));
         let states = self.shell.hidden;
         let focus = self.focused;
         let mode = self.mode;
@@ -961,7 +1298,7 @@ impl Scene {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
                         self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 2 } else { 1 }) % 3;
+                            (self.window_menu_selected + if reverse { 3 } else { 1 }) % 4;
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -1078,7 +1415,7 @@ impl Scene {
     pub fn hovered_task(&self) -> Option<usize> {
         (!self.palette_is_open() && !self.switcher_is_open() && !self.shell.blocks_apps())
             .then(|| {
-                (0..WINDOWS).find(|index| {
+                (0..self.active_count).find(|index| {
                     self.task_button(*index)
                         .contains(self.pointer.0 as i32, self.pointer.1 as i32)
                 })
@@ -1097,6 +1434,7 @@ impl Scene {
         self.switcher_mouse_capture = false;
         self.close_switcher(false, damage)
             .expect("cancellation cannot select");
+        self.close_press = None;
         self.overlay_pointer = false;
         self.close_window_menu(damage);
         self.close_notifications(damage);
@@ -1126,10 +1464,11 @@ impl Scene {
         let states = self.shell.hidden;
         let mode = self.mode;
         let focus = self.focused;
-        let frames = [self.paint_bounds(0), self.paint_bounds(1)];
+        let frames = core::array::from_fn(|i| self.paint_bounds(i));
         damage.mark(self.pointer_bounds());
         let recipient = self.mouse(x, y, down, held)?;
         damage.mark(self.pointer_bounds());
+        damage.track_title_controls(self);
         // Both task buttons can change appearance when hover moves or vanishes.
         if hover != self.hovered_task() {
             for index in [hover, self.hovered_task()].into_iter().flatten() {
@@ -1143,7 +1482,7 @@ impl Scene {
         if switcher_open {
             damage.mark(self.switcher_bounds());
             if !self.switcher_is_open() {
-                for index in 0..WINDOWS {
+                for index in 0..self.active_count {
                     damage.mark(self.paint_bounds(index));
                 }
                 damage.mark(self.dock());
@@ -1178,7 +1517,7 @@ impl Scene {
         if focus != self.focused || states != self.shell.hidden {
             damage.mark(self.dock());
         }
-        for (index, frame) in frames.into_iter().enumerate() {
+        for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
             if frame != self.paint_bounds(index)
                 || focus != self.focused
                 || mode != self.mode
@@ -1194,6 +1533,7 @@ impl Scene {
         damage.mark(self.pointer_bounds());
         self.pointer = (x, y);
         damage.mark(self.pointer_bounds());
+        damage.track_title_controls(self);
         if hover != self.hovered_task() {
             for index in [hover, self.hovered_task()].into_iter().flatten() {
                 damage.mark(self.task_button(index));
@@ -1226,6 +1566,9 @@ impl Scene {
 
     /// Return a window's repaint bounds, including its one-pixel contour.
     pub fn paint_bounds(&self, index: usize) -> Rect {
+        if index >= self.active_count {
+            return Rect::default();
+        }
         let f = self.frame(index);
         Rect::new(
             f.x - 12 * self.scale as i32,
@@ -1238,14 +1581,23 @@ impl Scene {
     /// A shell page change can retain the already opaque surround. App/window
     /// visibility changes and entering/leaving the cover need a full repaint.
     /// Header, footer and pointer damage are tracked separately by the caller.
-    pub fn shell_damage(
+    pub fn shell_damage<const N: usize>(
         &self,
         was_blocked: bool,
-        was_hidden: [bool; WINDOWS],
+        was_hidden: [bool; N],
         previous_panel: Rect,
     ) -> Rect {
-        if was_blocked && self.shell.blocks_apps() && was_hidden == self.shell.hidden {
+        if was_blocked
+            && self.shell.blocks_apps()
+            && N >= self.active_count
+            && was_hidden[..self.active_count] == self.shell.hidden[..self.active_count]
+        {
             let panel = self.shell.panel(self.width, self.height, self.scale);
+            // Settings owns a wider cover and omits the legacy footer outside
+            // its panel. Entering or leaving it must also erase that surround.
+            if previous_panel.width != panel.width {
+                return Rect::new(0, 0, self.width, self.height);
+            }
             // Retain old bounds as well when a page shrinks. All rectangles
             // come from this compositor, and the union is clipped to viewport.
             let left = previous_panel.x.min(panel.x).clamp(0, self.width as i32);
@@ -1268,6 +1620,9 @@ impl Scene {
     }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
+        if self.shell.page() == crate::shell::Page::Desktop {
+            damage.mark(self.clock_bounds());
+        }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {
             damage.mark(self.shell.panel(self.width, self.height, self.scale));
@@ -1277,31 +1632,93 @@ impl Scene {
     /// account authentication or a grant of storage/keyring/kernel authority.
     /// A retired leaf shows the compositor's own fallback and never completes
     /// another frame, so only drained damage gates it (#589 F1).
-    pub fn finish_unlock(
+    pub fn finish_unlock<const N: usize>(
         &mut self,
         damage_pending: bool,
-        completed_frames: [Option<u64>; WINDOWS],
+        completed_frames: [Option<u64>; N],
     ) -> bool {
         if damage_pending
-            || completed_frames
+            || N < self.active_count
+            || completed_frames[..self.active_count]
                 .iter()
-                .zip(self.retired)
+                .zip(&self.retired[..self.active_count])
                 .any(|(frame, retired)| !retired && frame.is_none_or(|n| n == 0))
         {
             return false;
         }
-        self.shell.finish_unlock()
+        if !self.shell.finish_unlock() {
+            return false;
+        }
+        // A clean exit under the lock could not open Search at close time.
+        // Leave minimized peers hidden and preserve the retired-app fallback.
+        if self.shell.closed[self.focused] {
+            self.shell.open(crate::shell::Page::Search);
+        }
+        true
+    }
+
+    pub fn is_retired(&self, index: usize) -> bool {
+        index >= self.active_count || self.retired[index]
     }
 
     /// Retire one leaf without altering the other leaf's application state.
     pub fn retire_leaf(&mut self, index: usize, damage: &mut Damage) -> Result<(), Invalid> {
-        if index >= WINDOWS {
+        if index >= self.active_count {
             return Err(Invalid);
         }
         if self.retired[index] {
             return Ok(());
         }
         self.retired[index] = true;
+        self.release_leaf(index, damage);
+        if self.focused == index {
+            if let Some(peer) = (0..self.active_count)
+                .find(|peer| !self.retired[*peer] && !self.shell.hidden[*peer])
+            {
+                self.select(peer)?;
+            }
+        }
+        self.mark_leaves(damage);
+        Ok(())
+    }
+
+    /// Close one leaf after init reports a clean app exit (#1041, kind 0).
+    /// Unlike [`Self::retire_leaf`], the window leaves the desktop, dock and
+    /// switcher without a fallback and cannot be restored in this session.
+    /// Idempotent; it also replaces an earlier retirement fallback.
+    pub fn close_leaf(&mut self, index: usize, damage: &mut Damage) -> Result<(), Invalid> {
+        if index >= self.active_count {
+            return Err(Invalid);
+        }
+        if self.shell.closed[index] {
+            return Ok(());
+        }
+        self.release_leaf(index, damage);
+        if self.switcher_is_open() {
+            damage.mark(self.switcher_bounds());
+            self.switcher = None;
+        }
+        // Mark the old frame before it stops painting.
+        self.mark_leaves(damage);
+        self.retired[index] = true;
+        self.shell.closed[index] = true;
+        self.shell.hidden[index] = true;
+        if self.focused == index {
+            if let Some(peer) = (0..self.active_count)
+                .find(|peer| !self.retired[*peer] && !self.shell.hidden[*peer])
+            {
+                self.select(peer)?;
+            } else if self.shell.page() == crate::shell::Page::Desktop {
+                // No window remains to focus: hand focus to Start, never past a lock.
+                self.shell.open(crate::shell::Page::Search);
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+        }
+        Ok(())
+    }
+
+    /// Release compositor-owned interaction state that targets one leaf.
+    fn release_leaf(&mut self, index: usize, damage: &mut Damage) {
         if self.drag.is_some_and(|(leaf, _, _)| leaf == index) {
             self.cancel_pointer();
         }
@@ -1314,27 +1731,34 @@ impl Scene {
         {
             self.cancel_keyboard_move(damage);
         }
-        if self.focused == index && !self.retired[1 - index] && !self.shell.hidden[1 - index] {
-            self.select(1 - index)?;
-        }
-        for leaf in 0..WINDOWS {
+    }
+
+    fn mark_leaves(&self, damage: &mut Damage) {
+        for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
         damage.mark(self.dock());
         if self.switcher_is_open() {
             damage.mark(self.switcher_bounds());
         }
-        Ok(())
     }
 
     /// Focus a valid window and cancel any drag; reject invalid indices.
     pub fn select(&mut self, index: usize) -> Result<(), Invalid> {
-        if index >= WINDOWS || self.keyboard_move_is_active() {
+        if index >= self.active_count || self.keyboard_move_is_active() {
             return Err(Invalid);
+        }
+        if self.shell.closed[index] {
+            return Ok(());
         }
         if index != self.focused {
             let switches = self.switches.checked_add(1).ok_or(Invalid)?;
-            self.drag = None;
+            let position = self.order[..self.active_count]
+                .iter()
+                .position(|slot| *slot == index)
+                .ok_or(Invalid)?;
+            self.order[position..self.active_count].rotate_left(1);
+            self.cancel_pointer();
             self.focused = index;
             self.switches = switches;
         }
@@ -1342,17 +1766,17 @@ impl Scene {
         Ok(())
     }
 
-    /// Switch focus to the other window.
+    /// Switch to the next active, live window, wrapping within the manifest.
     pub fn cycle(&mut self) -> Result<(), Invalid> {
-        let other = 1 - self.focused;
-        if self.retired[other] {
-            return Ok(());
+        if let Some(other) = self.next_window(self.focused, false, true) {
+            self.select(other)?;
         }
-        self.select(other)
+        Ok(())
     }
 
-    /// Cancel an active window drag.
+    /// Cancel drag or close intent without committing an action.
     pub fn cancel_pointer(&mut self) {
+        self.close_press = None;
         self.drag = None;
     }
 
@@ -1380,10 +1804,28 @@ impl Scene {
             return Err(Invalid);
         }
         self.pointer = (x, y);
+        if let Some(index) = self.close_press {
+            // Swallow the entire gesture. A cover, lost focus, cancellation
+            // or leaving the target invalidates the press permanently.
+            if down
+                || self.shell.blocks_apps()
+                || self.switcher_is_open()
+                || self.overlay_is_open()
+                || self.focused != index
+                || !self.close_button(index).contains(x as i32, y as i32)
+            {
+                self.close_press = None;
+            } else if !held {
+                self.close_press = None;
+                self.request_close(index);
+            }
+            self.overlay_pointer = held;
+            return Ok(None);
+        }
         if self.switcher_is_open() {
             if down {
                 self.switcher_mouse_capture = true;
-                let hit = (0..WINDOWS)
+                let hit = (0..self.active_count)
                     .find(|index| self.switcher_card(*index).contains(x as i32, y as i32));
                 if let Some(index) = hit {
                     self.select(index)?;
@@ -1442,7 +1884,7 @@ impl Scene {
             if down {
                 self.overlay_pointer = true;
                 if let Some(index) =
-                    (0..3).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                    (0..4).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -1492,23 +1934,39 @@ impl Scene {
                 self.overlay_pointer = true;
                 return Ok(None);
             }
-            for index in 0..WINDOWS {
+            for index in 0..self.active_count {
                 let button = self.task_button(index);
                 if button.contains(x as i32, y as i32) {
                     self.select(index)?;
                     return Ok(None);
                 }
             }
-            for index in [self.focused, 1 - self.focused] {
+            for index in self.order.into_iter().take(self.active_count).rev() {
                 if !self.visible(index) {
                     continue;
                 }
                 let frame = self.frame(index);
                 if frame.contains(x as i32, y as i32) {
+                    // A transparent frame corner does not deliver a press to
+                    // this app or to a different window behind it.
+                    if nieuw_os_graphics::rounded_coverage(
+                        frame,
+                        FRAME_RADIUS * self.scale,
+                        x as i32,
+                        y as i32,
+                    ) == 0
+                    {
+                        return Ok(None);
+                    }
                     self.select(index)?;
                     if y < self.windows[index].body.y as u32 {
                         if self.window_menu_button(index).contains(x as i32, y as i32) {
                             self.open_window_menu();
+                            self.overlay_pointer = true;
+                            return Ok(None);
+                        }
+                        if self.close_button(index).contains(x as i32, y as i32) {
+                            self.close_press = Some(index);
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
@@ -1521,39 +1979,39 @@ impl Scene {
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
                     }
-                    // Title-bar controls stay compositor-owned; a retired body only takes focus.
-                    return Ok((!self.retired[index]).then_some(index));
+                    // Only app-local coordinates may cross the compositor boundary.
+                    let hit = !self.retired[index]
+                        && self.windows[index].body.contains(x as i32, y as i32);
+                    return Ok(hit.then_some(index));
                 }
             }
             return Ok(None);
         }
         let b = self.windows[self.focused].body;
-        Ok((self.focused_visible() && b.contains(x as i32, y as i32)).then_some(self.focused))
+        let hit = self.focused_visible() && b.contains(x as i32, y as i32);
+        Ok(hit.then_some(self.focused))
+    }
+
+    fn orbit(&self) -> Orbit {
+        Orbit::with_apps(
+            self.width,
+            self.height,
+            self.scale,
+            &self.shell.closed[..self.active_count],
+        )
     }
 
     /// Return the physical-pixel rectangle occupied by the dock.
     pub fn dock(&self) -> Rect {
-        Rect::new(
-            0,
-            self.height as i32 - 64 * self.scale as i32,
-            self.width,
-            64 * self.scale,
-        )
+        self.orbit().bar
     }
 
     /// Return a task-button rectangle, or an empty rectangle for an invalid index.
     pub fn task_button(&self, index: usize) -> Rect {
-        if index >= WINDOWS {
+        if index >= self.active_count || self.shell.closed[index] {
             return Rect::default();
         }
-        let s = self.scale;
-        let (x, width) = if index == 0 { (188, 152) } else { (360, 172) };
-        Rect::new(
-            x * s as i32,
-            self.dock().y + 8 * s as i32,
-            width * s,
-            48 * s,
-        )
+        self.orbit().app(index)
     }
 
     /// Validate and copy one tile of 32-bit pixels into compositor backing.
@@ -1567,6 +2025,9 @@ impl Scene {
         pixels: &[u8],
         backing: &mut [u32],
     ) -> Result<Rect, Invalid> {
+        if index >= self.active_count {
+            return Err(Invalid);
+        }
         let window = self.windows.get(index).ok_or(Invalid)?;
         let (w, h) = (window.body.width, window.body.height);
         if rect.width == 0
@@ -1617,7 +2078,7 @@ impl Scene {
         // path before taking the opaque-body shortcut. No pixels are borrowed
         // from an app: this is the compositor's private, validated backing.
         Canvas::new(rect, pixels).map_err(|_| Invalid)?;
-        for (index, window) in self.windows.iter().enumerate() {
+        for (index, window) in self.windows[..self.active_count].iter().enumerate() {
             if self.visible(index)
                 && self.paint_bounds(index).intersects(rect)
                 && window
@@ -1692,7 +2153,7 @@ impl Scene {
     ) -> Result<(), Invalid> {
         let mut c = Canvas::new(rect, pixels).map_err(|_| Invalid)?;
         if self.switcher_is_open() && rect.intersects(self.switcher_bounds()) {
-            for window in self.windows {
+            for window in &self.windows[..self.active_count] {
                 if window.body.width == 0
                     || window.body.height == 0
                     || window
@@ -1706,11 +2167,24 @@ impl Scene {
                 }
             }
         }
-        let palette = theme::MATERIAAL;
-        theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
+        let palette = theme::ORBITAAL_DARK;
+        // The cached Frost overwrites every dock pixel: skip the wallpaper
+        // under a dock-only tile (pixels are identical, the cost is not).
+        let under_frost = self.frost_backdrop(backing).is_some_and(|(dock, _)| {
+            rect.x >= dock.x
+                && rect.y >= dock.y
+                && i64::from(rect.x) + i64::from(rect.width)
+                    <= i64::from(dock.x) + i64::from(dock.width)
+                && i64::from(rect.y) + i64::from(rect.height)
+                    <= i64::from(dock.y) + i64::from(dock.height)
+        });
+        if !under_frost {
+            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
+        }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
-        for index in [1 - self.focused, self.focused] {
+        let title_hover = self.title_hover();
+        for &index in self.stacking_order() {
             let body = self.windows[index].body;
             let frame = self.frame(index);
             if !self.visible(index) || !self.paint_bounds(index).intersects(rect) {
@@ -1730,93 +2204,129 @@ impl Scene {
                     frame.width + 2 * s,
                     frame.height + 2 * s,
                 ),
-                10 * s,
+                (FRAME_RADIUS + 1) * s,
                 if index == self.focused {
+                    nieuw_os_graphics::tokens::dark::COLOR_LINE_STRONG & 0x00ff_ffff
+                } else {
                     palette.border
-                } else {
-                    theme::SHELL_LINE
                 },
             );
-            c.rounded_rect(
-                frame,
-                9 * s,
-                if index == self.focused {
-                    palette.surface
-                } else {
-                    palette.background
-                },
-            );
-            let title = WORK_NAMES[index];
-            c.icon(
+            let title_background = if index == self.focused {
+                palette.surface
+            } else {
+                palette.background
+            };
+            c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
+            let ink = if index == self.focused {
+                palette.text
+            } else {
+                palette.muted
+            };
+            c.app_tile(
                 Rect::new(
-                    frame.x + 15 * s as i32,
-                    frame.y + 12 * s as i32,
-                    18 * s,
-                    18 * s,
+                    frame.x + 12 * s as i32,
+                    frame.y + ((TITLE_HEIGHT - 28) / 2 * s) as i32,
+                    28 * s,
+                    28 * s,
                 ),
-                if index == 0 {
-                    Icon::Material
-                } else {
-                    Icon::Apps
-                },
-                if index == self.focused {
-                    palette.accent
-                } else {
-                    palette.muted
-                },
                 s,
+                crate::apps::symbol(index),
+                Rect::new(
+                    frame.x + 4 * s as i32,
+                    frame.y + 4 * s as i32,
+                    44 * s,
+                    (TITLE_HEIGHT - 4) * s,
+                ),
             );
             c.text(
-                frame.x + 44 * s as i32,
-                frame.y + 10 * s as i32,
-                title,
+                frame.x + 50 * s as i32,
+                frame.y + ((TITLE_HEIGHT * s - font.height()) / 2) as i32,
+                WORK_NAMES[index],
                 font,
-                if index == self.focused {
+                ink,
+            );
+            for (bounds, symbol) in [
+                (self.window_menu_button(index), Symbol::List),
+                (self.minimize_button(index), Symbol::Minimize),
+                (self.close_button(index), Symbol::Close),
+            ] {
+                let control_ink = if let Some((_, _, pressed)) =
+                    title_hover.filter(|&(i, button, _)| i == index && button == bounds)
+                {
+                    use nieuw_os_graphics::tokens::dark;
+                    let tint = if pressed {
+                        dark::COLOR_SELECTION
+                    } else {
+                        dark::COLOR_HOVER_STRONG
+                    };
+                    c.rounded_rect(
+                        bounds,
+                        10 * s,
+                        nieuw_os_graphics::blend(tint, title_background, (tint >> 24) as u8),
+                    );
                     palette.text
                 } else {
-                    palette.muted
-                },
-            );
-            let title_width = font.measure(title);
-            let small = Font::new(Size::Small, Weight::Regular, s == 2);
-            let tool = APP_NAMES[index];
-            if title_width + small.measure(tool) + 156 * s <= frame.width {
-                c.text(
-                    frame.x + 60 * s as i32 + title_width as i32,
-                    frame.y + 12 * s as i32,
-                    tool,
-                    small,
-                    palette.muted,
+                    ink
+                };
+                c.symbol(
+                    Rect::new(
+                        bounds.x + (12 * s) as i32,
+                        bounds.y + (8 * s) as i32,
+                        16 * s,
+                        16 * s,
+                    ),
+                    symbol,
+                    control_ink,
                 );
-            }
-            for (bounds, menu) in [
-                (self.window_menu_button(index), true),
-                (self.minimize_button(index), false),
-            ] {
-                c.rounded_rect(bounds, 5 * s, palette.background);
-                let x = bounds.x + 8 * s as i32;
-                let y = bounds.y + 13 * s as i32;
-                for dy in if menu {
-                    [-5, 0, 5].as_slice()
-                } else {
-                    [5].as_slice()
-                } {
-                    c.fill_rect(Rect::new(x, y + dy * s as i32, 12 * s, 2 * s), palette.text);
-                }
             }
             // Trusted app identity and focus marker live outside app bounds.
             if index == self.focused {
-                c.fill_rect(
-                    Rect::new(
-                        frame.x + 44 * s as i32,
-                        body.y - 3 * s as i32,
-                        40 * s,
-                        2 * s,
-                    ),
-                    palette.accent,
+                let blade = nieuw_os_graphics::tokens::dark::COLOR_BLADE & 0x00ff_ffff;
+                let width = frame.width.saturating_sub(52 * s).min(380 * s);
+                let x = frame.x + (26 * s) as i32;
+                let y = frame.y - s as i32;
+                let strip = Rect::new(x, y, width, 2 * s);
+                if strip.intersects(rect) {
+                    let start = (rect.x - x).clamp(0, width as i32) as u32;
+                    let end = (rect.x + rect.width as i32 - x).clamp(0, width as i32) as u32;
+                    for pos in start..end {
+                        let t = pos * 100 / width;
+                        let alpha = (t * 255 / 20).min(255).min((100 - t) * 255 / 36) as u8;
+                        let color = if (36..=44).contains(&t) {
+                            0x00ff_ffff
+                        } else {
+                            blade
+                        };
+                        for dy in 0..2 * s {
+                            c.blend_pixel(x + pos as i32, y + dy as i32, color, alpha);
+                        }
+                    }
+                }
+                // Keep the side blade outside the application surface, even
+                // where a focused tile is copied without compositor painting.
+                let side = Rect::new(
+                    frame.x - (2 * s) as i32,
+                    frame.y + (18 * s) as i32,
+                    2 * s,
+                    150 * s,
                 );
+                if side.intersects(rect) {
+                    let top = side.y.max(rect.y);
+                    let end = (side.y + side.height as i32).min(rect.y + rect.height as i32);
+                    for y in top..end {
+                        let t = (y - side.y) as u32 * 100 / side.height;
+                        let alpha = (t * 204 / 14).min(204).min((100 - t) * 204 / 48) as u8;
+                        let color = if (27..=33).contains(&t) {
+                            0x00ff_ffff
+                        } else {
+                            blade
+                        };
+                        for dx in 0..side.width {
+                            c.blend_pixel(side.x + dx as i32, y, color, alpha);
+                        }
+                    }
+                }
             }
-            c.fill_rect(body, palette.background);
             let left = rect.x.max(body.x);
             let top = rect.y.max(body.y);
             let right = (rect.x + rect.width as i32).min(body.x + body.width as i32);
@@ -1826,10 +2336,23 @@ impl Scene {
             {
                 return Err(Invalid);
             }
+            for y in top..bottom {
+                for x in left..right {
+                    let color = if self.retired[index] {
+                        palette.background
+                    } else {
+                        let at = self.windows[index].offset
+                            + (y - body.y) as usize * body.width as usize
+                            + (x - body.x) as usize;
+                        backing[at]
+                    };
+                    c.pixel(x, y, color);
+                }
+            }
             if self.retired[index] {
                 let status_font = Font::new(Size::Body, Weight::Semibold, s == 2);
-                let full = "Dit venster reageert niet";
-                let short = "Venster niet beschikbaar";
+                let full = UI.not_responding;
+                let short = UI.window_unavailable;
                 let label = if status_font.measure(full) + 32 * s <= body.width {
                     full
                 } else {
@@ -1842,15 +2365,6 @@ impl Scene {
                     status_font,
                     palette.text,
                 );
-            } else {
-                for y in top..bottom {
-                    for x in left..right {
-                        let at = self.windows[index].offset
-                            + (y - body.y) as usize * body.width as usize
-                            + (x - body.x) as usize;
-                        c.pixel(x, y, backing[at]);
-                    }
-                }
             }
         }
         // Main's trusted header and dock are painted after every app pixel.
@@ -1861,6 +2375,7 @@ impl Scene {
             self.scale,
             self.focused,
             self.hovered_task(),
+            self.frost_backdrop(backing),
         );
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
@@ -1883,7 +2398,7 @@ impl Scene {
             } else if self.notification_is_present() {
                 self.clipboard_notice.label()
             } else {
-                "Meldingen · Alt+N"
+                UI.notifications
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {
@@ -1906,7 +2421,7 @@ impl Scene {
             return Ok(());
         }
         let r = self.switcher_bounds();
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         c.fill_rect(r, p.border);
@@ -1922,11 +2437,15 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + 20 * s as i32,
-            "WISSEL VAN VENSTER",
+            UI.switch_window,
             small,
             p.text,
         );
-        for (index, name) in APP_NAMES.iter().enumerate() {
+        for index in 0..self.active_count {
+            if self.shell.closed[index] {
+                continue;
+            }
+            let name = app_name(index);
             let card = self.switcher_card(index);
             let selected = self.switcher == Some(index);
             c.fill_rect(card, if selected { p.accent } else { p.border });
@@ -1950,7 +2469,7 @@ impl Scene {
                 c.text(
                     preview.x + 8 * s as i32,
                     preview.y + 8 * s as i32,
-                    "Niet beschikbaar",
+                    UI.switch_unavailable,
                     small,
                     p.text,
                 );
@@ -1976,20 +2495,20 @@ impl Scene {
             }
             c.text(
                 card.x + 16 * s as i32,
-                card.y + 130 * s as i32,
+                card.y + card.height as i32 - 44 * s as i32,
                 name,
                 Font::new(Size::Body, Weight::Semibold, s == 2),
                 p.text,
             );
             c.text(
                 card.x + 16 * s as i32,
-                card.y + 152 * s as i32,
+                card.y + card.height as i32 - 22 * s as i32,
                 if self.retired[index] {
-                    "Niet beschikbaar"
+                    UI.switch_unavailable
                 } else if selected {
-                    "Geselecteerd"
+                    UI.switch_selected
                 } else {
-                    "Open venster"
+                    UI.switch_open
                 },
                 small,
                 p.muted,
@@ -1997,8 +2516,8 @@ impl Scene {
         }
         c.text(
             r.x + 26 * s as i32,
-            r.y + 250 * s as i32,
-            "Tab kiezen · Alt los / Enter openen · Esc terug",
+            r.y + r.height as i32 - 42 * s as i32,
+            UI.switch_hint,
             small,
             p.text,
         );
@@ -2010,7 +2529,7 @@ impl Scene {
         {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.notifications_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2031,30 +2550,30 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 18 * s as i32,
-            "Systeemmeldingen",
+            UI.system_notifications,
             Font::new(Size::Body, Weight::Semibold, s == 2),
             p.text,
         );
         let close = self.notification_close_button();
-        c.icon(
+        c.rounded_rect(close, 6 * s, p.background);
+        c.symbol(
             Rect::new(
                 close.x + 8 * s as i32,
                 close.y + 8 * s as i32,
                 16 * s,
                 16 * s,
             ),
-            Icon::Close,
+            Symbol::Close,
             p.text,
-            s,
         );
         if self.notification_focus_close {
-            c.stroke_rounded_rect(close, 4 * s, 2 * s, p.accent);
+            c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
         }
         if self.notification_is_present() {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + 70 * s as i32,
-                "Klembord · Op dit apparaat",
+                UI.clipboard_title,
                 small,
                 p.muted,
             );
@@ -2067,13 +2586,14 @@ impl Scene {
             );
             let dismiss = self.notification_dismiss_button();
             c.rounded_rect(dismiss, 4 * s, p.accent_soft);
+            c.stroke_rounded_rect(dismiss, 4 * s, s, p.border);
             if !self.notification_focus_close {
-                c.stroke_rounded_rect(dismiss, 4 * s, 2 * s, p.accent);
+                c.stroke_rounded_rect(dismiss, 4 * s, 3 * s, p.accent);
             }
             c.text(
                 dismiss.x + 14 * s as i32,
                 dismiss.y + 8 * s as i32,
-                "Verwijderen",
+                UI.dismiss_notice,
                 small,
                 p.text,
             );
@@ -2081,7 +2601,7 @@ impl Scene {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + 88 * s as i32,
-                "Geen meldingen",
+                UI.no_notifications,
                 body,
                 p.text,
             );
@@ -2089,7 +2609,7 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 202 * s as i32,
-            "Tab kiezen · Delete verwijderen · Esc terug",
+            UI.notice_hint,
             small,
             p.muted,
         );
@@ -2098,7 +2618,7 @@ impl Scene {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.window_menu_bounds();
         let s = self.scale;
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
@@ -2115,13 +2635,14 @@ impl Scene {
             p.surface,
         );
         for (index, label) in [
-            "Minimaliseren",
-            "Ordenen",
+            UI.minimize_window,
+            UI.arrange_windows,
             if self.mode == WorkspaceMode::Focus {
-                "Alles tonen"
+                UI.show_windows
             } else {
-                "Dit werk"
+                UI.focus_window
             },
+            UI.close_window,
         ]
         .iter()
         .enumerate()
@@ -2141,8 +2662,8 @@ impl Scene {
         }
         c.text(
             r.x + 20 * s as i32,
-            r.y + 152 * s as i32,
-            "Alt+F7 · Verplaatsen",
+            r.y + 196 * s as i32,
+            UI.move_window,
             Font::new(Size::Small, Weight::Regular, s == 2),
             p.muted,
         );
@@ -2151,7 +2672,7 @@ impl Scene {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::MATERIAAL;
+        let p = theme::ORBITAAL_DARK;
         let r = self.palette_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2173,28 +2694,27 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 16 * s as i32,
-            "VERDER MET JE WERK",
+            UI.resume_work,
             small,
             p.muted,
         );
         c.text(
             r.x + r.width as i32 - 74 * s as i32,
             r.y + 16 * s as i32,
-            "Esc terug",
+            UI.esc_back,
             small,
             p.muted,
         );
-        c.icon(
+        c.symbol(
             Rect::new(r.x + 24 * s as i32, r.y + 50 * s as i32, 20 * s, 20 * s),
-            Icon::Search,
+            Symbol::Search,
             p.accent,
-            s,
         );
         c.text(
             r.x + 56 * s as i32,
             r.y + 48 * s as i32,
             if self.palette_query().is_empty() {
-                "Zoek bestanden of gereedschap"
+                UI.find_window
             } else {
                 self.palette_query()
             },
@@ -2214,52 +2734,40 @@ impl Scene {
             ),
             p.accent,
         );
-        if self.palette.first_match().is_none() {
+        if self.first_palette_match().is_none() {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + 112 * s as i32,
-                "Geen open werk met deze naam",
+                UI.no_matching_window,
                 body,
                 p.text,
             );
         }
-        for (index, name) in WORK_NAMES.iter().enumerate() {
+        for (index, name) in WORK_NAMES.iter().take(self.active_count).enumerate() {
             let Some(row) = self.palette_row(index) else {
                 continue;
             };
             if self.palette_selected() == Some(index) {
-                c.fill_rect(row, p.accent_soft);
-                c.fill_rect(Rect::new(row.x, row.y, 3 * s, row.height), p.accent);
+                crate::shell::draw_selected_result(c, row, s);
             }
-            c.icon(
-                Rect::new(row.x + 14 * s as i32, row.y + 14 * s as i32, 20 * s, 20 * s),
-                if index == 0 {
-                    Icon::Material
-                } else {
-                    Icon::Apps
-                },
-                p.accent,
+            c.app_tile(
+                Rect::new(row.x + 8 * s as i32, row.y + 8 * s as i32, 32 * s, 32 * s),
                 s,
+                crate::apps::symbol(index),
+                Rect::new(row.x + 4 * s as i32, row.y + 4 * s as i32, 40 * s, 40 * s),
             );
             c.text(
-                row.x + 46 * s as i32,
+                row.x + 48 * s as i32,
                 row.y + 12 * s as i32,
                 name,
                 strong,
                 p.text,
             );
-            c.text(
-                row.x + row.width as i32 - 86 * s as i32,
-                row.y + 16 * s as i32,
-                "Activeren",
-                small,
-                p.muted,
-            );
         }
         c.text(
             r.x + 24 * s as i32,
-            r.y + 226 * s as i32,
-            "Pijltjes kiezen · Enter activeren",
+            r.y + r.height as i32 - 30 * s as i32,
+            UI.choose_window,
             small,
             p.muted,
         );
@@ -2269,6 +2777,7 @@ impl Scene {
 /// Fixed-capacity set of 32-by-8 physical-pixel regions awaiting repaint.
 pub struct Damage {
     bits: [u64; 128],
+    title_control: Option<(usize, Rect, bool)>,
     width: u32,
     height: u32,
     cursor: usize,
@@ -2286,10 +2795,23 @@ impl Damage {
         }
         Ok(Self {
             bits: [0; 128],
+            title_control: None,
             width,
             height,
             cursor: 0,
         })
+    }
+
+    /// Recheck before painting as keyboard overlays can change pointer ownership
+    /// without a mouse packet. Repaint both targets, including a press in place.
+    pub fn track_title_controls(&mut self, scene: &Scene) {
+        let next = scene.title_hover();
+        if self.title_control != next {
+            for (_, bounds, _) in [self.title_control, next].into_iter().flatten() {
+                self.mark(bounds);
+            }
+            self.title_control = next;
+        }
     }
 
     /// Mark every damage tile intersecting `r`; clip the rectangle to the viewport.

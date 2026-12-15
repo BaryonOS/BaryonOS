@@ -1,14 +1,15 @@
 # Naming and information architecture
 
-Status: **proposal**, 13 November 2026, branch `claude/baryon-os-ui-ux-design-152adb`.
+P-NAMES-1 was accepted on 19 November 2026. The information architecture remains subject to user trials.
 Evidence level: desk analysis by the design agent plus the audit findings in
 [AUDIT-2026-11-13.md](AUDIT-2026-11-13.md). No participants were tested, so no
 claim about user preference or comprehension is made. Task trials (U06) are
-required before acceptance.
+required to evaluate usability.
 
 ## 1. Binding decisions and what this document changes
 
-- The product name **BaryonOS** stays.
+- User-facing labels use **Baryon OS**, including the space, under the
+  [project owner’s naming decision](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7552679020).
 - The project owner accepted proposal P-NAMES-1 (§8) on 19 November 2026
   ([ADR-P-NAMES-1-20261119](../DECISIONS.md)). It supersedes the user-facing names
   of 5 November 2026 ([DESKTOP-SHELL.md](../implementation/DESKTOP-SHELL.md) §7:
@@ -34,7 +35,7 @@ well-known products or with other meanings.
 Principle adopted from ADR-058 (familiar first): **places and tools that users
 must find get functional names**, translated per language, as on Windows,
 macOS and common Linux desktops. **Brand names are reserved for the few things
-that are BaryonOS-specific** and that a functional word does not cover well.
+that are specific to Baryon OS** and that a functional word does not cover well.
 A brand name never carries meaning alone: its first appearance and its
 accessible name always include a descriptor.
 
@@ -42,10 +43,10 @@ accessible name always include a descriptor.
 
 | Current | Function and where seen | Assessment | Recommendation |
 |---|---|---|---|
-| Nieuw OS | Former product name; Veld header, accounts footer, compositor strip | Outdated; contradicts the brand | **Replace** with BaryonOS (visible text only) |
+| Nieuw OS | Former product name; Veld header, accounts footer, compositor strip | Outdated; contradicts the brand | **Replace** with Baryon OS (visible text only) |
 | Horizon | Desktop page and wallpaper | Pleasant, but nobody searches for "Horizon" to find the desktop; tied to the retired planet wallpaper | **Replace** with Bureaublad / Desktop; Horizon may survive as a wallpaper name |
 | Orbit | Dock | Short; identical in NL, EN, DE and FR; fits the identity; "dock" and "taakbalk" are not universally known in Dutch either | **Retain + supplement**: accessible name "Orbit, dock"; settings page "Orbit en dock" |
-| Zenit | Launcher | Meaning (highest point) unrelated to launching; spelled Zenith in EN, DE and FR; well-known sports club and watch brand | **Replace** with Menu; button accessible name "BaryonOS-menu" |
+| Zenit | Launcher | Meaning (highest point) unrelated to launching; spelled Zenith in EN, DE and FR; well-known sports club and watch brand | **Replace** with Menu; button accessible name "Baryon OS-menu" |
 | Signaal | Search | Misleading (suggests messages or notifications); collides with the Signal messenger, which is widely used in NL | **Replace** with Zoeken / Search |
 | Nebula | Files | Suggests a vague cloud, which contradicts the local-first promise; several products use the name | **Replace** with Bestanden / Files |
 | Materiaal, Mijn materiaal | Object model; Veld window title | Accurate model name but not a word users look for; on screen it competes with Nebula for the same app (F6) | **Retain as internal model name**; user-facing words are Bestanden, Versies, Toegang and Opslag |
@@ -55,16 +56,16 @@ accessible name always include a descriptor.
 | Berekening / Rekenmachine | Calculator title versus dock label | Same app, two names | **Replace** both with Rekenmachine / Calculator |
 | Notities | Notes app | Clear and functional | **Retain** |
 | Assistent op dit apparaat | Local assistant | Functional, honest about where it runs; no persona name needed | **Retain** |
-| Webvenster | A third-party web app in the fixtures | Not a BaryonOS app; keep as sample data | Unchanged |
+| Webvenster | A third-party web app in the fixtures | Not a Baryon OS app; keep as sample data | Unchanged |
 
 ## 4. Recommended name system
 
 | Element | Dutch | English | Notes |
 |---|---|---|---|
-| Product | BaryonOS | BaryonOS | Never translated |
+| Product | Baryon OS | Baryon OS | Never translated |
 | Desktop | Bureaublad | Desktop | |
 | Dock | Orbit | Orbit | Accessible name "Orbit, dock" |
-| Launcher | Menu | Menu | Opened by the mark or the OS key; accessible name "BaryonOS-menu" |
+| Launcher | Menu | Menu | Opened by the mark or the OS key; accessible name "Baryon OS-menu" |
 | Search | Zoeken | Search | Same word in Orbit, menu and apps |
 | Files | Bestanden | Files | Inspector sections: Versies, Toegang, Opslag |
 | Settings | Instellingen | Settings | |
@@ -147,7 +148,7 @@ name); Prullenbak. The inspector shows Versies, Toegang and Opslag.
 ## 7. Localisation and cross-device consistency
 
 - Functional names are translated through one string table per language;
-  brand names (BaryonOS, Orbit, Haven) are not.
+  brand names (Baryon OS, Orbit, Haven) are not.
 - Layouts allow at least 35 % text expansion (German) and never truncate
   primary actions; labels are not concatenated from fragments, so grammar can
   change per language; plural rules follow CLDR; dates and times are local
@@ -158,19 +159,18 @@ name); Prullenbak. The inspector shows Versies, Toegang and Opslag.
   administrator surface adds "Ruimte en quota", "Gasten", "Gast blokkeren" and
   "Kopieën van gast verwijderen", none of which grant access to content.
 
-## 8. Proposal P-NAMES-1 and old → new mapping
+## 8. P-NAMES-1 and the mapping of former names
 
-Accepted by the project owner on 19 November 2026 (ADR-P-NAMES-1-20261119):
-replace the user-facing names Horizon, Zenit, Signaal, Nebula and Kern by
-functional names, retain Orbit and Haven with descriptors, and remove the
-remaining "Nieuw OS" strings.
+ADR-P-NAMES-1-20261119 replaces Horizon, Zenit, Signaal, Nebula and Kern with
+functional names. Orbit and Haven retain descriptors. The Files search keeps
+older names as aliases so that existing queries still work.
 
 | Old user-facing name | New (NL / EN) | Code identifiers (unchanged) |
 |---|---|---|
-| Nieuw OS | BaryonOS | `nieuw_os_*` crates and paths |
+| Nieuw OS | Baryon OS | `nieuw_os_*` crates and paths |
 | Horizon | Bureaublad / Desktop | `Page::Home`, `theme::wallpaper` |
 | Orbit | Orbit (dock) | `dock()` in `ui/native/src/desktop.rs`, Veld `shell.rs` |
-| Zenit | Menu ("BaryonOS-menu") | `Target::Start` in `ui/native/src/desktop.rs` |
+| Zenit | Menu ("Baryon OS-menu") | `Target::Start` in `ui/native/src/desktop.rs` |
 | Signaal | Zoeken / Search | `Page::Search` |
 | Nebula, Mijn materiaal, Materiaal (as app) | Bestanden / Files | `Page::Material`, `sdk/examples/materiaal` |
 | Kern | Instellingen / Settings | none yet |

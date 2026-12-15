@@ -10,7 +10,7 @@ use core::{
 };
 use qsim_native::{execute, Abort, Control, Error, ExecuteError, Gate, HEAP_BYTES};
 
-const DATA: usize = 0x4001_0000;
+const DATA: usize = 0x4002_0000;
 const HEAP: usize = 0x6000_0000;
 
 global_asm!(
