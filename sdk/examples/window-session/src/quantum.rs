@@ -101,11 +101,10 @@ impl Jobs {
     pub fn finish(&mut self, payload: &[u8], current: u64) -> Option<[u32; 2]> {
         let (job, _) = self.pending?;
         let counts = job.counts(payload)?;
+        // Preserve the initiating owner until deliver reconciles retirement.
+        // Never relabel a valid reply with the replacement's generation.
+        self.outcome = Some((job.generation, Some(counts)));
         self.pending = None;
-        if job.generation != current {
-            return None;
-        }
-        self.outcome = Some((current, Some(counts)));
-        Some(counts)
+        (job.generation == current).then_some(counts)
     }
 }

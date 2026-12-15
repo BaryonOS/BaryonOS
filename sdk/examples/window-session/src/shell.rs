@@ -456,9 +456,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         match payload {
             [FAILED] => line.set(UI.quantum_failed),
-            [RESULT, a, b, c, d, e, f, g, h] => {
-                let zero = u32::from_le_bytes([*a, *b, *c, *d]);
-                let one = u32::from_le_bytes([*e, *f, *g, *h]);
+            [RESULT, data @ ..] => {
+                // A malformed terminal reply still releases the launcher.
+                // Return false so it never earns a completed-result marker.
+                self.quantum_pending = false;
+                line.set(UI.quantum_failed);
+                let &[a, b, c, d, e, f, g, h] = data else {
+                    return false;
+                };
+                let zero = u32::from_le_bytes([a, b, c, d]);
+                let one = u32::from_le_bytes([e, f, g, h]);
                 if zero.checked_add(one) != Some(4096) {
                     return false;
                 }

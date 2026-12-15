@@ -848,6 +848,12 @@ fn run() -> ! {
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     continue;
                 }
+                if message.payload().first() == Some(&quantum::RESULT) {
+                    // Repaint the failure notice without counting a completion.
+                    rejected += 1;
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
                 if let &[11, slot, kind @ (0 | 1)] = message.payload() {
                     let index = usize::from(slot);
                     if index < boot.app_count {

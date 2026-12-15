@@ -970,7 +970,7 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
 fn survivable_fault(slot: usize) -> bool {
     #[cfg(feature = "native-window-session-qsim")]
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {
-        return true;
+        return APP_ENDS_SURVIVABLE;
     }
     slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
@@ -1497,6 +1497,7 @@ pub(super) fn poll(s: &mut State) {
 fn other_exit(_s: &State, _slot: usize) {
     #[cfg(feature = "native-window-session-qsim")]
     if matches!(_slot, qsim::SERVICE | qsim::CALLER) {
+        require(_s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"QSIM_EXIT");
         return;
     }
     #[cfg(feature = "test-window-session-net-resolve")]

@@ -16,6 +16,9 @@ fn matching_reply_is_single_use_and_bound_to_the_initiating_compositor() {
     assert_eq!(jobs.begin(1, 1), None);
     let old = reply(first, 2082, 2014);
     assert_eq!(jobs.finish(&old, 2), None);
+    assert!(jobs.pending(), "retired outcome must be reconciled");
+    jobs.deliver(2, true, |_| panic!("never disclose to a replacement"));
+    assert!(!jobs.pending());
     let second = jobs.begin(2, 2).unwrap();
     assert_eq!(jobs.finish(&old, 2), None);
     let current = reply(second, 2020, 2076);
@@ -106,8 +109,18 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
             shell.detail(),
             nieuw_os_graphics::text::labels::UI.quantum_busy
         );
-        assert!(!shell.quantum_update(&[RESULT; 8]));
-        assert!(!shell.quantum_update(&[RESULT; 9]));
+        for malformed in [
+            &[RESULT; 8][..],
+            &[RESULT; 9],
+            &[RESULT, 1, 0, 0, 0, 1, 0, 0, 0],
+        ] {
+            assert!(!shell.quantum_update(malformed));
+            assert_eq!(
+                shell.detail(),
+                nieuw_os_graphics::text::labels::UI.quantum_failed
+            );
+            assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::RunQuantum);
+        }
         let mut data = vec![RESULT];
         data.extend(2040u32.to_le_bytes());
         data.extend(2056u32.to_le_bytes());
