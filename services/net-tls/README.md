@@ -48,7 +48,7 @@ SHA-2, AES and POLYVAL. Host-only signing and peer fixtures still use AWS-LC.
 | aes-gcm 0.11.1 | 2026-08-21 | Apache-2.0 OR MIT | 1.85 | [RustCrypto/AEADs](https://github.com/RustCrypto/AEADs/tree/2eff6ccb137850202ad581afb6e947f302ccbbcf) |
 | ed25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/ed25519-dalek) |
 | hmac 0.13.0 (project memory-hygiene variant, [`services/keyring/vendor/hmac-0.13.0`](../keyring/vendor/README.md)) | 2026-03-29 | MIT OR Apache-2.0 | 1.85 | [RustCrypto/MACs](https://github.com/RustCrypto/MACs/tree/0236c8eb50098dd7f277a71ab89caaeb1e7314df) |
-| ml-kem 0.3.4 | 2026-10-31 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/6855b16a6cca9fc1c3eaea76776a7cd50ad67846/ml-kem) |
+| ml-kem 0.3.7 | 2026-12-09 | Apache-2.0 OR MIT | 1.87 | [RustCrypto/KEMs](https://github.com/RustCrypto/KEMs/tree/65955a2b65e1e212887a5c5b99ced39819bdccb2/ml-kem) |
 | sha2 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | 1.88 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes/tree/9efc7ca3478f4618751e7ad3391f86e774d753f1) |
 | x25519-dalek 3.0.0 | 2026-07-06 | BSD-3-Clause | 1.85 | [dalek-cryptography](https://github.com/dalek-cryptography/curve25519-dalek/tree/07bef73ff85998a206cd2cea7f2605c801d0d1c9/x25519-dalek) |
 
@@ -141,12 +141,12 @@ real authorized Key-Service. This adapter alone does not prove that.
 
 ## Dependency check before addition
 
-Directly pinned: rustls `=0.23.46`, spin `=0.12.3`, existing zeroize `=1.9.1`;
+Directly pinned: rustls `=0.23.49`, spin `=0.12.3`, existing zeroize `=1.9.1`;
 transitive versions/checksums are in the standalone `Cargo.lock`.
 
 | Library | Origin / licence | Selected / build script |
 |---|---|---|
-| rustls 0.23.46 | rustls/rustls; Apache-2.0 OR ISC OR MIT, maintained release October 2026 | Only `custom-provider`; no `std`, TLS 1.2, logging, AWS-LC or ring. `build.rs` has an empty main without `read_buf`; source read in advance. |
+| rustls 0.23.49 | [rustls/rustls](https://github.com/rustls/rustls/tree/b2228364e2f5165f81be82d9d1e8f871a22cf190), Apache-2.0 OR ISC OR MIT, released 11 December 2026 | Only `custom-provider`; no `std`, TLS 1.2, logging, AWS-LC or ring. `build.rs` has an empty main without `read_buf`; source read in advance. |
 | spin 0.12.3 | codeberg.org/zesterer/spin; MIT, release August 2026 | Only `mutex,spin_mutex`; `no_std`, no dependencies or build script in this selection. |
 | rustls-webpki 0.103.16 | rustls/webpki; ISC | `alloc`, no crypto backend/build script. Manifest of the actually resolved patch checked, not only that of 0.103.14. |
 | rustls-pki-types 1.15.1 | rustls/pki-types; MIT OR Apache-2.0 | `alloc`, no build script. |
@@ -157,8 +157,8 @@ transitive versions/checksums are in the standalone `Cargo.lock`.
 
 Primary sources: crates.io version metadata and the published Cargo manifests
 at `https://docs.rs/crate/<naam>/<versie>/source/Cargo.toml`.
-Rustls interfaces: `https://docs.rs/rustls/0.23.46/rustls/crypto/trait.SecureRandom.html`
-and `https://docs.rs/rustls/0.23.46/rustls/time_provider/trait.TimeProvider.html`.
+Rustls interfaces: `https://docs.rs/rustls/0.23.49/rustls/crypto/trait.SecureRandom.html`
+and `https://docs.rs/rustls/0.23.49/rustls/time_provider/trait.TimeProvider.html`.
 The registry archives were fetched via Cargo, not by running external scripts.
 Cargo can include/fetch unselected optional/other-platform packages in the
 lockfile; only the explicit feature tree and compiler output
@@ -246,7 +246,7 @@ freestanding build, whose crate list contains no aws-lc/rcgen):
 
 | Crate | Version | Licence (manifest) | Build script / note |
 |---|---|---|---|
-| rustls (dev features `aws_lc_rs,std,tls12`) | 0.23.46 | Apache-2.0 OR ISC OR MIT | Existing pin; normal graph stays `custom-provider` only |
+| rustls (dev features `aws_lc_rs,std,tls12`) | 0.23.49 | Apache-2.0 OR ISC OR MIT | Existing pin; normal graph stays `custom-provider` only |
 | rustls-webpki (dev feature `alloc`) | 0.103.16 | ISC | Existing transitive pin; no longer used by the tests since N03-T2c (SPKI now via rustls `ParsedCertificate`) |
 | rcgen (`aws_lc_rs`, no default features) | 0.14.10 | MIT OR Apache-2.0 | `build = false`; no `ring` selected |
 | aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | `build.rs`; github.com/aws/aws-lc-rs. Also a direct dev-dependency (`=1.19.0`, feature `aws-lc-sys` only, the version rustls already locks) so the B1 record test takes its key and IV as owned `rand::generate` output |
