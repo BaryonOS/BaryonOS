@@ -128,6 +128,11 @@ class FailedRun(unittest.TestCase):
                     launch.side_effect = OSError("private-path")
                 elif stage == "ready":
                     ready.side_effect = RuntimeError("no response")
+                elif stage == "cleanup":
+                    vm.side_effect = OSError("private-path")
+                    peer.wait.side_effect = subprocess.TimeoutExpired("private-path", 5)
+                elif stage == "ready-timeout":
+                    ready.side_effect = TimeoutError("private-path")
                 elif stage == "guest":
                     vm.side_effect = subprocess.TimeoutExpired("qemu", 1)
                 elif stage == "both":
@@ -144,21 +149,26 @@ class FailedRun(unittest.TestCase):
             self.assertEqual(json.loads(summary.read_text()), result)
             run = Path(result["run_directory"])
             self.assertEqual(json.loads((run / "result.json").read_text()), result)
+            if stage == "cleanup":
+                self.assertEqual(result["error"], "guest execution: OSError")
+                self.assertEqual(result["cleanup_error"], "peer cleanup: TimeoutExpired")
+                peer.stdout.close.assert_called_once()
             self.assertIs(result["timed_out"], stage in ("guest", "both"))
             self.assertEqual(result.get("timeout_stage"),
                              {"guest": "guest execution", "both": "guest execution",
-                              "shutdown": "peer shutdown",
+                              "shutdown": "peer shutdown", "cleanup": "peer cleanup",
+                              "ready-timeout": "peer readiness",
                               "qemu-metadata": "qemu metadata"}.get(stage))
             if stage not in ("spawn", "git-metadata", "qemu-metadata"):
                 peer.kill.assert_called_once()
                 self.assertEqual(peer.wait.call_count, 2 if slow_shutdown else 1)
-            if stage in ("spawn", "ready", "git-metadata", "qemu-metadata"):
+            if stage in ("spawn", "ready", "ready-timeout", "git-metadata", "qemu-metadata"):
                 vm.assert_not_called()
             if stage in ("git-metadata", "qemu-metadata"):
                 launch.assert_not_called()
 
     def test_guest_and_peer_errors_replace_both_verdicts(self):
-        for stage in ("spawn", "ready", "guest", "shutdown", "both", "git-metadata", "qemu-metadata"):
+        for stage in ("spawn", "ready", "ready-timeout", "cleanup", "guest", "shutdown", "both", "git-metadata", "qemu-metadata"):
             with self.subTest(stage=stage):
                 self.exercise(stage)
 
@@ -196,12 +206,17 @@ class ProductImage(unittest.TestCase):
 
     def test_product_check_covers_every_test_fixture_regardless_of_suffix(self):
         build = principal_build()
-        for fixture in build.FIXTURES.glob("TEST-tls1-*"):
+        fixtures = sorted(build.FIXTURES.glob("TEST-tls1-*"))
+        self.assertTrue(fixtures)
+        for fixture in fixtures:
             with self.subTest(name=fixture.name):
                 self.assertIn(fixture.name, build.test_material(fixture.read_bytes()))
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "FIXTURES", Path(tmp)):
             with self.assertRaises(ValueError):
                 build.test_material(b"ordinary image")
+            with patch.object(build, "FIXTURES", Path(tmp) / "missing"):
+                with self.assertRaisesRegex(ValueError, "Missing TLS1 TEST fixtures"):
+                    build.test_material(b"ordinary image")
             fixture = Path(tmp) / "TEST-tls1-additional.sample"
             fixture.write_bytes(b"synthetic fixture bytes only")
             self.assertEqual(build.test_material(b"ordinary image"), [])

@@ -211,6 +211,7 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         stage = "peer launch"
         peer = subprocess.Popen([peer_binary, str(FIXTURES), str(PORT), str(PROBE_PORT), leaf, str(timeout), str(log)],
                                 stdout=subprocess.PIPE)
+        completed = False
         try:
             stage = "peer readiness"
             await_peer(peer.stdout, min(10, timeout))
@@ -226,13 +227,23 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
             log.with_suffix(".stop").touch()
             if peer.wait(timeout=30) != 0:
                 raise RuntimeError("TEST peer exited unsuccessfully")
+            completed = True
         finally:
             try:
-                if peer.poll() is None:
-                    peer.kill()
-                    peer.wait(timeout=5)
-            finally:
-                peer.stdout.close()
+                try:
+                    if peer.poll() is None:
+                        peer.kill()
+                        peer.wait(timeout=5)
+                finally:
+                    peer.stdout.close()
+            except (OSError, subprocess.SubprocessError) as cleanup:
+                if completed:
+                    stage = "peer cleanup"
+                    raise
+                # Preserve the primary exception and avoid command lines or paths.
+                report["cleanup_error"] = f"peer cleanup: {type(cleanup).__name__}"
+                if isinstance(cleanup, (TimeoutError, subprocess.TimeoutExpired)):
+                    report["cleanup_timed_out"] = True
         stage = "evidence"
         stdout, stderr = record_streams(directory, stdout_raw, stderr_raw)
         report.update(stdout=stdout, stderr=stderr)
@@ -255,6 +266,8 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
             report.setdefault("timeout_stage", stage)
             if stage == "guest execution":
                 report["timed_out"] = True
+    if report.get("cleanup_timed_out"):
+        report.setdefault("timeout_stage", "peer cleanup")
     report.setdefault("duration_s", time.monotonic() - begin)
     publish_json(directory / "result.json", report)
     publish_json(BUILD / f"tls1-{case}-report.json", report)

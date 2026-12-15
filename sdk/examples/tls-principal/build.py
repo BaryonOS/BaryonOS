@@ -28,6 +28,8 @@ TEST_MARKERS = (b"BTLS1FX1", b"BARYON-OS TEST-ONLY TLS1 TIME FIXTURE")
 
 def test_material(image: bytes) -> list[str]:
     found = [marker.decode() for marker in TEST_MARKERS if marker in image]
+    if not FIXTURES.is_dir():
+        raise ValueError("Missing TLS1 TEST fixtures")
     fixtures = sorted(path for path in FIXTURES.iterdir() if path.name.startswith("TEST-tls1-"))
     if not fixtures:
         raise ValueError("Missing TLS1 TEST fixtures")
