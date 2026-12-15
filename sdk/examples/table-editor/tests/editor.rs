@@ -610,6 +610,11 @@ fn committed_cell_displays_one_glyph_per_scalar_at_both_scales() {
     for scale in [1, 2] {
         let a = Frame::new(&actual, 320 * scale, 484 * scale, scale);
         let b = Frame::new(&fallback, 320 * scale, 484 * scale, scale);
+        for y in 12 * scale..24 * scale {
+            for x in 0..320 * scale {
+                assert_eq!(a.pixel(x, y), b.pixel(x, y), "status {scale}x ({x}, {y})");
+            }
+        }
         for y in 36 * scale..48 * scale {
             for x in 24 * scale..120 * scale {
                 assert_eq!(a.pixel(x, y), b.pixel(x, y), "{scale}x ({x}, {y})");
@@ -631,4 +636,40 @@ fn blocked_movement_dismisses_one_notice_and_invalidates_only_once() {
     assert_eq!(editor.generation(), refused + 1);
     assert_eq!((editor.edits(), editor.refusals()), (0, 1));
     assert_eq!(export(&editor), before);
+}
+
+#[test]
+fn unsupported_edit_chords_preserve_the_draft_and_any_notice() {
+    for modifiers in [
+        control(),
+        KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        },
+        KeyboardModifiers {
+            right_super: true,
+            ..Default::default()
+        },
+    ] {
+        for refused in [false, true] {
+            let mut editor = Editor::sample().unwrap();
+            let csv = export(&editor);
+            if refused {
+                keys(&mut editor, &[Down, Right, Right, X, Enter]);
+            } else {
+                keys(&mut editor, &[X]);
+            }
+            let cursor = editor.cursor();
+            let generation = editor.generation();
+            for key in [Enter, KeypadEnter, Escape, Home, Backspace] {
+                press(&mut editor, key, modifiers);
+                assert_eq!(editor.draft(), Some("x"));
+                assert_eq!(editor.draft_caret(), 1);
+                assert_eq!(editor.cursor(), cursor);
+                assert_eq!(editor.refusal(), refused.then_some(Refusal::NotANumber));
+                assert_eq!(editor.generation(), generation);
+                assert_eq!(export(&editor), csv);
+            }
+        }
+    }
 }

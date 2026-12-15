@@ -223,7 +223,10 @@ impl Editor {
         let m = event.modifiers;
         let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
         let result = if self.draft.is_some() {
-            self.editing_key(event.key, shift, control, alt)
+            if control || alt {
+                return;
+            }
+            self.editing_key(event.key, shift)
         } else {
             self.navigation_key(event.key, shift, control, alt)
         };
@@ -242,13 +245,7 @@ impl Editor {
         self.generation += 1;
     }
 
-    fn editing_key(
-        &mut self,
-        key: PhysicalKey,
-        shift: bool,
-        control: bool,
-        alt: bool,
-    ) -> Result<Change, Refusal> {
+    fn editing_key(&mut self, key: PhysicalKey, shift: bool) -> Result<Change, Refusal> {
         match key {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 let text = self.draft.take().unwrap_or_default();
@@ -265,7 +262,6 @@ impl Editor {
                 self.draft = None;
                 Ok(Change::View)
             }
-            _ if control || alt => Ok(Change::None),
             PhysicalKey::Home | PhysicalKey::End | PhysicalKey::Left | PhysicalKey::Right
                 if !shift =>
             {

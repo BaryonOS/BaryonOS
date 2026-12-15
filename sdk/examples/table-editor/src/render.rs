@@ -39,10 +39,10 @@ impl Line {
 }
 impl Write for Line {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
-        let room = self.bytes.len() - self.length;
-        let take = text.len().min(room);
-        self.bytes[self.length..self.length + take].copy_from_slice(&text.as_bytes()[..take]);
-        self.length += take;
+        for (byte, ch) in self.bytes[self.length..].iter_mut().zip(text.chars()) {
+            *byte = glyph(ch) as u8;
+            self.length += 1;
+        }
         Ok(())
     }
 }
