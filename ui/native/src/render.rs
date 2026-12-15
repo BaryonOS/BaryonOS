@@ -375,6 +375,20 @@ impl Layout {
             height: 44,
         }
     }
+    pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
+        let mut layout = Self::for_screen(viewport, screen);
+        if screen == Screen::Deleted && deleted > layout.deleted_rows() {
+            let back = &mut layout.form_cancel;
+            layout.list_previous = Rect { width: 44, ..*back };
+            layout.list_next = Rect {
+                x: back.x + 52,
+                ..layout.list_previous
+            };
+            back.x += 104;
+            back.width -= 104;
+        }
+        layout
+    }
     /// One "Recent verwijderd" row per line between the heading and the footer.
     pub fn deleted_slot(self, row: usize) -> Rect {
         Rect {
@@ -505,11 +519,22 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// Painted status area, bottom-anchored on `Layout::status`. A label that
+    /// Workspace panels use a single small line. Other screens are bottom-anchored on `Layout::status`. A label that
     /// wraps beyond that rect grows upward only on screens whose content
     /// provably ends above it (UX-SR11); other screens keep the layout rect,
     /// so one-line statuses paint exactly as before.
     pub fn status_area(&self) -> Rect {
+        if is_workspace(self.view.screen) {
+            let viewport = self.view.viewport;
+            let scale = viewport.scale();
+            let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+            return Rect {
+                x: 24,
+                y: viewport.logical_height() - 40,
+                width: viewport.logical_width() - 48,
+                height: font.height().div_ceil(scale.factor()),
+            };
+        }
         self.status_area_for(self.status_text())
     }
     /// Painted and announced status text: the full label where it fits its
@@ -573,7 +598,8 @@ impl<'a> Frame<'a> {
         }
     }
     pub fn new(view: View<'a>) -> Self {
-        let layout = Layout::for_screen(view.viewport, view.screen);
+        let layout =
+            Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
             view,
             layout,
@@ -679,17 +705,12 @@ impl<'a> Frame<'a> {
                     paint.title(layout.content_left, layout.title_y, UI.files);
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
-                    paint.arrow(
-                        layout.list_previous,
-                        true,
-                        self.view.focus == Focus::Previous,
-                        self.view.list_scroll > 0,
-                    );
-                    paint.arrow(
-                        layout.list_next,
-                        false,
-                        self.view.focus == Focus::Next,
-                        self.view.list_scroll + layout.list_rows() < self.view.objects.len(),
+                    paint.page_arrows(
+                        &layout,
+                        self.view.focus,
+                        self.view.list_scroll,
+                        layout.list_rows(),
+                        self.view.objects.len(),
                     );
                 }
                 paint.button(
@@ -802,7 +823,10 @@ impl<'a> Frame<'a> {
                     } else {
                         paint.medium(layout.content_left + 52, top, title, p.text);
                     }
-                    if layout.beside_recently_deleted(top + 32, d::LINE_HEIGHT) {
+                    let body_width = available.saturating_sub(52);
+                    let body_height =
+                        wrapped_lines(body, body_width, viewport.scale()) * d::LINE_HEIGHT;
+                    if layout.beside_recently_deleted(top + 32, body_height) {
                         paint.elided(
                             layout.content_left + 52,
                             top + 32,
@@ -816,7 +840,7 @@ impl<'a> Frame<'a> {
                             layout.content_left + 52,
                             top + 32,
                             body,
-                            available.saturating_sub(52),
+                            body_width,
                             p.muted,
                         );
                     }
@@ -1166,7 +1190,7 @@ impl<'a> Frame<'a> {
             );
         }
         if is_workspace(self.view.screen) {
-            paint.workspace(self.view, layout, self.status_text());
+            paint.workspace(self.view, layout, self.status_text(), self.status_area());
         }
         if self.view.screen == Screen::ConfirmClose {
             // Opaque application-local backdrop: no half-obscured controls or
@@ -1245,7 +1269,7 @@ impl<'a> Frame<'a> {
                     menu.item(index),
                     menu_label(index, self.view.tool),
                     menu.selected == index,
-                    !matches!(index, 2 | 4) || self.view.can_save,
+                    self.view.menu_enabled(index),
                     if index == 4 {
                         ButtonStyle::Danger
                     } else {
@@ -1299,7 +1323,7 @@ impl<'a> Frame<'a> {
                 id: SemanticId::Window,
                 parent: None,
                 role: Role::Window,
-                label: "BaryonOS",
+                label: UI.product,
                 bounds: self.view.viewport.bounds(),
                 enabled: true,
                 ..SemanticNode::EMPTY
@@ -1379,7 +1403,7 @@ impl<'a> Frame<'a> {
                 (4, SemanticId::DeleteDocument),
                 (3, SemanticId::CancelDocumentMenu),
             ] {
-                let enabled = !matches!(index, 2 | 4) || self.view.can_save;
+                let enabled = self.view.menu_enabled(index);
                 visit(SemanticNode {
                     id,
                     parent: Some(SemanticId::DocumentMenuDialog),
@@ -1866,6 +1890,30 @@ impl<'a> Frame<'a> {
                         Some(Focus::FormConfirm),
                         any,
                     );
+                    let rows = l.deleted_rows();
+                    if workspace.deleted().len() > rows {
+                        let top = workspace.deleted_scroll();
+                        push(
+                            SemanticId::PreviousPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_previous,
+                            None,
+                            l.list_previous,
+                            Some(Focus::Previous),
+                            top > 0,
+                        );
+                        push(
+                            SemanticId::NextPage,
+                            parent,
+                            Role::Button,
+                            UI.fs_next,
+                            None,
+                            l.list_next,
+                            Some(Focus::Next),
+                            top + rows < workspace.deleted().len(),
+                        );
+                    }
                 }
                 push(
                     SemanticId::FormCancel,
@@ -2350,7 +2398,7 @@ impl Paint<'_> {
             );
         }
     }
-    fn workspace(&mut self, view: View<'_>, l: Layout, status: &str) {
+    fn workspace(&mut self, view: View<'_>, l: Layout, status: &str, area: Rect) {
         use core::fmt::Write;
         let palette = self.palette;
         self.fill(
@@ -2633,6 +2681,10 @@ impl Paint<'_> {
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                 );
+                let rows = l.deleted_rows();
+                if workspace.deleted().len() > rows {
+                    self.page_arrows(&l, view.focus, scroll, rows, workspace.deleted().len());
+                }
             }
             Screen::ConfirmPurge => {
                 let Some(_) = workspace.deleted().get(workspace.selected_deleted) else {
@@ -2671,10 +2723,10 @@ impl Paint<'_> {
             ButtonStyle::Secondary,
         );
         self.elided(
-            24,
-            view.viewport.logical_height() - 40,
+            area.x,
+            area.y,
             status,
-            view.viewport.logical_width() - 48,
+            area.width,
             (Size::Small, Weight::Regular),
             if matches!(
                 view.status,
@@ -3728,6 +3780,29 @@ impl Paint<'_> {
         if focused {
             self.control_focus(r);
         }
+    }
+    // Share one copy across both lists within the native 176 KiB code budget.
+    #[inline(never)]
+    fn page_arrows(
+        &mut self,
+        layout: &Layout,
+        focus: Focus,
+        top: usize,
+        rows: usize,
+        count: usize,
+    ) {
+        self.arrow(
+            layout.list_previous,
+            true,
+            focus == Focus::Previous,
+            top > 0,
+        );
+        self.arrow(
+            layout.list_next,
+            false,
+            focus == Focus::Next,
+            top + rows < count,
+        );
     }
     fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);

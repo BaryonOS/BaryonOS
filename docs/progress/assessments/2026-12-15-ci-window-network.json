@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "7e6a4becf15dc9777c0b95657deb5b6beca64db5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-window-network-1215",
+  "task": "Run the independent scale-one window network checks concurrently before packaging (#494).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The product boot smoke and C4 resolve test retain separate images, namespaces and verdicts. Local TCG timings do not establish hosted latency or new product acceptance."
+}

@@ -32,6 +32,8 @@ enum Change {
 pub enum Refusal {
     NotANumber,
     NumberTooLarge,
+    HeaderInUse,
+    LastColumn,
     Table(Error),
 }
 
@@ -90,6 +92,7 @@ pub struct Editor {
     row: usize,
     column: usize,
     draft: Option<String>,
+    caret: usize,
     refusal: Option<Refusal>,
     generation: u64,
     edits: u64,
@@ -124,6 +127,7 @@ impl Editor {
             row: 0,
             column: 0,
             draft: None,
+            caret: 0,
             refusal: None,
             generation: 1,
             edits: 0,
@@ -149,6 +153,9 @@ impl Editor {
     }
     pub fn draft(&self) -> Option<&str> {
         self.draft.as_deref()
+    }
+    pub fn draft_caret(&self) -> usize {
+        self.caret
     }
     pub fn refusal(&self) -> Option<Refusal> {
         self.refusal
@@ -177,6 +184,13 @@ impl Editor {
 
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
+        if matches!(self.commit_cell(row, column, text)?, Change::Content) {
+            self.generation += 1;
+        }
+        Ok(())
+    }
+
+    fn commit_cell(&mut self, row: usize, column: usize, text: &str) -> Result<Change, Refusal> {
         let kind = self
             .kind(column)
             .ok_or(Refusal::Table(Error::CellOutOfBounds))?;
@@ -187,27 +201,38 @@ impl Editor {
         } else {
             text
         };
+        // Compare after normalisation, so e.g. 2 and 2.00 are the same edit.
+        if self.table.cell(row, column) == Some(text) {
+            return Ok(Change::View);
+        }
         self.table
             .set_cell(row, column, text)
-            .map_err(Refusal::Table)
+            .map_err(Refusal::Table)?;
+        Ok(Change::Content)
     }
 
     /// One key from the focused-app input stream. Releases are ignored;
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
     pub fn key(&mut self, event: KeyboardEvent) {
-        if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
+        if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
+            || (event.action == KeyAction::Repeat
+                && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
+        {
             return;
         }
         let m = event.modifiers;
         let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
         let result = if self.draft.is_some() {
-            self.editing_key(event.key, shift, control, alt)
+            if control || alt {
+                return;
+            }
+            self.editing_key(event.key, shift)
         } else {
             self.navigation_key(event.key, shift, control, alt)
         };
         match result {
-            Ok(Change::None) => return,
-            Ok(Change::View) => self.refusal = None,
+            Ok(Change::None) if self.refusal.is_none() => return,
+            Ok(Change::None | Change::View) => self.refusal = None,
             Ok(Change::Content) => {
                 self.refusal = None;
                 self.edits += 1;
@@ -220,18 +245,12 @@ impl Editor {
         self.generation += 1;
     }
 
-    fn editing_key(
-        &mut self,
-        key: PhysicalKey,
-        shift: bool,
-        control: bool,
-        alt: bool,
-    ) -> Result<Change, Refusal> {
+    fn editing_key(&mut self, key: PhysicalKey, shift: bool) -> Result<Change, Refusal> {
         match key {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 let text = self.draft.take().unwrap_or_default();
-                match self.set(self.row, self.column, &text) {
-                    Ok(()) => Ok(Change::Content),
+                match self.commit_cell(self.row, self.column, &text) {
+                    Ok(change) => Ok(change),
                     Err(refusal) => {
                         // Keep the draft so the user can correct it.
                         self.draft = Some(text);
@@ -243,11 +262,47 @@ impl Editor {
                 self.draft = None;
                 Ok(Change::View)
             }
-            PhysicalKey::Backspace => Ok(match self.draft.as_mut().and_then(String::pop) {
-                Some(_) => Change::View,
-                None => Change::None,
-            }),
-            _ if control || alt => Ok(Change::None),
+            PhysicalKey::Home | PhysicalKey::End | PhysicalKey::Left | PhysicalKey::Right
+                if !shift =>
+            {
+                let Some(draft) = self.draft.as_deref() else {
+                    return Ok(Change::None);
+                };
+                let next = match key {
+                    PhysicalKey::Home => 0,
+                    PhysicalKey::End => draft.len(),
+                    PhysicalKey::Left => draft[..self.caret]
+                        .char_indices()
+                        .next_back()
+                        .map_or(0, |(at, _)| at),
+                    _ => self.caret + draft[self.caret..].chars().next().map_or(0, char::len_utf8),
+                };
+                if self.caret == next {
+                    return Ok(Change::None);
+                }
+                self.caret = next;
+                Ok(Change::View)
+            }
+            PhysicalKey::Delete | PhysicalKey::Backspace
+                if !shift || key == PhysicalKey::Backspace =>
+            {
+                let Some(draft) = self.draft.as_mut() else {
+                    return Ok(Change::None);
+                };
+                if key == PhysicalKey::Backspace {
+                    if self.caret == 0 {
+                        return Ok(Change::None);
+                    }
+                    self.caret = draft[..self.caret]
+                        .char_indices()
+                        .next_back()
+                        .map_or(0, |(at, _)| at);
+                } else if self.caret == draft.len() {
+                    return Ok(Change::None);
+                }
+                draft.remove(self.caret);
+                Ok(Change::View)
+            }
             _ => {
                 let limit = self.table.limits.field_bytes;
                 let Some(draft) = self.draft.as_mut() else {
@@ -256,7 +311,9 @@ impl Editor {
                 match character(key, shift) {
                     Some(_) if draft.len() >= limit => Err(Refusal::Table(Error::FieldLimit)),
                     Some(byte) => {
-                        draft.push(char::from(byte));
+                        let ch = char::from(byte);
+                        draft.insert(self.caret, ch);
+                        self.caret += ch.len_utf8();
                         Ok(Change::View)
                     }
                     None => Ok(Change::None),
@@ -285,6 +342,20 @@ impl Editor {
             }
             (Home, false, false, false) => self.column = 0,
             (End, false, false, false) => self.column = columns.saturating_sub(1),
+            // Ctrl+Home/End select opposite corners. Ctrl+arrows
+            // change a single coordinate, including on an empty sheet.
+            (Home, false, true, false) => {
+                self.row = 0;
+                self.column = 0;
+            }
+            (End, false, true, false) => {
+                self.row = rows.saturating_sub(1);
+                self.column = columns.saturating_sub(1);
+            }
+            (Up, false, true, false) => self.row = 0,
+            (Down, false, true, false) => self.row = rows.saturating_sub(1),
+            (Left, false, true, false) => self.column = 0,
+            (Right, false, true, false) => self.column = columns.saturating_sub(1),
             (Enter | KeypadEnter | F2, false, false, false) if rows > 0 => {
                 let current = self.table.cell(row, column).unwrap_or("");
                 // Cells beyond the draft budget are never truncated silently.
@@ -292,11 +363,11 @@ impl Editor {
                     return Err(Refusal::Table(Error::FieldLimit));
                 }
                 self.draft = Some(draft(self.table.limits.field_bytes, current)?);
+                self.caret = current.len();
                 return Ok(Change::View);
             }
             (Delete, false, false, false) if rows > 0 => {
-                self.set(row, column, "")?;
-                return Ok(Change::Content);
+                return self.commit_cell(row, column, "");
             }
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
@@ -325,12 +396,22 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
+                // A lone header can be removed to return to an empty CSV.
+                // A data row must never silently become the header.
+                if row == 0 && rows > 1 {
+                    return Err(Refusal::HeaderInUse);
+                }
                 table(self.table.delete_row(row))?;
                 self.row = row.min(self.table.rows().saturating_sub(1));
                 return Ok(Change::Content);
             }
             (Delete, true, false, false) => {
-                table(self.table.delete_column(column))?;
+                self.table
+                    .delete_column(column)
+                    .map_err(|error| match error {
+                        Error::ColumnLimit => Refusal::LastColumn,
+                        other => Refusal::Table(other),
+                    })?;
                 self.kinds.remove(column);
                 self.column = column.min(self.table.columns().saturating_sub(1));
                 return Ok(Change::Content);
@@ -341,6 +422,7 @@ impl Editor {
                         let first = [byte];
                         let first = core::str::from_utf8(&first).unwrap_or("");
                         self.draft = Some(draft(self.table.limits.field_bytes, first)?);
+                        self.caret = first.len();
                         Ok(Change::View)
                     }
                     None => Ok(Change::None),
@@ -379,6 +461,13 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
         let base = if shift { b'A' } else { b'a' };
         return Some(base + at as u8);
     }
+    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
+        return Some(if shift {
+            b")!@#$%^&*("[at]
+        } else {
+            b'0' + at as u8
+        });
+    }
     if shift {
         return match key {
             Space => Some(b' '),
@@ -387,15 +476,9 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
             Slash => Some(b'?'),
             Minus => Some(b'_'),
             Equal => Some(b'+'),
-            Digit1 => Some(b'!'),
-            Digit9 => Some(b'('),
-            Digit0 => Some(b')'),
             Semicolon => Some(b':'),
             _ => None,
         };
-    }
-    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
-        return Some(b'0' + at as u8);
     }
     match key {
         Space => Some(b' '),

@@ -137,9 +137,41 @@ impl RecoveryWait {
     }
 }
 
+/// Failures shared by the table, viewer and diagnostics presenters.
+/// Rebinding keeps 60..62 for retirement and replacement validation
+/// and 66..67 for application rebind and its deadline.
+#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+#[derive(Clone, Copy)]
+#[repr(u64)]
+pub enum OpenStep {
+    Surface = 5,
+    Geometry = 6,
+    Input = 7,
+    Retained = 12,
+}
+
+#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+impl OpenStep {
+    pub fn reopen_code(self) -> u64 {
+        58 + self as u64
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::RecoveryWait;
+    use super::{OpenStep, RecoveryWait};
+
+    #[test]
+    fn opening_and_rebinding_have_distinct_stage_codes() {
+        let steps = [
+            OpenStep::Surface,
+            OpenStep::Geometry,
+            OpenStep::Input,
+            OpenStep::Retained,
+        ];
+        assert_eq!(steps.map(|step| step as u64), [5, 6, 7, 12]);
+        assert_eq!(steps.map(OpenStep::reopen_code), [63, 64, 65, 70]);
+    }
 
     #[test]
     fn slow_live_peer_cannot_extend_the_replacement_wait() {
@@ -156,7 +188,7 @@ mod tests {
 
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub mod presentation {
-    use super::Bootstrap;
+    use super::{Bootstrap, OpenStep};
     use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
     use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
@@ -168,7 +200,7 @@ pub mod presentation {
 
     /// The caller owns a fresh bootstrap. INFO authenticates the geometry
     /// before the input session can use its dimensions.
-    pub fn open(config: &Bootstrap, retained: bool, polls: usize) -> Result<Channels, u64> {
+    pub fn open(config: &Bootstrap, retained: bool, polls: usize) -> Result<Channels, OpenStep> {
         let mut surface = Surface::new(
             NativeTransport,
             config.compositor_pid,
@@ -177,10 +209,10 @@ pub mod presentation {
             config.surface_receive,
             polls,
         )
-        .map_err(|_| 5u64)?;
-        let geometry = surface.geometry().map_err(|_| 6u64)?;
+        .map_err(|_| OpenStep::Surface)?;
+        let geometry = surface.geometry().map_err(|_| OpenStep::Geometry)?;
         if retained {
-            surface.enable_retained().map_err(|_| 6u64)?;
+            surface.enable_retained().map_err(|_| OpenStep::Retained)?;
         }
         let input = Input::new(
             NativeTransport,
@@ -195,7 +227,7 @@ pub mod presentation {
             },
             polls,
         )
-        .map_err(|_| 7u64)?;
+        .map_err(|_| OpenStep::Input)?;
         Ok(Channels {
             input,
             surface,

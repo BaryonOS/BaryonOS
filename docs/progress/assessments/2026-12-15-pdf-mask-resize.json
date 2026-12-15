@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0dbf135135225600149d048496b2ac0169ec3e35",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a04-hayro-vendor",
+  "task": "Invalidate refused tint masks and preflight paired resize work",
+  "previous_score": 46,
+  "summary": "Both regressions failed before the repair. All 23 renderer and 12 vendor tests, provenance, lint, formatting and the bare target check passed. Host checks do not prove native viewer acceptance."
+}

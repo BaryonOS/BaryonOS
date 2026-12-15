@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8cf6f0efec9c8dffc651c716633217425fbbd644",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-delivery-1215",
+  "task": "Verify shared window rebind failures and a single table smoke deadline",
+  "previous_score": 46,
+  "summary": "The apps and table probe profiles built on the integrated base. The table editor QEMU smoke passed with raw exit 33 in table-editor-7ba893ac47174480a8b3fe802ecc0fb8. Host checks covered stage identities, direct stored changes and setup timeout. Neither the full application matrix nor independent acceptance is established. The score remains 46."
+}

@@ -14,7 +14,7 @@ import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build
@@ -61,6 +61,22 @@ def fixture_code(source: str) -> str:
 
 
 class SmokeContract(unittest.TestCase):
+    def test_early_exit_takes_precedence_over_expired_deadline(self):
+        process = Mock()
+        for status in (0, 35, -9):
+            with self.subTest(status=status):
+                process.poll.return_value = status
+                with self.assertRaisesRegex(RuntimeError, f"QEMU exited.*{status}.*edited"):
+                    table.check_wait(process, 0, "edited frame")
+
+    def test_live_guest_can_still_time_out(self):
+        process = Mock()
+        process.poll.return_value = None
+        with patch.object(table.time, "monotonic", return_value=10):
+            table.check_wait(process, 11, "focus")
+            with self.assertRaisesRegex(TimeoutError, "focus"):
+                table.check_wait(process, 10, "focus")
+
     def test_native_editor_applies_keys_only_in_the_acknowledged_branch(self):
         """Check the actual native dispatch; a superseded offer must not edit."""
         source = (Path(table.ROOT) / "sdk/examples/table-editor/src/app.rs").read_text()
@@ -152,6 +168,69 @@ class FormatAppOptIn(unittest.TestCase):
 
 
 class FailedSetupReport(unittest.TestCase):
+    def test_reap_timeout_does_not_hide_primary_failure_or_skip_qmp_and_reports(self):
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            directory = Path(tmp)
+            (directory / "esp").mkdir()
+            rom = directory / "rom"
+            rom.write_bytes(b"host fixture only")
+            summary = directory / "table-editor-report.json"
+            summary.write_text('{"passed": true}')
+            process = Mock(returncode=None)
+            process.poll.return_value = None
+            process.wait.side_effect = table.subprocess.TimeoutExpired("guest", 5)
+            control = Mock(trace=[])
+            control.close.side_effect = OSError("close failed")
+            app = {"name": "table-editor-app", "sha256": "1" * 64, "elf": {"segments": []}}
+            oracle = {"command": [], "exit": 0, "sha256": "2" * 64}
+            with (patch.object(table, "BUILD", directory),
+                  patch.object(table, "source_hash", return_value="a" * 64),
+                  patch.object(table.subprocess, "check_output", return_value="0" * 40),
+                  patch.object(table, "validate_build", return_value={"format_app": app}),
+                  patch.object(table, "environment", return_value={"PATH": ""}),
+                  patch.object(table.shutil, "which", return_value=str(rom)),
+                  patch.object(table, "firmware", return_value=(rom, rom)),
+                  patch.object(table, "generate_oracle", return_value=oracle),
+                  patch.object(table, "check_esp"), patch.object(table, "check_image"),
+                  patch.object(table.volume_disk, "create_image"),
+                  patch.object(table.subprocess, "Popen", return_value=process),
+                  patch.object(table, "InputTimedQmp", return_value=control),
+                  patch.object(table, "serial", side_effect=ValueError("initial frame failed"))):
+                result = table.run(timeout=30, bios_rom=rom, vga_rom=rom)
+            process.kill.assert_called_once_with()
+            process.wait.assert_called_with(timeout=5)
+            control.close.assert_called_once_with()
+            self.assertFalse(result["passed"])
+            self.assertIsNone(result["raw_qemu_exit"])
+            self.assertEqual(result["error"], "ValueError: initial frame failed")
+            self.assertEqual(result["cleanup_errors"], ["process: TimeoutExpired", "QMP: OSError"])
+            self.assertEqual(json.loads(summary.read_text()), result)
+            self.assertEqual(json.loads((Path(result["run_directory"]) / "result.json").read_text()), result)
+
+    def test_setup_cannot_restart_the_deadline(self):
+        parent = Path(table.ROOT) / "build"
+        parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            directory = Path(tmp)
+            with (patch.object(table, "BUILD", directory),
+                  patch.object(table.time, "monotonic", side_effect=[10, 41, 42]),
+                  patch.object(table, "source_hash", return_value="a" * 64),
+                  patch.object(table.subprocess, "check_output", return_value="0" * 40),
+                  patch.object(table, "validate_build", return_value={}),
+                  patch.object(table, "environment", return_value={"PATH": ""}),
+                  patch.object(table.shutil, "which", return_value=sys.executable),
+                  patch.object(table, "firmware", return_value=(directory / "code", directory / "vars")),
+                  patch.object(table, "generate_oracle") as oracle,
+                  patch.object(table.subprocess, "Popen") as native):
+                result = table.run(timeout=30, bios_rom=directory / "bios", vga_rom=directory / "vga")
+            self.assertFalse(result["passed"])
+            self.assertIn("TimeoutError", result["error"])
+            self.assertEqual(result["duration_s"], 32)
+            oracle.assert_not_called()
+            native.assert_not_called()
+
     def test_setup_errors_replace_an_old_pass_without_starting_qemu(self):
         """Injected host failures must publish current false, never stale true."""
         parent = Path(table.ROOT) / "build"

@@ -52,7 +52,14 @@ def last_number(raw: bytes, name: str) -> int:
     return values[-1] if values else 0
 
 
-def generate_oracle(directory: Path) -> dict:
+def remaining(deadline: float) -> float:
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise TimeoutError("Table editor smoke budget exhausted")
+    return seconds
+
+
+def generate_oracle(directory: Path, deadline: float) -> dict:
     """Host-render the initial and edited app bodies with the crate's view."""
     env = environment()
     env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "table-editor-fixture")),
@@ -61,7 +68,7 @@ def generate_oracle(directory: Path) -> dict:
                "--test", "native_fixture"]
     with (directory / "oracle.log").open("xb") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                timeout=300, check=False)
+                                timeout=min(300, remaining(deadline)), check=False)
     if result.returncode:
         raise ValueError("Table-editor host oracle failed: " + str(directory))
     size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
@@ -97,6 +104,14 @@ def validate_build(frozen: str) -> dict:
     return manifest
 
 
+def check_wait(process: subprocess.Popen, deadline: float, phase: str) -> None:
+    status = process.poll()
+    if status is not None:
+        raise RuntimeError(f"QEMU exited with status {status} while waiting for {phase}")
+    if time.monotonic() >= deadline:
+        raise TimeoutError(f"Table editor timed out waiting for {phase}")
+
+
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     private_path(BUILD)
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
@@ -125,14 +140,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                     return dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                 frame_sha256=sha256(path), seconds=time.monotonic() - start)
                 path.unlink()
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise TimeoutError(f"Table editor {name} frame never matched the host oracle")
+            check_wait(process, deadline, f"{name} frame to match the host oracle")
             time.sleep(0.2)
 
     def wait_serial(name: str, predicate) -> None:
         while not predicate(serial(directory / "serial.txt")):
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise TimeoutError(f"Table editor never observed {name}")
+            check_wait(process, deadline, name)
             time.sleep(0.05)
 
     try:
@@ -151,7 +164,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             raise RuntimeError("Missing QEMU executable")
         qemu = Path(executable)
         code, variables = firmware()
-        oracle = generate_oracle(directory)
+        remaining(deadline)
+        oracle = generate_oracle(directory, deadline)
         shutil.copytree(BUILD / "esp", directory / "esp")
         check_esp(directory / "esp", manifest)
         for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
@@ -179,9 +193,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                       oracle=dict(kind="host-rendered by the crate's own view; not native execution",
                                   command=oracle["command"], exit=oracle["exit"], sha256=oracle["sha256"]),
                       command=command, qemu_sha256=sha256(qemu))
-        # Preserve the guest timeout budget after potentially slow host setup.
-        start = time.monotonic()
-        deadline = start + timeout
+        # The oracle, firmware checks and guest share one monotonic budget.
+        remaining(deadline)
         with (directory / "stderr.txt").open("xb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -200,7 +213,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                             and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks + 2)
             report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
-            process.wait(timeout=max(0.1, deadline - time.monotonic()))
+            process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")
             report["raw_qemu_exit"] = process.returncode
             if process.returncode != 33 or not raw.endswith(END):
@@ -209,22 +222,32 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 raise ValueError("Unexpected fault or restart")
             if source_hash() != frozen or validate_build(frozen) != manifest:
                 raise ValueError("Source or build changed during the run")
+            remaining(deadline)
             report.update(passed=True, markers=[m.decode() for m in END.split()],
                           serial_sha256=sha256(directory / "serial.txt"))
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
-        if process is not None and process.poll() is None:
-            try:
-                process.wait(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+        cleanup_errors = []
         if process is not None:
+            try:
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except Exception as error:
+                cleanup_errors.append(f"process: {type(error).__name__}")
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
             report["qmp_trace"] = control.trace
-            control.close()
+            try:
+                control.close()
+            except Exception as error:
+                cleanup_errors.append(f"QMP: {type(error).__name__}")
+        if cleanup_errors:
+            report.update(passed=False, cleanup_errors=cleanup_errors)
         report["duration_s"] = time.monotonic() - start
         if created:
             publish_json(directory / "result.json", report)
@@ -237,7 +260,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", required=True,
                         help="The only mode: draw, focus, type the script, compare, F10")
-    parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--timeout", type=int, default=900, help="Total setup and guest budget in seconds")
     parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
     parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
     args = parser.parse_args()

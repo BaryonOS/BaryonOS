@@ -109,6 +109,9 @@ fn exercise_states(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
     dialog.focus = Focus::SaveAndBack;
     visit("dialog", dialog);
     let mut menu = editor;
+    // Preserve the frozen synthetic menu with both action styles enabled.
+    // The controller tests exercise real read-only and new-draft policy.
+    menu.revision = 1;
     menu.document_menu = Some(DocumentMenu {
         bounds: nieuw_os_materiaal::Rect {
             x: 24,
@@ -156,6 +159,37 @@ fn viewports() -> impl Iterator<Item = Viewport> {
 }
 
 #[test]
+fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
+    for viewport in viewports() {
+        exercise_states(viewport, |name, mut state| {
+            if name != "menu" {
+                return;
+            }
+            let bounds = state
+                .document_menu
+                .unwrap()
+                .item(4)
+                .physical(viewport.scale());
+            state.tool = DocumentTool::Write;
+            state.editable = true;
+            assert!(state.can_save && state.revision == 1);
+            let enabled = pixels(state);
+            state.revision = 0;
+            let disabled = pixels(state);
+            let mut changed = false;
+            for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
+                if *a != b {
+                    let i = i as u32;
+                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        });
+    }
+}
+
+#[test]
 fn default_source_fingerprints() {
     // Frozen after integrating Veld with the current Horizon baseline. Includes
     // all 12 states per viewport, so high contrast must not alter default pixels.
@@ -174,22 +208,24 @@ fn default_source_fingerprints() {
     // and the dialog Save button changed. Restoring the former stroke and outset
     // reproduced all twelve prior hashes. The scan-line test checks the gap.
     // FR-O03 reserves space for Recently deleted in Files at both scales.
+    // Only the three noncompact Accounts footers show the product name.
+    // Restoring just the pre-correction desktop title reproduced all 12 old hashes.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
             0x298f64df4643c60c,
             0x7f937d16e1ce1f5f,
-            0xb18b53965ddb9546,
+            0x18cd57f11480ccd3,
             0x54940d7eff1f5628,
-            0x6e618e336690ac7c,
-            0x00c3b22d81e1d7f8,
+            0xbebac4b2ef244b1b,
+            0x7dae88f34b788ecc,
         ],
         "nl" => [
             0x7906b37dad182013,
             0xe433d336f0f2176b,
-            0xc8ad263fcc47e217,
+            0x4fbc0f6bc23f8c72,
             0x33b32d79e5e0331e,
-            0x75cf1ab18da41ada,
-            0x8429ee25107adf49,
+            0x81b532744e8df7c7,
+            0xb88773fd85e528f9,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };

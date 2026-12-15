@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0ee5ec084371ce1c0ca5ee9fe14ae30efe81b213",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Verify the integrated five-app desktop and bilingual Help navigation",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. The packaged QEMU candidate passed two cold boots, sheet edits, bilingual Help switching and scrolling, and delete, restore and purge across restarts. Rechecked archive digest, frame comparisons and revision sequence 2, 3, 3. No physical hardware, Windows host, measured C6 performance or full desktop acceptance is claimed."
+}

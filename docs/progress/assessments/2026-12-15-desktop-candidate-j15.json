@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "2f1313abe400383b473e8d2b7a864a0f1adc52e0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-native-1215",
+  "task": "Consolidate the native desktop on the reviewed recovery tree",
+  "previous_score": 46,
+  "summary": "The 269-commit source of #1143 exceeds the hosted privacy check limit. The bounded integration preserves 38 paths exactly and adds the verified launcher delta to two more. Packaged Linux QEMU cold boots, sheet edits, bilingual Help and scroll limits, delete, restore and purge passed. Host discovery ran 1975 tests with 15 skips. This does not establish Windows, C6 performance, hardware, permission-service or application persistence acceptance. The score remains unchanged."
+}

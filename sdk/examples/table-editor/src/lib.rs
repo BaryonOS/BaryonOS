@@ -51,8 +51,6 @@ pub enum Error {
     BareCarriageReturn,
     CellOutOfBounds,
     OutOfMemory,
-    /// Removing the only column would leave rows that CSV cannot represent.
-    LastColumn,
 }
 
 fn reserve<T>(vector: &mut Vec<T>, additional: usize) -> Result<(), Error> {
@@ -197,6 +195,9 @@ impl Table {
             return Err(Error::RowLimit);
         }
         let columns = self.columns.max(1);
+        // Each empty field is two quotes. With separators and CRLF, a
+        // new record costs 3 * columns + 1 bytes (at most 256 columns).
+        self.export_size(3 * columns + 1)?;
         let mut row = Vec::new();
         reserve(&mut row, columns)?;
         row.resize(columns, String::new());
@@ -225,6 +226,8 @@ impl Table {
         if self.columns == self.limits.columns {
             return Err(Error::ColumnLimit);
         }
+        // Every existing record gains a comma and a quoted empty field.
+        self.export_size(3 * self.rows.len())?;
         for row in &mut self.rows {
             reserve(row, 1)?;
         }
@@ -241,7 +244,7 @@ impl Table {
             return Err(Error::CellOutOfBounds);
         }
         if self.columns == 1 && !self.rows.is_empty() {
-            return Err(Error::LastColumn);
+            return Err(Error::ColumnLimit);
         }
         for row in &mut self.rows {
             self.text_bytes -= row.remove(at).len();
@@ -250,11 +253,8 @@ impl Table {
         Ok(())
     }
 
-    /// Canonical comma CSV with CRLF records and no BOM. Values including
-    /// formula-like prefixes remain literal and unchanged, not spreadsheet-safe.
-    /// Size and allocation are checked before any caller-visible output exists.
-    pub fn export(&self) -> Result<Vec<u8>, Error> {
-        let mut size = 0usize;
+    fn export_size(&self, additional: usize) -> Result<usize, Error> {
+        let mut size = additional;
         for row in &self.rows {
             for (index, field) in row.iter().enumerate() {
                 let quoted = needs_quotes(field);
@@ -275,6 +275,14 @@ impl Table {
         if size > self.limits.output_bytes {
             return Err(Error::OutputLimit);
         }
+        Ok(size)
+    }
+
+    /// Canonical comma CSV with CRLF records and no BOM. Values including
+    /// formula-like prefixes remain literal and unchanged, not spreadsheet-safe.
+    /// Size and allocation are checked before any caller-visible output exists.
+    pub fn export(&self) -> Result<Vec<u8>, Error> {
+        let size = self.export_size(0)?;
         let mut output = Vec::new();
         output
             .try_reserve_exact(size)

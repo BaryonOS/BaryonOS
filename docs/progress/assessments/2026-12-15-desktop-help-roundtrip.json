@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "bfae498151750fde0be17b6b620c180e7faed083",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Integrate Files recovery, table input, offline Help and portal probe options",
+  "previous_score": 46,
+  "summary": "Linux QEMU TCG on bfae49815 preserved edits across two cold boots. Supplemental app captures show a table edit and Help language roundtrip. Delete, undelete and purge returned raw zero with revisions 2, 3 and 3. Host tools ran 1959 tests including 15 skips. No physical hardware, Windows, live download or measured C6 performance claim."
+}

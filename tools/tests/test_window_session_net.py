@@ -32,6 +32,32 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.evaluate(transcript), (True, None))
         self.assertEqual(runner.records(transcript)[-1]["IPV4"], 0x0A00020F)
 
+    def test_guest_failure_takes_precedence_over_incomplete_app_startup(self):
+        for case in ("default", "product-link", "no-nic"):
+            with self.subTest(case=case):
+                self.assertEqual(runner.evaluate_product(
+                    case, b"KEYRING:FAIL:UNLOCK\n", feature="native-window-session-apps"),
+                    (False, "KEYRING:FAIL:UNLOCK"))
+
+    def test_network_snapshot_must_follow_current_boot(self):
+        snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                    b"WINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        startup = MANIFESTS + record()
+        for transcript in (snapshot + startup, startup + snapshot + b"BOOT:EBS_OK\n",
+                           startup + snapshot + MANIFESTS, startup + snapshot + MANIFESTS + snapshot):
+            with self.subTest(transcript=transcript):
+                self.assertFalse(runner.evaluate_product(
+                    "default", transcript, feature="native-window-session-apps")[0])
+
+    def test_mixed_serial_records_keep_line_boundaries(self):
+        snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
+                    b"WINDOW:INITMASK:00000000000000000255\r"
+                    b"WINDOW:INIT:SNAPSHOT:END\r\n")
+        transcript = MANIFESTS + record() + snapshot
+        self.assertTrue(runner.apps_ready(transcript))
+        self.assertFalse(runner.apps_ready(transcript[:-1]))
+
     def test_complete_serial_snapshot_suffix_verdict(self):
         snapshot = (
             b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
@@ -39,6 +65,21 @@ class Verdict(unittest.TestCase):
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
         transcript = MANIFESTS + record() + snapshot
+        for newline in (b"\r\n", b"\r"):
+            with self.subTest(newline=newline):
+                wire = transcript.replace(b"\n", newline)
+                self.assertEqual(runner.evaluate_product(
+                    "default", wire, feature="native-window-session-apps"), (True, None))
+                self.assertFalse(runner.evaluate_product(
+                    "default", wire[:-len(newline)], feature="native-window-session-apps")[0])
+        incomplete = transcript.replace(b"\n", b"\r\n")[:-1]
+        self.assertFalse(runner.apps_ready(incomplete))
+        for case in ("default", "product-link", "no-nic"):
+            with self.subTest(case=case):
+                passed, reason = runner.evaluate_product(
+                    case, incomplete, feature="native-window-session-apps")
+                self.assertFalse(passed)
+                self.assertIn("snapshot", reason)
         self.assertTrue(
             runner.evaluate_product(
                 "default", transcript, feature="native-window-session-apps"
@@ -252,9 +293,13 @@ class ProductCases(unittest.TestCase):
                  (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
                  (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
                  (CYCLE, [False, True], "done")]
-        for serial, expected, phase in steps:
-            hook(serial, None)
-            self.assertEqual((toggles, hook.phase), (expected, phase))
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                hook.phase = "wait-lease"
+                toggles.clear()
+                for serial, expected, phase in steps:
+                    hook(serial.replace(b"\n", eol), None)
+                    self.assertEqual((toggles, hook.phase), (expected, phase))
 
 
 
@@ -262,9 +307,10 @@ class ProductSettleLifecycle(unittest.TestCase):
     """Fake-clock/process tests of the host verdict, never guest evidence."""
 
     def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
-                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
-            root = Path(temporary)
+                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None, link_eol=None):
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            stack.enter_context(patch("run_fpu.ROOT", root))
             (root / "esp").mkdir()
             for name in ("qemu", "code", "vars", "bios", "vga"):
                 (root / name).write_bytes(b"mock host input, never executed")
@@ -287,7 +333,16 @@ class ProductSettleLifecycle(unittest.TestCase):
 
             process = Process()
 
+            toggles = []
+            if link_eol is not None:
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "toggle",
+                                                 lambda _, up, process: toggles.append(up)))
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "evidence",
+                                                 lambda hook: control(toggles, hook.phase)))
+
             def serial(_):
+                if link_eol is not None:
+                    return CYCLE.replace(b"\n", link_eol)
                 if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
                     raise ValueError("serial log exceeds size limit")
                 result = MANIFESTS + STARTING
@@ -317,10 +372,20 @@ class ProductSettleLifecycle(unittest.TestCase):
             )
             for owner, name, value in mocks:
                 stack.enter_context(patch.object(owner, name, value))
-            report = runner.run(timeout, root / "bios", root / "vga", [])
+            case = "default" if link_eol is None else "product-link"
+            report = runner.run(timeout, root / "bios", root / "vga", [], case)
             import json
-            self.assertEqual(json.loads((root / "window-session-net-report.json").read_text()), report)
+            suffix = "" if case == "default" else "-product-link"
+            self.assertEqual(json.loads((root / f"window-session-net{suffix}-report.json").read_text()), report)
             return report
+
+    def test_link_report_retains_all_records_for_every_line_ending(self):
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                report = self.run_clock_case(link_eol=eol)
+                self.assertEqual(report["records"], runner.records(CYCLE))
+                self.assertTrue(report["passed"], report["error"])
+                self.assertEqual(report["link_control"], control())
 
     def test_slow_cleanup_cannot_complete_an_unfinished_guest_settle(self):
         for delay in (0.0, 0.4, 10.0):
@@ -361,7 +426,7 @@ class ProductSettleLifecycle(unittest.TestCase):
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
-                  feature=runner.FEATURES[0], during=b""):
+                  feature=runner.FEATURES[0], during=b"", snapshots=(), rewrite=None):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -392,7 +457,8 @@ class SmokeLifecycle(unittest.TestCase):
                 return process.returncode
 
             def serial(_path):
-                transcript = MANIFESTS + STARTING + during
+                transcript = MANIFESTS + STARTING + (rewrite(now[0]) if rewrite else during)
+                transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
                     transcript += record()
                 return transcript + (shutdown_suffix if stopped[0] else b"")
@@ -424,6 +490,21 @@ class SmokeLifecycle(unittest.TestCase):
             self.assertEqual(json.loads((build / "window-session-net-report.json").read_text()), report)
             return report
 
+    def test_identical_snapshots_reuse_only_the_live_verdict(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        with mock.patch.object(runner, "apps_ready", wraps=runner.apps_ready) as check:
+            self.assertTrue(self.run_smoke(10, feature=apps, during=complete)["passed"])
+            self.assertEqual(check.call_count, 2)  # One live parse and an independent final read.
+
+        def rewrite(now):
+            return complete.replace(b"255", b"031") if 1 <= now < 4 else complete
+
+        report = self.run_smoke(8, feature=apps, rewrite=rewrite)
+        self.assertFalse(report["settled_while_running"])
+        self.assertFalse(report["passed"])
+
     def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
         apps = "native-window-session-apps"
         complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
@@ -448,6 +529,18 @@ class SmokeLifecycle(unittest.TestCase):
             self.assertTrue(report["settled_while_running"])
             self.assertFalse(report["passed"])
 
+    def test_restored_app_readiness_requires_a_fresh_settle_interval(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        changes = ((0.5, complete.replace(b"255", b"031")), (5.0, complete))
+        short = self.run_smoke(9, feature=apps, during=complete, snapshots=changes)
+        self.assertFalse(short["settled_while_running"])
+        self.assertFalse(short["passed"])
+        recovered = self.run_smoke(11, feature=apps, during=complete, snapshots=changes)
+        self.assertTrue(recovered["passed"])
+        self.assertGreaterEqual(recovered["duration_s"], 5.0 + runner.SETTLE_S)
+
     def test_completed_live_settle_passes(self):
         report = self.run_smoke(10, shutdown_delay=2)
         self.assertTrue(report["passed"])
@@ -461,7 +554,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertTrue(report["alive_at_stop"])
         self.assertFalse(report["settled_while_running"])
         self.assertFalse(report["passed"])
-        self.assertIn("before settling", report["error"])
+        self.assertEqual(report["error"], "The run ended before the lease settled")
 
     def test_poll_sleep_cannot_cross_the_run_deadline_and_pass(self):
         # The first lease is at 0.25 s; its settle deadline is at 5.25 s.
@@ -474,6 +567,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertFalse(report["alive_at_stop"])
         self.assertFalse(report["settled_while_running"])
         self.assertFalse(report["passed"])
+        self.assertEqual(report["error"], "QEMU exited by itself (35)")
         self.assertEqual(report["raw_qemu_exit"], 35)
 
     def test_final_serial_still_overrides_a_completed_settle(self):
@@ -491,7 +585,7 @@ class NamespaceWrapper(unittest.TestCase):
             stack.enter_context(mock.patch("run_fpu.ROOT", build))
             stack.enter_context(mock.patch.object(runner, "BUILD", build))
             stack.enter_context(mock.patch.object(runner, "require_user_namespace"))
-            stack.enter_context(mock.patch.object(runner, "namespace_ids", return_value=["user", "net", "mount", "pid"]))
+            stack.enter_context(mock.patch.object(runner.slirp, "namespace_ids", return_value=["user", "net", "mount", "pid"]))
             child = stack.enter_context(mock.patch.object(
                 runner.subprocess, "run", side_effect=runner.subprocess.TimeoutExpired("unshare", 61)))
             for case in runner.CASES:
@@ -510,7 +604,10 @@ class NamespaceWrapper(unittest.TestCase):
                     self.assertIsNone(report["raw_qemu_exit"])
                     self.assertEqual(report["records"], [])
                     self.assertEqual(report["error"], "namespace wrapper timed out after 61s")
-                    self.assertIn("--kill-child", child.call_args.args[0])
+                    command = child.call_args.args[0]
+                    self.assertEqual(report["command"], command)
+                    self.assertEqual(command[-5:], ["--inside", "user", "net", "mount", "pid"])
+                    self.assertIn("--kill-child", command)
                     self.assertEqual(child.call_args.kwargs["timeout"], 61)
 
 

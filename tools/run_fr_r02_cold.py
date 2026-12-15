@@ -27,6 +27,7 @@ import zipfile
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
 import volume_disk
+from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
 
 APPS = "native-window-session-apps"
@@ -45,6 +46,17 @@ OPTIONS = {"-L", "-machine", "-accel", "-cpu", "-smp", "-m", "-display", "-monit
 FLAGS = {"-nodefaults", "-no-reboot"}
 PATH_KEYS = {"file", "romfile"}
 REPLACED = {"-accel", "-display", "-serial"}
+# Pin the base array independently of the bundle. Network profiles append
+# the reviewed NETWORK array only after the launcher itself has matched.
+PINNED_VALUES = {
+    "-nic": {"none"},
+    "-object": {"rng-builtin,id=rng0"},
+    "-device": {
+        "VGA,vgamem_mb=16,romfile=VGA.rom",
+        "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+        "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
+    },
+}
 
 
 def ready(raw: bytes, feature: str) -> bool:
@@ -80,6 +92,7 @@ def confined(path: str) -> bool:
 
 def check_options(args: list[str]) -> None:
     """Allowlisted options; a value that could name a host path must be a bundle path under a path key."""
+    required = {(flag, value) for flag in ("-object", "-device") for value in PINNED_VALUES[flag]}
     index = 0
     while index < len(args):
         flag = args[index]
@@ -89,14 +102,24 @@ def check_options(args: list[str]) -> None:
         if flag not in OPTIONS or index + 1 == len(args):
             raise ValueError(f"launcher option {flag!r} is not allowed")
         value = args[index + 1]
+        if flag in PINNED_VALUES and value not in PINNED_VALUES[flag]:
+            raise ValueError(f"unreviewed launcher value for {flag}")
+        if flag in ("-object", "-device"):
+            if (flag, value) not in required:
+                raise ValueError(f"duplicate base launcher entry for {flag}")
+            required.remove((flag, value))
         for part in [] if flag in REPLACED else value.split(","):
             key, equals, target = part.partition("=")
+            if equals and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", key):
+                raise ValueError(f"invalid launcher key for {flag}")
             if flag == "-drive" and not equals:
                 raise ValueError(f"launcher -drive part {part!r} has no key")
             if any(c in (target if equals else key) for c in "/\\:~") or ".." in part:
                 if not (equals and key in PATH_KEYS and confined(target)):
                     raise ValueError(f"launcher {flag} {value!r} reaches outside the bundle")
         index += 2
+    if required:
+        raise ValueError("missing base launcher device or object")
 
 
 def check_bundle(bundle: Path, manifest: dict) -> str:
@@ -237,6 +260,8 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError("guest lost readiness before the stop request")
         if b"POWER:S5:WRITE" in before_stop.splitlines():
             raise RuntimeError("guest shutdown began before the stop request")
+        if feature == APPS and b"SYSTEM:LOCK:LOCKED" in before_stop.splitlines():
+            raise RuntimeError("key erasure preceded the stop request")
         stopped = time.monotonic()
         control.deadline = stopped + cold["stop"]["stop_timeout_s"]
         control.command(*STOP[stop])
@@ -255,6 +280,9 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError(f"guest failure marker {bad!r} after the ready marker")
         if stop == "key" and final.splitlines().count(b"POWER:S5:WRITE") != 1:
             raise RuntimeError("no unique guest S5 shutdown marker after F10")
+        if feature == APPS and stop == "key":
+            check_keylock_shutdown(final, record["raw_exit"], apps=True)
+            record["keylock_shutdown"] = True
         after = volume.read_bytes()
         if after != before:
             raise RuntimeError("volume changed across a cold boot without user input")

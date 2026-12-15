@@ -6,14 +6,22 @@ use capability_core::{
     BlockScope, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, PROCESS_EXITED, PROCESS_FAULTED, RECV, SEND,
 };
 
-#[cfg(feature = "native-system-lock")]
+#[cfg(feature = "keyring-lock-core")]
 #[path = "system_lock.rs"]
 mod keylock;
 #[cfg(all(
-    feature = "native-system-lock",
+    feature = "keyring-lock-core",
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+#[cfg(feature = "native-window-session-keylock")]
+pub(super) use keylock::{erased, latch};
+
+#[cfg(feature = "native-window-session-keylock")]
+pub(super) fn window_teardown_started() -> bool {
+    keylock::gone()
+}
+
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.
 #[cfg(all(feature = "test-system-s3", not(feature = "native-system-lock")))]
@@ -490,7 +498,7 @@ fn put(s: &State, slot: usize, offset: u64, value: u64) {
     write_word(s.processes[slot].physical(DATA + offset), value);
 }
 fn word(s: &State, slot: usize, offset: u64) -> u64 {
-    #[cfg(feature = "native-system-lock")]
+    #[cfg(feature = "keyring-lock-core")]
     if slot == KEY && keylock::gone() {
         return keylock::key_word(offset);
     }

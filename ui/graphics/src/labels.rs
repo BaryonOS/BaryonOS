@@ -191,7 +191,7 @@ catalog! {
     empty_files: "No documents yet. Create one in Files.", "Nog geen documenten. Maak je eerste in Bestanden.";
     open_files: "Open Files to load your library.", "Open Bestanden om je bibliotheek te laden.";
     search_prompt: "Search…", "Zoeken…";
-    desktop_title: "BaryonOS · Desktop", "BaryonOS · Bureaublad";
+    desktop_title: "Baryon OS · Desktop", "Baryon OS · Bureaublad";
     resume_desktop: "Continue where you left off", "Verder waar je was";
     vm_guest: "Guest · VM test", "Gast · VM-test";
     device_documents: "Documents on this device", "Documenten op dit apparaat";
@@ -288,8 +288,8 @@ catalog! {
     broker_missing: "Grant access · service unavailable", "Toegang verlenen · dienst niet beschikbaar";
     animations_off: "This view has no animations.", "Deze weergave heeft geen animaties.";
     service_missing: "The system service is unavailable.", "De systeemdienst is niet beschikbaar.";
-    welcome: "Welcome to BaryonOS", "Welkom bij BaryonOS";
-    product: "BaryonOS", "BaryonOS";
+    welcome: "Welcome to Baryon OS", "Welkom bij Baryon OS";
+    product: "Baryon OS", "Baryon OS";
     settings: "Settings", "Instellingen";
     orbit: "Orbit, dock", "Orbit, dock";
     haven: "Haven", "Haven";
@@ -339,8 +339,8 @@ catalog! {
     accessibility: "Accessibility", "Toegankelijkheid";
     privacy: "Privacy and security", "Privacy en beveiliging";
     find_settings: "Search settings", "Zoek in Instellingen";
-    about: "About BaryonOS", "Over BaryonOS";
-    about_alias: "About Baryon OS", "Over Baryon OS";
+    about: "About Baryon OS", "Over Baryon OS";
+    about_alias: "About BaryonOS", "Over BaryonOS";
     dark: "Settings · Dark", "Instellingen · Donker";
     light: "Settings · Light", "Instellingen · Licht";
     contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
@@ -363,7 +363,7 @@ catalog! {
     input_scope: "English · Keyboard and mouse", "Nederlands · Toetsenbord en muis";
     temporary: "These choices are lost after restart.", "Deze keuzes worden niet na een herstart bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
-    identity: "BaryonOS · Orbital v2 · Native Rust", "BaryonOS · Orbital v2 · Native Rust";
+    identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     unsaved: "Not saved after restart.", "Niet opgeslagen na opnieuw opstarten.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
