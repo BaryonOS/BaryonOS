@@ -270,9 +270,13 @@ class ProductCases(unittest.TestCase):
                  (MANIFESTS + record() + WITHDRAWN, [False, True], "wait-release"),
                  (MANIFESTS + record() + WITHDRAWN + RELEASED, [False, True], "done"),
                  (CYCLE, [False, True], "done")]
-        for serial, expected, phase in steps:
-            hook(serial, None)
-            self.assertEqual((toggles, hook.phase), (expected, phase))
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                hook.phase = "wait-lease"
+                toggles.clear()
+                for serial, expected, phase in steps:
+                    hook(serial.replace(b"\n", eol), None)
+                    self.assertEqual((toggles, hook.phase), (expected, phase))
 
 
 
@@ -280,7 +284,7 @@ class ProductSettleLifecycle(unittest.TestCase):
     """Fake-clock/process tests of the host verdict, never guest evidence."""
 
     def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
-                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None):
+                       ready_at=0.0, exit_at=None, late_failure=False, serial_error=None, link_eol=None):
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
             root = Path(temporary)
             (root / "esp").mkdir()
@@ -305,7 +309,16 @@ class ProductSettleLifecycle(unittest.TestCase):
 
             process = Process()
 
+            toggles = []
+            if link_eol is not None:
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "toggle",
+                                                 lambda _, up, process: toggles.append(up)))
+                stack.enter_context(patch.object(runner.ProductLinkHandshake, "evidence",
+                                                 lambda hook: control(toggles, hook.phase)))
+
             def serial(_):
+                if link_eol is not None:
+                    return CYCLE.replace(b"\n", link_eol)
                 if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
                     raise ValueError("serial log exceeds size limit")
                 result = MANIFESTS + STARTING
@@ -335,10 +348,20 @@ class ProductSettleLifecycle(unittest.TestCase):
             )
             for owner, name, value in mocks:
                 stack.enter_context(patch.object(owner, name, value))
-            report = runner.run(timeout, root / "bios", root / "vga", [])
+            case = "default" if link_eol is None else "product-link"
+            report = runner.run(timeout, root / "bios", root / "vga", [], case)
             import json
-            self.assertEqual(json.loads((root / "window-session-net-report.json").read_text()), report)
+            suffix = "" if case == "default" else "-product-link"
+            self.assertEqual(json.loads((root / f"window-session-net{suffix}-report.json").read_text()), report)
             return report
+
+    def test_link_report_retains_all_records_for_every_line_ending(self):
+        for eol in (b"\n", b"\r\n", b"\r"):
+            with self.subTest(eol=eol):
+                report = self.run_clock_case(link_eol=eol)
+                self.assertEqual(report["records"], runner.records(CYCLE))
+                self.assertTrue(report["passed"], report["error"])
+                self.assertEqual(report["link_control"], control())
 
     def test_slow_cleanup_cannot_complete_an_unfinished_guest_settle(self):
         for delay in (0.0, 0.4, 10.0):
