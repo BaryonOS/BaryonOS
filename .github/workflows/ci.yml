@@ -178,6 +178,8 @@ jobs:
         timeout-minutes: 15
         env:
           PYTHONDONTWRITEBYTECODE: '1'
+          # Python 3.12 supports sys.monitoring for the line coverage in .coveragerc.
+          COVERAGE_CORE: sysmon
         run: |
           mkdir -p build/coverage-raw/python
           python3 -m compileall -q tools tests userspace/tests experiments/quantum/native experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev
