@@ -34,6 +34,13 @@ compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel
 // through the A03 session calls, which live only in m2/m3.rs.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-system-nas-probe"))]
 compile_error!("native-system-nas-probe exists only in the current m2 kernel");
+// The legacy module and the synthetic HID image do not run the required LOCK path.
+#[cfg(all(
+    feature = "native-window-session-keylock",
+    any(feature = "native-hid-input-probe", feature = "native-smp-legacy")
+))]
+compile_error!("window LOCK requires the current window init and Key Service");
+
 // The legacy window session has no extra app slots; it would silently omit the apps.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-window-session-apps"))]
 compile_error!("native-window-session-apps exists only in the current m2 kernel");

@@ -144,6 +144,21 @@ fn send_app(boot: &Boot, gone: u8, i: usize, op: u8) {
 pub extern "C" fn _start() -> ! {
     run()
 }
+/// Only the opt-in shutdown profile supplies this init-only handle. A busy
+/// broker is the sole retryable refusal. Never report a successful exit on error.
+fn lock_before_exit() {
+    if support::word(160) == 0 {
+        return;
+    }
+    let power = handle(160);
+    app_exit::lock_for_shutdown(
+        || native::lock_keyring(power),
+        native::monotonic_ticks,
+        native::yield_now,
+    )
+    .unwrap_or_else(|_| fail(20));
+}
+
 #[inline(never)]
 fn run() -> ! {
     let mut idle =
@@ -372,6 +387,7 @@ fn run() -> ! {
                     {
                         fail(6)
                     }
+                    lock_before_exit();
                     support::put(504, 1);
                     native::exit(0);
                 }
