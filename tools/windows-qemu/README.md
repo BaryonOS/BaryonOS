@@ -73,6 +73,16 @@ loader and firmware to the source version.
    and OVMF variables under `state\`. To reset only the VM to its empty initial
    state, close QEMU completely and remove `state\volume.img` and
    `state\OVMF_VARS.fd`; the launcher recreates them.
+   OVMF adds about 3.5 KiB of console records to `state\OVMF_VARS.fd` on
+   every start. When the store fills up, the firmware tidies it during one
+   slow start. At half capacity the launcher checks the store against its
+   template before considering a reset. It recognises only the recorded
+   firmware boot options, language, hotkeys and timeout defaults. A different
+   layout, an unknown option, an update rollback floor or Secure Boot keys
+   prevent the reset. The launcher reports why it kept the store. A changed
+   order of the firmware's own boot entries alone does not prevent a reset.
+   Only one launcher can use a folder at a time. A second start from the same
+   folder stops with a message until the first QEMU window is closed.
 
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only EFI
