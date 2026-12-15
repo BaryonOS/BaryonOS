@@ -547,8 +547,10 @@ impl Deleted {
         name: [0; NAME],
     };
 
+    /// The wire decoder rejects oversized names. A locally constructed
+    /// entry with an invalid length has no usable display name.
     pub fn name(&self) -> &[u8] {
-        &self.name[..self.name_length]
+        self.name.get(..self.name_length).unwrap_or_default()
     }
 }
 

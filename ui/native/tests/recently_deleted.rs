@@ -950,3 +950,36 @@ fn pointer_pages_by_three_rows_even_when_only_one_row_remains() {
         }
     });
 }
+
+#[test]
+fn committed_row_deletion_with_failed_refresh_leaves_no_stale_focus() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..5 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        host.borrow_mut().deny_list = true;
+        assert!(input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Delete,
+                KeyAction::Press,
+                Default::default()
+            )
+            .is_err());
+        assert_eq!(ui.view().focus, Focus::Refresh);
+        assert!(names(&ui).is_empty());
+        assert!(matches!(ui.view().status, Status::Failed(_)));
+        assert_eq!(
+            host.borrow()
+                .requests
+                .iter()
+                .filter(|h| h.operation == volume_core::wire::DELETE)
+                .count(),
+            1
+        );
+    });
+}
