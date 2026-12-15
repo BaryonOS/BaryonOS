@@ -200,7 +200,10 @@ class ColdStartRunner(unittest.TestCase):
             (bundle / "state").mkdir(parents=True)
             (bundle / "state/volume.img").write_bytes(b"volume")
             console = bundle / "state/serial-001.txt"
-            console.write_bytes(b"KERNEL:ENTRY\n" * entries + b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000031\nWINDOW:INIT:SNAPSHOT:END\n")
+            preamble = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" if feature == cold.APPS else b""
+            mask = 255 if feature == cold.APPS else 31
+            console.write_bytes(b"KERNEL:ENTRY\n" * entries + preamble + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                                + f"WINDOW:INITMASK:{mask:020d}\nWINDOW:INIT:SNAPSHOT:END\n".encode())
             fakes = {"Qmp": Qmp, "core_busy": lambda cores: (0, 1), "ppm": lambda data: (2, 1, b"\0" * 3 + b"\xff" * 3),
                      "process_usage": lambda pid: {"vm_rss_kib": 1, "vm_hwm_kib": 1, "cpu_ticks": 0}}
             for name, value in fakes.items():
@@ -213,6 +216,18 @@ class ColdStartRunner(unittest.TestCase):
             result = cold.boot(1, bundle, "qemu", script, [0], COLD, "key", {}, feature)
             self.command = spawn.call_args.args[0]
             return result
+
+    def test_apps_f10_requires_key_erasure_before_cleanup_and_poweroff(self):
+        lock = b"SYSTEM:LOCK:LOCKED\n"
+        cleanup = (b"WINDOW:LIVE_PROCESSES:00000000000000000000\n"
+                   b"WINDOW:LIVE_HANDLES:00000000000000000000\n"
+                   b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
+        stop = b"POWER:S5:WRITE\n"
+        self.assertTrue(self.boot(feature=cold.APPS, tail=lock + cleanup + stop)["passed"])
+        for bad in (cleanup, lock, lock * 2 + cleanup, cleanup + lock,
+                    lock + cleanup.replace(b"00000000\n", b"00000001\n")):
+            with self.subTest(events=bad):
+                self.assertFalse(self.boot(feature=cold.APPS, tail=bad + stop)["passed"])
 
     def test_network_boot_creates_private_user_and_network_namespaces(self):
         self.assertTrue(self.boot(feature=cold.NET)["passed"])

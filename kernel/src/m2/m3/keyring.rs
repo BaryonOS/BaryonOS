@@ -587,6 +587,13 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             if !valid_length(a[1]) {
                 return Err(-11);
             }
+            // On the single window-session CPU, LOCK observes an idle broker
+            // and tears down the Key Service atomically. NET must not publish
+            // a new ticket between that teardown and init's subsequent exit.
+            #[cfg(feature = "native-window-session-keylock")]
+            if super::system::window_teardown_started() {
+                return Err(-8);
+            }
             reclaim_completed(s.ticks);
             let r = runtime();
             r.requests += 1;

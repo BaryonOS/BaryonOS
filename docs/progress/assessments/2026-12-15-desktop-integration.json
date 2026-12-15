@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "a48c7597ab168d591982e73422ed86bd001ba735",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-integration-1215",
+  "task": "Verify the consolidated native five-app session against the reviewed base",
+  "previous_score": 46,
+  "summary": "At a48c7597a the same-host rebuilds matched and the packaged QEMU cold persistence, UI, delete/restore/purge and isolated link-change shutdown and restart checks passed. The two link runs ended with guest S5 and raw exit 0. No production key, measured performance, hardware, visual approval or full release acceptance is inferred. Diagnostics still needs locale parity. The score remains 46."
+}
