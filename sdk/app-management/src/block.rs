@@ -906,6 +906,62 @@ mod tests {
         }
     }
 
+    /// P storage rule R1/R2 (#592 c7581342415): install, update and remove
+    /// touch only installer-owned sectors. On a medium larger than the layout,
+    /// every sector past the range (here a stand-in for the document volume)
+    /// stays byte for byte identical: after format, after the full scenario,
+    /// in every power-cut image and after recovery from it. The native case
+    /// checks the same with the document-volume image hash (A02 `remove`).
+    #[test]
+    fn sectors_past_the_installer_range_stay_byte_identical() {
+        const DOCUMENTS: usize = 64;
+        let range = LAYOUT.sectors(S).unwrap() as usize;
+        let documents = |media: &FakeDisk| -> [u8; 32] {
+            let mut hash = Sha256::new();
+            for sector in &media.durable[range..] {
+                hash.update(sector);
+            }
+            hash.finalize().into()
+        };
+        let blank = || {
+            let mut media = FakeDisk::new();
+            media
+                .durable
+                .extend((0..DOCUMENTS).map(|n| [(n as u8) ^ 0x5a; SECTOR]));
+            media
+        };
+        let before = documents(&blank());
+        let fresh = || {
+            let mut media = format::<_, S>(blank(), LAYOUT).unwrap();
+            media.ops = 0;
+            media
+        };
+        assert_eq!(documents(&fresh()), before, "format stays in range");
+        let in_range = |media: &FakeDisk| media.pending.iter().all(|(s, _)| (*s as usize) < range);
+
+        let mut full = fresh();
+        let mut durable = 1;
+        scenario(&mut full, 1, &mut durable).unwrap();
+        assert_eq!(durable, 4, "install, update and remove all committed");
+        assert_eq!(documents(&full), before);
+        let total = full.ops;
+        for cut in 0..total {
+            let mut media = fresh();
+            media.budget = Some(cut);
+            let mut durable = 1;
+            assert!(scenario(&mut media, 1, &mut durable).is_err());
+            assert!(in_range(&media), "cut {cut}: unflushed write out of range");
+            for (landed, cold) in media.cuts().into_iter().enumerate() {
+                assert_eq!(documents(&cold), before, "cut {cut}, landed {landed}");
+                let (disk, _, _) = boot(cold, 2)
+                    .unwrap_or_else(|()| panic!("cut {cut}, landed {landed}: no recovery"));
+                let recovered = disk.into_media();
+                assert!(recovered.pending.is_empty() || in_range(&recovered));
+                assert_eq!(documents(&recovered), before, "recovery stays in range");
+            }
+        }
+    }
+
     #[test]
     fn epoch_never_reaches_the_medium() {
         // B verdict Q3-a on #924.

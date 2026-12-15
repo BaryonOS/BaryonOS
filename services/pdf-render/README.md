@@ -202,6 +202,18 @@ is 64 MiB of RGBA8. Every guarded buffer holds at most 4 bytes per pixel.
 - **Open: allocations not yet bounded.** JPX per-tile structures for codestreams with many small tiles, a cumulative decode budget across the images of one page, and the bound on the decoded-image cache.
 - **Open: process quota and caches.** The PDF process quota (512 MiB, a backstop) and a bound on caches that live across renders are also open.
 
+A mixed resize shrinks the working buffer only on the axis that needs
+downsampling. The final drawing transform supplies magnification. Paired
+alpha masks use the same sizing rule. The work limit still charges the
+larger of the source and requested resize dimensions on each axis.
+
+For non-default 8-bit decoding and 16-bit samples, the decoder consumes at
+most the declared sample count, even when the stream has trailing bytes.
+The 64 MiB image limit also applies to the widest full-image intermediate
+buffer in a chain of multi-channel DeviceN alternate colour spaces. The
+single-channel lookup has a fixed size of 256 entries. These bounds apply
+to individual buffers and do not establish a total process memory bound.
+
 ## Tests without `std`
 
 Each fork crate's own unit tests also run without `std` (J's FR-A04

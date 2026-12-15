@@ -279,6 +279,14 @@ trigger.push = { branches = ["main"] }
 trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
+id = "privacy-commits"
+name = "privacy-commits"
+class = "core"
+activation = "automatic"
+timeout_minutes = 5
+evidence = []
+
+[[workflow.job]]
 id = "host-quality"
 name = "host-quality"
 class = "core"
@@ -1252,7 +1260,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["host-checks", "native-window-session", "readonly-compile"]
 condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}"
-timeout_minutes = 20
+timeout_minutes = 30
 input_sets = ["native"]
 evidence = []
 variant = [

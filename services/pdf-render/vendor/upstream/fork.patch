@@ -138,7 +138,7 @@
  
  #[derive(Clone, Copy)]
  enum ImagePixelFormat {
-@@ -71,6 +78,30 @@
+@@ -71,6 +78,37 @@
              Self::Luma(d) => d.interpolate,
              Self::Solid(d) => d.interpolate,
          }
@@ -151,9 +151,16 @@
 +    (x.length() as f32, y.length() as f32)
 +}
 +
-+// Fork (limits): the working size of an image: downscaled to the drawn size when that is
-+// smaller, otherwise the source size. Every buffer `prepare_image` builds fits in it.
-+fn working_size(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
++// Fork (limits): leave magnification to the final transform on each axis.
++// Both the paired mask reservation and the actual resize use these dimensions.
++fn working_size(width: u32, height: u32, scale: (f32, f32)) -> (u32, u32) {
++    let (w, h) = resize_target(width, height, scale);
++    (w.min(width), h.min(height))
++}
++
++// Keep the conservative mixed-axis work bound based on the drawn extent,
++// independently of the smaller buffers allocated for the box filter.
++fn resize_target(width: u32, height: u32, (x_scale, y_scale): (f32, f32)) -> (u32, u32) {
 +    if x_scale < 1.0 || y_scale < 1.0 {
 +        let w = (width as f32 * x_scale)
 +            .ceil()
@@ -169,7 +176,7 @@
      }
  }
  
-@@ -91,9 +122,31 @@
+@@ -91,9 +129,31 @@
              interpolate: alpha_data.interpolate,
          };
  
@@ -203,7 +210,7 @@
  
          self.ctx.push_layer(
              None,
-@@ -102,9 +155,7 @@
+@@ -102,9 +162,7 @@
              None,
              None,
          );
@@ -214,7 +221,7 @@
          self.ctx.pop_layer();
          self.ctx.pop_layer();
          self.ctx.set_transform(image_transform);
-@@ -112,6 +163,30 @@
+@@ -112,6 +170,30 @@
  
      fn draw_image(&mut self, image_data: impl Into<RenderImageData>, alpha_data: Option<LumaData>) {
          let image_data = image_data.into();
@@ -245,7 +252,7 @@
          let cur_transform = *self.ctx.transform();
          let mut additional_transform = Affine::IDENTITY;
  
-@@ -128,7 +203,8 @@
+@@ -128,7 +210,8 @@
                  || a.height != img_height
                  || (a.interpolate || self.global.force_image_interpolation) != interpolate)
          {
@@ -255,7 +262,7 @@
          }
  
          let mut quality = if interpolate {
-@@ -140,22 +216,25 @@
+@@ -140,22 +223,28 @@
          let has_alpha = alpha_data.is_some();
          let mut may_have_transparency = has_alpha;
          let needs_resize = x_scale < 1.0 || y_scale < 1.0;
@@ -283,7 +290,10 @@
 +        if needs_resize
 +            && !self
 +                .global
-+                .resize_fits((img_width, img_height), (new_width, new_height))
++                .resize_fits(
++                    (img_width, img_height),
++                    resize_target(img_width, img_height, (x_scale, y_scale)),
++                )
 +        {
 +            return None;
 +        }
@@ -297,7 +307,7 @@
  
          let mut needs_premultiplication = has_alpha;
          let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
-@@ -387,11 +466,24 @@
+@@ -387,11 +476,24 @@
              },
          );
  
@@ -324,7 +334,7 @@
      }
  
      fn draw_pixmap(&mut self, pixmap: Arc<Pixmap>, quality: ImageQuality, transform: Affine) {
-@@ -430,11 +522,15 @@
+@@ -430,11 +532,15 @@
          let (x, y) = x_y_advances(&transform);
          let target_width = (x.length() * image.width() as f64).ceil() as u32;
          let target_height = (y.length() * image.height() as f64).ceil() as u32;
@@ -340,7 +350,7 @@
                          transform *= Affine::scale_non_uniform(
                              stencil.scale_factors.0 as f64,
                              stencil.scale_factors.1 as f64,
-@@ -479,6 +575,13 @@
+@@ -479,6 +585,13 @@
                              }
                              Paint::Pattern(_) => {
                                  let (width, height) = (self.ctx.width(), self.ctx.height());
@@ -354,7 +364,7 @@
                                  let stencil_rect = Rect::new(
                                      0.0,
                                      0.0,
-@@ -537,6 +640,7 @@
+@@ -537,6 +650,7 @@
              hayro_interpret::Image::Raster(r) => {
                  r.with_rgba(
                      |image, alpha| {
@@ -362,7 +372,7 @@
                          let (sx, sy) = image.scale_factors();
                          transform *= Affine::scale_non_uniform(sx as f64, sy as f64);
                          self.ctx.set_transform(transform);
-@@ -545,6 +649,9 @@
+@@ -545,6 +659,9 @@
                      Some((target_width, target_height)),
                  );
              }
@@ -372,7 +382,7 @@
          }
  
          self.ctx
-@@ -569,6 +676,7 @@
+@@ -569,6 +686,7 @@
      }
  }
  
@@ -380,7 +390,7 @@
  fn resize_image_data(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -613,6 +721,7 @@
+@@ -613,6 +731,7 @@
      }
  }
  
@@ -388,7 +398,7 @@
  fn resize_image_data_impl<const N: usize>(
      scaler: &Scaler,
      data: Vec<u8>,
-@@ -632,6 +741,67 @@
+@@ -632,6 +751,67 @@
              .unwrap();
      let plan = plan(scaler, source_size, target_size).unwrap();
      plan.resample(&src, &mut dst).unwrap();
@@ -456,7 +466,7 @@
      out
  }
  
-@@ -810,3 +980,31 @@
+@@ -810,3 +990,31 @@
  const fn div_255(value: u16) -> u16 {
      (value + 255) >> 8
  }
@@ -1957,7 +1967,7 @@
 +}
 --- a/hayro-interpret-0.10.0/src/color/device_n.rs
 +++ b/hayro-interpret-0.10.0/src/color/device_n.rs
-@@ -1,8 +1,9 @@
+@@ -1,14 +1,15 @@
 +use crate::prelude::*;
  use super::{ColorSpace, ToRgb, U8Lookup, u8_to_f32};
  use crate::cache::Cache;
@@ -1968,6 +1978,13 @@
  
  const MAX_CACHED_COLORS: usize = 1 << 18;
  
+ #[derive(Debug, Clone)]
+ pub(crate) struct DeviceN {
+-    alternate_space: ColorSpace,
++    pub(super) alternate_space: ColorSpace,
+     pub(super) num_components: u8,
+     tint_transform: Function,
+     is_none: bool,
 --- a/hayro-interpret-0.10.0/src/color/indexed.rs
 +++ b/hayro-interpret-0.10.0/src/color/indexed.rs
 @@ -1,7 +1,8 @@
@@ -2257,7 +2274,26 @@
          f.write_str("U8Lookup")
      }
  }
-@@ -646,7 +689,11 @@
+@@ -428,6 +471,18 @@
+         }
+     }
+ 
++    /// Fork: bound each full-image sample buffer before decoding. Multi-channel
++    /// DeviceN converts through its alternate space, which can itself be DeviceN.
++    /// Single-channel conversion uses a fixed 256-entry lookup instead.
++    pub(crate) fn image_components(&self) -> u8 {
++        match self.0.as_ref() {
++            ColorSpaceType::DeviceN(d) if d.num_components > 1 => {
++                d.num_components.max(d.alternate_space.image_components())
++            }
++            _ => self.num_components(),
++        }
++    }
++
+     /// Get the number of components of the color space.
+     pub fn num_components(&self) -> u8 {
+         match self.0.as_ref() {
+@@ -646,7 +701,11 @@
  
  #[cfg(test)]
  mod tests {
@@ -2270,7 +2306,7 @@
      use crate::cache::Cache;
      use hayro_syntax::Pdf;
      use hayro_syntax::object::{Object, ObjectIdentifier};
-@@ -691,4 +738,33 @@
+@@ -691,4 +750,33 @@
      fn deep_color_space_chain_fails() {
          assert!(color_space_of_chain(20_000).is_none());
      }
@@ -3008,7 +3044,7 @@
 +    // codecs (`hayro_syntax::decode_fits`, one byte per sample). `unpack_samples` holds
 +    // `u16` samples, so it may use up to twice the budget; the RGB conversion in
 +    // `image.rs` checks its own three bytes per pixel.
-+    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
++    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.image_components())) {
 +        (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
 +        return None;
 +    }
@@ -3042,6 +3078,24 @@
  }
  
  #[must_use]
+@@ -183,7 +215,8 @@
+                 .collect::<Option<Vec<_>>>()?;
+ 
+             Some(if bits_per_component == 8 {
+-                decode_8bit_samples(data, num_components, &lut)
++                // Fork: excess bytes in a raw stream are not image samples.
++                decode_8bit_samples(&data[..data.len().min(capacity)], num_components, &lut)
+             } else {
+                 decode_packed_samples(
+                     data,
+@@ -215,6 +248,7 @@
+             data.as_chunks::<2>()
+                 .0
+                 .iter()
++                .take(capacity)
+                 .enumerate()
+                 .map(|(index, value)| {
+                     decode_component(
 --- a/hayro-interpret-0.10.0/src/x_object/form.rs
 +++ b/hayro-interpret-0.10.0/src/x_object/form.rs
 @@ -8,7 +8,7 @@

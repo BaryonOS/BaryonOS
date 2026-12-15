@@ -471,6 +471,18 @@ impl ColorSpace {
         }
     }
 
+    /// Fork: bound each full-image sample buffer before decoding. Multi-channel
+    /// DeviceN converts through its alternate space, which can itself be DeviceN.
+    /// Single-channel conversion uses a fixed 256-entry lookup instead.
+    pub(crate) fn image_components(&self) -> u8 {
+        match self.0.as_ref() {
+            ColorSpaceType::DeviceN(d) if d.num_components > 1 => {
+                d.num_components.max(d.alternate_space.image_components())
+            }
+            _ => self.num_components(),
+        }
+    }
+
     /// Get the number of components of the color space.
     pub fn num_components(&self) -> u8 {
         match self.0.as_ref() {
