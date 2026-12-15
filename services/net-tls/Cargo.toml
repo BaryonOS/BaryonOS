@@ -15,7 +15,7 @@ aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes", "z
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["zeroize"], optional = true }
 # The project's memory-hygiene variant of upstream 0.13.0 (services/keyring/vendor/README.md).
 hmac = { path = "../keyring/vendor/hmac-0.13.0", version = "=0.13.0", default-features = false, features = ["zeroize"], optional = true }
-ml-kem = { version = "=0.3.7", default-features = false, features = ["zeroize"], optional = true }
+ml-kem = { version = "=0.3.8", default-features = false, features = ["zeroize"], optional = true }
 sha2 = { version = "=0.11.3", default-features = false, features = ["zeroize"], optional = true }
 x25519-dalek = { version = "=3.0.0", default-features = false, features = ["static_secrets", "zeroize"], optional = true }
 nieuw-os-sdk-runtime = { path = "../../sdk/runtime" }
@@ -29,7 +29,7 @@ zeroize = { version = "=1.9.2", default-features = false }
 [dev-dependencies]
 rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki = { package = "rustls-webpki", version = "=0.103.16", default-features = false, features = ["alloc"] }
-rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs"] }
 # Test-only CSPRNG returning owned arrays (same locked version rustls already uses).
 aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys"] }
 
