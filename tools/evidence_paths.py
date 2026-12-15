@@ -164,12 +164,14 @@ def _encode(text: str, original: bytes) -> bytes:
     return text.encode(_encoding(original), errors="surrogateescape")
 
 
-def _check_opaque(data: bytes, scrubber: Scrubber) -> None:
+def _check_opaque(data: bytes, scrubber: Scrubber, hashes: set[str] | None) -> None:
     # Search raw strings and NUL-interleaved strings without changing binary bytes.
     def check(raw: bytes) -> None:
         text = raw.decode("utf-8", errors="replace")
         # A binary prefix can end in a word character just before a drive letter.
         text = re.sub(r"(?<=\w)(?=[a-zA-Z]:[\\/])", " ", text)
+        if hashes is not None:
+            hashes.update(HASH.findall(text))
         if scrubber.text(text) != text:
             raise ValueError("host identity in opaque evidence")
 
@@ -178,10 +180,12 @@ def _check_opaque(data: bytes, scrubber: Scrubber) -> None:
         check(data.replace(b"\x00", b""))
 
 
-def _publishable(data: bytes, scrubber: Scrubber) -> bytes:
+def _publishable(data: bytes, scrubber: Scrubber, hashes: set[str] | None = None) -> bytes:
     out = scrubber.data(data)
-    if is_binary(data) or b"\x00" in out:
-        _check_opaque(out, scrubber)
+    if is_binary(data):
+        _check_opaque(out, scrubber, hashes)
+    elif b"\x00" in out:
+        _check_opaque(out, scrubber, None)
     if data.startswith(b"\x1f\x8b"):
         try:
             with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
@@ -190,7 +194,7 @@ def _publishable(data: bytes, scrubber: Scrubber) -> bytes:
             raise ValueError("invalid compressed evidence") from None
         if len(expanded) > MAX_EXPANDED_LOG or is_binary(expanded):
             raise ValueError("expected a bounded compressed text log")
-        _check_opaque(expanded, scrubber)
+        _check_opaque(expanded, scrubber, hashes)
     return out
 
 
@@ -225,7 +229,8 @@ class Result:
 def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> Result:
     """Scrub a name -> bytes archive and rebind raw hashes to published hashes."""
     scrubber = scrubber or Scrubber.for_host()
-    out = {name: _publishable(data, scrubber) for name, data in files.items()}
+    opaque_hashes = set()
+    out = {name: _publishable(data, scrubber, opaque_hashes) for name, data in files.items()}
     # superseded hash -> current hash of the same file
     current = {_sha(files[name]): _sha(out[name]) for name in out if out[name] != files[name]}
     rebound = 0
@@ -252,6 +257,9 @@ def scrub_archive(files: dict[str, bytes], scrubber: Scrubber | None = None) -> 
             break
     else:
         raise ValueError("hash references did not converge")
+    # Opaque bytes cannot be rebound, even when a nested manifest changed.
+    if not opaque_hashes.isdisjoint(current):
+        raise ValueError("opaque evidence refers to a superseded hash")
     return Result(out, sorted(name for name in out if out[name] != files[name]), rebound)
 
 

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import tempfile
 from common import BUILD, ROOT, sha256
 from evidence_paths import report as scrub_report, scrub_tree
 
@@ -22,7 +23,15 @@ def main() -> int:
     summary = json.loads(summary_path.read_text())
     if summary.get("status") != "completed" or summary.get("passed") is not True:
         raise ValueError("only a completed, passing M6e gate can be captured")
-    destination.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(prefix="capture-", dir=BUILD) as temporary:
+        staged = Path(temporary)
+        _stage(staged, summary_path, summary)
+        shutil.copytree(staged, destination)
+    print(f"captured {len(summary['stages'])} stages into {destination}")
+    return 0
+
+
+def _stage(destination: Path, summary_path: Path, summary: dict) -> None:
     shutil.copy2(summary_path, destination / "volume-gate.json")
     sums = []
     for index, stage in enumerate(summary["stages"]):
@@ -34,6 +43,8 @@ def main() -> int:
         if sha256(run / "volume.after.img") != report["after_sha256"]:
             raise ValueError(f"stage {index} image hash no longer matches its report")
         target = destination / f"{index}-{stage['case']}"
+        if target.parent != destination or "\\" in target.name:
+            raise ValueError("invalid stage name")
         target.mkdir()
         for name in ("result.json", "serial.txt", "stderr.txt"):
             shutil.copy2(run / name, target / name)
@@ -43,8 +54,6 @@ def main() -> int:
         if path.is_file():
             sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(destination).as_posix()}")
     (destination / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
-    print(f"captured {len(summary['stages'])} stages into {destination}")
-    return 0
 
 
 if __name__ == "__main__":

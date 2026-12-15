@@ -55,6 +55,18 @@ class HostLogRouting(unittest.TestCase):
                     expected = original + '\n' if original else ''
                     self.assertEqual((destination / (self.stem + member)).read_text(), expected)
 
+    def test_rejected_log_leaves_existing_publication_unchanged(self):
+        self.write_fixture('.stderr.txt')
+        destination = self.root / 'docs/verification/m6a'
+        destination.mkdir(parents=True)
+        prior = destination / (self.stem + '.stderr.txt')
+        prior.write_text('published')
+        with patch.object(capture, 'scrub_tree', side_effect=ValueError("rejected")):
+            with self.assertRaisesRegex(ValueError, "rejected"):
+                self.run_capture()
+        self.assertEqual(list(destination.iterdir()), [prior])
+        self.assertEqual(prior.read_text(), 'published')
+
     def test_stdout_and_stderr_evidence_reject_failed_host_commands(self):
         for suffix in ('.stdout.txt', '.stderr.txt'):
             with self.subTest(evidence=suffix):

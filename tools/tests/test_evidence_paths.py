@@ -209,6 +209,15 @@ class ArchiveScrub(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ep.scrub_archive({"log.gz": blob}, self.scrubber)
 
+    def test_opaque_manifests_must_not_retain_superseded_hashes(self):
+        raw = ("\ufeff" + LINUX_ROOT + "/run").encode("utf-16-le")
+        log_manifest = (sha(raw) + "  serial.txt").encode()
+        nested = (sha(log_manifest) + "  manifest").encode("utf-16-le")
+        for blob in (gzip.compress(log_manifest, mtime=0), gzip.compress(nested, mtime=0),
+                     b"\x7fELF" + log_manifest):
+            with self.subTest(size=len(blob)), self.assertRaises(ValueError):
+                ep.scrub_archive({"serial.txt": raw, "manifest": log_manifest, "opaque": blob}, self.scrubber)
+
     def test_utf16_hash_references_are_rebound(self):
         for codec in ("utf-16-le", "utf-16-be"):
             raw = ("\ufeff" + LINUX_ROOT + "/run").encode(codec)
@@ -313,6 +322,46 @@ class TreeAndCli(unittest.TestCase):
             scrubber = ep.Scrubber.for_host()
         self.assertEqual(scrubber.text(str(ep.ROOT / "build")), "<repo>/build")
         self.assertEqual(scrubber.text(LINUX_HOME + "/x"), "<home>/x")
+
+
+class PrivateCapture(unittest.TestCase):
+    def test_validation_failure_never_publishes_raw_gate_files(self):
+        import capture_keyring
+        import capture_supervisor
+        import capture_update
+        import capture_volume
+
+        for tool in (capture_keyring, capture_supervisor, capture_update, capture_volume):
+            with self.subTest(tool=tool.__name__), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                build = root / "build"
+                run = build / "run" / "sample"
+                run.mkdir(parents=True)
+                name = tool.__name__.removeprefix("capture_")
+                dest = root / "docs" / "verification" / name
+                stage = dict(run_directory=str(run), case="normal", stage="normal")
+                summary = dict(passed=True, status="completed", source_sha256="fixture", stages=[stage])
+                (build / f"{name}-gate.json").write_text(json.dumps(summary))
+                (run / "volume.after.img").write_bytes(b"fixture")
+                (run / "result.json").write_text(json.dumps(dict(passed=True, source_sha256="fixture",
+                                                                 after_sha256=sha(b"fixture"))))
+                (run / "stderr.txt").write_bytes(b"")
+                log = run / "serial.txt"
+                raw = b"\x7fELF" + LINUX_ROOT.encode()
+                log.write_bytes(raw)
+                with unittest.mock.patch.multiple(tool, ROOT=root, BUILD=build), \
+                        unittest.mock.patch.object(sys, "argv", ["capture", "--destination", str(dest)]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(ValueError):
+                        tool.main()
+                    self.assertFalse(dest.exists())
+                    self.assertEqual(log.read_bytes(), raw)
+                    log.write_bytes(LINUX_ROOT.encode())
+                    self.assertEqual(tool.main(), 0)
+                    published = (dest / "0-normal" / "serial.txt").read_bytes()
+                    self.assertNotIn(USER.encode(), published)
+                    self.assertIn(sha(published), (dest / "SHA256SUMS").read_text())
+                    self.assertEqual(log.read_bytes(), LINUX_ROOT.encode())
 
 
 class Adoption(unittest.TestCase):

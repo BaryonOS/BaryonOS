@@ -1,6 +1,8 @@
 """Recheck actual M6a raw evidence, image bytes and recovery links before copying."""
 from __future__ import annotations
 import json
+import shutil
+import tempfile
 from pathlib import Path
 from common import ROOT, BUILD, save_json, sha256, source_hash
 from evidence_paths import report as scrub_report, scrub_tree
@@ -145,8 +147,22 @@ def capture():
     frozen = source_hash()
     if suite.get("status") != "completed" or suite.get("passed") is not True or suite["source_sha256"] != frozen:
         raise ValueError("Only a complete passed M6a suite on unchanged current source can be captured")
-    dest = ROOT/"docs/verification/m6a"
-    dest.mkdir(parents=True, exist_ok=True)
+    destination = ROOT/"docs/verification/m6a"
+    with tempfile.TemporaryDirectory(prefix="m6a-capture-", dir=BUILD) as temporary:
+        staged = Path(temporary)
+        count = _stage(staged, suite, frozen)
+        destination.resolve().relative_to((ROOT / "docs/verification").resolve())
+        if destination.is_symlink():
+            raise ValueError("unexpected link in M6a destination")
+        for path in staged.iterdir():
+            target = destination / path.name
+            if target.is_symlink() or (target.exists() and (not target.is_file() or target.stat().st_nlink != 1)):
+                raise ValueError("unexpected link or special file in M6a destination")
+        shutil.copytree(staged, destination, dirs_exist_ok=True)
+    print(f"Captured M6a: {len(suite['results'])} groups, {count} actual guest runs; crash exits preserved")
+
+
+def _stage(dest, suite, frozen):
     runs = []
     for group in suite["results"]:
         if group.get("passed") is not True:
@@ -182,7 +198,7 @@ def capture():
     save_json(dest/"guest-runs.json", runs)
     # Publish without host paths (#713); the raw run directories stay local.
     print(scrub_report(scrub_tree(dest)))
-    print(f"Captured M6a: {len(suite['results'])} groups, {len(runs)} actual guest runs; crash exits preserved")
+    return len(runs)
 
 
 if __name__ == "__main__":
