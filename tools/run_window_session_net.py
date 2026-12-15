@@ -374,7 +374,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 if control is not None:
                     control(serial, process)
                 evidence = control.evidence() if control is not None else None
-                if settled is None and evaluate_product(case, serial, evidence, feature=feature)[0]:
+                if not evaluate_product(case, serial, evidence, feature=feature)[0]:
+                    settled = None
+                elif settled is None:
                     settled = time.monotonic() + settle
                 if settled is not None and process.poll() is None:
                     observed = time.monotonic()

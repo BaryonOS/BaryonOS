@@ -383,7 +383,7 @@ class ProductSettleLifecycle(unittest.TestCase):
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
-                  feature=runner.FEATURES[0], during=b""):
+                  feature=runner.FEATURES[0], during=b"", snapshots=()):
         """Exercise the runner with a simulated QEMU lifecycle and monotonic clock."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary)
@@ -415,6 +415,7 @@ class SmokeLifecycle(unittest.TestCase):
 
             def serial(_path):
                 transcript = MANIFESTS + STARTING + during
+                transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
                     transcript += record()
                 return transcript + (shutdown_suffix if stopped[0] else b"")
@@ -469,6 +470,18 @@ class SmokeLifecycle(unittest.TestCase):
             report = self.run_smoke(10, feature=apps, during=complete, shutdown_suffix=suffix)
             self.assertTrue(report["settled_while_running"])
             self.assertFalse(report["passed"])
+
+    def test_restored_app_readiness_requires_a_fresh_settle_interval(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        changes = ((0.5, complete.replace(b"255", b"031")), (5.0, complete))
+        short = self.run_smoke(9, feature=apps, during=complete, snapshots=changes)
+        self.assertFalse(short["settled_while_running"])
+        self.assertFalse(short["passed"])
+        recovered = self.run_smoke(11, feature=apps, during=complete, snapshots=changes)
+        self.assertTrue(recovered["passed"])
+        self.assertGreaterEqual(recovered["duration_s"], 5.0 + runner.SETTLE_S)
 
     def test_completed_live_settle_passes(self):
         report = self.run_smoke(10, shutdown_delay=2)
