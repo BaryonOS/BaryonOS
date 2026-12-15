@@ -108,7 +108,7 @@ fn decode_context<'a>(
     // codecs (`hayro_syntax::decode_fits`, one byte per sample). `unpack_samples` holds
     // `u16` samples, so it may use up to twice the budget; the RGB conversion in
     // `image.rs` checks its own three bytes per pixel.
-    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.num_components())) {
+    if !hayro_syntax::decode_fits(width, height, u32::from(color_space.image_components())) {
         (obj.warning_sink)(InterpreterWarning::ImageDecodeFailure);
         return None;
     }
@@ -215,7 +215,8 @@ fn decode_u8_samples(
                 .collect::<Option<Vec<_>>>()?;
 
             Some(if bits_per_component == 8 {
-                decode_8bit_samples(data, num_components, &lut)
+                // Fork: excess bytes in a raw stream are not image samples.
+                decode_8bit_samples(&data[..data.len().min(capacity)], num_components, &lut)
             } else {
                 decode_packed_samples(
                     data,
@@ -247,6 +248,7 @@ fn decode_u8_samples(
             data.as_chunks::<2>()
                 .0
                 .iter()
+                .take(capacity)
                 .enumerate()
                 .map(|(index, value)| {
                     decode_component(

@@ -335,3 +335,37 @@ fn sampled_function_expansion_is_bounded_before_it_is_allocated() {
     assert_eq!(refusals.undecoded, 1);
     assert!(largest < MIB, "largest allocation {largest} bytes");
 }
+
+#[test]
+fn slow_sample_paths_ignore_bytes_after_the_last_pixel() {
+    let raw = vec![0_u8; 4 * MIB];
+    for parameters in ["8 /Decode [0.1 0.9]", "16"] {
+        let image = BLACK_GREY.replace("Component 8", &format!("Component {parameters}"));
+        let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (&image, &raw), &[]));
+        assert_eq!(alpha, 255);
+        assert_eq!(refusals, Refusals::default());
+        assert!(largest < MIB, "{parameters}: allocated {largest} bytes");
+    }
+}
+
+#[test]
+fn device_n_bounds_the_widest_alternate_before_converting_samples() {
+    // At 2049 rows, two and three bytes per pixel fit, but four exceed 64 MiB.
+    let tint = "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [1 1 1 1] /N 1 >>";
+    let nested = format!("[/DeviceN [/A /B] /DeviceCMYK {tint}]");
+    for alternate in ["/DeviceCMYK", nested.as_str()] {
+        let image = |rows| {
+            format!(
+                "<< /Type /XObject /Subtype /Image /Width 8192 /Height {rows} \
+                 /ColorSpace [/DeviceN [/C /D] {alternate} {tint}] /BitsPerComponent 1 >>"
+            )
+        };
+        let (alpha, refusals, largest) = render(&pdf("10 0 0 10 0 0", (&image(2049), &[0]), &[]));
+        assert_eq!(alpha, 0);
+        assert_eq!(refusals.undecoded, 1);
+        assert!(largest < MIB, "allocated {largest} bytes before refusal");
+        let (alpha, refusals, _) = render(&pdf("10 0 0 10 0 0", (&image(1), &[0; 2048]), &[]));
+        assert_eq!(alpha, 255);
+        assert_eq!(refusals, Refusals::default());
+    }
+}
