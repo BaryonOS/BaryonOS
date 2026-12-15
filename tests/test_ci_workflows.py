@@ -2711,6 +2711,21 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
+    def test_scene_optimisation_is_local_to_checked_host_tests(self):
+        script = self.step("host-checks", "scene-host.txt")["run"]
+        lines = script.replace("\\\n", " ").splitlines()
+        command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
+        cargo = command.index("cargo")
+        settings = dict(arg.split("=", 1) for arg in command[:cargo])
+        self.assertEqual(settings["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
+        self.assertEqual(settings["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
+        self.assertIn("CARGO_PROFILE_TEST_OPT_LEVEL", settings)
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+            "sdk/examples/window-session/Cargo.toml", "2>&1",
+        ])
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), len(settings))
+
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
         self.assert_gated_root(job)
