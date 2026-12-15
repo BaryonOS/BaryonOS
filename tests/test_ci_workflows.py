@@ -1356,7 +1356,7 @@ class WorkflowContractTests(unittest.TestCase):
         step = self.host_python_step()
         for key in ("if", "continue-on-error", "shell"):
             self.assertNotIn(key, step)
-        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
         self.assert_host_python_lanes(step["run"])
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
