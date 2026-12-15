@@ -578,7 +578,29 @@ backstop or a filter change with its own verification (#494).
 
 **Results.** merge-hold lists the Actions runs for the pull request head
 (`/actions/runs?head_sha=<head>&event=pull_request`, every page, by id, with a
-check that the count reaches `total_count`). A run counts only with the
+check that the count reaches `total_count`). The Actions index can still omit
+complete runs, as observed on #1080. Even a list containing each expected
+workflow path can omit a newer run. Each pull request gate report therefore
+reads all pages of GitHub Actions checks for the commit. It extracts numeric
+run IDs from repository job links and never requests those URLs. It retrieves
+additional runs directly from the repository Actions API. Each check must
+agree with the run ID, commit and check suite, including for indexed runs.
+A distinct fork with the same commit cannot supply evidence for this PR.
+Missing provenance for a potentially applicable run stays pending even if an
+older success exists. The workflow path, check suite and PR binding must stay
+stable across job reads. Duplicate IDs, inconsistent counts or suites,
+malformed records and more than 32 additional run IDs block the decision.
+Check conclusions never supply a gate verdict. When several qualifying runs
+share a workflow path, the report refreshes their attempts before comparing
+start times. Competing attempts require valid UTC timestamps. Only a first
+attempt can fall back to creation time. If the winning attempt or start time
+changes during job verification, a fresh report must determine the order.
+A regressing attempt, a changed binding or more than 32 competing runs
+across the report blocks the decision. The usual job and attempt checks
+apply to the winner. Wait polls make no additional requests. Merge-group
+checks are unchanged.
+
+A run counts only with the
 pull_request event, that head SHA, the pull request's head branch, this
 repository and the pull request's head repository, and the workflow `path`.
 The run must also list this pull request's number and base branch among its
