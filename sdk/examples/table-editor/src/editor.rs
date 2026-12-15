@@ -33,6 +33,7 @@ pub enum Refusal {
     NotANumber,
     NumberTooLarge,
     HeaderInUse,
+    LastColumn,
     Table(Error),
 }
 
@@ -227,8 +228,8 @@ impl Editor {
             self.navigation_key(event.key, shift, control, alt)
         };
         match result {
-            Ok(Change::None) => return,
-            Ok(Change::View) => self.refusal = None,
+            Ok(Change::None) if self.refusal.is_none() => return,
+            Ok(Change::None | Change::View) => self.refusal = None,
             Ok(Change::Content) => {
                 self.refusal = None;
                 self.edits += 1;
@@ -409,7 +410,12 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, true, false, false) => {
-                table(self.table.delete_column(column))?;
+                self.table
+                    .delete_column(column)
+                    .map_err(|error| match error {
+                        Error::ColumnLimit => Refusal::LastColumn,
+                        other => Refusal::Table(other),
+                    })?;
                 self.kinds.remove(column);
                 self.column = column.min(self.table.columns().saturating_sub(1));
                 return Ok(Change::Content);
