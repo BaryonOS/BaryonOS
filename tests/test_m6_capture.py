@@ -68,7 +68,7 @@ class HostLogRouting(unittest.TestCase):
                 suite.symlink_to(outside)
                 with self.assertRaisesRegex(ValueError, "evidence source"):
                     tool.capture()
-                self.assertFalse((self.root / "docs" / "verification" / phase).exists())
+                self.assertFalse(tool.archive_destination().exists())
 
     def test_suite_and_guest_reports_refuse_source_links(self):
         self.write_fixture('.stderr.txt')
