@@ -443,27 +443,19 @@ fn unsupported_scale_or_cramped_geometry_is_refused() {
     }
 }
 
-/// Compare actual app tiles with one independently positioned font line. This
-/// also asserts that the complete glyph height stays above the real footer.
-fn visible_text(
+// Compares one rendered text line against the app tiles using an
+// independently positioned font. Layout assertions (viewport width, footer
+// clearance) stay with the callers; this helper only does the pixel comparison.
+fn check_line(
     app: &App,
     (width, height): (u32, u32),
-    scale: u32,
-    (x, y): (u32, u32),
+    (left, top): (u32, u32),
     text: &str,
+    font: Font,
     background: u32,
     color: u32,
 ) {
-    if text.is_empty() {
-        return;
-    }
-    let font = Font::new(Size::Body, Weight::Regular, scale == 2);
-    let (left, top, w, h) = (x * scale, y * scale, font.measure(text), font.height());
-    assert!(left + w <= width, "line is wider than its viewport: {text}");
-    assert!(
-        top + h <= height - 32 * scale,
-        "line is hidden under the footer: {text}"
-    );
+    let (w, h) = (font.measure(text), font.height());
     let mut expected = vec![background; (w * h) as usize];
     Canvas::new(Rect::new(0, 0, w, h), &mut expected)
         .unwrap()
@@ -490,7 +482,61 @@ fn visible_text(
         .enumerate()
         .find(|(_, (a, e))| a != e)
     {
-        panic!("visible line differs: {text}, scale={scale}, height={height}, pixel={at}, actual={actual:06x}, expected={expected:06x}");
+        panic!("visible line differs: {text}, width={width}, height={height}, pixel={at}, actual={actual:06x}, expected={expected:06x}");
+    }
+}
+
+fn visible_text(
+    app: &App,
+    (width, height): (u32, u32),
+    scale: u32,
+    (x, y): (u32, u32),
+    text: &str,
+    background: u32,
+    color: u32,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+    let (left, top, w, h) = (x * scale, y * scale, font.measure(text), font.height());
+    assert!(left + w <= width, "line is wider than its viewport: {text}");
+    assert!(
+        top + h <= height - 32 * scale,
+        "line is hidden under the footer: {text}"
+    );
+    check_line(
+        app,
+        (width, height),
+        (left, top),
+        text,
+        font,
+        background,
+        color,
+    );
+}
+
+#[test]
+fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
+    for scale in [1u16, 2] {
+        let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
+        let scale = u32::from(scale);
+        let hint = expected("Arrows to scroll", "Blader met pijltjes");
+        for key in [PhysicalKey::Enter, PhysicalKey::End] {
+            press(&mut app, key);
+            assert!(app.semantics().open);
+            let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+            assert!(24 * scale + font.measure(hint) < (320 - 144) * scale);
+            check_line(
+                &app,
+                (320 * scale, 176 * scale),
+                (24 * scale, (176 - 24) * scale),
+                hint,
+                font,
+                theme::MATERIAAL.surface,
+                theme::MATERIAAL.muted,
+            );
+        }
     }
 }
 
