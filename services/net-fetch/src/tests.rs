@@ -477,6 +477,20 @@ fn no_content_is_empty_success() {
 }
 
 #[test]
+fn headerless_no_content_is_empty_success() {
+    let mut fake = Fake::new(b"HTTP/1.1 204 No Content\r\n\r\n", 208);
+    let mut sink = Collect::default();
+    assert_eq!(run(&mut fake, &mut sink).unwrap().delivered, 0);
+    assert_eq!(sink.begins, [Some(0)]);
+    // Both framing headers stay refused, also on a 204.
+    let mut fake = Fake::new(
+        b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n",
+        208,
+    );
+    assert_eq!(fails_before_begin(&mut fake), Error::Malformed);
+}
+
+#[test]
 fn timeouts_from_the_tick_budget() {
     let short = Limits {
         ticks: 50,

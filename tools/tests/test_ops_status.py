@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 import io
 import json
@@ -59,6 +60,47 @@ class OpsStatusTest(unittest.TestCase):
             self.assertEqual(self.run_(["queue"], self.snap(**{"7": bad}))[0], 2)
             self.assertEqual(self.run_(["pr", "7"], self.snap(**{"7": bad}))[0], 2)
 
+    def test_invalid_status_never_looks_like_an_empty_queue(self):
+        missing_queue = {k: v for k, v in PR.items() if k != "queued"}
+        invalid = [{"head": "not-a-sha"}, {"pending": -1}, {"pending": True},
+                   {"open_threads": 1.5}, {"mss": []}, {"rollup": "YES"},
+                   {"queued": False}, {"qpos": 1}, {"queued": "QUEUED", "qpos": 0},
+                   {"failing": ["line\nbreak"]}]
+        for bad in [missing_queue, *({**PR, **fields} for fields in invalid)]:
+            with self.subTest(bad=bad):
+                self.assertEqual(self.run_(["queue", "--json"], self.snap(**{"7": bad})), (2, ""))
+        self.assertEqual(self.run_(["queue"], self.snap(**{"bad": PR})), (2, ""))
+
+    def test_duplicate_keys_cannot_hide_queued_prs(self):
+        queued = json.dumps({**PR, "queued": "QUEUED"})
+        inactive = json.dumps(PR)
+        records = '{"7": ' + queued + '}'
+        for fields in ('"prs": ' + records + ', "prs": {}',
+                       '"prs": {"7": ' + queued + ', "7": ' + inactive + '}',
+                       '"prs": ' + records.replace('"QUEUED"', '"QUEUED", "queued": null')):
+            with self.subTest(fields=fields), tempfile.NamedTemporaryFile("w") as f:
+                f.write('{"observed": "2026-12-10T15:58:00Z", "main": "1234567890", ' + fields + '}')
+                f.flush()
+                self.assertEqual(self.run_(["queue", "--json"], {ops_status.ENV: f.name}), (2, ""))
+
+    def test_legacy_draft_state_does_not_hide_other_prs(self):
+        env = self.snap(**{"7": {**PR, "queued": "QUEUED", "qpos": 1},
+                           "8": {**PR, "draft": True, "mss": "DRAFT"}})
+        code, result = self.run_(["queue", "--json"], env)
+        self.assertEqual(code, 0)
+        self.assertEqual(list(json.loads(result)["prs"]), ["7"])
+        self.assertEqual(self.run_(["pr", "8"], env)[0], 0)
+
+    def test_only_status_fields_leave_the_snapshot(self):
+        env = self.snap(**{"7": {**PR, "unrelated": "omit-this"}})
+        code, result = self.run_(["--json", "pr", "7"], env)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(result)["prs"]["7"], PR)
+        for env in (self.snap("omit-this"), {ops_status.ENV: "omit-this/nonexistent.json"}):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.run_(["pr", "7"], env), (2, ""))
+            self.assertNotIn("omit-this", err.getvalue())
+
     def test_non_string_main_fails_closed(self):
         f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
         json.dump({"observed": "2026-12-10T15:58:00Z", "main": 1, "prs": {"7": PR}}, f)
@@ -68,7 +110,7 @@ class OpsStatusTest(unittest.TestCase):
 
     def test_review_round_four(self):
         env = self.snap()
-        self.assertEqual(self.run_(["pr", "7", "--head", ""], env)[0], 2)  # empty --head must not skip the check
+        self.assertEqual(self.run_(["pr", "7", "--head", ""], env)[0], 64)  # empty --head must not skip the check
         self.assertEqual(self.run_(["bogus"], env)[0], 64)  # usage error is not "snapshot unavailable"
         late = NOW + datetime.timedelta(seconds=0.5)  # 600.5 s must not truncate to an accepted 600 s
         self.assertEqual(ops_status.run(["pr", "7"], env=self.snap("2026-12-10T15:50:00Z"), out=io.StringIO(), now=late), 3)
@@ -85,7 +127,13 @@ class OpsStatusTest(unittest.TestCase):
         env = self.snap()
         self.assertEqual(self.run_(["pr", "7", "--head", "ABCDEF0"], env)[0], 0)
         self.assertEqual(self.run_(["pr", "7", "--head", "abcdef1"], env)[0], 5)
-        self.assertEqual(self.run_(["pr", "7", "--head", "abc"], env)[0], 2)
+        self.assertEqual(self.run_(["pr", "7", "--head", "abc"], env)[0], 64)
+
+    def test_head_usage_errors_precede_snapshot_lookup(self):
+        for args in (["7", "8", "--head", "abcdef0"], ["7", "--head", "invalid"],
+                     ["7", "--head", "a" * 41], ["7", "--head", "abcdef"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_(["pr", *args], {}), (64, ""))
 
     def test_queue_sorted_by_position(self):
         q = lambda pos: {**PR, "queued": "QUEUED", "qpos": pos}  # noqa: E731

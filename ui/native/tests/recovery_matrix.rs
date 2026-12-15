@@ -57,7 +57,7 @@ use volume_core::{
     wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
 
-const GENERIC: &str = "Handeling mislukt. Je tekst blijft open.";
+const GENERIC: &str = nieuw_os_graphics::text::labels::UI.fs_failed;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fault {
@@ -303,7 +303,9 @@ fn recovery_row(fault: Fault) {
 
         if fault == Fault::ProtocolAtCommit {
             assert!(ui.document().is_uncertain() && !ui.view().can_save);
-            assert!(nodes.iter().all(|n| !n.label.contains("Opnieuw")));
+            assert!(nodes
+                .iter()
+                .all(|n| !n.label.contains("Opnieuw") && !n.label.contains("Retry")));
             assert!(!save.enabled && !save.focused);
         }
         if matches!(fault, Fault::ProtocolAtBegin | Fault::Interrupted) {
@@ -406,7 +408,9 @@ fn sr07_deny_has_specific_copy() {
     );
     // Access also answers READ, so the copy must not claim a save was attempted.
     assert!(
-        !deny.contains("opslaan") && !deny.contains("opgeslagen"),
+        !deny.contains("opslaan")
+            && !deny.contains("opgeslagen")
+            && !deny.to_ascii_lowercase().contains("save"),
         "{deny:?}"
     );
 }
