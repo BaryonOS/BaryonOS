@@ -25,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -145,6 +146,23 @@ def isolate(parent_namespaces):
             raise RuntimeError("The TLS1 namespace has a default route")
 
 
+def await_peer(stream, timeout):
+    """Bound even a partial line from a live peer. The runner is Linux-only."""
+    expected = b'{"ready":true}\n'
+    deadline = time.monotonic() + timeout
+    received = bytearray()
+    while len(received) < len(expected):
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([stream], [], [], left)[0]:
+            raise TimeoutError("TEST peer readiness deadline")
+        chunk = os.read(stream.fileno(), len(expected) - len(received))
+        if not chunk:
+            raise RuntimeError("Missing TEST peer readiness")
+        received.extend(chunk)
+        if not expected.startswith(received):
+            raise RuntimeError("Unexpected TEST peer readiness")
+
+
 def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
     feature, leaf, _ = CASES[case]
     isolate(parent_namespaces)
@@ -179,22 +197,33 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
                   started_utc=datetime.now(timezone.utc).isoformat(), qemu_sha256=sha256(Path(qemu)),
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     log = directory / "peer.json"
-    peer = subprocess.Popen([peer_binary, str(FIXTURES), str(PORT), str(PROBE_PORT), leaf, str(timeout), str(log)],
-                            stdout=subprocess.PIPE, text=True)
+    begin = time.monotonic()
+    report.update(raw_qemu_exit=None, timed_out=False)
+    stage = "peer launch"
     try:
-        if peer.stdout.readline().strip() != '{"ready":true}':
-            raise RuntimeError("TEST peer did not start")
-        begin = time.monotonic()
-        rc, stdout_raw, stderr_raw, timed_out, overflow = execute_native(command, env, timeout=timeout)
-        report.update(command=command, duration_s=time.monotonic() - begin, raw_qemu_exit=rc,
-                      timed_out=timed_out, output_overflow=overflow,
-                      stdout_sha256=hashlib.sha256(stdout_raw).hexdigest())
-        log.with_suffix(".stop").touch()
-        peer.wait(timeout=30)
-    finally:
-        if peer.poll() is None:
-            peer.kill()
-    try:
+        peer = subprocess.Popen([peer_binary, str(FIXTURES), str(PORT), str(PROBE_PORT), leaf, str(timeout), str(log)],
+                                stdout=subprocess.PIPE)
+        try:
+            stage = "peer readiness"
+            await_peer(peer.stdout, min(10, timeout))
+            stage = "guest execution"
+            started = time.monotonic()
+            rc, stdout_raw, stderr_raw, timed_out, overflow = execute_native(command, env, timeout=timeout)
+            report.update(command=command, duration_s=time.monotonic() - started, raw_qemu_exit=rc,
+                          timed_out=timed_out, output_overflow=overflow,
+                          stdout_sha256=hashlib.sha256(stdout_raw).hexdigest())
+            stage = "peer shutdown"
+            log.with_suffix(".stop").touch()
+            if peer.wait(timeout=30) != 0:
+                raise RuntimeError("TEST peer exited unsuccessfully")
+        finally:
+            try:
+                if peer.poll() is None:
+                    peer.kill()
+                    peer.wait(timeout=5)
+            finally:
+                peer.stdout.close()
+        stage = "evidence"
         stdout, stderr = record_streams(directory, stdout_raw, stderr_raw)
         report.update(stdout=stdout, stderr=stderr)
         evidence = json.loads(private_path(log, regular=True).read_text(encoding="utf-8"))
@@ -207,11 +236,15 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         if validate_build(frozen, feature) != manifest or source_hash() != frozen:
             raise ValueError("Source/build/user artifacts changed during run")
         report["passed"] = True
-    except (ValueError, KeyError, TypeError, OSError) as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        # Process errors can contain private paths and full command lines.
+        detail = f": {error}" if stage == "evidence" and isinstance(error, ValueError) else ""
+        report["error"] = f"{stage}: {type(error).__name__}{detail}"
+        report["timed_out"] |= isinstance(error, (TimeoutError, subprocess.TimeoutExpired))
+    report.setdefault("duration_s", time.monotonic() - begin)
     publish_json(directory / "result.json", report)
     publish_json(BUILD / f"tls1-{case}-report.json", report)
-    print(json.dumps({"case": case, "passed": report["passed"], "raw_qemu_exit": rc,
+    print(json.dumps({"case": case, "passed": report["passed"], "raw_qemu_exit": report["raw_qemu_exit"],
                       "duration_s": round(report["duration_s"], 3),
                       "principal": report.get("observed", {}).get("principal"),
                       "error": report.get("error"), "run_directory": rel}))

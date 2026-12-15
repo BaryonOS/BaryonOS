@@ -3,6 +3,11 @@
 product-image TEST-material check; no QEMU or native evidence."""
 from __future__ import annotations
 import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+from unittest.mock import Mock, patch
 import sys
 import unittest
 from pathlib import Path
@@ -76,6 +81,73 @@ class Verdict(unittest.TestCase):
                        dict(exchange=False)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 runner.evaluate("positive", 33, False, serial("positive"), dict(PEERS["positive"], **change))
+
+
+class FailedRun(unittest.TestCase):
+    def exercise(self, stage):
+        parent = ROOT / "build"
+        parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            root = Path(tmp)
+            (root / "esp").mkdir()
+            (root / "code").write_bytes(b"fixture")
+            peer = Mock()
+            peer.poll.return_value = None
+            peer.wait.side_effect = [subprocess.TimeoutExpired("peer", 30), -9] if stage == "shutdown" else [-9]
+            summary = root / "tls1-positive-report.json"
+            summary.write_text('{"passed":true}', encoding="utf-8")
+            with (patch.object(runner, "BUILD", root),
+                  patch.object(runner, "isolate"),
+                  patch.object(runner, "validate_build", return_value={}),
+                  patch.object(runner, "environment", return_value={"PATH": ""}),
+                  patch.object(runner, "firmware", return_value=(root / "code", root / "code")),
+                  patch.object(runner.shutil, "which", return_value=sys.executable),
+                  patch.object(runner.subprocess, "check_output", return_value="fixture"),
+                  patch.object(runner.subprocess, "Popen", return_value=peer) as launch,
+                  patch.object(runner, "await_peer", create=True) as ready,
+                  patch.object(runner, "execute_native", return_value=(33, b"", b"", False, False)) as vm):
+                if stage == "spawn":
+                    launch.side_effect = OSError("private-path")
+                elif stage == "ready":
+                    ready.side_effect = RuntimeError("no response")
+                elif stage == "guest":
+                    vm.side_effect = subprocess.TimeoutExpired("qemu", 1)
+                result = runner.run_tls1("positive", 1, "source", "peer", [])
+            self.assertFalse(result["passed"])
+            self.assertIn("error", result)
+            self.assertNotIn("private-path", result["error"])
+            self.assertEqual(json.loads(summary.read_text()), result)
+            run = Path(result["run_directory"])
+            self.assertEqual(json.loads((run / "result.json").read_text()), result)
+            if stage != "spawn":
+                peer.kill.assert_called_once()
+                self.assertEqual(peer.wait.call_count, 2 if stage == "shutdown" else 1)
+            if stage in ("spawn", "ready"):
+                vm.assert_not_called()
+
+    def test_guest_and_peer_errors_replace_both_verdicts(self):
+        for stage in ("spawn", "ready", "guest", "shutdown"):
+            with self.subTest(stage=stage):
+                self.exercise(stage)
+
+    def test_partial_readiness_line_has_a_deadline(self):
+        read, write = os.pipe()
+        with os.fdopen(read, "rb") as stream, os.fdopen(write, "wb", buffering=0) as writer:
+            writer.write(b'{"ready":')
+            with self.assertRaises(TimeoutError):
+                runner.await_peer(stream, 0.02)
+
+    def test_ready_line_must_match_exactly(self):
+        for line in (b'{"ready":true}\n', b'{"ready":false}\n', b'{"ready":true}'):
+            read, write = os.pipe()
+            with os.fdopen(read, "rb") as stream:
+                with os.fdopen(write, "wb") as writer:
+                    writer.write(line)
+                if line == b'{"ready":true}\n':
+                    runner.await_peer(stream, 1)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        runner.await_peer(stream, 1)
 
 
 class ProductImage(unittest.TestCase):
