@@ -241,7 +241,8 @@ mod native {
     static mut OBSERVER: Observer = Observer::new();
 
     fn observer() -> &'static mut Observer {
-        // SAFETY: KERNEL held, IF=0 fixture callbacks. No accessor borrow
+        // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
+        // fixture callbacks. No accessor borrow
         // crosses scheduling, IPC, another accessor or user execution.
         unsafe { &mut *ptr::addr_of_mut!(OBSERVER) }
     }

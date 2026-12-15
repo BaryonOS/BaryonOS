@@ -505,6 +505,7 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         failures = [line for line in stdout.splitlines() if line.startswith("SYSTEM:FAIL:")]
         known = {"SYSTEM:FAIL:APP_OR_INIT_RESULT", "SYSTEM:FAIL:TIMEOUT", "SYSTEM:FAIL:RANDOM_PROBE_FAULT",
                  "SYSTEM:FAIL:POWER_EVIDENCE", "SYSTEM:FAIL:POWER_GATE", "SYSTEM:FAIL:POWER_RETURNED",
+                 "SYSTEM:FAIL:SERVICE_STATE",
                  "SYSTEM:FAIL:SUSPEND_EVIDENCE", "SYSTEM:FAIL:S3_LOCK_BUSY_EVIDENCE"}
         reason = failures[0] if len(failures) == 1 and failures[0] in known else "unclassified"
         if reason == "SYSTEM:FAIL:APP_OR_INIT_RESULT":

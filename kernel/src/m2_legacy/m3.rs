@@ -1,5 +1,7 @@
 //! Ring-3 experiment. The opt-in SMP profile serializes shared M3 mutations;
 //! each CPU retains its own running-process identity and entry stack.
+//! Explicit paths share unchanged modules with m2 while retaining this parent
+//! scope and the legacy entry-serialization contract.
 use super::{
     arch,
     paging::{self, Paging},
@@ -22,8 +24,10 @@ use core::{
 use kernel_core::pressure::{Level as MemoryPressure, ReclaimBudget};
 use kernel_core::{user, Frames, Kind, Owner, PAGE};
 #[cfg(feature = "display-input")]
+#[path = "../m2/m3/display.rs"]
 mod display;
 #[cfg(feature = "native-display-probe")]
+#[path = "../m2/m3/display_fixture.rs"]
 mod display_fixture;
 #[cfg(feature = "fpu-context")]
 mod fpu;
@@ -68,6 +72,7 @@ mod cap_bench;
     feature = "native-system-materiaal",
     not(feature = "native-window-session")
 ))]
+#[path = "../m2/m3/desktop.rs"]
 mod desktop;
 #[cfg(feature = "native-keyring")]
 #[cfg_attr(feature = "native-system", allow(dead_code))]
@@ -79,8 +84,10 @@ mod network;
 #[cfg(feature = "native-qsim")]
 mod qsim;
 #[cfg(feature = "native-qsim-job")]
+#[path = "../m2/m3/qsim_job.rs"]
 mod qsim_job;
 #[cfg(feature = "native-sdk-app")]
+#[cfg_attr(not(feature = "native-ipc-wait"), path = "../m2/m3/sdk_app.rs")]
 #[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
 mod sdk_app;
 #[cfg(feature = "native-supervisor")]
@@ -146,8 +153,10 @@ compile_error!(
 ))]
 compile_error!("choose one diagnostic process manifest; product services are not excluded");
 #[cfg(feature = "native-system-images")]
+#[path = "../m2/m3/image_fixture.rs"]
 mod image_fixture;
 #[cfg(feature = "native-system-random")]
+#[path = "../m2/m3/random_fixture.rs"]
 mod random_fixture;
 #[cfg(all(
     feature = "native-keyring",

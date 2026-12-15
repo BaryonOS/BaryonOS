@@ -31,6 +31,8 @@ import window_library
 
 FEATURE = "native-window-session-probe"
 KEYLOCK_FEATURE = "native-window-session-keylock"
+AUTH_FEATURE = "native-window-session-auth"
+AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
 XHCI_SESSION_FEATURE = "session-xhci-hid"
 READONLY_FEATURE = window_library.READONLY_FEATURE
 READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
@@ -529,6 +531,14 @@ def check_keylock_shutdown(raw: bytes, status: int, *, apps: bool = False) -> No
         raise ValueError("Missing, repeated or out-of-order key erasure or shutdown evidence")
 
 
+def check_auth_shutdown(raw: bytes, status: int) -> None:
+    """Require the dedicated AUTH syscall before erasure. No sign-in claim."""
+    check_keylock_shutdown(raw, status)
+    expected = (b"WINDOW:MANIFEST:PASS", AUTH_QUERY, b"SYSTEM:LOCK:LOCKED")
+    if tuple(line for line in raw.split(b"\n")[:-1] if line in expected) != expected:
+        raise ValueError("Missing, repeated or out-of-order AUTH epoch query")
+
+
 def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
     switcher_geometry(scale)
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
@@ -537,7 +547,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
-    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE):
+    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
         loader = "desktop-mode"
@@ -553,7 +563,8 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                          f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
-    if len(apps) != len(NAMES) or {a["name"] for a in apps} != NAMES:
+    expected_apps = NAMES | {"window-auth"} if feature == AUTH_FEATURE else NAMES
+    if len(apps) != len(expected_apps) or {a["name"] for a in apps} != expected_apps:
         raise ValueError("Wrong native app set")
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
     for app in apps:
@@ -588,7 +599,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False) -> dict:
+        xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
+        auth_shutdown: bool = False) -> dict:
+    if auth_shutdown and keylock_shutdown:
+        raise ValueError("Choose exactly one shutdown profile")
+    keylock_shutdown = keylock_shutdown or auth_shutdown
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -624,7 +639,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (AUTH_FEATURE if auth_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
@@ -932,7 +947,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                        "scope": "actual group rebind only; no full-frame, work, disk or cleanup acceptance"}
                 control.command("quit")
             elif keylock_shutdown:
-                raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK"))
+                raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK")
+                              and (not auth_shutdown or AUTH_QUERY + b"\n" in raw))
                 if b"SYSTEM:LOCK:LOCKED" in raw or b"POWER:S5:WRITE" in raw:
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
@@ -1707,7 +1723,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     raise ValueError("Public session route did not shut down with verified cleanup")
                 report["session_route_gate"] = True
             elif keylock_shutdown:
-                check_keylock_shutdown(raw, process.returncode)
+                if auth_shutdown:
+                    check_auth_shutdown(raw, process.returncode)
+                    report["auth_epoch_query"] = True
+                else:
+                    check_keylock_shutdown(raw, process.returncode)
                 report["keylock_shutdown"] = True
             elif diagnostic:
                 if process.returncode != 0:
@@ -1803,6 +1823,8 @@ if __name__ == "__main__":
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--auth-shutdown", action="store_true",
+                        help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
                         help="With --smoke-only, require LOCK and F10 guest shutdown in native-window-session-keylock")
     parser.add_argument("--recovery-handshake-only", action="store_true")
@@ -1836,4 +1858,5 @@ if __name__ == "__main__":
                             leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
-                            xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown)["passed"] else 1)
+                            xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
+                            auth_shutdown=args.auth_shutdown)["passed"] else 1)

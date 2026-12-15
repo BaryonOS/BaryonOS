@@ -3,7 +3,12 @@
 //! The observer reads private result words only while their process is alive.
 use super::*;
 #[cfg(feature = "native-system-materiaal-probe")]
-#[path = "desktop_gate.rs"]
+// The current desktop also tracks deleted items. Legacy keeps its own gate.
+#[cfg_attr(
+    feature = "native-smp-legacy",
+    path = "../../m2_legacy/m3/desktop_gate.rs"
+)]
+#[cfg_attr(not(feature = "native-smp-legacy"), path = "desktop_gate.rs")]
 mod gate;
 use capability_core::{BlockScope, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND};
 
@@ -73,7 +78,8 @@ static mut OBSERVATION: Observation = Observation {
     sample_tick: u64::MAX,
 };
 fn observation() -> &'static mut Observation {
-    // SAFETY: KERNEL held, IF=0, nonreentrant scheduler callbacks. No borrow is
+    // SAFETY: IF=0; KERNEL (m2) or M3Guard/single-CPU entry (legacy) serializes
+    // nonreentrant scheduler callbacks. No borrow is
     // held over cleanup/scheduling or a nested call to this accessor.
     unsafe { &mut *ptr::addr_of_mut!(OBSERVATION) }
 }

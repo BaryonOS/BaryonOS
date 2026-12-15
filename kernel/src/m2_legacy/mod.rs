@@ -7,6 +7,7 @@ mod arch;
 mod m3;
 pub(crate) mod paging;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
+#[path = "../m2/rtc.rs"]
 mod rtc;
 #[cfg(feature = "native-smp")]
 mod smp;

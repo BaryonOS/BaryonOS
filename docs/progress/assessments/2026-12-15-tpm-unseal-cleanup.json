@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "8550e47090c5dc1190e248ae46d19480f8b4cb2a",
+  "assessment_basis": "parent_commit",
+  "branch": "h/o2-recovery-codec-20261210",
+  "task": "O2 software TPM policy session cleanup on failed Unseal",
+  "previous_score": 46,
+  "summary": "Both host fixture paths wipe decoded data on transport failure and preserve the original error on cleanup failure. Three regression tests, 73 driver tests, 30 runner tests and the fresh swtpm example passed. This does not establish hardware recovery, legacy policy migration or full B01/B02 acceptance."
+}

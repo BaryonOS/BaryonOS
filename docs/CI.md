@@ -65,15 +65,25 @@ No component test or native test case was removed for this change.
 | Component | Version/selection | Managed in |
 |---|---|---|
 | Runner | Default `ubuntu-24.04`, Linux x64 | `.github/workflows/` |
-| Python | 3.12.12 | `.github/actions/setup-python/action.yml` |
-| PyYAML for host tests | 6.0.3, hashed CPython 3.12/Linux x64 wheel | `setup-python/requirements.txt` |
-| Rust | 1.90.0; existing 1.91.1 checks retained | Toolchain files and workflow steps |
+| Python on Ubuntu 24.04 | [3.15.3](https://www.python.org/downloads/release/python-3153/) | `.github/actions/setup-python/action.yml` |
+| PyYAML for host tests | [6.0.5](https://pypi.org/project/PyYAML/6.0.5/), hashed CPython 3.15/Linux x64 wheel | `setup-python/requirements.txt` |
+| Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
+| Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
 | Node | 24.22.1 for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU x86/common/data | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
 | OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
 | swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Native-system and Copilot |
+
+Dependabot checks the CI Python requirements weekly and can open one version
+update at a time. Each update requires verification of the
+[PyYAML release](https://github.com/yaml/pyyaml/releases/tag/6.0.5),
+or [coverage.py release](https://coverage.readthedocs.io/en/7.18.0/changes.html),
+the applicable licence (MIT or Apache-2.0) and the Linux x64 wheel digest.
+Both installations require matching hashes and binary packages and disable
+dependency resolution. Only the host-quality job installs coverage.py.
+The separate Ubuntu 26.04 system-Python profile retains its own version check.
 
 The 17 regular QEMU job definitions plus Copilot reuse one installation from
 a pinned package bundle (release `ci-qemu-apt-20261111-r2`, ADR-CI-QEMU-BUNDLE-20261111).

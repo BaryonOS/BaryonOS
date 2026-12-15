@@ -1212,16 +1212,19 @@ class PowerHarnessTests(unittest.TestCase):
 
     def test_incomplete_power_diagnostics_distinguish_failure_markers_without_echoing_serial(self):
         boot = "\n".join((*BOOT, "SYSTEM:MANIFEST:PASS", ""))
-        for reason in ("APP_OR_INIT_RESULT", "POWER_EVIDENCE", "TIMEOUT"):
+        for reason in ("APP_OR_INIT_RESULT", "POWER_EVIDENCE", "SERVICE_STATE", "TIMEOUT"):
             with self.subTest(reason=reason), self.assertRaises(ValueError) as failure:
                 evaluate("power", boot + f"SYSTEM:FAIL:{reason}\n", 35, False)
             self.assertIn(reason, str(failure.exception))
             self.assertIn("SYSTEM:BROKERS:PASS", str(failure.exception))
-        for tail in ("SYSTEM:FAIL:TIMEOUT_EXTRA", "SYSTEM:CASE:EXTRA", "SYSTEM:FAIL:TIMEOUT\nSYSTEM:FAIL:EXTRA"):
+        for tail in ("SYSTEM:FAIL:TIMEOUT_EXTRA", "SYSTEM:CASE:EXTRA", "SYSTEM:FAIL:TIMEOUT\nSYSTEM:FAIL:EXTRA",
+                     "SYSTEM:FAIL:SERVICE_STATE:EXTRA", "SYSTEM:FAIL:SERVICE_STATE\nSYSTEM:FAIL:SERVICE_STATE"):
             with self.subTest(tail=tail), self.assertRaises(ValueError) as failure:
                 evaluate("power", boot + tail + "\n", 35, False)
             self.assertNotIn("EXTRA", str(failure.exception))
             self.assertNotIn("TIMEOUT", str(failure.exception))
+            self.assertNotIn("SERVICE_STATE", str(failure.exception))
+            self.assertTrue(str(failure.exception).endswith("guest marker unclassified"))
 
     def test_power_failure_reports_only_an_unambiguous_guest_checkpoint(self):
         boot = [*BOOT, "SYSTEM:MANIFEST:PASS"]

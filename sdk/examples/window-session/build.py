@@ -18,7 +18,6 @@ TOOLCHAIN = "1.100.0"
 
 def main() -> int:
     env = toolchain_environment()
-    # common.environment intentionally keeps the kernel's 1.90 linker first.
     # Use the matching app linker explicitly, without changing the shell/default.
     version = subprocess.run(["rustc", f"+{TOOLCHAIN}", "-vV"], cwd=ROOT, env=env,
                              text=True, capture_output=True, check=True, timeout=15)
@@ -40,9 +39,10 @@ def main() -> int:
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", *path_remaps(env)]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-window-session-rust190"))
-    target = Path(env["CARGO_TARGET_DIR"])
-    env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
+    target = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
+    env["CARGO_TARGET_DIR"] = str(target)
     features = ["native"]
+    if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
     if "--hid-probe" in sys.argv: features.append("hid-probe")
@@ -55,11 +55,14 @@ def main() -> int:
     if result.returncode:
         return result.returncode
     from build_users import inspect_user
-    binaries = {name: Path(env["CARGO_TARGET_DIR"]).resolve() / "x86_64-unknown-none/release" / name for name in ("window-compositor", "window-init")}
+    binaries = {name: target / "x86_64-unknown-none/release" / name for name in ("window-compositor", "window-init")}
     if "--hid-probe" in sys.argv:
-        binaries["window-hid-probe"] = Path(env["CARGO_TARGET_DIR"]).resolve() / "x86_64-unknown-none/release/window-hid-probe"
+        binaries["window-hid-probe"] = target / "x86_64-unknown-none/release/window-hid-probe"
     extra_env = {"NOS_WINDOW_COMPOSITOR_ELF": str(binaries["window-compositor"]),
                  "NOS_WINDOW_INIT_ELF": str(binaries["window-init"])}
+    if "--auth-principal" in sys.argv:
+        binaries["window-auth"] = target / "x86_64-unknown-none/release/window-auth"
+        extra_env["NOS_WINDOW_AUTH_ELF"] = str(binaries["window-auth"])
     if "--hid-probe" in sys.argv:
         extra_env["NOS_HID_PROBE_ELF"] = str(binaries["window-hid-probe"])
     print(json.dumps({"passed": True, "native_runtime_performed": False,
