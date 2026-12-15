@@ -437,6 +437,17 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertTrue(lost["settled_while_running"])
         self.assertFalse(lost["passed"])
 
+    def test_late_app_crash_after_complete_settle_is_rejected(self):
+        apps = "native-window-session-apps"
+        complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
+                    b"WINDOW:INIT:SNAPSHOT:END\n")
+        for suffix in (b"WINDOW:EXIT_SLOT:00000000000000000010\n",
+                       b"WINDOW:FAULT_SLOT:00000000000000000011\n",
+                       b"WINDOW:INVALID_RETURN_SLOT:00000000000000000009\n"):
+            report = self.run_smoke(10, feature=apps, during=complete, shutdown_suffix=suffix)
+            self.assertTrue(report["settled_while_running"])
+            self.assertFalse(report["passed"])
+
     def test_completed_live_settle_passes(self):
         report = self.run_smoke(10, shutdown_delay=2)
         self.assertTrue(report["passed"])

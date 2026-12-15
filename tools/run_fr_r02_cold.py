@@ -51,12 +51,12 @@ def ready(raw: bytes, feature: str) -> bool:
     """Require the final complete init snapshot for the selected profile."""
     if feature not in (PLAIN, NET, APPS):
         raise ValueError("not a supported product profile")
-    if feature == APPS:
-        return apps_ready(raw)
     lines = raw.split(b"\n")[:-1]
     begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
-    if begin not in lines:
+    if lines.count(b"KERNEL:ENTRY") != 1 or begin not in lines or lines.index(b"KERNEL:ENTRY") > lines.index(begin):
         return False
+    if feature == APPS:
+        return apps_ready(raw)
     final = lines[len(lines) - lines[::-1].index(begin):]
     if final.count(end) != 1:
         return False
@@ -65,6 +65,9 @@ def ready(raw: bytes, feature: str) -> bool:
 
 
 def failure_marker(raw: bytes) -> str | None:
+    # The product permits a reset. Never count the next kernel as a retry-free boot.
+    if raw.splitlines().count(b"KERNEL:ENTRY") > 1:
+        return "repeated KERNEL:ENTRY"
     return next((m.decode() for m in FAILURES if m in raw), None)
 
 
@@ -194,7 +197,7 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
     deadline = start + cold["boot_timeout_s"]
     with open(bundle / "state" / f"qemu-{index:03d}.log", "xb") as log:
         process = subprocess.Popen(
-            [*(["unshare", "--net", "--"] if feature in (NET, APPS) else []),
+            [*(["unshare", "--user", "--map-root-user", "--net", "--"] if feature in (NET, APPS) else []),
              "taskset", "-c", ",".join(map(str, cores)), qemu,
              *launcher_args(script, serial, str(socket_path), feature)],
             cwd=bundle, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
@@ -205,13 +208,16 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raw = (bundle / serial).read_bytes() if (bundle / serial).exists() else b""
             if bad := failure_marker(raw):
                 raise RuntimeError(f"guest failure marker {bad!r}")
+            if (status := process.poll()) is not None:
+                record["raw_exit"] = status
+                raise RuntimeError(f"QEMU exited before readiness (status {status})")
             if ready(raw, feature):
                 elapsed = time.monotonic() - start
                 record["ready_s"] = round(elapsed, 3)
                 if elapsed > cold["boot_timeout_s"]:
                     raise TimeoutError("ready marker seen only after boot_timeout_s")
                 break
-            if process.poll() is not None or time.monotonic() - start > cold["boot_timeout_s"]:
+            if time.monotonic() - start > cold["boot_timeout_s"]:
                 raise TimeoutError("no ready marker within boot_timeout_s")
             time.sleep(0.02)
         busy1, total1 = core_busy(cores)
@@ -261,7 +267,9 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
     finally:
         if control is not None:
             control.close()
-        if process.poll() is None:
+        if (status := process.poll()) is not None:
+            record.setdefault("raw_exit", status)
+        else:
             process.kill()
             process.wait(timeout=10)
         socket_path.unlink(missing_ok=True)
