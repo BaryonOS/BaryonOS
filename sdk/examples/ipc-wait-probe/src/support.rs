@@ -1,6 +1,6 @@
 use core::arch::global_asm;
 
-const STARTUP: u64 = 0x40010000;
+const STARTUP: u64 = 0x40020000;
 
 global_asm!(
     r#"

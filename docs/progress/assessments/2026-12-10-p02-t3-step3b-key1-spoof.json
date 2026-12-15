@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "79f51ad5e578bdf51b004cd2fce2ac1453adc0eb",
+  "assessment_basis": "parent_commit",
+  "branch": "p/p02-t3-step3b-spoof",
+  "task": "P02-T3 slice 3 step 3b (a2): native KEY1 spoof negative on the shared guest RECV (kernel-injected administrator SEND, labelled INJECT marker, teardown revocation)",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Under its own TEST feature the kernel delegates one extra SEND on the guest's shared KEY1 RECV to the administrator before the root closes; the administrator's byte-exact copy of the STATUS reply is dropped as an unknown sender and the real reply is accepted (KEY1_DEMUX [1,1,0,0,0]); the injected SEND is revoked at the administrator's exit. The native NAS gate passes 19/19 stages at 79f51ad5e, and a mutation without the spoof send fails KEY1_DEMUX (raw 35). B N3, the sealed round trip and restore remain open, so P02 stays open.",
+  "criteria": [
+    "P02"
+  ]
+}

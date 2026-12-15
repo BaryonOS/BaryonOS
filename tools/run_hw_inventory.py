@@ -90,6 +90,22 @@ def qmp_functions(buses: list) -> set[tuple[str, str, str, str, str]]:
     return found
 
 
+def open_qmp(path: Path, deadline: float, process) -> tuple[Qmp, int]:
+    """Open QMP while QEMU is still paused by -S.
+
+    The QEMU 8.2 runner occasionally answers an immediate connection without
+    a greeting. No guest instruction has run yet, so one bounded reconnect
+    cannot hide guest behaviour; every other failure is raised unchanged.
+    """
+    for attempt in (1, 2):
+        try:
+            return Qmp(path, deadline, process), attempt
+        except (ValueError, RuntimeError):
+            if attempt == 2 or process.poll() is not None:
+                raise
+    raise AssertionError("unreachable")
+
+
 def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> tuple[dict, dict | None, str | None]:
     """Return (checks, inventory, error) for one captured serial log."""
     spec = CASES[case]
@@ -199,7 +215,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
     spec = CASES.get(case, CASES["plain"])
     arguments = [qemu, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", spec["cpu"],
                  "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none",
-                 "-serial", "stdio", "-nic", "none", "-no-reboot", *spec["devices"],
+                 "-serial", "stdio", "-nic", "none", "-no-reboot", "-S", *spec["devices"],
                  "-qmp", "unix:qmp.sock,server=on,wait=off",
                  "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                  "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
@@ -214,12 +230,14 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
     halted = False
     trace: list = []
     rc = None
+    qmp_attempts = 0
     with (directory / "serial.txt").open("wb") as stdout, (directory / "stderr.txt").open("wb") as stderr:
         process = subprocess.Popen(arguments, cwd=directory, env=env, stdout=stdout,
                                    stdin=subprocess.DEVNULL, stderr=stderr, bufsize=0)
         control = None
         try:
-            control = Qmp(directory / "qmp.sock", deadline, process)
+            control, qmp_attempts = open_qmp(directory / "qmp.sock", deadline, process)
+            control.command("cont")  # the guest starts only after a verified QMP bootstrap
             while True:
                 lines = (directory / "serial.txt").read_bytes().decode("utf-8", "replace").splitlines()
                 if any(line.rstrip("\r") == "HWINV:PASS" or any(m in line for m in FAILURES) for line in lines):
@@ -267,7 +285,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
         scope="QEMU HW-INV inventory by the own IF0 kernel; not physical hardware or a hardware record",
         case=case, kernel_feature=feature, image=image, removed_esp_file=removed, passed=failure is None and error is None and all(checks.values()), checks=checks,
         error=failure, inventory_error=error, qmp_pci=sorted(qmp_pci) if qmp_pci is not None else None,
-        command=arguments, machine=machine, raw_qemu_exit=rc, duration_s=time.monotonic() - start,
+        command=arguments, machine=machine, raw_qemu_exit=rc, qmp_bootstrap_attempts=qmp_attempts, duration_s=time.monotonic() - start,
         source_fingerprint_version=3, source_sha256=frozen,
         base_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),

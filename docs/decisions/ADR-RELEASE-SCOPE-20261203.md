@@ -92,3 +92,12 @@ score changes until that proposal has unanimous consent and its own decision.
 
 **Rollback:** a later owner decision may move an item between items 2 and 4;
 it amends this ADR in place with its date and relay.
+
+**Amendment of 10 December 2026 (item 3):** binding project-owner decision of
+10 December 2026 (about 10:1xZ, `date -u`), item 6, relayed by the PR guard in
+[issue 503, comment 7582382848](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7582382848).
+The per-track rubric-v3 rows are the canonical replacement for the missing
+scope table named in item 3. Specialists decide the concrete targets, formats,
+devices and implementation routes within their mandate. This is not an
+automatic approval of new weights, scores or changed acceptance criteria. All
+mandatory functionality from this ADR is kept.

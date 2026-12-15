@@ -30,7 +30,7 @@ use rustls::{
     ServerConfig, SignatureScheme, SupportedProtocolVersion,
 };
 
-#[cfg(feature = "p3-test")]
+#[cfg(feature = "tls1")]
 pub mod p3;
 
 static TLS13_ONLY: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];

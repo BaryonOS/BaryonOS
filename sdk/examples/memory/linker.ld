@@ -6,15 +6,15 @@ SECTIONS {
   . = 0x40000000;
   .text.entry : ALIGN(4096) { KEEP(*(.text.entry)) } :text
   ASSERT(SIZEOF(.text.entry) > 0 && SIZEOF(.text.entry) <= 0x1000, "memory entry exceeds one page")
-  . = 0x40010000;
+  . = 0x40020000;
   .data : ALIGN(4096) { KEEP(*(.app.startup)) *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(app_startup == 0x40010000, "memory startup layout moved")
-  ASSERT(. <= 0x40011000, "memory app data exceeds one page")
-  . = 0x40014000;
+  ASSERT(app_startup == 0x40020000, "memory startup layout moved")
+  ASSERT(. <= 0x40021000, "memory app data exceeds one page")
+  . = 0x40024000;
   .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :readonly
   ASSERT(SIZEOF(.rodata) <= 0xC000, "memory app rodata exceeds48KiB")
-  . = 0x40020000;
+  . = 0x40030000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   ASSERT(SIZEOF(.text) <= 0x20000, "memory app code exceeds128KiB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }

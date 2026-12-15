@@ -6,10 +6,10 @@ SECTIONS {
   . = 0x40000000;
   .text.entry : ALIGN(4096) { KEEP(*(.text.entry)) } :entry
   ASSERT(SIZEOF(.text.entry) > 0 && SIZEOF(.text.entry) <= 0x1000, "compositor entry exceeds one page")
-  . = 0x40010000;
-  .app.startup : ALIGN(4096) { KEEP(*(.app.startup)) } :startup
-  ASSERT(app_startup == 0x40010000 && SIZEOF(.app.startup) == 1024, "compositor startup layout moved")
   . = 0x40020000;
+  .app.startup : ALIGN(4096) { KEEP(*(.app.startup)) } :startup
+  ASSERT(app_startup == 0x40020000 && SIZEOF(.app.startup) == 1024, "compositor startup layout moved")
+  . = 0x40030000;
   .rodata : ALIGN(4096) { *(.data.rel.ro .data.rel.ro.*) *(.rodata .rodata.*) } :readonly
   ASSERT(SIZEOF(.rodata) <= 0x40000, "compositor font readonly data exceeds256KiB")
   . = 0x40070000;

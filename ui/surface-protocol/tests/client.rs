@@ -979,3 +979,437 @@ scenario!(
     retained_sparse_tile_writes_keep_sequential_retain_coverage,
     retained_sparse_blit_then_sequential_retain_impl
 );
+
+// SUR1 version 2, batched commit replies (R02 L1 design, section 8). A separate
+// harness drives a batch-capable receiver, so the scenarios above stay as is.
+use nieuw_os_surface_protocol::client::BatchTile;
+type Edit = Option<fn(&mut [u8])>;
+struct Batch {
+    host: Host,
+    /// Rewrites published payloads after the client's preflight.
+    send_edit: Edit,
+    /// Rewrites every reply payload.
+    reply_edit: Edit,
+    /// The transport clock, advanced by `tick` on every send call.
+    clock: u64,
+    tick: u64,
+}
+impl Batch {
+    /// Four tiles (32+16 by 8+8 pixels) behind `Receiver::new_retained_batched`.
+    fn new() -> Rc<RefCell<Self>> {
+        Self::sized(48, 16)
+    }
+    /// The same receiver with a `width` by `height` assigned rectangle.
+    fn sized(width: u16, height: u16) -> Rc<RefCell<Self>> {
+        let Ok(host) = Rc::try_unwrap(Host::new_retained()) else {
+            unreachable!()
+        };
+        let mut host = host.into_inner();
+        let geometry = Geometry {
+            width: 800,
+            height: 600,
+            assigned: Rectangle {
+                x: 8,
+                y: 24,
+                width,
+                height,
+            },
+            epoch: 11,
+        };
+        host.receiver = Receiver::new_retained_batched(1, geometry, 100).unwrap();
+        Rc::new(RefCell::new(Self {
+            host,
+            send_edit: None,
+            reply_edit: None,
+            clock: 0,
+            tick: 0,
+        }))
+    }
+    /// The compositor pass: a deferred commit is blitted and sends nothing.
+    fn pump(&mut self) {
+        let h = &mut self.host;
+        while let Ok(message) = h.engine.receive(2, h.ingress) {
+            h.now += 1;
+            let payload = &message.data[..message.len as usize];
+            let reply = match h.receiver.accept(message.sender_pid, h.now, payload) {
+                Ok(Action::Staged) => None,
+                Ok(Action::Info(reply) | Action::Retain(reply)) => Some(reply),
+                Ok(Action::Commit(token)) => {
+                    let blits = &mut h.blits;
+                    h.receiver
+                        .commit_batched(token, h.now, |_, _| {
+                            *blits += 1;
+                            Ok::<(), ()>(())
+                        })
+                        .unwrap()
+                }
+                Err(error) => h.receiver.reject(message.sender_pid, payload, error),
+            };
+            if let Some(reply) = reply {
+                let mut response = Message::new();
+                response.tag = TAG;
+                response.len = reply.bytes().len() as u32;
+                let bytes = &mut response.data[..reply.bytes().len()];
+                bytes.copy_from_slice(reply.bytes());
+                if let Some(edit) = self.reply_edit {
+                    edit(bytes);
+                }
+                h.engine.send(2, h.reply, &response).unwrap();
+            }
+        }
+    }
+}
+/// A clock that stays at 0, so the batch deadline never passes.
+struct BatchPort(Rc<RefCell<Batch>>);
+impl Transport for BatchPort {
+    fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        let mut b = self.0.borrow_mut();
+        b.clock += b.tick;
+        let mut decoded = Message::decode(message.as_bytes()).unwrap();
+        let payload = &mut decoded.data[..decoded.len as usize];
+        if let Some(edit) = b.send_edit {
+            edit(payload);
+        }
+        let operation = Header::decode_versioned(payload).unwrap().0.operation;
+        let payload = payload.to_vec();
+        let h = &mut b.host;
+        h.engine
+            .send(1, endpoint.handle().raw(), &decoded)
+            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+        h.published.push(operation);
+        h.payloads.push(payload);
+        Ok(())
+    }
+    fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        let mut b = self.0.borrow_mut();
+        b.pump();
+        let message = b
+            .host
+            .engine
+            .receive(1, endpoint.handle().raw())
+            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+        Received::from_bytes(message.encode(), message.len as u64)
+    }
+    /// The compositor drains its full ingress queue while the client yields.
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        self.0.borrow_mut().pump();
+        Ok(())
+    }
+    fn close(&mut self, handle: Handle) -> Result<(), RuntimeError> {
+        let mut b = self.0.borrow_mut();
+        b.host.closed.push(handle.raw());
+        b.host
+            .engine
+            .close(1, handle.raw())
+            .map_err(|e| RuntimeError::Kernel(e.code()))
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        Ok(Some(self.0.borrow().clock + ticks))
+    }
+}
+fn batch_client(batch: &Rc<RefCell<Batch>>) -> Session<BatchPort> {
+    let (send, receive) = (batch.borrow().host.send, batch.borrow().host.receive);
+    Session::new(
+        BatchPort(Rc::clone(batch)),
+        2,
+        11,
+        SendEndpoint::from_handle(Handle::from_raw(send).unwrap()),
+        ReceiveEndpoint::from_handle(Handle::from_raw(receive).unwrap()),
+        4,
+    )
+    .unwrap()
+}
+/// A version-1 session past authenticated INFO.
+fn batch_session(batch: &Rc<RefCell<Batch>>) -> (Session<BatchPort>, Geometry) {
+    let mut client = batch_client(batch);
+    let g = client.geometry().unwrap();
+    assert_eq!(g.tiles(), 4);
+    (client, g)
+}
+fn batched(batch: &Rc<RefCell<Batch>>) -> (Session<BatchPort>, Geometry) {
+    let (mut client, g) = batch_session(batch);
+    client.enable_batched().unwrap();
+    (client, g)
+}
+static PIXELS: [u8; 1024] = [0; 1024];
+fn tiles(g: Geometry, range: std::ops::Range<u64>) -> Vec<BatchTile<'static>> {
+    range
+        .map(|tile| {
+            let rectangle = g.rectangle(tile).unwrap();
+            BatchTile {
+                tile,
+                rectangle,
+                pixels: &PIXELS[..rectangle.bytes()],
+            }
+        })
+        .collect()
+}
+/// Versions of every published payload after INFO.
+fn versions(batch: &Rc<RefCell<Batch>>) -> Vec<u16> {
+    batch.borrow().host.payloads[1..]
+        .iter()
+        .map(|p| u16::from_le_bytes([p[4], p[5]]))
+        .collect()
+}
+/// The session is closed and confirms nothing beyond `committed`/`cursor`.
+fn unconfirmed(client: &Session<BatchPort>, committed: u64, cursor: (u64, u64)) {
+    assert!(client.is_closed());
+    assert_eq!(client.counts().committed_tiles, committed);
+    assert_eq!(client.cursor(), cursor);
+}
+
+fn batched_roundtrip_impl() {
+    let batch = Batch::new();
+    let (mut client, g) = batched(&batch);
+    assert_eq!(client.counts().max_batch_ticks, 0);
+    // One tick per send call: the batch duration is the batch's send calls.
+    batch.borrow_mut().tick = 1;
+    let before = client.counts().send_calls;
+    // Four tiles, 24 messages: more than the 16-slot ingress queue holds.
+    client.blit_batch(1, &tiles(g, 0..4)).unwrap();
+    let first = client.counts().send_calls - before;
+    assert!(first >= 24);
+    assert_eq!(client.counts().max_batch_ticks, first);
+    batch.borrow_mut().tick = 0;
+    {
+        let b = batch.borrow();
+        assert_eq!(b.host.blits, 4);
+        assert_eq!(b.host.receiver.completed_frame(), Some(1));
+        let commits: Vec<u32> = b
+            .host
+            .payloads
+            .iter()
+            .filter(|p| p[6..8] == (Operation::Commit as u16).to_le_bytes())
+            .map(|p| u32::from_le_bytes(p[40..44].try_into().unwrap()))
+            .collect();
+        assert_eq!(commits, [1, 1, 1, 0]);
+    }
+    assert!(client.counts().send_calls > client.counts().sent_messages);
+    let counts = client.counts();
+    assert_eq!((counts.committed_tiles, counts.completed_frames), (4, 1));
+    assert_eq!(client.cursor(), (1, 4));
+    // A sparse batch after the complete frame, then `blit` as a batch of one.
+    let all = tiles(g, 0..4);
+    client.blit_batch(2, &[all[1], all[3]]).unwrap();
+    assert_eq!(client.cursor(), (2, 4));
+    client.blit(3, 0, all[0].rectangle, all[0].pixels).unwrap();
+    assert_eq!(client.cursor(), (3, 1));
+    assert_eq!(client.counts().committed_tiles, 7);
+    assert_eq!(batch.borrow().host.blits, 7);
+    // Shorter batches never lower the recorded maximum.
+    assert_eq!(client.counts().max_batch_ticks, first);
+    assert!(versions(&batch).iter().all(|v| *v == BATCH_VERSION));
+    // Preflight refuses every invalid batch before any send.
+    let sent = batch.borrow().host.payloads.len();
+    let shifted = BatchTile {
+        rectangle: all[0].rectangle,
+        ..all[2]
+    };
+    let five: Vec<_> = all.iter().chain(&all[..1]).copied().collect();
+    for (frame, bad) in [
+        (4, &[][..]),
+        (4, &five[..]),
+        (4, &[all[3], all[0]][..]),
+        (4, &[all[1], all[1]][..]),
+        (3, &[all[0]][..]),
+        (4, &[shifted][..]),
+        (0, &[all[0]][..]),
+    ] {
+        assert_eq!(client.blit_batch(frame, bad), Err(ClientError::InvalidTile));
+    }
+    assert_eq!(batch.borrow().host.payloads.len(), sent);
+    assert!(!client.is_closed());
+    // Retained: uniform tiles go out as SolidBegin in the batch, and Retain
+    // runs in version 2 after the batch reply.
+    let batch = Batch::new();
+    let (mut client, g) = batched(&batch);
+    client.enable_retained().unwrap();
+    client.blit_batch(1, &tiles(g, 0..4)).unwrap();
+    assert_eq!(client.counts().solid_tiles, 4);
+    assert_eq!(client.retained_base(), Some(1));
+    client.retain(2, 0, 4).unwrap();
+    assert_eq!(client.retained_base(), Some(2));
+    let b = batch.borrow();
+    let solid = b
+        .host
+        .published
+        .iter()
+        .filter(|op| **op == Operation::SolidBegin);
+    assert_eq!(solid.count(), 4);
+    assert_eq!(b.host.published.last(), Some(&Operation::Retain));
+    assert_eq!(b.host.blits, 4);
+    drop(b);
+    assert!(versions(&batch).iter().all(|v| *v == BATCH_VERSION));
+}
+fn a1_rejected_tile_impl() {
+    let batch = Batch::new();
+    let (mut client, g) = batched(&batch);
+    // A non-zero alpha byte in tile 1's first chunk, after the client's preflight.
+    batch.borrow_mut().send_edit = Some(|payload| {
+        if payload[6..8] == (Operation::Chunk as u16).to_le_bytes()
+            && payload[32..40] == 1u64.to_le_bytes()
+            && payload[40..44] == [0; 4]
+        {
+            payload[HEADER + 3] = 1;
+        }
+    });
+    assert_eq!(
+        client.blit_batch(1, &tiles(g, 0..3)),
+        Err(ClientError::Service {
+            error: Error::Pixels,
+            cleanup: None,
+        })
+    );
+    unconfirmed(&client, 0, (0, 0));
+    assert_eq!(client.counts().completed_frames, 0);
+    let b = batch.borrow();
+    // Tile 0 was blitted before the failure; tile 2 never was.
+    assert_eq!(b.host.blits, 1);
+    assert!(b.host.receiver.is_closed());
+}
+fn d3_client_enable_batched_order_impl() {
+    // Control: before the first paint, after INFO, batching is enabled.
+    let batch = Batch::new();
+    let (mut client, _) = batch_session(&batch);
+    assert_eq!(client.enable_batched(), Ok(()));
+    let batch = Batch::new();
+    let mut client = batch_client(&batch);
+    assert_eq!(client.enable_batched(), Err(ClientError::NotReady));
+    let g = client.geometry().unwrap();
+    let all = tiles(g, 0..4);
+    client.blit(1, 0, all[0].rectangle, all[0].pixels).unwrap();
+    assert_eq!(client.enable_batched(), Err(ClientError::Configuration));
+    assert!(!client.is_closed());
+    assert_eq!(
+        client.blit_batch(1, &all[1..2]),
+        Err(ClientError::Configuration)
+    );
+    client.blit(1, 1, all[1].rectangle, all[1].pixels).unwrap();
+    assert!(versions(&batch).iter().all(|v| *v == VERSION));
+    assert_eq!(client.cursor(), (1, 2));
+}
+fn e2_reply_binding_impl() {
+    fn set(reply: &mut [u8], request: u64, tile: u64) {
+        reply[8..16].copy_from_slice(&request.to_le_bytes());
+        reply[32..40].copy_from_slice(&tile.to_le_bytes());
+    }
+    fn grid(reply: &mut [u8]) {
+        reply[40..44].copy_from_slice(&(Error::Grid as u32).to_le_bytes());
+        reply[44..48].fill(0);
+    }
+    // Requests: INFO is 1; tiles 0 and 1 of the batch are 2 and 3. The total
+    // is 256 + 128 pixels.
+    let cases: [Edit; 9] = [
+        // (a) a positive reply that names a tile which does not close the batch
+        Some(|r| set(r, 2, 0)),
+        // (b) an error reply for a request beyond the last one sent
+        Some(|r| {
+            set(r, 4, 1);
+            grid(r);
+        }),
+        // (c) a positive closing reply with a pixel total off by one
+        Some(|r| r[44..48].copy_from_slice(&385u32.to_le_bytes())),
+        Some(|r| r[44..48].copy_from_slice(&383u32.to_le_bytes())),
+        // (d) a version-1 reply in a version-2 session
+        Some(|r| r[4..6].copy_from_slice(&VERSION.to_le_bytes())),
+        // (e) the right request and tile, but the wrong frame or epoch
+        Some(|r| r[24] ^= 1),
+        Some(|r| r[16] ^= 1),
+        // Control: an error reply naming a sent tile is a Service error.
+        Some(|r| {
+            set(r, 2, 0);
+            grid(r);
+        }),
+        // Control: the unmodified reply confirms the batch.
+        None,
+    ];
+    for (index, edit) in cases.into_iter().enumerate() {
+        let batch = Batch::new();
+        let (mut client, g) = batched(&batch);
+        batch.borrow_mut().reply_edit = edit;
+        let result = client.blit_batch(1, &tiles(g, 0..2));
+        match index {
+            8 => {
+                assert_eq!(result, Ok(()));
+                assert_eq!(client.cursor(), (1, 2));
+                continue;
+            }
+            7 => assert!(
+                matches!(
+                    result,
+                    Err(ClientError::Service {
+                        error: Error::Grid,
+                        ..
+                    })
+                ),
+                "case {index}"
+            ),
+            _ => assert!(
+                matches!(result, Err(ClientError::Protocol { .. })),
+                "case {index}"
+            ),
+        }
+        unconfirmed(&client, 0, (0, 0));
+    }
+    // (b) an error reply that names the previous batch's closing request
+    let batch = Batch::new();
+    let (mut client, g) = batched(&batch);
+    client.blit_batch(1, &tiles(g, 0..2)).unwrap();
+    batch.borrow_mut().reply_edit = Some(|r| {
+        set(r, 3, 1);
+        grid(r);
+    });
+    assert!(matches!(
+        client.blit_batch(1, &tiles(g, 2..4)),
+        Err(ClientError::Protocol { .. })
+    ));
+    unconfirmed(&client, 2, (1, 2));
+    // (d, reverse) a version-2 reply in a version-1 session
+    let batch = Batch::new();
+    let (mut client, g) = batch_session(&batch);
+    batch.borrow_mut().reply_edit = Some(|r| r[4..6].copy_from_slice(&BATCH_VERSION.to_le_bytes()));
+    let all = tiles(g, 0..1);
+    assert!(matches!(
+        client.blit(1, 0, all[0].rectangle, all[0].pixels),
+        Err(ClientError::Protocol { .. })
+    ));
+    unconfirmed(&client, 0, (0, 0));
+}
+fn batch_cap_impl() {
+    // Six tiles (32+32+16 by 8+8), so five consecutive tiles of one frame are
+    // otherwise valid and only the length check refuses them.
+    let batch = Batch::sized(80, 16);
+    let mut client = batch_client(&batch);
+    let g = client.geometry().unwrap();
+    assert_eq!(g.tiles(), 6);
+    client.enable_batched().unwrap();
+    let sent = batch.borrow().host.payloads.len();
+    let over = tiles(g, 0..BATCH_MAX_TILES as u64 + 1);
+    assert_eq!(client.blit_batch(1, &over), Err(ClientError::InvalidTile));
+    assert_eq!(batch.borrow().host.payloads.len(), sent);
+    assert!(!client.is_closed());
+    assert_eq!(client.counts().committed_tiles, 0);
+    // The same tiles at the cap are accepted.
+    client.blit_batch(1, &over[..BATCH_MAX_TILES]).unwrap();
+    assert_eq!(client.counts().committed_tiles, BATCH_MAX_TILES as u64);
+}
+scenario!(
+    blit_batch_refuses_more_than_batch_max_tiles_before_any_send,
+    batch_cap_impl
+);
+scenario!(
+    batched_tiles_need_one_reply_naming_the_closing_tile_with_the_batch_total,
+    batched_roundtrip_impl
+);
+scenario!(
+    a1_rejected_batch_tile_confirms_no_tile_and_later_tiles_are_never_blitted,
+    a1_rejected_tile_impl
+);
+scenario!(
+    d3_client_enable_batched_only_after_info_and_before_the_first_paint,
+    d3_client_enable_batched_order_impl
+);
+scenario!(
+    e2_batch_reply_binds_to_the_closing_tile_version_frame_epoch_and_total,
+    e2_reply_binding_impl
+);

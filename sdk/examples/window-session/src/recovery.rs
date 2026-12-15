@@ -24,16 +24,21 @@ enum Stage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recovery {
     old: Group,
+    apps: usize,
     installed: Option<Group>,
     stage: Stage,
 }
 impl Recovery {
     pub fn begin(old: Group) -> Result<Self, Invalid> {
-        if !old.valid() {
+        Self::begin_with_apps(old, 2)
+    }
+    pub fn begin_with_apps(old: Group, apps: usize) -> Result<Self, Invalid> {
+        if !old.valid() || !(2..=crate::apps::MAX_APPS).contains(&apps) {
             return Err(Invalid);
         }
         Ok(Self {
             old,
+            apps,
             installed: None,
             stage: Stage::Pause,
         })
@@ -48,7 +53,7 @@ impl Recovery {
         self.stage == Stage::RebindAck
     }
     pub fn can_restart(&self, pause: u8) -> bool {
-        self.awaiting_pause() && pause == 3
+        self.awaiting_pause() && pause == app_mask(self.apps).unwrap_or(0)
     }
     /// Init calls only after the real construction syscall returns and every
     /// process/capability identity check on the new private boot record passes.
@@ -65,14 +70,14 @@ impl Recovery {
         self.stage = Stage::Ready;
         Ok(())
     }
-    pub fn can_rebind(&self, current: Group, mask: u8, pause: u8) -> bool {
+    pub fn can_rebind(&self, current: Group, mask: u16, pause: u8) -> bool {
         self.awaiting_ready()
             && self.installed == Some(current)
             && current.generation > self.old.generation
-            && mask == 31
+            && Some(mask) == ready_mask(self.apps)
             && pause == 0
     }
-    pub fn rebind_sent(&mut self, current: Group, mask: u8, pause: u8) -> Result<(), Invalid> {
+    pub fn rebind_sent(&mut self, current: Group, mask: u16, pause: u8) -> Result<(), Invalid> {
         if !self.can_rebind(current, mask, pause) {
             return Err(Invalid);
         }
@@ -80,7 +85,7 @@ impl Recovery {
         Ok(())
     }
     pub fn complete(&self, rebound: u8) -> bool {
-        self.awaiting_rebind_ack() && rebound == 3
+        self.awaiting_rebind_ack() && Some(rebound) == app_mask(self.apps)
     }
 }
 
@@ -94,7 +99,20 @@ pub fn ready_bit(
     sender_index: Option<usize>,
     tag: u64,
     bytes: &[u8],
-) -> Option<u8> {
+) -> Option<u16> {
+    ready_bit_with_apps(current, sender_index, tag, bytes, 2)
+}
+
+/// The first `apps` identities are applications; the compositor, source and
+/// policy follow. A payload cannot choose its role or readiness bit.
+pub fn ready_bit_with_apps(
+    current: Group,
+    sender_index: Option<usize>,
+    tag: u64,
+    bytes: &[u8],
+    apps: usize,
+) -> Option<u16> {
+    ready_mask(apps)?;
     if !current.valid()
         || tag != READY
         || bytes.len() != 32
@@ -106,9 +124,9 @@ pub fn ready_bit(
     }
     let role = u16::from_le_bytes([bytes[6], bytes[7]]);
     let (expected, epoch, bit) = match role {
-        1 => (3, current.input_epoch, 8),
-        2 => (4, current.input_epoch, 16),
-        3 => (2, current.surface_epoch, 4),
+        1 => (apps + 1, current.input_epoch, 1u16 << (apps + 1)),
+        2 => (apps + 2, current.input_epoch, 1u16 << (apps + 2)),
+        3 => (apps, current.surface_epoch, 1u16 << apps),
         _ => return None,
     };
     if sender_index != Some(expected)
@@ -119,4 +137,15 @@ pub fn ready_bit(
         return None;
     }
     Some(bit)
+}
+
+/// All app acknowledgements, with no truncation for the eighth app.
+pub fn app_mask(apps: usize) -> Option<u8> {
+    (2..=crate::apps::MAX_APPS)
+        .contains(&apps)
+        .then(|| ((1u16 << apps) - 1) as u8)
+}
+/// Apps plus compositor, input source and input policy.
+pub fn ready_mask(apps: usize) -> Option<u16> {
+    app_mask(apps).map(|_| (1u16 << (apps + 3)) - 1)
 }

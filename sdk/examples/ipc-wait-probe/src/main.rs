@@ -434,7 +434,7 @@ fn negatives(e: &Endpoints) {
     raw_error([0, 0, after(now(), 2000), 0, 0, 0], -1, 129);
     raw_error([0, 1, end, 0, 0, 0], -3, 130);
     raw_error([0xffff_8000_0000_0000, 1, end, 0, 0, 0], -3, 131);
-    raw_error([0x40010ff8, 1, end, 0, 0, 0], -3, 132);
+    raw_error([0x40020ff8, 1, end, 0, 0, 0], -3, 132);
     for interest in [0, 3, u64::MAX] {
         let wire = [e.root.raw(), interest];
         raw_error([wire.as_ptr() as u64, 1, end, 0, 0, 0], -1, 133);

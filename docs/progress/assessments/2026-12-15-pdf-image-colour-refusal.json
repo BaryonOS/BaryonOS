@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "ac9916db8084bdf27c59cfb5b1a09d0bdb04fe49",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/a04-hayro-vendor",
+  "task": "Propagate explicit image colour-space failures before sample decoding",
+  "previous_score": 46,
+  "summary": "Direct and named image tint tests cover Separation, DeviceN and a valid control. The new test failed before the change. All 24 renderer tests, 12 vendor tests, provenance, lint, formatting and bare-target compilation passed. Native viewer acceptance remains open."
+}

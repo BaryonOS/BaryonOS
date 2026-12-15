@@ -21,7 +21,7 @@ use core::cell::Cell;
 use core::ffi::c_void;
 use core::mem::MaybeUninit;
 
-const DATA: usize = 0x4001_0000;
+const DATA: usize = 0x4002_0000;
 /// Report byte offsets after the kernel-owned words 0..32.
 const STATUS: usize = 64;
 const ITERATIONS: usize = 72;

@@ -1,5 +1,5 @@
 name: Fetch locked app dependencies
-description: Fetch every locked Cargo dependency of the root workspace and the window-session app manifests before offline builders.
+description: Fetch every locked Cargo dependency of the root workspace, the window-session app manifests and the network-service closures (native-window-session-net) before offline builders.
 runs:
   using: composite
   steps:
@@ -15,7 +15,13 @@ runs:
           sdk/examples/calculator/Cargo.toml \
           ui/graphics/Cargo.toml \
           ui/native/Cargo.toml \
-          ui/surface-protocol/Cargo.toml
+          ui/surface-protocol/Cargo.toml \
+          sdk/examples/system/Cargo.toml \
+          sdk/examples/keyring/Cargo.toml \
+          sdk/examples/volume-docs/Cargo.toml \
+          services/network-service/protocol/Cargo.toml \
+          sdk/net-client/Cargo.toml \
+          sdk/examples/network-service/Cargo.toml
         do
           cargo +1.100.0 fetch --locked --manifest-path "$manifest"
         done

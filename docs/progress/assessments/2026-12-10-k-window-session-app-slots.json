@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "1e16ed96d4b6eeeb4e08e5e688ecc1d0630cfd5e",
+  "assessment_basis": "parent_commit",
+  "branch": "k/ws-app-slots",
+  "task": "K: window-session extra app slots after the roles (opt-in native-window-session-apps; FR-A03 image viewer in its own slot), with a measured capacity marker after the manifest",
+  "previous_score": 46,
+  "criteria": [
+    "A03"
+  ],
+  "summary": "46/100 unchanged. The opt-in kernel feature native-window-session-apps spawns the FR-A03 image viewer in its own slot after the roles and the network service. Every app gets an OBSERVE-only Process handle for init (create_process_with, #1054); extra apps also get an init control channel and their PID at fixed init words. Compositor records stay at 160 + 64 * i and word 144 carries the app count only in this profile, so the C6 boot record is unchanged. After the manifest the profile prints free process slots, process objects, endpoints and nodes, and requires the group restart reserve to fit. Today's compositor still refuses word 144 != 0 and a third record, so the group cannot start with three apps until U's compositor change; no native run shows a third app window. The branch merges main twice: 6c1150a9b (tools/build.py WINDOW_FEATURES resolved as the union with main's session-xhci-hid) and 624663444 (tools/tests/test_package_windows_qemu.py taken unchanged from N's #998 resolution f4dbafbf8). Local checks on the source commit: tools/build.py for native-window-session, native-window-session-apps and native-window-session-probe exit 0 (each 3 ELF load segments), tools/test_window_session.py 32 tests OK, tools/tests/test_package_windows_qemu.py 25 tests OK, kernel fmt check on 1.100.0 exit 0; no native QEMU run. A03 stays open."
+}

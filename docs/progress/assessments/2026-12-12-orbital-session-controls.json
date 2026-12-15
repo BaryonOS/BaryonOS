@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-12",
+  "source_commit": "c32e63e3e7540194944e3dc8d27e3a54da9594a8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/orbital-shell",
+  "task": "Preserve complete native client surfaces, integrate title feedback, localized session screens and Settings search, and exercise Orbital window switching and movement at both scales (FR-U01, FR-U03, FR-U04, FR-U05, FR-S02).",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. At each scale the native workspace passed 66 phases and the switcher passed 18. Files passed the writable and cold paths with the same volume digest. The session route verified locked input isolation. The network package reopened a saved document and a separate interaction verified title controls and guest shutdown. These results leave full visual parity, application integration and human acceptance open."
+}

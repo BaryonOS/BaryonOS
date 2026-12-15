@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "8504d5d2b771472887c953e2963b3f0853144773",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "s/o2seal01-adr",
+  "task": "S storage ADR for O2 recovery state (reserved volume system domain 2), owner decision 503 c7581977801",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Proposed ADR only: reserved system domain 2 with its own reserved quota, the pre-UNLOCK read-only domain limit widened to domains 1+2, writes only from init, a version-gated format change and negative cases. Not binding until B's GO; no code; no criterion change."
+}

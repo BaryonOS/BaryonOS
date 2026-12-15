@@ -844,3 +844,531 @@ fn sparse_partial_frame_keeps_peer_epoch_and_deadline_checks() {
     first[16..24].copy_from_slice(&12u64.to_le_bytes());
     assert!(matches!(replacement.accept(7, 1, &first), Err(Error::Grid)));
 }
+
+// SUR1 version 2: batched commit replies (R02 L1 design, section 8).
+fn v2(mut bytes: Vec<u8>) -> Vec<u8> {
+    bytes[4..6].copy_from_slice(&BATCH_VERSION.to_le_bytes());
+    bytes
+}
+fn commit2(request: u64, frame: u64, tile: u64, arg0: u32) -> Vec<u8> {
+    Header {
+        arg0,
+        ..h(Operation::Commit, request, frame, tile)
+    }
+    .encode_version(BATCH_VERSION)
+    .to_vec()
+}
+fn version(reply: &Reply) -> u16 {
+    u16::from_le_bytes([reply.bytes()[4], reply.bytes()[5]])
+}
+/// Stages one complete version-2 tile from peer 7 at time 1.
+fn stage2(receiver: &mut Receiver, g: Geometry, request: u64, frame: u64, tile: u64) {
+    assert!(matches!(
+        receiver.accept(7, 1, &v2(begin(g, request, frame, tile))),
+        Ok(Action::Staged)
+    ));
+    let length = g.rectangle(tile).unwrap().bytes();
+    for offset in (0..length).step_by(CHUNK) {
+        let data = vec![0; CHUNK.min(length - offset)];
+        assert!(matches!(
+            receiver.accept(7, 1, &v2(chunk(request, frame, tile, offset, &data))),
+            Ok(Action::Staged)
+        ));
+    }
+}
+fn ready2(
+    receiver: &mut Receiver,
+    g: Geometry,
+    request: u64,
+    frame: u64,
+    tile: u64,
+    arg0: u32,
+) -> CommitReady {
+    stage2(receiver, g, request, frame, tile);
+    match receiver
+        .accept(7, 1, &commit2(request, frame, tile, arg0))
+        .unwrap()
+    {
+        Action::Commit(token) => token,
+        _ => panic!("no complete token"),
+    }
+}
+fn commit_tile2(
+    receiver: &mut Receiver,
+    g: Geometry,
+    (request, frame, tile, arg0): (u64, u64, u64, u32),
+    blits: &mut usize,
+) -> Option<Reply> {
+    let token = ready2(receiver, g, request, frame, tile, arg0);
+    receiver
+        .commit_batched(token, 1, |_, _| {
+            *blits += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap()
+}
+fn refused(receiver: &mut Receiver, bytes: &[u8], expected: Error) -> Option<Reply> {
+    match receiver.accept(7, 1, bytes) {
+        Err(error) => assert_eq!(error, expected),
+        Ok(_) => panic!("accepted"),
+    }
+    receiver.reject(7, bytes, expected)
+}
+/// A version-2 receiver with tile 0 of frame 1 deferred (one blit).
+fn open_batch(g: Geometry, blits: &mut usize) -> Receiver {
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    assert!(commit_tile2(&mut receiver, g, (1, 1, 0, 1), blits).is_none());
+    assert_eq!(*blits, 1);
+    receiver
+}
+
+#[test]
+fn batch_closing_reply_names_the_closing_tile_and_carries_the_batch_total() {
+    let g = geometry();
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    let mut blits = 0;
+    for tile in 0..3 {
+        assert!(commit_tile2(&mut receiver, g, (tile + 1, 1, tile, 1), &mut blits).is_none());
+    }
+    assert_eq!(blits, 3);
+    let reply = commit_tile2(&mut receiver, g, (4, 1, 3, 0), &mut blits).unwrap();
+    assert_eq!(version(&reply), BATCH_VERSION);
+    let reply =
+        Reply::decode_version(reply.bytes(), h(Operation::Commit, 4, 1, 3), BATCH_VERSION).unwrap();
+    assert_eq!(reply.status(), Ok(()));
+    assert_eq!(reply.pixels(), 4 * 256);
+    assert!(Reply::decode(reply.bytes(), h(Operation::Commit, 4, 1, 3)).is_err());
+    // Both counters reset: the next batch again admits three deferred tiles.
+    for tile in 4..7 {
+        assert!(commit_tile2(&mut receiver, g, (tile + 1, 1, tile, 1), &mut blits).is_none());
+    }
+    let reply = commit_tile2(&mut receiver, g, (8, 1, 7, 0), &mut blits).unwrap();
+    assert_eq!((reply.status(), reply.pixels()), (Ok(()), 4 * 256));
+    // A closing commit without deferred tiles is today's per-tile reply.
+    let reply = commit_tile2(&mut receiver, g, (9, 1, 8, 0), &mut blits).unwrap();
+    assert_eq!((reply.status(), reply.pixels()), (Ok(()), 256));
+    assert_eq!(blits, 9);
+    assert!(!receiver.is_closed());
+}
+
+#[test]
+fn batch_rejection_names_the_failing_tile_and_blits_nothing_after_it() {
+    let g = geometry();
+    let mut blits = 0;
+    let mut receiver = open_batch(g, &mut blits);
+    // Tile 2 of the batch fails validation: a non-zero alpha byte.
+    assert!(matches!(
+        receiver.accept(7, 1, &v2(begin(g, 2, 1, 1))),
+        Ok(Action::Staged)
+    ));
+    let mut pixels = vec![0; 1024];
+    pixels[3] = 1;
+    for (index, data) in pixels.chunks(CHUNK).enumerate() {
+        assert!(matches!(
+            receiver.accept(7, 1, &v2(chunk(2, 1, 1, index * CHUNK, data))),
+            Ok(Action::Staged)
+        ));
+    }
+    let reply = refused(&mut receiver, &commit2(2, 1, 1, 1), Error::Pixels).unwrap();
+    let reply =
+        Reply::decode_version(reply.bytes(), h(Operation::Commit, 2, 1, 1), BATCH_VERSION).unwrap();
+    assert_eq!((reply.status(), reply.pixels()), (Err(Error::Pixels), 0));
+    assert!(receiver.is_closed());
+    // A valid tile 3 after the failure gets no reply and is never blitted.
+    let r = g.rectangle(2).unwrap();
+    let mut tile3 = vec![v2(begin(g, 3, 1, 2))];
+    for offset in (0..r.bytes()).step_by(CHUNK) {
+        tile3.push(v2(chunk(
+            3,
+            1,
+            2,
+            offset,
+            &vec![0; CHUNK.min(1024 - offset)],
+        )));
+    }
+    tile3.push(commit2(3, 1, 2, 0));
+    for message in tile3 {
+        assert!(refused(&mut receiver, &message, Error::Closed).is_none());
+    }
+    assert_eq!(blits, 1);
+    assert_eq!(receiver.completed_frame(), None);
+}
+
+#[test]
+fn batch_refusals_are_decided_before_the_blit_and_retire_the_receiver() {
+    let g = geometry();
+    // arg0 = 2 in a version-2 epoch: a Malformed reply, then retire.
+    let mut blits = 0;
+    let mut receiver = open_batch(g, &mut blits);
+    stage2(&mut receiver, g, 2, 1, 1);
+    let reply = refused(&mut receiver, &commit2(2, 1, 1, 2), Error::Malformed).unwrap();
+    assert_eq!(
+        (reply.status(), version(&reply)),
+        (Err(Error::Malformed), BATCH_VERSION)
+    );
+    assert!(receiver.is_closed());
+    assert_eq!(blits, 1);
+    // arg0 != 0 in a version-1 epoch, batch-capable or not: no reply.
+    for mut receiver in [
+        Receiver::new_retained_batched(7, g, 100).unwrap(),
+        Receiver::new_retained(7, g, 100).unwrap(),
+    ] {
+        receiver.accept(7, 1, &begin(g, 1, 1, 0)).unwrap();
+        for offset in (0..1024).step_by(CHUNK) {
+            receiver
+                .accept(
+                    7,
+                    1,
+                    &chunk(1, 1, 0, offset, &vec![0; CHUNK.min(1024 - offset)]),
+                )
+                .unwrap();
+        }
+        let deferred = Header {
+            arg0: 1,
+            ..h(Operation::Commit, 1, 1, 0)
+        }
+        .encode();
+        assert!(refused(&mut receiver, &deferred, Error::Malformed).is_none());
+        assert!(!receiver.is_closed());
+        assert!(matches!(
+            receiver.accept(7, 1, &h(Operation::Commit, 1, 1, 0).encode()),
+            Ok(Action::Commit(_))
+        ));
+    }
+    // A deferred Commit on the frame's last tile: Grid.
+    let small = small_geometry();
+    assert_eq!(small.tiles(), 2);
+    let mut blits = 0;
+    let mut receiver = open_batch(small, &mut blits);
+    stage2(&mut receiver, small, 2, 1, 1);
+    let reply = refused(&mut receiver, &commit2(2, 1, 1, 1), Error::Grid).unwrap();
+    assert_eq!(
+        (reply.status(), version(&reply)),
+        (Err(Error::Grid), BATCH_VERSION)
+    );
+    assert!(receiver.is_closed());
+    assert_eq!(blits, 1);
+    assert_eq!(receiver.completed_frame(), None);
+    // A deferred Commit while three tiles are already deferred: Length.
+    let mut blits = 0;
+    let mut receiver = open_batch(g, &mut blits);
+    for tile in 1..3 {
+        assert!(commit_tile2(&mut receiver, g, (tile + 1, 1, tile, 1), &mut blits).is_none());
+    }
+    stage2(&mut receiver, g, 4, 1, 3);
+    let reply = refused(&mut receiver, &commit2(4, 1, 3, 1), Error::Length).unwrap();
+    assert_eq!(
+        (reply.status(), version(&reply)),
+        (Err(Error::Length), BATCH_VERSION)
+    );
+    assert!(receiver.is_closed());
+    assert_eq!(blits, 3);
+    // Retain and Info in an open batch: Busy. A later frame's Begin: Grid.
+    let info = h(Operation::Info, 2, 0, 0).encode().to_vec();
+    for (message, error, reply_version) in [
+        (v2(retain(2, 1, 1, 1, 1)), Error::Busy, BATCH_VERSION),
+        (info, Error::Busy, VERSION),
+        (v2(begin(g, 2, 2, 0)), Error::Grid, BATCH_VERSION),
+    ] {
+        let mut blits = 0;
+        let mut receiver = open_batch(g, &mut blits);
+        let reply = refused(&mut receiver, &message, error).unwrap();
+        assert_eq!(
+            (reply.status(), version(&reply)),
+            (Err(error), reply_version)
+        );
+        assert!(receiver.is_closed());
+        assert_eq!(blits, 1);
+    }
+}
+
+#[test]
+fn version_cases_fail_closed_and_refusals_never_fix_the_version() {
+    let g = geometry();
+    // Version 3 to a batch-capable receiver, version 2 to one that is not.
+    let mut v3 = begin(g, 1, 1, 0);
+    v3[4..6].copy_from_slice(&3u16.to_le_bytes());
+    for (mut receiver, unknown, valid) in [
+        (
+            Receiver::new_retained_batched(7, g, 100).unwrap(),
+            v3,
+            v2(begin(g, 1, 1, 0)),
+        ),
+        (
+            Receiver::new_retained(7, g, 100).unwrap(),
+            v2(begin(g, 1, 1, 0)),
+            begin(g, 1, 1, 0),
+        ),
+    ] {
+        assert!(refused(&mut receiver, &unknown, Error::Malformed).is_none());
+        assert!(!receiver.is_closed());
+        assert!(matches!(receiver.accept(7, 1, &valid), Ok(Action::Staged)));
+    }
+    // Version 1 in a version-2 epoch: a Malformed reply in version 2, retire.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    assert!(matches!(
+        receiver.accept(7, 1, &v2(begin(g, 1, 1, 0))),
+        Ok(Action::Staged)
+    ));
+    let reply = refused(
+        &mut receiver,
+        &chunk(1, 1, 0, 0, &[0; CHUNK]),
+        Error::Malformed,
+    )
+    .unwrap();
+    assert_eq!(
+        (reply.status(), version(&reply)),
+        (Err(Error::Malformed), BATCH_VERSION)
+    );
+    assert!(receiver.is_closed());
+    // Version 2 in a version-1 epoch: no reply, and the receiver stays open.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    let mut blits = 0;
+    receiver.accept(7, 1, &begin(g, 1, 1, 0)).unwrap();
+    let late = v2(chunk(1, 1, 0, 0, &[0; CHUNK]));
+    assert!(refused(&mut receiver, &late, Error::Malformed).is_none());
+    assert!(!receiver.is_closed());
+    for offset in (0..1024).step_by(CHUNK) {
+        receiver
+            .accept(
+                7,
+                1,
+                &chunk(1, 1, 0, offset, &vec![0; CHUNK.min(1024 - offset)]),
+            )
+            .unwrap();
+    }
+    let Action::Commit(token) = receiver
+        .accept(7, 1, &h(Operation::Commit, 1, 1, 0).encode())
+        .unwrap()
+    else {
+        panic!("no complete token")
+    };
+    let reply = receiver
+        .commit_with(token, 1, |_, _| {
+            blits += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+    assert_eq!(
+        (reply.status(), version(&reply), blits),
+        (Ok(()), VERSION, 1)
+    );
+    // Refusals for peer, epoch, replay and position leave the version open.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    assert!(matches!(
+        receiver.accept(7, 1, &h(Operation::Info, 1, 0, 0).encode()),
+        Ok(Action::Info(_))
+    ));
+    let mut stale = v2(begin(g, 2, 1, 0));
+    stale[16..24].copy_from_slice(&12u64.to_le_bytes());
+    assert!(matches!(
+        receiver.accept(8, 1, &v2(begin(g, 2, 1, 0))),
+        Err(Error::Access)
+    ));
+    assert!(receiver
+        .reject(8, &v2(begin(g, 2, 1, 0)), Error::Access)
+        .is_none());
+    assert!(refused(&mut receiver, &stale, Error::Epoch).is_none());
+    assert!(refused(&mut receiver, &v2(begin(g, 1, 1, 0)), Error::Replay).is_none());
+    let position = refused(&mut receiver, &v2(begin(g, 2, 1, 1)), Error::Grid).unwrap();
+    assert_eq!(version(&position), BATCH_VERSION);
+    assert!(!receiver.is_closed());
+    // Version 1 is still admissible, and then it is the epoch's version.
+    assert!(matches!(
+        receiver.accept(7, 1, &begin(g, 3, 1, 0)),
+        Ok(Action::Staged)
+    ));
+    let late = v2(chunk(3, 1, 0, 0, &[0; CHUNK]));
+    assert!(refused(&mut receiver, &late, Error::Malformed).is_none());
+    assert!(!receiver.is_closed());
+}
+
+#[test]
+fn old_epoch_batch_traffic_cannot_retire_or_fix_a_rebound_receiver() {
+    let g = geometry();
+    let rebound = Geometry { epoch: 12, ..g };
+    // Trailing epoch-11 tiles of a failed batch, in both versions.
+    let mut old = vec![v2(begin(g, 5, 1, 1)), begin(g, 5, 1, 1)];
+    for offset in (0..1024).step_by(CHUNK) {
+        old.push(v2(chunk(
+            5,
+            1,
+            1,
+            offset,
+            &vec![0; CHUNK.min(1024 - offset)],
+        )));
+    }
+    old.push(commit2(5, 1, 1, 1));
+    old.push(commit2(5, 1, 1, 0));
+    let mut receiver = Receiver::new_retained_batched(7, rebound, 100).unwrap();
+    for message in &old {
+        assert!(refused(&mut receiver, message, Error::Epoch).is_none());
+        assert!(!receiver.is_closed());
+    }
+    // The version is still open: version 1 or 2 may fix it. Fix version 2.
+    let epoch12 = |mut bytes: Vec<u8>| {
+        bytes[16..24].copy_from_slice(&12u64.to_le_bytes());
+        bytes
+    };
+    let mut blits = 0;
+    assert!(matches!(
+        receiver.accept(7, 1, &epoch12(v2(begin(g, 1, 1, 0)))),
+        Ok(Action::Staged)
+    ));
+    for offset in (0..1024).step_by(CHUNK) {
+        receiver
+            .accept(
+                7,
+                1,
+                &epoch12(v2(chunk(
+                    1,
+                    1,
+                    0,
+                    offset,
+                    &vec![0; CHUNK.min(1024 - offset)],
+                ))),
+            )
+            .unwrap();
+    }
+    let Action::Commit(token) = receiver
+        .accept(7, 1, &epoch12(commit2(1, 1, 0, 1)))
+        .unwrap()
+    else {
+        panic!("no complete token")
+    };
+    assert!(receiver
+        .commit_batched(token, 1, |_, _| {
+            blits += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap()
+        .is_none());
+    // Old-epoch traffic inside the open batch: no reply, still open.
+    for message in &old {
+        assert!(refused(&mut receiver, message, Error::Epoch).is_none());
+        assert!(!receiver.is_closed());
+    }
+    assert!(matches!(
+        receiver.accept(7, 1, &epoch12(v2(begin(g, 2, 1, 1)))),
+        Ok(Action::Staged)
+    ));
+    for offset in (0..1024).step_by(CHUNK) {
+        receiver
+            .accept(
+                7,
+                1,
+                &epoch12(v2(chunk(
+                    2,
+                    1,
+                    1,
+                    offset,
+                    &vec![0; CHUNK.min(1024 - offset)],
+                ))),
+            )
+            .unwrap();
+    }
+    let Action::Commit(token) = receiver
+        .accept(7, 1, &epoch12(commit2(2, 1, 1, 0)))
+        .unwrap()
+    else {
+        panic!("no complete token")
+    };
+    let reply = receiver
+        .commit_batched(token, 1, |_, _| {
+            blits += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!((reply.status(), reply.pixels(), blits), (Ok(()), 512, 2));
+}
+
+#[test]
+fn every_version_2_reply_builder_writes_version_2() {
+    let g = small_geometry();
+    // Positive commit and retain replies.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    let mut blits = 0;
+    assert!(commit_tile2(&mut receiver, g, (1, 1, 0, 1), &mut blits).is_none());
+    let closing = commit_tile2(&mut receiver, g, (2, 1, 1, 0), &mut blits).unwrap();
+    assert_eq!(
+        (closing.status(), version(&closing)),
+        (Ok(()), BATCH_VERSION)
+    );
+    assert_eq!(receiver.retained_base(), Some(1));
+    let Action::Retain(retained) = receiver.accept(7, 1, &v2(retain(3, 2, 0, 2, 1))).unwrap()
+    else {
+        panic!("no retain reply")
+    };
+    assert_eq!(
+        (retained.retained_tiles(), version(&retained)),
+        (2, BATCH_VERSION)
+    );
+    // The Info reply stays version 1 in a version-2 epoch.
+    let info = h(Operation::Info, 4, 0, 0);
+    let Action::Info(reply) = receiver.accept(7, 1, &info.encode()).unwrap() else {
+        panic!("no info reply")
+    };
+    assert_eq!(version(&reply), VERSION);
+    assert_eq!(
+        Reply::decode(reply.bytes(), info).unwrap().geometry(),
+        Ok(g)
+    );
+    // expire: Timeout in version 2, then retire.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    stage2(&mut receiver, g, 1, 1, 0);
+    let expired = receiver.expire(101).unwrap().unwrap();
+    assert_eq!(
+        (expired.status(), version(&expired)),
+        (Err(Error::Timeout), BATCH_VERSION)
+    );
+    assert!(receiver.is_closed());
+    // commit_with/commit_batched errors: Timeout, full-sync Grid, Blit.
+    for case in 0..3 {
+        let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+        let token = ready2(&mut receiver, g, 1, 1, 0, 0);
+        let (now, expected) = match case {
+            0 => (101, Error::Timeout),
+            1 => {
+                // A refused message without reject invalidates the backing.
+                assert!(matches!(
+                    receiver.accept(7, 1, &h(Operation::Info, 2, 0, 0).encode()),
+                    Err(Error::Busy)
+                ));
+                (1, Error::Grid)
+            }
+            _ => (1, Error::Blit),
+        };
+        let mut calls = 0;
+        let reply = receiver
+            .commit_with(token, now, |_, _| {
+                calls += 1;
+                Err::<(), ()>(())
+            })
+            .unwrap();
+        assert_eq!(
+            (reply.status(), version(&reply)),
+            (Err(expected), BATCH_VERSION)
+        );
+        assert_eq!(calls, usize::from(case == 2));
+        assert!(receiver.is_closed());
+    }
+    // A deferred token cannot complete through commit_with.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    let token = ready2(&mut receiver, g, 1, 1, 0, 1);
+    let mut calls = 0;
+    assert!(matches!(
+        receiver.commit_with(token, 1, |_, _| {
+            calls += 1;
+            Ok::<(), ()>(())
+        }),
+        Err(Error::Token)
+    ));
+    assert_eq!(calls, 0);
+    // Before the version is fixed, an error reply carries the message's version.
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    let v1 = refused(&mut receiver, &begin(g, 1, 1, 1), Error::Grid).unwrap();
+    let v2 = refused(&mut receiver, &v2(begin(g, 2, 1, 1)), Error::Grid).unwrap();
+    assert_eq!((version(&v1), version(&v2)), (VERSION, BATCH_VERSION));
+    assert!(!receiver.is_closed());
+}

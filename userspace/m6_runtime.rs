@@ -2,10 +2,10 @@
 //! accessed with volatile bytes; kernel IPC never retains their pointers.
 use core::arch::{asm, global_asm};
 
-pub const DATA: u64 = 0x40010000;
-pub const MSG: u64 = 0x40011000;
-pub const OUT: u64 = 0x40012000;
-pub const SECTOR: u64 = 0x40013000;
+pub const DATA: u64 = 0x40020000;
+pub const MSG: u64 = 0x40021000;
+pub const OUT: u64 = 0x40022000;
+pub const SECTOR: u64 = 0x40023000;
 pub const LIMIT: usize = 1_000_000;
 
 global_asm!(r#"
