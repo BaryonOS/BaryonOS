@@ -968,31 +968,34 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           unshare --user --map-root-user --net --mount true
-      - name: Network boot smoke of the packaged profile
+      - name: Check packaged network boot and the independent C4 resolve profile
         if: ${{ success() && matrix.scale == 1 }}
-        # Boot smoke with kernel markers (NET:STATUS lease inside a loopback-only
-        # namespace), not an exit-33 gate, app network path or internet evidence.
         run: |
+          # Run C4 in its own build tree and network namespace. A failed
+          # build must stop this subshell before it can boot a stale image.
+          set -eo pipefail
+          (
+            export CARGO_NET_OFFLINE=true
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-resolve"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-resolve"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-resolve-host"
+            python3 -B -u tools/build.py --kernel-feature test-window-session-net-resolve \
+              2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve-build.txt"
+            python3 -B -u tools/run_window_session_net.py --case resolve --timeout 600 \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve.txt"
+          ) &
+          resolve_pid=$!
+          # The product smoke requires a live lease. Only C4 expects exit 33.
+          # Reap C4 even when the smoke fails and require both before packaging.
+          smoke_status=0
           python3 -B -u tools/run_window_session_net.py --timeout 600 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-            2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt"
-      - name: Accept the C4 resolve profile with its reserved client mode
-        if: ${{ success() && matrix.scale == 1 }}
-        # Keep the test image separate from the normal image packaged below.
-        # This exit-33 check exercises the real client and DNS oracle together.
-        env:
-          CARGO_NET_OFFLINE: 'true'
-          NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/net-resolve
-          NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-net-resolve
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-net-resolve-host
-        run: |
-          python3 -B -u tools/build.py --kernel-feature test-window-session-net-resolve \
-            2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve-build.txt"
-          python3 -B -u tools/run_window_session_net.py --case resolve --timeout 600 \
-            --bios-rom /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-            2>&1 | tee "$CI_EVIDENCE_DIR/network-resolve.txt"
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
+          wait "$resolve_pid"
+          exit "$smoke_status"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
