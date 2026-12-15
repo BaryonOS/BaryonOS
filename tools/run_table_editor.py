@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""A-FMT-1 native table-editor smoke in the window-session app slot (FR-A14 step 1).
+
+Boots the window-session probe built with NOS_FORMAT_APP=table-editor, compares
+the app body with a host oracle of the built-in sample table, focuses the slot
+with F6, types a fixed key script (one accepted number edit, one refused
+non-number, Escape, Insert row), waits for the kernel's slot snapshot to show
+exactly that outcome and compares the edited body, then shuts down with F10.
+A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
+on the host by the same crate's view code, so the comparison proves native
+execution, keyboard delivery and pixel transport, not an independent font or
+layout check. Not a save/reopen, conflict, I/O-error, recovery or a11y gate.
+"""
+from __future__ import annotations
+import argparse
+import json
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import time
+import uuid
+
+from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from build_users import inspect_user
+from run_fpu import private_path, publish, publish_json, load_json
+from run_system import check_esp, check_image
+from run_window_session import CALCULATOR_BODY, InputTimedQmp, crop, numbers, serial, snapshots
+from run_image_viewer import readonly_bytes
+import volume_disk
+
+FEATURE = "native-window-session-probe"
+ELF = BUILD / "users/format-app/table-editor-app.elf"
+MANIFEST = ROOT / "sdk/examples/table-editor/Cargo.toml"
+READONLY_BUDGET = 512 * 1024
+# Must match SCRIPT in sdk/examples/table-editor/tests/native_fixture.rs.
+SCRIPT = ("down", "down", "right", "1", "2", "ret", "right", "x", "ret", "esc", "insert")
+# Kernel snapshot names are the calculator slot's; the table editor writes:
+# EVALUATIONS=edits, FAILURES=refusals, CURRENT/CARET=cursor row/column,
+# ACTIVE=draft open, ANSWER_LOW/ANSWER_HIGH=rows/columns.
+EXPECTED = {"EVALUATIONS": 2, "FAILURES": 1, "CURRENT": 3, "CARET": 2, "ACTIVE": 0,
+            "ANSWER_LOW": 5, "ANSWER_HIGH": 3}
+END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
+
+
+def outcome(snapshot: dict) -> dict:
+    return {field: snapshot.get(field) for field in EXPECTED}
+
+
+def last_number(raw: bytes, name: str) -> int:
+    values = numbers(raw, name)
+    return values[-1] if values else 0
+
+
+def generate_oracle(directory: Path) -> dict:
+    """Host-render the initial and edited app bodies with the crate's view."""
+    env = environment()
+    env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "table-editor-fixture")),
+               OS_TABLE_FIXTURE_DIRECTORY=str(directory))
+    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
+               "--test", "native_fixture"]
+    with (directory / "oracle.log").open("xb") as log:
+        result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                timeout=300, check=False)
+    if result.returncode:
+        raise ValueError("Table-editor host oracle failed: " + str(directory))
+    size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
+    frames = {}
+    for name in ("initial", "edited"):
+        path = private_path(directory / f"{name}.rgb", regular=True)
+        frames[name] = path.read_bytes()
+        if len(frames[name]) != size:
+            raise ValueError("Wrong table-editor oracle size")
+    if frames["initial"] == frames["edited"]:
+        raise ValueError("Oracle frames do not differ")
+    return dict(command=command, exit=result.returncode, frames=frames,
+                sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
+
+
+def validate_build(frozen: str) -> dict:
+    manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
+    if (manifest.get("kernel_feature"), manifest.get("loader_feature"), manifest.get("source_sha256"),
+            manifest.get("source_fingerprint_version")) != (FEATURE, "desktop-mode", frozen, 3):
+        raise ValueError("Build NOS_FORMAT_APP=table-editor tools/build.py --kernel-feature "
+                         f"{FEATURE} on this unchanged source first")
+    path = private_path(ELF, regular=True)
+    if manifest.get("format_app") != {"name": "table-editor-app", "slot": "calculator",
+                                      "sha256": sha256(path), "elf": inspect_user(path)}:
+        raise ValueError("Table editor identity differs from the build manifest")
+    if any(app["name"] == "calculator-app" for app in manifest["materiaal"]["apps"]):
+        raise ValueError("Calculator still listed in the format-app image")
+    check_esp(BUILD / "esp", manifest)
+    if path.read_bytes() not in private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes():
+        raise ValueError("Table editor is not embedded in the kernel")
+    if readonly_bytes(manifest["format_app"]["elf"]) > READONLY_BUDGET:
+        raise ValueError("Table editor read-only segment exceeds 512 KiB")
+    return manifest
+
+
+def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
+    private_path(BUILD)
+    directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
+    created = False
+    report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
+                  body=list(CALCULATOR_BODY), script=list(SCRIPT), expected=EXPECTED,
+                  run_directory=str(directory),
+                  scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
+                        "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
+                        "accessibility claim.")
+    start = time.monotonic()
+    deadline = start + timeout
+    process = control = None
+
+    def wait_frame(name: str, ready) -> dict:
+        """Poll until the slot snapshot satisfies `ready` and the screen body equals the oracle."""
+        while True:
+            raw = serial(directory / "serial.txt")
+            views = snapshots(raw, "CALCULATOR")  # Kernel labels the slot, here the table editor.
+            comp = snapshots(raw, "COMPOSITOR")
+            if views and comp and ready(views[-1]) and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
+                path = directory / f"{name}.ppm"
+                control.command("screendump", {"filename": str(path)})
+                image = private_path(path, regular=True).read_bytes()
+                if crop(image, CALCULATOR_BODY) == oracle["frames"][name]:
+                    return dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
+                                frame_sha256=sha256(path), seconds=time.monotonic() - start)
+                path.unlink()
+            if process.poll() is not None or time.monotonic() >= deadline:
+                raise TimeoutError(f"Table editor {name} frame never matched the host oracle")
+            time.sleep(0.2)
+
+    def wait_serial(name: str, predicate) -> None:
+        while not predicate(serial(directory / "serial.txt")):
+            if process.poll() is not None or time.monotonic() >= deadline:
+                raise TimeoutError(f"Table editor never observed {name}")
+            time.sleep(0.05)
+
+    try:
+        directory = private_path(directory)
+        directory.mkdir(parents=True, exist_ok=False)
+        created = True
+        if not 30 <= timeout <= 1800:
+            raise ValueError("Timeout must be bounded 30..1800 seconds")
+        frozen = source_hash()
+        report.update(source_sha256=frozen,
+                      source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+        manifest = validate_build(frozen)
+        env = environment()
+        executable = shutil.which("qemu-system-x86_64", path=env["PATH"])
+        if executable is None:
+            raise RuntimeError("Missing QEMU executable")
+        qemu = Path(executable)
+        code, variables = firmware()
+        oracle = generate_oracle(directory)
+        shutil.copytree(BUILD / "esp", directory / "esp")
+        check_esp(directory / "esp", manifest)
+        for original, name, limit in ((code, "OVMF_CODE.fd", 16 << 20), (variables, "OVMF_VARS.fd", 16 << 20),
+                                      (bios_rom, "bios-256k.bin", 1 << 20), (vga_rom, "VGA.rom", 1 << 20)):
+            info = original.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid external firmware/ROM")
+            publish(directory / name, original.read_bytes())
+        volume_disk.create_image(directory / "volume.img", "empty")
+        check_image(directory / "volume.img")
+        # Same machine as the window-session gate, so the slot geometry is identical.
+        command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M",
+                   "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt", "-nic", "none", "-no-reboot",
+                   "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                   "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                   "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+                   "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+                   "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                   "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+                   "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+                   "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+        app = manifest["format_app"]
+        report.update(app=app["name"], app_sha256=app["sha256"],
+                      readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
+                      oracle=dict(kind="host-rendered by the crate's own view; not native execution",
+                                  command=oracle["command"], exit=oracle["exit"], sha256=oracle["sha256"]),
+                      command=command, qemu_sha256=sha256(qemu))
+        # Preserve the guest timeout budget after potentially slow host setup.
+        start = time.monotonic()
+        deadline = start + timeout
+        with (directory / "stderr.txt").open("xb") as stderr:
+            process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+            control = InputTimedQmp(process, deadline)
+            report["initial"] = wait_frame("initial", lambda s: s["FRAMES"] >= 1 and outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 0, "FAILURES": 0, "CURRENT": 0, "CARET": 0, "ANSWER_LOW": 4})
+            control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
+            wait_serial("F6 focus", lambda raw: (snapshots(raw, "COMPOSITOR") or [{}])[-1].get("FOCUSED") == 1)
+            for key in SCRIPT:
+                raw = serial(directory / "serial.txt")
+                keys = last_number(raw, "WINDOW:CALCULATOR:KEYS")
+                acks = last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS")
+                control.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 1})
+                # Press and release both reach and are acknowledged by the app before the next key.
+                wait_serial(key, lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys + 2
+                            and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks + 2)
+            report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
+            control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
+            process.wait(timeout=max(0.1, deadline - time.monotonic()))
+            raw = serial(directory / "serial.txt")
+            report["raw_qemu_exit"] = process.returncode
+            if process.returncode != 33 or not raw.endswith(END):
+                raise ValueError("Missing actual cleanup/normal exit")
+            if numbers(raw, "WINDOW:FAULT_SLOT") or numbers(raw, "WINDOW:RESTARTS") not in ([], [0]):
+                raise ValueError("Unexpected fault or restart")
+            if source_hash() != frozen or validate_build(frozen) != manifest:
+                raise ValueError("Source or build changed during the run")
+            report.update(passed=True, markers=[m.decode() for m in END.split()],
+                          serial_sha256=sha256(directory / "serial.txt"))
+    except Exception as error:
+        report["error"] = f"{type(error).__name__}: {error}"
+    finally:
+        if process is not None and process.poll() is None:
+            try:
+                process.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        if process is not None:
+            report["raw_qemu_exit"] = process.returncode
+        if control is not None:
+            report["qmp_trace"] = control.trace
+            control.close()
+        report["duration_s"] = time.monotonic() - start
+        if created:
+            publish_json(directory / "result.json", report)
+        publish_json(BUILD / "table-editor-report.json", report)
+    print(json.dumps({k: report.get(k) for k in ("passed", "raw_qemu_exit", "readonly_bytes", "error", "run_directory")}), flush=True)
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smoke", action="store_true", required=True,
+                        help="The only mode: draw, focus, type the script, compare, F10")
+    parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--bios-rom", type=Path, default=Path("/usr/share/seabios/bios-256k.bin"))
+    parser.add_argument("--vga-rom", type=Path, default=Path("/usr/share/seabios/vgabios-stdvga.bin"))
+    args = parser.parse_args()
+    raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom)["passed"] else 1)

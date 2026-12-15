@@ -68,31 +68,7 @@ pub fn pause<T: Transport>(
 /// Replacement publication cannot change this app's identity, controller,
 /// client slot or scale. No old presentation leaf or epoch can be replayed.
 pub fn replacement(previous: &Bootstrap, next: &Bootstrap) -> Result<(), Error> {
-    let old = [
-        previous.surface_send.handle(),
-        previous.surface_receive.handle(),
-        previous.input_send.handle(),
-        previous.input_receive.handle(),
-    ];
-    if next.registry != previous.registry
-        || next.control != previous.control
-        || next.self_pid != previous.self_pid
-        || next.init_pid != previous.init_pid
-        || next.input_client != previous.input_client
-        || next.scale != previous.scale
-        || next.compositor_pid == previous.compositor_pid
-        || next.policy_pid == previous.policy_pid
-        || next.surface_epoch == previous.surface_epoch
-        || next.input_epoch == previous.input_epoch
-        || [
-            next.surface_send.handle(),
-            next.surface_receive.handle(),
-            next.input_send.handle(),
-            next.input_receive.handle(),
-        ]
-        .iter()
-        .any(|handle| old.contains(handle))
-    {
+    if !previous.accepts_replacement(next) {
         return Err(Error::Binding);
     }
     Ok(())

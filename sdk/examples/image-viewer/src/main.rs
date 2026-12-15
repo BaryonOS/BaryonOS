@@ -16,14 +16,16 @@ mod bootstrap;
 mod input;
 mod lifecycle;
 
-use bootstrap::Bootstrap;
+use bootstrap::{
+    presentation::{open, Channels},
+    Bootstrap,
+};
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_image_codec::{Cancellation, Limits};
 use nieuw_os_image_viewer::{Selection, State, Viewer};
-use nieuw_os_input_client::{AckOutcome, Binding, NativeTransport, Peek, Session as Input};
+use nieuw_os_input_client::{AckOutcome, Peek};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -149,35 +151,12 @@ pub extern "C" fn viewer_main() -> ! {
     if !go {
         fail(4)
     }
-    let mut surface = Surface::new(
-        NativeTransport,
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
     let window_session = support::word(656) == 1;
-    if window_session {
-        // Window-session peer profile; enables solid letterbox tiles only.
-        surface.enable_retained().unwrap_or_else(|_| fail(6));
-    }
-    let mut input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(7));
+    let Channels {
+        mut input,
+        mut surface,
+        geometry,
+    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step));
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     let load = viewer.begin(SELECTION).unwrap_or_else(|_| fail(20));
     viewer
@@ -187,7 +166,12 @@ pub extern "C" fn viewer_main() -> ! {
     let (mut frames, mut tiles, mut keys, mut mice, mut acks, mut presented) = (0, 0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
+    let mut wait = bootstrap::RecoveryWait::default();
     loop {
+        if (paused || lost) && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96)))
+        {
+            fail(67);
+        }
         // Control precedes new RPCs: the supervisor may already have retired
         // the exact old leaves to unblock an in-flight call after peer death.
         if let Some(message) = control(&config) {
@@ -209,33 +193,11 @@ pub extern "C" fn viewer_main() -> ! {
                 [8] if window_session && paused => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
                     lifecycle::replacement(&config, &next).unwrap_or_else(|_| fail(62));
-                    let mut replacement_surface = Surface::new(
-                        NativeTransport,
-                        next.compositor_pid,
-                        next.surface_epoch,
-                        next.surface_send,
-                        next.surface_receive,
-                        POLLS,
-                    )
-                    .unwrap_or_else(|_| fail(63));
-                    let geometry = replacement_surface.geometry().unwrap_or_else(|_| fail(64));
-                    replacement_surface
-                        .enable_retained()
-                        .unwrap_or_else(|_| fail(64));
-                    let mut replacement_input = Input::new(
-                        NativeTransport,
-                        Binding {
-                            epoch: next.input_epoch,
-                            service_pid: next.policy_pid,
-                            client_id: next.input_client,
-                            width: geometry.width,
-                            height: geometry.height,
-                            send: next.input_send,
-                            receive: next.input_receive,
-                        },
-                        POLLS,
-                    )
-                    .unwrap_or_else(|_| fail(65));
+                    let Channels {
+                        input: mut replacement_input,
+                        surface: mut replacement_surface,
+                        geometry,
+                    } = open(&next, true, POLLS).unwrap_or_else(|step| fail(58 + step));
                     if lifecycle::resume(&mut viewer, &next, geometry, replacement_input.binding())
                         .is_err()
                     {
@@ -246,6 +208,7 @@ pub extern "C" fn viewer_main() -> ! {
                     input = replacement_input;
                     surface = replacement_surface;
                     config = next;
+                    wait = bootstrap::RecoveryWait::default();
                     paused = false;
                     lost = false;
                     frame = 0;
