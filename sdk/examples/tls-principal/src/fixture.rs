@@ -9,6 +9,11 @@
 //! only the certificate check of this principal's TLS sessions (B a3) and is
 //! TEST time, never T1 (B a4).
 
+// Keep the verification key out of other profiles even if the module
+// declaration is accidentally made unconditional.
+#[cfg(not(feature = "test-tls1-fixture"))]
+compile_error!("TLS1 fixture verification requires the explicit TEST profile");
+
 use alloc::{boxed::Box, sync::Arc, vec, vec::Vec};
 use core::{num::NonZeroU64, time::Duration};
 use ed25519_dalek::{Signature, Signer as _, SigningKey as DalekKey, VerifyingKey};
