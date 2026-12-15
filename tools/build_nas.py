@@ -5,7 +5,7 @@ import sys
 
 from build_users import inspect_user
 from common import ROOT, BUILD, TARGET, run_logged, sha256
-from run_fpu import load_json, private_path
+from run_fpu import load_json, private_path, publish_json
 
 
 def build_users(volume_fault=False):
@@ -54,6 +54,7 @@ def build_users(volume_fault=False):
     key_service = private_path(keyring_target / "x86_64-unknown-none/release/keyring-service",
                                regular=True, cargo_output=True)
     report["key_service"] = {"sha256": sha256(key_service), "elf": inspect_user(key_service)}
+    publish_json(output / "build-report.json", report)
     # Existing slot bindings are reused; the opt-in module supplies only the
     # NAS role policy, not the default keyring or system-service policy.
     return {

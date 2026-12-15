@@ -81,6 +81,8 @@ class NasBuildTests(unittest.TestCase):
         self.assertEqual(report["key_service"]["sha256"],
                          hashlib.sha256(b"keyring-service").hexdigest())
         self.assertIs(report["native_execution"], False)
+        standalone = json.loads((self.output / "build-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(standalone, report)
 
     def test_only_an_explicit_fault_build_compiles_the_volume_fault(self):
         build_nas.build_users()
