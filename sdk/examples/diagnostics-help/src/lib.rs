@@ -875,6 +875,9 @@ impl App {
         }
         let hint = match (self.tab, self.open) {
             (Tab::Help, false) => localized("Enter opens", "Enter opent"),
+            (Tab::Help, true) if self.max_scroll() > 0 => {
+                localized("Arrows to scroll", "Blader met pijltjes")
+            }
             (Tab::Help, true) => localized("Esc goes back", "Esc terug"),
             (Tab::Diagnostics, _) => localized("Tab System · F1 Help", "Tab Systeem · F1 Hulp"),
             (Tab::System, _) if self.max_scroll() > 0 => localized(
