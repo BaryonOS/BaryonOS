@@ -179,6 +179,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 600 | 0 | 0 | shared-RECV drops: extra blob for one custody operation | 0 |
 | 608 | 0 | 0 | shared-RECV drops: stale reply | 0 |
 | 568 | 0 | 0 | revoke repair: 1 after the kernel reaped the recovery principal | 0 |
+| 640 | 0 | 0 | revoke repair: 1 for pending STATUS, then 2 for stale refusal | 0 |
 | 624 | spoof stage: SEND on the guest's shared RECV | 0 | 0 | 0 |
 | 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
 | 632 | 0 | 0 | normal: 1 after every domain-1 object and collection was served, empty | 0 |
@@ -192,10 +193,15 @@ shape. At the guest exit the kernel requires words 576–608 to be
 two exceptions. Repair (flood): the recovery principal queues four blobs
 outside any custody operation before the STATUS; the guest drops at least one
 and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
-(and `fault_purge_repair`, which reuses it): once the recovery principal waits,
-the kernel reaps it, emits `NAS:RECOVERY_OFFLINE:PASS` and sets guest word 568;
-the guest marks the record stale and refuses the reply, so the words are
-`[0, 0, 0, 0, 1]`.
+and fault-purge repair open a shared receive operation. The guest submits
+KEY1 STATUS and publishes word 640 as 1 before consuming its reply. Once
+the recovery principal is waiting and the operation is pending, the kernel
+emits NAS:RECOVERY_PENDING:PASS, reaps that principal, sets guest word 568
+and emits NAS:RECOVERY_OFFLINE:PASS. The guest invalidates the record before
+receiving the reply. A stale refusal and failed attempt to reopen the record
+advance word 640 to 2. At guest exit the kernel requires both that value and
+the five counts [0, 0, 0, 0, 1]. This tests an interrupted receive operation.
+No persistent key import or wrapped-blob recovery is exercised.
 
 Spoof (`key1_spoof`, kernel feature `test-system-nas-key1-spoof`, step 3b (a2)
 per K's choice on #592): the normal flow on a new disk, with word 112 still 0.

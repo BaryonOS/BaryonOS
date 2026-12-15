@@ -124,6 +124,9 @@ const KEY1_FLOOD: bool = REPAIR;
 /// must refuse the KEY1 reply as stale.
 const RECOVERY_EXIT: bool = REVOKE_REPAIR;
 const RECOVERY_EXITED: u64 = 568;
+/// TEST handshake: 1 after the guest submits STATUS in an open operation,
+/// 2 only after the stale reply is refused and the record cannot reopen.
+const RECOVERY_OPERATION: u64 = 640;
 /// Step 3b (a2), K #592 addendum 15a, TEST-only: the normal flow plus one
 /// extra SEND on the guest's shared RECV, delegated to the administrator
 /// before that RECV's root closes. The administrator sends one KEY1-shaped
@@ -985,6 +988,10 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
         let key1 = KEY1_WORDS.map(|offset| word(s, GUEST, offset));
         let [accepted, unknown, shape, blob, stale] = key1;
         require(
+            word(s, GUEST, RECOVERY_OPERATION) == if RECOVERY_EXIT { 2 } else { 0 },
+            b"RECOVERY_EXIT_ORDER",
+        );
+        require(
             if KEY1_FLOOD {
                 accepted == 1 && unknown == 0 && shape == 0 && blob >= 1 && stale == 0
             } else if RECOVERY_EXIT {
@@ -1150,14 +1157,17 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     if RECOVERY_EXIT
         && s.processes[RECOVERY].status != Status::Dead
         && word(s, RECOVERY, 40) == RECOVERY_WAITING
+        && word(s, GUEST, RECOVERY_OPERATION) == 1
     {
-        // Only once it waits, and before the guest has seen any exit word.
+        // Both the pending guest operation and the live recovery principal
+        // must precede the injected exit.
         require(
             word(s, RECOVERY, 240) == 0
                 && word(s, GUEST, RECOVERY_EXITED) == 0
                 && evidence().roles[GUEST].is_none(),
             b"RECOVERY_EXIT_ORDER",
         );
+        serial::write(b"NAS:RECOVERY_PENDING:PASS\n");
         s.processes[RECOVERY].status = Status::Dying;
         s.cleanup(RECOVERY);
         put(s, GUEST, RECOVERY_EXITED, 1);

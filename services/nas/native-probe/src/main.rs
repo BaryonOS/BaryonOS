@@ -651,6 +651,9 @@ const KEY1_DROPPED: [(u64, Dropped); 4] = [
 /// Step 3b (c): kernel-written guest word once it has reaped the recovery
 /// principal (`NAS_EXITED` semantics); only the revoke-repair stage sets it.
 const RECOVERY_EXITED: u64 = 568;
+/// TEST handshake: 1 after the guest submits STATUS in an open operation,
+/// 2 only after the stale reply is refused and the record cannot reopen.
+const RECOVERY_OPERATION: u64 = 640;
 /// Step 3b (b): blobs the recovery principal queues in the repair stage.
 const FLOOD: usize = 4;
 /// B N3: guest word set to 1 once a domain-0 object id on its domain-1 volume
@@ -716,6 +719,14 @@ fn key_status() {
     }
     let exited = mode == REVOKE_REPAIR;
     if exited {
+        check(shared.begin(), 197);
+    }
+    let mut request = [0u8; KEY1_SIZE];
+    request[0] = 1; // STATUS, empty body
+    request[4..12].copy_from_slice(&1u64.to_le_bytes());
+    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
+    if exited {
+        support::put(RECOVERY_OPERATION, 1);
         let mut seen = false;
         for _ in 0..LIMIT {
             if support::word(RECOVERY_EXITED) == 1 {
@@ -727,10 +738,6 @@ fn key_status() {
         check(seen, 188);
         shared.exited(support::word(560));
     }
-    let mut request = [0u8; KEY1_SIZE];
-    request[0] = 1; // STATUS, empty body
-    request[4..12].copy_from_slice(&1u64.to_le_bytes());
-    send(SendEndpoint::from_handle(handle(520)), KEY1_TAG, &request).unwrap_or_else(|_| fail(181));
     loop {
         let (kind, reply) = next(&mut shared, from);
         if kind == Ok(Accepted::Key1) {
@@ -748,6 +755,8 @@ fn key_status() {
         // Fail closed: after the exit the record is stale, so the reply is
         // refused and no further message is awaited.
         if exited && kind == Err(Dropped::Stale) {
+            check(!shared.live() && !shared.begin(), 198);
+            support::put(RECOVERY_OPERATION, 2);
             break;
         }
     }

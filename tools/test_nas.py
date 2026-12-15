@@ -255,7 +255,7 @@ def safe_serial_evidence(serial: str) -> str:
         "NAS:CASE:RECOVER_OTHER_USER:PASS", "NAS:OVERVIEW_GRANT:PASS",
         "NAS:SCREEN_REFUSED:PASS", "NAS:SCREEN_DONE:PASS", "NAS:SCREEN_SESSION:PASS",
         "NAS:CASE:OVERVIEW:PASS", "NAS:CASE:OVERVIEW_UNBOUND:PASS",
-        "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS", "NAS:RECOVERY_OFFLINE:PASS",
+        "NAS:CASE:INVITE_REFUSAL:PASS", "NAS:KEY_CUSTODY:PASS", "NAS:RECOVERY_PENDING:PASS", "NAS:RECOVERY_OFFLINE:PASS",
         "NAS:INJECT:KEY1_SPOOF:PASS", "NAS:INJECT:KEY1_SPOOF_REVOKED:PASS",
         "NAS:CASE:KEY1_SPOOF:PASS",
     }
@@ -343,7 +343,7 @@ def evaluate(case, serial, raw_exit, timed_out):
               "resume": ("NAS:MANIFEST:PASS",),
               "revoke_interrupt": ("NAS:MANIFEST:PASS", "NAS:REVOKE_INTERRUPTED:PASS"),
               # P02 step 3b (c): the kernel reaps the waiting recovery principal.
-              "revoke_repair": ("NAS:MANIFEST:PASS", "NAS:RECOVERY_OFFLINE:PASS"),
+              "revoke_repair": ("NAS:MANIFEST:PASS", "NAS:RECOVERY_PENDING:PASS", "NAS:RECOVERY_OFFLINE:PASS"),
               "fault_purge": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
               "fault_commit": ("NAS:MANIFEST:PASS", "NAS:VOLUME_FAULT:PASS"),
               **{refusal: ("NAS:MANIFEST:PASS", "NAS:ADMIN_REFUSED:PASS") for refusal in REFUSAL},
