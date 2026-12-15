@@ -335,7 +335,7 @@ fn table_row_and_column_operations_keep_budgets_and_refuse_at_limits() {
     assert_eq!(table.set_cell(0, 0, "e"), Err(Error::TextLimit));
     table.delete_column(1).unwrap();
     table.set_cell(0, 0, "ef").unwrap();
-    assert_eq!(table.delete_column(0), Err(Error::LastColumn));
+    assert_eq!(table.delete_column(0), Err(Error::ColumnLimit));
     assert_eq!(table.delete_column(1), Err(Error::CellOutOfBounds));
     table.delete_row(1).unwrap();
     assert_eq!(table.delete_row(1), Err(Error::CellOutOfBounds));
@@ -436,7 +436,7 @@ fn refused_last_column_delete_keeps_the_current_cell_editable() {
     let mut editor = Editor::new(table, vec![Kind::Text]).unwrap();
     keys(&mut editor, &[Down]);
     press(&mut editor, Delete, shift());
-    assert_eq!(editor.refusal(), Some(Refusal::Table(Error::LastColumn)));
+    assert_eq!(editor.refusal(), Some(Refusal::LastColumn));
     assert_eq!(editor.table().columns(), 1);
     assert_eq!(editor.edits(), 0);
     keys(&mut editor, &[X, Enter]);
@@ -599,4 +599,36 @@ fn narrow_draft_tracks_the_caret_at_both_scales() {
         keys(&mut editor, &[End]);
     }
     assert_eq!(editor.draft_caret(), 32);
+}
+
+#[test]
+fn committed_cell_displays_one_glyph_per_scalar_at_both_scales() {
+    let mut actual = Editor::sample().unwrap();
+    let mut fallback = Editor::sample().unwrap();
+    actual.set(0, 0, "Aé界🦀Z").unwrap();
+    fallback.set(0, 0, "A???Z").unwrap();
+    for scale in [1, 2] {
+        let a = Frame::new(&actual, 320 * scale, 484 * scale, scale);
+        let b = Frame::new(&fallback, 320 * scale, 484 * scale, scale);
+        for y in 36 * scale..48 * scale {
+            for x in 24 * scale..120 * scale {
+                assert_eq!(a.pixel(x, y), b.pixel(x, y), "{scale}x ({x}, {y})");
+            }
+        }
+    }
+    assert_eq!(actual.table().cell(0, 0), Some("Aé界🦀Z"));
+}
+
+#[test]
+fn blocked_movement_dismisses_one_notice_and_invalidates_only_once() {
+    let mut editor = Editor::sample().unwrap();
+    let before = export(&editor);
+    press(&mut editor, Delete, control());
+    assert_eq!(editor.refusal(), Some(Refusal::HeaderInUse));
+    let refused = editor.generation();
+    keys(&mut editor, &[Left, Left]);
+    assert_eq!(editor.refusal(), None);
+    assert_eq!(editor.generation(), refused + 1);
+    assert_eq!((editor.edits(), editor.refusals()), (0, 1));
+    assert_eq!(export(&editor), before);
 }

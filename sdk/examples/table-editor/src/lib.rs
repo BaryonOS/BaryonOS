@@ -51,8 +51,6 @@ pub enum Error {
     BareCarriageReturn,
     CellOutOfBounds,
     OutOfMemory,
-    /// Removing the only column would leave rows that CSV cannot represent.
-    LastColumn,
 }
 
 fn reserve<T>(vector: &mut Vec<T>, additional: usize) -> Result<(), Error> {
@@ -241,7 +239,7 @@ impl Table {
             return Err(Error::CellOutOfBounds);
         }
         if self.columns == 1 && !self.rows.is_empty() {
-            return Err(Error::LastColumn);
+            return Err(Error::ColumnLimit);
         }
         for row in &mut self.rows {
             self.text_bytes -= row.remove(at).len();

@@ -413,7 +413,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         passed = False
         error = ("The run ended before the lease settled" if alive
                  else f"QEMU exited by itself ({process.returncode})")
-    report.update(passed=passed, error=error, records=records(serial), alive_at_stop=alive,
+    report.update(passed=passed, error=error, records=records(_normalise_serial(serial)), alive_at_stop=alive,
                   settle_completed_before_stop=settle_completed,
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
@@ -445,7 +445,7 @@ class ProductLinkHandshake(LinkHandshake):
         self.phase = "wait-lease"
 
     def __call__(self, serial, process):
-        leased = [r for r in records(serial) if r.get("LEASES", 0) > 0]
+        leased = [r for r in records(_normalise_serial(serial)) if r.get("LEASES", 0) > 0]
         if self.phase == "wait-lease" and leased[:1] == PRODUCT_LINK[:1]:
             self.toggle(False, process)
             self.phase = "wait-withdrawn"

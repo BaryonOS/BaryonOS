@@ -56,9 +56,17 @@ fn reason(refusal: Refusal) -> &'static str {
         Refusal::Table(Error::ColumnLimit) => "COLUMN LIMIT REACHED",
         Refusal::Table(Error::FieldLimit) => "CELL TEXT TOO LONG",
         Refusal::Table(Error::TextLimit) => "TABLE TEXT LIMIT REACHED",
-        Refusal::Table(Error::LastColumn) => "LAST COLUMN STAYS",
+        Refusal::LastColumn => "LAST COLUMN STAYS",
         Refusal::Table(Error::OutOfMemory) => "OUT OF MEMORY",
         Refusal::Table(_) => "NOT ALLOWED",
+    }
+}
+
+fn glyph(ch: char) -> char {
+    if ch.is_ascii_graphic() || ch == ' ' {
+        ch
+    } else {
+        '?'
     }
 }
 
@@ -173,13 +181,7 @@ impl<'a> Frame<'a> {
                     .chain(after.chars())
                     .take(cells)
                 {
-                    status
-                        .write_char(if ch.is_ascii_graphic() || ch == ' ' {
-                            ch
-                        } else {
-                            '?'
-                        })
-                        .ok();
+                    status.write_char(glyph(ch)).ok();
                 }
                 Ok(())
             }
@@ -281,9 +283,20 @@ impl<'a> Frame<'a> {
         } else {
             BACKGROUND
         };
-        let content = table.cell(row, column).unwrap_or("").as_bytes();
-        let fits = ((CELL - 2 * PAD) / ADVANCE) as usize;
-        let shown = &content[..content.len().min(fits)];
+        let content = table.cell(row, column).unwrap_or("");
+        const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
+        let prefix = &content.as_bytes()[..content.len().min(FITS)];
+        let mut fallback = [0; FITS];
+        let shown = if prefix.is_ascii() {
+            prefix
+        } else {
+            let mut used = 0;
+            for ch in content.chars().take(FITS) {
+                fallback[used] = glyph(ch) as u8;
+                used += 1;
+            }
+            &fallback[..used]
+        };
         // Numbers below the header row are right-aligned, text is left-aligned.
         let start = if row > 0 && self.editor.kind(column) == Some(Kind::Number) {
             left + CELL - PAD + 1 - shown.len() as u32 * ADVANCE
