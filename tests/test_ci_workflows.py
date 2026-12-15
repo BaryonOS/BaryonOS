@@ -360,7 +360,16 @@ class DependabotContractTests(unittest.TestCase):
         pins = [line.strip() for line in requirements.splitlines()
                 if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(len(pins), 1)
-        self.assertRegex(pins[0], r"^PyYAML==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
+        pin = re.fullmatch(r"PyYAML==(\d+\.\d+\.\d+) --hash=sha256:[0-9a-f]{64}", pins[0])
+        self.assertIsNotNone(pin)
+        workflow = (ROOT / ".github/workflows/native-smp.yml").read_text(encoding="utf-8")
+        aggregate = yaml.load(workflow, Loader=UniqueKeyLoader)["jobs"]["smp-matrix-aggregate"]
+        scripts = [step["run"] for step in aggregate["steps"] if "run" in step]
+        assertions = [line.strip() for script in scripts for line in script.splitlines()
+                      if line.strip().startswith("python3 -c ") and "yaml.__version__" in line]
+        self.assertEqual(assertions, [
+            f"""python3 -c 'import yaml; assert yaml.__version__ == "{pin.group(1)}", yaml.__version__'"""
+        ])
 
     def test_each_owned_cargo_workspace_is_covered_once(self):
         """Find workspace boundaries, excluding members and vendored packages."""
