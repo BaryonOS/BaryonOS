@@ -53,6 +53,14 @@ class Verdict(unittest.TestCase):
                     "default", wire, feature="native-window-session-apps"), (True, None))
                 self.assertFalse(runner.evaluate_product(
                     "default", wire[:-len(newline)], feature="native-window-session-apps")[0])
+        incomplete = transcript.replace(b"\n", b"\r\n")[:-1]
+        self.assertFalse(runner.apps_ready(incomplete))
+        for case in ("default", "product-link", "no-nic"):
+            with self.subTest(case=case):
+                passed, reason = runner.evaluate_product(
+                    case, incomplete, feature="native-window-session-apps")
+                self.assertFalse(passed)
+                self.assertIn("snapshot", reason)
         self.assertTrue(
             runner.evaluate_product(
                 "default", transcript, feature="native-window-session-apps"
