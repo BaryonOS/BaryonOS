@@ -179,6 +179,26 @@ class ProductImage(unittest.TestCase):
                     self.assertEqual(paths, {root / f"tls-principal-{p}" for p in module.PROFILES})
 
 
+    def test_product_check_covers_every_test_fixture_regardless_of_suffix(self):
+        build = principal_build()
+        for fixture in build.FIXTURES.glob("TEST-tls1-*"):
+            with self.subTest(name=fixture.name):
+                self.assertIn(fixture.name, build.test_material(fixture.read_bytes()))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(build, "FIXTURES", Path(tmp)):
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
+            fixture = Path(tmp) / "TEST-tls1-additional.sample"
+            fixture.write_bytes(b"synthetic fixture bytes only")
+            self.assertEqual(build.test_material(b"ordinary image"), [])
+            self.assertEqual(build.test_material(b"prefix" + fixture.read_bytes()), [fixture.name])
+            fixture.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
+            fixture.unlink()
+            fixture.mkdir()
+            with self.assertRaises(ValueError):
+                build.test_material(b"ordinary image")
+
     def test_test_material_is_detected_and_a_clean_image_is_not(self):
         build = principal_build()
         fixtures = ROOT / "sdk/examples/tls-principal/fixtures"
