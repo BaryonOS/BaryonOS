@@ -178,8 +178,8 @@ fn bind(fw: &Firmware, tpm: &Tpm, secret: &mut [u8; MAX_NV_DATA]) -> Result<(), 
         })?;
         serial::write(b"LOADER-HAUTH:LOCKOUT:SET\n");
     } else {
-        serial::write(b"LOADER-HAUTH:LOCKOUT:KEPT\n");
         tpm.da_parameters(None)?;
+        serial::write(b"LOADER-HAUTH:LOCKOUT:KEPT\n");
     }
     Ok(())
 }

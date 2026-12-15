@@ -71,7 +71,7 @@ LOADER = {"loader-probe": "tpm-loader-probe-test", "loader-rng": "tpm-loader-pro
           **dict.fromkeys(("loader-hauth", "loader-hauth-no-rng",
                            *(case for case in SEED if case not in ANCHOR_CASES)),
                           "tpm-hauth-provision-test")}
-BOOTS = {DA_CUT: 2, "loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
+BOOTS = {"loader-hauth-da-counted": 2, DA_CUT: 2, "loader-hauth": 2, "loader-hauth-unbound": 2, "loader-hauth-owner-squat-empty": 2,
          "loader-hauth-lockout-cut": 2, "loader-hauth-cleared": 2, **dict.fromkeys(CUTS, 2)}
 # Cases whose non-halt boots must provision or verify exactly like loader-hauth (or as REPAIRED).
 PROVISIONED = (DA_CUT, "loader-hauth", "loader-hauth-unbound", "loader-hauth-owner-squat-empty",
@@ -81,7 +81,7 @@ DA_SEEDED = ("loader-hauth-da-counted",)
 PROVISION, EXISTING = "LOADER-HAUTH:MODE:PROVISION", "LOADER-HAUTH:MODE:EXISTING"
 SET, KEPT = "LOADER-HAUTH:LOCKOUT:SET", "LOADER-HAUTH:LOCKOUT:KEPT"
 # HAUTH DA parameters (maxTries 32, recoveryTime 600 s, lockoutRecovery 86400 s) are
-# written with the lockoutAuth they follow, and kept unwritten when already set.
+# verified before lockout is reported, and kept unwritten when already set.
 DA_SET, DA_KEPT = "LOADER-HAUTH:DAPARAMS:SET", "LOADER-HAUTH:DAPARAMS:KEPT"
 CLOSED = "LOADER-HAUTH:HALT:PCR13:CLOSED"
 # REL-05 §7.9, section 10.1: without ownerAuth a cleared TPM is indistinguishable from a
@@ -99,7 +99,7 @@ HALT = {("loader-hauth-no-rng", 0): (0, (PROVISION, CLOSED, "LOADER-HAUTH:FAIL:R
         ("loader-hauth-unbound", 1): (5, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:UNBOUND:0000000000000000")),
         # Planted HAUTH and BOUND LREC under a foreign ownerAuth: PolicySecret(owner) refuses HAUTH[:32].
         ("loader-hauth-foreign-planted", 0): (1, (EXISTING, CLOSED, "LOADER-HAUTH:FAIL:OWNER_MISMATCH:0000000000000000")),
-        ("loader-hauth-foreign-lockout", 0): (5, (EXISTING, "LOADER-HAUTH:BOUND", KEPT, CLOSED,
+        ("loader-hauth-foreign-lockout", 0): (5, (EXISTING, "LOADER-HAUTH:BOUND", CLOSED,
                                                   "LOADER-HAUTH:FAIL:DA_UNVERIFIED:0000000000000000")),
         ("loader-hauth-unenrolled", 0): (0, (CLOSED, *UNENROLLED)),
         ("loader-hauth-cleared", 1): (0, (CLOSED, *UNENROLLED))}
@@ -133,7 +133,7 @@ def loader(case, boot=0):
 def policy_steps(case, boot):
     _, lockout, _ = hauth_mode(case, boot)
     if lockout == KEPT:
-        return KEPT, DA_KEPT
+        return DA_KEPT, KEPT
     return (DA_KEPT if case == DA_CUT else DA_SET), SET
 
 
@@ -487,8 +487,10 @@ def run(case):
                     guest(control, boot)
                 directory = control.parent
                 # Sensitivity: the loader's 0x20E read must show the seeded DA-counted failure.
-                if case in DA_SEEDED and report["observed"]["HAUTH_DA_COUNTER"] != entry["seeded"]["lockout_counter"]:
-                    raise ValueError("The loader did not read the seeded DA lockout counter")
+                if case in DA_SEEDED:
+                    seed = entry["seeded"] if boot == 0 else report["boots"][0]["seeded"]
+                    if report["observed"]["HAUTH_DA_COUNTER"] != seed["lockout_counter"]:
+                        raise ValueError("The loader did not read the seeded DA lockout counter")
                 if case in SEED:
                     # Public state after the boot; a halt must leave the seeded state as it was.
                     entry["after"] = tpm_seed.snapshot(*swtpm(), directory)

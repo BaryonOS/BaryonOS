@@ -37,7 +37,7 @@ class NativeTpmTranscriptTests(unittest.TestCase):
         if case in probe.PROVISIONED:
             mode, lockout, bits = probe.hauth_mode(case, boot)
             policy = probe.DA_KEPT if case == "loader-hauth-da-cut" else probe.DA_SET
-            first, second = (policy, probe.SET) if lockout == probe.SET else (probe.KEPT, probe.DA_KEPT)
+            first, second = (policy, probe.SET) if lockout == probe.SET else (probe.DA_KEPT, probe.KEPT)
             hauth = self.HAUTH.format(permanent=0x400 | bits, mode=mode, first=first,
                                       second=second, da=int(case in probe.DA_SEEDED))
             return self.LOADER.replace("RNG:ABSENT", "RNG:PASS") + hauth + self.transcript("normal")
@@ -334,6 +334,26 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     probe.evaluate(bad, case)
                 self.assertEqual(probe.markers(case, 1), probe.markers("loader-hauth", 1))
+
+    def test_existing_lockout_is_reported_only_after_policy_verification(self):
+        case = "loader-hauth-foreign-lockout"
+        refused = self.transcript(case)
+        self.assertNotIn(probe.KEPT, refused.splitlines())
+        with self.assertRaises(ValueError):
+            probe.evaluate(refused.replace(probe.CLOSED, probe.KEPT + "\n" + probe.CLOSED), case)
+        ok = self.transcript("loader-hauth", 1)
+        self.assertLess(ok.index(probe.DA_KEPT), ok.index(probe.KEPT))
+        with self.assertRaises(ValueError):
+            probe.evaluate(ok.replace(probe.DA_KEPT + "\n" + probe.KEPT, probe.KEPT + "\n" + probe.DA_KEPT),
+                           "loader-hauth", 1)
+
+    def test_counted_seed_survives_verification_boot(self):
+        case = "loader-hauth-da-counted"
+        self.assertEqual(probe.BOOTS.get(case, 1), 2)
+        self.assertEqual(probe.loader(case, 1), probe.VERIFY)
+        self.assertEqual(probe.evaluate(self.transcript(case, 1), case, 1)["HAUTH_DA_COUNTER"], 1)
+        with self.assertRaises(ValueError):
+            probe.evaluate(self.transcript("loader-hauth", 1), case, 1)
 
     def test_lockout_cut_only_sets_lockout_auth_then_verifies_like_loader_hauth(self):
         case = "loader-hauth-lockout-cut"
