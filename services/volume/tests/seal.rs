@@ -187,6 +187,7 @@ fn refuses_a_swapped_revision_object_or_tampered_chunk_and_wipes_output() {
     let (blob, records) = seal(&mut fake, &mut requests, &t, &text(length));
     let mut out = vec![0xAAu8; length];
     for (what, other) in [("revision", target(5, 3)), ("object", target(6, 2))] {
+        out.fill(0xAA);
         let result = open_object(
             &mut fake,
             &mut requests,
@@ -275,16 +276,21 @@ fn a_locked_or_revoked_key_service_returns_no_plaintext() {
 
     // Another domain endpoint is refused: the wrap is bound to domain 0.
     fake.domain = 1;
-    assert!(open_object(
-        &mut fake,
-        &mut requests,
-        &t,
-        &blob,
-        plain.len(),
-        &records,
-        &mut out
-    )
-    .is_err());
+    out.fill(0xAA);
+    assert_eq!(
+        open_object(
+            &mut fake,
+            &mut requests,
+            &t,
+            &blob,
+            plain.len(),
+            &records,
+            &mut out
+        ),
+        Err(Status::Access)
+    );
+    assert!(out.iter().all(|b| *b == 0));
+    out.fill(0xAA);
     fake.domain = 0;
 
     // Revoking the key index makes every DEK wrapped under it unreadable.

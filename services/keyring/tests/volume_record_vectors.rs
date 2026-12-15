@@ -345,7 +345,7 @@ fn opening(
         .wrap_request(1, 0)
         .unwrap();
     let reply = raw(service, source, 0, &request);
-    let sealed = volume::parse_wrap_reply(&Header::decode(&request).unwrap(), &reply).unwrap();
+    let sealed = volume::parse_wrap_reply(&Header::decode(&request[..]).unwrap(), &reply).unwrap();
     let request = volume::unwrap_request(&rev, &sealed, 2, 0).unwrap();
     let reply = raw(service, source, 0, &request);
     volume::parse_unwrap_reply(rev, &Header::decode(&request).unwrap(), &reply).unwrap()
@@ -572,11 +572,13 @@ fn api_dek_wrap_uses_the_reference_wire_and_refuses_bad_replies() {
     let rev = id(CHUNK0);
     let sealing = SealingDek::from_random(rev, &mut dek()).unwrap();
     let request = sealing.wrap_request(1, 0).unwrap();
-    assert_eq!(
-        request,
-        wire::record_request(wire::SEAL_RECORD, 0, 1, wrap_context(7, 3), &dek()).unwrap()
+    fn require_wipe_on_drop(_: &impl zeroize::ZeroizeOnDrop) {}
+    require_wipe_on_drop(&request);
+    assert!(
+        *request
+            == wire::record_request(wire::SEAL_RECORD, 0, 1, wrap_context(7, 3), &dek()).unwrap()
     );
-    let header = Header::decode(&request).unwrap();
+    let header = Header::decode(&request[..]).unwrap();
     let reply = raw(&mut service, &mut source, 0, &request);
     let sealed = volume::parse_wrap_reply(&header, &reply).unwrap();
 

@@ -9,7 +9,7 @@ use chacha20poly1305::{
     aead::{inout::InOutBuf, AeadInOut, KeyInit},
     Tag, XChaCha20Poly1305, XNonce,
 };
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     records::{RecordContext, RecordKind},
@@ -165,9 +165,13 @@ impl SealingDek {
         }
     }
 
-    /// SEAL_RECORD request that wraps this DEK. The request carries the DEK in
-    /// plaintext, so the caller wipes it after handing it to the endpoint.
-    pub fn wrap_request(&self, request_id: u64, key_index: u8) -> Result<[u8; wire::SIZE], Error> {
+    /// SEAL_RECORD carries the plaintext DEK. Wipe immediately after exchange.
+    /// The guard also wipes the request if the caller returns before sending.
+    pub fn wrap_request(
+        &self,
+        request_id: u64,
+        key_index: u8,
+    ) -> Result<Zeroizing<[u8; wire::SIZE]>, Error> {
         wire::record_request(
             wire::SEAL_RECORD,
             key_index,
@@ -175,6 +179,7 @@ impl SealingDek {
             wrap_context(&self.id),
             &self.dek,
         )
+        .map(Zeroizing::new)
         .map_err(Error::Key1)
     }
 }
