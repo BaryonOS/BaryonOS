@@ -87,7 +87,7 @@ fn opaque_shortcut_preserves_every_page_scale_focus_pointer_and_hidden_backing()
             let panel = scene.shell.panel(w, h, scale);
             for focus in 0..2 {
                 scene.select(focus).unwrap();
-                scene.shell.hidden = [focus == 1, focus == 0];
+                scene.shell.hidden[..2].copy_from_slice(&[focus == 1, focus == 0]);
                 for pointer in [(0, 0), (w - 1, h - 1), (w / 2, h / 2)] {
                     scene.pointer = pointer;
                     for r in [
@@ -197,11 +197,11 @@ fn pending_first_cover_and_hidden_inactive_window_cannot_leave_old_pixels() {
     screen = reference(&scene, &pixels);
     let old_focus = scene.focused;
     let old_hidden = scene.shell.hidden;
-    let inactive = scene.frame(1);
+    let inactive = scene.minimize_button(1);
     scene
         .mouse(
-            (inactive.x + inactive.width as i32 - 30) as u32,
-            (inactive.y + 18) as u32,
+            inactive.x as u32 + inactive.width / 2,
+            inactive.y as u32 + inactive.height / 2,
             true,
             true,
         )
@@ -231,8 +231,8 @@ fn blocked_page_changes_reduce_tiles_but_desktop_and_visibility_changes_are_full
     while damage.next_tile().is_some() {
         tiles += 1;
     }
-    // The compact344px user panel spans18columns and44 tile rows.
-    assert_eq!(tiles, 792);
+    // The user panel, with its "Nieuw profiel" row, spans 18 columns and 46 tile rows.
+    assert_eq!(tiles, 828);
     assert_eq!(
         scene.shell_damage(
             false,

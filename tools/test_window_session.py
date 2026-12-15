@@ -287,6 +287,12 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertEqual(set(offsets), expected)
         self.assertEqual(len(offsets), len(expected))
 
+    def test_material_batch_ticks_reach_the_runner(self):
+        source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
+        self.assertEqual(source.count('(680, b"BATCH_TICKS")'), 1)
+        self.assertIn("BATCH_TICKS", window.SNAPSHOT_FIELDS["MATERIAL"])
+        self.assertEqual(window.numbers(block(BATCH_TICKS=37), "WINDOW:MATERIAL:BATCH_TICKS"), [37])
+
     def test_exact_snapshot_rejects_missing_duplicate_or_oversized_fields(self):
         raw=block()
         self.assertEqual(window.snapshots(raw,"MATERIAL")[0]["PID"],4)

@@ -24,14 +24,14 @@ Input: `userspace/ipc_probe.rs`, `userspace/ipc_linker.ld`. Output: `build/users
 | Virtual range | ELF permissions | Contents |
 |---|---|---|
 | `0x40000000` | RX | `_start` and interpreter |
-| `0x40010000–0x40011000` | RW | Control words, rows and results |
-| `0x40011000–0x40012000` | RW | `msg`, 4096 bytes |
-| `0x40012000–0x40013000` | RW | `out`, 4096 bytes |
-| `0x40013000–0x40014000` | R | Zero-filled RO test page, to be mapped NX by the kernel |
+| `0x40020000–0x40021000` | RW | Control words, rows and results |
+| `0x40021000–0x40022000` | RW | `msg`, 4096 bytes |
+| `0x40022000–0x40023000` | RW | `out`, 4096 bytes |
+| `0x40023000–0x40024000` | R | Zero-filled RO test page, to be mapped NX by the kernel |
 
 All ranges are half-open. The ELF has three PT_LOAD segments: RX, 12288 bytes RW, 4096 bytes R. ELF flags do not prove that paging permissions are actually set. Each process receives its own physical frames; barriers are also in separate private frames.
 
-Control words are little-endian u64 at `0x40010000`:
+Control words are little-endian u64 at `0x40020000`:
 
 | Offset | Contents |
 |---|---|
@@ -57,7 +57,7 @@ The interpreter first executes `abi_info(0)` and checks RAX=0/RDX=`1<<32`. After
 
 ## Rows and actual results
 
-32 rows start at `0x40010100`; each row contains ten u64 values, exactly 80 bytes:
+32 rows start at `0x40020100`; each row contains ten u64 values, exactly 80 bytes:
 
 ```text
 op @0
@@ -67,7 +67,7 @@ expected_RDX @64
 flags @72
 ```
 
-Expected negative error codes are u64 two's-complement values. Result slot i is at `0x40010c00 + 16*i`: actual RAX at +0 and actual RDX at +8. User code fills slots from the actual syscall registers or an ordinary `load64` from its own received data. The kernel does not fabricate syscall results.
+Expected negative error codes are u64 two's-complement values. Result slot i is at `0x40020c00 + 16*i`: actual RAX at +0 and actual RDX at +8. User code fills slots from the actual syscall registers or an ordinary `load64` from its own received data. The kernel does not fabricate syscall results.
 
 | Flags | Meaning |
 |---|---|
@@ -97,7 +97,7 @@ Example of a follow-up action using an actual handle: `ipc_recv(main,out,320)` �
 | `0x104` WAIT64 | a0=own address, a1=expected value; otherwise actual yield and retry |
 | `0x105` UD2 | Explicit receiver fault for the lifecycle test; no normal return |
 
-Writes/FILL may touch only result slots `0x40010c00–0x40010e00` or RW buffers `0x40011000–0x40013000`. They cannot change rows, status, barrier or mode. Read operations are limited to `0x40010000–0x40014000`. All local additions check carry; an incorrect fixture script produces a fixture error. An arbitrary syscall pointer remains an integer so that the kernel must check its actual range/permissions. Misalignment is permitted for these byte/x86 memory operations.
+Writes/FILL may touch only result slots `0x40020c00–0x40020e00` or RW buffers `0x40021000–0x40023000`. They cannot change rows, status, barrier or mode. Read operations are limited to `0x40020000–0x40024000`. All local additions check carry; an incorrect fixture script produces a fixture error. An arbitrary syscall pointer remains an integer so that the kernel must check its actual range/permissions. Misalignment is permitted for these byte/x86 memory operations.
 
 ## Message320
 
@@ -111,7 +111,7 @@ Confirmed codes: EMSGSIZE(-11) for size≠320/len257/capcount3; EINVAL(-1) for s
 
 | Mode / KS | Actual operations | To be proved by the kernel |
 |---|---|---|
-| 1 / KS09 | Send/recv with null, supervisor, noncanonical, overflow, stack/heap end crossings; out→RO-cross at `0x40012f80`; misaligned valid buffers | EFAULT or earlier EMSGSIZE; full output/queue/captable identical before/after on failure; normal delivery after valid recv |
+| 1 / KS09 | Send/recv with null, supervisor, noncanonical, overflow, stack/heap end crossings; out→RO-cross at `0x40022f80`; misaligned valid buffers | EFAULT or earlier EMSGSIZE; full output/queue/captable identical before/after on failure; normal delivery after valid recv |
 | 2 / KS10 | Sizes0/319/321/MAX; len257/capcount3; nonzero sender/reserved/unusedcap/tail; buffers+1 | Exact error order/codes, no mutation; valid misalignment remains permitted |
 | 3 / KS11 | Send known bytes; hook changes original len/payload only after snapshot; recv; unknown thread/shared/unmap numbers | Only the original snapshot is used; missing APIs return ENOSYS; no claim about actual SMP races |
 | 4 / KS12 | Numeric peer handle, slot0/invalid gen; derive→close→stale; deliberate local collision | Lookup only in own table; EBADHANDLE when invalid; collision grants at most existing own authority |

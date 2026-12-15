@@ -6,15 +6,15 @@ SECTIONS {
   . = 0x40000000;
   .text.entry : ALIGN(4096) { KEEP(*(.text.entry)) } :text
   ASSERT(SIZEOF(.text.entry) > 0 && SIZEOF(.text.entry) <= 0x1000, "entry exceeds one page")
-  . = 0x40010000;
+  . = 0x40020000;
   .data : ALIGN(4096) { KEEP(*(.ai.header)) *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(ai_startup == 0x40010000, "report header moved")
-  ASSERT(. <= 0x40011000, "data exceeds one page")
-  . = 0x40014000;
+  ASSERT(ai_startup == 0x40020000, "report header moved")
+  ASSERT(. <= 0x40021000, "data exceeds one page")
+  . = 0x40024000;
   .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :readonly
   ASSERT(SIZEOF(.rodata) <= 0xC000, "rodata exceeds budget")
-  . = 0x40020000;
+  . = 0x40030000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   ASSERT(SIZEOF(.text) <= 0x40000, "code exceeds 256 KiB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "c5f5421c8d9ea325a57a02ec6c46150cd0d3089c",
+  "assessment_basis": "parent_commit",
+  "branch": "k/test-probe-int80-count",
+  "task": "K follow-up: userspace/tests/test_probe.py checks each of the four mode-20 int 0x80 sites that K06 5f (#296) added to probe.elf (send, receive, clock read, wait) by its exact encoding, exactly once. The total count was first raised from 6 to 10; #602 then raised it to 12 on main (two spin sites), and the main-merge keeps 12. The probe itself is unchanged.",
+  "previous_score": 46,
+  "criteria": [
+    "K03",
+    "K06"
+  ],
+  "summary": "46/100 unchanged. Host test expectation only; no kernel, probe, gate or evidence change. At main 99d6981d the probe failed test_probe.py with 10 != 6; after the main-merge (main bb2d34375, after #602) the probe built with tools/build_users.py --kind probe has 12 int 0x80 sites and each mode-20 site once, and all 13 tests pass. The earlier mutation checks (wait syscall number changed: 0 != 1) still apply to the per-site checks. test_probe.py runs only from tools/test_milestones.py, not in a hosted workflow; the M3 native gate was not re-run. K03 and K06 remain accepted."
+}

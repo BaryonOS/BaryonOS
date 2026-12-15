@@ -155,3 +155,206 @@ fn wallpaper_handles_screen_heights_smaller_than_fade_divisors() {
         );
     }
 }
+
+#[test]
+fn binding_is_clipped_and_independent_of_tile_origin_and_scale() {
+    use nieuw_os_graphics::theme::{wallpaper, ORBITAAL_DARK};
+    for scale in [1, 2] {
+        let screen = Rect::new(-16, 11, 1440 * scale, 900 * scale);
+        for (x, y, core) in [
+            (878, 198, 0xffe9e5),
+            (1296, 477, 0xeaf3ff),
+            (605, 630, 0xe8fff1),
+        ] {
+            let tile = Rect::new(
+                screen.x + x * scale as i32 - 16,
+                screen.y + y * scale as i32 - 4,
+                32,
+                8,
+            );
+            let mut pixels = [0; 256];
+            wallpaper(
+                &mut Canvas::new(tile, &mut pixels).unwrap(),
+                screen,
+                ORBITAAL_DARK,
+            );
+            assert_eq!(pixels[4 * 32 + 16], core);
+            for (i, p) in pixels.iter().enumerate() {
+                let one = Rect::new(tile.x + i as i32 % 32, tile.y + i as i32 / 32, 1, 1);
+                let mut sample = [0];
+                wallpaper(
+                    &mut Canvas::new(one, &mut sample).unwrap(),
+                    screen,
+                    ORBITAAL_DARK,
+                );
+                assert_eq!(*p, sample[0]);
+            }
+        }
+    }
+    let mut pixels = [0xdead_beef; 4];
+    let mut c = Canvas::new(Rect::new(-1, -1, 2, 2), &mut pixels).unwrap();
+    wallpaper(&mut c, Rect::new(0, 0, 1, 1), ORBITAAL_DARK);
+    assert_eq!(&pixels[..3], &[0xdead_beef; 3]);
+    assert_ne!(pixels[3], 0xdead_beef);
+}
+
+#[test]
+fn application_tile_preserves_svg_particles_and_clips_only_elevation() {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    for scale in [1, 2] {
+        let side = 80 * scale;
+        let size = (side * side) as usize;
+        let full = Rect::new(0, 0, side, side);
+        let tile = Rect::new(
+            (20 * scale) as i32,
+            (20 * scale) as i32,
+            40 * scale,
+            40 * scale,
+        );
+        let clip = Rect::new((4 * scale) as i32, 0, 72 * scale, 70 * scale);
+        // The 24px glyph starts at (28,28). Sample the approved SVG centres.
+        for (symbol, x, y) in [
+            (Symbol::Files, 10, 14),
+            (Symbol::Calculator, 14, 16),
+            (Symbol::Settings, 15, 12),
+        ] {
+            let mut px = vec![0xffffff; size];
+            Canvas::new(full, &mut px)
+                .unwrap()
+                .app_tile(tile, scale, symbol, clip);
+            let at = |x: u32, y: u32| px[((y * side + x) * scale) as usize];
+            assert_eq!(at(28 + x, 28 + y), 0xe6ebf5);
+            assert!(px.contains(&0xdce3f0));
+            assert!(at(40, 61) < at(40, 68) && at(40, 68) < at(40, 18));
+            assert_eq!(at(40, 70), 0xffffff);
+            let strip = Rect::new(0, (60 * scale) as i32, side, 12 * scale);
+            let mut row = vec![0xffffff; (strip.width * strip.height) as usize];
+            Canvas::new(strip, &mut row)
+                .unwrap()
+                .app_tile(tile, scale, symbol, clip);
+            let start = (strip.y as u32 * side) as usize;
+            assert_eq!(&row[..], &px[start..start + row.len()]);
+        }
+        let mut px = vec![0; size];
+        Canvas::new(full, &mut px)
+            .unwrap()
+            .app_tile(tile, scale, Symbol::Image, clip);
+        assert!(px.contains(&0xdce3f0) && !px.contains(&0xe6ebf5));
+    }
+}
+
+#[test]
+fn application_tile_is_clip_invariant() {
+    use nieuw_os_graphics::icon::orbital::Symbol;
+    for logical in [28, 32, 40] {
+        for scale in [1, 2] {
+            let width = logical * scale;
+            let tile = Rect::new(-7, -1, width, width);
+            let mut pixels = [0; 96 * 96];
+            Canvas::new(Rect::new(-15, -9, 96, 96), &mut pixels)
+                .unwrap()
+                .app_tile(tile, scale, Symbol::Files, tile);
+            let at = |x: u32, y: u32| pixels[((8 + y) * 96 + 8 + x) as usize];
+            assert_eq!(at(0, 0), 0);
+            assert_eq!(at(width - 1, width - 1), 0);
+            let upper = at(width / 3, 3 * scale);
+            let lower = at(2 * width / 3, width - 3 * scale);
+            assert!(
+                upper > lower && lower != 0,
+                "gradient {logical} at {scale}x"
+            );
+            // The 18px and 20px strokes can be entirely antialiased. Compare
+            // the complete left edge against the original single-ink SVG on
+            // an identical tile. Dot occupies only the centre (x >= 6/24).
+            let glyph = match logical {
+                28 => 18,
+                32 => 20,
+                _ => 24,
+            } * scale;
+            let inset = ((width - glyph) / 2) as i32;
+            let mut reference = vec![0; pixels.len()];
+            let mut c = Canvas::new(Rect::new(-15, -9, 96, 96), &mut reference).unwrap();
+            c.app_tile(tile, scale, Symbol::Dot, tile);
+            let edge = |image: &[u32]| {
+                let x = 8 + inset as usize;
+                image
+                    .as_chunks::<96>()
+                    .0
+                    .iter()
+                    .flat_map(|row| row[x..x + (glyph / 4) as usize].iter().copied())
+                    .collect::<Vec<_>>()
+            };
+            assert_ne!(edge(&pixels), edge(&reference));
+            let fg = nieuw_os_graphics::tokens::dark::MATERIAL_TILE_FG & 0x00ff_ffff;
+            Canvas::new(Rect::new(-15, -9, 96, 96), &mut reference)
+                .unwrap()
+                .symbol(
+                    Rect::new(tile.x + inset, tile.y + inset, glyph, glyph),
+                    Symbol::Files,
+                    fg,
+                );
+            assert_eq!(edge(&pixels), edge(&reference));
+            assert!(pixels.contains(&0xe6ebf5));
+            if glyph >= 24 {
+                assert!(pixels.contains(&fg));
+            }
+            // Recompose in strips whose boundaries cross the rim and the glyph.
+            for y in (0..96).step_by(7) {
+                for x in (0..96).step_by(17) {
+                    let w = 17.min(96 - x);
+                    let h = 7.min(96 - y);
+                    let mut clipped = [0; 17 * 7 + 1];
+                    clipped[w * h] = 0xabad1dea;
+                    Canvas::new(
+                        Rect::new(x as i32 - 15, y as i32 - 9, w as u32, h as u32),
+                        &mut clipped,
+                    )
+                    .unwrap()
+                    .app_tile(tile, scale, Symbol::Files, tile);
+                    for row in 0..h {
+                        let src = (y + row) * 96 + x;
+                        assert_eq!(clipped[row * w..row * w + w], pixels[src..src + w]);
+                    }
+                    assert_eq!(clipped[w * h], 0xabad1dea);
+                }
+            }
+        }
+    }
+    let mut guard = [0xabad1dea; 260];
+    let mut c = Canvas::new(Rect::new(0, 0, 16, 16), &mut guard).unwrap();
+    for (r, scale) in [
+        (Rect::new(0, 0, 28, 28), 0),
+        (Rect::new(0, 0, 84, 84), 3),
+        (Rect::new(0, 0, 57, 57), 2),
+        (Rect::new(0, 0, 28, 40), 1),
+        (Rect::new(0, 0, u32::MAX, u32::MAX), 1),
+        (Rect::new(i32::MAX, i32::MAX, 28, 28), 1),
+        (Rect::new(i32::MIN, i32::MIN, 28, 28), 1),
+    ] {
+        c.app_tile(r, scale, Symbol::Files, c.bounds());
+    }
+    assert_eq!(guard, [0xabad1dea; 260]);
+}
+
+#[test]
+fn coverage_matches_the_rounded_fill() {
+    use nieuw_os_graphics::rounded_coverage;
+    let tile = Rect::new(-8, -8, 48, 48);
+    let frame = Rect::new(-6, -3, 37, 39);
+    for radius in [0, 1, 15, u32::MAX] {
+        let mut pixels = [0; 48 * 48];
+        Canvas::new(tile, &mut pixels)
+            .unwrap()
+            .rounded_rect(frame, radius, 0xffffff);
+        for (i, &color) in pixels.iter().enumerate() {
+            let x = tile.x + (i % 48) as i32;
+            let y = tile.y + (i / 48) as i32;
+            let coverage = rounded_coverage(frame, radius, x, y);
+            assert_eq!(color, u32::from(coverage) * 0x010101, "{x},{y} r={radius}");
+        }
+    }
+    assert_eq!(
+        rounded_coverage(Rect::new(0, 0, u32::MAX, u32::MAX), u32::MAX, 1, 1),
+        0
+    );
+}

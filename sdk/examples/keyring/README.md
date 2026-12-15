@@ -14,8 +14,8 @@ Cryptography comes from pinned RustCrypto crates; the build (`build.py`)
 disables all x86 SIMD backends because the ring-3 profile has no SSE/AVX
 (`chacha20_backend="soft"`,
 `poly1305_backend="soft"`, `sha2_backend="soft"`).
-The separate linker script gives code 128 KiB from `0x40020000`;
-the startup page remains at `0x40010000`.
+The separate linker script gives code 128 KiB from `0x40030000`;
+the startup page remains at `0x40020000`.
 
 ```sh
 python3 -B sdk/examples/keyring/build.py

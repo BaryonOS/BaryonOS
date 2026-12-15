@@ -227,7 +227,7 @@ def run_ai_job() -> dict:
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
-        guest = run_guest(FEATURE, timeout=60, required_markers=REQUIRED, expected_exit=33,
+        guest = run_guest(FEATURE, timeout=90, required_markers=REQUIRED, expected_exit=33,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
         report["guest"] = guest

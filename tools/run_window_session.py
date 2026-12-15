@@ -30,6 +30,7 @@ import volume_disk
 import window_library
 
 FEATURE = "native-window-session-probe"
+KEYLOCK_FEATURE = "native-window-session-keylock"
 XHCI_SESSION_FEATURE = "session-xhci-hid"
 READONLY_FEATURE = window_library.READONLY_FEATURE
 READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
@@ -52,7 +53,9 @@ CLIPBOARD_PHASES = ("clipboard-copied", "clipboard-numeric", "clipboard-back",
 CALCULATOR_CLIPBOARD_PHASES = ("clipboard-unsupported", "clipboard-pasted", "clipboard-calculator-copied",
                               "calculator-high-contrast", "calculator-contrast-restored")
 CALCULATOR_BODY = (932, 140, 320, 484)
-SWITCHER_MAX_PIXELS = 1_400_000
+# Complete scene backing, including the inactive slots and frost tail.
+# Must match scene::MAX_PIXELS; the Rust oracle rejects a different byte length.
+SWITCHER_MAX_PIXELS = 1_750_000
 WINDOW_MOVE_OFFSETS = {
     "move-open": (0, 0), "move-coarse": (16, 16), "move-fine": (17, 15),
     "move-committed": (17, 15), "move-cancel-open": (17, 15),
@@ -67,8 +70,9 @@ WORKSPACE_REGIONS = {
     "search": ((382, 96, 516, 232),),
     "selected": ((0, 0, 1280, 114), (0, 114, 28, 510), (908, 114, 372, 26),
                  (908, 140, 24, 484), (1252, 140, 28, 484), (0, 624, 1280, 96)),
-    "window-menu": ((844, 120, 284, 168),),
-    "window-menu-next": ((844, 120, 284, 168),),
+    # Orbital menu interior, inset by the 8 px corner radius on every side.
+    "window-menu": ((784, 115, 284, 212),),
+    "window-menu-next": ((784, 115, 284, 212),),
     "window-minimized": ((16, 64, 904, 576), (0, 650, 1280, 70)),
     "window-empty": ((0, 44, 1280, 676),),
     "window-restored": ((0, 650, 1280, 70),),
@@ -84,8 +88,8 @@ HIDPI_WORKSPACE_REGIONS = {
     "search": ((444, 192, 1032, 464),),
     "selected": ((0, 0, 1920, 228), (0, 228, 56, 660), (1176, 228, 744, 52),
                  (1176, 280, 48, 608), (1864, 280, 56, 608), (0, 888, 1920, 192)),
-    "window-menu": ((1048, 240, 568, 336),),
-    "window-menu-next": ((1048, 240, 568, 336),),
+    "window-menu": ((928, 230, 568, 424),),
+    "window-menu-next": ((928, 230, 568, 424),),
     "window-minimized": ((32, 128, 1168, 792), (0, 940, 1920, 140)),
     "window-empty": ((0, 88, 1920, 992),),
     "window-restored": ((0, 940, 1920, 140),),
@@ -230,7 +234,7 @@ def generate_switcher_fixture(directory: Path, image: bytes, scale: int) -> dict
                               files_sha256={path.name: sha256(path) for path in paths}))
 SNAPSHOT_FIELDS = {
     "MATERIAL": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
-                 "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES"},
+                 "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
     "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
@@ -509,6 +513,19 @@ def notification_resync_matches(before: dict, after: dict, *, alt_open: bool = F
     return True
 
 
+def check_keylock_shutdown(raw: bytes, status: int) -> None:
+    """Verify a single F10 shutdown after LOCK. No account or unlock claim."""
+    if status != 0 or any(marker in raw for marker in (b":FAIL", b"PANIC", b"WINDOW:FAULT_SLOT:", b"\0")):
+        raise ValueError("Failed guest or unexpected exit during key erasure")
+    lines = raw.split(b"\n")[:-1]
+    expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", b"WINDOW:INITMASK:00000000000000000031",
+                b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
+                b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
+                b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
+    if tuple(line for line in lines if line in expected) != expected:
+        raise ValueError("Missing, repeated or out-of-order key erasure or shutdown evidence")
+
+
 def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
     switcher_geometry(scale)
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
@@ -517,9 +534,9 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
-    elif feature in ("native-session-route", XHCI_SESSION_FEATURE):
+    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE):
         if scale != 1:
-            raise ValueError("The public session route and xHCI session require the 100% profile")
+            raise ValueError("This session profile requires 100% scale")
         loader = "desktop-mode"
     else:
         if feature != expected_feature:
@@ -568,7 +585,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False) -> dict:
+        xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False) -> dict:
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -597,12 +614,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if readonly and (smoke or recovery_handshake or clipboard or workspace or session_route or switcher or library
                      or calculator_recall or calculator_undo or calculator_result or library_parent is not None or scale != 1):
         raise ValueError("The read-only gate is a separate 100% part gate")
+    if keylock_shutdown and (not smoke or xhci_session or leaf_loss or av or scale != 1):
+        raise ValueError("Key erasure requires its own 100% smoke profile")
     if xhci_session and (not smoke or scale != 1):
         raise ValueError("The xHCI session boot is a separate 100% smoke part gate (--smoke-only)")
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
@@ -647,7 +666,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     if av:
-        # Opt-in FR-H01/FR-H02 devices at fixed slots 00:07/00:08; the default line is unchanged.
+        # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):
         raise ValueError("Cold library emulator or configuration differs from parent")
@@ -821,7 +840,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(x, y); button(True); button(False)
                 observe("mouse focus", lambda raw: comp(raw).get("GENERATION") == group_generation[0] and comp(raw).get("FOCUSED") == index)
 
-            initial = None if recovery_handshake or session_route or library or readonly else wait("boot", lambda raw, s: all(s.values()) and 31 in numbers(raw, "WINDOW:INITMASK"))
+            initial = None if recovery_handshake or session_route or library or readonly or keylock_shutdown else wait("boot", lambda raw, s: all(s.values()) and 31 in numbers(raw, "WINDOW:INITMASK"))
             if library or readonly:
                 observe("library app frames", lambda raw:
                     all(snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR"))
@@ -909,6 +928,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                        "seconds": time.monotonic() - start,
                                        "scope": "actual group rebind only; no full-frame, work, disk or cleanup acceptance"}
                 control.command("quit")
+            elif keylock_shutdown:
+                raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK"))
+                if b"SYSTEM:LOCK:LOCKED" in raw or b"POWER:S5:WRITE" in raw:
+                    raise ValueError("Key erasure or S5 preceded the shutdown request")
+                control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
@@ -1454,7 +1478,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     shell_key("esc")
                     # The trusted title affordance hides the window, not its
                     # process, document owner, surface geometry or revision.
-                    move(body[0] + body[2] - 22 * scale, body[1] - 21 * scale)
+                    move(body[0] + body[2] - 70 * scale, body[1] - 26 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     workspace_wait("window-minimized")
                     shell_key("alt", "f9")
@@ -1466,9 +1490,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if any(numbers(after, f"WINDOW:{role}:KEYS")[-1] != count
                            for role, count in hidden_keys.items()):
                         raise ValueError("A minimized app received keyboard input")
-                    # Main/#167 owns the first dock slot for Search; restore
-                    # Material through its current second trusted slot.
-                    move(240 * scale, height - 40 * scale)
+                    # The centred two-app Orbit places Files after Menu and Search.
+                    move(width // 2 - 58 * scale, height - 40 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     wait("window-restored", lambda raw, s: comp(raw).get("FOCUSED") == 0
                          and s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM
@@ -1622,6 +1645,32 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         "app_input": locked_input,
                     }
                     report["locked_f7_gate"] = True
+                    if leaf_loss:
+                        # #589 option B, TEST injection (fault-injection build only):
+                        # F11 makes Materiaal's next surface reply expire, so the
+                        # compositor retires leaf 0 on the real lost-reply path.
+                        # This proves fallback, peer input and lock/unlock; no recovery claim.
+                        if comp(observed_serial()).get("FOCUSED") != 0:
+                            key("f6")
+                        shell_key("f11")
+                        shell_key("down")
+                        wait("leaf-retired", lambda raw, s:
+                             comp(raw).get("RETIRED") == 1 and comp(raw).get("SHELL_READY") == 1)
+                        key("f6")
+                        key("1")
+                        shell_key("meta_l", "l")
+                        wait("leaf-loss-locked", lambda raw, s:
+                             comp(raw).get("SHELL") == 0 and comp(raw).get("SHELL_READY") == 1)
+                        # Enter on Lock opens Users (1); the guest is the
+                        # focused first control there, a second Enter opens Auth.
+                        shell_key("ret")
+                        observe("leaf-loss users", lambda raw: comp(raw).get("SHELL") == 1)
+                        shell_key("ret")
+                        observe("leaf-loss guest auth", lambda raw: comp(raw).get("SHELL") == 2)
+                        shell_key("ret")
+                        wait("leaf-loss-unlocked", lambda raw, s: comp(raw).get("SHELL") == 4
+                             and comp(raw).get("SHELL_READY") == 1 and comp(raw).get("RETIRED") == 1)
+                        report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = observed_serial()
@@ -1654,6 +1703,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
                     raise ValueError("Public session route did not shut down with verified cleanup")
                 report["session_route_gate"] = True
+            elif keylock_shutdown:
+                check_keylock_shutdown(raw, process.returncode)
+                report["keylock_shutdown"] = True
             elif diagnostic:
                 if process.returncode != 0:
                     raise ValueError("Smoke QEMU quit failed")
@@ -1698,7 +1750,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                           native_scale200_gate=full_scale200_gate(scale, workspace, diagnostic, switcher),
                           trusted_lock_gate=workspace and not diagnostic,
                           duration_s=time.monotonic() - start, serial_sha256=sha256(directory / "serial.txt"),
-                          qmp_trace=control.trace)
+                          qmp_trace=control.trace,
+                          # R02 L1 B3: longest batched commit in monotonic ticks (PIT, nominal 100 Hz).
+                          material_max_batch_ticks=max(numbers(serial(directory / "serial.txt"),
+                                                               "WINDOW:MATERIAL:BATCH_TICKS"), default=None))
             if calculator_recall:
                 report["calculator_recall_gate"] = True
             if calculator_undo:
@@ -1745,6 +1800,8 @@ if __name__ == "__main__":
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--keylock-shutdown", action="store_true",
+                        help="With --smoke-only, require LOCK and F10 guest shutdown in native-window-session-keylock")
     parser.add_argument("--recovery-handshake-only", action="store_true")
     parser.add_argument("--clipboard", action="store_true", help="Include genuine bounded clipboard exchange, clear and post-fault empty checks")
     parser.add_argument("--workspace", action="store_true", help="Include actual work/focus, search, window and notification interactions with exact shell regions")
@@ -1758,10 +1815,13 @@ if __name__ == "__main__":
     parser.add_argument("--readonly-mode", action="store_true", help="With --readonly: the client read-only mode leaf (U03), where the client refuses edits and the service rejects nothing")
     parser.add_argument("--calculator-recall", action="store_true", help="Only recall/draft restoration, native pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
-    parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:07.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
+    parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; --av must reach USB:SESSION:READY/XHCI:SESSION:LIVE, without --av NO_DEVICE")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
+    parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()
+    if args.leaf_loss and not args.workspace:
+        parser.error("--leaf-loss needs --workspace")
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,
@@ -1770,6 +1830,7 @@ if __name__ == "__main__":
                             library=args.library, library_parent=args.library_cold_parent,
                             calculator_recall=args.calculator_recall, calculator_undo=args.calculator_undo,
                             calculator_result=args.calculator_result,
+                            leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
-                            xhci_session=args.xhci_session)["passed"] else 1)
+                            xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown)["passed"] else 1)

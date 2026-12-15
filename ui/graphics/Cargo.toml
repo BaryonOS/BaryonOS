@@ -6,6 +6,7 @@ rust-version = "1.90"
 publish = false
 
 [features]
+locale-nl = []
 # Draw text::Font from the generated Inter 4.001 atlas instead of Open Sans.
 # Swaps the atlas module: the two are never linked together.
 inter-atlas = []

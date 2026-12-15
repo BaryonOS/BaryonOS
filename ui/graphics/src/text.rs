@@ -2,6 +2,10 @@
 //! Default: Open Sans 1.10. Feature `inter-atlas`: Inter 4.001 at the type-1.0
 //! role sizes (13r 15r 15sb 22sb 48r, and 26r 30r 30sb 44sb at 200 %).
 use crate::{atlas, Canvas, Rect};
+
+#[path = "labels.rs"]
+pub mod labels;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Size {
     Small,
