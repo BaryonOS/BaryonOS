@@ -200,3 +200,52 @@ class DesktopQuantum(unittest.TestCase):
     def test_profile_is_in_the_window_and_kernel_feature_lists(self):
         self.assertIn(runner.FEATURE, build.WINDOW_FEATURES)
         self.assertIn(runner.FEATURE, build.KERNEL_FEATURES)
+
+    def test_desktop_requires_its_embedded_network_service_without_a_client(self):
+        from test_display_probe import user_elf
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            kernel = root / "esp/kernel.elf"
+            kernel.parent.mkdir()
+            names = runner.window.NAMES | {"image-viewer-app", "table-editor-app", "diagnostics-help-app"}
+            apps = []
+            binaries = []
+
+            def install(relative):
+                path = root / "users" / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                binaries.append(user_elf(len(binaries)))
+                path.write_bytes(binaries[-1])
+                return {"sha256": runner.sha256(path), "elf": runner.inspect_user(path)}
+
+            for name in sorted(names):
+                apps.append({"name": name, **install(f"materiaal/{name}.elf")})
+            job = install("qsim-job/qsim-job-native.elf")
+            report = {"passed": True, "source_sha256": runner.run_qsim_job.builder().sources(),
+                      "binary_sha256": job["sha256"]}
+            (root / "users/qsim-job/build-report.json").write_text(json.dumps(report))
+            service = install("network-service/network-service.elf")
+            kernel.write_bytes(b"".join(binaries))
+            manifest = {"kernel_feature": runner.FEATURE, "loader_feature": "desktop-mode",
+                        "source_sha256": "frozen", "source_fingerprint_version": 3,
+                        "materiaal": {"apps": apps, "network_service": service}}
+            with unittest.mock.patch.object(run_fpu, "ROOT", root), \
+                    unittest.mock.patch.multiple(runner, BUILD=root, check_esp=lambda *_: None):
+                def validate(**network):
+                    manifest["materiaal"] = {"apps": apps, **network}
+                    (root / "manifest.json").write_text(json.dumps(manifest))
+                    return runner.validate_build("frozen")
+
+                self.assertEqual(validate(network_service=service), manifest)
+                for case, fields in (
+                    ("missing", {}),
+                    ("digest", {"network_service": dict(service, sha256=job["sha256"])}),
+                    ("inspection", {"network_service": dict(service, elf={})}),
+                    ("extra client", {"network_service": service, "network_client": job}),
+                ):
+                    with self.subTest(case=case), self.assertRaises(ValueError):
+                        validate(**fields)
+                kernel.write_bytes(b"".join(binaries[:-1]))
+                with self.assertRaises(ValueError):
+                    validate(network_service=service)

@@ -72,7 +72,13 @@ def validate_build(frozen: str) -> dict:
         raise ValueError(f"Build the unchanged {FEATURE} profile first")
     check_esp(BUILD / "esp", manifest)
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
-    apps = manifest.get("materiaal", {}).get("apps", [])
+    desktop = manifest.get("materiaal", {})
+    service = private_path(BUILD / "users/network-service/network-service.elf", regular=True)
+    if ("network_client" in desktop
+            or desktop.get("network_service") != {"sha256": sha256(service), "elf": inspect_user(service)}
+            or service.read_bytes() not in kernel):
+        raise ValueError("Wrong network service identity or embedding for the simulator desktop")
+    apps = desktop.get("apps", [])
     names = window.NAMES | {"image-viewer-app", "table-editor-app", "diagnostics-help-app"}
     if {a["name"] for a in apps} != names or len(apps) != len(names):
         raise ValueError("Wrong native app set")
