@@ -1034,7 +1034,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertTrue(self.workflows)
         for path, job_id, job in self.jobs():
             with self.subTest(path=path, job=job_id):
-                self.assertTrue(job.get("runs-on") in ("ubuntu-24.04", "ubuntu-26.04") or "baryon-heavy-16" in str(job.get("runs-on")) or (job.get("runs-on") == "ubuntu-slim" and int(job.get("timeout-minutes", 360)) <= 15), job.get("runs-on"))
+                self.assertIn(job.get("runs-on"), HOSTED_RUNNER_LABELS)
+                if job["runs-on"] == "ubuntu-slim":
+                    self.assertLessEqual(int(job.get("timeout-minutes", 360)), 15)
 
     def test_volume_gate_stage_counts_match_plan(self):
         """Pin the volume report count and step label to the real gate PLAN."""
@@ -3996,43 +3998,29 @@ class CiImpactShadowTests(unittest.TestCase):
             self.assertEqual(outputs["mode"], "full")
 
 
-HEAVY_RUNNER = "baryon-heavy-16"
-HEAVY_RUNNER_EXPRESSION = (
-    "${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' "
-    "&& matrix.leg == 'native-scale2' && vars.BARYON_HEAVY_ENABLED == 'true' "
-    "&& 'baryon-heavy-16' || 'ubuntu-24.04' }}")
-
-
 class HeavyRunnerRoutingTests(unittest.TestCase):
-    """The larger runner is reachable only from one guarded, default-off expression."""
+    """Manual and automatic window-session runs use the same standard runner."""
 
-    def test_only_the_guarded_window_session_leg_names_the_larger_runner(self):
-        users = []
+    def test_no_workflow_retains_the_larger_runner_route(self):
         for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
-            text = path.read_text(encoding="utf-8")
-            jobs = (yaml.safe_load(text) or {}).get("jobs") or {}
-            users += [(path.name, job_id, job.get("runs-on")) for job_id, job in jobs.items()
-                      if HEAVY_RUNNER in str(job.get("runs-on"))]
-            # Any other mention (a label list, a group, an env value) would bypass this pin.
-            self.assertEqual(text.count(HEAVY_RUNNER), 1 if path.name == "native-window-session.yml" else 0,
-                             path.name)
-        self.assertEqual(users, [("native-window-session.yml", "native-window-session", HEAVY_RUNNER_EXPRESSION)])
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8").lower()
+                self.assertNotIn("baryon-heavy-16", text)
+                self.assertNotIn("baryon_heavy_enabled", text)
 
-    def test_the_expression_falls_back_to_the_standard_runner(self):
-        # Missing, empty or any value other than 'true' selects ubuntu-24.04 before scheduling;
-        # pull_request, merge_group and push never reach the larger runner.
-        self.assertTrue(HEAVY_RUNNER_EXPRESSION.endswith("|| 'ubuntu-24.04' }}"))
-        for guard in ("github.event_name == 'workflow_dispatch'", "github.ref == 'refs/heads/main'",
-                      "vars.BARYON_HEAVY_ENABLED == 'true'"):
-            self.assertIn(guard, HEAVY_RUNNER_EXPRESSION)
-        self.assertNotIn("inputs.", HEAVY_RUNNER_EXPRESSION)
+    def test_manual_scale2_uses_the_same_standard_runner(self):
+        workflow = yaml.safe_load((ROOT / WINDOW_WORKFLOW).read_text(encoding="utf-8"))
+        self.assertIn("workflow_dispatch", workflow.get("on", workflow.get(True)))
+        job = workflow["jobs"]["native-window-session"]
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        legs = job["strategy"]["matrix"]["include"]
+        self.assertEqual(sum(leg["leg"] == "native-scale2" for leg in legs), 1)
 
 
 # Owner decision of 2 December 2026 (#667 issuecomment-7342147227, part 2): public CI never
 # reaches private infrastructure. These contracts make that decision enforceable in review.
 HOSTED_RUNNER_LABELS = ("ubuntu-24.04", "ubuntu-26.04", "ubuntu-slim")
 ALLOWED_SECRETS = {"GITHUB_TOKEN", "BARYON_PROJECTS_TOKEN"}
-ALLOWED_VARIABLES = {"BARYON_HEAVY_ENABLED"}
 REMOTE_ACCESS_TOOLS = re.compile(
     r"\b(?:ssh|scp|sftp|sshpass|rsync|ngrok|cloudflared|tailscale|zerotier(?:-cli)?|wg-quick|frpc|"
     r"localtunnel|tmate|upterm|bore|chisel)\b|\bn(?:c|cat) [^\n]*-l|\bsocat\b[^\n]*LISTEN",
@@ -4109,8 +4097,7 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                 with self.subTest(path=path, job=job_id):
                     runs_on = job.get("runs-on")
                     self.assertIsInstance(runs_on, str, "label lists and runner groups are not allowed")
-                    # The only expression is the guarded GitHub-hosted larger runner (HeavyRunnerRoutingTests).
-                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS + (HEAVY_RUNNER_EXPRESSION,))
+                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS)
                     self.assertNotIn("self-hosted", runs_on)
         lint = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text(encoding="utf-8"))
         self.assertEqual(lint["self-hosted-runner"]["labels"], ["ubuntu-26.04"])
@@ -4125,7 +4112,7 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                 secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
                 variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
                 self.assertLessEqual(secrets, ALLOWED_SECRETS)
-                self.assertLessEqual(variables, ALLOWED_VARIABLES)
+                self.assertEqual(variables, set())
                 self.assertNotRegex(searched, r"(?i)secrets:\s*inherit")
                 self.assertFalse([job for job in (document.get("jobs") or {}).values()
                                   if isinstance(job, dict) and str(job.get("secrets", "")).lower() == "inherit"])
