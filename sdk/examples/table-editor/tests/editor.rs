@@ -673,3 +673,47 @@ fn unsupported_edit_chords_preserve_the_draft_and_any_notice() {
         }
     }
 }
+
+#[test]
+fn column_headers_match_status_addresses_through_iv() {
+    // At 96 logical pixels only the selected column fits in the viewport.
+    let csv = ",".repeat(255) + "x\n";
+    let table = Table::import(csv.as_bytes(), Limits::default()).unwrap();
+    let mut editor = Editor::new(table, vec![Kind::Text; 256]).unwrap();
+    for (column, label) in [(25, "Z"), (26, "AA"), (51, "AZ"), (52, "BA"), (255, "IV")] {
+        while editor.cursor().1 < column {
+            let previous = editor.cursor().1;
+            keys(&mut editor, &[Right]);
+            assert_eq!(editor.cursor().1, previous + 1);
+        }
+        for scale in [1, 2] {
+            let frame = Frame::new(&editor, 96 * scale, 120 * scale, scale);
+            for (x, y, expected) in [(27, 27, label.to_owned()), (4, 15, format!("{label}1"))] {
+                let mut bytes = [0; 18 * 7 * 4];
+                let geometry =
+                    ui_core::Geometry::new(18, 7, 18, bytes.len(), ui_core::PixelFormat::Rgb)
+                        .unwrap();
+                ui_core::Canvas::new(&mut bytes, geometry).unwrap().text(
+                    0,
+                    0,
+                    expected.as_bytes(),
+                    ui_core::Color::new(255, 0, 0),
+                    1,
+                );
+                for i in 0..expected.len() as u32 * 6 {
+                    for j in 0..7 {
+                        assert_eq!(
+                            frame.pixel((x + i) * scale, (y + j) * scale) == render::TEXT,
+                            bytes[((j * 18 + i) * 4) as usize] != 0,
+                            "{expected} {scale}x"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(matches!(
+        Table::import(format!(",{csv}").as_bytes(), Limits::default()),
+        Err(Error::ColumnLimit)
+    ));
+}

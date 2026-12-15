@@ -70,12 +70,16 @@ fn glyph(ch: char) -> char {
     }
 }
 
-fn column_letter(column: usize) -> u8 {
-    if column < 26 {
-        b'A' + column as u8
+// The table limit is 256 columns, so labels end at IV.
+fn column_label(column: usize, bytes: &mut [u8; 2]) -> &str {
+    bytes[1] = b'A' + (column % 26) as u8;
+    let start = if column < 26 {
+        1
     } else {
-        b'?'
-    }
+        bytes[0] = b'A' + (column / 26 - 1) as u8;
+        0
+    };
+    core::str::from_utf8(&bytes[start..]).unwrap_or("?")
 }
 
 /// Rows of the 5x7 glyphs for printable ASCII, read back from `ui_core::Canvas`
@@ -158,8 +162,8 @@ impl<'a> Frame<'a> {
             table.columns()
         );
         let mut status = Line::new();
-        let place = [column_letter(column)];
-        let place = core::str::from_utf8(&place).unwrap_or("?");
+        let mut label = [0; 2];
+        let place = column_label(column, &mut label);
         let _ = match (editor.refusal(), editor.draft()) {
             (Some(refusal), _) => write!(status, "REFUSED: {}", reason(refusal)),
             (None, Some(draft)) => {
@@ -261,10 +265,14 @@ impl<'a> Frame<'a> {
             return if row.is_none() { HEADER } else { BACKGROUND };
         }
         let Some(row) = row else {
-            let letter = [column_letter(column)];
+            let mut label = [0; 2];
             return if inner_x == 0 {
                 GRID
-            } else if text(&letter, left + PAD, top + PAD) {
+            } else if text(
+                column_label(column, &mut label).as_bytes(),
+                left + PAD,
+                top + PAD,
+            ) {
                 TEXT
             } else {
                 HEADER
