@@ -308,8 +308,9 @@ class ProductSettleLifecycle(unittest.TestCase):
 
     def run_clock_case(self, *, timeout=2.0, settle=1.0, cleanup=0.0,
                        ready_at=0.0, exit_at=None, late_failure=False, serial_error=None, link_eol=None):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2]) as temporary, ExitStack() as stack:
-            root = Path(temporary)
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            stack.enter_context(patch("run_fpu.ROOT", root))
             (root / "esp").mkdir()
             for name in ("qemu", "code", "vars", "bios", "vga"):
                 (root / name).write_bytes(b"mock host input, never executed")
