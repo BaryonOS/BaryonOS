@@ -2963,6 +2963,17 @@ is skipped. The writer never creates schema options or substitutes Done for
 Closed. Existing scan/addition bounds, credentials and daily/manual workflow
 entry points remain unchanged.
 
+**Amendment of 15 December 2026.** The project owner approved complete
+pagination and rejection of incomplete reads for [#1149](https://github.com/BaryonOS/BaryonOS/pull/1149).
+This supersedes only the scan bounds above. Follow Project items, open issues
+and open pull requests through all pages to each connection's reported total.
+Reject an incomplete membership scan before writing, including truncation by
+an explicit limit. Keep the cap of 50 additions per run, existing permissions,
+entry points and specialist control of active statuses. Recheck the item and
+repository before each write. Review with multi-page, interrupted-read and
+concurrent-change cases. If reconciliation fails, keep additions disabled
+until complete reads are verified again.
+
 **Consequences:** project lifecycle is organisational metadata. Done does not
 establish an OS criterion, required-check result or release acceptance.
 Specialists own ongoing state and estimates; the existing sync reconciles

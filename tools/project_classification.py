@@ -89,7 +89,40 @@ STATUS_CANDIDATES = {
     "closed": ("Closed",),
 }
 MAX_ADDS_PER_RUN = 50
-MAX_OPEN_CONTENT = 500
+
+ITEM_FRAGMENT = """
+fragment ClassificationItem on ProjectV2Item {
+  id
+  content {
+    __typename
+    ... on Issue {
+      id number title state stateReason repository { nameWithOwner }
+      labels(first: 50) { nodes { name } }
+    }
+    ... on PullRequest {
+      id number title state isDraft repository { nameWithOwner }
+      labels(first: 50) { nodes { name } }
+    }
+  }
+  fieldValues(first: 40) {
+    pageInfo { hasNextPage }
+    nodes {
+      ... on ProjectV2ItemFieldSingleSelectValue {
+        name
+        field { ... on ProjectV2SingleSelectField { name } }
+      }
+    }
+  }
+}
+"""
+
+ITEM_QUERY = """
+query($item: ID!) {
+  node(id: $item) {
+    ...ClassificationItem
+  }
+}
+""" + ITEM_FRAGMENT
 
 PROJECT_QUERY = """
 query($org: String!, $number: Int!, $cursor: String) {
@@ -106,31 +139,22 @@ query($org: String!, $number: Int!, $cursor: String) {
         }
       }
       items(first: 50, after: $cursor) {
+        totalCount
         pageInfo { hasNextPage endCursor }
         nodes {
-          id
-          content {
-            __typename
-            ... on Issue {
-              id number title state stateReason repository { nameWithOwner }
-              labels(first: 50) { nodes { name } }
-            }
-            ... on PullRequest {
-              id number title state isDraft repository { nameWithOwner }
-              labels(first: 50) { nodes { name } }
-            }
-          }
-          fieldValues(first: 40) {
-            nodes {
-              ... on ProjectV2ItemFieldSingleSelectValue {
-                name
-                field { ... on ProjectV2SingleSelectField { name } }
-              }
-            }
-          }
+          ...ClassificationItem
         }
       }
     }
+  }
+}
+""" + ITEM_FRAGMENT
+
+CONTENT_QUERY = """
+query($content: ID!) {
+  node(id: $content) {
+    ... on Issue { id state repository { nameWithOwner } }
+    ... on PullRequest { id state repository { nameWithOwner } }
   }
 }
 """
@@ -139,6 +163,7 @@ OPEN_CONTENT_QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     %s(states: OPEN, first: 100, after: $cursor) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes { id number }
     }
@@ -150,9 +175,10 @@ HYGIENE_QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     %s(states: OPEN, first: 50, after: $cursor) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title isDraft body
+        id number title isDraft body
         author { __typename }
         milestone { number }
         labels(first: 50) { totalCount nodes { name } }
@@ -269,6 +295,8 @@ def proposed_updates(item, fields):
     content = item.get("content")
     if not content:
         return []
+    if item["fieldValues"]["pageInfo"]["hasNextPage"]:
+        raise RuntimeError("Cannot infer empty fields from an incomplete item")
     labels = [node["name"] for node in (content.get("labels") or {}).get("nodes", [])
               if node]
     suggested = classify(content.get("title", ""), labels)
@@ -379,89 +407,137 @@ def graphql(token, query, variables):
     return result["data"]
 
 
-def open_content(token, repo, connection, query=OPEN_CONTENT_QUERY):
-    """Yield open issues or pull requests of one repository, bounded."""
-    owner, name = repo.split("/", 1)
-    cursor, count = None, 0
+def pages(fetch, connection):
+    """Check that the cursor chain accounts for every distinct item exactly once."""
+    cursor, total = None, None
+    cursors, ids = set(), set()
     while True:
+        root = fetch(cursor)
+        page = root[connection]
+        count = page["totalCount"]
+        if type(count) is not int or count < 0 or (total is not None and count != total):
+            raise RuntimeError("Invalid or changing pagination count")
+        total = count
+        for node in page["nodes"]:
+            if not isinstance(node, dict) or not node.get("id") or node["id"] in ids:
+                raise RuntimeError("Missing or repeated pagination item")
+            ids.add(node["id"])
+        info = page["pageInfo"]
+        more = info["hasNextPage"]
+        if type(more) is not bool or len(ids) > total or more != (len(ids) < total):
+            raise RuntimeError("Incomplete pagination")
+        if more:
+            cursor = info["endCursor"]
+            if not page["nodes"] or not cursor or cursor in cursors:
+                raise RuntimeError("Pagination cursor missing or repeated")
+            cursors.add(cursor)
+        yield root
+        if not more:
+            return
+
+
+def open_content(token, repo, connection, query=OPEN_CONTENT_QUERY):
+    """Yield all open issues or pull requests of one repository."""
+    owner, name = repo.split("/", 1)
+
+    def fetch(cursor):
         data = graphql(token, query % connection,
                        {"owner": owner, "name": name, "cursor": cursor})
         repository = data.get("repository")
         if repository is None:
             raise RuntimeError("Repository not found or token lacks read access")
-        page = repository[connection]
-        for node in page["nodes"]:
-            if node:
-                count += 1
-                if count > MAX_OPEN_CONTENT:
-                    raise RuntimeError(f"More than {MAX_OPEN_CONTENT} open {connection}")
-                yield node
-        if not page["pageInfo"]["hasNextPage"]:
-            return
-        cursor = page["pageInfo"]["endCursor"]
-        if not cursor:
-            raise RuntimeError("Pagination cursor missing")
+        return repository
+
+    for repository in pages(fetch, connection):
+        yield from repository[connection]["nodes"]
+
+
+def in_repository(content, repo):
+    return (content.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
 
 
 def run(token, org, repo, number, limit, apply, add_missing=True):
-    cursor, seen, changed, suggested_count = None, 0, 0, 0
-    content_ids, truncated, project_id = set(), False, None
-    while True:
+    def fetch(cursor):
         data = graphql(token, PROJECT_QUERY,
                        {"org": org, "number": number, "cursor": cursor})
         project = (data.get("organization") or {}).get("projectV2")
         if project is None:
             raise RuntimeError("Project not found or token lacks Projects access")
+        return project
+
+    seen, changed, updates = 0, 0, []
+    content_ids, truncated = set(), False
+    for project in pages(fetch, "items"):
         project_id = project["id"]
         fields = {node["name"]: node for node in project["fields"]["nodes"]
                   if node and node.get("name") and "options" in node}
         connection = project["items"]
         for item in connection["nodes"]:
-            if seen >= limit:
+            if limit is not None and seen >= limit:
                 truncated = True
                 break
             seen += 1
-            content = item.get("content") or {}
+            content = item["content"] or {}
+            if content.get("__typename") in ("Issue", "PullRequest") and not content.get("id"):
+                raise RuntimeError("Project item lacks a content ID")
             if content.get("id"):
                 content_ids.add(content["id"])
-            if (content.get("repository") or {}).get("nameWithOwner", "").lower() != repo.lower():
+            if not in_repository(content, repo):
                 continue
-            for field, value, field_id, option_id in proposed_updates(item, fields):
-                suggested_count += 1
-                print(f"{'APPLY' if apply else 'DRY-RUN'} #{content['number']}: {field} = {value}")
-                if apply:
-                    graphql(token, UPDATE_QUERY, {
-                        "project": project_id, "item": item["id"],
-                        "field": field_id, "option": option_id,
-                    })
-                    changed += 1
+            for proposal in proposed_updates(item, fields):
+                _, _, field_id, option_id = proposal
+                updates.append((content["number"], content["id"], proposal, {
+                    "project": project_id, "item": item["id"],
+                    "field": field_id, "option": option_id,
+                }))
         if truncated or not connection["pageInfo"]["hasNextPage"]:
             break
-        if seen >= limit:
+        if limit is not None and seen >= limit:
             truncated = True  # more pages exist beyond the limit
             break
-        cursor = connection["pageInfo"]["endCursor"]
-        if not cursor:
-            raise RuntimeError("Pagination cursor missing")
 
-    added = planned = 0
-    if add_missing and truncated:
-        print("Project scan truncated by --limit; skipping additions.")
-    elif add_missing:
+    missing = []
+    if truncated:
+        raise RuntimeError("Project scan truncated by --limit")
+    if add_missing:
         open_items = list(open_content(token, repo, "issues"))
         open_items += list(open_content(token, repo, "pullRequests"))
         missing = missing_content(content_ids, open_items)
         if len(missing) > MAX_ADDS_PER_RUN:
             print(f"{len(missing)} open items missing; adding the first {MAX_ADDS_PER_RUN}.")
             missing = missing[:MAX_ADDS_PER_RUN]
-        for node in missing:
-            planned += 1
-            print(f"{'APPLY' if apply else 'DRY-RUN'} #{node['number']}: add to project")
-            if apply:
-                graphql(token, ADD_QUERY, {"project": project_id, "content": node["id"]})
-                added += 1
-    print(f"Scanned {seen} items; suggested {suggested_count}; updated {changed}; "
-          f"missing {planned}; added {added}.")
+
+    # Finish all membership reads before writing, so mutations cannot move
+    # entries between pages and a failed scan cannot leave partial updates.
+    for number, content_id, proposal, variables in updates:
+        field, value, _, _ = proposal
+        if apply:
+            # A specialist may have changed the item while later pages were read.
+            current = graphql(token, ITEM_QUERY, {"item": variables["item"]})["node"]
+            if (not current or current["id"] != variables["item"]
+                    or (current.get("content") or {}).get("id") != content_id
+                    or not in_repository(current["content"], repo)
+                    or proposal not in proposed_updates(current, fields)):
+                print(f"SKIP #{number}: {field} proposal no longer current")
+                continue
+        print(f"{'APPLY' if apply else 'DRY-RUN'} #{number}: {field} = {value}")
+        if apply:
+            graphql(token, UPDATE_QUERY, variables)
+            changed += 1
+    added = 0
+    for node in missing:
+        if apply:
+            current = graphql(token, CONTENT_QUERY, {"content": node["id"]})["node"]
+            if (not current or current.get("id") != node["id"] or current.get("state") != "OPEN"
+                    or not in_repository(current, repo)):
+                print(f"SKIP #{node['number']}: no longer open in this repository")
+                continue
+        print(f"{'APPLY' if apply else 'DRY-RUN'} #{node['number']}: add to project")
+        if apply:
+            graphql(token, ADD_QUERY, {"project": project_id, "content": node["id"]})
+            added += 1
+    print(f"Scanned {seen} items; suggested {len(updates)}; updated {changed}; "
+          f"missing {len(missing)}; added {added}.")
     if not apply:
         print("Dry-run: no project fields or items were modified.")
 
@@ -471,14 +547,14 @@ def main():
     parser.add_argument("--organization", default="BaryonOS")
     parser.add_argument("--repository", default="BaryonOS/BaryonOS")
     parser.add_argument("--project", type=int, default=5)
-    parser.add_argument("--limit", type=int, default=1000)
+    parser.add_argument("--limit", type=int, help="Optional Project scan limit (default: all pages)")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--no-add-missing", action="store_true",
                         help="Do not add open issues/PRs missing from the project")
     parser.add_argument("--skip-without-token", action="store_true",
                         help="Exit 0 with a warning when the token is not configured")
     args = parser.parse_args()
-    if not 1 <= args.limit <= 1000:
+    if args.limit is not None and not 1 <= args.limit <= 1000:
         parser.error("--limit must be between 1 and 1000")
     if args.repository.count("/") != 1:
         parser.error("--repository must be owner/name")
