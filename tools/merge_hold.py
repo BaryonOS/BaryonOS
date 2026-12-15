@@ -1027,20 +1027,42 @@ def base_wait_seconds(base_sha):
 
 
 def pull_request_gates_passed(token, repo, pr_head, number, base_ref="main"):
-    """True when the newest pull_request merge-hold run of this pull request on pr_head succeeded.
-
-    Used for merge_group members. The run must list this pull request's number
-    and base branch, as in run_matches; an empty list (a fork head) never counts.
-    """
+    """Only a successful newest linked run passes. None signals possible branch deletion."""
     url = f"{API}/repos/{repo}/actions/runs?head_sha={pr_head}&event=pull_request"
     runs = [run for run in fetch_listing(token, url, "workflow_runs")
             if run.get("path") == GATE_WORKFLOW and run.get("head_sha") == pr_head
-            and (run.get("repository") or {}).get("full_name") == repo
-            and lists_pull(run.get("pull_requests") or [], number, base_ref)]
+            and run.get("event") == "pull_request"
+            and (run.get("repository") or {}).get("full_name") == repo]
+    linked = [run for run in runs if lists_pull(run.get("pull_requests") or [], number, base_ref)]
     if not runs:
         return False
-    newest = max(runs, key=run_order)
-    return newest.get("status") == "completed" and newest.get("conclusion") == "success"
+    newest = max(linked or runs, key=run_order)
+    if newest.get("status") != "completed" or newest.get("conclusion") != "success":
+        return False
+    if not linked and newest.get("pull_requests") == []:
+        return None
+    return bool(linked)
+
+
+def predecessor_landed(token, repo, head_ref, head_sha, members, node):
+    """Prove that the first entry merged during the decision and only it left the open prefix."""
+    pull = node["pullRequest"]
+    merged = call(token, f"{API}/repos/{repo}/pulls/{pull['number']}")
+    if not (merged["number"] == pull["number"] and merged["merged"] is True
+            and merged["base"]["ref"] == "main" and merged["base"]["repo"]["full_name"] == repo
+            and merged["head"]["sha"] == pull["headRefOid"] and merged["merge_commit_sha"] == commit_oid(node)):
+        return False
+    current = group_members(token, repo, head_ref, head_sha)
+
+    def identities(entries):
+        # Positions can shift after a merge. Their order, not the API list order, decides.
+        positions = [m["position"] for m in entries]
+        if (any(type(pos) is not int or pos < 1 for pos in positions)
+                or len(set(positions)) != len(positions)):
+            raise ValueError("ambiguous queue positions during landing")
+        return [(m["pullRequest"], commit_oid(m)) for m in sorted(entries, key=lambda m: m["position"])]
+
+    return identities(current) == identities(members)[1:]
 
 
 def entry_hold_passed(token, repo, entry_commit, number):
@@ -1166,7 +1188,9 @@ def merge_group_hold(token, repo):
     (labels, two trees, its pull_request merge-hold) plus one for the comments of a
     labelled member, or four (entry_hold_passed) for a lifted member ahead; a labelled
     member is never lifted, and this group's own entry never is. For N counted runs and
-    M members that is 2 + 2N + 4M requests with no member lifted, at most 4N + 8M - 1.
+    M members that is 2 + 2N + 4M requests with no member lifted, at most 4N + 8M - 1
+    before reconciliation. A detached run at position one adds at most two reads
+    (the merged pull request and the remaining queue).
     In an ordinary queue every member ahead but the first is lifted (its entry also
     carries the entries before it), which gives 2 + 2N + 8M - 8 for M >= 2. A poll
     makes three requests (this commit's check runs, the queue, its run listing) plus
@@ -1226,10 +1250,17 @@ def merge_group_hold(token, repo):
                 f"The applicable gates ran on {pr_head}, but its queue entry {entry_commit} lands a "
                 "different tree, and the queue-commit gate report is not an enforced clean pass, so it does "
                 "not cover that tree. Update the branch.")
-        elif passed and not pull_request_gates_passed(token, repo, pr_head, number):
-            passed, message = False, (
-                f"No successful pull_request merge-hold verified the applicable gates on {pr_head}.")
-        elif passed and not same_tree and entry_commit != head_sha and not entry_hold_passed(
+        elif passed:
+            verdict = pull_request_gates_passed(token, repo, pr_head, number)
+            # A deleted branch can detach the run after the queue read. Never count that
+            # run. Reconcile only an exact landing, as for MERGED in group_members.
+            if (verdict is None and enforce and clean and entry_commit != head_sha and node["position"] == 1
+                    and predecessor_landed(token, repo, head_ref, head_sha, members, node)):
+                message = f"Already merged into main at {entry_commit}."
+            elif not verdict:
+                passed, message = False, (
+                    f"No successful pull_request merge-hold verified the applicable gates on {pr_head}.")
+        if passed and not same_tree and entry_commit != head_sha and not entry_hold_passed(
                 token, repo, entry_commit, number):
             passed, message = False, (
                 f"Its queue entry {entry_commit} lands a tree other than {pr_head}'s, which this group's "
