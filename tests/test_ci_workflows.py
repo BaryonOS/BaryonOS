@@ -2881,7 +2881,8 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-PACKAGING_NEEDS = ["host-checks", "native-window-session", "readonly-compile"]
+# Packaging runs beside the native legs (owner decision 16 Dec 2026); it needs no leg output.
+PACKAGING_NEEDS = ["host-checks", "readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -2890,13 +2891,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging may start only after every gate passed: full needs, no other job-level override.
+    """Packaging starts after the host and read-only gates: exact needs, no other job-level override.
 
     Its one `if` names the success of each need: below the merge-group gate, implicit success()
     would skip it whenever the gate is skipped, and anything else (always()) could package after
     a failed gate."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) - set(job.get("needs", [])))
+    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
     if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
         problems.append(f"job-level if: {job.get('if')}")
     return problems
@@ -3158,7 +3159,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR"):
             self.assertNotIn(mode["env"][key], {refusal["env"][key], self.jobs["native-window-session"]["env"][key]})
 
-    def test_packaging_waits_for_every_gate_and_uses_only_the_normal_build(self):
+    def test_packaging_waits_for_its_gates_and_uses_only_the_normal_build(self):
         job = self.jobs["normal-and-package"]
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
@@ -3213,10 +3214,10 @@ python3() {
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
     def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed native leg."""
+        """An `always()` job condition would package after a failed host or read-only gate."""
         line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
         self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:2])
+        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
                                      (f"    if: {dropped}\n", f"job-level if: {dropped}"),
                                      ("", "job-level if: None")):

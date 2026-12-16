@@ -901,12 +901,14 @@ jobs:
             build/window-session-ci/readonly-compile/logs/
 
   normal-and-package:
-    # Normal profiles are built and packaged only after every host, native and
-    # read-only gate passed. Packaging reads only this job's normal build
-    # directory; it never sees the fault-injection probe image.
-    needs: [host-checks, native-window-session, readonly-compile]
+    # Normal profiles are built and packaged after the host and read-only gates, in
+    # parallel with the native legs (owner decision 16 Dec 2026, #494): packaging
+    # reads only this job's normal build directory, never the fault-injection probe
+    # image or a leg's output, and package distribution is paused (docs/CI-EVIDENCE.md).
+    # Every native leg stays its own required check, so a failed leg still blocks the merge.
+    needs: [host-checks, readonly-compile]
     # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}
+    if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}
     runs-on: ubuntu-24.04
     # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
     # Main #998 includes the separate C4 resolve gate (600 s) in this budget.
@@ -981,7 +983,7 @@ jobs:
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
-      - name: Build the normal window session only after native acceptance
+      - name: Build the normal window session after the host and read-only gates
         env:
           CARGO_NET_OFFLINE: 'true'
         # Separate jobs retain the probe manifest and every tested input.

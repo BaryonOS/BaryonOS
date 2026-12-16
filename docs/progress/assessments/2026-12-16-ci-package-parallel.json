@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "3324e9a6c84bb45640875b6d66e50c564443c198",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-package-parallel",
+  "task": "Owner decision 16 Dec (#494 item 2): run normal-and-package beside the native window-session legs instead of after them.",
+  "previous_score": 46,
+  "summary": "normal-and-package now needs only host-checks and readonly-compile. On the last green main run it started 6 min after host-checks and added 3.4 min after the slowest leg; it now overlaps the legs. Every native leg stays its own required check and package distribution stays paused. No criterion changes; the score stays 46."
+}
