@@ -1,0 +1,60 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import crate_notices  # noqa: E402
+
+TREE = """\
+os-loader v0.1.0 (/work/boot/loader) |
+r-efi v7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later
+hkdf v0.13.0 (/work/services/keyring/vendor/hkdf-0.13.0) | MIT OR Apache-2.0
+ui-core v0.1.0 (/work/crates/ui-core) |
+curve25519-dalek-derive v0.1.1 (proc-macro) | MIT/Apache-2.0
+sha2 v0.10.9 | MIT OR Apache-2.0
+sha2 v0.10.9 (*) | MIT OR Apache-2.0
+"""
+
+
+def notices(*entries):
+    return {"crates": [{"name": n, "version": v, "profile": p} for n, v, p in entries]}
+
+
+class CrateNoticeTests(unittest.TestCase):
+    def test_registry_and_vendored_crates_count_first_party_and_proc_macros_do_not(self):
+        self.assertEqual(crate_notices.third_party(TREE),
+                         {("r-efi", "7.2.0"), ("hkdf", "0.13.0"), ("sha2", "0.10.9")})
+
+    def test_a_linked_crate_missing_from_the_notices_fails(self):
+        missing, stale = crate_notices.compare({"A": {("r-efi", "7.2.0"), ("zeroize", "1.9.2")}, "B": set()},
+                                               notices(("r-efi", "7.2.0", "A")))
+        self.assertEqual(missing, [f"zeroize@1.9.2 (profile A) is linked but not in {crate_notices.NOTICES}"])
+        self.assertEqual(stale, [])
+
+    def test_a_new_version_is_a_new_crate(self):
+        missing, _ = crate_notices.compare({"A": {("r-efi", "7.3.0")}, "B": set()}, notices(("r-efi", "7.2.0", "A")))
+        self.assertEqual(len(missing), 1)
+
+    def test_signed_boot_may_use_a_package_entry_but_not_the_reverse(self):
+        listed = notices(("sha2", "0.10.9", "A"), ("ml-dsa", "0.1.3", "B"))
+        missing, _ = crate_notices.compare({"A": {("sha2", "0.10.9")}, "B": {("sha2", "0.10.9"), ("ml-dsa", "0.1.3")}},
+                                           listed)
+        self.assertEqual(missing, [])
+        missing, stale = crate_notices.compare({"A": {("sha2", "0.10.9"), ("ml-dsa", "0.1.3")}, "B": set()}, listed)
+        self.assertEqual(missing, [f"ml-dsa@0.1.3 (profile A) is linked but not in {crate_notices.NOTICES}"])
+        self.assertIn("ml-dsa@0.1.3 is listed as profile B but the package (A) links it", stale)
+
+    def test_entries_no_build_links_are_stale_not_failures(self):
+        missing, stale = crate_notices.compare({"A": set(), "B": set()}, notices(("old", "1.0.0", "A")))
+        self.assertEqual((missing, stale), ([], ["old@1.0.0 (profile A) is listed but no build links it"]))
+
+    def test_every_embedded_sdk_package_is_scanned(self):
+        packages = crate_notices.sdk_packages()
+        for package in ("window-session", "image-viewer", "keyring", "volume-docs"):
+            self.assertIn(package, packages)
+        for package in packages:
+            self.assertTrue((crate_notices.ROOT / "sdk/examples" / package / "Cargo.toml").is_file(), package)
+
+
+if __name__ == "__main__":
+    unittest.main()
