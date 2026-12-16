@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import sys
+import random
 import tempfile
 import unittest.mock
 import warnings
@@ -216,6 +217,16 @@ class Gate(unittest.TestCase):
         self.assertEqual([(f["rule"], f["where"]) for f in found], [("scan", "app.efi")])
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_corrupt_lzma_member_is_a_finding(self):
+        package = self.package({"THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        with zipfile.ZipFile(package, "a", zipfile.ZIP_LZMA) as archive:
+            archive.writestr("app.efi", random.Random(1).randbytes(4000))
+        raw = bytearray(package.read_bytes())
+        start = raw.find(b"app.efi") + len("app.efi") + 20  # inside that member's compressed data
+        raw[start:start + 40] = bytes(byte ^ 0xFF for byte in raw[start:start + 40])
+        package.write_bytes(bytes(raw))
+        self.assertEqual([(f["rule"], f["where"]) for f in check_package(package)], [("scan", "app.efi")])
 
     def test_markdown_counts_include_scan(self):
         self.assertIn("scan: 1", release_image_gate.markdown([{"rule": "scan", "where": "x", "detail": "y"}]))

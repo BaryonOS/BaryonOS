@@ -21,6 +21,7 @@ import argparse
 import collections
 import itertools
 import json
+import lzma
 import re
 import sys
 import zipfile
@@ -43,7 +44,8 @@ HOST_PATTERNS = {
     "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]{1,255}/(?:src|tools|kernel)/"),
 }
 SEABIOS_NAMES = re.compile(r"(?:^|/)(?:bios(?:-256k)?\.bin|vgabios[^/]*\.bin|VGA\.rom)$", re.I)
-# Any QEMU program (qemu-system-*, qemu-img, qemu-nbd, qemu-io, ...): no dot in the name, so docs never match.
+# Any QEMU program (qemu-system-*, qemu-img, qemu-nbd, qemu-io, ...). Linux programs have no extension, so every
+# extensionless qemu-* name counts (fail-closed); a name with another extension, such as a .md document, never does.
 QEMU_NAMES = re.compile(r"(?:^|/)qemu-[A-Za-z0-9_-]+(?:\.exe)?$", re.I)
 OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
 MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
@@ -55,7 +57,8 @@ BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg", QEMU_VERSION)
 CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
 # UnicodeDecodeError: a ZIP name flagged UTF-8 that is not valid UTF-8.
-READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error)
+READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error,
+               lzma.LZMAError)
 
 
 def finding(rule: str, where: str, detail: str) -> dict:
