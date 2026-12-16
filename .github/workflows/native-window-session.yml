@@ -219,6 +219,12 @@ jobs:
             probe_feature: native-window-session-hidpi-probe
             proof: native-window-switcher-scale2-proof
             timeout: 45 # 1800 s harness + 15 min
+          - leg: leaf-loss
+            mode: leaf-loss
+            scale: 1
+            probe_feature: native-window-session-probe
+            proof: native-window-leaf-loss-proof
+            timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback, ~96 s on TCG)
     env:
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}
@@ -335,6 +341,28 @@ jobs:
               digest = hashlib.file_digest(image, "sha256").hexdigest()
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "native-volume.sha256").write_text(
               digest + "  " + volume.relative_to(Path.cwd()).as_posix() + "\n")
+          PY
+      - name: Lost-reply leaf fallback, peer input and lock/unlock (#589)
+        id: leaf-loss-gate
+        if: ${{ matrix.mode == 'leaf-loss' }}
+        # Same cargo pixel oracles as the native gate (--clipboard --workspace); scale 1 only.
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
+        run: |
+          python3 -B -u tools/run_window_session.py --clipboard --workspace --leaf-loss --scale "$NOS_WINDOW_SCALE" --timeout 1800 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/leaf-loss-gate.txt"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json").read_text())
+          assert report["passed"] is True and report["native_gate"] is True
+          assert report["leaf_loss_requested"] is True and report["leaf_loss_gate"] is True
+          assert report["clipboard_requested"] is True and report["workspace_requested"] is True
+          assert report["trusted_lock_gate"] is True
+          assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
+          assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
+          assert report["scale"] == 1
           PY
       - name: Native material names, collections, search and revision recovery
         # Library walkthrough and cold parent are 100%-profile gates.
@@ -519,10 +547,13 @@ jobs:
                                "library-readonly": (1, "library-readonly"),
                                "library-readonly-mode": (1, "library-readonly-mode")},
                    "switcher-scale1": {"primary": (1, "switcher")},
-                   "switcher-scale2": {"primary": (2, "switcher")}}[leg]
+                   "switcher-scale2": {"primary": (2, "switcher")},
+                   "leaf-loss": {"primary": (1, "leaf-loss")}}[leg]
           if any(expected_scale != scale for expected_scale, _ in plans.values()):
               raise SystemExit("Leg scale differs from its proof plan: " + leg)
           def mode(report):
+              if report.get("leaf_loss_requested") is True:
+                  return "leaf-loss"
               if report.get("readonly_requested") is True:
                   # A client-mode run also requests read-only; tell the two leaves apart.
                   if report.get("readonly_mode_requested") is True:
