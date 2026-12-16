@@ -475,11 +475,6 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W001679",
-    "file_reference": "Sized_Portion_Scheme.png",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W001697",
     "file_reference": "VGA overview.gif",
     "binary_in_xml": false
@@ -587,11 +582,6 @@
   {
     "source_id": "W001731",
     "file_reference": "Fig15-3.gif",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W001782",
-    "file_reference": "{{{image}}}",
     "binary_in_xml": false
   },
   {
@@ -755,17 +745,7 @@
     "binary_in_xml": false
   },
   {
-    "source_id": "W002282",
-    "file_reference": "Test.png",
-    "binary_in_xml": false
-  },
-  {
     "source_id": "W002411",
-    "file_reference": "Difficulty {{{1",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W002413",
     "file_reference": "Difficulty {{{1",
     "binary_in_xml": false
   },
@@ -792,11 +772,6 @@
   {
     "source_id": "W002674",
     "file_reference": "Command_table.jpg‎",
-    "binary_in_xml": false
-  },
-  {
-    "source_id": "W002733",
-    "file_reference": "Gdt_entry.png",
     "binary_in_xml": false
   },
   {

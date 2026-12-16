@@ -7,7 +7,6 @@ The book uses keyboard scancodes, PIC interrupts and serial output. The wiki add
 - [PS/2 Keyboard](../corpus/wiki-03.md#w001900) [W001900] · revision 30840 · 2026-07-02T19:01:15Z
 - [PS/2 Mouse](../corpus/wiki-08.md#w003157) [W003157] · revision 30841 · 2026-07-02T19:10:32Z
 - [I8042 PS/2 Controller](../corpus/wiki-08.md#w003160) [W003160] · revision 30586 · 2026-05-20T07:46:42Z
-- [Serial ports](../corpus/wiki-06.md#w002840) [W002840] · revision 10119 · 2010-04-26T19:04:13Z
 - [Universal Serial Bus](../corpus/wiki-02.md#w001725) [W001725] · revision 29542 · 2025-06-08T17:41:27Z
 - [EXtensible Host Controller Interface](../corpus/wiki-08.md#w003309) [W003309] · revision 30300 · 2026-03-16T20:31:16Z
 - [Enhanced Host Controller Interface](../corpus/wiki-08.md#w003303) [W003303] · revision 25813 · 2021-04-21T00:43:14Z

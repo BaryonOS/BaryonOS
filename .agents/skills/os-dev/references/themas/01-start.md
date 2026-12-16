@@ -7,7 +7,6 @@ Begin with the required programming and hardware knowledge, selection of the tar
 - [Getting Started](../corpus/wiki-03.md#w001748) [W001748] · revision 29110 · 2024-06-07T13:41:28Z
 - [Required Knowledge](../corpus/wiki-07.md#w003073) [W003073] · revision 31039 · 2026-10-23T14:00:30Z
 - [What Order Should I Make Things In?](../corpus/wiki-02.md#w001577) [W001577] · revision 29273 · 2024-10-09T17:06:17Z
-- [Bare bones](../corpus/wiki-05.md#w002497) [W002497] · revision 7134 · 2009-01-27T23:50:32Z
 - [Meaty Skeleton](../corpus/wiki-09.md#w003448) [W003448] · revision 30797 · 2026-06-19T11:17:13Z
 
 ## Related PDF book pages
@@ -29,7 +28,6 @@ The selection below was generated automatically from page titles and categories;
 - [Babystep5](../corpus/wiki-03.md#w001775) [W001775]
 - [Babystep6](../corpus/wiki-03.md#w001776) [W001776]
 - [Babystep7](../corpus/wiki-03.md#w001777) [W001777]
-- [Babystep8](../corpus/wiki-03.md#w001778) [W001778]
 - [Bad Practices](../corpus/wiki-14.md#w005034) [W005034]
 - [Bare Bones](../corpus/wiki-03.md#w001741) [W001741]
 - [Bare Bones with NASM](../corpus/wiki-08.md#w003361) [W003361]

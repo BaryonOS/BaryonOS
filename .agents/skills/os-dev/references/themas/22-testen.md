@@ -6,7 +6,6 @@ The book develops in small steps and checks the kernel in an emulator; serial ou
 
 - [Unit Testing](../corpus/wiki-03.md#w001918) [W001918] · revision 27984 · 2023-07-09T17:27:43Z
 - [GDB](../corpus/wiki-02.md#w001544) [W001544] · revision 28511 · 2023-12-13T07:13:30Z
-- [Qemu](../corpus/wiki-07.md#w002941) [W002941] · revision 10948 · 2010-11-17T04:06:42Z
 - [Bochs](../corpus/wiki-02.md#w001556) [W001556] · revision 30658 · 2026-05-28T15:31:09Z
 - [Troubleshooting](../corpus/wiki-02.md#w001540) [W001540] · revision 28507 · 2023-12-13T06:59:56Z
 - [James Molloy's Tutorial Known Bugs](../corpus/wiki-09.md#w003459) [W003459] · revision 25869 · 2021-05-18T22:17:05Z

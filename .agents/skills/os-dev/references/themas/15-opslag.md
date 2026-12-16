@@ -10,7 +10,6 @@ This section separates block I/O and disk layout from filesystems. The wiki cove
 - [NVMe](../corpus/wiki-13.md#w004432) [W004432] · revision 30943 · 2026-09-07T18:30:41Z
 - [SCSI](../corpus/wiki-13.md#w004521) [W004521] · revision 28359 · 2023-10-03T09:56:53Z
 - [Logical Block Addressing](../corpus/wiki-07.md#w002970) [W002970] · revision 30324 · 2026-03-17T19:08:59Z
-- [Partition table](../corpus/wiki-06.md#w002868) [W002868] · revision 10323 · 2010-05-18T17:31:21Z
 - [GPT](../corpus/wiki-07.md#w003126) [W003126] · revision 27892 · 2023-07-09T04:40:45Z
 - [Disk Images](../corpus/wiki-02.md#w001606) [W001606] · revision 26884 · 2022-01-24T01:55:20Z
 
@@ -37,7 +36,6 @@ The selection below was generated automatically from page titles and categories;
 - [File Disk](../corpus/wiki-02.md#w001601) [W001601]
 - [Floppy Disk Controller](../corpus/wiki-01.md#w001458) [W001458]
 - [GPT](../corpus/wiki-07.md#w003126) [W003126]
-- [Hdiutil](../corpus/wiki-02.md#w001600) [W001600]
 - [IPC Data Copying methods](../corpus/wiki-09.md#w003424) [W003424]
 - [ISA DMA](../corpus/wiki-01.md#w001467) [W001467]
 - [Logical Block Addressing](../corpus/wiki-07.md#w002970) [W002970]

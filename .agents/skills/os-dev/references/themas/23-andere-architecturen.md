@@ -55,7 +55,6 @@ The selection below was generated automatically from page titles and categories;
 - [IBM Mainframe architecture](../corpus/wiki-15.md#w005085) [W005085]
 - [Interrupt Translation Service](../corpus/wiki-14.md#w005050) [W005050]
 - [IPL and Loading your kernel](../corpus/wiki-14.md#w005069) [W005069]
-- [Itanium2 Overview](../corpus/wiki-06.md#w002746) [W002746]
 - [Libreboot](../corpus/wiki-14.md#w004903) [W004903]
 - [Lowcore and Prefixing](../corpus/wiki-15.md#w005098) [W005098]
 - [M68k Overview](../corpus/wiki-07.md#w002873) [W002873]

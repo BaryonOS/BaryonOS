@@ -10,7 +10,8 @@ class T(unittest.TestCase):
     def test_count(self):
         manifest=json.loads((ROOT/"assets/source-manifest.json").read_text())
         self.assertEqual(len(z.rows()),manifest["source_records"])
-        self.assertGreaterEqual(manifest["wiki_pages"],3000)
+        excluded=json.loads((ROOT/"references/exclusions.json").read_text())
+        self.assertGreaterEqual(manifest["wiki_pages"]+len(excluded),3000)
         self.assertEqual(manifest["pdf_pages"],78)
     def test_page_frame(self):
         matches=z.search("page frame allocation",title="Page Frame Allocation")

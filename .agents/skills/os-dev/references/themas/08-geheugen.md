@@ -4,9 +4,7 @@ Distinguish physical frames, virtual address spaces and smaller heap allocations
 
 ## Selected entry points
 
-- [Memory Management](../corpus/wiki-02.md#w001536) [W001536] · revision 1938 · 2006-12-07T20:56:29Z
 - [Memory Map (x86)](../corpus/wiki-05.md#w002278) [W002278] · revision 30132 · 2026-03-04T23:07:33Z
-- [Detecting Memory (x86)](../corpus/wiki-05.md#w002279) [W002279] · revision 30850 · 2026-07-05T02:38:23Z
 - [X86 Paging](../corpus/wiki-04.md#w002122) [W002122] · revision 30739 · 2026-06-12T16:52:38Z
 - [Page Frame Allocation](../corpus/wiki-01.md#w001461) [W001461] · revision 30500 · 2026-04-20T16:42:28Z
 - [Memory Allocation](../corpus/wiki-01.md#w001460) [W001460] · revision 30361 · 2026-03-19T23:08:33Z
@@ -28,7 +26,6 @@ The selection below was generated automatically from page titles and categories;
 - [Brendan's Memory Management Guide](../corpus/wiki-11.md#w003809) [W003809]
 - [CPU Caches](../corpus/wiki-06.md#w002699) [W002699]
 - [Descriptor](../corpus/wiki-07.md#w002882) [W002882]
-- [Detecting Memory (x86)](../corpus/wiki-05.md#w002279) [W002279]
 - [Direct Mapping](../corpus/wiki-03.md#w001901) [W001901]
 - [Fractal Page Mapping](../corpus/wiki-11.md#w003820) [W003820]
 - [Garbage collection](../corpus/wiki-02.md#w001698) [W001698]
@@ -62,7 +59,6 @@ The selection below was generated automatically from page titles and categories;
 - [Setting Up Paging](../corpus/wiki-05.md#w002264) [W002264]
 - [Setting Up Paging With PAE](../corpus/wiki-05.md#w002435) [W002435]
 - [Shared Memory](../corpus/wiki-03.md#w001765) [W001765]
-- [Smart Pointer](../corpus/wiki-07.md#w002971) [W002971]
 - [Stack](../corpus/wiki-02.md#w001704) [W001704]
 - [Stack Smashing Protector](../corpus/wiki-06.md#w002628) [W002628]
 - [Stack Trace](../corpus/wiki-05.md#w002513) [W002513]

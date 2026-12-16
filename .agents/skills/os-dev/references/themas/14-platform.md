@@ -4,7 +4,6 @@ Platform tables and firmware descriptions are grouped here: ACPI, AML, relevant 
 
 ## Selected entry points
 
-- [Acpi](../corpus/wiki-07.md#w002946) [W002946] · revision 11054 · 2010-12-20T23:04:19Z
 - [AML](../corpus/wiki-08.md#w003184) [W003184] · revision 30224 · 2026-03-16T14:52:15Z
 - [RSDP](../corpus/wiki-01.md#w001440) [W001440] · revision 30901 · 2026-07-24T07:08:46Z
 - [RSDT](../corpus/wiki-06.md#w002712) [W002712] · revision 30509 · 2026-04-22T19:48:54Z

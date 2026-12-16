@@ -14464,28 +14464,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AKazinsal%2FVMWare_SVG
 * Quick skim of the [http://sourceforge.net/p/vmware-svga/git/ci/master/tree/doc/svga_interface.txt interface spec] says that this is waaaay easier to work with than the VBoxVideo HGSMI system. Modesetting is just as straightforward as in BGA/VBoxVideo.
 ````
 
-<a id="w003702"></a>
-
-## W003702 — Talk:GCC Cross-Compiler on Gentoo Linux
-
-Bron-ID: W003702
-Namespace: Talk (1)
-Revisie: 7705 | Datum: 2009-04-19T12:57:40Z
-Bron: https://wiki.osdev.org/Talk:GCC_Cross-Compiler_on_Gentoo_Linux
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AGCC_Cross-Compiler_on_Gentoo_Linux&oldid=7705
-
-````text
-I just rolled back [http://wiki.osdev.org/index.php?title=GCC_Cross-Compiler_on_Gentoo_Linux&diff=7694&oldid=5670 this edit] by [Imate900]. I can't test it right now, but the crossdev --help says:
-
-<pre>Stage Options:
-    -s0, --stage0         Build just binutils
-    -s1, --stage1         Also build a C compiler (no libc/C++)
-    -s2, --stage2         Also build kernel headers</pre>
-
-If --stage1 only builds binutils for you, that'd be a crossdev bug... are you really sure? -- [[User:Solar|Solar]] 13:46, 17 April 2009 (UTC)
-: Silly me... [[User:Imate900|Imate900]] 12:57, 19 April 2009 (UTC)
-````
-
 <a id="w003704"></a>
 
 ## W003704 — File:Abbbab.png

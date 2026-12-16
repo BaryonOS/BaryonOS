@@ -20,7 +20,6 @@ The book begins with a read-only filesystem in a RAM image, then introduces inod
 
 The selection below was generated automatically from page titles and categories; it is not a substantive assessment of each article.
 
-- [AFS](../corpus/wiki-01.md#w001520) [W001520]
 - [BeFS](../corpus/wiki-01.md#w001512) [W001512]
 - [BFS](../corpus/wiki-01.md#w001517) [W001517]
 - [BMFS](../corpus/wiki-12.md#w004263) [W004263]

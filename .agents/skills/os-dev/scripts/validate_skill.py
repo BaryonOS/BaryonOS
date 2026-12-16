@@ -19,7 +19,9 @@ def main():
     manifest=json.loads((ROOT/"assets/source-manifest.json").read_text(encoding="utf-8"))
     wiki=sum(r["kind"]=="wiki" for r in rows)
     pdf=sum(r["kind"]=="pdf" for r in rows)
-    if wiki < 3000: fail(f"unexpectedly few wiki pages: {wiki}")
+    excluded=len(json.loads((ROOT/"references/exclusions.json").read_text(encoding="utf-8")))
+    # Records removed through scripts/exclude_sources.py stay counted, so only an unexplained loss fails.
+    if wiki + excluded < 3000: fail(f"unexpectedly few wiki pages: {wiki} active, {excluded} excluded")
     if pdf != 78: fail(f"incorrect book page count: {pdf}")
     if manifest["source_records"] != len(rows) or manifest["wiki_pages"] != wiki or manifest["pdf_pages"] != pdf:
         fail("manifest counts do not match the source index")

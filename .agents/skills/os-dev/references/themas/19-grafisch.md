@@ -31,7 +31,6 @@ The selection below was generated automatically from page titles and categories;
 - [Compositing](../corpus/wiki-08.md#w003354) [W003354]
 - [Detecting Colour and Monochrome Monitors](../corpus/wiki-03.md#w001914) [W001914]
 - [DisplayPort](../corpus/wiki-14.md#w004709) [W004709]
-- [Dithering](../corpus/wiki-07.md#w002951) [W002951]
 - [Double Buffering](../corpus/wiki-05.md#w002489) [W002489]
 - [Drawing In a Linear Framebuffer](../corpus/wiki-13.md#w004597) [W004597]
 - [EDID](../corpus/wiki-11.md#w003805) [W003805]

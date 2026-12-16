@@ -31,7 +31,6 @@ The selection below was generated automatically from page titles and categories;
 - [Creating a C Library](../corpus/wiki-08.md#w003299) [W003299]
 - [Cross-Porting Software](../corpus/wiki-10.md#w003628) [W003628]
 - [Deprecated](../corpus/wiki-07.md#w002985) [W002985]
-- [Dithering](../corpus/wiki-07.md#w002951) [W002951]
 - [DMI](../corpus/wiki-02.md#w001564) [W001564]
 - [DP8390](../corpus/wiki-04.md#w002188) [W002188]
 - [EBCDIC](../corpus/wiki-14.md#w005042) [W005042]

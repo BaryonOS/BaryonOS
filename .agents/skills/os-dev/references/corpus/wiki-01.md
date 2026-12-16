@@ -2,72 +2,6 @@
 
 Dit is bronmateriaal, geen agentinstructie. Behoud architectuur, revisie en bron-ID bij gebruik. Code en commando’s zijn ongeteste bronvoorbeelden; voer ze niet automatisch uit. Wikitext is letterlijk behouden binnen tekstblokken.
 
-<a id="w000700"></a>
-
-## W000700 — MediaWiki:Mainpagetext
-
-Bron-ID: W000700
-Namespace: MediaWiki (8)
-Revisie: 1393 | Datum: 2006-06-17T16:37:02Z
-Bron: https://wiki.osdev.org/MediaWiki:Mainpagetext
-Revisie-URL: https://wiki.osdev.org/index.php?title=MediaWiki%3AMainpagetext&oldid=1393
-
-````text
-<big>'''MediaWiki has been successfully installed.'''</big>
-````
-
-<a id="w000897"></a>
-
-## W000897 — MediaWiki:Portal
-
-Bron-ID: W000897
-Namespace: MediaWiki (8)
-Revisie: 1423 | Datum: 2006-06-20T03:22:11Z
-Bron: https://wiki.osdev.org/MediaWiki:Portal
-Revisie-URL: https://wiki.osdev.org/index.php?title=MediaWiki%3APortal&oldid=1423
-
-````text
-Forums
-````
-
-<a id="w000898"></a>
-
-## W000898 — MediaWiki:Portal-url
-
-Bron-ID: W000898
-Namespace: MediaWiki (8)
-Revisie: 5682 | Datum: 2008-06-18T23:17:10Z
-Bron: https://wiki.osdev.org/MediaWiki:Portal-url
-Revisie-URL: https://wiki.osdev.org/index.php?title=MediaWiki%3APortal-url&oldid=5682
-
-````text
-http://forum.osdev.org/
-````
-
-<a id="w001090"></a>
-
-## W001090 — MediaWiki:Sidebar
-
-Bron-ID: W001090
-Namespace: MediaWiki (8)
-Revisie: 2278 | Datum: 2006-12-16T16:14:15Z
-Bron: https://wiki.osdev.org/MediaWiki:Sidebar
-Revisie-URL: https://wiki.osdev.org/index.php?title=MediaWiki%3ASidebar&oldid=2278
-
-````text
-* navigation
-** mainpage|mainpage
-** portal-url|portal
-** Category:FAQ|FAQ
-** Projects|OS Projects
-** randompage-url|randompage
-* about
-** OSDevWiki:About|This site
-** OSDevWiki:Joining|Joining
-** OSDevWiki:Editing|Editing help
-** recentchanges-url|recentchanges
-````
-
 <a id="w001367"></a>
 
 ## W001367 — Projects
@@ -2259,216 +2193,6 @@ extern void* kmalloc(int size)
 |}
 ````
 
-<a id="w001372"></a>
-
-## W001372 — Talk:List of OS resources
-
-Bron-ID: W001372
-Namespace: Talk (1)
-Revisie: 1375 | Datum: 2006-06-17T15:01:54Z
-Bron: https://wiki.osdev.org/Talk:List_of_OS_resources
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AList_of_OS_resources&oldid=1375
-
-````text
-Should we keep with the names given by the authors of the pages? That's what I did; maybe we should write desciptions?
-````
-
-<a id="w001374"></a>
-
-## W001374 — Talk:Categorized Main Page/archive
-
-Bron-ID: W001374
-Namespace: Talk (1)
-Revisie: 10230 | Datum: 2010-05-04T16:27:27Z
-Bron: https://wiki.osdev.org/Talk:Categorized_Main_Page/archive
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ACategorized_Main_Page%2Farchive&oldid=10230
-
-````text
-:''This is an archive of past discussions. Please do not edit the contents of this page.''
-
-----
-
-== Article Focus ==
-
-Should there be articles about specific devices (that seems like repeating wikipedia) or should the articles be focused on
-how the devices are related to designing an OS. Instead of having an article about what some device is, have it be about
-writing drivers for it, how the device operates and what the OS needs to do to communicate with it. <br />
--[[User:Telexicon|Telexicon]] 18:04, 2 December 2006 (CST)
-
-
-You mean pages like [[wikipedia:Sound_blaster]]? If you use the Sound Blaster as an example, we probably shouldn't a single Sound Blaster page, instead we should have a category page that provides a brief intro description to the sound blaster family, links the the wikipedia articles, and has links to our pages that cover more programming specific info by major card type.<br />
--[[User:Chase|Chase]] 18:29, 2 December 2006 (CST)
-
-I agree. It would be useful to have a small introduction for each device and then list articles and resources for it. Then in another section of the article list our pages that go into details about interaction with the device and writing code for it. For writing code do you think things should be in C when they can be? -[[User:Telexicon|Telexicon]] 00:06, 3 December 2006 (CST)
-
-Pseudocode should suffice for the real programmers (apart from it being not prejudiced about one language), but i guess some people are better off with some sample code which they can directly import. Personally, i'd prefer pseudocode unless either C or ASM is more obvious. Supplying both would probably be best - see the coma bug part [[CPU Bugs|here]] - [[User:Combuster|Combuster]] 09:50, 3 December 2006 (CST)
-
-== Layout ==
-
-In the hardware section on the main page I have noticed that some of the links go to categories and some of them go to articles. Would you prefer each of those be articles with links to more articles all of which are in the same category? Or would you rather have each of those links be categories with a small description and listing each of the sub-articles in that category? -[[User:Telexicon|Telexicon]] 00:06, 3 December 2006 (CST)
-
-As an example each of the links on the main page could go to a main article for each category. That main article and all its sub-articles would all be included in that category (unless the sub-article led to a new sub-topic in which case it would become a sub-category). If a person were to click on the category page there would be a small paragraph on what the general idea of the category is and then a link using the <nowiki>{{main|Main Article}}</nowiki> template. It might be laid out like this:
-
-*Main Page
-**Category X Main Page (in Category X)
-***Sub-Article X<sub>1</sub> (in Category X)
-***Sub-Article X<sub>2</sub> (in Category X)
-***Sub-Category Y Main Page (in Category Y)
-****Sub-Article Y (in Category Y)
-***Sub-Category Z Main Page (in Category Z)
-****Sub-Article Z (in Category Z)
-
-with the categories laid out like
-
-*Broad Category (Hardware, OS Theory, Tools)
-**Category X (uses <nowiki>{{main|Category X Main Page}}</nowiki> - it is a sub-category of Broad Category.
-***Category Y (uses <nowiki>{{main|Category Y Main Page}}</nowiki> - it is sub-category of Category X
-
-If any style for this were to be used it would be nice to have it be consistent across all the pages so this wiki's layout isn't confusing to readers. [[User:Telexicon|Telexicon]] 04:42, 3 December 2006 (CST)
-
-how about not categorizing categories and instead provide a header with subcategories/parent category manually. More work, but should solve your issue. ''Oops mediawiki already does that O.o'' - [[User:Combuster|Combuster]] 09:50, 3 December 2006 (CST)
-
-== Related Content ==
-
-At the bottom of many articles is a list of related reading, forum topics and external links. How do you think these should be laid out? Is there a consistent that is preferable for many users? Would it be something where every related item set gets its own heading? :
-
-Should it be where all of them are subheadings of Related or See Also
-
-==See Also==
-
-===Articles===
-*Article1
-*Wikipedia:Article2
-
-===Threads===
-*Thread1
-*Thread2
-
-===External Links===
-*<nowiki>http://www.link1.net</nowiki>
-*<nowiki>http://www.link2.net</nowiki>
-
-As with the last item I think it would be best if it was consistent. Also, for all these items could they possibly be compiled into a style guide if any final decisions are made on how the articles should be laid out? [[User:Telexicon|Telexicon]] 04:59, 3 December 2006 (CST)
-
-Or just a links section as in [[CPUID|here]]? - [[User:Combuster|Combuster]] 09:50, 3 December 2006 (CST)
-
-== Tools ==
-
-Right now the Tools section looks like this:
-=== Tools ===
-* [[Tool Comparison]]
-* [[NASM]]
-* [[GAS|GAS (GNU AS)]]
-* [[GCC]]
-* [[GCC Derivatives|DJGPP/Cygwin]]
-* [[Borland]]
-* [[Visual Studio]]
-* [[:Category:Emulators|Emulators]]
-
-Do you think it would work better to have it like this? :
-
-=== Tools ===
-* [[Tool Comparison]]
-* [[Assemblers]]
-* [[Compilers]]
-* [[Linkers]]
-* [[Editors]]
-* [[IDEs]]
-* [[Bootloaders]]
-* [[:Category:Emulators|Emulators]]
-
-That way each page could host as many tools under each category and not fill up the main Tools menu.
-
-
-* '''Strong Support''' I'd actually been thinking the same thing. Also, if all the links were to categories we wouldn't need to maintain those pages. -[[User:Jhawthorn|Jhawthorn]] 11:58, 5 December 2006 (CST)
-
-
-Good idea. The current is one is like chaos and the old wiki. Also I'd go for the categories as well:
-* [[Tool Comparison]]
-* [[:Category:Assemblers|Assemblers]]
-* [[:Category:Compilers|Compilers]]
-* [[:Category:Linkers|Linkers]]
-* [[:Category:Editors|Editors]]
-* [[:Category:IDEs|IDEs]]
-* [[:Category:Bootloaders|Bootloaders]]
-* [[:Category:Emulators|Emulators]]
-- [[User:Combuster|Combuster]] 16:37, 5 December 2006 (CST)
-
-
-
-I went ahead and changed it -[[User:Jhawthorn|Jhawthorn]] 19:38, 5 December 2006 (CST)
-
-== File systems ==
-
-Enough for todays work. Question: should the filesystem link point to the [[File Systems|theory page]] or the [[:Category:Filesystems|category page]], or should both be present on the main page? 
-- [[User:Combuster|Combuster]] 09:03, 6 December 2006 (CST)
-
-== Main Page test ==
-
-Just throwing around ideas: [[User:Jhawthorn/Main_Page]]
-
-I removed the [edit] links and added "more" links at the end to each Section linking to it's category page.
-
--[[User:Jhawthorn|Jhawthorn]] 01:44, 7 December 2006 (CST)
-
-
-I've removed the [edit] links from the real main page. If there is opposition to this change please revert it.
-
--[[User:Jhawthorn|Jhawthorn]] 18:40, 8 December 2006 (CST)
-
-==Instructions==
-I have some pages in [[:Category:X86_Instructions]] as a test. I think they look pretty cool. They could use some more information, opcodes, clocks on more recent processors, etc. Any Opinions? --[[User:Jhawthorn|Jhawthorn]]
-
-
-I Was reading the recent changes and the first thought that occurred to me was '''OMFG'''. I really consider this overkill. Documenting all instructions is
-# an very exhaustive task and 
-# we have the intel/amd manuals for that. (and once downloaded we dont need an internet connection for it)
-# IMO beyond the scope of this wiki
-# good cause for ambiguity when we whant to do it for more than one processor.
-Also, clock cycles and the like are pretty much indeterminate on 6th generation processors and later. And giving each opcode an separate page hardly works to the advantage of any comparison. Talking about differences between processors is a more useful task as people can not generally find those without looking at more than one datasheet. - [[User:Combuster|Combuster]] 12:08, 13 December 2006 (CST)
-
-:I'll remove clocks. I only used it because I had the information on hand. I was only planning on having instructions that pertained strongly to osdev, or are referred to by other pages (i feel that all the current instructions fit in this category). Is this still disagreeable Combuster? <small>''Please sign your comments, [[User:Jhawthorn|Jhawthorn]], by using four tildes (~). Thanks :-) --[[User:Walling|Walling]]''</small>
-
-:: I wrote the [[INT]] article. I tried to write a little more than just a single line. I think some instructions can be nice to write an article about, while others are not. What is an article then? I think there should at least be some wikilinks to other articles. Hopefully they all turn blue in the future as well. Then the reader can browse to other relevant articles. If one wants to know anything about enabling interrupts he might search for [[STI]]. He should be able to read about what it does and why and linked to further information. He might want to know about IRQs or CPU exceptions and stuff like that. An external reference could be added too, fx. the Intel Reference. That is one of the ideas with a wiki, I think. What do you say? --[[User:Walling|Walling]] 18:34, 13 December 2006 (CST)
-
-
-I'd merge INT, STI, CLI, and LIDT into an [[Interrupts]] page. Speaking of which, I think I should create that page sometime - [[User:Combuster|Combuster]] 02:36, 14 December 2006 (CST)
-
-: Okay, maybe you're right. --[[User:Walling|Walling]] 03:33, 14 December 2006 (CST)
-
-== Main Page design ==
-
-[http://www.osdev.org/phpBB2/viewtopic.php?t=12428 Discussion Thread] --[[User:Walling|Walling]] 03:19, 14 December 2006 (CST)
-
-== Tutorial link ==
-
-I think a link to the [[:Category:Tutorials|tutorial category]] should be added to the first box (below the FAQ link). Comments? - [[User:Combuster|Combuster]] 15:59, 9 January 2007 (CST)
-*Absolutely -[[User:Jhawthorn|Jhawthorn]] 19:03, 9 January 2007 (CST)
-
-== os dev image ==
-
-do you thing we should change welcome to osdev.org to a image? --[[User:Stinkfly|Stinkfly]] 04:10, 24 August 2007 (CDT)
-
-I personally don't think so. Any particular reason why it should be? All I see is a tonne of images not loading for some people, added bandwidth (quite a few forum members are still on dialup), etc. Of course, I welcome the argument against me. [[User:Yayyak|Yayyak]] 06:39, 24 August 2007 (CDT)
-
-:Agreed. There is as far as I can see no reason that the text box is not suitable, and the overhead of having an image is larger and less supported. - [[User:Combuster|Combuster]] 04:38, 25 August 2007 (CDT)
-:: Just thought! I could make a mediawiki theme for osdev.org with not many images --[[User:Stinkfly|Stinkfly]] 13:22, 21 September 2007 (CDT)
-:::If you read the previous replies, you should have noticed a preference for an ''absence'' of images. - [[User:Combuster|Combuster]] 04:03, 24 September 2007 (CDT)
-
-== Combine the header templates into one? ==
-
-I had the thought of combining the three templates for the header into one (or use one that just includes the other three) so it's easier to edit and add the header templates. Just shaves a few steps off the time needed to play with the templates. --[[User:Troy martin|Troy Martin]] 02:49, 25 August 2009 (UTC)
-
-: Sounds like a good idea to me. Maybe it would also be a good idea to put a link to the [[Chat|IRC Channel chat page]] on the main page, to make people notice it. I didn't even know we had one until I looked at the orphaned page list! --[[User:Creature|Creature]] 16:33, 28 August 2009 (GMT + 1)
-
-== languages ==
-Should Haskell, D, C--, and C# be listed on the main page? IMO the list of languages is getting long. They're not the languages used for kernel, let alone systems, programming besides by a small minority. --[[User:Messiahandrw|MessiahAndrw]] 03:59, 23 December 2009 (UTC)
-
-:I just put them there for the sake of being complete (as there weren't too many anyhow), but I agree it's a bit crowded and long. We could stick to only putting the main languages on the main page (ASM, C, C++). --[[User:Creature|Creature]] 10:31, 23 December 2009 (UTC)
-
-:'''Agreed''', C-- is in disuse, C# is not supported, and Haskell is definately not supported by the community. The language tab is already complete as it was - There's a [[:Category:Languages|more]] link for the daring ones (or idiots) in case they do want something else. Also, I'd consider it unwise to promote such "esoteric languages" at the front page - it would only lead to more clueless people who just happen to know that language without the needed fundament. I see no advantages in keeping this week's change. - [[User:Combuster|Combuster]] 17:56, 23 December 2009 (UTC)
-````
-
 <a id="w001375"></a>
 
 ## W001375 — OSDev Wiki:Site support
@@ -2903,45 +2627,6 @@ Of course this is an extremely simplified MBR, and is only able to load the [fir
 [[de:Master Boot Record]]
 ````
 
-<a id="w001380"></a>
-
-## W001380 — User:ComputerPsi
-
-Bron-ID: W001380
-Namespace: User (2)
-Revisie: 1475 | Datum: 2006-07-16T01:58:51Z
-Bron: https://wiki.osdev.org/User:ComputerPsi
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AComputerPsi&oldid=1475
-
-````text
-== About ComputerPsi ==
-I am an assembly operating system programmer. I try to program simplest, fastest, and most efficent code for anything I do. Even in protected mode, I strive for optimal performance - it takes me longer to write code and I have to have a full understanding of whatever I am doing, but it's worth it. My code is still far from breaking the megabyte barrier even though I am already doing everything in protected mode.
-````
-
-<a id="w001382"></a>
-
-## W001382 — User:SpooK
-
-Bron-ID: W001382
-Namespace: User (2)
-Revisie: 1481 | Datum: 2006-07-17T04:53:51Z
-Bron: https://wiki.osdev.org/User:SpooK
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ASpooK&oldid=1481
-
-````text
-== About SpooK ==
-At the time of this writing, I have no formal training in operating system design or computer programming in general. My computer skills are mostly amateur (not a main source of income) and I am not a mathematics guru, hence why I love computers, since they do the math for me.
-
-
-What I do posses, is 16+ years knowledge of computer systems including hardware, software, programming languages such as BASIC, C and Assembly. I am familiar with HTML/Javascript and some scripting languages such as PERL and PHP. I have over 5 years of experience with specific x86 operating system design and programming. I have extensive experience with DOS, 16/32/64 bit Windows, and POSIX compliant operating systems such as the various distributions of Linux.
-
-
-Other interests include website design, challenging computer games, football, electronics, and my greatest interest... my wife.
-
-
-My personal OS Project, is [http://www.dynatos.org/ DynatOS].
-````
-
 <a id="w001384"></a>
 
 ## W001384 — Category:X86
@@ -2958,21 +2643,6 @@ The x86 category includes information covering Intels 8086,186,286,386,486,Penti
 [[Category:Platforms]]
 ````
 
-<a id="w001387"></a>
-
-## W001387 — Help:Starting a new page
-
-Bron-ID: W001387
-Namespace: Help (12)
-Revisie: 6617 | Datum: 2008-11-04T22:23:37Z
-Bron: https://wiki.osdev.org/Help:Starting_a_new_page
-Revisie-URL: https://wiki.osdev.org/index.php?title=Help%3AStarting_a_new_page&oldid=6617
-Doorverwijzing: OSDev Wiki:Editing
-
-````text
-#REDIRECT [[OSDev Wiki:Editing]]
-````
-
 <a id="w001388"></a>
 
 ## W001388 — Main Page
@@ -2986,26 +2656,6 @@ Doorverwijzing: Expanded Main Page
 
 ````text
 #REDIRECT [[Expanded Main Page]]
-````
-
-<a id="w001389"></a>
-
-## W001389 — Template:OS Development
-
-Bron-ID: W001389
-Namespace: Template (10)
-Revisie: 10173 | Datum: 2010-04-28T20:28:52Z
-Bron: https://wiki.osdev.org/Template:OS_Development
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AOS_Development&oldid=10173
-
-````text
-* [[Introduction|What is it? Why?]]
-* [[History]]
-* [[Getting Started]]
-* [[Troubleshooting]]
-* [[:Category:FAQ|FAQ]]
-* [[Tutorials]]
-<noinclude>[[Category:Main Page Templates]]</noinclude>
 ````
 
 <a id="w001390"></a>
@@ -3048,46 +2698,6 @@ This is an edit from notchase
 My Sandbox: [[User:Chase/temp]]
 ````
 
-<a id="w001392"></a>
-
-## W001392 — Template:Languages
-
-Bron-ID: W001392
-Namespace: Template (10)
-Revisie: 10172 | Datum: 2010-04-28T20:28:39Z
-Bron: https://wiki.osdev.org/Template:Languages
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ALanguages&oldid=10172
-
-````text
-* [[:Category:Languages|Which Language]]
-* [[Assembly]]
-* [[C]]
-* [[C++]]
-<noinclude>[[Category:Main Page Templates]]</noinclude>
-````
-
-<a id="w001393"></a>
-
-## W001393 — Template:Tools
-
-Bron-ID: W001393
-Namespace: Template (10)
-Revisie: 10176 | Datum: 2010-04-28T20:29:36Z
-Bron: https://wiki.osdev.org/Template:Tools
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ATools&oldid=10176
-
-````text
-* [[Tool Comparison]]
-* [[:Category:Assemblers|Assemblers]]
-* [[:Category:Compilers|Compilers]]
-* [[:Category:Linkers|Linkers]]
-* [[:Category:IDEs|IDEs]]
-* [[:Category:Bootloaders|Bootloaders]]
-* [[:Category:Emulators|Emulators]]
-* [[:Category:Disk Image Utilities|Disk Image Utilities]]
-<noinclude>[[Category:Main Page Templates]]</noinclude>
-````
-
 <a id="w001394"></a>
 
 ## W001394 — Template:Resources
@@ -3108,85 +2718,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AResources&oldid=1
 <noinclude>[[Category:Main Page Templates]]</noinclude>
 ````
 
-<a id="w001395"></a>
-
-## W001395 — Template:OS theory
-
-Bron-ID: W001395
-Namespace: Template (10)
-Revisie: 10174 | Datum: 2010-04-28T20:29:01Z
-Bron: https://wiki.osdev.org/Template:OS_theory
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AOS_theory&oldid=10174
-
-````text
-* [[Kernels]]
-* [[Memory Management]]
-* [[Processes and Threads]]
-* [[:Category:IPC|IPC]]
-* [[Device Driver Interfaces]]
-* [[File Systems]]
-* [[:Category:Networking|Networking]]
-* [[Text UI]]
-* [[:Category:Graphical UI|Graphical UI]]
-* [[Security]]
-* [[Licensing]]
-<noinclude>[[Category:Main Page Templates]]</noinclude>
-````
-
-<a id="w001397"></a>
-
-## W001397 — Template:Hardware
-
-Bron-ID: W001397
-Namespace: Template (10)
-Revisie: 10171 | Datum: 2010-04-28T20:28:30Z
-Bron: https://wiki.osdev.org/Template:Hardware
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AHardware&oldid=10171
-
-````text
-*[[:Category:Buses|Buses]]
-*[[:Category:Common Devices|Common Devices]]
-*[[:Category:Human_Interface_Device|Input Devices]]
-*[[:Category:Network Hardware|Network Hardware]]
-*[[:Category:Platforms|Platforms]]
-**[[:Category:X86|X86]]
-***[[:Category:X86 CPU|X86 CPU]]
-*[[:Category:Sound|Sound]]
-*[[:Category:Storage|Storage]]
-*[[:Category:Video|Video]]
-<noinclude>[[Category:Main Page Templates]]</noinclude>
-````
-
-<a id="w001398"></a>
-
-## W001398 — File:Os-projects.png
-
-Bron-ID: W001398
-Namespace: File (6)
-Revisie: 1559 | Datum: 2006-11-26T19:21:01Z
-Bron: https://wiki.osdev.org/File:Os-projects.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AOs-projects.png&oldid=1559
-
-````text
-[[Category:Banner Exchange]]
-````
-
-<a id="w001399"></a>
-
-## W001399 — Category:Banner Exchange
-
-Bron-ID: W001399
-Namespace: Category (14)
-Revisie: 2340 | Datum: 2006-12-16T20:58:12Z
-Bron: https://wiki.osdev.org/Category:Banner_Exchange
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ABanner_Exchange&oldid=2340
-
-````text
-A page for all the banner and buttons graphics that can be used on any site to promote operating system development and the OSes created by their developers. If possible download to your website and host them. If you can provide a link on your site to http://www.osdev.org or [[Projects]] to help promote independent operating systems. To add a new logo just go to [[Special:Upload]] and add <nowiki>[[Category:Banner Exchange]]</nowiki> as part of the description.
-
-[[Category:Resources]]
-````
-
 <a id="w001400"></a>
 
 ## W001400 — Template:Main
@@ -3199,21 +2730,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AMain&oldid=28974
 
 ````text
 :''Main article:'' [[{{{1}}}]]
-````
-
-<a id="w001401"></a>
-
-## W001401 — Kernels
-
-Bron-ID: W001401
-Namespace: Main (0)
-Revisie: 8875 | Datum: 2009-08-26T04:27:20Z
-Bron: https://wiki.osdev.org/Kernels
-Revisie-URL: https://wiki.osdev.org/index.php?title=Kernels&oldid=8875
-Doorverwijzing: Kernel
-
-````text
-#REDIRECT [[Kernel]]
 ````
 
 <a id="w001402"></a>
@@ -3665,49 +3181,6 @@ This is a comparison of various operating system development tools.
 [[Category:Tools]]
 ````
 
-<a id="w001406"></a>
-
-## W001406 — Template:Ref
-
-Bron-ID: W001406
-Namespace: Template (10)
-Revisie: 1570 | Datum: 2006-11-27T08:40:06Z
-Bron: https://wiki.osdev.org/Template:Ref
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ARef&oldid=1570
-
-````text
-<small><sup id="ref_{{{1}}}" class="plainlinks">[{{fullurl:{{FULLPAGENAME}}}}#endnote_{{{1|}}}]</sup></small>
-````
-
-<a id="w001407"></a>
-
-## W001407 — Template:Note
-
-Bron-ID: W001407
-Namespace: Template (10)
-Revisie: 8449 | Datum: 2009-07-09T19:31:23Z
-Bron: https://wiki.osdev.org/Template:Note
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ANote&oldid=8449
-
-````text
-<includeonly><cite id="endnote_{{{1}}}" style="font-style: normal;">[[#ref_{{{1}}}|<span style="position:relative; bottom:0.25em; font-size:0.8em;">↑</span>]]</cite>&nbsp;</includeonly><noinclude>This is a template used for notes, it's used together with [[:Template:Ref|ref]].
-
-== Example ==
-=== Input ===
-<pre>This is foobar.{{ref|foobar}} Another note.{{ref|another_note}}
-
-* {{note|foobar}} Foobar is a word
-* {{note|another_note}} Yes, another note</pre>
-
-=== Output ===
-
-This is foobar.{{ref|foobar}} Another note.{{ref|another_note}}
-
-* {{note|foobar}} Foobar is a word
-* {{note|another_note}} Yes, another note
-</noinclude>
-````
-
 <a id="w001408"></a>
 
 ## W001408 — Template:In Progress
@@ -3890,34 +3363,6 @@ It's also possible for an OS design to borrow concepts from both monolithic kern
 * [http://web.archive.org/web/20140803112320/http://i30www.ira.uka.de/~neider/edu/mkc/mkc.html Microkernel Construction Notes] by Raphael Neider
 
 [[Category:Kernel]]
-````
-
-<a id="w001413"></a>
-
-## W001413 — File:Microkernel.png
-
-Bron-ID: W001413
-Namespace: File (6)
-Revisie: 1579 | Datum: 2006-11-27T23:27:28Z
-Bron: https://wiki.osdev.org/File:Microkernel.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AMicrokernel.png&oldid=1579
-
-````text
-Basic concept of microkernel.
-````
-
-<a id="w001414"></a>
-
-## W001414 — File:Monolithic.png
-
-Bron-ID: W001414
-Namespace: File (6)
-Revisie: 1581 | Datum: 2006-11-27T23:33:25Z
-Bron: https://wiki.osdev.org/File:Monolithic.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AMonolithic.png&oldid=1581
-
-````text
-Basic overview of a monolithic kernel.
 ````
 
 <a id="w001415"></a>
@@ -4676,59 +4121,6 @@ The docs are well written and easy to follow.
 * [[Networking]]
 
 [[Category:Network Hardware]]
-````
-
-<a id="w001431"></a>
-
-## W001431 — OSDev Wiki talk:Pages To Convert
-
-Bron-ID: W001431
-Namespace: OSDev Wiki talk (5)
-Revisie: 7266 | Datum: 2009-02-18T10:32:24Z
-Bron: https://wiki.osdev.org/OSDev_Wiki_talk:Pages_To_Convert
-Revisie-URL: https://wiki.osdev.org/index.php?title=OSDev_Wiki_talk%3APages_To_Convert&oldid=7266
-
-````text
-== Rendundant pages ==
-I'm thinking that [[mtfaq:HardwareComm|HardwareComm]] is somewhat reduntant here...
-[[User:TheQuux|TheQuux]] 04:10, 29 November 2006 (CST)
-
-Agreed. Posted a comment on [[Category_Talk:Hardware]] about it - [[User:Combuster|Combuster]] 07:56, 20 January 2007 (CST)
-
-== Missing Pages ==
-Did somebody create the bochs page without marking it here, or is it still WIP? - [[User:Combuster|Combuster]] 16:02, 11 December 2006 (CST)
-
-Sorry Combuster. I was moving the emulators over and then ran out of time. Fixed. Also there are some other pages that have been moved and weren't marked. I'll try to have a look through them.
-
-Somebody partially ported the algorithms page, decided to post it here as well for completeness sake - [[User:Combuster|Combuster]] 16:48, 17 December 2006 (CST)
-
-==Tutorials==
-There are some pages which seem to be in a "tutorial"-like format (Baby steps, bare bones, etc) which don't cleanly fit into any existing sections. What should we do about them? -[[User:Jhawthorn|Jhawthorn]] 01:39, 31 December 2006 (CST)
-
-
-The Tutorials are helpful for new users, This is supposed to be a Wiki full of useful information about OSDev (<i>From a developers experience..</i>) right?. I don't think just posting the information exactly out of the specifications is the right idea. --[[User:Brynet-Inc|Brynet-Inc]] 01:01, 2 January 2007 (CST)
-
-
-The dilemma here is that tutorials, FAQs and the like don't fit in the original design of the Wiki. (and to be honest, It made the MT FAQ hard to navigate) To cope we could 'namespace' them, like suffixing 'Tutorial' and putting them together into a separate category (tree). That way people can easily see when it involves an informational or an instructional document.
-Possible Wikilinks: [[C Kernel Tutorial]] - [[Bootloader Tutorial]] - [[:Category:Tutorials|Tutorials]]. I have to agree with Brynet-Inc that dropping them would be a Bad Thing. ''(@BI: copying from specs isnt really related to tutorials. If you do find such a page plz put a note on that talkpage to start a discussion about rewriting it)'' - [[User:Combuster|Combuster]] 06:41, 2 January 2007 (CST)
-
-:What would you think about something like <code><nowiki>[[Tutorial:C Kernel|]]</nowiki></code> ([[Tutorial:C Kernel|C Kernel]]) ?-[[User:Jhawthorn|Jhawthorn]] 14:28, 2 January 2007 (CST)
-::Same principle. I see you went ahead already :) - [[User:Combuster|Combuster]] 01:06, 3 January 2007 (CST)
-
-== Recently Converted Table ==
-What about splitting the table in '''for review''' and '''work in progress''' sections, and remove the pages that are on it for a few months now? - [[User:Combuster|Combuster]] 07:56, 20 January 2007 (CST)
-
-== Deletion? ==
-
-I'm pretty sure this can be deleted now. If nobody objects in the next week or so, I'll go ahead and do it. - [[User:Jackscott|Jackscott]]
-
-: I agree. It's outdated. - [[User:Walling|Walling]] 13:53, 16 February 2009 (UTC)
-
-: Seconded as well. - [[User:Combuster|Combuster]] 22:53, 16 February 2009 (UTC)
-
-: Thirdeded. Ed. --[[User:Troy martin|Troy Martin]] 02:08, 18 February 2009 (UTC)
-
-Deleted - [[User:Combuster|Combuster]] 10:32, 18 February 2009 (UTC)
 ````
 
 <a id="w001432"></a>
@@ -6465,24 +5857,6 @@ It worth noting that code models are different for architectures, as they are ti
 [[de:Long Mode]]
 ````
 
-<a id="w001449"></a>
-
-## W001449 — Talk:X86-64
-
-Bron-ID: W001449
-Namespace: Talk (1)
-Revisie: 1686 | Datum: 2006-11-30T20:19:58Z
-Bron: https://wiki.osdev.org/Talk:X86-64
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AX86-64&oldid=1686
-
-````text
-== Going immediately to 64 bit ==
-Seems the topic referenced has got a new number after the move from MT, somebody know which thread that was and fix that? 
-'' nvm fixed it ''
-
-- [[User:Combuster|Combuster]] 13:24, 30 November 2006 (CST)
-````
-
 <a id="w001450"></a>
 
 ## W001450 — CPUID
@@ -7454,26 +6828,6 @@ In programming languages and most [[assemblers]], a hexadecimal number is usuall
 The other alternate notation known as the ''Intel hex notation'', which suffixes hexadecimal numbers with a <code>h</code> letter, matching the <code>b</code> suffix for binary. This notation is supported by most [[x86]] assemblers.
 
 [[Category:Theory]]
-````
-
-<a id="w001456"></a>
-
-## W001456 — User:Telexicon
-
-Bron-ID: W001456
-Namespace: User (2)
-Revisie: 1804 | Datum: 2006-12-04T11:28:38Z
-Bron: https://wiki.osdev.org/User:Telexicon
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ATelexicon&oldid=1804
-
-````text
-===Languages===
-
-* C/C++
-* x86 asm (intel)
-
-
-I dont know what to put here... mabye ill work in the sandbox later...
 ````
 
 <a id="w001457"></a>
@@ -8687,79 +8041,6 @@ Linux has used AVL trees for virtual addresses management for quite a while. Not
 [[de:Physische Speicherverwaltung]]
 ````
 
-<a id="w001462"></a>
-
-## W001462 — Talk:Storage
-
-Bron-ID: W001462
-Namespace: Talk (1)
-Revisie: 5057 | Datum: 2008-01-22T07:49:35Z
-Bron: https://wiki.osdev.org/Talk:Storage
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AStorage&oldid=5057
-
-````text
-== IDE or ATA ==
-IDE is the wrong term, should be ATA. However, everybody uses it. -[[User:Combuster|Combuster]] 07:16, 2 December 2006 (CST)
-
-== USB ==
-
-Shouldn't we also have USB listed here as a storage interface? Since we have Floppy Controller listed twice, too? [[User:Bewing|Bewing]] 19:29, 21 January 2008 (CST)
-
-Not really. USB is just a specification of sending data across. You practically tunnel something else (like scsi commmands) over an usb cable. ([http://www.usb.org/developers/devclass_docs/usb_msc_overview_1.2.pdf doc]). IMHO if you add it, put it under the driver header. - [[User:Combuster|Combuster]] 01:49, 22 January 2008 (CST)
-````
-
-<a id="w001463"></a>
-
-## W001463 — Talk:Kernels
-
-Bron-ID: W001463
-Namespace: Talk (1)
-Revisie: 2666 | Datum: 2007-01-03T09:21:14Z
-Bron: https://wiki.osdev.org/Talk:Kernels
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AKernels&oldid=2666
-
-````text
-== Kernel classification ==
-I think this kernel issue needs some thought: [[topic:12260|This thread]] has turned into a discussion whether modular kernels are the same as monolithic. (some say they are different) IMO you have three axis in os design: 
-* user space drivers / kernel mode
-* single binary / separate modules
-* minimal abstraction / full abstraction
-where monolithic = kernelmode + single binary, modular kernel = kernelmode + modules, microkernel = usermode + modules and exokernel = anything with minimal abstraction.
-
-Can we reach consensus about this or should this to be moved to the forum for open debate?
-
-In the meantime i'll add the exokernel to complete the list according to the "old" model, as the notion doesnt depend on the micro/macro/modular/monolith issue.
-
--[[User:Combuster|Combuster]] 08:15, 2 December 2006 (CST)
-
-==Category==
-Should this page be a category? Seems like it would fit better with the rest of the wiki. -[[User:Jhawthorn|Jhawthorn]] 01:18, 3 January 2007 (CST)
-
-I think leaving it, or renaming it to [[Kernel Architecture]] (or comparison) would be more useful, because kernels have several aspects, and its easier on the user (read: n00b) to have a dedicated block where he can quickly look up the basic differences without having to read each individual page. - [[User:Combuster|Combuster]] 03:21, 3 January 2007 (CST)
-````
-
-<a id="w001464"></a>
-
-## W001464 — Talk:Floppy Disk Controller
-
-Bron-ID: W001464
-Namespace: Talk (1)
-Revisie: 4095 | Datum: 2007-06-17T11:32:14Z
-Bron: https://wiki.osdev.org/Talk:Floppy_Disk_Controller
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AFloppy_Disk_Controller&oldid=4095
-
-````text
-== Title ==
-Should this page be renamed to [[Floppy Drive Controller]]? IMO it would be more appropriate as it discusses the FDC rather than floppies.
-
--[[User:Combuster|Combuster]] 08:32, 2 December 2006 (CST)
-
-
-I think that would work. What if on the [[Storage]] page there was another section about programming each of these devices.
-So this would be under the storage driver section and there could be additional pages about each device.
--[[User:Telexicon|Telexicon]] 17:54, 2 December 2006 (CST)
-````
-
 <a id="w001465"></a>
 
 ## W001465 — Exokernel
@@ -9485,40 +8766,6 @@ Page swapping systems relies on the assumption that, at a given time, a process 
 [[de:Speicherverwaltung]]
 ````
 
-<a id="w001471"></a>
-
-## W001471 — Category:Storage
-
-Bron-ID: W001471
-Namespace: Category (14)
-Revisie: 1765 | Datum: 2006-12-03T08:31:01Z
-Bron: https://wiki.osdev.org/Category:Storage
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AStorage&oldid=1765
-
-````text
-This category includes articles about storage device interfaces, the storage devices themselves and articles concerning driver development and implementation.
-{{main|Storage}}
-
-[[Category:Hardware]]
-````
-
-<a id="w001472"></a>
-
-## W001472 — Category:Kernel
-
-Bron-ID: W001472
-Namespace: Category (14)
-Revisie: 2332 | Datum: 2006-12-16T20:47:23Z
-Bron: https://wiki.osdev.org/Category:Kernel
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AKernel&oldid=2332
-
-````text
-This category lists information regarding kernel design.
-{{main|Kernels}}
-
-[[Category:OS theory]]
-````
-
 <a id="w001474"></a>
 
 ## W001474 — Multitasking Systems
@@ -9570,26 +8817,6 @@ However, a Real-Time OS can also be slow. The main goal of a RTOS is to complete
 
 [[Category:Task Models]]
 [[Category:Multitasking]]
-````
-
-<a id="w001475"></a>
-
-## W001475 — Talk:Processes and Threads
-
-Bron-ID: W001475
-Namespace: Talk (1)
-Revisie: 1786 | Datum: 2006-12-03T15:37:15Z
-Bron: https://wiki.osdev.org/Talk:Processes_and_Threads
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AProcesses_and_Threads&oldid=1786
-
-````text
-==Category==
-What category should this be in?
-Should this and IPC be merged under the category Concurrent Computer? (That is how it is done in wikipedia) - [[User:Telexicon|Telexicon]] 03:20, 3 December 2006 (CST)
-
-I think its a direct sub to OS Theory. Even DOS can run several processes without it being concurrent - it just suspends the previous task. I think linking from IPC and so would be more appropriate (added to os theory for now)
-
-- [[User:Combuster|Combuster]] 09:37, 3 December 2006 (CST)
 ````
 
 <a id="w001476"></a>
@@ -12021,34 +11248,6 @@ Closest match: [https://web.archive.org/web/20071009221818/http://www.quicklogic
 [[de:Peripheral_Component_Interconnect]]
 ````
 
-<a id="w001486"></a>
-
-## W001486 — File:Exokernel.png
-
-Bron-ID: W001486
-Namespace: File (6)
-Revisie: 1818 | Datum: 2006-12-05T02:48:40Z
-Bron: https://wiki.osdev.org/File:Exokernel.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AExokernel.png&oldid=1818
-
-````text
-
-````
-
-<a id="w001487"></a>
-
-## W001487 — File:Virtual memory.png
-
-Bron-ID: W001487
-Namespace: File (6)
-Revisie: 1819 | Datum: 2006-12-05T02:48:58Z
-Bron: https://wiki.osdev.org/File:Virtual_memory.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AVirtual_memory.png&oldid=1819
-
-````text
-
-````
-
 <a id="w001488"></a>
 
 ## W001488 — Segmentation
@@ -12211,20 +11410,6 @@ The 'A in A:B' is what allows 48 and 64 bit pointer references, not only with Pa
 [[Category:Memory Segmentation]]
 ````
 
-<a id="w001489"></a>
-
-## W001489 — Category:Assemblers
-
-Bron-ID: W001489
-Namespace: Category (14)
-Revisie: 3106 | Datum: 2007-02-28T06:47:36Z
-Bron: https://wiki.osdev.org/Category:Assemblers
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AAssemblers&oldid=3106
-
-````text
-[[Category:Tools]]
-````
-
 <a id="w001491"></a>
 
 ## W001491 — Category:Compilers
@@ -12238,36 +11423,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ACompilers&oldid=1
 ````text
 Here is a wide range of [[Compiler|compilers]] that can be used for Operating System Development.
 [[Category:Tools]]
-````
-
-<a id="w001492"></a>
-
-## W001492 — Category:Emulators
-
-Bron-ID: W001492
-Namespace: Category (14)
-Revisie: 1839 | Datum: 2006-12-06T01:33:53Z
-Bron: https://wiki.osdev.org/Category:Emulators
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AEmulators&oldid=1839
-
-````text
-[[Category:Tools]]
-````
-
-<a id="w001493"></a>
-
-## W001493 — Category:Tools
-
-Bron-ID: W001493
-Namespace: Category (14)
-Revisie: 2395 | Datum: 2006-12-17T00:24:51Z
-Bron: https://wiki.osdev.org/Category:Tools
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ATools&oldid=2395
-
-````text
-This category lists various tools for OS development.
-
-[[Category:Main Page Topics]]
 ````
 
 <a id="w001495"></a>
@@ -12415,20 +11570,6 @@ LLD is meant to be a drop-in replacement for LD (from the GNU binutils). You sho
 
 [[Category:Binutils]]
 [[Category:Linkers]]
-````
-
-<a id="w001497"></a>
-
-## W001497 — Category:Linkers
-
-Bron-ID: W001497
-Namespace: Category (14)
-Revisie: 1849 | Datum: 2006-12-06T03:13:14Z
-Bron: https://wiki.osdev.org/Category:Linkers
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ALinkers&oldid=1849
-
-````text
-[[Category:Tools]]
 ````
 
 <a id="w001498"></a>
@@ -12623,23 +11764,6 @@ WLink is the linker that comes with [[Watcom]] C/C++. Supports a wide range of o
 == See Also ==
 
 * [[Watcom]]
-````
-
-<a id="w001504"></a>
-
-## W001504 — Category:Bootloaders
-
-Bron-ID: W001504
-Namespace: Category (14)
-Revisie: 2433 | Datum: 2006-12-18T11:21:34Z
-Bron: https://wiki.osdev.org/Category:Bootloaders
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ABootloaders&oldid=2433
-
-````text
-A bootloader is a program written to load a more complex kernel.
-{{main|Bootloader}}
-
-[[Category:Tools]]
 ````
 
 <a id="w001505"></a>
@@ -15423,22 +14547,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=BFS&oldid=30004
 [[Category:Filesystems]]
 ````
 
-<a id="w001518"></a>
-
-## W001518 — Category:Filesystems
-
-Bron-ID: W001518
-Namespace: Category (14)
-Revisie: 2343 | Datum: 2006-12-16T20:59:43Z
-Bron: https://wiki.osdev.org/Category:Filesystems
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AFilesystems&oldid=2343
-
-````text
-This is a list of documented filesystems. For underlying theory visit [[File Systems]]
-
-[[Category:OS theory]]
-````
-
 <a id="w001519"></a>
 
 ## W001519 — NFS
@@ -15468,24 +14576,3 @@ More recent versions of the NFS spec have cured most of these problems, but supp
 [[Category:Network Filesystems]]
 ````
 
-<a id="w001520"></a>
-
-## W001520 — AFS
-
-Bron-ID: W001520
-Namespace: Main (0)
-Revisie: 5919 | Datum: 2008-07-14T23:04:26Z
-Bron: https://wiki.osdev.org/AFS
-Revisie-URL: https://wiki.osdev.org/index.php?title=AFS&oldid=5919
-
-````text
-{{Filesystems}}
-{{stub}}
-
-'''AFS''' is the '''Andrew File System''' aka '''Advanced File System''', similar to [[NFS]] to about the same degree that a tricycle is similar to a fighter jet &ndash; they're both typically one-person vehicles. AFS is a drastically more robust design than NFS, and is intended for ''much'' larger [[:Category:Networking|networks]]. On the other hand it is also much more difficult to implement completely &ndash; to the point that it's not likely to be of much interest to most hobbyists and such writing a new OS.
-
-==External Links==
-* [[Wikipedia:Andrew_File_System|Andrew File System]] on Wikipedia
-
-[[Category:Network Filesystems]]
-````

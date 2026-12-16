@@ -6,7 +6,6 @@ The wiki distinguishes monolithic, modular, microkernel, hybrid and exokernel de
 
 - [Kernel](../corpus/wiki-06.md#w002697) [W002697] · revision 11619 · 2011-06-13T09:17:47Z
 - [Microkernel](../corpus/wiki-01.md#w001411) [W001411] · revision 29930 · 2026-01-25T01:36:59Z
-- [Monolithic kernel](../corpus/wiki-05.md#w002298) [W002298] · revision 5593 · 2008-06-04T19:36:06Z
 - [Modular Kernel](../corpus/wiki-03.md#w001906) [W001906] · revision 23607 · 2019-05-07T17:18:28Z
 - [Hybrid Kernel](../corpus/wiki-06.md#w002695) [W002695] · revision 30585 · 2026-05-19T18:12:29Z
 - [Exokernel](../corpus/wiki-01.md#w001465) [W001465] · revision 29667 · 2025-09-19T21:30:09Z

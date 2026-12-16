@@ -4,13 +4,10 @@ The sources cover interrupt tables, handlers, processor exceptions, interrupt co
 
 ## Selected entry points
 
-- [Interrupt descriptor table](../corpus/wiki-02.md#w001548) [W001548] · revision 1965 · 2006-12-08T12:56:11Z
 - [Interrupt Service Routines](../corpus/wiki-02.md#w001719) [W001719] · revision 30979 · 2026-09-27T19:56:54Z
 - [Exceptions](../corpus/wiki-05.md#w002400) [W002400] · revision 29749 · 2025-11-08T00:40:46Z
 - [8259 PIC](../corpus/wiki-01.md#w001478) [W001478] · revision 30849 · 2026-07-04T18:16:11Z
-- [Apic](../corpus/wiki-07.md#w002956) [W002956] · revision 11095 · 2011-01-11T13:37:46Z
 - [IOAPIC](../corpus/wiki-05.md#w002434) [W002434] · revision 30694 · 2026-06-07T16:19:01Z
-- [Programmable interval timer](../corpus/wiki-02.md#w001561) [W001561] · revision 1993 · 2006-12-10T23:14:48Z
 - [HPET](../corpus/wiki-09.md#w003378) [W003378] · revision 30935 · 2026-09-01T14:51:09Z
 
 ## Related PDF book pages
@@ -34,7 +31,6 @@ The selection below was generated automatically from page titles and categories;
 - [ARM Local Timer](../corpus/wiki-13.md#w004370) [W004370]
 - [ARMv7 Generic Timers](../corpus/wiki-12.md#w004196) [W004196]
 - [BCM System Timer](../corpus/wiki-13.md#w004369) [W004369]
-- [Boot Magic](../corpus/wiki-03.md#w001870) [W001870]
 - [C++ Exception Support](../corpus/wiki-07.md#w003018) [W003018]
 - [Chat](../corpus/wiki-04.md#w002039) [W002039]
 - [CMOS](../corpus/wiki-02.md#w001717) [W001717]
@@ -45,7 +41,6 @@ The selection below was generated automatically from page titles and categories;
 - [HPET](../corpus/wiki-09.md#w003378) [W003378]
 - [Implications of writing a freestanding C project](../corpus/wiki-10.md#w003725) [W003725]
 - [Intel 82599](../corpus/wiki-14.md#w004994) [W004994]
-- [Interrupt Descriptor Table](../corpus/wiki-02.md#w001545) [W001545]
 - [Interrupt Service Routines](../corpus/wiki-02.md#w001719) [W001719]
 - [Interrupt Translation Service](../corpus/wiki-14.md#w005050) [W005050]
 - [Interrupt Vector Table](../corpus/wiki-02.md#w001550) [W001550]

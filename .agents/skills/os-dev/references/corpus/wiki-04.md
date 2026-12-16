@@ -99,23 +99,6 @@ GCC produces the following errors: ''unknown type name 'X'''. The tutorial sourc
 [[Category:FAQ]]
 ````
 
-<a id="w001951"></a>
-
-## W001951 — Talk:Physical And Virtual Addresses
-
-Bron-ID: W001951
-Namespace: Talk (1)
-Revisie: 4283 | Datum: 2007-07-11T20:13:22Z
-Bron: https://wiki.osdev.org/Talk:Physical_And_Virtual_Addresses
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3APhysical_And_Virtual_Addresses&oldid=4283
-
-````text
-[[Memory management]] has the "Paging" section of this article. -[[User:Jhawthorn|Jhawthorn]] 21:57, 9 March 2007 (CST)
-:...and? Pull it to one article and link from the other? Merge the articles entirely? - [[User:Combuster|Combuster]] 08:47, 11 March 2007 (CDT)
-:What about creating [[Paging]] and moving 'Virtual Memory' and 'Memory Protection' to it, along with creating a more in-depth article about paging in general? I think having [[Segmentation]] without [[Paging]] is a little uneven. Following that, this page could be deleted. --Alboin
-::Sounds OK to me. - [[User:Combuster|Combuster]] 15:13, 11 July 2007 (CDT)
-````
-
 <a id="w001952"></a>
 
 ## W001952 — User:Kmcguire/Quick And Dirty Heap Algorithm
@@ -131,22 +114,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AKmcguire%2FQuick_And_
 
 This page is obsolete. A better page has been created, 
 [[Heap|Here (Heap)]].
-````
-
-<a id="w001953"></a>
-
-## W001953 — Category:Executable Formats
-
-Bron-ID: W001953
-Namespace: Category (14)
-Revisie: 3292 | Datum: 2007-03-11T05:08:38Z
-Bron: https://wiki.osdev.org/Category:Executable_Formats
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AExecutable_Formats&oldid=3292
-
-````text
-{{main|Executable Formats}}
-
-[[Category:OS theory]]
 ````
 
 <a id="w001954"></a>
@@ -1030,21 +997,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=LE&oldid=30374
 [[Category:Executable Formats]]
 ````
 
-<a id="w001959"></a>
-
-## W001959 — PE Binaries
-
-Bron-ID: W001959
-Namespace: Main (0)
-Revisie: 3302 | Datum: 2007-03-11T05:21:58Z
-Bron: https://wiki.osdev.org/PE_Binaries
-Revisie-URL: https://wiki.osdev.org/index.php?title=PE_Binaries&oldid=3302
-Doorverwijzing: PE
-
-````text
-#REDIRECT [[PE]]
-````
-
 <a id="w001960"></a>
 
 ## W001960 — Rawwrite
@@ -1255,21 +1207,6 @@ The system call strategy depends on the platform. You may want to use different 
 
 [[Category:System Calls]]
 [[Category:OS theory]]
-````
-
-<a id="w001962"></a>
-
-## W001962 — RAWRITE
-
-Bron-ID: W001962
-Namespace: Main (0)
-Revisie: 3316 | Datum: 2007-03-11T13:40:29Z
-Bron: https://wiki.osdev.org/RAWRITE
-Revisie-URL: https://wiki.osdev.org/index.php?title=RAWRITE&oldid=3316
-Doorverwijzing: Rawwrite
-
-````text
-#REDIRECT [[Rawwrite]]
 ````
 
 <a id="w001963"></a>
@@ -2193,36 +2130,6 @@ Flags for using with the flag argument for the vmm_ function calls.
 You can provide feedback at <kmcg3413@gmail.com>
 ````
 
-<a id="w001965"></a>
-
-## W001965 — File:KmcguireBytemap.png
-
-Bron-ID: W001965
-Namespace: File (6)
-Revisie: 3346 | Datum: 2007-03-16T02:07:59Z
-Bron: https://wiki.osdev.org/File:KmcguireBytemap.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguireBytemap.png&oldid=3346
-
-````text
-A depiction of a byte map.
-````
-
-<a id="w001966"></a>
-
-## W001966 — File:KmcguireBytemapPmmMap.png
-
-Bron-ID: W001966
-Namespace: File (6)
-Revisie: 3902 | Datum: 2007-05-19T02:39:29Z
-Bron: https://wiki.osdev.org/File:KmcguireBytemapPmmMap.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguireBytemapPmmMap.png&oldid=3902
-
-````text
-A depiction of the unsigned char *g_pmm_map variable in Quick And Dirty Virtual Address Space Scheme.
-
-Copyright held by [[User:Kmcguire|Kmcguire]]
-````
-
 <a id="w001967"></a>
 
 ## W001967 — Talk:GCC Cross-Compiler
@@ -2458,51 +2365,6 @@ By "function incorrectly," I meant the program will crash when a virtual machine
 I haven't had a chance to write up a detailed description of the problem, but I stumbled onto an article at [http://www.pagetable.com/?p=25 pagetable.com].  It seems to describe the exact issue I had, and explains why I was able to run several other hobby OSes under vmware without any performance or stability issues. --[[User:speal|speal]]
 ````
 
-<a id="w001975"></a>
-
-## W001975 — Talk:APIC
-
-Bron-ID: W001975
-Namespace: Talk (1)
-Revisie: 5683 | Datum: 2008-06-19T12:16:20Z
-Bron: https://wiki.osdev.org/Talk:APIC
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AAPIC&oldid=5683
-
-````text
-The original quick conversion was a bit of a mess. This is my 1st whack at cleaning it up a bit. I think it looks much better now. ;) I can't find JHawthorn's instructions on how to fix the Forum links in the See Also section -- sorry.
-[[User:Bewing|Bewing]] 01:56, 19 March 2007 (CDT)
-
-FYI: [[Post:83433]] ;) - [[User:Combuster|Combuster]] 04:52, 19 March 2007 (CDT)
-
-Thanks for that link -- OK, I fixed those See Also links. [[User:Bewing|Bewing]] 21:49, 5 April 2007 (CDT)
-
-== APIC in uniprocessor x86 machines... ==
-
-The article seems to focus on APIC being multiprocessor machines, but in fact many older AMD/Intel machines have an option in BIOS that allows PIC/APIC selection. - [[User:Brynet-Inc|Brynet-Inc]] (Please sign your posts)
-
-The idea is, you can simply forget about the APIC when dealing with uniprocessor machines, even though some of its features are very useful to the developer. Most of the useful contents is completely independent of a multiprocessor machine anyway. - [[User:Combuster|Combuster]] 15:32, 8 July 2007 (CDT)
-
-==Sanity APIC Timer Check==
-So, I attempted to condense Brendan's timer using CPU speed detection code in English. Could anyone check it over for mistakes? 
-
-*Init the PIT at 4hz and setup the APIC timer.
-*Wait for the PIT to start.
-*Set the APIC timer count to 0xFFFFFFFF, and start.
-*Wait for next PIT IRQ.
-*Stop the APIC and PIT timers.
-*((0xFFFFFFFF - APIC's current count) * 32) / frequency / divider =  New APIC count
---[[User:Alboin|Alboin]] 18:18, 9 June 2008 (CDT)
-
-Well, as far as mistakes goes ... you can't possibly mean 4hz. 400Hz? 4KHz?<br>
-[[User:Bewing|Bewing]] 15:42, 11 June 2008 (CDT)
-:(The code I'm referring to is on the main APIC in the links section.) According to Brendan's comment: ";Configure the RTC or PIT timer for an IRQ every 250 mS (4 Hz)"--[[User:Alboin|Alboin]] 15:53, 11 June 2008 (CDT)
-::However, "You might also want to play with how long the duration of the fixed time value is - 250 mS is relatively long considering the speed of even the slowest CPU's bus." -- Would changing that affect the rest of the process? (eg. the 32, or the 128/4)--[[User:Alboin|Alboin]] 15:55, 11 June 2008 (CDT)
-:: -- Well, I don't know what Brendan was thinking ... but the absolute lowest possible PIT frequency is 18.2Hz. You can't get to 4. So I'd suggest using a different number. [[User:Bewing|Bewing]] 22:59, 12 June 2008 (CDT)
-:The only real remark I have is that Bus frequency = APIC frequency ''!= CPU frequency''. Other than that, it's a good impression. - [[User:Combuster|Combuster]] 16:15, 11 June 2008 (CDT)
-By the by, where do you think a short bit on determining the bus frequency should go? I'm not feeling love with it in here...(Cat:x86?)--[[User:Alboin|Alboin]] 16:47, 12 June 2008 (CDT)
-:[[Detecting CPU Speed]], maybe? - [[User:Combuster|Combuster]] 12:16, 19 June 2008 (UTC)
-````
-
 <a id="w001977"></a>
 
 ## W001977 — Talk:PS/2 Keyboard
@@ -2547,21 +2409,6 @@ be more something like this ?
 :It is indeed better, fixed - [[User:Combuster|Combuster]] 09:20, 15 October 2010 (UTC)
 ````
 
-<a id="w001978"></a>
-
-## W001978 — Licensing Issues
-
-Bron-ID: W001978
-Namespace: Main (0)
-Revisie: 3404 | Datum: 2007-03-20T02:20:17Z
-Bron: https://wiki.osdev.org/Licensing_Issues
-Revisie-URL: https://wiki.osdev.org/index.php?title=Licensing_Issues&oldid=3404
-Doorverwijzing: Licensing
-
-````text
-#REDIRECT [[Licensing]]
-````
-
 <a id="w001979"></a>
 
 ## W001979 — Talk:Journey To The Protected Land
@@ -2591,34 +2438,6 @@ D. Help organize the wiki
 
 :No problems IMO. -- [[User:Solar|Solar]] 06:44, 19 September 2008 (UTC)
 :I agree. --[[User:Davidaylaian|Davidaylaian]] 16:42, 22 October 2017 (CDT)
-````
-
-<a id="w001980"></a>
-
-## W001980 — Talk:How kernel, compiler, and C library work together
-
-Bron-ID: W001980
-Namespace: Talk (1)
-Revisie: 4194 | Datum: 2007-07-05T20:31:05Z
-Bron: https://wiki.osdev.org/Talk:How_kernel%2C_compiler%2C_and_C_library_work_together
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHow_kernel%2C_compiler%2C_and_C_library_work_together&oldid=4194
-
-````text
-== Non-matching symbols ==
-The page references to both ___main and __main as being the same things. Probably, one of them has a _ too much or too few. My guess would be that it needs two, but could someone confirm that? - [[User:Combuster|Combuster]] 02:51, 3 July 2007 (CDT)
-
-Actually in my kernel both _alloca and _main only have 1 underscore. But after a little research on the internet it seems that the number of underscores varies between platforms and file types. For example a.out has 2 and elf has 1. But then again the person that wrote this could have been thinking about how some C compilers prefix underscores to their functions. I don't know. I think that we should just pick one of them and make it consistent. --[[User:Frank|Frank]] 08:54, 3 July 2007 (CDT)
-
-The text refers to PE binaries. So its either MinGW or MSVC that created the code. Still I doubt that either generates ''3'' underscores, although you never know with Microsoft. If its indeed compiler-dependent we should indeed pick a default (Not unlikely, as my ELF toolchain doesn't prefix underscores to main while yours does). Could someone post the MSVC variant for reference? - [[User:Combuster|Combuster]] 06:12, 5 July 2007 (CDT)
-
-Well I was talking about the fact the linker throws an error about not having _main even though I have main declared. My ELF toolchain doesn't prefix underscores on my functions. You just have to include a stub _main for it to link properly. I have been playing around with MS visual studio for a while now and it doesn't seem to want to call _main or __main before it calls main, but it does prefix all symbols with an underscore when in c mode. What do you think? --[[User:Frank|Frank]] 15:31, 5 July 2007 (CDT)
-
-
-
-== Unformatted Text ==
-I can't figure out why the text in a few sections around 'Static Linking' are unformatted.....Any ideas? - [[User:Alboin|Alboin]] ''(please sign your posts)''
-
-They are prefixed with whitespace, causing them to be interpreted as a code block. - [[User:Combuster|Combuster]] 02:47, 22 March 2007 (CDT)
 ````
 
 <a id="w001981"></a>
@@ -2665,494 +2484,6 @@ Yeah, that's it. nwcc is looking to be a promising C compiler, without all of th
 
 [[Category:C]]
 [[Category:Compilers]]
-````
-
-<a id="w001982"></a>
-
-## W001982 — File:Kmcguirebitmapnumbered.png
-
-Bron-ID: W001982
-Namespace: File (6)
-Revisie: 3906 | Datum: 2007-05-19T02:41:17Z
-Bron: https://wiki.osdev.org/File:Kmcguirebitmapnumbered.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguirebitmapnumbered.png&oldid=3906
-
-````text
-A depiction of a byte map, and the association with each page.
-
-Copyright held by [[User:Kmcguire|Kmcguire]]
-````
-
-<a id="w001983"></a>
-
-## W001983 — File:Kmcguirebitmapstrip.png
-
-Bron-ID: W001983
-Namespace: File (6)
-Revisie: 3905 | Datum: 2007-05-19T02:41:04Z
-Bron: https://wiki.osdev.org/File:Kmcguirebitmapstrip.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguirebitmapstrip.png&oldid=3905
-
-````text
-A depiction of some byte map entries having different values for a purpose.
-
-Copyright held by [[User:Kmcguire|Kmcguire]]
-````
-
-<a id="w001984"></a>
-
-## W001984 — File:Kmcguirephyandvirt.png
-
-Bron-ID: W001984
-Namespace: File (6)
-Revisie: 3904 | Datum: 2007-05-19T02:40:56Z
-Bron: https://wiki.osdev.org/File:Kmcguirephyandvirt.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguirephyandvirt.png&oldid=3904
-
-````text
-The physical and virtual memory layout.
-
-Copyright held by [[User:Kmcguire|Kmcguire]]
-````
-
-<a id="w001985"></a>
-
-## W001985 — File:KmcguireFindFreeVirt.png
-
-Bron-ID: W001985
-Namespace: File (6)
-Revisie: 3439 | Datum: 2007-03-23T09:28:47Z
-Bron: https://wiki.osdev.org/File:KmcguireFindFreeVirt.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AKmcguireFindFreeVirt.png&oldid=3439
-
-````text
-A silly depiction of locating a free virtual (not physical) page.
-````
-
-<a id="w001987"></a>
-
-## W001987 — Talk:Memory Management2
-
-Bron-ID: W001987
-Namespace: Talk (1)
-Revisie: 4616 | Datum: 2007-09-16T22:10:38Z
-Bron: https://wiki.osdev.org/Talk:Memory_Management2
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AMemory_Management2&oldid=4616
-
-````text
-I feel this page has no useful information. If someone has a more favorable opinion of it please speak up so I don't delete it. -[[User:Jhawthorn|Jhawthorn]] 01:20, 25 March 2007 (CDT)
-
-Some background info on the MMU could be retained, the rest is just distracting petty talk. - [[User:Combuster|Combuster]] 13:53, 25 March 2007 (CDT)
-:Should a page for the [[MMU]] be created, or would a section in [[Paging]] be enough? --Alboin
-::[[MMU]] is a wanted page. Some general information on the MMU should go there as it deals with more than just paging (read: x86 segmentation), while you can keep x86-specific things in [[Paging]], pretty much like [[segmentation]] does it. Just remember, not all MMUs work like the x86's - [[User:Combuster|Combuster]] 16:04, 11 July 2007 (CDT)
-:::Okay. I wrote a short article on the MMU. I tried to make it as generic as possible, so I only include the two things that pretty much all MMU's I've read about do. That is, Memory Protection and Memory Translation. Is there any reason not to delete this article now? --Alboin
-::::I've read over all the relevant articles. I see nothing here that isn't in another page. [[User:Yayyak|Yayyak]] 19:49, 15 September 2007 (CDT)
-:::::There is some basic info on the workings on paging (be it incorrect) for the x86 and sparc, which are not available elsewhere. The [[paging]] article is listed as a work in progress, and sparc-related pages are pretty much absent. In favour of retaining the knowledge I suggest dropping notes on the relevant (talk)pages before deleting the article. - [[User:Combuster|Combuster]] 17:10, 16 September 2007 (CDT)
-````
-
-<a id="w001990"></a>
-
-## W001990 — User:Kmcguire/Quick And Dirty Device Management
-
-Bron-ID: W001990
-Namespace: User (2)
-Revisie: 3897 | Datum: 2007-05-19T02:37:01Z
-Bron: https://wiki.osdev.org/User:Kmcguire/Quick_And_Dirty_Device_Management
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AKmcguire%2FQuick_And_Dirty_Device_Management&oldid=3897
-
-````text
-=The Quick And Dirt Device Management Scheme=
-==Target Audience==
-==Overview==
-I will throw magical energy balls, containing all the information you need to know, through your video screen and into your head. A word of warning, however. If your head is not turned correctly the energy balls may cause head injuries, head aches, and slight brain damage. Please take caution, and know that we are not responsible for any of the aforementioned symptoms. Also remember that none of the previous sentences should be taken seriously, and that your belief in magic energy balls is completely up to you. Thank you for your time. 
-==Terms==
-Here are some terms for clarification in this article that I will be using.
-* Connection - ''A connection is the physical or conceptual identification, for which a device or componet of the computer system is connected to another componet.''
-* Major Identifier - ''A class of interfaces that contain similar minor interfaces.''
-* Minor Identifier - ''A specifier for a interface that also resides in a class represented by the Major Identifier.''
-* Device - ''A single function board that exports interfaces that are related by their major identifier.''
-* Motherboard Helper - ''Similar to a driver except the primary purpose is to aid the kernel device subsystem in loading the devices present on the motherboard.''
-* Multifunction Board - ''A multifunction board is one in which contains the potential of having multiple distinct devices. Hence it is referenced as a board instead of a device.''
-* Driver Instance - ''A driver which has employed to control a physical device residing on a bus. There may be multiple instances of the same driver.''
-* Module - ''A binary file containing executable code and required data which can contain one or more driver headers.''
-* Device Subsystem - ''A kernel subsystem responsible for loading the motherboard helper and providing the framework for device management.''
-
-==What To Load?==
-The kernel has no idea what to load instead the motherboard helper, a external subsystem of the kernel device subsystem, as a run-time or compile-time module will make assumptions and decisions on what to load for the system. This motherboard helper is of a generic or specialized type. The specialized motherboard helpers are used in circumstances where a specialized computer system may be used such as a proprietary board using a MIPS processor, or even in trival situations the future may hold where certain motherboard manufactures support specialized features that are provided by the motherboard.
-
-Once the motherboard helper initializes and in a general case it will initialize the common devices such as the 8253 Programmable Interrupt Timer, 8259 Programmable Interrupt Controller, and even make decisions to load more advanced chips like the APIC which replaces the 8259 and 8253 chips.
-==What Do We Need?==
-What we need to know to load a driver is only relevant to a bus driver or motherboard helper and the associated drivers for the motherboard helper or bus driver. What I mean is a driver or the PCI bus driver for a PCI bus needs to know nothing about what a driver for a ISA bus needs to know from drivers for devices on a ISA bus. Instead the PCI bus driver only needs to understand what it wants from PCI device drivers and nothing else. In special circumstances a driver or motherboard helper may require knowledge about what a PCI bus driver and a ISA bus driver need from their drivers, however this is only a what-if condition clause and should be avoided if possible. Just so you can make a mental note this information is references as ''connectionData'' in the remaining of this article, but before we actually get to explaining this ''connectionData'' we need to talk about a little before it.
-==Driver Major Parts==
-The major parts of a driver are: one or more interfaces, driver header, bus initialization handler, and the actual driving code for the device. The driver header is what ties the other major parts together. The bus initialization handler will be explained a little later, but right now we will take a exploration of interfaces which are the first major part of a driver.
-A interface is a group of functions that are manifested by a standard which is referenced using two identifiers. The major and minor identifiers form a pair that references a standard, or a manifestation of the standard known here as a interface. This standard however has to only be published in the kernel headers, but it could be published by other means which are up to you're creative imagination. This standard is made in the following form inside the kernel header(s):
-<pre>
-#define DEV_PICTURE			0x1
-	#define DEV_PICTURE_PICTURE		0x1
-	#define DEV_PICTURE_VGA			0x2
-#define DEV_IO				0x2
-	#define DEV_IO_CONTROL			0x1
-#define DEV_CLOCK			0x4
-	#define DEV_CLOCK_CLOCK			0x1
-	#define DEV_CLOCK_TIMER			0x2
-#define DEV_PIC				0x5
-	#define DEV_PIC_PIC			0x1
-</pre>
-Just for a example and not for usage in a actual production environment is the above interface major and minor values. This implementation is completely user controlled. Meaning someone out in No Man's Land could download you're kernel and decide he wants to include a new interface for a driver or motherboard helper to export. He could just select a free major and minor identifier which would be completely okay. The problem would arises if he later downloads a new version of you're kernel which ended up through official channels picking the major and minor identifiers he used. This would cause his kernel to malfunction because in the main stream kernel version the major and minor used the same major and minor he decided to use in a older main stream kernel version. This problem luckily would only affect those that decided to venture out alone in the world of standardized interfaces for drivers. The main point is that as long there is a official mediator of the major and minor identifiers there should never be any wide scale problems or at least not introduced by the kernel development team. In the worst case scenario the drivers would have to be simply recompiled once the major and minor values were changed and hopefully introduced into the main stream through the official communication channels.
-===The Point Of Interfaces===
-Interfaces allow us to realize our goal of allowing the devices to become managed by dividing them into major and minor categories. For example a VGA device needs to provide to same functionality as a SVGA device, as well as any other video output device needs to also provide the same. If not then a developer would be forced to write different code for each of these devices. So we provide the solution of exporting a list of functions that always: stay in the same order, have the same return values, and accept the same arguments. This creates a standard is which should be intended to remain for as long as possible. This standard is manifested in the interface in other words. Now that a interface is defined the developers can feel comfortable that their code will work properly on a VGA, SVGA, or any other video output device for many years.
-At the same time the SVGA device may have extra functionality that is not present in the VGA device. To include this extra functionality we build another interface and manifest this standard onto it. This also allows developers to prove if the device supports this extra functionality only by looking for the interface instead of checking for each single part of extra functionality. All interface functions should try to provide a error mechanism, if needed, for proper handling by the calling software if it is unsupported. This could be a case in some circumstances where a functionality was not present, but is not critical to the software which would allow it to gracefully continue. A fault tolerant method is to have documentation for the interfaces that specify their behavior which allows developers to plan for the what-ifs. 
-In some cases one type of device may share a common functionality with another different type of device. To make development easier it could be more rational to split the common functionality into it's own interface that is shared among the drivers.
-===The Interface Look And Feel===
-Lets use a example driver for a generic VGA driver.
-<pre>
-struct tBitmapInfo{
-	unsigned int 	address;
-	unsigned short 	width;
-	unsigned short	height;
-	unsigned int	format;
-};
-typedef unsigned int POS;
-int BltBlt(struct tBitmapInfo *info, POS fromX, POS fromY, POS fromWidth, POS fromHeight, POS toX, POS toY, POS toWidth, POS toHeight);
-</pre>
-Here we depict a function that copies video data from somewhere in memory to the actual video card allowing a specification of the source format, source offset, source dimensions, and the destination offset. This would be a generic function that should be supported by all video devices.
-<pre>
-int Clear(POS x, POS y, POS width, POS height);
-</pre>
-Might we want to clear the screen we should have a function to do this which should be supported by all video devices. I want to let you know I am not trying to tell you how to write a VGA driver but rather using a simple one as a example. So with that said these two functions should be basic enough to actually create a interface.
-<pre>
-struct tOurPictureInterface{
-	int (*BltBlt)(struct tBitmapInfo *info, POS fromX, POS fromY, POS fromWidth, POS fromHeight, POS toX, POS toY, POS toWidth, POS toHeight);
-	int (*Clear)(POS x, POS y, POS width, POS height);	
-};
-</pre>
-Now we have created a standard that is manifested in a interface form. Once matured it can be published so that developers can reply on its functionality being present or if not the supporting code for the interface can emulate it if possible, or return a error value. We can also create other interfaces to represent functionality for a VGA, SVGA, or both and others.
-===Driver Header===
-The major parts of a driver are: one or more interfaces, driver header, bus initialization handler, and the actual driving code for the device. The interfaces were discussed a little above and will be futher discussed a little later along with the bus initialization handler. For the time being we will explore a little of the glue that I like to call the driver header.
-
-The driver header glues together the major parts of a driver. We have just discussed interfaces but before we discuss the initialization handler and actual driver code we will cover the driver header in detail. A driver header needs to include some information such as: what type of connection in the system do we have, the interfaces we export, our connection dependent data, and our initialization routine for the connection. The type of connection could be explained by showing a list of connection types defined in our device subsystem's source.
-<pre>
-#define DEV_CONNECTION_DEV		0x0
-#define DEV_CONNECTION_MOTHERBOARD	0x1
-#define DEV_CONNECTION_PCI		0x2
-</pre>
-These are the connection types with ''DEV_CONNECTION_DEV'' being identification for the motherboard helper to the kernel device subsystem, ''DEV_CONNECTION_MOTHERBOARD'' being support for common board components such as the 8253 Programmable Interrupt Timer; 8259 Programmable Interrupt Controller; PCI, and ''DEV_CONNECTION_PCI'' identifying the connection between PCI drivers and the PCI bus driver. Of course more can be listed here, but we only need enough to help you gain a understanding of what is going on.
-
-The connection dependent data and our initialization routine are actually combined in this device management scheme. Let me show you a three data formats with each one being for a connection in the order of: ''DEV_CONNECTION_DEV'', ''DEV_CONNECTION_MOTHERBOARD'', ''DEV_CONNECTION_PCI''.
-<pre>
-#define DEV_CONNECTION_DEV_VERSION 0x00000000
-struct tdevBusData{
-	u16		vendor;
-	u16		board;
-	i32 		(*Init)(void);
-}; typedef struct tdevBusData DEV_CONNECTION_DATA; typedef struct tdevBusData* PDEV_CONNECTION_DATA;
-#define DEV_CONNECTION_MOTHERBOARD_VERSION 0x00000000
-struct tdevBusDataMobo{
-	u32		type;
-	i32 		(*Init)(void);
-}; typedef struct tdevBusDataMobo DEV_CONNECTION_MOTHERBOARD_DATA; typedef struct tdevBusDataMobo* PDEV_CONNECTION_MOTHERBOARD_DATA;
-#define DEV_CONNECTION_PCI_VERSION	0x00000000
-struct tdevBusDataPci{
-	u32 vendor;
-	u32 device;
-	i32 (*Init)(u32 bus, u32 slot);
-}; typedef struct tdevBusDataPci DEV_CONNECTION_PCI_DATA; typedef struct tdevBusDataPci* PDEV_CONNECTION_PCI_DATA;
-</pre>
-Here we have defined three structures for converying minimal scope information about each device to the appropriate bus, or the motherboard helper. You should note that these may be added to or changed just like interfaces. There only serve to present a standard or a language that can be understood between the bus or motherboard helper and the drivers. You may also notice that the ''DEV_CONNECTION_PCI_DATA'' connection data provides space for a vendor and device identifier. It would be wasteful for us to include this information into every driver header becoming the point to making the a customized data area for drivers and their buses or their motherboard helper.
-
-Let us take a peek at the actual driver header structure.
-<pre>
-struct tdevDriver{
-	u8 		*szName;
-	u16		connection;
-	u16		connectionVersion;
-	void 		*connectionData;			///
-	void		*priv;
-	u16		ifaceCount;
-	DEVINTERFACE	iface[];
-}; typedef struct tdevDriver DRIVER; typedef struct tdevDriver* PDRIVER; 
-typedef struct tdevDriver MOTHERBOARDHELPER; typedef struct tdevDriver* PMOTHERBOARDHELPER;
-</pre>
-We can first see that we have a field ''szName'' which is a user defined null terminated string. The ''connection'' field provides a value from our ''DEV_CONNECTION_*'' constants: ''DEV_CONNECTION_DEV,DEV_CONNECTION_MOTHERBOARD,DEV_CONNECTION_PCI''. The ''connectionVersion'' field provides a fail safe mechanism that helps developers or users catch drivers compiled with older ''connectionData'' structures used and a listing which we seen but did not cover is: ''DEV_CONNECTION_DEV_VERSION,DEV_CONNECTION_MOTHERBOARD_VERSION,DEV_CONNECTION_PCI_VERSION''. The ''connectionData'' field provides a pointer to the structure that contains the language that can be understood between the bus driver or motherboard helper and drivers that fit under these appropriately and some of the structures which we gave as a examples were: ''DEV_CONNECTION_DATA,DEV_CONNECTION_MOTHERBOARD_DATA,DEV_CONNECTION_PCI_DATA''. The ''priv'' field is a speacil kernel writable only field and any value placed here should become over writen once a instance of the driver is created. We will cover instances later but for now the ''ifaceCount'' field contains the number of ''DEVINTERFACE'' structures that follow. The ''DEVINTERFACE'' structures are access by ''(iface[index])''. Lets see if a example of this information put into the real world could help you grasp what is going on.
-Here is a motherboard helper structure, which is exactly the same as the driver structure.
-<pre>
-static DEV_CONNECTION_DATA connectionData = {
-	.vendor = 0,
-	.board = 0,
-	.Init = &mobo_generic_init	
-};
-MOTHERBOARDHELPER mobo_generic = {
-	.szName = "MOTHERBOARD GENERIC",
-	.connection = DEV_CONNECTION_DEV,
-	.connectionVersion = DEV_CONNECTION_DEV_VERSION,
-	.connectionData = &connectionData,
-	.priv = 0,
-	.ifaceCount = 0,
-	{
-		// no interfaces defined or needed by the generic motherboard.
-		// -- however this is up to you and you're own kernel ideas!
-	}
-};
-</pre>
-You can see that the ''connection'' field is specified as ''DEV_CONNECTION_DEV'' which repersents the kernel device subsystem. The ''connectionVersion'' field also represents the version value used from the kernel sources when the driver.. I mean motherboard helper was compiled. The ''connectionData'' is a important field by showing the relationship between the ''DEV_CONNECTON_DATA'' structure and the driver header.
-
-Here is a PCI driver structure.
-<pre>
-static DEV_CONNECTION_MOTHERBOARD_DATA connectionData = {
-	.type = DEV_MOTHERBOARD_PCI,
-	.Init = &pci_generic_init
-};
-DRIVER pci_generic = {
-	.szName = "PCI GENERIC",
-	.connection = DEV_CONNECTION_MOTHERBOARD,
-	.connectionVersion = DEV_CONNECTION_MOTHERBOARD_VERSION,
-	.connectionData = &connectionData,
-	.priv = 0,
-	.ifaceCount = 0,
-};
-</pre>
-The ''connection'' field in this driver specifies the ''DEV_CONNECTION_MOTHERBOARD'' value which says this driver has a ''connectionData'' field with relevant information to a driver that implements the ''DEV_CONNECTION_MOTHERBOARD'' mechanisms. In normal circumstances the motherboard helper will implement the ''DEV_CONNECTION_MOTHERBOARD'' mechanisms or language. Before I get too far I want to show a example list of constants that a generic motherboard helper would understand. These constants are specified in the ''DEV_CONNECTION_MOTHERBOARD_DATA.type'' field.
-<pre>
-#define DEV_MOTHERBOARD_VGA 	0x1
-#define DEV_MOTHERBOARD_PCI 	0x2
-#define DEV_MOTHERBOARD_CLOCK	0x3
-#define DEV_MOTHERBOARD_PIC	0x4
-#define DEV_MOTHERBOARD_APIC	0x5
-</pre>
-Just to note that this is just a design, and it is not absolutely required that you follow this method but at least understand what is going on so you have a idea of how you might like to change or reimplement this in your own way. We can see that the PCI driver is using the constant ''DEV_MOTHEROAD_PCI'' value for it's ''type'' field in the ''DEV_CONNECTION_MOTHEROARD_DATA'' structure. This is primary used in my example here to allow the motherboard helper to search for a PCI driver by looking through all the drivers that have the ''connection'' field value set to ''DEV_CONNECTION_MOTHERBOARD'' and have the ''DEV_CONNECTION_MOTHERBOARD_DATA.type'' field set to ''DEV_MOTHERBOARD_PCI''. If for example there existed a PCI bus on a PCI bus you could end up with a driver header looking like this.
-<pre>
-DRIVER pci_generic = {
-	.szName = "PCI To PCI Bridge Generic",
-	.connection = DEV_CONNECTION_PCI,
-	.connectionVersion = DEV_CONNECTION_PCI_VERSION,
-	.connectionData = &connectionData,
-	.priv = 0,
-	.ifaceCount = 0,
-};
-</pre>
-You can notice I set the ''connection'' field to ''DEV_CONNECTION_PCI'' instead of ''DEV_CONNECTION_MOTHERBOARD'' in the previous example. You might also allow one module contain two driver headers by using something of the such.
-<pre>
-DRIVER pci_generic = {
-	.szName = "PCI GENERIC",
-	.connection = DEV_CONNECTION_MOTHERBOARD,
-	.connectionVersion = DEV_CONNECTION_MOTHERBOARD_VERSION,
-	.connectionData = &connectionDataPci,
-	.priv = 0,
-	.ifaceCount = 0,
-};
-DRIVER pcitopci_generic = {
-	.szName = "PCI To PCI Bridge Generic",
-	.connection = DEV_CONNECTION_PCI,
-	.connectionVersion = DEV_CONNECTION_PCI_VERSION,
-	.connectionData = &connectionDataPciToPci,
-	.priv = 0,
-	.ifaceCount = 0,
-};
-</pre>
-This (above) could allow each to have their own interfaces or even share the exact same interfaces and driver device driving code, but provide functionality for the motherboard helper and the PCI bus driver. This gives a lot of flexibility when writing drivers not only for today's systems but tomorrow's possibilities. Lets take one last look at a example of a driver header, but this time we will see a VGA driver's driver header.
-<pre>
-static DEV_CONNECTION_PCI_DATA connectionDataPci = {
-	.vendor = 0x1013,
-	.device = 0xB8,
-	.Init = &video_vga_pci_init
-};
-
-static DEV_CONNECTION_MOTHERBOARD_DATA connectionDataMotherboard = {
-	.type = DEV_MOTHERBOARD_VGA,
-	.Init = &video_vga_generic_init
-};
-
-static IPICTURE_PICTURE ifacePicturePicture = {
-	.BltBlt = &BltBlt,			// basic picture functions not related to vga
-	.SetFormat = &SetFormat,
-	.Clear = &Clear
-};
-static IPICTURE_VGA ifacePictureVga = {
-						// vga speacilized functions
-	0 /* just a example but no interface functions shown */
-};
-
-DRIVER clgd5446_vga = {
-	.szName = "CIRRUSVGA",
-	.connection = DEV_CONNECTION_PCI,
-	.connectionVersion = DEV_CONNECTION_PCI_VERSION,
-	.connectionData = &connectionDataPci,
-	.priv = 0,
-	.ifaceCount = 2,
-	.iface = {
-		{
-			.szName = "PICTURE.PICTURE",
-			.major = DEV_PICTURE,
-			.minor = DEV_PICTURE_PICTURE,
-			.iface = &ifacePicturePicture
-		},
-		{
-			.szName = "PICTURE.VGA",
-			.major = DEV_PICTURE,
-			.minor = DEV_PICTURE_VGA,
-			.iface = &ifacePictureVga
-		},
-	}
-};
-
-DRIVER generic_vga = {
-	.szName = "VGA",
-	.connection = DEV_CONNECTION_MOTHERBOARD,
-	.connectionVersion = DEV_CONNECTION_MOTHERBOARD_VERSION,
-	.connectionData = &connectionDataMotherboard,
-	.priv = 0,
-	.ifaceCount = 2,
-	.iface = {
-		{
-			.szName = "PICTURE.PICTURE",
-			.major = DEV_PICTURE,
-			.minor = DEV_PICTURE_PICTURE,
-			.iface = &ifacePicturePicture
-		},
-		{
-			.szName = "PICTURE.VGA",
-			.major = DEV_PICTURE,
-			.minor = DEV_PICTURE_VGA,
-			.iface = &ifacePictureVga
-		},
-	}
-};
-</pre>
-Here we can see that in a example VGA driver that might be used in development of our kernel we actually have two drivers in one module. The first is a driver for the '''Cirrus CLGD5446''' video card, and the second is a generic VGA driver. Each includes the appropriate values so that in reality this same module with two drivers could support two physical video cards in the system. One being a generic VGA adapter and only being a PCI card inserted into the PCI bus for the '''Cirrus CLGD5446'' chip set. I hope I have given you a good understanding of the driver header. Lets continue by exploring the interface structures just a bit.
-====Initialization Handler====
-The initialization handler will provide the ability for a bus driver or the motherboard helper to create a instance of their driver which will immediantly start to control to device they were intended for. The language to tell the driver what device to control in a system is implemented in the ''connectionData'' field's custom data pointed to such as: ''DEV_CONNECTION_DEV_VERSION,DEV_CONNECTION_MOTHERBOARD_VERSION,DEV_CONNECTION_PCI_VERSION'' for examples. It is dependent on these structures being able to convey the information needed to be passed. For example lets take a look at the ''DEV_CONNECTION_PCI_DATA'' structure.
-<pre>
-#define DEV_CONNECTION_PCI_VERSION	0x00000000
-struct tdevBusDataPci{
-	u32 vendor;
-	u32 device;
-	i32 (*Init)(u32 bus, u32 slot);
-}; typedef struct tdevBusDataPci DEV_CONNECTION_PCI_DATA; typedef struct tdevBusDataPci* PDEV_CONNECTION_PCI_DATA;
-</pre>
-Here we can see that it defined that the driver that wishes to use it as a connection must export a function that takes the arguments ''bus'' and ''slot''. This enables to driver to perform a query back to the PCI bus driver for what resources it needs to control by identifying it's self as ''bus->slot'' when making calls. If more information was need it should be defined here by the developers of the PCI bus system for the kernel.
-
-The example above for the ''Init'' function is called a initialization handler. All drivers should export some sort of initialization mechanism even if it is not in the ordinary function call way. In specialized cases which I can not think of it could be possible to not need a initialization handler, however that would be completely out of scope of this article but we do leave room for it. Lets take a look at a motherboard helper initialization handler.
-<pre>
-i32 mobo_generic_init(void){
-	/// do a sanity check if possible or needed
-	......
-		/// sanity check failed then exit and hopefully no harm done.
-		.......
-	/// create a instance of ourselves
-	.......
-	///  check if the APIC is avaible and use that instead of the PIC.
-	.....
-		/// find and get the PIC running
-		......
-	/// find and get any generic clock running that is possible.
-	.....
-	/// find and get pci bus running.
-	......
-	return 1;
-}
-static DEV_CONNECTION_DATA connectionData = {
-	.vendor = 0,
-	.board = 0,
-	&mobo_generic_init	
-};
-</pre>
-Here is a general outline of what you might do in a generic motherboard helper.
-
-1.0 Do a sanity check if possible or needed.
-: ''Here we might make a final determination of weather the driver should actually load. This is normally the second part of a two part system. The first part was where for instance the PCI bus driver associated a vendor and device identifier with this driver header. However in some real world cases this driver might not actually be able to handle this device and this is the chance it gets to make a determination and exit before creating a instance.''
-: 1.1. If sanity check failed then exit.
-:: ''The sanity check failed because the driver's initialization handler determined there was a insane condition present.''
-2.0 Create a instance.
-: ''We create a instance and the kernel device subsystem performs the necessary loading of the interfaces and properties.''
-3.0 Check if the APIC is avalible and use that instead of the PIC.
-: ''For a generic motherboard helper we might try to see if the APIC exists and use that instead of the PIC.''
-4.0 Find and get the PIC running.
-: ''The APIC did not exit so lets find a driver for the PIC, or in a similar case the APIC did exist and we find a driver for it instead.''
-5.0 Find and get any generic clock running that is possible.
-: ''We look for any clocks that we can support and try to initialize them. ''
-6.0 Find and get PCI bus running.
-: ''Get the PCI bus up and running. Some devices might need a clock or other common devices so we load it last.''
-
-Of course that is simple a rough outline of what you might or could do. I make no assertion that you should or should not do these things or in this order but rather assume you will use it to better your idea of what you want to do. This exact same case could be applied to a PCI driver such that.
-<pre>
-int pci_init(void){
-	// do a sanity check..
-	// create a instance..
-	// scan the PCI bus
-		// search for a driver for each device found
-		// try to initialize the driver and let it create a instance if needed.
-	// exit function
-	return 1;
-}
-</pre>
-The motherboard helper initialization handler would actually end up making a direct call to this ''pci_init'' initialization handler, and once it runs it might make more calls into the various drivers it might load which would terminate with returns and arrive hopefully if all goes well back at the original caller which would be the kernel device subsystem.
-==The Device Subsystem==
-The device subsystem in the kernel source tree is responsible for providing the basic structures or framework on which the drivers are built from. It also provides some general services to the drivers such as: searching, hardware resource management, instance creation and destruction, and system calls. To help explain some of the next sections lets implement some basic framing for a kernel device subsystem to work from.
-<pre>
-// This is just a list of drivers known by the subsystem. This drivers may reside in memory by being staticaly compiled with the
-// kernel, or on disk.
-OLIST dev_drivers = 0;
-// This is a list also, except it repersents instances of the list dev_drivers. When a instance is created the actual driver is known
-// to be placed into a running state driving the device. This list allows searching of availible drivers.
-PDEVINSTANCE dev_instances = 0;
-PDEVINSTANCE dev_CreateInstance(PDRIVER driver);
-// The entry point called by the kernel's main flow when booting.
-void dev_init(void);
-// A resource allocation linked list.
-struct tdevres *dev_resl = 0;
-// The function to allocate resources to the link list.
-int dev_res_alloc(PPRIVATE priv, u8 type, u16 start, u16 count);
-</pre>
-You can see that I maintain a list of known drivers as ''dev_drivers'' which of these could live in memory from being staticly linked with the kernel during the build, or drivers which have been detected by different means not only during boot by also during run-time of the kernel. The drivers in the ''dev_drivers'' are never actually executed but instead remain there in a sort of database form for future or current usage.
-
-The future of current usage happens when through the chain of booting of drivers, they are called and the driver creates a instances of it's self or when the system user specifies a command to the device subsystem to perform a rescan and attempt to load missing drivers. This could caused by the kernel being booted and the user noticing a driver missing for some hardware. The user downloading the driver and then wanting to load and have this driver picked up with out restarting the kernel.
-
-The resource allocation is performed after a driver creates a instance of it's self. Once a instance is created the driver will attempt to allocate any resources such as: memory ranges (physical and virtual), I/O ports, and any other type of resource. The structure for holding a resource allocation and some common resource types are:
-<pre>
-struct tdevres{
-	unsigned char		type;
-	unsigned int		value[2];
-	struct tdevres		*next;
-};
-#define DEV_RES_IO	1
-#define DEV_RES_REGION	2
-</pre>
-You is completely up to you how to impelment this, but for a example I have listed two resouces types with will be stored in the ''type'' field of the ''struct tdevres'' structure. The first is ''DEV_RES_IO'' which repersents a I/O port range that can be reserved by a driver. The second is ''DEV_RES_REGION'' with repersents a region of memory that can be reserved by a driver. If I wanted I could include a value that repersented a region of memory being allocated as physical or virtual if it meet the needs of my kernel. Once a resource allocation is made no other drivers or software in the system should ever have direct access to this resources except the driver that made the allocation of them.
-===Searching Services===
-The searching services allow drivers, kernel space software, or user space software to query for certain types of drivers or instances. This ability for user space software to access query services is encapsulated by the system calls provided by the device sub system too. The simple reasoning behind having the subsystem implement the searching services is to keep drivers from having to implement the same exact code over and over again. Instead lets maintain this functionality in one place instead of multiple places.
-===Hardware Resource Management Services===
-The hardware resource management services allow drivers to allocate and free resources. This provides a means for devices to determine if the resources they need are currently in use, and if it is possible for them to configure to use a different set of resouces then they can do so with minimal user intervention. This also prevents drivers from unintentionaly trying to use the same resources which give a high fail safe mechanism. Drivers should never use a resource before first allocating it and checking for a error condition being present on the allocation call.
-===Instance Creation And Destruction Services===
-The instance creation and destruction services help drivers perform a common task which is to actually employ themselves to control a device and become registered in the kernel as a loaded, initialized, and running device driver. This also allows changes in the core kernel device mangement subsystem to happen with out changing and recompiling all drivers since they ended up using their own instance creation and destruction routines. It becomes a much better idea to allow this to become centralized rather than bulking up every driver when this exact same code group has to be implemented each time instead of just once using the instance creation and destruction services provided by the kernel device management subsystem.
-===System Call Services===
-The device subsystem does not implement the actual system call mechanism, but serves as a entrance for user space software to access the subsystem through the usage of system calls. You might implement system calls in numerous ways however it is most prabobale that you're implementation supports a naming convention or call function with arguments and a result. These three things are most likely exactly what the system call into the device subsystem would need also: a function name, arguments, a result.
-===Overview===
-The device subsystem is comprised of searching services, hardware resource management, instance creation and destruction services, basic structures and framework for drivers, and system call services. 
-==Driver Module Format==
-The driver module format will cover a stand alone binary file that contains the driver(s) machine code, and the driver(s) data. From this point you can move to compile-time linking or run-time linking for the drivers. I prefer to first implement the compile-time linking since it is a little easier with less overhead requirements from you're kernel. Such modules that contain generic disk drivers and other critical things are most likely best done in a compile-time linking fashion while leaving all the other non-critical ones left to be loaded during run-time. However this is simply a suggestion and it is up to you how to implement this into you're own kernel.
-===Compile-Time Linking===
-Compile-time linking of drivers is when they are included into the kernel build using a static or automated method. A static method is when you directly add the source and supporting source and headers into the source tree with out a isolation method to prevent the compilation of the driver with out editing the actual source. A automated method involves using a external tool that will staticly include the drivers into the source tree during a compile, but the drivers will remain out of the source tree when the automated mechanism is disabled or removed. A example of a automated method could be the when using Makefiles and having a driver directory with the first Makefile inside. This Makefile could be responsible for triggering a action that results in a static include of the driver into the kernel source for the current compilation. This makefile would be the mechanism for enabling or disabling the automated compile-time linking of drivers into the kernel.
-
-I prefer compile-time linking personally since it has requires less overhead in the kernel at compile and run time. It does take a little effort to produce a quality automated mechanism however I will try to guide you into a quick and dirty one that will work for a small kernel project.
-====The Makefile And Driver Directory====
-===Run-Time Linking===
-==Kernel Abstractions==
-===IRQ Routing Support===
-===Clock Support===
-````
-
-<a id="w001992"></a>
-
-## W001992 — User talk:Almafeta
-
-Bron-ID: W001992
-Namespace: User talk (3)
-Revisie: 3479 | Datum: 2007-03-26T03:27:24Z
-Bron: https://wiki.osdev.org/User_talk:Almafeta
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AAlmafeta&oldid=3479
-
-````text
-The <tt>=</tt>'s you were wondering about should be replaced by <tt><nowiki><tt></nowiki></tt> and <tt><nowiki></tt></nowiki></tt>. Also <tt><nowiki>'''</nowiki></tt> is the MediaWiki equivalent of <tt><nowiki><b></nowiki></tt> and <tt><nowiki></b></nowiki></tt> -[[User:Jhawthorn|Jhawthorn]] 22:27, 25 March 2007 (CDT)
 ````
 
 <a id="w001993"></a>
@@ -3239,49 +2570,6 @@ If you sit down and think about it, writing a kernel in C, and writing the same 
 [[Category:Compilers]] [[Category:Languages]]
 ````
 
-<a id="w001995"></a>
-
-## W001995 — Talk:Main Page
-
-Bron-ID: W001995
-Namespace: Talk (1)
-Revisie: 10367 | Datum: 2010-05-25T08:51:06Z
-Bron: https://wiki.osdev.org/Talk:Main_Page
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AMain_Page&oldid=10367
-
-````text
-:For discussing a specific main page, please see ''[[Talk:Categorized_Main_Page|Short view]]  ([[Talk:Categorized_Main_Page/archive|archive]])'', or ''[[Talk:Expanded_Main_Page|Expanded view]]''
-----
-
-
-== Expanded main page up front ==
-
-Suggestions have been recently (and in the past) made to make the [[Expanded Main Page]] the default welcome page. I've updated the expanded page with some of the more recent additions, and made a copy of the current main page at [[Categorized Main Page]]. Most of the reasons can be found [http://forum.osdev.org/viewtopic.php?f=6&p=175469#p175469 here]. Opinions and comments wanted, since this is the main page three votes will not really suffice. - [[User:Combuster|Combuster]] 19:40, 26 April 2010 (UTC)
-
-* '''Pro''' - I voiced my reasons in the linked thread already. -- [[User:Solar|Solar]] 09:36, 27 April 2010 (UTC)
-
-* '''Yea''' - I find myself getting annoyed when I have to click through to the expanded page to find the information I'm looking for. The generic main page wasn't really useful at all. --[[User:Lithorien|Lithorien]] 10:48, 27 April 2010 (UTC)
-
-* '''Agreed''' - The short view is good, but the referenced pages show too little of what the entire wiki has to offer. I vote for the expanded main page.--[[User:Creature|Creature]] 14:28, 27 April 2010 (UTC)
-
-* '''Sure''' - Why not, there is no sense hiding anything. --[[User:Brynet-inc|Brynet-Inc]] 18:16, 28 April 2010 (UTC)
-
-* '''Yes''' - It's been ages after I came to this site until I noticed there was an expanded main page.--[[User:Love4boobies|Love4boobies]] 21:02, 28 April 2010 (UTC)
-
-"Thee votes will not really suffice" - well, we got five. ;-) Do we pick up the discussion again (seing how the linked thread derailed and was closed), or do we consider this 5-to-null vote to be sufficient? (I'm itching to get working on the Wiki, and this *is* the starting point.) -- [[User:Solar|Solar]] 08:19, 4 May 2010 (UTC)
-:Well it's not unanimous but 5 vs 1 (see heading below), but that is still about as much as you'd normally see on a wiki vote. Will perform the update later today when I've ran out of appointments ;) - [[User:Combuster|Combuster]] 12:50, 4 May 2010 (UTC)
-::And... updated - [[User:Combuster|Combuster]] 16:35, 4 May 2010 (UTC)
-:::It's a bit annoying that it shows "(Redirected from Main Page)" - I couldn't see a "move" link. Perhaps making a copy called Main_page and deleting this one will do the trick? --[[User:Love4boobies|Love4boobies]] 19:40, 21 May 2010 (UTC)
-::::The main pages have the protect flag on to prevent erroneous edits (edit the templates instead). - [[User:Combuster|Combuster]] 08:51, 25 May 2010 (UTC)
-
-== More info needed ==
-
-The main reason I like the short form is that it's short. I'm just looking for an entrypoint to the wiki, and I don't need 3 screenfuls of info. On the other hand, the short page AFAIK is entirely formatted via a template. I have no idea how to even edit that template. So (at least the last time I thought about doing it) the short main page is basically uneditable to the uninitiated. Which is probably one reason why it is not rationally organized, and does not really represent what's in the wiki, currently. Especially the OS Theory block.<BR>
-In some sense, it's a good thing to discourage tinkering at the topmost level of the wiki by novices. But it makes the main page ''severely'' out of date.<BR>
-So the main question in my mind is -- is the expanded view any better? Is it still a template and not a normal page? And since it's so expanded, why not have a "Categories" section in it, that gives direct access to the Category system, and thus incorporates the functionality of the short view? [[User:Bewing|Bewing]] 14:26, 28 April 2010 (UTC)<BR>
-:The many ''"more..."'' links cover the category tree very well. It is still based around templates for redundancy reasons. You can find the relevant templates much easier than for the current main page, as they're all named as [http://wiki.osdev.org/index.php?title=Special%3AAllpages&from=Main2&namespace=10 Template:Main2/(...)] (If you have the name, you can find [http://wiki.osdev.org/index.php?title=Special%3AAllpages&from=&namespace=10 the category templates] for the current main page). I can try to categorize the main page templates for easier locating if that's what you want. - [[User:Combuster|Combuster]] 18:51, 28 April 2010 (UTC)
-````
-
 <a id="w001996"></a>
 
 ## W001996 — Talk:ISA DMA
@@ -3314,46 +2602,6 @@ This page could use a rewrite. -Mystran 2007-04-02
 == Actual 8237 information ==
 
 I don't know if you've ever thumbed through the 8237 datasheet, but I wanted to point out, the IBM implementation of the chip is only missing one signal, /EOP. This technically can interrupt the processor upon DMA completion. There are no other signals on this chip not brought out on the ISA bus.
-````
-
-<a id="w001997"></a>
-
-## W001997 — User:Jhawthorn/Pages To Fix
-
-Bron-ID: W001997
-Namespace: User (2)
-Revisie: 3536 | Datum: 2007-04-03T02:28:53Z
-Bron: https://wiki.osdev.org/User:Jhawthorn/Pages_To_Fix
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AJhawthorn%2FPages_To_Fix&oldid=3536
-
-````text
-*[[DMA]]
-*[[Floppy Driver]]
-````
-
-<a id="w001998"></a>
-
-## W001998 — User talk:Combuster/Manual Of Style draft
-
-Bron-ID: W001998
-Namespace: User talk (3)
-Revisie: 3540 | Datum: 2007-04-03T07:34:35Z
-Bron: https://wiki.osdev.org/User_talk:Combuster/Manual_Of_Style_draft
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3ACombuster%2FManual_Of_Style_draft&oldid=3540
-
-````text
-===Things I would like to see specified===
-* kB or KiB
-* Intel or AT&T assembler syntax. Probably can't get consensus on this one.
-I will add more when I think of them -[[User:Jhawthorn|Jhawthorn]] 21:39, 2 April 2007 (CDT)
-
-
-* all units of bytes should go in powers of two - that means KiB, MiB, GiB are correct usage. However, KB, MB and GB are more common in usage and in most contexts here describe the same amount. [http://en.wikipedia.org/wiki/Binary_prefix See Wikipedia]. Adding a note of preference for the KiB variant might be ok.
-* Forcing intel or att syntax will only cause holy wars.
-* There's also a request for the "See Also" style in the main page archive. 
-IMO you should ask these questions in the manual of style thread on the forum where people read it, get consensus on it, then merging it into the official manual of style. 
-
-Speaking of which, I think it is time the current version is merged into the wiki before I add above remarks - [[User:Combuster|Combuster]] 02:34, 3 April 2007 (CDT)
 ````
 
 <a id="w001999"></a>
@@ -3486,36 +2734,6 @@ To request changes, please post a message to the [[Topic:12334|Manual of Style t
 [[Category:Wiki administration|{{PAGENAME}}]]
 ````
 
-<a id="w002000"></a>
-
-## W002000 — Floppy Driver
-
-Bron-ID: W002000
-Namespace: Main (0)
-Revisie: 4100 | Datum: 2007-06-17T11:44:02Z
-Bron: https://wiki.osdev.org/Floppy_Driver
-Revisie-URL: https://wiki.osdev.org/index.php?title=Floppy_Driver&oldid=4100
-Doorverwijzing: Floppy Disk Controller
-
-````text
-#REDIRECT [[Floppy Disk Controller]]
-````
-
-<a id="w002001"></a>
-
-## W002001 — Talk:Floppy Driver
-
-Bron-ID: W002001
-Namespace: Talk (1)
-Revisie: 6223 | Datum: 2008-08-20T16:11:33Z
-Bron: https://wiki.osdev.org/Talk:Floppy_Driver
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AFloppy_Driver&oldid=6223
-Doorverwijzing: Talk:Floppy Disk Controller
-
-````text
-#REDIRECT [[Talk:Floppy Disk Controller]]
-````
-
 <a id="w002002"></a>
 
 ## W002002 — Talk:X86 Interrupts
@@ -3586,22 +2804,6 @@ Sunday, 19 February 2023 (UTC)
 This page seems a bit harsh, I was able to start OSDev without much programming knowledge at all (outside of basic C syntax and types), though it was very hard to learn over the past ~3 years or so. I think that it may be more appropriate to make it a bit less harsh, any thoughts? --[[User:anotheridiot|Anotheridiot]] 13:14, 28 September 2026 (UTC)
 ````
 
-<a id="w002004"></a>
-
-## W002004 — Talk:Symmetric Multiprocessing
-
-Bron-ID: W002004
-Namespace: Talk (1)
-Revisie: 7601 | Datum: 2009-04-07T10:15:01Z
-Bron: https://wiki.osdev.org/Talk:Symmetric_Multiprocessing
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ASymmetric_Multiprocessing&oldid=7601
-
-````text
-This page is a CollectedKnowledge about multi-processors systems.
-----
-Contributors: Brendan
-````
-
 <a id="w002005"></a>
 
 ## W002005 — Talk:Mouse Input
@@ -3658,38 +2860,6 @@ EDIT: I'll change this in a moment, just tested it and bit 0 is left mouse butto
 -- [[User:Creature|Creature]] 12:51, 2 July 2009 (GMT + 1)
 ````
 
-<a id="w002006"></a>
-
-## W002006 — Talk:Chip Numbers, Acronyms and Things
-
-Bron-ID: W002006
-Namespace: Talk (1)
-Revisie: 5874 | Datum: 2008-07-09T21:48:57Z
-Bron: https://wiki.osdev.org/Talk:Chip_Numbers%2C_Acronyms_and_Things
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AChip_Numbers%2C_Acronyms_and_Things&oldid=5874
-
-````text
-Gawd, I really hate the title of this page. It is so badly named that nothing even links to it -- and it's supposed to contain all of the commonly used definitions and acronyms! I want to put a definition into it, and then link to that definition -- but I can't even do that, because the page does not use equal sign separators, so I can't use a # to locate a particular definition.
-
-I'd still like to take the current [[Definitions]] article, move it into "theory" or someplace, rename that one a bit, and then rename THIS article to "Definitions" -- and then put equal sign separators on each definition, so that they can be linked!
-<br>[[User:Bewing|Bewing]] 21:48, 9 July 2008 (UTC)
-````
-
-<a id="w002007"></a>
-
-## W002007 — Talk:Definitions
-
-Bron-ID: W002007
-Namespace: Talk (1)
-Revisie: 3586 | Datum: 2007-04-06T03:16:53Z
-Bron: https://wiki.osdev.org/Talk:Definitions
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ADefinitions&oldid=3586
-
-````text
-Please see my comment on this thread: http://www.osdev.org/wiki/Category_talk:Definitions
-[[User:Bewing|Bewing]] 22:16, 5 April 2007 (CDT)
-````
-
 <a id="w002008"></a>
 
 ## W002008 — Talk:Text Mode Cursor
@@ -3730,28 +2900,6 @@ This page was slated for merger. Here: [[Talk:Resources]]. Should it be moved ba
 :Sorry, didn't see that. I support the mergers. [[User:Yayyak|Yayyak]] 00:46, 31 August 2007 (CDT)
 ````
 
-<a id="w002013"></a>
-
-## W002013 — Talk:Quick Links
-
-Bron-ID: W002013
-Namespace: Talk (1)
-Revisie: 4269 | Datum: 2007-07-10T17:33:25Z
-Bron: https://wiki.osdev.org/Talk:Quick_Links
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AQuick_Links&oldid=4269
-
-````text
-Can we remove this page? I moved all the information to [[Specifications]] on the main page. (Most of it, that is. There were some dead links, and I removed all of the forum links. (How does one find those on the new forum?)) --Alboin
-
-I think a wider discussion is needed as there are several pages involved: [[Quick Links]] [[Specifications]] [[OSRC]] [[Resources]] and probably more. I think merging the lot into one [[Resources]] page with the appropriate subheaders would be good. Many off-site links are already present in various articles so having several pages dedicated to external links is not good for organisation. Having [[Specifications|specs]] and [[Resources|other resources]] in separate pages is arguable though. - [[User:Combuster|Combuster]] 17:08, 10 April 2007 (CDT)
-:[[Resources]] is everything that is not a pure hardware specification, which go in [[Specifications]]. I think there's a clear distinction between the two. I am not sure about merging them... --Albion
-I'm liking your idea about just a [[Resources]] page. Being, if someone's looking for information on Video hardware, they can just search for video and go to the links at the bottom of the page. Having a page '''just''' for [[Specifications]] is redundant. I think just a short and sweet [[Resources]] page would do, with non specific abstract links like osdev and OSRC. --Alboin
-:Just noticed [[Links]]. --Alboin
-:Also [[Kernels With Source]] --Alboin
-
-I do not think Specifications redundant. Having a list with properly documentated hardware helps picking an OS developers' next goal. Since a large merge seems a good thing, I move this discussion to [[Talk:Resources]] where everything should end up. - [[User:Combuster|Combuster]] 12:33, 10 July 2007 (CDT)
-````
-
 <a id="w002015"></a>
 
 ## W002015 — Category:Graphical UI
@@ -3765,55 +2913,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AGraphical_UI&oldi
 ````text
 [[Category:OS theory]]
 [[Category:UI]]
-````
-
-<a id="w002016"></a>
-
-## W002016 — User:Quok
-
-Bron-ID: W002016
-Namespace: User (2)
-Revisie: 6248 | Datum: 2008-08-27T18:30:21Z
-Bron: https://wiki.osdev.org/User:Quok
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AQuok&oldid=6248
-
-````text
-===My OS Project===
-
-I'm slowly working on QuokOS (temporary name, I'm sure). The goal is to create a POSIX and possibly SUS compliant UNIX-like OS. The one major change I'm planning on is a more sane (that is, modern) filesystem layout, and application directories (like Mac OS). Of course, that does most likely mean I can't meet full POSIX and SUS compliance.
-
-QuokOS is developed in C, using GCC and GAS on all platforms. It is a monolithic kernel, with support for module loading (implemented now) and unloading planned in the future.
-
-Currently not too much is supported, some basic hardware detection, multiple virtual consoles, some SMP code, and that's about it. While there is multitasking code in QuokOS, I don't currently launch any tasks; I'm waiting on implementing my own ATA driver and some filesystem code (Ext2FS).
-
-QuokOS is currently licensed under its own license, named the QuokOS Public License. However, I am considering switching the license to the ISC license.
-
-QuokOS has been tested under Bochs, VMWare, and Qemu. It also runs on real hardware: I've booted it successfully on some IBM Thinkpad laptops, a dual cpu IBM Netfinity 5500, my AMD64 workstation (in 32-bit mode), a macbook pro, and a 16 way x86_64 based server with over 32GB of RAM. Sure, it booted there, but was it usable? I don't know, it's not usable anywhere right now!
-
-QuokOS is currently X86 (32 bit) only. A X86-64 version is planned, and work is slowly starting to progress there.
-
-===Pages In My Namespace===
-Here's links to WIP pages in my namespace.
-
-[[User:Quok/Silicon_Image_Datasheets|Silicon Image Datasheets]]
-````
-
-<a id="w002017"></a>
-
-## W002017 — User:Alboin
-
-Bron-ID: W002017
-Namespace: User (2)
-Revisie: 5022 | Datum: 2008-01-02T23:21:40Z
-Bron: https://wiki.osdev.org/User:Alboin
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AAlboin&oldid=5022
-
-````text
-I noticed this page was outdated, so now all I have is this message.
-
-...
-
-I think it works.
 ````
 
 <a id="w002018"></a>
@@ -4109,20 +3208,6 @@ The section says, "Some of the best introductory material is included in the tut
 :Done. (Why did this remain unaddressed for so long?) -- [[User:Solar|Solar]] 05:56, 4 June 2012 (CDT)
 ````
 
-<a id="w002020"></a>
-
-## W002020 — File:Tree based.png
-
-Bron-ID: W002020
-Namespace: File (6)
-Revisie: 3662 | Datum: 2007-04-12T07:42:16Z
-Bron: https://wiki.osdev.org/File:Tree_based.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3ATree_based.png&oldid=3662
-
-````text
-
-````
-
 <a id="w002021"></a>
 
 ## W002021 — Talk:Page Frame Allocation
@@ -4149,79 +3234,6 @@ Umm, if I recall my theory correctly, page frames are contiguous slices of the v
 I have never heard of the term page pool before you mentioned it, and a google search doesn't show anything except the windows Paged/Unpaged memory pools.
 
 [[User:Thepowersgang|Thepowersgang]] 05:58, 25 February 2012 (CST)
-````
-
-<a id="w002022"></a>
-
-## W002022 — File:Flat list.png
-
-Bron-ID: W002022
-Namespace: File (6)
-Revisie: 3669 | Datum: 2007-04-12T18:09:22Z
-Bron: https://wiki.osdev.org/File:Flat_list.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AFlat_list.png&oldid=3669
-
-````text
-based off of this diagram:
-
-<pre>
-                                   address space
-                        _______      ______
-  Start--------------->|       |    |  (A) |
-  Size--------------\  | free  | -> | free |
-  Block_before       \ | space |    |------|
-,-Block_after         \|_______|    |\\\\\\|
-|                                   |\used\|
-|                       _______     |\\\\\\|
-| Start--------------->|       |    |------|
-| Size--------------\  | free  |    |   (B)|
-'-Block_before       \ | space | -> | free |
-,-Block_after         \|_______|    |      |
-|                                   |------|
-|                       _______     |\used\|
-| Start--------------->|       |    |---(C)|
-| Size--------------\  | free  | -> | free |
-'-Block_before       \ | space |    |------|
-,-Block_after         \|_______|    |\\\\\\|
-|                                   |\used\|
-|                       _______     |\\\\\\|
-| Start--------------->|       |    |------|
-| Size--------------\  | free  |    |   (D)|
-'-Block_before       \ | space | -> | free |
-  Block_after         \|_______|    |______|
-</pre>
-````
-
-<a id="w002023"></a>
-
-## W002023 — File:Sized Portion Scheme.png
-
-Bron-ID: W002023
-Namespace: File (6)
-Revisie: 3672 | Datum: 2007-04-12T18:25:27Z
-Bron: https://wiki.osdev.org/File:Sized_Portion_Scheme.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3ASized_Portion_Scheme.png&oldid=3672
-
-````text
-based off of this diagram:
- <---------------------------------------->
- |8kb....|4kb|4kb||8kb....|4kb|4kb|
- <---------------------------------------->
-````
-
-<a id="w002024"></a>
-
-## W002024 — Manual Of Style
-
-Bron-ID: W002024
-Namespace: Main (0)
-Revisie: 6601 | Datum: 2008-11-04T19:25:30Z
-Bron: https://wiki.osdev.org/Manual_Of_Style
-Revisie-URL: https://wiki.osdev.org/index.php?title=Manual_Of_Style&oldid=6601
-Doorverwijzing: OSDev Wiki:Manual Of Style
-
-````text
-#REDIRECT [[OSDev Wiki:Manual Of Style]]
 ````
 
 <a id="w002025"></a>
@@ -4277,51 +3289,6 @@ Per my own experiments (limited to QEMU), and unless I'm very much mistaken, on 
 Thanks Bellezzasolo, the error message was quite vague and I had no idea I was multiple posting! [[User:Invalidopcode|Invalidopcode]] ([[User talk:Invalidopcode|talk]]) 21:52, 29 September 2025 (UTC)
 ````
 
-<a id="w002026"></a>
-
-## W002026 — User:Ldenyer/Memory Management First Fit
-
-Bron-ID: W002026
-Namespace: User (2)
-Revisie: 10063 | Datum: 2010-04-16T10:56:31Z
-Bron: https://wiki.osdev.org/User:Ldenyer/Memory_Management_First_Fit
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ALdenyer%2FMemory_Management_First_Fit&oldid=10063
-
-````text
-'''This page will have a memory management tutorial for the first fit algorithm soon!'''
-````
-
-<a id="w002027"></a>
-
-## W002027 — User:Bernhard
-
-Bron-ID: W002027
-Namespace: User (2)
-Revisie: 5076 | Datum: 2008-02-04T08:36:57Z
-Bron: https://wiki.osdev.org/User:Bernhard
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ABernhard&oldid=5076
-
-````text
-My Name is Bernhard Treutwein and I am around with computers since the late 1970ies. I started programming with around 1974 on a TR-440. This was a german host computer running a german dialogue-oriented operating system, which went a radically different way than the other OS which had its roots at a similar time: *ix i.e. Unix, Irix, Aix, etc. From there I came the long way via several CDC host systems over to PDP11s under RT11 and then further down to PCs (MSDos, DRDos) and then up again to Unix workstations (Sparc Solaris), and finally via OS/2 to Linux. I'm switching freely between Windows (mainly XP, but sometimes also 9x), Linux (mainly Debian/Ubuntu, but sometimes also Suse), and Native Oberon (sometimes experimenting with BlueBottle/Aos).
-
-Having learned Algol-60 as my first programming language, I was sticky in the sense that I am still in the Algol-branch of the programming-language tree, i.e. my favorite languages are currently Component Pascal [http://www.oberon.ch/blackbox.html] and Oberon-2 [http://www.oberon.ethz.ch/].
-````
-
-<a id="w002028"></a>
-
-## W002028 — Talk:Pascal
-
-Bron-ID: W002028
-Namespace: Talk (1)
-Revisie: 3719 | Datum: 2007-04-26T16:37:20Z
-Bron: https://wiki.osdev.org/Talk:Pascal
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3APascal&oldid=3719
-
-````text
-== Topic split ==
-Would it be cleaner to fork off the [[:Category:Bare bones tutorials|Barebones]] to an separate article? - [[User:Combuster|Combuster]] 11:37, 26 April 2007 (CDT)
-````
-
 <a id="w002029"></a>
 
 ## W002029 — OSDev Wiki:Privacy policy
@@ -4340,34 +3307,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=OSDev_Wiki%3APrivacy_policy&
 # Please, no copyright infringement, virus writing, OS exploiting, or links to those types of activities. 
 # Please do not add your private information unless you are sure you want it shared as deleting content in the wiki does not permanently remove it. 
 # Do not post other people's private information.
-
-[[Category:Wiki administration|{{PAGENAME}}]]
-````
-
-<a id="w002030"></a>
-
-## W002030 — OSDev Wiki:General disclaimer
-
-Bron-ID: W002030
-Namespace: OSDev Wiki (4)
-Revisie: 6586 | Datum: 2008-11-04T15:33:26Z
-Bron: https://wiki.osdev.org/OSDev_Wiki:General_disclaimer
-Revisie-URL: https://wiki.osdev.org/index.php?title=OSDev_Wiki%3AGeneral_disclaimer&oldid=6586
-
-````text
-=No warranty of any kind=
-
-OSDev.org makes no guarantee of validity of the information contained or copied from this site. This site contains low level source code and information on hardware devices which may be used in the creation of software. The information contained here is for entertainment purposes and should be verified by yourself as accurate before use. Any software created by the information contained here or software located at this site has the following disclaimer:
-
-<pre>
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-</pre>
 
 [[Category:Wiki administration|{{PAGENAME}}]]
 ````
@@ -4543,65 +3482,6 @@ void worker_thread_body(shared_thread_data *thread)
 [[Category:C++]]
 ````
 
-<a id="w002035"></a>
-
-## W002035 — Talk:How Do I Determine The Amount Of RAM
-
-Bron-ID: W002035
-Namespace: Talk (1)
-Revisie: 5466 | Datum: 2008-05-17T20:35:39Z
-Bron: https://wiki.osdev.org/Talk:How_Do_I_Determine_The_Amount_Of_RAM
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHow_Do_I_Determine_The_Amount_Of_RAM&oldid=5466
-
-````text
-== OK for rewrite? ==
-There are several typos on this page. Part of it is copied verbatim from another website. The formatting of many comments is bad. The pieces that are lifted directly out of RBIL are not as helpful as they could be.
-
-The article belongs in Hardware/Platforms/X86 -- not in "Common Devices". It should be in two pieces. One piece would be an X86 Memory Map, including the BDA and EBDA. The other would be what remains of this current article -- I think it should be renamed "Detecting Memory (x86)". With extensions about CMOS, and including some of Brendan's commentary on the subject over the years.
-
-Do I hear objections about me rewriting it?
-[[User:Bewing|Bewing]] 08:56, 19 April 2008 (CDT)
-
-I agree completely. As with anything, feel free as long as no information is lost. Just beware that this title is an entry in the FAQ category, and should stay that way (don't delete or move this page!). Instead, please replace it with the following snippet once you've completed the new article:
-<pre><nowiki>
-#REDIRECT [[Your New Page]]
-[[Category:FAQ]]</nowiki></pre>
-- [[User:Combuster|Combuster]] 16:44, 20 April 2008 (CDT)
-
-
-OK, done.<br>
-[[User:Bewing|Bewing]] 15:35, 17 May 2008 (CDT)
-
-== Volatile or ASM clobber ==
-Unedited 'request' from [[User:TomTom|TomTom]]: use of volatile keyword instead of asm("":::"memory"). Two reasons: it was marked as minor while it was a serious change in code, and IMO it didnt improve understandability. Apart from that, the algorithm is fundamentally flawed as it can't cope with residual bus voltages. There's a thread regarding good checking of memory whose contents would provide for a better way of checking memory - we should create a new algorithm based on the concepts there. - [[User:Combuster|Combuster]] 15:53, 9 May 2007 (CDT)
-````
-
-<a id="w002036"></a>
-
-## W002036 — Talk:Volatile (keyword)
-
-Bron-ID: W002036
-Namespace: Talk (1)
-Revisie: 7053 | Datum: 2009-01-12T15:06:56Z
-Bron: https://wiki.osdev.org/Talk:Volatile_(keyword)
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AVolatile_%28keyword%29&oldid=7053
-
-````text
-Unless we are planning to document the whole of the C language this really is over the top. There is nothing special to this keyword that makes it more useful than others in OS Development... and just because you found one code listing where you think volatile was neccesary does not mean you should be setting of on a mission to teach the world about volatile. -- [[User:Tyler|Tyler]] 16:58, 9 May 2007 (CDT)
-
-:Agreed, but I do think it has some worth. What about creating a Programming Section for articles like this? --Alboin
-
-:Reading the logs, it was more than just ''one'' code snippet. Although I think that mentioning it is a good thing, dedicating an entire page to it is over the top. Mentioning the issue on the [[C]] and [[C PlusPlus|C++]] pages should IMO suffice.
-
-: The Linux kernel documentation devotes an entire text file to volatile. See [http://www.mjmwired.net/kernel/Documentation/volatile-considered-harmful.txt]. Linus generally considers declaring data as 'volatile' to be a bad thing, particularly for shared data. IMO the arguments made in the document are sound... perhaps its worth talking about them on this page?
-
-:To be honest, I don't consider the Linux kernel maintainers to be the last instance in good programming. I also don't like blanket statements like "volatile considered harmful" (erm... then again, I based the [[Makefile]] tutorial on a paper "recursive make considered harmful", so that's a bit of a double standard there... :-D ). There are indeed some points made in the text that should be massaged into this article, but I'd also note that it refers to the ''Linux kernel sources'', where support code for mutexes, memory I/O accessors etc. is already in place. -- [[User:Solar|Solar]] 07:57, 12 January 2009 (UTC)
-
-:The bottom line of that document is not the blanket "don't use volatile" but it rather reads "Don't use volatile because too many of you are too stupid to apply it correctly". And it is that underlying reason that should IMO be addressed. That partly includes the examples of when and when not, but primarily about what volatile itself is about so that people can make their own educated decisions instead of randomly being told that it is bad. - [[User:Combuster|Combuster]] 11:23, 12 January 2009 (UTC)
-
-Whether you like it or not, the point of this discussion is teaching about what this statement does and when it may be neccessary. I wouldn't be surprised if 95% of all hobby OS's work fine as long as they are compiled without optimizations, but as soon as they try to compile with e.g. -O3 they wonder why nothing works anymore. There's instances and uses where volatile definitely is neccessary (especially I/O related code), and also highly optimized synchronization algorithms typically use them as well. Just because Linux is trying to avoid it doesn't mean it's incorrect or wrong. It is a very powerful keyword if the programmer knows when and how to use it properly. My article intends to provide the basic education. I personally do not think the Linux kernel is the best example of good source code, unless you're trying to write a POSIX compliant operating system. I agree with some points of that article against the use of volatile, but like I said there's many occasions where it definitely is important. And yes, "volatile" does not mean a write/read operation becomes atomic!
-````
-
 <a id="w002037"></a>
 
 ## W002037 — Hardware Abstraction Layer
@@ -4621,21 +3501,6 @@ A "Hardware Abstraction Layer" or HAL is an abstraction of the hardware, so as t
 
 [[de:Hardware Abstraction Layer]]
 [[Category:Kernel]]
-````
-
-<a id="w002038"></a>
-
-## W002038 — Talk:Hardware Abstraction Layer
-
-Bron-ID: W002038
-Namespace: Talk (1)
-Revisie: 3910 | Datum: 2007-05-19T21:04:05Z
-Bron: https://wiki.osdev.org/Talk:Hardware_Abstraction_Layer
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHardware_Abstraction_Layer&oldid=3910
-
-````text
-...o...k... why has there to be pages in russian while the vast majority here speaks english? - [[User:Combuster|Combuster]] 02:52, 14 May 2007 (CDT)
-:p.s. the author created a [[Topic:13962|thread]] discussing the idea. IMO it was a bit premature to contribute before the request has gotten replies. Anyway the forum thread suggests deletion or move to user space, I'd go for the latter to preserve the content until a translation has been made. Comments? - [[User:Combuster|Combuster]] 16:59, 14 May 2007 (CDT)
 ````
 
 <a id="w002039"></a>
@@ -4733,50 +3598,6 @@ The '''#osdev''' channel formerly on Freenode has moved to Libera in response to
 My previous request still stands: we now have well over 13k members. In addition, the link is no longer a Matrix room, but a Matrix space. As an alternative to Discord, we also offer a Fluxer community: https://fluxer.gg/eFPqIzIs. --[[User:Lukflug|Lukflug]] ([[User talk:Lukflug|talk]]) 16:34, 22 February 2026 (UTC)
 
 * done [[User:Eekee|Eekee]] ([[User talk:Eekee|talk]]) 19:16, 4 March 2026 (UTC)
-````
-
-<a id="w002041"></a>
-
-## W002041 — User:Com1
-
-Bron-ID: W002041
-Namespace: User (2)
-Revisie: 3836 | Datum: 2007-05-16T19:50:27Z
-Bron: https://wiki.osdev.org/User:Com1
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ACom1&oldid=3836
-
-````text
-Hi, Im COM!
-````
-
-<a id="w002060"></a>
-
-## W002060 — RU:Hardware Abstraction Layer
-
-Bron-ID: W002060
-Namespace: Main (0)
-Revisie: 3909 | Datum: 2007-05-19T21:04:05Z
-Bron: https://wiki.osdev.org/RU:Hardware_Abstraction_Layer
-Revisie-URL: https://wiki.osdev.org/index.php?title=RU%3AHardware_Abstraction_Layer&oldid=3909
-Doorverwijzing: Hardware Abstraction Layer
-
-````text
-#REDIRECT [[Hardware Abstraction Layer]]
-````
-
-<a id="w002061"></a>
-
-## W002061 — Talk:RU:Hardware Abstraction Layer
-
-Bron-ID: W002061
-Namespace: Talk (1)
-Revisie: 3911 | Datum: 2007-05-19T21:04:05Z
-Bron: https://wiki.osdev.org/Talk:RU:Hardware_Abstraction_Layer
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ARU%3AHardware_Abstraction_Layer&oldid=3911
-Doorverwijzing: Talk:Hardware Abstraction Layer
-
-````text
-#REDIRECT [[Talk:Hardware Abstraction Layer]]
 ````
 
 <a id="w002062"></a>
@@ -4928,34 +3749,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AOSProjectEntry&ol
 {{{CloserInspection|}}}
 ````
 
-<a id="w002066"></a>
-
-## W002066 — File:Time.png
-
-Bron-ID: W002066
-Namespace: File (6)
-Revisie: 3949 | Datum: 2007-05-27T19:35:28Z
-Bron: https://wiki.osdev.org/File:Time.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3ATime.png&oldid=3949
-
-````text
-A picture of a clock with a stop symbol in front representing a stopped clock.
-````
-
-<a id="w002072"></a>
-
-## W002072 — File:Icon magnify warning.png
-
-Bron-ID: W002072
-Namespace: File (6)
-Revisie: 3963 | Datum: 2007-05-27T20:47:07Z
-Bron: https://wiki.osdev.org/File:Icon_magnify_warning.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AIcon_magnify_warning.png&oldid=3963
-
-````text
-A magnify icon with warning color.
-````
-
 <a id="w002073"></a>
 
 ## W002073 — Template:CloserInspectionValidity
@@ -4968,20 +3761,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ACloserInspectionV
 
 ````text
 ** [[Image:Icon_magnify_warning.png]] '''The validity of this entry is questionable;'''<br \> ''{{{1}}}''
-````
-
-<a id="w002074"></a>
-
-## W002074 — File:Icon info.png
-
-Bron-ID: W002074
-Namespace: File (6)
-Revisie: 3984 | Datum: 2007-05-27T22:36:54Z
-Bron: https://wiki.osdev.org/File:Icon_info.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AIcon_info.png&oldid=3984
-
-````text
-A info icon.
 ````
 
 <a id="w002075"></a>
@@ -6120,20 +4899,6 @@ int test2(win_clr20_module *clrmodule)
 </source>
 ````
 
-<a id="w002076"></a>
-
-## W002076 — User talk:Kmcguire
-
-Bron-ID: W002076
-Namespace: User talk (3)
-Revisie: 3992 | Datum: 2007-05-27T23:42:09Z
-Bron: https://wiki.osdev.org/User_talk:Kmcguire
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AKmcguire&oldid=3992
-
-````text
-I like using a template for the [[Projects]] page. Good work. -[[User:Jhawthorn|Jhawthorn]] 18:42, 27 May 2007 (CDT)
-````
-
 <a id="w002077"></a>
 
 ## W002077 — Template:CloserInspectionIncomprehensible
@@ -6146,21 +4911,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3ACloserInspectionI
 
 ````text
 ** [[Image:Icon_magnify_warning.png]] '''Failure at comprehension of this entry.;'''<br \> ''{{{1}}}''
-````
-
-<a id="w002079"></a>
-
-## W002079 — TSS
-
-Bron-ID: W002079
-Namespace: Main (0)
-Revisie: 4009 | Datum: 2007-05-28T05:41:05Z
-Bron: https://wiki.osdev.org/TSS
-Revisie-URL: https://wiki.osdev.org/index.php?title=TSS&oldid=4009
-Doorverwijzing: Task State Segment
-
-````text
-#REDIRECT [[Task State Segment]]
 ````
 
 <a id="w002080"></a>
@@ -6195,35 +4945,6 @@ A single page can be invalidated through the <tt>[[Paging#INVLPG|INVLPG]]</tt> i
 *[[Topic:13988 | Cost of enabling and disabling pages]]
 
 <!-- [[Category:x86 CPU]] -->
-````
-
-<a id="w002082"></a>
-
-## W002082 — Talk:Bootable CD
-
-Bron-ID: W002082
-Namespace: Talk (1)
-Revisie: 4031 | Datum: 2007-05-30T15:26:05Z
-Bron: https://wiki.osdev.org/Talk:Bootable_CD
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ABootable_CD&oldid=4031
-
-````text
-I think that this page needs to be re-written for the El-torito standard, or maybe have booting with El-torito added on. -Steve the Pirate
-:This method already creates an El-Torito CD, so why you are requesting a rewrite is beyond me - [[User:Combuster|Combuster]] 10:26, 30 May 2007 (CDT)
-````
-
-<a id="w002083"></a>
-
-## W002083 — User talk:Xyz1/Describe new OS project
-
-Bron-ID: W002083
-Namespace: User talk (3)
-Revisie: 4029 | Datum: 2007-05-30T15:13:07Z
-Bron: https://wiki.osdev.org/User_talk:Xyz1/Describe_new_OS_project
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AXyz1%2FDescribe_new_OS_project&oldid=4029
-
-````text
-''...kevin slowly looks around...then steps out and asks...'' - What sort of interesting and magical land is this? --[[User:Kmcguire|Kevin]] 10:13, 30 May 2007 (CDT)
 ````
 
 <a id="w002084"></a>
@@ -6276,20 +4997,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AEq1&oldid=12737
 {{{{{{_reserved}}}|}}}
 ````
 
-<a id="w002087"></a>
-
-## W002087 — Template:Month
-
-Bron-ID: W002087
-Namespace: Template (10)
-Revisie: 4075 | Datum: 2007-06-08T20:43:45Z
-Bron: https://wiki.osdev.org/Template:Month
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AMonth&oldid=4075
-
-````text
-{{If|{{Eq|{{{1}}}|1}}|January}}{{If|{{Eq|{{{1}}}|2}}|February}}{{If|{{Eq|{{{1}}}|3}}|March}}{{If|{{Eq|{{{1}}}|4}}|April}}{{If|{{Eq|{{{1}}}|5}}|May}}{{If|{{Eq|{{{1}}}|6}}|June}}{{If|{{Eq|{{{1}}}|7}}|July}}{{If|{{Eq|{{{1}}}|8}}|August}}{{If|{{Eq|{{{1}}}|9}}|September}}{{If|{{Eq|{{{1}}}|10}}|October}}{{If|{{Eq|{{{1}}}|11}}|November}}{{If|{{Eq|{{{1}}}|12}}|December}}
-````
-
 <a id="w002088"></a>
 
 ## W002088 — Template:IntelManualURL
@@ -6302,20 +5009,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AIntelManualURL&ol
 
 ````text
 https://pdos.csail.mit.edu/6.828/2018/readings/i386/{{if|{{{2|}}}|s{{{1}}}_{{{2}}}|c{{{1}}}}}.htm
-````
-
-<a id="w002089"></a>
-
-## W002089 — Template:IntelManualLink
-
-Bron-ID: W002089
-Namespace: Template (10)
-Revisie: 4089 | Datum: 2007-06-17T07:14:47Z
-Bron: https://wiki.osdev.org/Template:IntelManualLink
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AIntelManualLink&oldid=4089
-
-````text
-[{{IntelManualURL|{{{1|}}}|{{{2|}}}}} Intel 80386 Reference Programmer's Manual Chapter {{{1}}} {{if|{{{2|}}}|Section {{{2}}}}}]
 ````
 
 <a id="w002090"></a>
@@ -6416,36 +5109,6 @@ Serial programming is of special relevance to operating system development, as i
 
 [[Category:Network Hardware]]
 [[Category:Common Devices]]
-````
-
-<a id="w002092"></a>
-
-## W002092 — Floppy Drive Controller
-
-Bron-ID: W002092
-Namespace: Main (0)
-Revisie: 4094 | Datum: 2007-06-17T11:32:14Z
-Bron: https://wiki.osdev.org/Floppy_Drive_Controller
-Revisie-URL: https://wiki.osdev.org/index.php?title=Floppy_Drive_Controller&oldid=4094
-Doorverwijzing: Floppy Disk Controller
-
-````text
-#REDIRECT [[Floppy Disk Controller]]
-````
-
-<a id="w002093"></a>
-
-## W002093 — Talk:Floppy Drive Controller
-
-Bron-ID: W002093
-Namespace: Talk (1)
-Revisie: 4096 | Datum: 2007-06-17T11:32:14Z
-Bron: https://wiki.osdev.org/Talk:Floppy_Drive_Controller
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AFloppy_Drive_Controller&oldid=4096
-Doorverwijzing: Talk:Floppy Disk Controller
-
-````text
-#REDIRECT [[Talk:Floppy Disk Controller]]
 ````
 
 <a id="w002094"></a>
@@ -7124,20 +5787,6 @@ The FAQ can still remain in the form of questions. For example an article link c
 I think we should avoid using personalized speech in the Wiki (except on user pages). For example under the heading "Use a virtual machine" someone stated "my favorite is Bochs". I changed it to a more appropriate wording; "Bochs is favored amongst the OS community." --[[User:Messiahandrw|MessiahAndrw]] 02:16, 27 July 2010 (UTC)
 ````
 
-<a id="w002106"></a>
-
-## W002106 — Talk:Atomic Action
-
-Bron-ID: W002106
-Namespace: Talk (1)
-Revisie: 4155 | Datum: 2007-07-02T17:39:52Z
-Bron: https://wiki.osdev.org/Talk:Atomic_Action
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AAtomic_Action&oldid=4155
-
-````text
-Can't we just delete this page and change all of the links to [[Atomic operation]]? --[[User:Frank|Frank]] 12:39, 2 July 2007 (CDT)
-````
-
 <a id="w002107"></a>
 
 ## W002107 — Talk:Rolling Your Own Bootloader
@@ -7194,106 +5843,6 @@ Rewrite in progress. Please make a note here if this article is modified in the 
 Almost all of the content of this article has now been moved to other articles. As soon as that is finished, I intend to delete this article. (It sux, anyway.) [[User:Bewing|Bewing]] 14:12, 22 July 2008 (UTC)
 ````
 
-<a id="w002109"></a>
-
-## W002109 — Talk:Link Archiver
-
-Bron-ID: W002109
-Namespace: Talk (1)
-Revisie: 4207 | Datum: 2007-07-08T20:19:59Z
-Bron: https://wiki.osdev.org/Talk:Link_Archiver
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ALink_Archiver&oldid=4207
-
-````text
-Is there anything else anyone can think of to add to this article? If not, I think it's ready to moved out of review. --Alboin
-
-As the tag says, it should be categorized. However, there is no good matching category for ''ar'' in existance. [[:Category:Linkers]] is about the closest. The main alternative is to create another category like [[:Category:Other Utilities]]. The consequence of the latter is that it implies making a change on the main page, which is something I'd like to have approved by someone else before I do so. - [[User:Combuster|Combuster]] 15:19, 8 July 2007 (CDT)
-````
-
-<a id="w002111"></a>
-
-## W002111 — Talk:BootProg
-
-Bron-ID: W002111
-Namespace: Talk (1)
-Revisie: 4222 | Datum: 2007-07-09T09:02:55Z
-Bron: https://wiki.osdev.org/Talk:BootProg
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ABootProg&oldid=4222
-
-````text
-Anyone have any experience with BootProg? (i.e. to expand upon the article.) If not, I'd say this page is ready for removal from PFR. --Alboin
-
-:I changed the status from PFR to stub, since the former doesn't depend on any future additions - [[User:Combuster|Combuster]] 04:02, 9 July 2007 (CDT)
-````
-
-<a id="w002113"></a>
-
-## W002113 — Talk:Descriptors
-
-Bron-ID: W002113
-Namespace: Talk (1)
-Revisie: 4235 | Datum: 2007-07-09T18:24:27Z
-Bron: https://wiki.osdev.org/Talk:Descriptors
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ADescriptors&oldid=4235
-
-````text
-== Pages for Review ==
-Checking - can this article be removed from PFR? - [[User:Combuster|Combuster]] 05:39, 9 July 2007 (CDT)
-*Looks good here. --Alboin
-::Ok - removed tag - [[User:Combuster|Combuster]] 13:24, 9 July 2007 (CDT)
-
-== Todo's ==
-With the review I filtered some todo's. This article doesn't explain:
-* (non)conforming code segments
-* long mode descriptors
-* IDT desciptors and system descriptors
-Could somebody with spare time do those? - [[User:Combuster|Combuster]] 05:39, 9 July 2007 (CDT)
-````
-
-<a id="w002114"></a>
-
-## W002114 — Talk:Non Maskable Interrupt
-
-Bron-ID: W002114
-Namespace: Talk (1)
-Revisie: 4265 | Datum: 2007-07-10T15:33:39Z
-Bron: https://wiki.osdev.org/Talk:Non_Maskable_Interrupt
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ANon_Maskable_Interrupt&oldid=4265
-
-````text
-==Quote Breakup?==
-What should we do with Brendan's quote? Also, how does one update a forum link like that? I couldn't find how, although I think I've seen it somewhere before. --Alboin
-:[[Post:83433]] for the links. As for the quote, I don't know enough about the NMI to rewrite things - [[User:Combuster|Combuster]] 10:33, 10 July 2007 (CDT)
-
-==Comments==
-:Is it really wise to turn off NMI? okay, if you get an NMI while you're switching from RealMode to ProtectedMode, you could get a [http://en.wikipedia.org/wiki/Triple_fault Triple Fault], which would reset the system, but isn't a system reset wished when content from memory is unreliable by that time ? -- Pype.
-
-:Is there much you can do if an NMI occurs? I guess if you got the error while reading from something that was copied from a disk at some point in the past and not modified since then you could read it from the disk again and continue with the (hopefully) good copy, but if it's something that has changed or been created dynamically then you don't really have an easy way to recover other than essentially starting from scratch. -- TheKemp
-
-:Of course, you're assuming that the kernel code hasn't been corrupted, if the kernel is damaged then you'll most likely triple fault anyway. The best course of action is probably to request the user perform a RAM diagnostic with ~MemTest or something (and hope you don't crash before you can get that far). Then again... Windows keeps a "Hardware Damaged" flag for every physical page of RAM, unfortunately this would mean aborting the program that was running when the NMI occured then checking each page the program was using at the time for what are basically "bad sectors" and flaging them so they aren't used again -- AR
-
-:So if an NMI occurs you should assume it'll continue happening at that location in future rather than it being a freak occurrence? -- TheKemp
-
-:I'm not an engineer so I wouldn't know for certain, but I would be inclined to think that if an NMI occurs on a page when you retest the program that caused the original NMI then it would seem rather likely that the chip is faulty, I don't know if Windows persists the flags across reboots but I doubt it since AFAIK it's impossible to tell if the RAM has been replaced while the computer was off. If the NMI doesn't occur again while checking the pages then the fault isn't severe and could be written off, just if it is a persistent problem then the page should probably be disabled (in the interest of preventing random program crashes) -- AR
-
-:Added Brendan's information from the forums, could probably do with being organised better but at least it's here for now. -- TheKemp
-````
-
-<a id="w002115"></a>
-
-## W002115 — Talk:LE
-
-Bron-ID: W002115
-Namespace: Talk (1)
-Revisie: 4257 | Datum: 2007-07-10T02:56:18Z
-Bron: https://wiki.osdev.org/Talk:LE
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ALE&oldid=4257
-
-````text
-Hey! I'm pretty excited about this. I think I've found that the LE\LX specification is PD! (IBM apparently released it.) It's [http://hobbes.nmsu.edu/pub/os2/dev/info/lxexe.doc Here]. What do you want to do with it? A link? Or should I format it all pretty like and post it on the wiki? --Alboin
-: Wow that's a long file. Never mind, I think I'll just add a link, but if someone was '''really''' bored I guess they could still do it.;) --Alboin
-````
-
 <a id="w002116"></a>
 
 ## W002116 — Talk:Detecting Colour and Monochrome Monitors
@@ -7327,94 +5876,6 @@ http://lxr.linux.no/linux+v3.3.5/drivers/video/console/vgacon.c#L433
 I tried to compile this along with my OS. Apparently there was a complain that USHORT is not a variable type. A little research tells me to use unsigned int as USHORT can be a typedef of USHORT, but apparently doing so seems to break the program. Can someone do a check and reprogram the function to use ISO C types? Or is something wrong with my OS? --hometue
 
 :Uh, <tt>USHORT</tt> is really just a bad coding practice that expands to <tt>unsigned short</tt>. Note however that this code likely meant an unsigned 16-bit value, so <tt>uint16_t</tt> is probably a better choice. Then comes endian trouble and such, but since this is x86-specific anyway, I think it'll do. I'll just fix the code, seems trivial. --[[User:Sortie|Sortie]] 18:34, 19 December 2013 (CST)
-````
-
-<a id="w002117"></a>
-
-## W002117 — Talk:Testing
-
-Bron-ID: W002117
-Namespace: Talk (1)
-Revisie: 4459 | Datum: 2007-08-31T05:50:07Z
-Bron: https://wiki.osdev.org/Talk:Testing
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ATesting&oldid=4459
-
-````text
-I can't really think of a wiki-like name for this article. Any ideas? --Alboin
-:If the page was expanded to be more general (and I get the feeling that was the original intention way back when) it could be renamed ''Testing'', and merged with the information [Getting_Started#Testing_your_operating_system]. That part of Getting Started could then become a link to this page? Or something like that. [[User:Yayyak|Yayyak]] 22:35, 30 August 2007 (CDT)
-::As for the link, something like the Paging and Segmentation sections in [[Memory_management]] would be nice. Name wise, Testing sounds good to me. --Alboin
-:::Yes. Let's do it then. [[User:Yayyak|Yayyak]] 00:49, 31 August 2007 (CDT)
-````
-
-<a id="w002118"></a>
-
-## W002118 — Talk:USB Tutorial
-
-Bron-ID: W002118
-Namespace: Talk (1)
-Revisie: 4262 | Datum: 2007-07-10T03:18:41Z
-Bron: https://wiki.osdev.org/Talk:USB_Tutorial
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AUSB_Tutorial&oldid=4262
-
-````text
-I believe this can be deleted as it has already been moved to [[USB]]. --Alboin
-````
-
-<a id="w002119"></a>
-
-## W002119 — Talk:And what about USB
-
-Bron-ID: W002119
-Namespace: Talk (1)
-Revisie: 4273 | Datum: 2007-07-10T18:25:54Z
-Bron: https://wiki.osdev.org/Talk:And_what_about_USB
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AAnd_what_about_USB&oldid=4273
-
-````text
-I think merging this article and [[USB]] is a good idea. Something like:
-
-*Adding USB (From this article.)
-*Low Level (The stuff currently in [[USB]])
-*High Level (USB keyboards/mice in this article.)
-*Booting (From this article.)
-*See Also
-
-What do you think?
--Alboin
-
-I agree with the merge. I preserved the original order however as it seems more fitting. (First the things you can do without inside knowledge on the USB system, then continuing for those who are still interested). As far as I am concerned this article can be deleted now (please copy the talkpage before doing so) - [[User:Combuster|Combuster]] 13:25, 10 July 2007 (CDT)
-````
-
-<a id="w002120"></a>
-
-## W002120 — Talk:Universal Serial Bus
-
-Bron-ID: W002120
-Namespace: Talk (1)
-Revisie: 9590 | Datum: 2010-01-08T07:11:21Z
-Bron: https://wiki.osdev.org/Talk:Universal_Serial_Bus
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AUniversal_Serial_Bus&oldid=9590
-
-````text
-==Merger==
-I think merging this article and USB is a good idea. Something like:
-
-    * Adding USB (From this article.)
-    * Low Level (The stuff currently in USB)
-    * High Level (USB keyboards/mice in this article.)
-    * Booting (From this article.)
-    * See Also 
-
-What do you think? -Alboin
-
-I agree with the merge. I preserved the original order however as it seems more fitting. (First the things you can do without inside knowledge on the USB system, then continuing for those who are still interested). As far as I am concerned this article can be deleted now (please copy the talkpage before doing so) - Combuster 13:25, 10 July 2007 (CDT)
-:Done --Alboin
-
-== [[Special:Longpages|Longest page]] on the wiki! ==
-
-Congratz on making this article the largest one on the entire wiki!
-
-Now if only the rest were like this... :) --[[User:Troy martin|Troy Martin]] 18:16, 26 June 2009 (UTC)
 ````
 
 <a id="w002121"></a>
@@ -8301,65 +6762,6 @@ No longer actively maintained, was an initial attempt at an OS in Rust (during t
 [https://github.com/miselin/rustic https://github.com/miselin/rustic]
 ````
 
-<a id="w002128"></a>
-
-## W002128 — Interrupts For Dummies
-
-Bron-ID: W002128
-Namespace: Main (0)
-Revisie: 4317 | Datum: 2007-07-14T16:14:23Z
-Bron: https://wiki.osdev.org/Interrupts_For_Dummies
-Revisie-URL: https://wiki.osdev.org/index.php?title=Interrupts_For_Dummies&oldid=4317
-Doorverwijzing: Interrupts
-
-````text
-#REDIRECT [[Interrupts]]
-````
-
-<a id="w002129"></a>
-
-## W002129 — Talk:Interrupts For Dummies
-
-Bron-ID: W002129
-Namespace: Talk (1)
-Revisie: 4319 | Datum: 2007-07-14T16:14:24Z
-Bron: https://wiki.osdev.org/Talk:Interrupts_For_Dummies
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AInterrupts_For_Dummies&oldid=4319
-Doorverwijzing: Talk:Interrupts
-
-````text
-#REDIRECT [[Talk:Interrupts]]
-````
-
-<a id="w002130"></a>
-
-## W002130 — Talk:MASM
-
-Bron-ID: W002130
-Namespace: Talk (1)
-Revisie: 9740 | Datum: 2010-02-10T03:20:14Z
-Bron: https://wiki.osdev.org/Talk:MASM
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AMASM&oldid=9740
-
-````text
-== Illegal? ==
-
-Combuster... i Read the license at that link and though it prohibits writing software for non-Microsoft Operating System's it does not prohibit it's use in Operating System Development. Which part of the license are you Refering to? -- [[User:Tyler|Tyler]] 11:33, 23 July 2007 (CDT)
-:''4. You cannot use the MASM32 Project to write software for Non-Microsoft Operating Systems.'' Because an operating system does not run on Windows, it's illegal. --Alboin
-::Yes... as i said in my original question, and i quote, "it prohibits writing software for non-Microsoft Operating System's". Using it to write an Operating System (at least the Kernel) is not using it to write software for a non-Microsoft Operating System. Clearly no Operating System, is not a Non-Microsoft Operating System, and therefore no problem. -- [[User:Tyler|Tyler]] 19:53, 24 July 2007 (CDT)
-:::The kernel is a piece of software, and it is part of an operating system. Arguably, you could see the OS as an abstract concept, and the kernel the most basic piece of software for that OS. Besides, you should know from the formulation that they ''intend'' to prohibit kernel development with that clause as well, which might be cause for the judge to favor microsoft anyway. Disclaimer: If you want to be sure seek legal council - I'm not a lawyer. Your best bet is still not to use MASM anyway - [[User:Combuster|Combuster]] 08:16, 27 July 2007 (CDT)
-::::Yeah, that would seem logical, except Microsoft can afford lawyers, and there is no such thing as intention in a license. So i asked a software lawyer and he says (by my definition of Kernel, we didn't check the legal one) that the license does not prohibit use. I still wouldn't use it though! -- [[User:Tyler|Tyler]] 19:23, 27 July 2007 (CDT)
-::Considering that the MASM project itself != the MASM32 project, there may be a loophole in that rule. As long as you don't use the MASM32 project itself, you might not be in the realm of illegality. --[[User:Troy martin|Troy Martin]] 03:20, 10 February 2010 (UTC)
-There is a stipulation to the legality issue; If you purchase a copy, the rules are different. I cannot be precise about what they are, as there are so many different versions of the licence out there, and they do not specify which assembler version they apply to. Of course, if you purchase a copy, you will have the correct licence to go with it, and you may interpret it as you see fit. More than likely, it would alter the "open source" rule. Still, MASM may be used to write utilities that may be used for OS development (an example). I edited it, more or less for the syntax. If someone wants to convert a piece of MASM source to some other language, it may help. [[User:DednDave|DednDave]]
-
-== MASM vs. MASM32 ==
-Aren't [http://en.wikipedia.org/wiki/MASM MASM] and [http://en.wikipedia.org/wiki/MASM32 MSAM32] <i>entirely</i> different things? [http://forum.osdev.org/viewtopic.php?p=155820#p155820 This forum post] seems to imply that MASM is just fine to use with OS development! 
-
-The link for the MASM homepage also links to the MASM32 homepage, further adding to the confusion. --[[User:Mikeroz|Mikeroz]] 20:26, 9 August 2009 (UTC)
-
-MASM is, of course, the assembler from Microsoft. MASM32 is a project started by Steve Hutchesson that includes libraries and macros, as well as tutorials, reference material, examples, and a forum.[[User:DednDave|DednDave]]
-````
-
 <a id="w002131"></a>
 
 ## W002131 — Talk:Bare Bones
@@ -8499,54 +6901,6 @@ I'm a bit busy right now so I'll probably come back to it in a week or so.
 I think a better formatted Limine Bare Bones that includes Flanterm could be a perfectly reasonable base for Bare Bones and meaty skeleton, it will start you on x86_64, make UEFI a possibility (unlike with multiboot1 where it can boot but its kinda, terrible), and also works in general on modern hardware far better, and makes SMP far easier. --[[User:Anotheridiot|Anotheridiot]]
 ````
 
-<a id="w002132"></a>
-
-## W002132 — Talk:Gas Intel Howto
-
-Bron-ID: W002132
-Namespace: Talk (1)
-Revisie: 4346 | Datum: 2007-08-11T22:40:27Z
-Bron: https://wiki.osdev.org/Talk:Gas_Intel_Howto
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AGas_Intel_Howto&oldid=4346
-
-````text
-== Copyright ==
-Okay I have a couple of questions, Can we move that copyright notice to the bottom and it is okay to even have this page in the wiki since it apparently has a copyright? --[[User:Frank|Frank]] 11:34, 11 August 2007 (CDT)
-:I should say that, if I was in the mind enough to care, I would rewrite this page just to remove the copyright. (The tutorial itself is quite small IMO, so it wouldn't pose much of a problem.) --Alboin
-
-== Category ==
-Also I am thinking about adding this page to tutorials. --[[User:Frank|Frank]] 11:51, 11 August 2007 (CDT)
-:No objections. --Alboin
-````
-
-<a id="w002134"></a>
-
-## W002134 — User:Meshounah
-
-Bron-ID: W002134
-Namespace: User (2)
-Revisie: 4353 | Datum: 2007-08-15T22:52:42Z
-Bron: https://wiki.osdev.org/User:Meshounah
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AMeshounah&oldid=4353
-
-````text
-well hello my frisky little monkeys
-````
-
-<a id="w002135"></a>
-
-## W002135 — User talk:Meshounah
-
-Bron-ID: W002135
-Namespace: User talk (3)
-Revisie: 4354 | Datum: 2007-08-15T22:53:03Z
-Bron: https://wiki.osdev.org/User_talk:Meshounah
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AMeshounah&oldid=4354
-
-````text
-talk about me all you want ;)
-````
-
 <a id="w002136"></a>
 
 ## W002136 — User:Jackscott
@@ -8605,20 +6959,6 @@ I also do some work with old minicomputer history: [https://github.com/JackScott
 }}
 ````
 
-<a id="w002137"></a>
-
-## W002137 — Talk:History
-
-Bron-ID: W002137
-Namespace: Talk (1)
-Revisie: 4361 | Datum: 2007-08-16T04:22:20Z
-Bron: https://wiki.osdev.org/Talk:History
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHistory&oldid=4361
-
-````text
-Alrighty. I've been working on the History page for a while now. I've still got to edit the timeline, and add some more quotes and usenet announcements, etc. I hope nobody minds what I've done. [[User:Yayyak|Yayyak]] 23:22, 15 August 2007 (CDT)
-````
-
 <a id="w002139"></a>
 
 ## W002139 — Talk:Keyboard Input
@@ -8631,133 +6971,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AKeyboard_Input&oldid=
 
 ````text
 
-````
-
-<a id="w002142"></a>
-
-## W002142 — User:Stinkfly
-
-Bron-ID: W002142
-Namespace: User (2)
-Revisie: 4474 | Datum: 2007-08-31T09:05:03Z
-Bron: https://wiki.osdev.org/User:Stinkfly
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AStinkfly&oldid=4474
-
-````text
-<div style="border: 2px solid black; background: rgb(200, 200, 200); padding: 2px; margin: 2px; width: 100%;">
-<div style="margin: 2px; padding: 5px; background: rgb(230, 230, 230); font-size: 300%; text-align: center">
-Stinkfly
-</div>
-<p style="text-align: center">
-Hello, i'm Stinkfly (not really, but wish I was), a [[wikipedia:Omnitrix#Stinkfly|Lepidopterran]] off the Cartoon Network show Ben 10.
-</p>
-'''About me'''
-<table width="100%" style="background: none;"><tr><td width="50%">
-I like:
-* Werewolves
-* Ben 10
-* Tux + Linux
-* My Girlfriend (don't ask)
-* Goop
-* Programming (PHP, C, Assemmbly *new*, C++)
-* Dogs
-</td><td>
-I hate:
-* Bad things
-* Glasses
-* Evil people
-* Perl/Python
-</td></tr></table>
-<p style="text-align: center; font-size: 300%;">
-[http://stinkflyos.wordpress.com My Site] [[Special:Contributions/Stinkfly|My Contribs]]
-</p>
-</div>
-````
-
-<a id="w002143"></a>
-
-## W002143 — Talk:Executable Formats
-
-Bron-ID: W002143
-Namespace: Talk (1)
-Revisie: 4419 | Datum: 2007-08-28T00:45:03Z
-Bron: https://wiki.osdev.org/Talk:Executable_Formats
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AExecutable_Formats&oldid=4419
-
-````text
-== Pages For Review ==
-I opt for removing the PFR tag and adding a Stub tag. Comments? - [[User:Combuster|Combuster]] 17:12, 27 August 2007 (CDT)
-:By all means. Another page out of PFR is another fairy gaining her wings. --Alboin
-````
-
-<a id="w002144"></a>
-
-## W002144 — Talk:Time And Date
-
-Bron-ID: W002144
-Namespace: Talk (1)
-Revisie: 7836 | Datum: 2009-05-02T23:19:50Z
-Bron: https://wiki.osdev.org/Talk:Time_And_Date
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ATime_And_Date&oldid=7836
-
-````text
-== Pages For Review ==
-As far as I can see, this page needs to be categorized and checked before removal from PFR. My suggestion is [[:Category:OS theory]], agreed? - [[User:Combuster|Combuster]] 05:37, 28 August 2007 (CDT)
-:It does seem to fit in nicely with that group, so yup, agreed. --Alboin
-
-== Original Discussion ==
-ToDo: This is a first draft and should probably be checked. It might be a good idea to move all of the RTC details into a seperate "RTC Hardware" page and add more info ... -- Brendan 
-
-There is also the CMOS page - maybe details about accessing it should be moved there? It's a bit lacking, too (the CMOS page, I mean). You just raised some interesting issues, like the danger of reading CMOS during updates.. --ZomgTest
-
-The RTC info is completely x86 specific, and needs to be separated and moved somewhere into the x86 hardware category.<br>
-Also, other time/date formats with a more scientific basis (such as Julian Day Numbers) need to be mentioned. [[User:Bewing|Bewing]] 23:19, 2 May 2009 (UTC)
-````
-
-<a id="w002146"></a>
-
-## W002146 — How Do I Test
-
-Bron-ID: W002146
-Namespace: Main (0)
-Revisie: 4458 | Datum: 2007-08-31T05:50:07Z
-Bron: https://wiki.osdev.org/How_Do_I_Test
-Revisie-URL: https://wiki.osdev.org/index.php?title=How_Do_I_Test&oldid=4458
-Doorverwijzing: Testing
-
-````text
-#REDIRECT [[Testing]]
-````
-
-<a id="w002147"></a>
-
-## W002147 — Talk:How Do I Test
-
-Bron-ID: W002147
-Namespace: Talk (1)
-Revisie: 4460 | Datum: 2007-08-31T05:50:07Z
-Bron: https://wiki.osdev.org/Talk:How_Do_I_Test
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHow_Do_I_Test&oldid=4460
-Doorverwijzing: Talk:Testing
-
-````text
-#REDIRECT [[Talk:Testing]]
-````
-
-<a id="w002148"></a>
-
-## W002148 — Category:In Progress
-
-Bron-ID: W002148
-Namespace: Category (14)
-Revisie: 4899 | Datum: 2007-11-19T16:15:55Z
-Bron: https://wiki.osdev.org/Category:In_Progress
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AIn_Progress&oldid=4899
-
-````text
-A list of pages that are currently being worked on.
-
-[[Category:Wiki administration]]
 ````
 
 <a id="w002149"></a>
@@ -8781,21 +6994,6 @@ Regarding [[User:Combuster|Combuster]]'s last two edits, I don't think that's wh
 * To revert but also have a section that covers the use of unit tests (however, is this the place?).
 
 --[[User:Love4boobies|Love4boobies]] 10:08, 10 July 2012 (CDT)
-````
-
-<a id="w002153"></a>
-
-## W002153 — FreeBasic
-
-Bron-ID: W002153
-Namespace: Main (0)
-Revisie: 4486 | Datum: 2007-08-31T12:50:30Z
-Bron: https://wiki.osdev.org/FreeBasic
-Revisie-URL: https://wiki.osdev.org/index.php?title=FreeBasic&oldid=4486
-Doorverwijzing: FreeBASIC
-
-````text
-#REDIRECT [[FreeBASIC]]
 ````
 
 <a id="w002155"></a>
@@ -9065,67 +7263,6 @@ This seems to me to be an echo of the other languages part of [[Languages]]. I d
 I propose renaming this page to "List of Compilers" and including a very brief summary of every compiler. Other lists could be added on the page so we keep the present content as Summaries and add terser lists for language, target architecture, host architecture, and perhaps license. My goal is to make a quick-reference to save time and effort when choosing a compiler. This would ease maintenance a little because we wouldn't be trying to exclude things in the compilers category. I see it presently includes some compilers which have their own page and are or should be in the category. Another compiler ([[LCC]]) which is in the category but not this page has a one-line page more suitable for this list. Regarding "very brief", my own 6-sentence summary of "kencc" is perhaps a longer than desirable. I'll make a page for it at some point. [[User:Eekee|Eekee]] 05:14, 23 June 2020 (CDT)
 ````
 
-<a id="w002157"></a>
-
-## W002157 — User talk:Stinkfly
-
-Bron-ID: W002157
-Namespace: User talk (3)
-Revisie: 4490 | Datum: 2007-08-31T13:09:04Z
-Bron: https://wiki.osdev.org/User_talk:Stinkfly
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AStinkfly&oldid=4490
-
-````text
-Will you please [[Talk:Other Compilers|discuss]] things before turning things upside down, thanks - [[User:Combuster|Combuster]] 07:59, 31 August 2007 (CDT)
-:Also, please read http://en.wikipedia.org/wiki/Help:Minor_edit - [[User:Combuster|Combuster]] 08:09, 31 August 2007 (CDT)
-````
-
-<a id="w002158"></a>
-
-## W002158 — Talk:WinImage
-
-Bron-ID: W002158
-Namespace: Talk (1)
-Revisie: 4497 | Datum: 2007-09-01T00:48:55Z
-Bron: https://wiki.osdev.org/Talk:WinImage
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AWinImage&oldid=4497
-
-````text
-On WinImage 8.0.8000 there's a bug and you can continue using it past it's expiry date.
---[[User:MessiahAndrw|MessiahAndrw]] 19:48, 31 August 2007 (CDT)
-````
-
-<a id="w002159"></a>
-
-## W002159 — Category talk:Tools
-
-Bron-ID: W002159
-Namespace: Category talk (15)
-Revisie: 4520 | Datum: 2007-09-04T21:40:44Z
-Bron: https://wiki.osdev.org/Category_talk:Tools
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category_talk%3ATools&oldid=4520
-
-````text
-== Template to install ==
-
-<!-- toolbox -->
-<div style="float: right; border: 2px solid black; background: rgb(200, 200, 200); padding: 2px; margin: 2px;">
-'''Install NASM'''<br />
-<div style="padding: 2px; background: rgb(300, 100, 100);">
-'''Debian based systems: '''<pre>apt-get install nasm</pre>
-</div><br />
-<div style="padding: 2px; background: rgb(300, 100, 100);">
-'''Source Code: (get [http://404.com here] and extract)'''<pre>./configure
-make
-sudo make install</pre>
-</div>
-</div>
-Hi, do you think it's a good idea to make a template showing how to install each tool on each system (e.g debian: apt-get install mytoolname) It could look like the toolbox i've constructed, displayed on the right. --[[User:Stinkfly|Stinkfly]] 05:45, 2 September 2007 (CDT)
-
-:I think the users of a given system know ''very well'' how they should install things. This mainly because you need to have some experience on the matter to be elegible for os development in the first place. Its hardly a frequently asked question either. - [[User:Combuster|Combuster]] 15:15, 4 September 2007 (CDT)
-::I have to agree with Combuster. This wiki's not here to teach how to use an OS, but how to make one. ;) --Alboin
-````
-
 <a id="w002160"></a>
 
 ## W002160 — Libsupcxx
@@ -9217,39 +7354,6 @@ You can use your libsupc++ to get exception handling and RTTI in a C++ kernel (n
 somewhere in your kernel will keep libgcc happy, because it expects these bits to be provided by the standard library (which you aren't linking into your kernel - but you can provide them in your libk).  Libgcc expects a number of (simple) C library functions to be provided by your kernel, including abort, malloc, free, memcpy, memset and strlen.  Libsupc++ also requires write, fputs, fputc, fwrite, strcpy and strcat for debugging output.
 
 [[Category:Tutorials]]
-````
-
-<a id="w002161"></a>
-
-## W002161 — Category:Interrupts
-
-Bron-ID: W002161
-Namespace: Category (14)
-Revisie: 4525 | Datum: 2007-09-06T04:33:36Z
-Bron: https://wiki.osdev.org/Category:Interrupts
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AInterrupts&oldid=4525
-
-````text
-Information about interrupts on x86 systems.
-PIC, IRQ, IDT, etc are covered here. (or they will be in future).
-
-[[Category:Hardware]]
-[[Category:X86]]
-````
-
-<a id="w002163"></a>
-
-## W002163 — Category talk:Tutorials
-
-Bron-ID: W002163
-Namespace: Category talk (15)
-Revisie: 4542 | Datum: 2007-09-08T21:20:30Z
-Bron: https://wiki.osdev.org/Category_talk:Tutorials
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category_talk%3ATutorials&oldid=4542
-
-````text
-I am not sure exactly who the target of the tutorials category is aimed at, nor at to what the content is expected to be.  I have added a few tutorials on cross compiling binutils and libsupc++, and there is also a porting newlib topic here.  These are compeltely different types of tutorials from the barebones kernel tutorials, and I was wondering whether it would make more sense to have different categories, e.g. beginner's kernel tutorials (getting started, protected mode, printing to the screen), more advanced tutorials (scheduling, ipc etc) and then user mode tutorials which the libsupc++, newlib and possible binutils tutorials could go to.
-[[User:Jnc100|John]] 16:20, 8 September 2007 (CDT)
 ````
 
 <a id="w002164"></a>
@@ -9622,34 +7726,6 @@ There are several steps that conclude in running '<tt>autoconf</tt>' or '<tt>aut
 [[Category:Tutorials]]
 ````
 
-<a id="w002165"></a>
-
-## W002165 — User:Jnc100
-
-Bron-ID: W002165
-Namespace: User (2)
-Revisie: 4550 | Datum: 2007-09-10T22:16:08Z
-Bron: https://wiki.osdev.org/User:Jnc100
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AJnc100&oldid=4550
-
-````text
-{{Special:Prefixindex/User:Jnc100/}}
-````
-
-<a id="w002166"></a>
-
-## W002166 — Talk:Specifications
-
-Bron-ID: W002166
-Namespace: Talk (1)
-Revisie: 4553 | Datum: 2007-09-11T05:33:04Z
-Bron: https://wiki.osdev.org/Talk:Specifications
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ASpecifications&oldid=4553
-
-````text
-Did anyone happen to save copies of the mouse info? 3 out of the 5 links are dead. [[User:Bewing|Bewing]] 00:33, 11 September 2007 (CDT)
-````
-
 <a id="w002167"></a>
 
 ## W002167 — Talk:OS Specific Toolchain
@@ -9761,36 +7837,6 @@ This makes lib_a_LIBADD empty, and therefore never compiles your syscalls. The s
 It was a rather annoying bug to track down. I'm not sure of the ramifications of ignoring the MAY_SUPPLY_SYSCALLS macro, but I am currently ignoring it and newlib is compiling happily. I assume this is happening because the configure script/automake makes two passes. First evaluating assignments and adding them all to the script, then second evaluating all conditionals and adding remaining assignments to the script. So on pass one, all the variables are dumped into the Makefile, then the if block is tested and extra_objs is placed inside the Makefile after all the other assignments (which in this case is a problem). --[[User:Caleb1994|Caleb1994]] 17:11, 4 September 2014 (CDT)
 ````
 
-<a id="w002168"></a>
-
-## W002168 — User:Jnc100/OS Specific Toolchain
-
-Bron-ID: W002168
-Namespace: User (2)
-Revisie: 4565 | Datum: 2007-09-13T17:21:59Z
-Bron: https://wiki.osdev.org/User:Jnc100/OS_Specific_Toolchain
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AJnc100%2FOS_Specific_Toolchain&oldid=4565
-Doorverwijzing: OS Specific Toolchain
-
-````text
-#REDIRECT [[OS Specific Toolchain]]
-````
-
-<a id="w002169"></a>
-
-## W002169 — User talk:Jnc100/OS Specific Toolchain
-
-Bron-ID: W002169
-Namespace: User talk (3)
-Revisie: 4567 | Datum: 2007-09-13T17:21:59Z
-Bron: https://wiki.osdev.org/User_talk:Jnc100/OS_Specific_Toolchain
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AJnc100%2FOS_Specific_Toolchain&oldid=4567
-Doorverwijzing: Talk:OS Specific Toolchain
-
-````text
-#REDIRECT [[Talk:OS Specific Toolchain]]
-````
-
 <a id="w002170"></a>
 
 ## W002170 — Plug-and-Play
@@ -9835,20 +7881,6 @@ There are PnP specifications for the following:
 
 [[Category:Hardware Detection]]
 [[Category:X86]]
-````
-
-<a id="w002171"></a>
-
-## W002171 — Talk:Plug-and-Play
-
-Bron-ID: W002171
-Namespace: Talk (1)
-Revisie: 4612 | Datum: 2007-09-16T21:24:48Z
-Bron: https://wiki.osdev.org/Talk:Plug-and-Play
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3APlug-and-Play&oldid=4612
-
-````text
-I moved the contents of "Where Can I Find More Info On PNP" to the Plug-and-Play article under the headline "Resources". This is to retain consistancy throughout the wiki.--[[User:MessiahAndrw|MessiahAndrw]] 16:24, 16 September 2007 (CDT)
 ````
 
 <a id="w002172"></a>
@@ -9916,34 +7948,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AMessiahAndrw&oldid=25
 
 ````text
 
-````
-
-<a id="w002174"></a>
-
-## W002174 — Talk:OSFAQ Foreword
-
-Bron-ID: W002174
-Namespace: Talk (1)
-Revisie: 4836 | Datum: 2007-11-14T07:03:40Z
-Bron: https://wiki.osdev.org/Talk:OSFAQ_Foreword
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AOSFAQ_Foreword&oldid=4836
-
-````text
-== Merge and deletion ==
-Most of the contents contained here is also present in [[Getting Started]], be it that this page is far more aggressive on what the readers are to know. For that there are a few points to discuss:
-* Should we need to spice up [[Getting Started]] to some extent as it is very mild opposed to the original edition of the requirements page (this one)? I think that we should make sure that the requirements listed are minimal, rather than just recommended.
-* Should we add some requirement about knowledge regarding the toolchain? (IMO that is a must if you use something other than GCC / binutils / assembler)
-* Any objections for deleting this article (after reaching consensus on the previous items)
-- [[User:Combuster|Combuster]] 09:07, 17 September 2007 (CDT)
-
-I think that's a good idea (TM). Spicing up Getting Started in some sections would certainly not be objectionable, especially the areas about required knowledge. That list for required knowledge (on the GS page) also needs to be extended a lot. IMHO, Linux and UNIX experience could be seperated as well. One of those items should definitely be knowledge about toolsets/utilities. I say go for it. [[User:Yayyak|Yayyak]] 17:59, 17 September 2007 (CDT)
-
-As the original author, I have no objections to a merge / deletion. It was a "spice up" to [[Getting Started]] because of the high numbers of kids "oh yeee, /me going to write own op sys" in the forum back on MT. If some of that "spice" makes it into [[Getting Started]], the objective has been reached. [[User:Solar|Solar]] 04:10, 20 September 2007 (CDT)
-
-I've thrown [[Getting Started|a few spices]] into the mix, your thoughts? - [[User:Combuster|Combuster]] 07:25, 20 September 2007 (CDT)
-:So......Can this page be deleted? --Alboin
-
-Yes, IMHO. --[[User:Yayyak|Yayyak]] 01:03, 14 November 2007 (CST)
 ````
 
 <a id="w002175"></a>
@@ -10230,360 +8234,6 @@ void rtl8139_handler(uint8_t isr, uint64_t error, uint64_t irq) {
 [[de:RTL8139]]
 ````
 
-<a id="w002177"></a>
-
-## W002177 — Talk:Resources/Merge Archive
-
-Bron-ID: W002177
-Namespace: Talk (1)
-Revisie: 4690 | Datum: 2007-09-26T21:11:57Z
-Bron: https://wiki.osdev.org/Talk:Resources/Merge_Archive
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AResources%2FMerge_Archive&oldid=4690
-
-````text
-== Archived discussions from OSRC ==
-Why do we have this page? Wouldn't it be enough just to put a link in quicklinks or something? --Alboin
-:Mostly legacy.  Once the two wikis are converted to the new format, their content will likely be merged together and reorganized.  [[User:Almafeta|Almafeta]] 18:18, 9 April 2007 (CDT)
-
-===Merger===
-This page was slated for merger. Here: [[Talk:Resources]]. Should it be moved back into PFR? (I'm thinking it doesn't really matter, but nevertheless. I thought I'd make note of it just in case someone was to revamp it.) --Alboin
-:Sorry, didn't see that. I support the mergers. [[User:Yayyak|Yayyak]] 00:46, 31 August 2007 (CDT)
-
-
-== Archived discussion from Quick Links ==
-Can we remove this page? I moved all the information to [[Specifications]] on the main page. (Most of it, that is. There were some dead links, and I removed all of the forum links. (How does one find those on the new forum?)) --Alboin
-
-I think a wider discussion is needed as there are several pages involved: [[Quick Links]] [[Specifications]] [[OSRC]] [[Resources]] and probably more. I think merging the lot into one [[Resources]] page with the appropriate subheaders would be good. Many off-site links are already present in various articles so having several pages dedicated to external links is not good for organisation. Having [[Specifications|specs]] and [[Resources|other resources]] in separate pages is arguable though. - [[User:Combuster|Combuster]] 17:08, 10 April 2007 (CDT)
-:[[Resources]] is everything that is not a pure hardware specification, which go in [[Specifications]]. I think there's a clear distinction between the two. I am not sure about merging them... --Albion
-I'm liking your idea about just a [[Resources]] page. Being, if someone's looking for information on Video hardware, they can just search for video and go to the links at the bottom of the page. Having a page '''just''' for [[Specifications]] is redundant. I think just a short and sweet [[Resources]] page would do, with non specific abstract links like osdev and OSRC. --Alboin
-:Just noticed [[Links]]. --Alboin
-:Also [[Kernels With Source]] --Alboin
-
-I do not think Specifications redundant. Having a list with properly documentated hardware helps picking an OS developers' next goal. Since a large merge seems a good thing, I move this discussion to [[Talk:Resources]] where everything should end up. - [[User:Combuster|Combuster]] 12:33, 10 July 2007 (CDT)
-
-== Archived discussion from Specifications ==
-Did anyone happen to save copies of the mouse info? 3 out of the 5 links are dead. [[User:Bewing|Bewing]] 00:33, 11 September 2007 (CDT)
-````
-
-<a id="w002178"></a>
-
-## W002178 — Talk:Resources/Archive
-
-Bron-ID: W002178
-Namespace: Talk (1)
-Revisie: 4689 | Datum: 2007-09-26T21:00:49Z
-Bron: https://wiki.osdev.org/Talk:Resources/Archive
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AResources%2FArchive&oldid=4689
-
-````text
-
-==Operating System Programming Tools==
-I suggest we insure that everything in this section is in [[:Category:Tools]], and then remove the section. Anyone else have an opinion? -[[User:Jhawthorn|Jhawthorn]] 12:54, 26 June 2007 (CDT)
-
-:Yes, I agree. The tool listing does not belong in the Resources page. - [[User:Combuster|Combuster]] 16:57, 26 June 2007 (CDT)
-
-::It seems [[YASM]] ended up missing. Created the article as part of the double-check. Everything looks fine now - [[User:Combuster|Combuster]] 02:55, 27 June 2007 (CDT)
-
-== Image tools ==
-I'd like to see some more disk-image tools. The only one I know of that supports floppy disks is WinImage.
---[[User:MessiahAndrw|MessiahAndrw]] 23:44, 24 June 2007 (CDT)
-:Have you checked [[:Category:Disk Image Utilities]]? -[[User:Jhawthorn|Jhawthorn]] 00:06, 25 June 2007 (CDT)
-
-==Organization==
-Things to think about for organisation:
-
-* Add pascal/ada/basic/whatever compilers?
-* split compilers into realmode, pmode and longmode?
-* Other architectures
-
-how about tagging each compiler with what architecture (subset) it supports
-
-''- Combuster''
-
-== Compiler Comparison ==
-
-I think the compiler details like architecture supported should go in [[Tool_Comparison]]
-''- Chase''
-````
-
-<a id="w002179"></a>
-
-## W002179 — NMI
-
-Bron-ID: W002179
-Namespace: Main (0)
-Revisie: 4697 | Datum: 2007-09-26T21:43:19Z
-Bron: https://wiki.osdev.org/NMI
-Revisie-URL: https://wiki.osdev.org/index.php?title=NMI&oldid=4697
-Doorverwijzing: Non Maskable Interrupt
-
-````text
-#REDIRECT [[Non Maskable Interrupt]]
-````
-
-<a id="w002181"></a>
-
-## W002181 — User:Ucosty
-
-Bron-ID: W002181
-Namespace: User (2)
-Revisie: 4718 | Datum: 2007-10-02T17:24:07Z
-Bron: https://wiki.osdev.org/User:Ucosty
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AUcosty&oldid=4718
-
-````text
-I'm currently working on gridOS. I should put the sources on a website or something at some stage...
-````
-
-<a id="w002182"></a>
-
-## W002182 — Talk:How To Ask Questions
-
-Bron-ID: W002182
-Namespace: Talk (1)
-Revisie: 4731 | Datum: 2007-10-16T22:41:36Z
-Bron: https://wiki.osdev.org/Talk:How_To_Ask_Questions
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHow_To_Ask_Questions&oldid=4731
-
-````text
-The OSID database link (http://oslib.codymays.net/index.php?page=4) appears to be dead for me. --[[User:MessiahAndrw|MessiahAndrw]] 09:13, 15 October 2007 (CDT)
-:Same here. --Alboin
-::It's been down for a few years. I think that the Projects page could be suggested as a replacement? [[User:Yayyak|Yayyak]] 01:16, 16 October 2007 (CDT)
-:::Yeah. It's probably more up to date anyway. ;) --Alboin
-````
-
-<a id="w002184"></a>
-
-## W002184 — User:Combuster/FAQ Rebuild
-
-Bron-ID: W002184
-Namespace: User (2)
-Revisie: 5507 | Datum: 2008-06-01T02:37:20Z
-Bron: https://wiki.osdev.org/User:Combuster/FAQ_Rebuild
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ACombuster%2FFAQ_Rebuild&oldid=5507
-
-````text
-''This is an attempt at rebuild a faq-style index based off MT ideas. - [[User:Combuster|Combuster]] 04:45, 23 October 2007 (CDT)''
-
-==Introduction==
-'''Basic Information'''
-* Foreword? <- this is IMPORTANT!
-* Introduction
-* Avoid beginner mistakes
-* Getting started
-* What order should I make things in?
-* What is a kernel--shell--GUI--etc.
-
-'''Environment'''
-* How kernel, compiler, and C library work together
-* Things you can not do with C (See also Interrupt Service Routines!)
-* Can I use some language other than C?
-* Doing a kernel in C++
-* Doing a kernel in Pascal
-* Sample inline functions
-* Using the Bios or not using the Bios ? ...
-* Using inline assembly
-
-'''Booting and Setup'''
-
-* Boot Sequence
-* Diskless Booting
-* The BabyStep tutorial
-* GDT For Dummies
-* Interrupts For Dummies
-* Getting Keyboard Input
-
-'''Testing and debuging'''
-
-* How do I test (and avoid crashing my disk while doing so)
-* How do I use a debugger with my OS
-* Is it possible to use Unit Testing with my OS
-* Help! My kernel crashed! (guru meditation in a nutshell)
-
-== Design Considerations ==
-'''[[Kernel]] Models'''
-* [[Monolithic Kernel]]
-* [[Microkernel]]
-* [[Exokernel|Exokernels]] and their kind (including Nanokernels, Cache Kernels, Virtualizing Kernels, ...)
-* [[Modular Kernel]]
-
-'''Task Models'''
-
-* Monotasking Systems
-* Multitasking Systems
-* Real-Time Systems
-
-'''Memory and Resource Management'''
-
-* Physical, Virtual, Paging, help?!?
-* What segments are About?
-* Allocating and freeing memory
-* File management
-* Algorithms and tips for memory management
-
-'''Scheduling'''
-
-* Tasks, processes and threads
-* Context switching
-* Scheduling algorithms
-* Multiprocessor scheduling
-* Sleeping and waiting processes
-
-'''Process Sychronization / Inter-Process Communication'''
-
-* Semaphores, mutexes, spinlocks et al.
-* Signals
-* Message passing
-* Shared memory
-* Remote procedure calls
-
-==Tools==
-'''[[Bootloaders]]'''
-
-* [[GRUB]]
-* [[LILO]]
-* [[XOSL]] - Extended Operating System Loader
-* System Commander
-* Boot Magic
-* Rolling your own Bootloader
-
-'''[[:Category:Compilers|Compilers]]'''
-
-* Watcom C/C++
-* Visual C/C++
-* [[GCC]]
-** Using GCC Under Unix and Linux
-** Using GCC Under Windows
-** DJGPP
-** Cygwin
-** MinGW and Dev-C++
-** Building a [[GCC Cross-Compiler]]
-** Porting GCC to Your OS
-** Calling conventions of GCC for x86 Systems
-* OtherCompilers
-
-'''Assemblers'''
-
-* [[GAS|GNU as]]
-* [[FASM]]
-* [[NASM]]
-* Differences Between AT&T and Intel assembler formats
-
-'''Linkers'''
-* ld
-* ar
-
-'''Emulators'''
-* VMWare PC Emulator
-* [[Bochs]] (i386) PC emulator
-* SimICS
-* [[QEMU]]
-* Microsoft Virtual PC
-
-'''Working with Disk Images'''
-* ...under Linux
-* ...under FreeBSD
-* ...under MacOS X
-* ...under Windows
-
-==Reference Information==
-'''Executable File Types'''
-
-'''Filesystems'''
-* [[FAT|FAT12 Details]]
-* AmigaFFS Details
-
-===Hardware ===
-'''CPU'''
-* AMD K6 writeback optimisations
-* How can I tell CPU speed ?
-* Model-specific register
-* Sample inline functions
-* Tell me about x86 64 bits CPU ...
-* The IA32 architecture family
-* What is v8086 mode?
-* [[CPU Bugs]]
-
-'''Memory'''
-* How do I determine the amount of RAM?
-* Why cant I access all my memory?
-
-'''IRQ's and Exceptions, PIC, NMI, APIC, OPIC'''
-* Can I remap the PIC?
-* Getting Keyboard Input
-* Help!? I can't get interrupts working
-* How do I know if an IRQ or exception is firing?
-* Interrupt service routines
-* Interrupts for dummies
-* So whats the [[Non-Maskable Interrupt|NMI]] then?
-* Tell me about the APIC
-* Tell me about the OPIC
-* What is the PIC?
-
-'''Video'''
-* [[Accelerated Graphic Cards|Accelerated graphic cards]]
-* How do I detect if I have a colour or monochrome monitor?
-* How do I draw things in protected mode?
-* How do I move the cursor when I print?
-* How do I output text to the screen in protected mode?
-* VGA [[VGA Resources|Links]] and [[VGA Hardware|Documentation]]
-  
-'''Storage devices'''
-* ATAPI CDRom
-* DMA
-* Floppy driver
-
-'''Plug and Play'''
-* I heard you can do PNP calls with the BIOS in Protected Mode?
-* Where can I find programming info on PNP?
-
-'''PCI, USB and things like this ...'''
-* [[AGP]] information
-* And what about [[USB]] ?
-* I heard you can do PCI calls with the BIOS in Protected Mode?
-* PCI Section of Pentium VME
-* [[USB Tutorial]]
-* Where can I find programming info on [[PCI]]?
-
-'''Network cards and communicating devices'''
-* [[3c556]]
-* [[Serial ports]]
-* [[Ne2000]]
-
-'''Non-ix86 Development'''
-* [[:Category:PowerPC|PowerPC]]
-
-== Resources ==
-
-* Books on OS Development
-* Assembler language
-* Some small kernels with source
-* BareBones - a minimalistic example of how to get from GRUB into C space.
-* BareBonesC++ - well, guess. :-)
-* Disk Image with preinstalled GRUB
-* Chip Numbers, Acronyms and Things
-* [[Resources|Links]]
-
-== Forum Information etc. ==
-
-* [[How To Ask Questions|How to ask questions]]
-````
-
-<a id="w002185"></a>
-
-## W002185 — AGP Information
-
-Bron-ID: W002185
-Namespace: Main (0)
-Revisie: 4747 | Datum: 2007-10-23T10:07:33Z
-Bron: https://wiki.osdev.org/AGP_Information
-Revisie-URL: https://wiki.osdev.org/index.php?title=AGP_Information&oldid=4747
-Doorverwijzing: AGP
-
-````text
-#REDIRECT [[AGP]]
-````
-
 <a id="w002187"></a>
 
 ## W002187 — ISA
@@ -10787,55 +8437,6 @@ The first link is a great general reference for other NIC chipsets as well becau
 [[Category:Standards]]
 ````
 
-<a id="w002189"></a>
-
-## W002189 — OSDev Wiki talk:About
-
-Bron-ID: W002189
-Namespace: OSDev Wiki talk (5)
-Revisie: 4795 | Datum: 2007-10-29T14:36:46Z
-Bron: https://wiki.osdev.org/OSDev_Wiki_talk:About
-Revisie-URL: https://wiki.osdev.org/index.php?title=OSDev_Wiki_talk%3AAbout&oldid=4795
-
-````text
-== Still running Solaris? ==
-
-Didn't chase recently switch from Solaris to Linux? Netcraft seems to think so.. [http://uptime.netcraft.com/up/graph?site=www.osdev.org See Here] --[[User:Brynet-Inc|Brynet-Inc]] 14:04, 28 October 2007 (CDT)
-:http://www.osdev.org/phpBB2/viewtopic.php?t=13865&highlight=linux I'd like to know which version before I edit the About page. Maybe Chase knows? [[User:Yayyak|Yayyak]] 22:35, 28 October 2007 (CDT)
-
-For now the system is running CentOS 4.4 with OpenVZ. Inside of OpenVZ I'm running Fedora Core 6 which is being used to host the site. -[[User:Chase|Chase]] 09:36, 29 October 2007 (CDT)
-````
-
-<a id="w002190"></a>
-
-## W002190 — User talk:A-OS
-
-Bron-ID: W002190
-Namespace: User talk (3)
-Revisie: 4810 | Datum: 2007-11-02T07:18:42Z
-Bron: https://wiki.osdev.org/User_talk:A-OS
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AA-OS&oldid=4810
-
-````text
-
-````
-
-<a id="w002191"></a>
-
-## W002191 — Talk:IDT2
-
-Bron-ID: W002191
-Namespace: Talk (1)
-Revisie: 4865 | Datum: 2007-11-14T21:43:25Z
-Bron: https://wiki.osdev.org/Talk:IDT2
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AIDT2&oldid=4865
-
-````text
-It seems that [[IDT]] has all the contents of this article (and this article looks kindof looted), however a formal discussion is missing. After completing [[IDT]], I think that everything contained here is present in that article, so this article can be euthanised. Confirmations welcome - [[User:Combuster|Combuster]] 05:39, 14 November 2007 (CST)
-:Oh, by all means! Anything to remove the last page from PFR! :) --Alboin (By the way, this is a confirmation.)
-::Confirmation. BTW, nice work on removing all the other pages from PFR! I was trying to do one a day... and then BAM! --[[User:Yayyak|Yayyak]] 15:43, 14 November 2007 (CST)
-````
-
 <a id="w002193"></a>
 
 ## W002193 — File:Page dir.png
@@ -10848,171 +8449,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=File%3APage_dir.png&oldid=26
 
 ````text
 Page Directory Format
-````
-
-<a id="w002194"></a>
-
-## W002194 — File:Page table.png
-
-Bron-ID: W002194
-Namespace: File (6)
-Revisie: 4879 | Datum: 2007-11-15T20:12:27Z
-Bron: https://wiki.osdev.org/File:Page_table.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3APage_table.png&oldid=4879
-
-````text
-Page Table Image
-````
-
-<a id="w002195"></a>
-
-## W002195 — File:Gdt entry.png
-
-Bron-ID: W002195
-Namespace: File (6)
-Revisie: 4883 | Datum: 2007-11-16T01:27:51Z
-Bron: https://wiki.osdev.org/File:Gdt_entry.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AGdt_entry.png&oldid=4883
-
-````text
-GDT entry diagram for [[GDT]]
-````
-
-<a id="w002196"></a>
-
-## W002196 — File:Gdtr.png
-
-Bron-ID: W002196
-Namespace: File (6)
-Revisie: 4886 | Datum: 2007-11-16T01:39:22Z
-Bron: https://wiki.osdev.org/File:Gdtr.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AGdtr.png&oldid=4886
-
-````text
-GDTR Diagram
-````
-
-<a id="w002197"></a>
-
-## W002197 — File:Gdt bits.png
-
-Bron-ID: W002197
-Namespace: File (6)
-Revisie: 4887 | Datum: 2007-11-16T02:06:17Z
-Bron: https://wiki.osdev.org/File:Gdt_bits.png
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AGdt_bits.png&oldid=4887
-
-````text
-GDT Bits Diagram
-````
-
-<a id="w002198"></a>
-
-## W002198 — Template:Conversion
-
-Bron-ID: W002198
-Namespace: Template (10)
-Revisie: 4905 | Datum: 2007-11-20T09:37:39Z
-Bron: https://wiki.osdev.org/Template:Conversion
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AConversion&oldid=4905
-Doorverwijzing: Template:Help Us
-
-````text
-#REDIRECT [[Template:Help Us]]
-````
-
-<a id="w002200"></a>
-
-## W002200 — Category:MIPS
-
-Bron-ID: W002200
-Namespace: Category (14)
-Revisie: 4914 | Datum: 2007-11-20T10:20:16Z
-Bron: https://wiki.osdev.org/Category:MIPS
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AMIPS&oldid=4914
-
-````text
-The MIPS CPU architecture is used in computer architectures like SGI O2 and Octane systems, Nintendo N64 as well as the Sony Playstation and Playstation 2.
-
-[[Category:Platforms]]
-````
-
-<a id="w002202"></a>
-
-## W002202 — Talk:Hexadecimal Notation
-
-Bron-ID: W002202
-Namespace: Talk (1)
-Revisie: 4949 | Datum: 2007-11-26T09:47:03Z
-Bron: https://wiki.osdev.org/Talk:Hexadecimal_Notation
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AHexadecimal_Notation&oldid=4949
-
-````text
-== Replacing This Article ==
-I have worked on a new hexadecimal article at [[User:AJ/Hexadecimal Notation]] which is a bit more in-depth than the current version (which seems to be put on the wiki a while ago now). Could I get opinions on whether I could replace the existing article (after some tidying up)? I also plan to do binary (with bitwise compares etc...) and possibly decimal versions of the article too. If it's best, I'll ask this in the forums. --[[User:AJ|AJ]] 06:18, 23 November 2007 (CST)
-
-: What is missing in ''your'' version is how to convert between decimal and hex, you currently say nothing about getting the decimal value of a hex number, and you refer to printf for "converting" decimal to hex, which people will not always be able to use. For these reasons I say no for the time being. - [[User:Combuster|Combuster]] 15:16, 25 November 2007 (CST)
-
-: Fair enough - I'll work on it and add something about conversion to decimal. I'm sure I can't see where I suggest using printf to convert hex to decimal, though. The only place I see a reference to printf() is where I distinguish between printing Hex numbers with either capital or lowercase letters. --[[User:AJ|AJ]] 03:47, 26 November 2007 (CST)
-````
-
-<a id="w002204"></a>
-
-## W002204 — Bootf
-
-Bron-ID: W002204
-Namespace: Main (0)
-Revisie: 8657 | Datum: 2009-07-28T04:21:01Z
-Bron: https://wiki.osdev.org/Bootf
-Revisie-URL: https://wiki.osdev.org/index.php?title=Bootf&oldid=8657
-
-````text
-'''Bootf''' is a small [[FAT12]] floppy [[bootloader|bootloader]] for protected mode OS images, created by John Fine. It is also a coding sample for cramming lots of operations into very little code. The boot code on a FAT diskette or FAT partition is limited to 0x1C0 bytes (0x3E bytes are reserved at the beginning and 0x2 at the end of a 0x200 byte sector). BOOTF.ASM fits with 0x1A bytes to spare.
-
-== Features ==
-* Enables the A20 gate.
-* Switches to big real mode.
-* Computes the locations of the FAT, the root directory and the first cluster.
-* Reads in the root directory.
-* Scans the root directory for a specific file (KERNEL.BIN).
-* Reads in the FAT.
-* Reads the file (KERNEL.BIN) to RAM starting at physical 1Mb.
-* Builds two page tables and one page directory mapping:
-** The first 4Mb linear to the first 4Mb physical.
-** Linear FF800000 (where all my protected mode images start) to physical RAM starting at 1Mb.
-** Self map the page directory to the end of linear memory.
-* Switch to protected mode with paging turned on.
-* JMP to KERNEL.BIN at linear FF800000.
-
-== Limitations ==
-* Runs only on a 386+.
-* The FAT structure must be the first thing on the drive (no partitions). It just uses "reserved" sectors before the FAT, not "hidden" etc.
-* The sector size must be 512 bytes.
-* There are less than 256 sectors per fat (safe, since FAT12 has less than 4096*1.5 bytes per FAT).
-* LBN of root directory less than 65536 (safe in unpartitioned FAT12).
-
-== See Also ==
-=== External Links ===
-* [http://files.osdev.org/mirrors/geezer/johnfine/bootf02.zip Bootf02.zip] (Mirror)
-* [http://files.osdev.org/mirrors/geezer/johnfine/index.htm 'Official' Site] (Mirror)
-* [http://redir.no-ip.org/mirrors/my.execpc.com/~geezer/ Chris Giese OSDev] (Mirror)
-
-[[Category:Bootloaders]]
-````
-
-<a id="w002205"></a>
-
-## W002205 — User:Viral
-
-Bron-ID: W002205
-Namespace: User (2)
-Revisie: 4951 | Datum: 2007-11-28T09:34:30Z
-Bron: https://wiki.osdev.org/User:Viral
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AViral&oldid=4951
-
-````text
-Hello, I am Viral Patel from India. I have made an operating system called Taj Operating System in C++. Following is my home page:
-* [http://www.viralpatel.net Viral Patel's Home Page]
 ````
 
 <a id="w002207"></a>
@@ -11057,22 +8493,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=List_of_editors&oldid=26190
 * [http://www.vim.org/ Vim]
 
 [[Category:Tools]]
-````
-
-<a id="w002208"></a>
-
-## W002208 — Talk:List of editors
-
-Bron-ID: W002208
-Namespace: Talk (1)
-Revisie: 6990 | Datum: 2009-01-05T13:32:09Z
-Bron: https://wiki.osdev.org/Talk:List_of_editors
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AList_of_editors&oldid=6990
-
-````text
-IMHO the [[:Category:Editors]] exists for just this subject. If the sole purpose is to put up links then the [[resources]] page would be more appropriate.
-:Agreed. Any disagreement? [[User:Jackscott|Jackscott]] 22:14, 24 November 2008 (UTC)
-::I agree. There is no wikilinks to this page, it's not categorized (anymore) and it just contains links. Not really that useful IMHO. Everyone have their favorite editor. On the other hand it should be mentioned if there's an editor with special features geared towards developing operating systems. - [[User:Walling|Walling]] 13:32, 5 January 2009 (UTC)
 ````
 
 <a id="w002209"></a>
@@ -11173,25 +8593,6 @@ Books:
 
 [[Category:Kernel]]
 [[Category:Linux]]
-````
-
-<a id="w002210"></a>
-
-## W002210 — User talk:Crazygray1
-
-Bron-ID: W002210
-Namespace: User talk (3)
-Revisie: 5036 | Datum: 2008-01-04T20:19:00Z
-Bron: https://wiki.osdev.org/User_talk:Crazygray1
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3ACrazygray1&oldid=5036
-
-````text
-== Many-edit ==
-Would you please try and use the preview version instead of saving the pages lots of times until you got it right? Also, would you mind adding a meaningful summary each time you make a change. Every modification will appear on the changes list, and I think you can understand how 5 items on the same page without subject looks a lot like spam on my management tool. 
-
-Thanks in advance. - [[User:Combuster|Combuster]] 14:27, 1 January 2008 (CST)
-:Sorry about that. I'm kind of new to editing wiki's. --Crazygray1
-::Generally on these talk pages headers are used to seperate different discussions, and messages are tabbed with ':'s. Also, it's nice to sign your messages. --[[User:Alboin|Alboin]] 14:19, 4 January 2008 (CST)
 ````
 
 <a id="w002211"></a>
@@ -11790,22 +9191,6 @@ Note that UTF-8 means that the characters above 0x80 take up multiple bytes rath
 [[de:SFS]]
 ````
 
-<a id="w002213"></a>
-
-## W002213 — What filesystem should I use
-
-Bron-ID: W002213
-Namespace: Main (0)
-Revisie: 5034 | Datum: 2008-01-03T13:27:27Z
-Bron: https://wiki.osdev.org/What_filesystem_should_I_use
-Revisie-URL: https://wiki.osdev.org/index.php?title=What_filesystem_should_I_use&oldid=5034
-Doorverwijzing: File Systems
-
-````text
-#REDIRECT [[File Systems#File systems for OSDevers]]
-[[Category:FAQ]]
-````
-
 <a id="w002214"></a>
 
 ## W002214 — User talk:Chase
@@ -11818,20 +9203,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AChase&oldid=2916
 
 ````text
 
-````
-
-<a id="w002215"></a>
-
-## W002215 — Category:Human Interface Device
-
-Bron-ID: W002215
-Namespace: Category (14)
-Revisie: 5064 | Datum: 2008-01-28T04:43:09Z
-Bron: https://wiki.osdev.org/Category:Human_Interface_Device
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AHuman_Interface_Device&oldid=5064
-
-````text
-[[Category:Hardware]]
 ````
 
 <a id="w002216"></a>
@@ -11909,22 +9280,6 @@ SILO can only load images within the first 1GB of a disk. This means that partit
 [[Category:Bootloaders]]
 ````
 
-<a id="w002218"></a>
-
-## W002218 — User:Pietro10
-
-Bron-ID: W002218
-Namespace: User (2)
-Revisie: 5154 | Datum: 2008-02-25T23:05:04Z
-Bron: https://wiki.osdev.org/User:Pietro10
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3APietro10&oldid=5154
-
-````text
-Hi. I'm Pietro Gagliardi, and I am working on two operating systems.
-* One, which I'm writing myself, is going nowhere fast (ha). There's quite a bit of code from a tutorial that I want to change to handwritten code. I don't know how fast that will be. Then, I want to actually get multitasking <i>working</i>!
-* An operating system called MMURTL, which many people don't recommend, is my second project. I intend to rewrite the Assembly parts and make them into C. That'll wait a while.
-````
-
 <a id="w002220"></a>
 
 ## W002220 — Talk:System Calls
@@ -11969,58 +9324,6 @@ This might have been true when it was written, but most architectures seems to p
 ARM still uses software interrupts, apparently (swi).
 
 [[User:Demindiro|Demindiro]] ([[User talk:Demindiro|talk]]) 13:49, 16 November 2025 (UTC)
-````
-
-<a id="w002222"></a>
-
-## W002222 — Category:IDEs
-
-Bron-ID: W002222
-Namespace: Category (14)
-Revisie: 5169 | Datum: 2008-02-28T18:10:14Z
-Bron: https://wiki.osdev.org/Category:IDEs
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3AIDEs&oldid=5169
-
-````text
-A list of IDEs that can be used for OS Development
-
-[[Category:Tools]]
-````
-
-<a id="w002224"></a>
-
-## W002224 — User talk:Abuashraf
-
-Bron-ID: W002224
-Namespace: User talk (3)
-Revisie: 5171 | Datum: 2008-02-28T18:17:27Z
-Bron: https://wiki.osdev.org/User_talk:Abuashraf
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3AAbuashraf&oldid=5171
-
-````text
-==Deleting pages, and editing in general==
-'''PLEASE''', the Delete option is is only for content that is no longer needed. It shouldn't '''EVER''' be used because something doesnt work and you want to rewrite a page.
-
-Also, please read the [[Manual Of Style]], and look at other articles on how to make things look the way they should. If you're unsure about things you should not bulldoze over everything but instead ask on the forum.
-
-I cleaned up what could be cleaned up. The page histories however are gone, which is a Bad Thing.
-
-:- [[User:Combuster|Combuster]] 12:17, 28 February 2008 (CST)
-````
-
-<a id="w002225"></a>
-
-## W002225 — SMBIOS
-
-Bron-ID: W002225
-Namespace: Main (0)
-Revisie: 5210 | Datum: 2008-03-06T22:00:57Z
-Bron: https://wiki.osdev.org/SMBIOS
-Revisie-URL: https://wiki.osdev.org/index.php?title=SMBIOS&oldid=5210
-Doorverwijzing: System Management BIOS
-
-````text
-#REDIRECT [[System Management BIOS]]
 ````
 
 <a id="w002226"></a>
@@ -12305,70 +9608,6 @@ More details can be found in the Specification (see External Links)
 [[Category:Hardware Detection]]
 ````
 
-<a id="w002227"></a>
-
-## W002227 — Talk:Continuation Systems
-
-Bron-ID: W002227
-Namespace: Talk (1)
-Revisie: 5176 | Datum: 2008-03-05T01:23:24Z
-Bron: https://wiki.osdev.org/Talk:Continuation_Systems
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AContinuation_Systems&oldid=5176
-
-````text
-While not exactly identical, this article describes a system very much like Scheduler Activations.  These are described in [http://www.cs.washington.edu/homes/tom/pubs/sched_act.pdf this paper].  This system has actually been implemented, while continuation system have not (to the best of my knowledge).  I think the paper, while it is 27 pages long, gives a clearer picture of a very similar system.  There is also a quantitative discussion of the benefits of this system - something only possible if it's actually been implemented.
-
-If anyone has actually implemented continuations, perhaps you could post some benchmarks.  Otherwise it seems like we should include this as a subsection on a Scheduler Activations page.
---[[User:Speal|Speal]] 19:23, 4 March 2008 (CST)
-````
-
-<a id="w002228"></a>
-
-## W002228 — Talk:Synchronization Primitives
-
-Bron-ID: W002228
-Namespace: Talk (1)
-Revisie: 5601 | Datum: 2008-06-04T19:53:14Z
-Bron: https://wiki.osdev.org/Talk:Synchronization_Primitives
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3ASynchronization_Primitives&oldid=5601
-
-````text
-This page looks like it's actually about lock-based synchronization.  There is also a Semaphore page which gives details on binary and counting semaphores.  I think we should change this page's title to Lock-Based Synchronization.
---[[User:Speal|Speal]] 19:26, 4 March 2008 (CST)
-````
-
-<a id="w002229"></a>
-
-## W002229 — Long Mode
-
-Bron-ID: W002229
-Namespace: Main (0)
-Revisie: 5180 | Datum: 2008-03-05T01:55:25Z
-Bron: https://wiki.osdev.org/Long_Mode
-Revisie-URL: https://wiki.osdev.org/index.php?title=Long_Mode&oldid=5180
-Doorverwijzing: X86-64
-
-````text
-#REDIRECT [[x86-64]]
-````
-
-<a id="w002230"></a>
-
-## W002230 — User:Speal
-
-Bron-ID: W002230
-Namespace: User (2)
-Revisie: 5181 | Datum: 2008-03-05T02:05:52Z
-Bron: https://wiki.osdev.org/User:Speal
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ASpeal&oldid=5181
-
-````text
-I'm a college student studying Computer Science at the University of Minnesota.
-
-I am currently working on a 64 bit (x86) microkernel operating system in [http://www.digitalmars.com/d/ D]
-You can look at the source, download an ISO, and follow the development at [http://www.devlime.com my website].
-````
-
 <a id="w002231"></a>
 
 ## W002231 — Bochs VBE Extensions
@@ -12570,37 +9809,6 @@ For a custom QEMU BIOS I found that it is necessary to write the value 0x20 to t
 I've skimmed [[VGA Hardware]] but it does not seem to contain information about this particular value.
 
 [[User:Demindiro|Demindiro]] ([[User talk:Demindiro|talk]]) 16:57, 15 October 2025 (UTC)
-````
-
-<a id="w002234"></a>
-
-## W002234 — File:VGA gc write3.gif
-
-Bron-ID: W002234
-Namespace: File (6)
-Revisie: 5224 | Datum: 2008-03-12T15:12:59Z
-Bron: https://wiki.osdev.org/File:VGA_gc_write3.gif
-Revisie-URL: https://wiki.osdev.org/index.php?title=File%3AVGA_gc_write3.gif&oldid=5224
-
-````text
-VGA Write mode 3 schematics
-````
-
-<a id="w002236"></a>
-
-## W002236 — Category:Sound
-
-Bron-ID: W002236
-Namespace: Category (14)
-Revisie: 5234 | Datum: 2008-03-22T22:38:31Z
-Bron: https://wiki.osdev.org/Category:Sound
-Revisie-URL: https://wiki.osdev.org/index.php?title=Category%3ASound&oldid=5234
-
-````text
-This category includes articles about sound cards; the different varieties, how to program them and articles concerning driver development and implementation.
-{{main|Sound}}
-
-[[Category:Hardware]]
 ````
 
 <a id="w002237"></a>
