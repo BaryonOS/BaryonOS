@@ -119,7 +119,10 @@ def guest_matches(phase, group, result):
 
 def local_stream_hashes(directory: Path, report: dict) -> dict:
     raw = capture_source(directory / "result.json", directory).read_bytes()
-    hashes = json.loads(capture_source(directory / "stream-hashes.json", directory).read_bytes())
+    try:
+        hashes = json.loads(capture_source(directory / "stream-hashes.json", directory).read_bytes())
+    except FileNotFoundError:
+        raise ValueError("Missing stream-hashes.json. Please rerun the guest suite before capture.") from None
     if (not isinstance(hashes, dict) or set(hashes) != {"result_sha256", "serial_sha256", "stderr_sha256"}
             or hashes["result_sha256"] != sha256_bytes(raw) or json.loads(raw) != report):
         raise ValueError("Changed raw byte hash or guest report")

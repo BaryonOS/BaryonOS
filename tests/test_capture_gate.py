@@ -129,6 +129,15 @@ class CaptureGateArchive(unittest.TestCase):
                     capture_gate.capture("m2")
                 self.assertEqual(self._snapshot(), before)
 
+    def test_missing_stream_manifest_requires_a_new_run_without_exposing_its_path(self):
+        self._write_suite(valid_hash=True)
+        (self.build / "run/guest-1/stream-hashes.json").unlink()
+        before = self._snapshot()
+        with self.assertRaisesRegex(ValueError, r"^Missing stream-hashes\.json.*rerun") as caught:
+            capture_gate.capture("m2")
+        self.assertNotIn(str(self.build), str(caught.exception))
+        self.assertEqual(self._snapshot(), before)
+
     def test_private_stream_hashes_are_bound_to_the_exact_run_report(self):
         self._write_suite(valid_hash=True)
         path = self.build / "run/guest-1/result.json"
