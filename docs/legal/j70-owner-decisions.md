@@ -26,7 +26,7 @@ Background: [MPL transition assessment](j70-mpl-transition-assessment.md),
 
 | ID | Decision | Options |
 | --- | --- | --- |
-| **D-7** | Product name used in legal texts and trademark filings. | "Baryon OS" (current owner rule) as the word mark; also consider "BARYON" alone. J ran an availability check and reports it privately. |
+| **D-7** | Product name used in the licence texts. | "Baryon OS" (current owner rule). A name-clearance search was run on 2026-12-16; its results are given to the owner outside this repository. |
 | **D-8** | Preview expiry policy. | Fixed calendar end date per release; fixed period (for example 180 days) from the release date; or "until the next preview plus N days". J recommends a stated calendar end date per release, without technical enforcement. |
 | **D-9** | Whether the preview collects any personal data (crash reports, accounts, newsletter). | None by default (recommended). Any collection changes the consumer-law and GDPR analysis. |
 | **D-10** | Language of the licence for consumers. | English only, or English plus Dutch. J recommends adding a Dutch version for Dutch consumers. |

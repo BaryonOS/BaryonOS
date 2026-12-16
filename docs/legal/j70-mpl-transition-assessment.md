@@ -27,7 +27,8 @@ It does not apply the transition.
 
 | Fact | Evidence |
 | --- | --- |
-| The repository `BaryonOS/BaryonOS` is public. It was created on 2026-10-27. | `j-observed` (GitHub API, 2026-12-16) |
+| The repository `BaryonOS/BaryonOS` is public and was created on 2026-10-27. Its visibility history was not verified; this assessment assumes it has been public since creation (owner to confirm). | `j-observed` (GitHub API, 2026-12-16) for current visibility and creation date |
+| `LICENSE` was added new in `2ed4c0877`; no earlier licence file was renamed into it or deleted. | `j-observed` (`git show -M`, `git log --diff-filter=D`) |
 | MPL-2.0 was first applied on 2026-11-09 by commit `2ed4c0877` (#273). That commit added `LICENSE`, `LICENSING.md` and `MPL-2.0-FILES.txt`. | `j-observed` (`git log --diff-filter=A`) |
 | The register listed 868 files at `2ed4c0877` and lists 971 files at `c56e3b70e`. | `j-observed` |
 | Only 17 project files carry an `SPDX-License-Identifier: MPL-2.0` line. The register and `LICENSING.md` designate the rest. | `j-observed` |
@@ -61,7 +62,8 @@ trademark rights (§2.3).
    owner is therefore free to distribute **later** versions under any terms,
    including proprietary terms, insofar as the owner holds all rights in that
    code (section 4).
-3. Files published between 2026-10-27 and 2026-11-09 carried no open licence.
+3. Assuming the repository was public from creation (owner to confirm),
+   files published between 2026-10-27 and 2026-11-09 carried no open licence.
    For those versions, other users received only the rights in the GitHub
    Terms of Service for public content (see [the legal register](j70-legal-requirements-register.md)).
    Most of those files later entered the register, so their later public
@@ -97,7 +99,7 @@ rights. Git authorship does not prove copyright ownership
 | Category | Observation | Authority for proprietary terms (`judgement`) | Action |
 | --- | --- | --- | --- |
 | Human-authored project code and text | All human commit authors on `main` are identities of the project owner (`j-observed`, `git log` author names and addresses). | The owner, as a natural person. A later transfer to a company needs a written deed (Auteurswet art. 2(3)). | Owner confirms that no other person wrote, co-wrote or commissioned material (D-3). |
-| AI-assisted material | 629 commits carry a Claude co-author trailer, 64 a Copilot trailer and 26 a `copilot-swe-agent[bot]` trailer; earlier Codex sessions authored branches without a trailer (`j-observed`). | Copyright under EU law needs the author's own intellectual creation reflecting free and creative choices (CJEU C-5/08 *Infopaq*, C-145/10 *Painer*, C-683/17 *Cofemel*). Where the owner directed, selected, reviewed and revised the output, protection is plausible but unproven per file. | Do not claim exclusive copyright over material without human creative input. Rely on the licence contract (accepted at download and installation) for every distributed copy. Counsel question Q-3. |
+| AI-assisted material | 629 commits carry a Claude co-author trailer, 38 a `Copilot` trailer and 26 a `copilot-swe-agent[bot]` trailer (`j-observed`, trailer count on `main`). 168 merged pull requests came from `codex/*` branches; their commits carry no AI trailer (`j-observed`, `gh pr list --search head:codex`). | Copyright under EU law needs the author's own intellectual creation reflecting free and creative choices (CJEU C-5/08 *Infopaq*, C-145/10 *Painer*, C-683/17 *Cofemel*). Where the owner directed, selected, reviewed and revised the output, protection is plausible but unproven per file. | Do not claim exclusive copyright over material without human creative input. Rely on the licence contract (accepted at download and installation) for every distributed copy. Counsel question Q-3. |
 | Entirely AI-generated material | Git cannot distinguish it from AI-assisted material. Trailers record assistance, not the share of human creation. | May be unprotected by copyright. The owner may still distribute it under contract terms, but cannot stop independent reuse by someone who obtained it outside that contract. | Owner statement of working method (D-3). Keep confidential future code private so that contract and trade-secret protection apply (section 6). |
 | AI provider terms | Not yet verified per provider and plan. | Provider terms usually allocate output rights to the user as between the parties. They cannot create copyright where the law grants none. | Record the plans and terms in force for Anthropic, GitHub Copilot, OpenAI Codex and CodeRabbit (D-4). |
 | Bot contributions | `dependabot[bot]`: 23 commits, version and lock updates. `coderabbitai[bot]`: 12 commits, about 2,400 inserted lines, mostly documentation. `code-coverage-agent[bot]`: one commit, 884 lines (`j-observed`). | Version bumps are unlikely to be original works. CodeRabbit and coverage-agent text needs the provider's terms. | Review the 13 non-Dependabot bot commits; rewrite any material whose terms are unclear before the commercial release (D-4). |
@@ -134,7 +136,7 @@ The facts on GitHub plans, runners, CodeQL, Dependabot and merge queue are in
 
 | Option | Effect on licence exposure | Effect on development infrastructure | J assessment |
 | --- | --- | --- | --- |
-| **A. Freeze now, stay public.** Change `LICENSING.md` to a cut-off; new code is visible but not licensed. | Stops new MPL grants from the cut-off commit. Visible code still receives the GitHub Terms of Service grant (view and fork within GitHub), loses trade-secret status and becomes prior art against the owner's own patent filings. | Unchanged: public-repository runner, CodeQL and merge-queue terms continue. | Fastest effective step. Recommended as the immediate measure, with confidential work kept out of the public repository. |
+| **A. Freeze now, stay public.** One atomic change: move the MPL-2.0 text from `LICENSE` to `LICENSES/MPL-2.0.txt` and replace `LICENSE` with an "all rights reserved, source visible" notice; state the cut-off commit in `LICENSING.md` and freeze `MPL-2.0-FILES.txt`; replace the 17 MPL SPDX lines. Changing `LICENSING.md` alone would leave new versions declaring MPL-2.0. New code is then visible but not licensed. | Stops new MPL grants from the cut-off commit. Visible code still receives the GitHub Terms of Service grant (view and fork within GitHub), loses trade-secret status and becomes prior art against the owner's own patent filings. | Unchanged: public-repository runner, CodeQL and merge-queue terms continue. | Fastest effective step. Recommended as the immediate measure, with confidential work kept out of the public repository. |
 | **B. Make the repository private.** | Stops new grants and new visibility. Earlier MPL grants remain. | Private-repository terms apply: Actions minutes are metered against the Enterprise allowance, and CodeQL code scanning requires a paid GitHub product. | Strongest protection of new work, with recurring cost. Needs owner approval of cost. |
 | **C. Split repositories.** Private development repository; public repository with selected components, documentation and preview binaries. | New proprietary work stays confidential; published parts carry explicit terms. | Two sets of CI terms; the public part keeps public-repository benefits. | Recommended target state. It needs a migration plan from CI and Builder. |
 

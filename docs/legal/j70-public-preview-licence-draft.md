@@ -100,12 +100,15 @@ Release and versions published after the licence change.
 ### 6. Rights that this agreement does not limit
 
 Nothing in this agreement limits rights that the law does not allow to be
-excluded by contract. These include, insofar as applicable, the right of a
-lawful user to load, run and correct errors in the software, to make a
-back-up copy, to observe, study or test its functioning, and to decompile it
-where indispensable to achieve interoperability, under Articles 5(2), 5(3)
-and 6 of Directive 2009/24/EC and Articles 45j–45m of the Dutch Copyright Act
-(Auteurswet). Nothing in this
+excluded by contract. These include, insofar as applicable:
+
+a. the right of a lawful user to load, display and run the software and to
+   correct errors, under Article 5(1) of Directive 2009/24/EC and
+   Article 45j of the Dutch Copyright Act (Auteurswet); and
+b. the right to make a back-up copy, to observe, study or test the
+   functioning of the software, and to decompile it where indispensable to
+   achieve interoperability, under Articles 5(2), 5(3) and 6 of Directive
+   2009/24/EC and Articles 45k–45m of the Auteurswet. Nothing in this
 agreement limits your rights as a consumer under mandatory law.
 
 ### 7. Security research and vulnerability reports
@@ -194,8 +197,10 @@ or any other liability that cannot be excluded or limited by law.
 
 ### 13. Privacy
 
-A Preview Release sends no telemetry by default. It connects to a network
-only for functions you enable. Our privacy notice [link] explains what data we
+[Product behaviour to be confirmed by Builder and B for each release before
+this sentence is used: A Preview Release sends no telemetry by default and
+connects to a network only for functions you enable.] Our privacy notice
+[link] explains what data we
 receive when you download a release, report a bug or contact us.
 
 ### 14. Third-Party Components
@@ -242,6 +247,8 @@ Dutch version, D-10.]
 
 > **Baryon OS [version] — Public Preview.** Build `[identifier]`.
 > Unfinished software made available for testing until **[Preview End Date]**.
+> **This software does not comply with Regulation (EU) 2024/2847 (Cyber
+> Resilience Act) and is made available for testing purposes only.**
 > Not for production use. Free of charge for evaluation under the
 > [Baryon OS Public Preview Licence and Evaluation Agreement] — accept to
 > continue. Third-party notices: [link]. Privacy notice: [link].
@@ -249,8 +256,11 @@ Dutch version, D-10.]
 
 ## Annex B — Drafting notes for counsel
 
-- Clauses 4(d) and 4(e) must yield to clause 6; Dutch law voids contractual
-  terms that override the mandatory software exceptions.
+- Clauses 4(d) and 4(e) must yield to clause 6. Directive 2009/24/EC,
+  Article 8 second paragraph, makes terms contrary to Articles 5(2), 5(3)
+  and 6 null and void; the Auteurswet states the contract-proof rule
+  expressly only in Article 45j, second sentence. Counsel should confirm how
+  Dutch courts apply Articles 45k–45m in conformity with the Directive.
 - Clause 9.2 reflects the owner's privacy and offline principles. A technical
   expiry mechanism would need a separate owner decision, a privacy assessment
   and a changed clause 9.2.
