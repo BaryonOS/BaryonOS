@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       full_evidence:
-        description: 'Also retain raw images, frames and builds for 1 day'
+        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
         type: boolean
         default: false
       full_matrix:

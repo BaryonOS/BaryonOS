@@ -168,11 +168,12 @@ upload errors.
 
 ## Evidence and test packages
 
-All sixteen evidence workflows, including `ci.yml`, use
-`preserve-evidence`: first source-bound reports in the run log/summary, then
-a bounded compact artifact with three days of retention. Full selections
-can be requested manually with one day of retention. Windows test ZIPs
-remain available separately when both the package check and upload pass.
+The evidence workflows, including `ci.yml`, use `preserve-evidence` to
+record source-bound reports in the run log and summary, then upload a
+bounded compact artifact with three days of retention. Under the
+[D1 distribution pause](CI-EVIDENCE.md#full-archive-for-revalidation-during-the-distribution-pause),
+manual full selections are scanned on the runner. Full archives and
+Windows test ZIPs remain unavailable for download from these runs.
 
 The additional `qemu-smoke` selection contains only the known reports and
 text logs; its manual full selection also excludes raw disk images and

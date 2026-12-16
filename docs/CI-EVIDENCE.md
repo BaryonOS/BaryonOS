@@ -47,8 +47,8 @@ same leg), `switcher-scale1` and `switcher-scale2`. Each leg preserves its own
 proof pair; the `library` leg preserves the write and cold pairs separately.
 Required proof cannot be silently omitted for a missing file, individual-file
 limit or aggregate-budget limit. Each leg's final collection,
-`native-window-session-<leg>-evidence`, holds that leg's logs and manifests and
-offers its optional full archive. Host checks, the read-only compile and the
+`native-window-session-<leg>-evidence`, holds that leg's logs and manifests.
+Host checks, the read-only compile and the
 normal build with the Windows package keep their own collections. Phase
 collections add no duplicate raw archive or package upload.
 
