@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "7c9021262e4c14a7107af35db55dc8bb3083c298",
+  "assessment_basis": "parent_commit",
+  "branch": "p/u-orbitaal-s7-settings",
+  "task": "Keep Privacy reachable after direct category matches in filtered Settings.",
+  "previous_score": 46,
+  "summary": "U05 remains open and S08 is unchanged. Nineteen focused tests passed per locale. On the packaged QEMU desktop, keyboard selection after ss and over reached the same Privacy pane as rechten. Direct matches retained priority and reopening reset the filter. The disposable volume stayed unchanged. The supplementary session ended by host request. Trusted grants, recovery and user-scoped persistence remain outstanding."
+}
