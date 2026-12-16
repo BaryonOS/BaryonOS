@@ -32,8 +32,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: milestone-acceptance-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per PR, per main commit and per queue ref: a newer main push never cancels an older
+  # commit's acceptance run (owner decision 4, 16 Dec); only superseded PR runs are cancelled.
+  group: milestone-acceptance-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:

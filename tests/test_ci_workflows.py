@@ -2014,9 +2014,12 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 # A queue ref is refs/heads/gh-readonly-queue/..., so its group never cancels a
                 # pull_request or main run. The fallback form resolves to github.ref on a queue commit.
                 group = self.workflows[path]["concurrency"]["group"]
+                # The per-commit main form (CodeQL) also resolves to github.ref on a queue commit.
                 self.assertTrue("${{ github.ref }}" in group or (
                     "${{ github.event_name }}" in group
-                    and "${{ github.event.pull_request.number || github.ref }}" in group), group)
+                    and ("${{ github.event.pull_request.number || github.ref }}" in group
+                         or "${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha)"
+                         " || github.ref }}" in group)), group)
 
     def test_select_steps_plan_a_queue_commit_from_its_own_head_and_base(self):
         """#494: every select-ci step and BASE_REF use ci.yml's exact pull_request, merge_group and push values."""
