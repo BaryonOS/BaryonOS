@@ -169,7 +169,7 @@ fn collections(block: memory::OwnedHeapPages) {
         let mut text = String::new();
         text.try_reserve(4096).unwrap_or_else(|_| fail(35));
         for _ in 0..128 {
-            text.push_str("Baryon OS own memory.... ");
+            text.push_str("Baryon OS memory in use. ");
         }
         check(text.len() == 3200 && text.starts_with("Baryon OS"), 36);
         // Ordinary allocations must actually inhabit the newly grown extent.
