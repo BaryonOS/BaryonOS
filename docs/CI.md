@@ -75,6 +75,7 @@ No component test or native test case was removed for this change.
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
 | swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Native-system and Copilot |
+| JavaScript coverage | [c8 12.0.0](https://github.com/bcoe/c8/releases/tag/v12.0.0), locked registry packages | `.github/tools/coverage/` |
 
 Dependabot checks the CI Python requirements weekly and can open one version
 update at a time. Each update requires verification of the
@@ -108,6 +109,21 @@ are retained; any capacity problems must first be measured on the current run.
 `ubuntu-24.04` fixes the distribution, not every byte of GitHub's VM image.
 Setup therefore records `ImageOS`, `ImageVersion`, packages and firmware
 hashes. Existing host libraries may change with the runner image.
+
+### JavaScript coverage dependencies
+
+The host job installs the private reporting tool in runner temporary storage
+with `npm ci --ignore-scripts`. The lock records each package digest.
+The dependency ranges in test-exclude 8.0.0 omit the patched releases of
+[glob](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) and
+[minimatch](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+CI pins glob 15.0.5 and minimatch 11.0.13 for test-exclude until its upstream
+ranges allow patched versions. The locked packages use ISC, MIT, BSD-3-Clause
+and BlueOak-1.0.0 licences.
+Recheck them on each weekly proposal with `npm audit`, `npm audit signatures`
+and a comparison of both reports over the same UI and NAS V8 data.
+Generate the tool inventory with `npm sbom --sbom-format=cyclonedx` after
+the locked install in the temporary package directory. These dependencies are absent from the OS image.
 
 <a id="cache-zonder-overgeslagen-controles"></a>
 
