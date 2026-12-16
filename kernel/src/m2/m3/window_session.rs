@@ -578,6 +578,9 @@ pub(super) fn manifest(s: &mut State) {
             })
             .sum::<usize>();
     runtime().kernel_tables = s.kernel.owned_table_count();
+    // The TPM window stays supervisor-only in every process (fail-stop: isolation, not a TPM fault).
+    #[cfg(feature = "tpm-crb-core")]
+    super::tpm_fixture::manifest(s);
     serial::write(b"WINDOW:MANIFEST:PASS\n");
     #[cfg(feature = "native-hid-input-probe")]
     serial::write(b"HID:SYNTHETIC_REPORTS:ACTUAL_IPC\n");
@@ -904,6 +907,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         .checked_add(1)
         .unwrap_or_else(|| fail(b"RESTART_COUNTER"));
     construct_group(s);
+    #[cfg(feature = "tpm-crb-core")]
+    super::tpm_fixture::manifest(s);
     require(m4::engine().check_invariants(), b"RESTART_ENGINE");
     s.audit();
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
