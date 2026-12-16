@@ -78,6 +78,14 @@ pub const ARTIFACT_FILL_RIGHTS: u64 = ARTIFACT_FILL;
 /// no DMA, MMIO or device memory.
 pub const AUDIO: u64 = 1 << 21;
 pub const AUDIO_RIGHTS: u64 = AUDIO;
+/// U04 S3 (ADR-U04-ASSIST-RIGHTS-20261209 item 2): read one session's
+/// semantic view for the first-party accessibility broker. Manifest-only,
+/// non-delegable, scoped by the holder's fixed session binding.
+pub const ASSIST_READ: u64 = 1 << 22;
+/// U04 S3: request advertised actions in that session. `ASSIST_READ` never
+/// implies it, nor the reverse.
+pub const ASSIST_ACT: u64 = 1 << 23;
+pub const ASSIST_RIGHTS: u64 = ASSIST_READ | ASSIST_ACT;
 
 pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | BLOCK_RIGHTS
@@ -94,7 +102,8 @@ pub const KNOWN_RIGHTS: u64 = ALL_RIGHTS
     | SESSION_ISSUE
     | SESSION_OBSERVE
     | ARTIFACT_FILL_RIGHTS
-    | AUDIO_RIGHTS;
+    | AUDIO_RIGHTS
+    | ASSIST_RIGHTS;
 pub const MAX_LAUNCH_OBJECTS: usize = 8;
 pub const MAX_PROCESS_OBJECTS: usize = MAX_PROCESSES;
 pub const MAX_ENTROPY_OBJECTS: usize = 4;
@@ -124,7 +133,12 @@ pub const MAX_ARTIFACT_FILL_OBJECTS: usize = 1;
 const ARTIFACT_FILL_BASE: usize = SESSION_OBSERVE_BASE + MAX_SESSION_OBSERVE_OBJECTS;
 pub const MAX_AUDIO_OBJECTS: usize = 1;
 const AUDIO_BASE: usize = ARTIFACT_FILL_BASE + MAX_ARTIFACT_FILL_OBJECTS;
-const OBJECT_COUNT: usize = AUDIO_BASE + MAX_AUDIO_OBJECTS;
+// K (#928): one ASSIST object of each kind per session record.
+pub const MAX_ASSIST_READ_OBJECTS: usize = MAX_SESSION_OBJECTS;
+pub const MAX_ASSIST_ACT_OBJECTS: usize = MAX_SESSION_OBJECTS;
+const ASSIST_READ_BASE: usize = AUDIO_BASE + MAX_AUDIO_OBJECTS;
+const ASSIST_ACT_BASE: usize = ASSIST_READ_BASE + MAX_ASSIST_READ_OBJECTS;
+const OBJECT_COUNT: usize = ASSIST_ACT_BASE + MAX_ASSIST_ACT_OBJECTS;
 /// A03 first version: one active and one locked session (PROFILES-AND-USERS).
 pub const MAX_SESSION_OBJECTS: usize = 2;
 /// Session states reported by `session_of`/`session_query`. `FREE` and
@@ -751,6 +765,10 @@ pub struct Stats {
     pub retired_artifact_fill_objects: usize,
     pub audio_objects: usize,
     pub retired_audio_objects: usize,
+    pub assist_read_objects: usize,
+    pub retired_assist_read_objects: usize,
+    pub assist_act_objects: usize,
+    pub retired_assist_act_objects: usize,
     pub anchor_objects: usize,
     pub retired_anchor_objects: usize,
     pub state_digest: u64,
@@ -780,6 +798,8 @@ pub struct ProcessUsage {
     pub artifact_verify_objects: usize,
     pub artifact_fill_objects: usize,
     pub audio_objects: usize,
+    pub assist_read_objects: usize,
+    pub assist_act_objects: usize,
     pub anchor_objects: usize,
     pub available_handle_slots: usize,
     pub remaining_owned_endpoint_quota: usize,
@@ -805,6 +825,8 @@ pub struct Engine {
     session_observe: [EntropyObject; MAX_SESSION_OBSERVE_OBJECTS],
     artifact_fill: [EntropyObject; MAX_ARTIFACT_FILL_OBJECTS],
     audio: [EntropyObject; MAX_AUDIO_OBJECTS],
+    assist_read: [EntropyObject; MAX_ASSIST_READ_OBJECTS],
+    assist_act: [EntropyObject; MAX_ASSIST_ACT_OBJECTS],
     sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
@@ -909,6 +931,8 @@ impl Engine {
             session_observe,
             artifact_fill,
             audio,
+            assist_read,
+            assist_act,
             sessions,
             last_pid,
         } = self;
@@ -931,6 +955,8 @@ impl Engine {
         out.session_observe.copy_from_slice(session_observe);
         out.artifact_fill.copy_from_slice(artifact_fill);
         out.audio.copy_from_slice(audio);
+        out.assist_read.copy_from_slice(assist_read);
+        out.assist_act.copy_from_slice(assist_act);
         out.sessions.copy_from_slice(sessions);
         out.last_pid = *last_pid;
     }
@@ -955,6 +981,8 @@ impl Engine {
             session_observe: [EntropyObject::EMPTY; MAX_SESSION_OBSERVE_OBJECTS],
             artifact_fill: [EntropyObject::EMPTY; MAX_ARTIFACT_FILL_OBJECTS],
             audio: [EntropyObject::EMPTY; MAX_AUDIO_OBJECTS],
+            assist_read: [EntropyObject::EMPTY; MAX_ASSIST_READ_OBJECTS],
+            assist_act: [EntropyObject::EMPTY; MAX_ASSIST_ACT_OBJECTS],
             sessions: [Session::EMPTY; MAX_SESSION_OBJECTS],
             last_pid: 0,
         }
@@ -1074,6 +1102,30 @@ impl Engine {
     pub fn create_audio(&mut self, owner: u64) -> Result<u64, Error> {
         self.create_console_source(owner, AUDIO)
     }
+    /// U04 S3 manifest-only `ASSIST_READ` or `ASSIST_ACT` for the broker. The
+    /// owner must already be bound to a session: that immutable binding is
+    /// the object's scope (ADR item 3). A session has at most one live object
+    /// of each kind, so a second broker for the same session is refused.
+    pub fn create_assist(&mut self, owner: u64, right: u64) -> Result<u64, Error> {
+        let objects = match right {
+            ASSIST_READ => self.assist_read.as_slice(),
+            ASSIST_ACT => self.assist_act.as_slice(),
+            _ => return Err(Error::Invalid),
+        };
+        let binding = self.processes[self.process(owner)?].session;
+        if binding == Id::NONE {
+            return Err(Error::Type);
+        }
+        if objects.iter().any(|e| {
+            e.live
+                && self
+                    .process(e.owner)
+                    .is_ok_and(|p| self.processes[p].session == binding)
+        }) {
+            return Err(Error::Access);
+        }
+        self.create_console_source(owner, right)
+    }
     /// Manifest-only: one live, non-delegable object per domain.
     /// Only kernel bootstrap may select which domains receive a grant.
     pub fn create_anchor(&mut self, owner: u64, domain: u8) -> Result<u64, Error> {
@@ -1117,6 +1169,8 @@ impl Engine {
             SESSION_OBSERVE,
             ARTIFACT_FILL,
             AUDIO,
+            ASSIST_READ,
+            ASSIST_ACT,
         ]
         .contains(&rights)
         {
@@ -1152,6 +1206,8 @@ impl Engine {
             SESSION_OBSERVE => (self.session_observe.as_mut_slice(), SESSION_OBSERVE_BASE),
             ARTIFACT_FILL => (self.artifact_fill.as_mut_slice(), ARTIFACT_FILL_BASE),
             AUDIO => (self.audio.as_mut_slice(), AUDIO_BASE),
+            ASSIST_READ => (self.assist_read.as_mut_slice(), ASSIST_READ_BASE),
+            ASSIST_ACT => (self.assist_act.as_mut_slice(), ASSIST_ACT_BASE),
             _ => unreachable!("console-source selector was validated"),
         };
         let object = objects
@@ -1211,7 +1267,15 @@ impl Engine {
     }
     /// Returns the object key of the broker's audio output right.
     pub fn check_audio(&self, pid: u64, handle: u64) -> Result<u64, Error> {
-        self.check_console_source(pid, handle, AUDIO_BASE..OBJECT_COUNT, AUDIO)
+        self.check_console_source(pid, handle, AUDIO_BASE..ASSIST_READ_BASE, AUDIO)
+    }
+    /// Returns the object key of the broker's `ASSIST_READ` right.
+    pub fn check_assist_read(&self, pid: u64, handle: u64) -> Result<u64, Error> {
+        self.check_console_source(pid, handle, ASSIST_READ_BASE..ASSIST_ACT_BASE, ASSIST_READ)
+    }
+    /// Returns the object key of the broker's `ASSIST_ACT` right.
+    pub fn check_assist_act(&self, pid: u64, handle: u64) -> Result<u64, Error> {
+        self.check_console_source(pid, handle, ASSIST_ACT_BASE..OBJECT_COUNT, ASSIST_ACT)
     }
     /// Returns the manifest-bound domain and the object-generation key.
     pub fn check_anchor(&self, pid: u64, handle: u64) -> Result<(u8, u64), Error> {
@@ -1453,6 +1517,25 @@ impl Engine {
             binding.index as usize,
             binding.generation,
         ))
+    }
+    /// ADR-U04-ASSIST-RIGHTS item 5 (`0xD5 assist_of`): the ASSIST mask that
+    /// `target` holds and its session record. The mask is computed from the
+    /// target's live handles and is `ASSIST_RIGHTS`-only: no other right of
+    /// the PID is disclosed. Refusals are exactly those of `session_of`.
+    pub fn assist_of(
+        &self,
+        pid: u64,
+        observe: u64,
+        target: u64,
+    ) -> Result<(u64, SessionRecord), Error> {
+        let record = self.session_of(pid, observe, target)?;
+        let p = self.process(target).map_err(|_| Error::Closed)?;
+        let mask = self.processes[p].slots[1..]
+            .iter()
+            .filter(|s| self.node_live(s.node))
+            .fold(0, |m, s| m | self.nodes[s.node.index as usize].rights)
+            & ASSIST_RIGHTS;
+        Ok((mask, record))
     }
     pub fn session_query(&self, pid: u64, observe: u64, key: u64) -> Result<SessionRecord, Error> {
         self.session_observer(pid, observe)?;
@@ -2264,6 +2347,8 @@ impl Engine {
             .chain(self.session_observe.iter_mut())
             .chain(self.artifact_fill.iter_mut())
             .chain(self.audio.iter_mut())
+            .chain(self.assist_read.iter_mut())
+            .chain(self.assist_act.iter_mut())
         {
             if e.live && e.owner == pid {
                 e.open = false;
@@ -2412,8 +2497,14 @@ impl Engine {
         } else if i < AUDIO_BASE {
             let n = self.artifact_fill[i - ARTIFACT_FILL_BASE];
             n.live && n.generation == id.generation
-        } else if i < OBJECT_COUNT {
+        } else if i < ASSIST_READ_BASE {
             let n = self.audio[i - AUDIO_BASE];
+            n.live && n.generation == id.generation
+        } else if i < ASSIST_ACT_BASE {
+            let n = self.assist_read[i - ASSIST_READ_BASE];
+            n.live && n.generation == id.generation
+        } else if i < OBJECT_COUNT {
+            let n = self.assist_act[i - ASSIST_ACT_BASE];
             n.live && n.generation == id.generation
         } else {
             false
@@ -2451,8 +2542,12 @@ impl Engine {
             self.session_observe[i - SESSION_OBSERVE_BASE].open
         } else if i < AUDIO_BASE {
             self.artifact_fill[i - ARTIFACT_FILL_BASE].open
-        } else {
+        } else if i < ASSIST_READ_BASE {
             self.audio[i - AUDIO_BASE].open
+        } else if i < ASSIST_ACT_BASE {
+            self.assist_read[i - ASSIST_READ_BASE].open
+        } else {
+            self.assist_act[i - ASSIST_ACT_BASE].open
         }
     }
     fn allowed_rights(&self, id: Id) -> u64 {
@@ -2487,8 +2582,12 @@ impl Engine {
             SESSION_OBSERVE
         } else if i < AUDIO_BASE {
             ARTIFACT_FILL_RIGHTS
-        } else {
+        } else if i < ASSIST_READ_BASE {
             AUDIO_RIGHTS
+        } else if i < ASSIST_ACT_BASE {
+            ASSIST_READ
+        } else {
+            ASSIST_ACT
         }
     }
     fn object_refs(&mut self, id: Id) -> &mut u32 {
@@ -2523,8 +2622,12 @@ impl Engine {
             &mut self.session_observe[i - SESSION_OBSERVE_BASE].nodes
         } else if i < AUDIO_BASE {
             &mut self.artifact_fill[i - ARTIFACT_FILL_BASE].nodes
-        } else {
+        } else if i < ASSIST_READ_BASE {
             &mut self.audio[i - AUDIO_BASE].nodes
+        } else if i < ASSIST_ACT_BASE {
+            &mut self.assist_read[i - ASSIST_READ_BASE].nodes
+        } else {
+            &mut self.assist_act[i - ASSIST_ACT_BASE].nodes
         }
     }
     fn attach(&mut self, p: usize, s: usize, node: Id) -> u64 {
@@ -2714,6 +2817,8 @@ impl Engine {
             .chain(self.session_observe.iter_mut())
             .chain(self.artifact_fill.iter_mut())
             .chain(self.audio.iter_mut())
+            .chain(self.assist_read.iter_mut())
+            .chain(self.assist_act.iter_mut())
         {
             if e.live && e.nodes == 0 {
                 let (generation, retired) = advance(e.generation);
@@ -2774,6 +2879,10 @@ impl Engine {
             retired_artifact_fill_objects: 0,
             audio_objects: 0,
             retired_audio_objects: 0,
+            assist_read_objects: 0,
+            retired_assist_read_objects: 0,
+            assist_act_objects: 0,
+            retired_assist_act_objects: 0,
             anchor_objects: 0,
             retired_anchor_objects: 0,
             state_digest: self.state_digest(),
@@ -2858,6 +2967,14 @@ impl Engine {
         for e in &self.audio {
             s.audio_objects += usize::from(e.live);
             s.retired_audio_objects += usize::from(e.retired);
+        }
+        for e in &self.assist_read {
+            s.assist_read_objects += usize::from(e.live);
+            s.retired_assist_read_objects += usize::from(e.retired);
+        }
+        for e in &self.assist_act {
+            s.assist_act_objects += usize::from(e.live);
+            s.retired_assist_act_objects += usize::from(e.retired);
         }
         for e in &self.anchors {
             s.anchor_objects += usize::from(e.live);
@@ -2975,6 +3092,16 @@ impl Engine {
             .count();
         usage.audio_objects = self
             .audio
+            .iter()
+            .filter(|object| object.live && object.owner == pid)
+            .count();
+        usage.assist_read_objects = self
+            .assist_read
+            .iter()
+            .filter(|object| object.live && object.owner == pid)
+            .count();
+        usage.assist_act_objects = self
+            .assist_act
             .iter()
             .filter(|object| object.live && object.owner == pid)
             .count();
@@ -3107,6 +3234,8 @@ impl Engine {
             .chain(self.session_observe.iter())
             .chain(self.artifact_fill.iter())
             .chain(self.audio.iter())
+            .chain(self.assist_read.iter())
+            .chain(self.assist_act.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3256,6 +3385,8 @@ impl Engine {
             .chain(self.session_observe.iter())
             .chain(self.artifact_fill.iter())
             .chain(self.audio.iter())
+            .chain(self.assist_read.iter())
+            .chain(self.assist_act.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3411,6 +3542,8 @@ impl Engine {
             .chain(self.session_observe.iter())
             .chain(self.artifact_fill.iter())
             .chain(self.audio.iter())
+            .chain(self.assist_read.iter())
+            .chain(self.assist_act.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3560,6 +3693,8 @@ impl Engine {
             .chain(self.session_observe.iter())
             .chain(self.artifact_fill.iter())
             .chain(self.audio.iter())
+            .chain(self.assist_read.iter())
+            .chain(self.assist_act.iter())
         {
             for x in [
                 u64::from(e.generation),
@@ -3809,6 +3944,8 @@ impl Engine {
             (SESSION_OBSERVE_BASE, self.session_observe.as_slice()),
             (ARTIFACT_FILL_BASE, self.artifact_fill.as_slice()),
             (AUDIO_BASE, self.audio.as_slice()),
+            (ASSIST_READ_BASE, self.assist_read.as_slice()),
+            (ASSIST_ACT_BASE, self.assist_act.as_slice()),
         ] {
             for (i, e) in device.iter().enumerate() {
                 if e.generation == 0
@@ -4609,7 +4746,7 @@ mod digest_differential {
                 }
             }
             let snapshot = e.clone();
-            for set in 0..23 {
+            for set in 0..25 {
                 e = snapshot.clone();
                 match set {
                     0 => e.processes[15].slots[255].generation = u32::MAX,
@@ -4635,7 +4772,9 @@ mod digest_differential {
                     19 => e.artifact_map[0].owner = u64::MAX,
                     20 => e.artifact_verify[0].live = true,
                     21 => e.artifact_fill[0].owner = u64::MAX,
-                    _ => e.audio[0].owner = u64::MAX,
+                    22 => e.audio[0].owner = u64::MAX,
+                    23 => e.assist_read[0].owner = u64::MAX,
+                    _ => e.assist_act[0].owner = u64::MAX,
                 };
                 same(&e);
                 assert_ne!(e.state_digest(), baseline);
