@@ -645,6 +645,14 @@ pub enum Kind {
     Set,
 }
 
+/// Compositor report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN:
+/// 0 until a service reply is shown; then the SET1 value of the record the
+/// service confirmed, with `SHOWN`, plus `SHOWN_DEFAULTED` when the service had
+/// no saved record. Local defaults and failed requests never change it.
+pub const REPORT: u64 = 928;
+pub const SHOWN: u64 = 1 << 40;
+pub const SHOWN_DEFAULTED: u64 = 1 << 41;
+
 /// Client of the resident settings service (SET1). At most one request is in
 /// flight; a change requested meanwhile is dropped. State shown by the shell
 /// changes only through `Outcome::Applied`, so a failed, torn or unanswered
@@ -657,6 +665,8 @@ pub struct Client {
     /// Last record the service confirmed; keeps the text scale across SETs.
     committed: Option<record::Settings>,
     pending: Option<(proto::Request, Kind, u64)>,
+    /// The `REPORT` word of the last applied reply.
+    shown: u64,
 }
 
 impl Client {
@@ -668,6 +678,7 @@ impl Client {
             next_id: 1,
             committed: None,
             pending: None,
+            shown: 0,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -737,6 +748,12 @@ impl Client {
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
+        let defaulted = if status == proto::DEFAULTED {
+            SHOWN_DEFAULTED
+        } else {
+            0
+        };
+        self.shown = nieuw_os_settings_volume_example::encode(settings) | SHOWN | defaulted;
         Some(Outcome::Applied {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),
@@ -746,6 +763,10 @@ impl Client {
     /// True once the service has confirmed a stored record.
     pub const fn has_record(&self) -> bool {
         self.committed.is_some()
+    }
+    /// The `REPORT` word.
+    pub const fn report(&self) -> u64 {
+        self.shown
     }
     pub fn expire(&mut self, now: u64) -> Option<Outcome> {
         if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
