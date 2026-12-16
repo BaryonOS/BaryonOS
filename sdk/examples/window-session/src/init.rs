@@ -210,9 +210,12 @@ fn run() -> ! {
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
-                jobs.dispatch(tick(), |payload| {
+                if jobs.dispatch(tick(), |payload| {
                     native::send(run, &Outgoing::new(CONTROL, payload)?)
-                });
+                }) {
+                    // The kernel already reclaimed the pair; never advertise it again.
+                    local = None;
+                }
             }
             expire_job(&mut jobs, &mut local);
             jobs.deliver(boot.generation, active, |bytes| send_once(boot.comp, bytes));

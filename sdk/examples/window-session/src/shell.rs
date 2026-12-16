@@ -461,6 +461,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return true;
         }
         if payload == [AVAILABLE] && self.app_count == 5 && self.quantum.is_none() {
+            // The new row sits before Back: keep Back focused and drop a
+            // press whose target row moves.
+            if self.page == Page::Launcher {
+                if self.focus == self.app_count {
+                    self.focus += 1;
+                }
+                self.cancel_pointer();
+            }
             let mut line = TextBuf::new();
             line.set(UI.launcher_hint);
             self.quantum = Some(line);
@@ -971,7 +979,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Rect::new(
             panel.x + 24 * scale as i32,
             panel.y + 79 * scale as i32,
-            column - 48 * scale,
+            column.saturating_sub(48 * scale),
             Font::new(Size::Body, Weight::Regular, scale == 2).height(),
         )
     }
@@ -2064,6 +2072,17 @@ mod visual_interaction_tests {
             1,
         )
         .command
+    }
+    #[test]
+    fn menu_detail_never_underflows_on_narrow_panels() {
+        let shell = Shell::new(false);
+        for scale in [1, 2] {
+            for width in [0u32, 1, 47, 48, 95] {
+                let panel = Rect::new(0, 0, width * scale, 100 * scale);
+                let detail = shell.menu_detail_bounds(panel, scale);
+                assert_eq!(detail.width, width.saturating_sub(48) * scale);
+            }
+        }
     }
     #[test]
     fn search_controls_collapse_without_wrapping_on_narrow_panels() {

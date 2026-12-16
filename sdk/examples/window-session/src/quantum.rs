@@ -97,27 +97,38 @@ impl Jobs {
 
     /// Only EAGAIN guarantees no publication. Leave init free to drain
     /// the registry between attempts and charge the wait to the job.
+    /// Returns true when the kernel has already retired the fixed pair
+    /// (closed or revoked endpoint): init must stop dispatching.
     pub fn dispatch(
         &mut self,
         now: u64,
         send: impl FnOnce(&[u8]) -> Result<(), nieuw_os_sdk_runtime::Error>,
-    ) {
+    ) -> bool {
+        use nieuw_os_sdk_runtime::Error::Kernel;
         let Some((job, start)) = self.queued else {
-            return;
+            return false;
         };
         if now.wrapping_sub(start) >= 200 {
             self.fail(job.generation);
-            return;
+            return false;
         }
         if self.last_attempt == Some(now) {
-            return;
+            return false;
         }
         self.last_attempt = Some(now);
         match send(&job.request()) {
             Ok(()) => self.pending = self.queued.take(),
             Err(error) if error.is_again() => {}
+            // Closed (-9) or Revoked (-10): the pair is gone, not busy.
+            Err(Kernel(-9 | -10)) => {
+                self.queued = None;
+                self.advertised = 0;
+                self.outcome = Some((job.generation, Outcome::Retired));
+                return true;
+            }
             Err(_) => self.fail(job.generation),
         }
+        false
     }
 
     pub fn pending(&self) -> bool {
