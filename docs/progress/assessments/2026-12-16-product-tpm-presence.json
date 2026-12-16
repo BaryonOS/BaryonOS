@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "9928011670785cbe2af2d9a0ade2b4b2933cfc5c",
+  "assessment_basis": "source_commit",
+  "branch": "claude/product-tpm-1209",
+  "task": "Bring the TPM 2.0 CRB presence path into the product window session with safe degradation (issue 1209 slice 1).",
+  "previous_score": 46,
+  "summary": "The product image now detects a TPM 2.0 CRB at boot and degrades safely when it is absent or faulty (local QEMU runs on pc-q35-8.2 with swTPM). No process holds a TPM capability yet and no criterion that needs the TPM (B01, B02, B05, P05) is met by presence detection alone; the score stays 46."
+}
