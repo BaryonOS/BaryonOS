@@ -1,4 +1,4 @@
-use nieuw_os_window_session::quantum::{Job, Jobs, RESULT, TIMEOUT};
+use nieuw_os_window_session::quantum::{Job, Jobs, RESULT, RETIRED, TIMEOUT};
 
 fn begin(jobs: &mut Jobs, generation: u64, now: u64) -> Option<Job> {
     let job = jobs.queue(generation, now)?;
@@ -55,9 +55,7 @@ fn partial_foreign_overflow_and_expired_results_never_become_counts() {
     assert_eq!(jobs.finish(&reply(job, 10, 1), 4), None);
     assert_eq!(jobs.expire(99 + TIMEOUT), None);
     assert_eq!(jobs.expire(100 + TIMEOUT), Some(4));
-    jobs.deliver(4, true, |bytes| {
-        bytes == [nieuw_os_window_session::quantum::FAILED]
-    });
+    jobs.deliver(4, true, |bytes| bytes == [RETIRED]);
     let next = begin(&mut jobs, 4, 101 + TIMEOUT).unwrap();
     assert_ne!(job, next);
     assert_eq!(jobs.finish(&valid, 4), None);
@@ -148,13 +146,28 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
         );
         assert!(shell.quantum_update(&[FAILED]));
         assert!(!shell.detail().contains("2040"));
+        // An ordinary rejection allows retry. Expiry retires the fixed pair.
+        assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::RunQuantum);
+        assert!(shell.quantum_update(&[RETIRED]));
+        assert_eq!(
+            shell.detail(),
+            nieuw_os_graphics::text::labels::UI.quantum_failed
+        );
+        assert!(!shell.quantum_update(&[AVAILABLE]));
+        let controls = shell.controls(w, h, scale);
+        assert_eq!(controls.iter().flatten().count(), 6);
+        assert_eq!(
+            controls[shell.focus()].unwrap().label,
+            nieuw_os_graphics::text::labels::UI.back_desktop
+        );
+        assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::None);
+        assert_eq!(shell.page(), Page::Desktop);
         assert_eq!(shell.active_count(), 5);
     }
 }
 
 #[test]
 fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
-    use nieuw_os_window_session::quantum::FAILED;
     for timeout in [false, true] {
         let mut jobs = Jobs::default();
         let job = begin(&mut jobs, 3, 0).unwrap();
@@ -170,7 +183,7 @@ fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
         let mut expected = vec![RESULT];
         expected.extend(&payload[17..]);
         if timeout {
-            expected = vec![FAILED];
+            expected = vec![RETIRED];
         }
         for accepted in [false, true] {
             let mut attempted = false;

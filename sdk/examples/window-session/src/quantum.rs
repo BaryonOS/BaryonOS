@@ -4,6 +4,7 @@ pub const RUN: u8 = 13;
 pub const RESULT: u8 = 14;
 pub const AVAILABLE: u8 = 15;
 pub const FAILED: u8 = 16;
+pub const RETIRED: u8 = 17;
 pub const TIMEOUT: u64 = 4000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,6 +31,12 @@ impl Job {
     }
 }
 
+enum Outcome {
+    Counts([u32; 2]),
+    Failed,
+    Retired,
+}
+
 /// Init assigns identities. The caller never gets a handle to the compositor.
 /// One job may be active even if its initiating compositor has since exited.
 #[derive(Default)]
@@ -41,7 +48,7 @@ pub struct Jobs {
     pending: Option<(Job, u64)>,
     // A shutdown may be cancelled. Keep its terminal notification until the
     // originating compositor receives it or is replaced.
-    outcome: Option<(u64, Option<[u32; 2]>)>,
+    outcome: Option<(u64, Outcome)>,
 }
 
 impl Jobs {
@@ -120,11 +127,11 @@ impl Jobs {
     pub fn fail(&mut self, generation: u64) {
         self.queued = None;
         self.pending = None;
-        self.outcome = Some((generation, None));
+        self.outcome = Some((generation, Outcome::Failed));
     }
 
     pub fn deliver(&mut self, generation: u64, active: bool, send: impl FnOnce(&[u8]) -> bool) {
-        let Some((owner, counts)) = self.outcome else {
+        let Some((owner, ref outcome)) = self.outcome else {
             return;
         };
         if generation != owner {
@@ -134,14 +141,15 @@ impl Jobs {
         if !active {
             return;
         }
-        let sent = match counts {
-            Some([zero, one]) => {
+        let sent = match outcome {
+            Outcome::Counts([zero, one]) => {
                 let mut result = [RESULT; 9];
                 result[1..5].copy_from_slice(&zero.to_le_bytes());
                 result[5..].copy_from_slice(&one.to_le_bytes());
                 send(&result)
             }
-            None => send(&[FAILED]),
+            Outcome::Failed => send(&[FAILED]),
+            Outcome::Retired => send(&[RETIRED]),
         };
         if sent {
             self.outcome = None;
@@ -153,7 +161,9 @@ impl Jobs {
         if now.wrapping_sub(start) < TIMEOUT {
             return None;
         }
-        self.fail(job.generation);
+        self.pending = None;
+        self.advertised = 0;
+        self.outcome = Some((job.generation, Outcome::Retired));
         Some(job.generation)
     }
 
@@ -162,7 +172,7 @@ impl Jobs {
         let counts = job.counts(payload)?;
         // Preserve the initiating owner until deliver reconciles retirement.
         // Never relabel a valid reply with the replacement's generation.
-        self.outcome = Some((job.generation, Some(counts)));
+        self.outcome = Some((job.generation, Outcome::Counts(counts)));
         self.pending = None;
         (job.generation == current).then_some(counts)
     }

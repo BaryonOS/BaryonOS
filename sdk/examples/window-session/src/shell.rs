@@ -246,6 +246,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     notice: TextBuf<96>,
     quantum: Option<TextBuf<96>>,
     quantum_pending: bool,
+    quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
     pressed: Option<u8>,
@@ -298,6 +299,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             notice: TextBuf::new(),
             quantum: None,
             quantum_pending: false,
+            quantum_retired: false,
             countdown: false,
             pressed: None,
             activator: None,
@@ -444,7 +446,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Only CONTROL from the authenticated init PID is passed here. A job
     /// result belongs to the launcher, never to the foreground application.
     pub fn quantum_update(&mut self, payload: &[u8]) -> bool {
-        use crate::quantum::{AVAILABLE, FAILED, RESULT};
+        use crate::quantum::{AVAILABLE, FAILED, RESULT, RETIRED};
+        if self.quantum_retired {
+            return false;
+        }
+        if payload == [RETIRED] && self.quantum_pending {
+            self.quantum_pending = false;
+            self.quantum_retired = true;
+            self.quantum = None;
+            if self.page == Page::Launcher {
+                self.focus = self.focus.min(self.app_count);
+                self.cancel_pointer();
+            }
+            return true;
+        }
         if payload == [AVAILABLE] && self.app_count == 5 && self.quantum.is_none() {
             let mut line = TextBuf::new();
             line.set(UI.launcher_hint);
@@ -583,6 +598,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings => self.settings.detail(self.query()),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
+            Page::Launcher if self.quantum_retired => UI.quantum_failed,
             Page::Launcher => self
                 .quantum
                 .as_ref()

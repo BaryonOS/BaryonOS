@@ -165,9 +165,11 @@ fn send_once(to: SendEndpoint, payload: &[u8]) -> bool {
     native::send(to, &message).is_ok()
 }
 
-fn expire_job(jobs: &mut Jobs) {
+fn expire_job(jobs: &mut Jobs, local: &mut Option<SendEndpoint>) {
     if jobs.expire(tick()).is_some() {
-        // Sticky for this process pair. Failure delivery can outlive a full registry.
+        // Stop accepting work before the kernel retires this fixed pair.
+        // The terminal notification can still wait for compositor space.
+        *local = None;
         support::put(584, 1);
     }
 }
@@ -212,7 +214,7 @@ fn run() -> ! {
                     native::send(run, &Outgoing::new(CONTROL, payload)?)
                 });
             }
-            expire_job(&mut jobs);
+            expire_job(&mut jobs, &mut local);
             jobs.deliver(boot.generation, active, |bytes| send_once(boot.comp, bytes));
         }
         let mut registry_empty = false;
@@ -239,7 +241,7 @@ fn run() -> ! {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
                     // Time can cross the deadline while draining earlier registry messages.
-                    expire_job(&mut jobs);
+                    expire_job(&mut jobs, &mut local);
                     if m.tag() == CONTROL && jobs.finish(m.payload(), boot.generation).is_some() {
                         continue;
                     }
@@ -350,7 +352,7 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
-                    if local.is_some() && (jobs.retire_compositor() || support::word(584) != 0) {
+                    if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
                     }
