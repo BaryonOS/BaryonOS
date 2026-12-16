@@ -911,7 +911,7 @@ jobs:
     # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
     # Main #998 includes the separate C4 resolve gate (600 s) in this budget.
     # Keep it alongside the product smoke, two-boot cold UI check (180 s) and the
-    # VM-FR swTPM boot (about 15 s locally, 360 s bound).
+    # VM-FR swTPM boot (about 15 s locally; --timeout 300 in an 8-minute step).
     timeout-minutes: 30
     strategy:
       fail-fast: false
