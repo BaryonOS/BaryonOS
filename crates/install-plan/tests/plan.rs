@@ -72,45 +72,46 @@ fn capacity_boundary_is_680_sectors() {
 fn confirmation_of_one_disk_does_not_authorise_an_equal_sized_other() {
     let a = disk("bus0", 4096, Classification::Blank);
     let b = disk("bus1", 4096, Classification::Blank);
-    let confirmation = plan(&[a, b], &a.identity).unwrap().confirm().unwrap();
-    assert!(execute_allowed(&[a, b], &confirmation));
-    assert!(execute_allowed(&[b, a], &confirmation));
+    let confirm = || plan(&[a, b], &a.identity).unwrap().confirm().unwrap();
+    assert!(execute_allowed(&[a, b], confirm()));
+    assert!(execute_allowed(&[b, a], confirm()));
     // Target unplugged and an identical-size blank disk left in its place.
-    assert!(!execute_allowed(&[b], &confirmation));
+    assert!(!execute_allowed(&[b], confirm()));
 }
 
 #[test]
 fn reclassification_after_confirmation_invalidates_it() {
     let before = disk("bus0", 4096, Classification::Blank);
-    let confirmation = plan(&[before], &before.identity)
-        .unwrap()
-        .confirm()
-        .unwrap();
+    let confirm = || {
+        plan(&[before], &before.identity)
+            .unwrap()
+            .confirm()
+            .unwrap()
+    };
     for classification in &ALL[1..] {
         let after = DiskEntry {
             classification: *classification,
             ..before
         };
-        assert!(
-            !execute_allowed(&[after], &confirmation),
-            "{classification:?}"
-        );
+        assert!(!execute_allowed(&[after], confirm()), "{classification:?}");
     }
 }
 
 #[test]
 fn capacity_change_after_confirmation_invalidates_it() {
     let before = disk("bus0", 4096, Classification::Blank);
-    let confirmation = plan(&[before], &before.identity)
-        .unwrap()
-        .confirm()
-        .unwrap();
+    let confirm = || {
+        plan(&[before], &before.identity)
+            .unwrap()
+            .confirm()
+            .unwrap()
+    };
     for capacity in [4095, 4097] {
         let after = DiskEntry {
             capacity_sectors: capacity,
             ..before
         };
-        assert!(!execute_allowed(&[after], &confirmation));
+        assert!(!execute_allowed(&[after], confirm()));
     }
 }
 
@@ -119,7 +120,7 @@ fn empty_inventory_yields_no_plan_and_no_execution() {
     assert!(plan(&[], &id("bus0")).is_none());
     let a = disk("bus0", 4096, Classification::Blank);
     let confirmation = plan(&[a], &a.identity).unwrap().confirm().unwrap();
-    assert!(!execute_allowed(&[], &confirmation));
+    assert!(!execute_allowed(&[], confirmation));
 }
 
 #[test]
@@ -128,7 +129,7 @@ fn duplicate_identity_is_ambiguous() {
     assert!(plan(&[a, a], &a.identity).is_none());
     let confirmation = plan(&[a], &a.identity).unwrap().confirm().unwrap();
     // A second disk reporting the same identity appears after confirmation.
-    assert!(!execute_allowed(&[a, a], &confirmation));
+    assert!(!execute_allowed(&[a, a], confirmation));
 }
 
 #[test]

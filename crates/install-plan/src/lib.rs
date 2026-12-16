@@ -151,7 +151,19 @@ pub fn plan(inventory: &[DiskEntry], target: &DiskIdentity) -> Option<Plan> {
 /// inventory yields the identical `FormatBlank` plan: same identity, capacity
 /// and classification. Removal, duplication, resizing or reclassification of
 /// the target after confirmation all invalidate it.
-pub fn execute_allowed(inventory_now: &[DiskEntry], confirmation: &Confirmation) -> bool {
+///
+/// The confirmation is consumed, so one consent authorises at most one
+/// execution, even against a stale inventory that still lists the disk as
+/// blank. `Confirmation` is neither `Clone` nor `Copy`:
+///
+/// ```compile_fail,E0382
+/// use install_plan::{execute_allowed, Confirmation, DiskEntry};
+/// fn twice(inventory: &[DiskEntry], consent: Confirmation) {
+///     execute_allowed(inventory, consent);
+///     execute_allowed(inventory, consent); // use of moved value
+/// }
+/// ```
+pub fn execute_allowed(inventory_now: &[DiskEntry], confirmation: Confirmation) -> bool {
     let confirmed = confirmation.plan;
     confirmed.action == Action::FormatBlank
         && plan(inventory_now, &confirmed.target.identity) == Some(confirmed)
