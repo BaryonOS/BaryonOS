@@ -1401,8 +1401,10 @@ python3() {
 
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
-        self.assertEqual(self.workflows[".github/workflows/codeql.yml"]["concurrency"]["cancel-in-progress"],
-                         "${{ github.event_name == 'pull_request' }}")
+        concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
+        self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+        # One pending run per group: a shared main group would still drop queued main scans.
+        self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
 
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
@@ -2014,9 +2016,12 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 # A queue ref is refs/heads/gh-readonly-queue/..., so its group never cancels a
                 # pull_request or main run. The fallback form resolves to github.ref on a queue commit.
                 group = self.workflows[path]["concurrency"]["group"]
+                # The per-commit main form (CodeQL) also resolves to github.ref on a queue commit.
                 self.assertTrue("${{ github.ref }}" in group or (
                     "${{ github.event_name }}" in group
-                    and "${{ github.event.pull_request.number || github.ref }}" in group), group)
+                    and ("${{ github.event.pull_request.number || github.ref }}" in group
+                         or "${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha)"
+                         " || github.ref }}" in group)), group)
 
     def test_select_steps_plan_a_queue_commit_from_its_own_head_and_base(self):
         """#494: every select-ci step and BASE_REF use ci.yml's exact pull_request, merge_group and push values."""
