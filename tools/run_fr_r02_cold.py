@@ -13,6 +13,7 @@ contract. The report binds the verdict to the exact ZIP and source commit only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -26,6 +27,7 @@ import zipfile
 
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
+from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, VGA_DEVICE, bundle_firmware
 import volume_disk
 from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
@@ -52,11 +54,24 @@ PINNED_VALUES = {
     "-nic": {"none"},
     "-object": {"rng-builtin,id=rng0"},
     "-device": {
-        "VGA,vgamem_mb=16,romfile=",
+        VGA_DEVICE[OVMF_ONLY],
         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
         "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
     },
 }
+
+
+# The reviewed network launcher of the last SeaBIOS-format bundle (Start-BaryonOS.ps1 at 3324e9a6c).
+# Pre-change candidates such as C6 carry it; it is evaluated locally and never shipped again.
+LEGACY_LAUNCHER_SHA256 = "5287befcb67838dde132b9b6c38a1356adeff4c2c1ea1787af24d37ca3dacd0d"
+
+
+def pinned_values(firmware: str) -> dict[str, set[str]]:
+    """The base pins with the VGA device of the bundle's own firmware format."""
+    if firmware not in VGA_DEVICE:
+        raise ValueError("unknown bundle firmware format")
+    devices = (PINNED_VALUES["-device"] - {VGA_DEVICE[OVMF_ONLY]}) | {VGA_DEVICE[firmware]}
+    return {**PINNED_VALUES, "-device": devices}
 
 
 def ready(raw: bytes, feature: str) -> bool:
@@ -90,9 +105,10 @@ def confined(path: str) -> bool:
     return bool(parts) and not any(c in path for c in ":\\~") and not path.startswith("/") and ".." not in parts
 
 
-def check_options(args: list[str]) -> None:
+def check_options(args: list[str], firmware: str = OVMF_ONLY) -> None:
     """Allowlisted options; a value that could name a host path must be a bundle path under a path key."""
-    required = {(flag, value) for flag in ("-object", "-device") for value in PINNED_VALUES[flag]}
+    pins = pinned_values(firmware)
+    required = {(flag, value) for flag in ("-object", "-device") for value in pins[flag]}
     index = 0
     while index < len(args):
         flag = args[index]
@@ -102,7 +118,7 @@ def check_options(args: list[str]) -> None:
         if flag not in OPTIONS or index + 1 == len(args):
             raise ValueError(f"launcher option {flag!r} is not allowed")
         value = args[index + 1]
-        if flag in PINNED_VALUES and value not in PINNED_VALUES[flag]:
+        if flag in pins and value not in pins[flag]:
             raise ValueError(f"unreviewed launcher value for {flag}")
         if flag in ("-object", "-device"):
             if (flag, value) not in required:
@@ -160,7 +176,8 @@ def nearest_rank(values: list[float], percent: int) -> float:
     return ordered[max(0, math.ceil(percent / 100 * len(ordered)) - 1)]
 
 
-def launcher_args(script: str, serial: str, qmp_socket: str, feature: str = PLAIN) -> list[str]:
+def launcher_args(script: str, serial: str, qmp_socket: str, feature: str = PLAIN,
+                  firmware: str = OVMF_ONLY) -> list[str]:
     """The launcher's QEMU arguments with only accel, display and serial replaced."""
     block = script.split("$arguments = @(", 1)[1].split("\n    )", 1)[0]
     args = []
@@ -172,7 +189,7 @@ def launcher_args(script: str, serial: str, qmp_socket: str, feature: str = PLAI
         if ", ".join(f'"{a}"' if a else b for a, b in found) != line:
             raise ValueError(f"launcher argument line not understood: {line!r}")
         args += ["kvm" if b else a for a, b in found]
-    check_options(args)
+    check_options(args, firmware)
     for flag, value in {"-accel": "kvm", "-display": "none", "-serial": f"file:{serial}"}.items():
         if args.count(flag) != 1:
             raise ValueError(f"launcher must pass {flag} exactly once")
@@ -180,7 +197,10 @@ def launcher_args(script: str, serial: str, qmp_socket: str, feature: str = PLAI
     # The PowerShell launcher appends these devices after the base array.
     # Only the reviewed launcher can select a network backend.
     if feature in (NET, APPS):
-        if script != (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8"):
+        reviewed = (script == (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
+                    if firmware == OVMF_ONLY else
+                    hashlib.sha256(script.encode("utf-8")).hexdigest() == LEGACY_LAUNCHER_SHA256)
+        if not reviewed:
             raise ValueError("unreviewed network launcher")
         args += NETWORK
     elif feature != PLAIN:
@@ -209,7 +229,7 @@ def process_usage(pid: int) -> dict:
 
 
 def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], cold: dict, stop: str,
-         env: dict, feature: str = PLAIN) -> dict:
+         env: dict, feature: str = PLAIN, firmware: str = OVMF_ONLY) -> dict:
     serial = f"state/serial-{index:03d}.txt"
     socket_path = bundle.parent / f"q{index}.sock"
     volume = bundle / "state" / "volume.img"
@@ -222,7 +242,7 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
         process = subprocess.Popen(
             [*(["unshare", "--user", "--map-root-user", "--net", "--"] if feature in (NET, APPS) else []),
              "taskset", "-c", ",".join(map(str, cores)), qemu,
-             *launcher_args(script, serial, str(socket_path), feature)],
+             *launcher_args(script, serial, str(socket_path), feature, firmware)],
             cwd=bundle, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
     control = None
     try:
@@ -343,6 +363,7 @@ def main() -> int:
         archive.extractall(bundle)
     manifest = json.loads((bundle / "manifest.json").read_text("utf-8"))
     script = check_bundle(bundle, manifest)
+    firmware = bundle_firmware(manifest["files"])
     feature = manifest["kernel_feature"]
     if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") != "desktop-mode":
         raise ValueError("probe or non-product profile")
@@ -369,7 +390,8 @@ def main() -> int:
               "kernel_feature": manifest["kernel_feature"],
               "qemu": subprocess.check_output([qemu, "--version"], text=True).splitlines()[0],
               "cores": cores, "stop": options.stop, "count": count,
-              "command": launcher_args(script, "state/serial-NNN.txt", "<private socket>", feature),
+              "bundle_firmware": firmware,
+              "command": launcher_args(script, "state/serial-NNN.txt", "<private socket>", feature, firmware),
               "private_network_namespace": feature in (NET, APPS),
               "scope": budget["scope"], "boots": []}
     print(f"FR-R02 cold starts {options.label}: {count} boots, report {out / 'report.json'}", flush=True)
@@ -378,7 +400,7 @@ def main() -> int:
         try:
             if pwsh:
                 record["varstore"] = tidy_store(pwsh, bundle)
-            record.update(boot(index, bundle, qemu, script, cores, cold, options.stop, env, feature))
+            record.update(boot(index, bundle, qemu, script, cores, cold, options.stop, env, feature, firmware))
         except Exception as error:
             record["failure"] = f"{type(error).__name__}: {error}"
         report["boots"].append(record)

@@ -87,6 +87,44 @@ class ColdStartRunner(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cold.launcher_args(script.replace("restrict=off", "restrict=on"), "s", "q", feature)
 
+    def test_each_bundle_format_gets_its_own_vga_device_and_reviewed_launcher(self):
+        current = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
+        # Exact bytes of the last SeaBIOS-format launcher, as carried by pre-change candidates.
+        legacy = (ROOT / "tools/tests/data/fr-r02-legacy-Start-BaryonOS.ps1").read_text("utf-8")
+        self.assertEqual(hashlib.sha256(legacy.encode()).hexdigest(), cold.LEGACY_LAUNCHER_SHA256)
+        for feature in (cold.PLAIN, cold.NET):
+            with self.subTest(feature=feature):
+                new_args = cold.launcher_args(current, "s", "q", feature, cold.OVMF_ONLY)
+                old_args = cold.launcher_args(legacy, "s", "q", feature, cold.LEGACY_SEABIOS)
+                self.assertIn("VGA,vgamem_mb=16,romfile=", new_args)
+                self.assertNotIn("VGA,vgamem_mb=16,romfile=VGA.rom", new_args)
+                self.assertIn("VGA,vgamem_mb=16,romfile=VGA.rom", old_args)
+                self.assertNotIn("-bios", new_args + old_args)
+                # Apart from the VGA option ROM both formats boot with identical arguments.
+                self.assertEqual([a for a in old_args if not a.startswith("VGA,")],
+                                 [a for a in new_args if not a.startswith("VGA,")])
+                # A launcher of one format never runs under the other format's pins.
+                for script, firmware in ((current, cold.LEGACY_SEABIOS), (legacy, cold.OVMF_ONLY)):
+                    with self.assertRaises(ValueError):
+                        cold.launcher_args(script, "s", "q", feature, firmware)
+        with self.assertRaisesRegex(ValueError, "unreviewed network launcher"):
+            cold.launcher_args(legacy + "# unreviewed\n", "s", "q", cold.NET, cold.LEGACY_SEABIOS)
+        with self.assertRaises(ValueError):
+            cold.launcher_args(current, "s", "q", cold.PLAIN, "unknown")
+
+    def test_bundle_firmware_format_is_complete_and_never_mixed(self):
+        base = {"OVMF_CODE.fd", "OVMF_VARS.template.fd", "esp/kernel.elf", "licenses/OVMF-COPYRIGHT"}
+        new = {"licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"}
+        old = {"bios-256k.bin", "VGA.rom"}
+        self.assertEqual(cold.bundle_firmware(base | new), cold.OVMF_ONLY)
+        self.assertEqual(cold.bundle_firmware(base | old), cold.LEGACY_SEABIOS)
+        self.assertEqual(cold.bundle_firmware(base | old | {"licenses/SeaBIOS-COPYRIGHT"}), cold.LEGACY_SEABIOS)
+        for names in (base, base | {"VGA.rom"}, base | {"bios-256k.bin"}, base | {"licenses/OVMF-edk2-License.txt"},
+                      base | new | {"VGA.rom"}, base | new | old, base | new | {"licenses/SeaBIOS-COPYRIGHT"},
+                      base | {"licenses/OVMF-OpenSSL-LICENSE.txt"} | old):
+            with self.subTest(names=sorted(names - base)), self.assertRaisesRegex(ValueError, "mixed"):
+                cold.bundle_firmware(names)
+
     def test_the_shipped_launcher_passes_the_option_allowlist(self):
         script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
         self.assertIn("file=fat:esp", " ".join(cold.launcher_args(script, "state/s.txt", "/q.sock")))
@@ -253,7 +291,8 @@ class ColdStartRunner(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
             root = Path(folder)
             archive = root / "cold.zip"
-            files = {"Start-Test.ps1": SCRIPT, "OVMF_VARS.template.fd": "vars", "volume.empty.img": "empty"}
+            files = {"Start-Test.ps1": SCRIPT, "OVMF_VARS.template.fd": "vars", "volume.empty.img": "empty",
+                     "licenses/OVMF-edk2-License.txt": "edk2", "licenses/OVMF-OpenSSL-LICENSE.txt": "openssl"}
             manifest = {
                 "kernel_feature": cold.PLAIN, "loader_feature": "desktop-mode", "source_commit": "a" * 40,
                 "files": {name: {"sha256": hashlib.sha256(value.encode()).hexdigest()}

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import shutil
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -550,6 +551,45 @@ class ProductBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
             self.validate()
 
+    def legacy_format(self):
+        """Turn the fixture into a pre-change SeaBIOS bundle (as FR-R02 C6 was packaged)."""
+        for name in runner.FIRMWARE_FILES[runner.OVMF_ONLY]:
+            (self.bundle / name).unlink()
+            del self.manifest["files"][name]
+        for name in (*runner.FIRMWARE_FILES[runner.LEGACY_SEABIOS], "licenses/SeaBIOS-COPYRIGHT"):
+            raw = name.encode()
+            (self.bundle / name).write_bytes(raw)
+            self.manifest["files"][name] = {"sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
+        self.write_manifest()
+
+    def test_pre_change_seabios_bundle_is_still_verified_and_accepted(self):
+        self.legacy_format()
+        self.assertEqual(self.validate(), self.manifest)
+        self.assertEqual(runner.bundle_firmware(self.manifest["files"]), runner.LEGACY_SEABIOS)
+        path = self.bundle / "VGA.rom"
+        path.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "differs from manifest"):
+            self.validate()
+
+    def test_mixed_or_half_firmware_formats_are_rejected(self):
+        ovmf = runner.FIRMWARE_FILES[runner.OVMF_ONLY]
+        for extra, drop in ((("VGA.rom",), ()), (("bios-256k.bin", "VGA.rom"), ()),
+                            (("licenses/SeaBIOS-COPYRIGHT",), ()), ((), ovmf[:1]), ((), ovmf)):
+            for name in extra:
+                self.manifest["files"][name] = {"sha256": hashlib.sha256(name.encode()).hexdigest(),
+                                                "size_bytes": len(name.encode())}
+                (self.bundle / name).write_bytes(name.encode())
+            saved = {name: self.manifest["files"].pop(name) for name in drop}
+            self.write_manifest()
+            with self.subTest(extra=extra, drop=drop), self.assertRaisesRegex(ValueError, "firmware format"):
+                self.validate()
+            for name in extra:
+                del self.manifest["files"][name]
+                (self.bundle / name).unlink()
+            self.manifest["files"].update(saved)
+        self.write_manifest()
+        self.assertEqual(self.validate(), self.manifest)
+
     def test_changed_file_size_hash_and_extra_esp_payload_are_rejected(self):
         path = self.bundle / "OVMF_CODE.fd"
         original = path.read_bytes()
@@ -664,7 +704,7 @@ class ProductBundleTests(unittest.TestCase):
             process.terminate.side_effect = lambda: setattr(process, "returncode", -15)
             processes.append(process)
             commands.append(command)
-            process.directory, process.boot = cwd, boot
+            process.directory, process.boot, process.command = cwd, boot, command
             return process
 
         def control_for(process, deadline):
@@ -758,6 +798,24 @@ class ProductBundleTests(unittest.TestCase):
                        if item["request"].get("execute") == "send-key"
                        and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
         self.assertLess(observed[2]["qmp_index"], open_at + 1)
+
+    def test_each_firmware_format_boots_with_its_own_vga_device_and_no_bios_option(self):
+        devices = {"ovmf-only": "VGA,vgamem_mb=16,romfile=", "legacy-seabios": "VGA,vgamem_mb=16,romfile=VGA.rom"}
+        for firmware in ("ovmf-only", "legacy-seabios"):
+            with self.subTest(firmware=firmware):
+                if firmware == "legacy-seabios":
+                    shutil.rmtree(self.root / "build")
+                    shutil.rmtree(self.root / "tools")
+                    self.legacy_format()
+                report, failure, _, _, processes = self.product_lifecycle()
+                self.assertIsNone(failure)
+                self.assertTrue(report["passed"])
+                self.assertEqual(report["bundle_firmware"], firmware)
+                for process in processes:
+                    command = process.command
+                    self.assertEqual(command[command.index("-device") + 1], devices[firmware])
+                    self.assertNotIn("-bios", command)
+                    self.assertIn("if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd", command)
 
     def test_unfiltered_search_cannot_reopen_and_save_the_only_document(self):
         report, failure, oracle, controls, processes = self.product_lifecycle(unfiltered_search=True)

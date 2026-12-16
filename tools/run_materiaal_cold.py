@@ -26,11 +26,33 @@ PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "nativ
 PRODUCT_TEXT = b"baryon 2026"
 PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
 PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
-PRODUCT_INPUTS = (
+PRODUCT_BASE = (
     "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "OVMF_CODE.fd",
     "OVMF_VARS.template.fd", "volume.empty.img",
-    "licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt",
 )
+# Two bundle formats, recognised only by their complete marker sets; anything else fails closed.
+# The SeaBIOS format predates the OVMF-only package (docs/legal/j20-d2-distribution-repair.md). It is
+# accepted here only to evaluate an existing candidate locally (FR-R02 C6), never to build or ship one.
+OVMF_ONLY, LEGACY_SEABIOS = "ovmf-only", "legacy-seabios"
+FIRMWARE_FILES = {
+    OVMF_ONLY: ("licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
+    LEGACY_SEABIOS: ("bios-256k.bin", "VGA.rom"),
+}
+VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=16,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
+PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
+
+
+def bundle_firmware(names) -> str:
+    """The one firmware format whose markers are all present while no marker of the other format is."""
+    names = set(names)
+    markers = {fmt: names & set(files) for fmt, files in FIRMWARE_FILES.items()}
+    if "licenses/SeaBIOS-COPYRIGHT" in names:
+        markers[LEGACY_SEABIOS].add("licenses/SeaBIOS-COPYRIGHT")
+    matches = [fmt for fmt, files in FIRMWARE_FILES.items()
+               if markers[fmt] >= set(files) and not any(markers[other] for other in markers if other != fmt)]
+    if len(matches) != 1:
+        raise ValueError("Product bundle firmware format is unknown, incomplete or mixed")
+    return matches[0]
 
 
 def validate_product_bundle(directory: Path, *, expected_source: str, manifest_sha256: str,
@@ -71,11 +93,14 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
         raise ValueError("Five-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
     files = manifest.get("files")
-    if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not len(PRODUCT_INPUTS) <= len(files) <= 256:
+    if not isinstance(files, dict):
+        raise ValueError("Product manifest lacks a bounded file inventory")
+    required = PRODUCT_BASE + FIRMWARE_FILES[bundle_firmware(files)]
+    if not set(required) <= files.keys() or not len(required) <= len(files) <= 256:
         raise ValueError("Product manifest lacks a bounded file inventory")
     if manifest["kernel_feature"] == "native-window-session-apps" and "licenses/image-codec-NOTICE.md" not in files:
         raise ValueError("Photos requires the image-codec notice")
-    if {name for name in files if name.startswith("esp/")} != set(PRODUCT_INPUTS[:2]):
+    if {name for name in files if name.startswith("esp/")} != set(PRODUCT_BASE[:2]):
         raise ValueError("Product ESP contains an unreviewed loadable path")
     names, total = set(), 0
     for relative, item in files.items():
@@ -308,6 +333,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
     try:
         manifest = validate_product_bundle(bundle, **pins)
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
+        report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
         for name, digest in frozen.items():
@@ -358,7 +384,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 qemu, "-L", ".", "-machine", report["machine"], "-accel", "tcg,thread=single",
                 "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none",
                 "-monitor", "none", "-serial", f"file:boot-{boot_number}/serial.txt", "-nic", "none",
-                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=", "-qmp", "stdio",
+                "-no-reboot", "-device", VGA_DEVICE[firmware], "-qmp", "stdio",
                 "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
                 "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
