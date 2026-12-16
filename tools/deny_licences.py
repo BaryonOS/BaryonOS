@@ -43,6 +43,14 @@ def owner(path: PurePosixPath, roots: list[str]) -> str | None:
     return None
 
 
+def removed_lockfiles(changed: list[str], tracked: list[str]) -> list[str]:
+    """Gated lockfiles the change deletes while their workspace manifest stays: such a workspace cannot be checked."""
+    files = set(tracked)
+    return sorted(path for path in changed if PurePosixPath(path).name == "Cargo.lock"
+                  and not excluded(PurePosixPath(path)) and path not in files
+                  and str(PurePosixPath(path).parent / "Cargo.toml") in files)
+
+
 def selected(changed: list[str], roots: list[str]) -> list[str]:
     """The gated roots this change must check: a changed Cargo.lock or Cargo.toml selects its workspace."""
     if GATE_INPUTS.intersection(changed):
@@ -53,7 +61,9 @@ def selected(changed: list[str], roots: list[str]) -> list[str]:
 
 
 def git_lines(*args: str) -> list[str]:
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.splitlines()
+    # -z keeps paths with special characters unquoted.
+    output = subprocess.run(["git", *args, "-z"], check=True, capture_output=True, text=True).stdout
+    return [path for path in output.split("\0") if path]
 
 
 def main() -> int:
@@ -61,7 +71,14 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="commit the change is compared against")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args()
-    roots = selected(git_lines("diff", "--name-only", args.base, args.head), gated_roots(git_lines("ls-files")))
+    changed, tracked = git_lines("diff", "--name-only", args.base, args.head), git_lines("ls-files")
+    removed = removed_lockfiles(changed, tracked)
+    for path in removed:
+        print(f"::error title=Licence gate::{path} was removed while its Cargo.toml remains; "
+              "the workspace cannot be licence-checked without a lockfile")
+    if removed:
+        return 1
+    roots = selected(changed, gated_roots(tracked))
     if not roots:
         print("deny-licences: no gated Cargo.lock or licence policy changed")
         return 0
@@ -71,13 +88,17 @@ def main() -> int:
                    "--manifest-path", str(PurePosixPath(root, "Cargo.toml")),
                    "--workspace", "--all-features", "check", "licenses"]
         print(f"::group::cargo deny licences: {root}", flush=True)
-        status = subprocess.run(command).returncode
+        try:
+            status = subprocess.run(command).returncode
+        except OSError as error:
+            print(f"cargo deny could not start: {error}", flush=True)
+            status = 1
         print("::endgroup::", flush=True)
         if status:
             failed.append(root)
     for root in failed:
-        print(f"::error title=Licence gate::{root}: a licence outside deny.toml's approved set; "
-              "a new licence needs review by Specialist J (see deny.toml)")
+        print(f"::error title=Licence gate::{root}: cargo deny failed; see its log group. A licence outside "
+              "deny.toml's approved set needs review by Specialist J (see deny.toml)")
     print(f"deny-licences: {len(roots) - len(failed)}/{len(roots)} workspaces passed")
     return 1 if failed else 0
 

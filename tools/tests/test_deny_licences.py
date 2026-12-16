@@ -41,6 +41,14 @@ class SelectionTests(unittest.TestCase):
         for path in ("deny.toml", "tools/deny_licences.py"):
             self.assertEqual(deny_licences.selected([path], self.roots), self.roots)
 
+    def test_a_removed_gated_lockfile_is_reported(self):
+        tracked = [path for path in TRACKED if path != "crates/a/Cargo.lock"]
+        self.assertEqual(deny_licences.removed_lockfiles(["crates/a/Cargo.lock"], tracked), ["crates/a/Cargo.lock"])
+        # Removing the whole workspace, or a lockfile that is still tracked, is not a removal finding.
+        gone = [path for path in tracked if not path.startswith("crates/a/")]
+        self.assertEqual(deny_licences.removed_lockfiles(["crates/a/Cargo.lock", "crates/a/Cargo.toml"], gone), [])
+        self.assertEqual(deny_licences.removed_lockfiles(["crates/a/Cargo.lock"], TRACKED), [])
+
     def test_a_vendored_lockfile_change_checks_nothing(self):
         for path in ("services/x/vendor/y/Cargo.lock", "services/x/vendor/y/Cargo.toml",
                      "experiments/quantum/third-party/q/Cargo.toml"):
