@@ -165,7 +165,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             publish(directory / name, original.read_bytes())
         stage = "volume"
         # A fresh disposable volume image; never a host disk.
-        volume_disk.create_image(directory / "volume.img", "empty")
+        volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(FEATURE))
         check_image(directory / "volume.img")
         stage = "command"
         # The same machine and device contract as run_window_session.py.

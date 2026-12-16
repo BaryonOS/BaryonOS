@@ -1,6 +1,7 @@
 //! The shell's client of the resident settings service (#1198 part C), driven
-//! through the real Settings controls. Host evidence only: no native service
-//! is wired yet, so nothing here demonstrates persistence on the running OS.
+//! through the real Settings controls. Host evidence only: the native link
+//! (kernel window_settings.rs) has its own runs; nothing here demonstrates
+//! persistence on the running OS.
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_settings_core::{Contrast, Settings as Record, Theme as RecordTheme};
 use nieuw_os_settings_volume_example::{
@@ -125,10 +126,16 @@ fn get_committed_applies_theme_and_motion_without_a_notice() {
 }
 
 #[test]
+fn the_builtin_motion_default_matches_the_service_default() {
+    assert!(proto::defaults().reduced_motion());
+    assert_eq!(enter().reduced_motion, proto::defaults().reduced_motion());
+}
+
+#[test]
 fn get_defaulted_applies_defaults_and_explains_it() {
     let shell = connected(DEFAULTED, encode(proto::defaults()));
     assert_eq!(shell.settings().theme(), Theme::Dark);
-    assert!(!shell.reduced_motion);
+    assert!(shell.reduced_motion);
     assert_eq!(shell.notice(), UI.settings_defaulted);
 }
 
@@ -146,6 +153,39 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     assert_eq!(shell.notice(), "");
     assert!(shell.settings_tick(10 + TIMEOUT));
     assert_eq!(shell.notice(), UI.no_settings);
+    assert!(shell.reduced_motion);
+}
+
+#[test]
+fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
+    // The service answers only after the volume mounts: the first GET expires,
+    // its late answer is ignored, and the retry loads the stored record.
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let first = shell.take_settings_request().unwrap();
+    assert!(shell.settings_tick(TIMEOUT));
+    assert_eq!(shell.notice(), UI.no_settings);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id), (proto::OP_GET, 2));
+    assert!(!deliver(&mut shell, &first, COMMITTED, committed_light()));
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.notice(), "");
+    // Once a record is confirmed, a lost GET keeps it and is not repeated.
+    click_theme(&mut shell);
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(2_000_000));
+    assert!(shell.take_settings_request().is_none());
+
+    // A refused send means the service is gone: no retry, defaults stay.
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    assert!(shell.take_settings_request().is_some());
+    assert!(shell.settings_send_failed());
+    assert!(shell.take_settings_request().is_none());
     assert!(shell.reduced_motion);
 }
 

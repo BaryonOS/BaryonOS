@@ -130,7 +130,8 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     if (files["esp/kernel.elf"]["sha256"] != kernel_sha256
             or files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"] != loader_sha256):
         raise ValueError("Product executable differs from its explicit pin")
-    if (directory / "volume.empty.img").read_bytes() != volume_disk.empty_image_bytes():
+    if ((directory / "volume.empty.img").read_bytes()
+            != volume_disk.empty_image_bytes(volume_disk.scope_for(manifest["kernel_feature"]))):
         raise ValueError("Product volume is not the canonical empty disposable image")
     return manifest
 
@@ -209,12 +210,13 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 
 
-def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:
+def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes,
+                        scope: int = volume_disk.VOLUME_SECTORS) -> dict:
     if (not isinstance(ack, dict) or any(type(value) is not int for value in ack.values())
             or ack != {"count": 1, "object": 0, "length": len(expected)}):
         raise ValueError("Product ACK does not describe the ordinary UI save")
     state = soak_check(raw, previous, [{"object": 0, "length": len(expected),
-                                       "content_sum": volume_disk.fnv(expected)}])
+                                       "content_sum": volume_disk.fnv(expected)}], scope)
     item = state["objects"][0]
     if (bytes.fromhex(item["versions"][0]["content_hex"]) != expected
             or item["revision"] <= previous["objects"][0]["revision"]
@@ -333,6 +335,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
     try:
         manifest = validate_product_bundle(bundle, **pins)
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
+        scope = volume_disk.scope_for(manifest["kernel_feature"])
         report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
@@ -369,7 +372,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         )
         empty = (directory / "volume.empty.img").read_bytes()
         preview.publish(directory / "volume.img", empty)
-        previous = soak_check(empty, None, [])
+        previous = soak_check(empty, None, [], scope)
         implementation_hash = None
         for boot_number, expected in ((1, PRODUCT_TEXT), (2, PRODUCT_TEXT + b"x")):
             boot = directory / f"boot-{boot_number}"
@@ -502,7 +505,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     raise ValueError("Product writable disk size changed")
                 disk = disk_path.read_bytes()  # Never read the mutable image while QEMU is running.
                 preview.publish(boot / "volume.after.img", disk)
-                previous = verify_product_disk(disk, previous, acks[0], expected)
+                previous = verify_product_disk(disk, previous, acks[0], expected, scope)
                 preview.publish_json(boot / "disk-check.json", previous)
                 entry.update(passed=True, save_ack=acks[0], disk_after_sha256=hashlib.sha256(disk).hexdigest(),
                              content_sha256=hashlib.sha256(expected).hexdigest(), exact_content_hex=expected.hex(),
