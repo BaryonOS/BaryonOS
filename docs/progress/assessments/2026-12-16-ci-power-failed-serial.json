@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "9ec02868f",
+  "source_commit": "9ec02868fbd97c512ed89e015e34d1ede7c6cfab",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-power-gate-serial",
   "task": "Preserve the failed stage's guest serial log in the native-power POWER-system gate report",
