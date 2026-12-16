@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import SbomError, build  # noqa: E402
+from sbom import MPL_CUT_OFF, SbomError, build  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -87,7 +87,7 @@ class Fixture(unittest.TestCase):
         self.assertNotEqual(moved["components"][2]["hashes"][0]["content"], before)
         self.assertEqual(build(root, source_commit=head), sbom)
 
-    def test_first_party_crates_carry_the_project_licence_and_registered_mpl(self):
+    def test_first_party_crates_carry_the_project_licence_and_mpl_history_only(self):
         root = self.repo({
             "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "core"\nversion = "0.2.0"\n'),
             "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
@@ -97,9 +97,13 @@ class Fixture(unittest.TestCase):
             "MPL-2.0-FILES.txt": "crates/core/src/lib.rs\n",
         })
         parts = {c["name"]: c for c in build(root)["components"] if c["bom-ref"].startswith("first-party:")}
-        self.assertEqual(parts["app"]["licenses"], [{"expression": "LicenseRef-BaryonOS-Proprietary"}])
-        self.assertEqual(parts["core"]["licenses"],
-                         [{"expression": "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"}])
+        # J, 16 Dec: the current version is offered under the project licence only; the earlier MPL grant is history.
+        for name in ("app", "core"):
+            self.assertEqual(parts[name]["licenses"], [{"expression": "LicenseRef-BaryonOS-Proprietary"}])
+        history = {c: [p["value"] for p in parts[c]["properties"] if p["name"] == "baryonos:historical-mpl-2.0-grant"]
+                   for c in parts}
+        self.assertEqual(history["app"], [])
+        self.assertEqual(history["core"], [f"cut-off {MPL_CUT_OFF}; crates/core/src/lib.rs"])
         self.assertNotIn("purl", parts["app"])
 
     def test_mpl_register_marks_only_the_deepest_existing_owner(self):
@@ -121,12 +125,11 @@ class Fixture(unittest.TestCase):
             # A vendored file, a same-named crate's file and a file that no longer exists.
             "MPL-2.0-FILES.txt": f"{vendor}src/lib.rs\na/core/src/lib.rs\nold/src/removed.rs\n",
         })
-        licences = {c["bom-ref"]: c["licenses"][0]["expression"] for c in build(root)["components"]
-                    if c["bom-ref"].startswith("first-party:")}
-        own, both = "LicenseRef-BaryonOS-Proprietary", "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"
-        self.assertEqual(licences, {"first-party:app@0.1.0": own, "first-party:core@0.1.0": both,
-                                    "first-party:core@0.2.0": own, "first-party:old@0.1.0": own,
-                                    "first-party:ws-member@0.3.0": own})
+        parts = [c for c in build(root)["components"] if c["bom-ref"].startswith("first-party:")]
+        self.assertEqual({c["licenses"][0]["expression"] for c in parts}, {"LicenseRef-BaryonOS-Proprietary"})
+        marked = {c["bom-ref"]: p["value"] for c in parts for p in c["properties"]
+                  if p["name"] == "baryonos:historical-mpl-2.0-grant"}
+        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {MPL_CUT_OFF}; a/core/src/lib.rs"})
 
     def test_first_party_crate_without_manifest_is_rejected(self):
         root = self.repo({"Cargo.lock": lock('name = "ghost"\nversion = "0.1.0"\n')})

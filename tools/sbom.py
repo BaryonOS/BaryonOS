@@ -2,10 +2,14 @@
 """Generate a CycloneDX 1.5 SBOM from the repository's own records (R03, R-owned item 1).
 
 Scope: the crates.io packages of every git-tracked Cargo.lock and every vendored
-(patched) crate under a `vendor/` directory. Path packages are first-party: they carry
-the project licence (ADR-LICENSING-TRANSITION-20261216), plus MPL-2.0 when the frozen
-MPL-2.0-FILES.txt register lists a file, still in the tree, whose nearest package manifest is theirs. A lockfile inside a vendored crate is that upstream's own lock, not
-one any project build resolves, so it is skipped.
+(patched) crate under a `vendor/` directory. Path packages are first-party: the current
+version carries the project licence only (ADR-LICENSING-TRANSITION-20261216). When the
+frozen MPL-2.0-FILES.txt register lists a file, still in the tree, whose nearest package
+manifest is theirs, the property `baryonos:historical-mpl-2.0-grant` records the earlier
+grant on versions up to the cut-off commit; it is never part of a licence expression
+(J, 16 Dec: that would read as a new MPL grant on the current version). A lockfile
+inside a vendored crate is that upstream's own lock, not one any project build
+resolves, so it is skipped.
 
 shortcut: a lockfile lists a superset of what an image links (dev and unused
 optional dependencies included); restrict to the per-image link set with
@@ -35,6 +39,8 @@ CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 PROJECT_LICENCE = "LicenseRef-BaryonOS-Proprietary"
 MPL_REGISTER = "MPL-2.0-FILES.txt"
+# First parent of the commit that added ADR-LICENSING-TRANSITION-20261216 (LICENSING.md).
+MPL_CUT_OFF = "2c53478dc7b848691790038eb6771e018308fd38"
 
 
 class SbomError(ValueError):
@@ -163,35 +169,39 @@ def manifest_version(tree: Tree, manifest: str, package: dict) -> str | None:
 
 
 def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]:
-    """First-party path crates; the licence comes from the project ADR and the MPL register."""
+    """First-party path crates: the project licence, plus the MPL register as history only."""
     owners: dict[str, tuple[str, str | None]] = {}  # package directory -> (name, version), vendored too
     for manifest in tree.named("Cargo.toml"):
         package = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {})
         if isinstance(package.get("name"), str):
             owners[Path(manifest).parent.as_posix()] = (package["name"], manifest_version(tree, manifest, package))
     register = (tree.read(MPL_REGISTER).decode("utf-8").split() if MPL_REGISTER in tree.files else [])
-    mpl: set[str] = set()  # package directories, so same-named crates elsewhere stay unaffected
+    mpl: dict[str, list[str]] = {}  # package directory -> registered paths; same-named crates elsewhere stay unaffected
     for path in register:
         if path not in tree.files:  # removed or moved files keep their register line; they mark nothing
             continue
         # The deepest package root owns the file; a vendored crate's file never marks its first-party parent.
         owner = next((p.as_posix() for p in Path(path).parents if p.as_posix() in owners), None)
         if owner is not None:
-            mpl.add(owner)
+            mpl.setdefault(owner, []).append(path)
     components = []
     for name, version in sorted(keys):
         dirs = [d for d, key in owners.items() if key == (name, version) and not in_vendor(f"{d}/Cargo.toml")]
         if not dirs:
             raise SbomError(f"first-party crate {name} {version}: no package manifest in the tree")
-        expression = f"{PROJECT_LICENCE} AND MPL-2.0" if mpl.intersection(dirs) else PROJECT_LICENCE
+        properties = [{"name": "baryon:licence-record",
+                       "value": f"ADR-LICENSING-TRANSITION-20261216; {MPL_REGISTER}"}]
+        registered = sorted(p for d in dirs for p in mpl.get(d, []))
+        if registered:
+            properties.append({"name": "baryonos:historical-mpl-2.0-grant",
+                               "value": f"cut-off {MPL_CUT_OFF}; " + " ".join(registered)})
         components.append({
             "type": "library",
             "bom-ref": f"first-party:{name}@{version}",
             "name": name,
             "version": version,
-            "licenses": [{"expression": expression}],
-            "properties": [{"name": "baryon:licence-record",
-                            "value": f"ADR-LICENSING-TRANSITION-20261216; {MPL_REGISTER}"}],
+            "licenses": [{"expression": PROJECT_LICENCE}],
+            "properties": properties,
         })
     return components
 
