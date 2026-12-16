@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "d5a3bd091b43e640e8463cbd23815e0521ab4564",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/install-plan-r01",
+  "task": "Installer slice S1: add crates/install-plan, a pure no_std installation-plan model with a read-only disk inventory, plan rules and confirmation binding for IN-01, IN-02 and the VM-level rules of FR-O08.",
+  "previous_score": 46,
+  "summary": "R01 remains open and the score is unchanged. This is a host model only: only a blank target of at least 680 sectors may be planned for formatting, Baryon, foreign, corrupt and unknown targets are refused, a duplicate identity is ambiguous, and a confirmation is valid only while re-planning the current inventory yields the identical plan. Nine host tests passed and clippy and fmt were clean. No storage inventory, installer flow, disk write, QEMU run or native or physical installer evidence exists, and the crate is not yet in the CI host-quality package list."
+}
