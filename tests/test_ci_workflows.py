@@ -1344,7 +1344,7 @@ python3() {
                 version = inputs["node-version"]
                 self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
                 versions.add(version)
-        self.assertEqual(len(versions), 1, versions)
+        self.assertEqual(versions, {"26.15.0"})
 
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""
