@@ -19,9 +19,9 @@ const REQUEST_A: &[u8] =
 const REQUEST_B: &[u8] =
     b"GET /app-b HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n";
 const RESPONSE_A: &[u8] =
-    b"HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\nNieuw OS service A\n";
+    b"HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\nBaryon OS server A\n";
 const RESPONSE_B: &[u8] =
-    b"HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\nNieuw OS service B\n";
+    b"HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\nBaryon OS server B\n";
 fn fail(code: u64) -> ! {
     support::put(240, code);
     native::exit(1)
@@ -1452,9 +1452,9 @@ fn run() -> ! {
         ));
     }
     let payload = if slot == 0 {
-        b"Nieuw OS UDP app A"
+        b"Baryon OS UDP to A"
     } else {
-        b"Nieuw OS UDP app B"
+        b"Baryon OS UDP to B"
     };
     let start = tick();
     loop {

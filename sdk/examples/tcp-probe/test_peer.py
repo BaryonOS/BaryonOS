@@ -272,7 +272,7 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(result["counts"]["client_fins_acked"], 2)
         self.assertEqual(result["counts"]["backpressure_disabled"], 1)
         self.assertEqual(result["response_body_bytes"], 20)
-        self.assertEqual(result["response_sha256"], "d128fa1924be70f9e1f42e2a466e1e94123182b23b11110d273ced90cefda90b")
+        self.assertEqual(result["response_sha256"], "9839fad17dd62d74d7144f420bf24e17c2d4d9874825a3854961726a634a73d9")
         self.assertEqual([event["sequence"] for event in result["events"]],
                          list(range(1, len(result["events"]) + 1)))
         self.assertFalse(peer.PeerMachine().summary()["complete"])

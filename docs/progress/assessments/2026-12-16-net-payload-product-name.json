@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "7da0ddc3292dab588be7bf928148a4ba7ec364e7",
+  "assessment_basis": "source_commit",
+  "branch": "claude/payload-product-name",
+  "task": "Use the product name Baryon OS in the N01 and native TCP test payloads, guests and host peers together (J name audit).",
+  "previous_score": 46,
+  "summary": "Test payload text and its paired host peers changed; local native N01 normal, client-exit and revoke, the N02 slirp case and native TCP normal plus recover passed; payload lengths are unchanged. No criterion changes; the score stays 46."
+}
