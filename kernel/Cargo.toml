@@ -152,7 +152,8 @@ test-window-session-net-link = ["test-window-session-net-resolve", "test-system-
 # #1198 part D (TEST only): the product net profile with the fault-injection
 # compositor (tools/build.py), so one runner F12 faults it after the shell
 # showed a settings reply and init rebuilds the group; the settings service
-# survives and is relinked to the new compositor. No kernel code differs.
+# survives and is relinked to the new compositor. Kernel difference: each new
+# compositor's settings SHOWN report is printed at least once.
 test-window-session-net-relink = ["native-window-session-net"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
