@@ -153,7 +153,7 @@ Order of delivery, each step a separate reviewable PR:
    [Vulnerability disclosure and privacy notice draft](../../legal/j70-security-and-privacy-notices-draft.md)
    (owner decisions S-1 to S-3) and [update and support policy draft](../../legal/j70-update-and-support-policy-draft.md)
    (S-4, S-5); [accessibility and export assessment](../../legal/j70-accessibility-and-export-assessment.md)
-   (S-6, Q-13, Q-14); [product and consumer information template](../../legal/j70-product-information-template.md); [contributor terms draft](../../legal/j70-contributor-terms-draft.md) (D-6); [counsel review package](../../legal/j70-counsel-review-package.md) (D-12).
+   (S-6, Q-13, Q-14); [product and consumer information template](../../legal/j70-product-information-template.md); [contributor terms draft](../../legal/j70-contributor-terms-draft.md) (D-6); [counsel review package](../../legal/j70-counsel-review-package.md) (D-12). [Legal obligations mapped to release acceptance](../../legal/j70-legal-acceptance-mapping.md) (owner decision requested).
 5. The transition PR #1200 (`LICENSE`, `LICENSING.md`, `CONTRIBUTING.md`,
    `README.md`, SPDX lines, Token Guard metadata, ADR) awaits owner approval.
 
