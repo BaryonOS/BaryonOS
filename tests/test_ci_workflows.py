@@ -1158,9 +1158,10 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             self.assertNotIn(excluded, commands)
 
-        # The only automatic KVM use is the advisory native-scale2 twin (PDCA cycle 2, #494):
-        # exactly one occurrence, in that job's env, never a needs of another job, and
-        # catalogued as advisory, so it can never replace the TCG acceptance leg.
+        # The only automatic KVM use is the native-scale2 twin (PDCA cycle 2, #494): exactly one
+        # occurrence, in that job's env, never a needs of another job. Since the owner decision of
+        # 16 December 2026 it is required (rwa) beside the TCG leg, which stays rwa too, so it adds
+        # a gate and can never replace the TCG acceptance leg.
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
             if other_path == path:
@@ -1179,7 +1180,10 @@ class WorkflowContractTests(unittest.TestCase):
                 catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
                 classes = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
                            for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
-                self.assertEqual(classes, ["advisory"])
+                self.assertEqual(classes, ["rwa"])
+                tcg = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
+                       for job in workflow["job"] if job["id"] == "native-window-session"]
+                self.assertEqual(tcg, ["rwa"])
 
     def test_internet_egress_is_confined_to_one_non_required_job(self):
         """N02 box 5 (#692): only native-network-internet opens the egress namespace, always tears it down."""
@@ -3007,7 +3011,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             invocations.add(frozenset(token for token in shlex.split(command) if token.startswith("--")))
         self.assertEqual(invocations, WINDOW_INVOCATIONS)
 
-    def test_kvm_twin_mirrors_native_scale2_and_stays_advisory(self):
+    def test_kvm_twin_mirrors_native_scale2_without_replacing_it(self):
         """The KVM twin runs the native-scale2 invocation unchanged and fails closed without KVM."""
         job = self.jobs[KVM_TWIN_JOB]
         self.assert_gated_root(job)
