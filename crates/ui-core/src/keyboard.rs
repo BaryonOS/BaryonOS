@@ -193,12 +193,10 @@ pub fn us_character(key: PhysicalKey, shift: bool, caps: bool) -> Option<u8> {
         Z => b'z',
         _ => 0,
     };
+    // Layout bytes are combined with runtime modifier state, never returned
+    // as fixed values; bit 5 is the ASCII case bit.
     if letter != 0 {
-        return Some(if shift ^ caps {
-            letter.to_ascii_uppercase()
-        } else {
-            letter
-        });
+        return Some(letter ^ (u8::from(shift ^ caps) << 5));
     }
     let (plain, shifted) = match key {
         Digit1 => (b'1', b'!'),
@@ -225,7 +223,8 @@ pub fn us_character(key: PhysicalKey, shift: bool, caps: bool) -> Option<u8> {
         Space => (b' ', b' '),
         _ => return None,
     };
-    Some(if shift { shifted } else { plain })
+    // Branch-free select: `plain` without Shift, `shifted` with it.
+    Some(plain ^ (u8::from(shift) * (plain ^ shifted)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -488,6 +487,26 @@ fn physical(extended: bool, scan: u8) -> Option<PhysicalKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn us_character_applies_shift_and_caps() {
+        use PhysicalKey::*;
+        let cases = [
+            (A, false, false, b'a'),
+            (A, true, false, b'A'),
+            (Z, false, true, b'Z'),
+            (Z, true, true, b'z'),
+            (Digit1, false, false, b'1'),
+            (Digit1, true, false, b'!'),
+            (Digit1, false, true, b'1'),
+            (Quote, true, false, b'"'),
+            (Backslash, false, false, b'\\'),
+            (Space, true, false, b' '),
+        ];
+        for (key, shift, caps, byte) in cases {
+            assert_eq!(us_character(key, shift, caps), Some(byte), "{key:?}");
+        }
+        assert_eq!(us_character(Backspace, false, false), None);
+    }
     #[test]
     fn make_repeat_break_and_distinct_extended_keys() {
         let mut k = Set1Keyboard::new();
