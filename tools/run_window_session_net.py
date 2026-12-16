@@ -93,6 +93,7 @@ SETTLE_S = 5.0
 # standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
 SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
 TPMS = ("none", "swtpm-crb", "swtpm12-crb")  # swtpm12-crb: TPM 1.2 behind CRB, a negative case
+TPM_OUTCOME = re.compile(rb"^TPMCRB:(ABSENT|READY|UNAVAILABLE:[A-Z_]+)$", re.M)
 
 
 def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
@@ -207,8 +208,31 @@ def apps_ready(serial: bytes) -> bool:
     return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
+def tpm_outcome(serial: bytes, tpm_option: str) -> None:
+    """Exactly one TPM probe outcome, the one the attached device implies.
+
+    The product degrades on an absent or unusable TPM (ADR-OWNER-BUILDER-20261216
+    item 6), so ABSENT and UNAVAILABLE are passes only where the device explains them.
+    """
+    if b"TPMCRB:BOUNDS:PASS\n" not in serial or b"TPMCRB:MAPPING:PASS\n" not in serial:
+        raise ValueError("missing TPM bounds or mapping check")
+    outcomes = TPM_OUTCOME.findall(serial)
+    if len(outcomes) != 1:
+        raise ValueError(f"expected one TPM outcome, got {outcomes}")
+    outcome = outcomes[0]
+    if tpm_option == "none":
+        if outcome != b"ABSENT" or b"TPMCRB:FAMILY:" in serial:
+            raise ValueError(f"no TPM attached, but the probe reported {outcome!r}")
+    elif tpm_option == "swtpm-crb":
+        family = serial.find(b"TPMCRB:FAMILY:")
+        if outcome != b"READY" or family < 0 or family > serial.find(b"TPMCRB:READY\n"):
+            raise ValueError(f"a TPM 2.0 is attached, but the probe reported {outcome!r}")
+    elif not outcome.startswith(b"UNAVAILABLE:"):
+        raise ValueError(f"a TPM 1.2 is attached, but the probe reported {outcome!r}")
+
+
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
-                     feature: str = FEATURES[0]) -> tuple[bool, str | None]:
+                     feature: str = FEATURES[0], tpm_option: str = "none") -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
@@ -219,6 +243,10 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Every product case boots the same image on the same volume disk.
     if not SETTINGS_SERVED.search(serial):
         return False, "settings service never served the compositor"
+    try:
+        tpm_outcome(serial, tpm_option)
+    except ValueError as error:
+        return False, str(error)
     if case == "default":
         return evaluate(serial)
     try:
@@ -435,7 +463,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                 # Only reuse a live verdict for identical bytes and QMP evidence.
                 # Liveness, deadlines and the independent post-stop check remain fresh.
                 if previous != (serial, evidence):
-                    ready, _ = evaluate_product(case, serial, evidence, feature=feature)
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature, tpm_option=tpm_option)
                     previous = (serial, deepcopy(evidence))
                 if not ready:
                     settled = None
@@ -469,7 +497,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         serial = b""
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control, feature=feature)
+    passed, error = evaluate_product(case, serial, link_control, feature=feature,
+                                     tpm_option=tpm_option)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
