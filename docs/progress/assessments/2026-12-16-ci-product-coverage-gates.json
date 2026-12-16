@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "34de89f2880a5a4f908d4731d4b15dd8627c1e4e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-product-coverage-s06",
+  "task": "CI-PCOV slice 2: map K01, S01, S02, S03 and H01 to the milestone-acceptance jobs and record the full S06 and S07 evidence paths in the product coverage table.",
+  "previous_score": 46,
+  "summary": "Table update only. No accepted criterion is left without a CI gate; five rows stay partial. All rows still use another profile than the product and no row uses the VM-FR machine shape. No criterion is accepted, reopened or rescored; the score stays 46."
+}
