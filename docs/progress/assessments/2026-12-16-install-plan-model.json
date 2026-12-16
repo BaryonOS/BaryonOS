@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "d5a3bd091b43e640e8463cbd23815e0521ab4564",
+  "source_commit": "85c4d1c4604fd864220d9558395c0cac2777120a",
   "assessment_basis": "tested_branch_commit",
   "branch": "claude/install-plan-r01",
   "task": "Installer slice S1: add crates/install-plan, a pure no_std installation-plan model with a read-only disk inventory, plan rules and confirmation binding for IN-01, IN-02 and the VM-level rules of FR-O08.",
