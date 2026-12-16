@@ -3,7 +3,7 @@
   "source_commit": "514afe43c8c070814c30c4b12c3b8515c874b17e",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-window-leaf-loss-leg",
-  "task": "Add a hosted native-window-session leg for the #589 lost-reply fallback probe (run_window_session.py --leaf-loss)",
+  "task": "Add a hosted native-window-session leg for the #589 lost-reply fallback probe (run_window_session.py --leaf-loss); max-parallel 5 -> 6 so all six legs start at once.",
   "previous_score": 46,
   "summary": "CI coverage change only: the leaf-loss probe now runs on the hosted TCG gate with fail-closed report assertions and its own proof classification. No criterion is accepted or changed by this change; the score stays 46."
 }
