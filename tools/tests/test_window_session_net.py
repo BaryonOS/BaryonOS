@@ -611,5 +611,94 @@ class NamespaceWrapper(unittest.TestCase):
                     self.assertEqual(child.call_args.kwargs["timeout"], 61)
 
 
+
+class MachineShape(unittest.TestCase):
+    def test_default_shape_is_the_existing_gate_shape(self):
+        with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-8.2"), \
+                mock.patch.object(runner, "qemu_accel", return_value="tcg,thread=single"):
+            self.assertEqual(runner.machine_args("default"),
+                             ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "qemu64",
+                              "-smp", "1", "-m", "256M"])
+            # VM-FR names its machine type explicitly instead of following NOS_QEMU_MACHINE.
+            with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-10.0"):
+                self.assertEqual(runner.machine_args("vm-fr"),
+                                 ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "Nehalem-v1",
+                                  "-smp", "1", "-m", "2048M"])
+
+    def test_tpm_socket_is_relative_to_the_run_directory_and_bounded(self):
+        run = Path("/b/run/window-net-x")
+        self.assertEqual(runner.tpm_args(Path("/b/tpm/abc/ctrl.sock"), run),
+                         ["-chardev", "socket,id=tpmsock,path=../../tpm/abc/ctrl.sock",
+                          "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"])
+        with self.assertRaisesRegex(ValueError, "socket"):
+            runner.tpm_args(Path("/b/" + "x" * 120 + "/ctrl.sock"), run)
+
+    def test_report_name_keeps_default_names_and_separates_shapes(self):
+        self.assertEqual(runner.report_name("default"), "window-session-net-report.json")
+        self.assertEqual(runner.report_name("no-nic"), "window-session-net-no-nic-report.json")
+        self.assertEqual(runner.report_name("default", "vm-fr", "swtpm-crb"),
+                         "window-session-net-vm-fr-swtpm-crb-report.json")
+        self.assertEqual(runner.report_name("default", "vm-fr", "swtpm12-crb"),
+                         "window-session-net-vm-fr-swtpm12-crb-report.json")
+
+    def test_tpm_option_selects_the_swtpm_family(self):
+        import run_tpm
+        for option, tpm2 in (("swtpm-crb", True), ("swtpm12-crb", False)):
+            with self.subTest(option=option), \
+                    mock.patch.object(run_tpm, "backend") as backend, \
+                    mock.patch.object(runner, "require_isolation") as isolated, \
+                    mock.patch.object(runner, "publish_json") as published, \
+                    mock.patch.object(runner, "run_shaped", return_value={"passed": True}):
+                runner.run(1, Path("b"), Path("v"), [], tpm=option)
+                self.assertEqual(backend.call_args.kwargs, {"tpm2": tpm2})
+                isolated.assert_called_once_with([])
+                # Republished after swtpm stopped, under the shape-specific name.
+                self.assertEqual(published.call_args.args[0].name, f"window-session-net-{option}-report.json")
+
+    def test_swtpm_teardown_failure_republishes_a_failed_report(self):
+        import run_tpm
+        from contextlib import contextmanager
+
+        # Any exception type at teardown fails the report; a guest error already set stays first.
+        for failure, guest_error in ((RuntimeError("swtpm failed with exit 1"), None),
+                                     (OSError("control socket gone"), None),
+                                     (OSError("control socket gone"), "guest marker missing")):
+            with self.subTest(failure=type(failure).__name__, guest_error=guest_error):
+                @contextmanager
+                def failing_backend(record, tpm2, failure=failure):
+                    yield Path("ctrl.sock")
+                    raise failure
+
+                guest = {"passed": guest_error is None, "error": guest_error}
+                with mock.patch.object(run_tpm, "backend", failing_backend), \
+                        mock.patch.object(runner, "require_isolation"), \
+                        mock.patch.object(runner, "publish_json") as published, \
+                        mock.patch.object(runner, "run_shaped", return_value=guest):
+                    report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
+                self.assertFalse(report["passed"])
+                self.assertIn(f"swtpm teardown: {type(failure).__name__}", report["error"])
+                if guest_error:
+                    self.assertTrue(report["error"].startswith(guest_error + "; "), report["error"])
+                self.assertFalse(published.call_args.args[1]["passed"])
+
+    def test_wrapper_passes_only_non_default_options(self):
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            build = Path(temporary)
+            stack.enter_context(mock.patch.object(runner, "require_user_namespace"))
+            stack.enter_context(mock.patch.object(runner.slirp, "namespace_ids", return_value=["u", "n", "m", "p"]))
+            child = stack.enter_context(mock.patch.object(
+                runner.subprocess, "run", return_value=runner.subprocess.CompletedProcess([], 0)))
+            roms = ["--bios-rom", str(build / "bios.bin"), "--vga-rom", str(build / "vga.rom")]
+            runner.main(roms)
+            default = child.call_args.args[0]
+            self.assertNotIn("--machine-shape", default)
+            self.assertNotIn("--tpm", default)
+            runner.main([*roms, "--machine-shape", "vm-fr", "--tpm", "swtpm-crb"])
+            shaped = child.call_args.args[0]
+            inside = shaped.index("--inside")
+            self.assertEqual(shaped[inside - 4:inside], ["--machine-shape", "vm-fr", "--tpm", "swtpm-crb"])
+            self.assertEqual(shaped[:inside - 4], default[:default.index("--inside")])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -357,8 +357,9 @@ def fresh_snapshot():
 
 
 @contextmanager
-def backend(report, directory=None):
-    """A swtpm on a fresh private state, or on `directory` from an earlier boot."""
+def backend(report, directory=None, tpm2=True):
+    """A swtpm on a fresh private state, or on `directory` from an earlier boot.
+    tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case."""
     binary, env = swtpm()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("TPM state must be generated inside the checkout")
@@ -370,7 +371,7 @@ def backend(report, directory=None):
     relative = directory.relative_to(ROOT).as_posix()
     # Each child owns a new private state directory; do not require the optional
     # `lock` flag that the CI-distributed swtpm 0.7.3 does not support.
-    command = [str(binary), "socket", "--tpm2", "--tpmstate", f"dir={relative}/state",
+    command = [str(binary), "socket", *(["--tpm2"] if tpm2 else []), "--tpmstate", f"dir={relative}/state",
                "--ctrl", f"type=unixio,path={relative}/ctrl.sock,mode=0600",
                "--flags", "startup-clear"]
     if len(os.fsencode(f"{relative}/ctrl.sock")) > 107:
