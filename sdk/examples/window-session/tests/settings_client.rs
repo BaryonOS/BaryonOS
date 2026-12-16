@@ -1,0 +1,454 @@
+//! The shell's client of the resident settings service (#1198 part C), driven
+//! through the real Settings controls. Host evidence only: no native service
+//! is wired yet, so nothing here demonstrates persistence on the running OS.
+use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_settings_core::{Contrast, Settings as Record, Theme as RecordTheme};
+use nieuw_os_settings_volume_example::{
+    encode,
+    proto::{self, Request, COMMITTED, DEFAULTED, FAILED, REJECTED, UNAVAILABLE},
+};
+use nieuw_os_window_session::{
+    boot::Bootstrap,
+    settings::{self, Theme},
+    shell::{Command, Page, Shell},
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+const D: (u32, u32, u32) = (1280, 720, 1);
+const PID: u64 = 77;
+const EPOCH: u64 = 9;
+const TIMEOUT: u64 = 300;
+
+fn key(shell: &mut Shell, key: PhysicalKey) {
+    let event = KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    shell.key(event, D.0, D.1, D.2);
+}
+fn enter() -> Shell {
+    let mut shell = Shell::new(false);
+    for k in [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ] {
+        key(&mut shell, k);
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    // Accessibility holds both the theme and the motion control.
+    click(&mut shell, settings::CATEGORIES[8].0);
+    shell
+}
+fn click(shell: &mut Shell, label: &str) {
+    let b = shell
+        .controls(D.0, D.1, D.2)
+        .into_iter()
+        .flatten()
+        .find(|c| c.label == label)
+        .unwrap_or_else(|| panic!("missing {label}"))
+        .bounds;
+    let p = (
+        (b.x + b.width as i32 / 2) as u32,
+        (b.y + b.height as i32 / 2) as u32,
+    );
+    shell.mouse(p, true, true, D.0, D.1, D.2);
+    let effect = shell.mouse(p, false, false, D.0, D.1, D.2);
+    assert_eq!(effect.command, Command::None);
+}
+fn theme_label(shell: &Shell) -> &'static str {
+    match shell.settings().theme() {
+        Theme::Dark => UI.dark,
+        Theme::Light => UI.light,
+        Theme::Contrast => UI.contrast,
+    }
+}
+fn motion_label(shell: &Shell) -> &'static str {
+    if shell.reduced_motion {
+        UI.reduce_on
+    } else {
+        UI.reduce
+    }
+}
+fn click_theme(shell: &mut Shell) {
+    let label = theme_label(shell);
+    click(shell, label);
+}
+fn click_motion(shell: &mut Shell) {
+    let label = motion_label(shell);
+    click(shell, label);
+}
+fn record(theme: RecordTheme, scale: u16, motion: bool, contrast: Contrast) -> u64 {
+    encode(
+        Record::new(theme, scale, motion)
+            .unwrap()
+            .with_contrast(contrast),
+    )
+}
+fn reply(frame: &[u8; proto::SIZE], status: u64, value: u64) -> [u8; proto::SIZE] {
+    let mut out = *frame;
+    let op = u16::from_le_bytes([out[6], out[7]]) | proto::REPLY;
+    out[6..8].copy_from_slice(&op.to_le_bytes());
+    out[24..32].copy_from_slice(&status.to_le_bytes());
+    out[32..40].copy_from_slice(&value.to_le_bytes());
+    out
+}
+fn deliver(shell: &mut Shell, frame: &[u8; proto::SIZE], status: u64, value: u64) -> bool {
+    shell.settings_reply(PID, 0, proto::TAG, &reply(frame, status, value))
+}
+fn request(shell: &mut Shell) -> (Request, [u8; proto::SIZE]) {
+    let frame = shell.take_settings_request().expect("a request is queued");
+    (proto::parse_request(&frame).unwrap(), frame)
+}
+/// A settings page connected to a service that answered GET with `value`.
+fn connected(status: u64, value: u64) -> Shell {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id, get.epoch), (proto::OP_GET, 1, EPOCH));
+    assert!(deliver(&mut shell, &frame, status, value));
+    shell
+}
+fn committed_light() -> u64 {
+    record(RecordTheme::Light, 125, false, Contrast::Standard)
+}
+
+#[test]
+fn get_committed_applies_theme_and_motion_without_a_notice() {
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.notice(), "");
+}
+
+#[test]
+fn get_defaulted_applies_defaults_and_explains_it() {
+    let shell = connected(DEFAULTED, encode(proto::defaults()));
+    assert_eq!(shell.settings().theme(), Theme::Dark);
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_defaulted);
+}
+
+#[test]
+fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
+    let shell = connected(UNAVAILABLE, 0);
+    assert_eq!(shell.settings().theme(), Theme::Dark);
+    assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.no_settings);
+
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 10);
+    assert!(shell.take_settings_request().is_some());
+    assert!(!shell.settings_tick(10 + TIMEOUT - 1));
+    assert_eq!(shell.notice(), "");
+    assert!(shell.settings_tick(10 + TIMEOUT));
+    assert_eq!(shell.notice(), UI.no_settings);
+    assert!(shell.reduced_motion);
+}
+
+#[test]
+fn a_committed_value_only_changes_the_view_on_the_committed_reply() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.id), (proto::OP_SET, 2));
+    // Light -> Contrast; the stored text scale (125) is carried over.
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.contrast(), Contrast::High);
+    assert_eq!(wanted.text_scale_percent(), 125);
+    assert_eq!(
+        shell.settings().theme(),
+        Theme::Light,
+        "not before COMMITTED"
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+}
+
+#[test]
+fn the_reply_value_wins_over_the_requested_one() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    let other = record(RecordTheme::Dark, 125, false, Contrast::Standard);
+    assert!(deliver(&mut shell, &frame, COMMITTED, other));
+    assert_eq!(shell.settings().theme(), Theme::Dark);
+}
+
+#[test]
+fn failed_rejected_unavailable_or_silent_writes_are_never_shown_as_saved() {
+    for status in [FAILED, REJECTED, UNAVAILABLE, DEFAULTED] {
+        for motion in [false, true] {
+            let mut shell = connected(COMMITTED, committed_light());
+            if motion {
+                click_motion(&mut shell);
+            } else {
+                click_theme(&mut shell);
+            }
+            let (set, frame) = request(&mut shell);
+            assert_eq!(shell.notice(), "", "no confirmation before the reply");
+            assert!(deliver(&mut shell, &frame, status, set.value));
+            assert_eq!(shell.settings().theme(), Theme::Light, "{status}");
+            assert!(!shell.reduced_motion, "{status}");
+            assert_eq!(shell.notice(), UI.settings_not_saved);
+        }
+    }
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (_, late) = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    // The answer to a timed-out request can no longer match anything.
+    let value = committed_light();
+    assert!(!deliver(&mut shell, &late, COMMITTED, value));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+}
+
+#[test]
+fn a_failed_write_resyncs_from_the_service() {
+    // The service committed the SET but its reply was lost: the resync GET shows it.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (set, _) = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id), (proto::OP_GET, 3));
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.notice(), "", "it was saved after all");
+
+    // The write really failed: the resync confirms the old value and the notice stays.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+
+    // The resync itself is lost: the write is still reported as not saved.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(2_000_000));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
+fn a_corrupt_committed_value_is_not_applied() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, 0xff));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
+fn replies_that_are_not_the_awaited_one_are_ignored() {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (get, frame) = request(&mut shell);
+    let good = reply(&frame, COMMITTED, committed_light());
+    let mut wrong_id = good;
+    wrong_id[8..16].copy_from_slice(&(get.id + 1).to_le_bytes());
+    let mut wrong_epoch = good;
+    wrong_epoch[16..24].copy_from_slice(&(EPOCH + 1).to_le_bytes());
+    let mut wrong_op = good;
+    wrong_op[6..8].copy_from_slice(&(proto::OP_SET | proto::REPLY).to_le_bytes());
+    let mut dirty = good;
+    dirty[90] = 1;
+    let attempts: [(u64, usize, u64, &[u8]); 8] = [
+        (PID + 1, 0, proto::TAG, &good),
+        (PID, 1, proto::TAG, &good),
+        (PID, 0, proto::TAG ^ 1, &good),
+        (PID, 0, proto::TAG, &wrong_id),
+        (PID, 0, proto::TAG, &wrong_epoch),
+        (PID, 0, proto::TAG, &wrong_op),
+        (PID, 0, proto::TAG, &dirty),
+        (PID, 0, proto::TAG, &good[..95]),
+    ];
+    for (sender, caps, tag, payload) in attempts {
+        assert!(!shell.settings_reply(sender, caps, tag, payload));
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        assert_eq!(shell.notice(), "");
+    }
+    // The ignored traffic did not consume the request.
+    assert!(shell.settings_reply(PID, 0, proto::TAG, &good));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    // A replayed reply finds nothing pending.
+    assert!(!shell.settings_reply(PID, 0, proto::TAG, &good));
+}
+
+#[test]
+fn a_change_while_a_request_is_in_flight_is_ignored_without_visual_change() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    click_motion(&mut shell);
+    click_theme(&mut shell);
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert!(!shell.reduced_motion);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    // Idle again: the next change is served.
+    click_motion(&mut shell);
+    assert_eq!(request(&mut shell).0.op, proto::OP_SET);
+}
+
+#[test]
+fn contrast_maps_to_the_contrast_theme_and_back() {
+    use RecordTheme::{Dark, Light, System};
+    for (theme, contrast, shown) in [
+        (Dark, Contrast::Standard, Theme::Dark),
+        (Light, Contrast::Standard, Theme::Light),
+        (System, Contrast::Standard, Theme::Dark),
+        (Dark, Contrast::High, Theme::Contrast),
+        (Light, Contrast::High, Theme::Contrast),
+        (System, Contrast::High, Theme::Contrast),
+    ] {
+        let shell = connected(COMMITTED, record(theme, 100, false, contrast));
+        assert_eq!(shell.settings().theme(), shown, "{theme:?}/{contrast:?}");
+    }
+    // Writing each shell theme stores its documented record.
+    let mut shell = connected(COMMITTED, record(Dark, 150, false, Contrast::Standard));
+    for (expect_theme, expect_contrast) in [
+        (Light, Contrast::Standard),
+        (Dark, Contrast::High),
+        (Dark, Contrast::Standard),
+    ] {
+        click_theme(&mut shell);
+        let (set, frame) = request(&mut shell);
+        let stored = proto::decode(set.value).unwrap();
+        assert_eq!(
+            (stored.theme(), stored.contrast()),
+            (expect_theme, expect_contrast)
+        );
+        assert_eq!(stored.text_scale_percent(), 150);
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    }
+    assert_eq!(shell.settings().theme(), Theme::Dark);
+}
+
+#[test]
+fn reduced_motion_toggles_on_and_off_through_the_service() {
+    let mut shell = connected(COMMITTED, committed_light());
+    for expected in [true, false, true] {
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(proto::decode(set.value).unwrap().reduced_motion(), expected);
+        assert_ne!(shell.reduced_motion, expected, "not before COMMITTED");
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+        assert_eq!(shell.reduced_motion, expected);
+    }
+}
+
+#[test]
+fn without_a_confirmed_record_a_change_refreshes_instead_of_overwriting() {
+    let mut shell = connected(UNAVAILABLE, 0);
+    click_theme(&mut shell);
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert_eq!(shell.settings().theme(), Theme::Dark);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+}
+
+#[test]
+fn an_undeliverable_request_fails_like_a_timeout() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.settings_send_failed());
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert!(!deliver(&mut shell, &frame, COMMITTED, committed_light()));
+}
+
+#[test]
+fn without_a_service_changes_apply_locally_and_motion_toggles() {
+    let mut shell = enter();
+    assert!(shell.take_settings_request().is_none());
+    assert!(!shell.settings_tick(1_000_000));
+    click_theme(&mut shell);
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.theme_changed);
+    assert!(shell.reduced_motion);
+    click_motion(&mut shell);
+    assert!(!shell.reduced_motion);
+    click_motion(&mut shell);
+    assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.animations_off);
+    assert!(shell.take_settings_request().is_none());
+}
+
+fn startup(settings: [u64; 4]) -> [u64; 128] {
+    let mut words = [0; 128];
+    for (offset, value) in [
+        (32, u64::from_le_bytes(*b"WINCOMP1")),
+        (40, 1),
+        (80, 1),
+        (88, 1),
+        (120, 2),
+        (128, 3),
+        (136, 1),
+    ] {
+        words[offset / 8] = value;
+    }
+    for (index, offset) in [48, 56, 64, 72, 96, 104, 112].into_iter().enumerate() {
+        words[offset / 8] = (1 << 32) | (index as u64 + 1);
+    }
+    for index in 0..2 {
+        let at = (160 + index * 64) / 8;
+        words[at..at + 6].copy_from_slice(&[
+            index as u64 + 10,
+            (1 << 32) | (index as u64 * 2 + 8),
+            (1 << 32) | (index as u64 * 2 + 9),
+            index as u64 + 100,
+            index as u64 + 200,
+            index as u64 + 1,
+        ]);
+    }
+    words[672 / 8..704 / 8].copy_from_slice(&settings);
+    words
+}
+
+#[test]
+fn the_settings_link_boot_words_are_all_or_nothing() {
+    let none = Bootstrap::decode(&startup([0; 4])).unwrap();
+    assert!(none.settings.is_none());
+    let link = Bootstrap::decode(&startup([(1 << 32) | 40, (1 << 32) | 41, 55, 6]))
+        .unwrap()
+        .settings
+        .unwrap();
+    assert_eq!((link.pid, link.epoch), (55, 6));
+    for bad in [
+        [(1 << 32) | 40, (1 << 32) | 41, 55, 0],
+        [(1 << 32) | 40, (1 << 32) | 41, 0, 6],
+        [0, (1 << 32) | 41, 55, 6],
+        [(1 << 32) | 40, 0, 55, 6],
+        [(1 << 32) | 40, (1 << 32) | 41, 2, 6],  // PID of init
+        [(1 << 32) | 1, (1 << 32) | 41, 55, 6],  // handle of display
+        [(1 << 32) | 40, (1 << 32) | 40, 55, 6], // send == reply
+        [1, (1 << 32) | 41, 55, 6],              // not a handle
+    ] {
+        assert!(Bootstrap::decode(&startup(bad)).is_err(), "{bad:?}");
+    }
+    let mut stray = startup([0; 4]);
+    stray[704 / 8] = 1;
+    assert!(Bootstrap::decode(&stray).is_err());
+    let mut stray = startup([0; 4]);
+    stray[(160 + 2 * 64) / 8] = 1;
+    assert!(Bootstrap::decode(&stray).is_err());
+}

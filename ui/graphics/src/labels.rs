@@ -288,6 +288,8 @@ catalog! {
     broker_missing: "Grant access · service unavailable", "Toegang verlenen · dienst niet beschikbaar";
     animations_off: "This view has no animations.", "Deze weergave heeft geen animaties.";
     service_missing: "The system service is unavailable.", "De systeemdienst is niet beschikbaar.";
+    settings_defaulted: "No saved settings found. Defaults are in use.", "Geen opgeslagen instellingen gevonden. Standaardwaarden worden gebruikt.";
+    settings_not_saved: "The setting could not be saved.", "De instelling kon niet worden opgeslagen.";
     welcome: "Welcome to Baryon OS", "Welkom bij Baryon OS";
     product: "Baryon OS", "Baryon OS";
     settings: "Settings", "Instellingen";
