@@ -25,6 +25,8 @@ WINDOW_NET_PROFILE = "native-window-session-net"
 WINDOW_APPS_PROFILE = "native-window-session-apps"
 EXTRA_APP_NAMES = ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
 NETWORK_PROFILES = (WINDOW_NET_PROFILE, WINDOW_APPS_PROFILE)
+# Resident services every network window profile binds (#1198 part D adds the settings service).
+NETWORK_SERVICES = ("network_service", "settings_service")
 WINDOW_PROFILES = (WINDOW_PROFILE, *NETWORK_PROFILES)
 APP_NAMES = (
     "desktop-init",
@@ -147,7 +149,7 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
     network = manifest.get("kernel_feature") in NETWORK_PROFILES
     if (not isinstance(materiaal, dict)
             or set(materiaal) != {"passed", "native_runtime_performed", "probe_controller", "apps",
-                                  *(("network_service",) if network else ())}
+                                  *(NETWORK_SERVICES if network else ())}
             or materiaal.get("passed") is not True
             or materiaal.get("native_runtime_performed") is not False
             or materiaal.get("probe_controller") is not False
@@ -168,14 +170,15 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         if (sha256(app) != item["sha256"] or inspect_user(app) != item["elf"]
                 or app.read_bytes() not in kernel):
             raise ValueError(f"Userspace ELF is not bound into the kernel: {expected_name}")
-    if network:
-        record = materiaal["network_service"]
-        service = regular_file(build / "users/network-service/network-service.elf", "network service ELF",
-                               MAX_FIRMWARE_BYTES)
+    for key in NETWORK_SERVICES if network else ():
+        record = materiaal[key]
+        name = key.replace("_", "-")
+        label = key.replace("_", " ").capitalize()
+        service = regular_file(build / "users" / name / f"{name}.elf", f"{label} ELF", MAX_FIRMWARE_BYTES)
         if (not isinstance(record, dict) or set(record) != {"sha256", "elf"}
                 or sha256(service) != record["sha256"] or inspect_user(service) != record["elf"]
                 or service.read_bytes() not in kernel):
-            raise ValueError("Network service ELF is not bound into the kernel")
+            raise ValueError(f"{label} ELF is not bound into the kernel")
     check_esp(build, manifest)
     return build, manifest
 

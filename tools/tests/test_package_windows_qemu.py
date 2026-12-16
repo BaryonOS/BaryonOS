@@ -120,12 +120,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
             (self.apps_dir / (name + ".elf")).write_bytes(data)
             apps.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "elf": {"name": name}})
         if feature in (package.WINDOW_NET_PROFILE, "native-window-session-apps"):
-            service = b"network-service"
-            kernel.extend(service)
-            (self.build / "users/network-service").mkdir(parents=True)
-            (self.build / "users/network-service/network-service.elf").write_bytes(service)
-            self.manifest["materiaal"]["network_service"] = {
-                "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": "network-service"}}
+            for key in package.NETWORK_SERVICES:
+                name = key.replace("_", "-")
+                service = name.encode()
+                kernel.extend(service)
+                (self.build / "users" / name).mkdir(parents=True, exist_ok=True)
+                (self.build / "users" / name / f"{name}.elf").write_bytes(service)
+                self.manifest["materiaal"][key] = {
+                    "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": name}}
         (self.esp / "kernel.elf").write_bytes(kernel)
         self.manifest.update(kernel_feature=feature or package.WINDOW_PROFILE, loader_feature="desktop-mode")
         self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
@@ -236,22 +238,26 @@ class WindowsQemuPackageTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, reason):
                         package.validate_build(self.build, verify_source=False)
 
-    def test_network_window_profile_requires_its_bound_service(self):
-        expected = {"missing": "exact non-probe", "not-embedded": "Network service ELF",
-                    "foreign-profile": "exact non-probe"}
-        for case in expected:
-            with self.subTest(case=case):
-                self.manifest["materiaal"].pop("network_service", None)
-                service_dir = self.build / "users/network-service"
-                if service_dir.exists():
-                    for child in service_dir.iterdir():
-                        child.unlink()
-                    service_dir.rmdir()
+    def test_network_window_profile_requires_its_bound_services(self):
+        cases = [(key, case) for key in package.NETWORK_SERVICES
+                 for case in ("missing", "not-embedded", "foreign-profile")]
+        for key, case in cases:
+            name = key.replace("_", "-")
+            expected = {"missing": "exact non-probe", "not-embedded": f"{name.replace('-', ' ').capitalize()} ELF",
+                        "foreign-profile": "exact non-probe"}
+            with self.subTest(service=key, case=case):
+                for other in package.NETWORK_SERVICES:
+                    self.manifest["materiaal"].pop(other, None)
+                    service_dir = self.build / "users" / other.replace("_", "-")
+                    if service_dir.exists():
+                        for child in service_dir.iterdir():
+                            child.unlink()
+                        service_dir.rmdir()
                 self.window_profile(package.WINDOW_NET_PROFILE)
                 if case == "missing":
-                    del self.manifest["materiaal"]["network_service"]
+                    del self.manifest["materiaal"][key]
                 elif case == "not-embedded":
-                    kernel = (self.esp / "kernel.elf").read_bytes().replace(b"network-service", b"")
+                    kernel = (self.esp / "kernel.elf").read_bytes().replace(name.encode(), b"")
                     (self.esp / "kernel.elf").write_bytes(kernel)
                     self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
                 else:
