@@ -85,13 +85,20 @@ class Gate(unittest.TestCase):
         rows = release_image_gate.markdown([{"rule": "scan", "where": "a|b\nc`d", "detail": "x"}]).splitlines()
         self.assertEqual(rows[2], "| scan | `a\\|b c'd` | x |")
 
+    def test_documentation_naming_firmware_is_not_firmware(self):
+        notices = CLEAN_NOTICES + "\nSeaBIOS is not shipped.\n"
+        self.assertEqual(check_package(self.package({"THIRD-PARTY-NOTICES": notices.encode()})), [])
+        self.assertEqual(check_esp(self.tree({"README.txt": b"Built without EDK II OvmfPkg."})), [])
+        self.assertEqual([f["detail"] for f in check_esp(self.tree({"fw.bin": b"\0EDK II\0OvmfPkg\0"}))],
+                         ["OVMF firmware inside the OS image"])
+
     def test_duplicate_member_names_are_rejected(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # zipfile warns on the duplicate it is asked to write
             package = self.package({})
             with zipfile.ZipFile(package, "a") as archive:
-                archive.writestr("app.efi", b"MZ.debug_info")
                 archive.writestr("app.efi", b"MZ")
+                archive.writestr("app.efi", b"MZ.debug_info")  # only the shadowed second entry has the finding
         found = check_package(package)
         self.assertIn({"rule": "scan", "where": "app.efi", "detail": "duplicate package member name"}, found)
         self.assertIn(("R-1", "app.efi"), {(f["rule"], f["where"]) for f in found})  # both entries are still scanned

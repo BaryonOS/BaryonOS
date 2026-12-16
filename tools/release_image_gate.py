@@ -109,7 +109,8 @@ def check_esp(esp: Path) -> list[dict]:
     for path in sorted(p for p in esp.rglob("*") if p.is_file()):
         name = "esp/" + path.relative_to(esp).as_posix()
         seen = scan(name, lambda path=path: path.open("rb"), found)
-        if OVMF_NAMES.search(name) or (seen and {b"EDK II", b"OvmfPkg"} <= seen):
+        # Marker bytes count only in binary content: documentation may name both strings.
+        if OVMF_NAMES.search(name) or (seen and b"\0" in seen and {b"EDK II", b"OvmfPkg"} <= seen):
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
     return found
 
@@ -148,7 +149,7 @@ def check_package(package: Path) -> list[dict]:
                     found.append(finding("R-4", name, "QEMU in the package"))
                 if SEABIOS_NAMES.search(name):
                     found.append(finding("R-4", name, "SeaBIOS in the package"))
-                elif b"SeaBIOS" in seen and (b"\0" in seen or not name.lower().endswith(TEXT_SUFFIXES)):
+                elif b"SeaBIOS" in seen and (b"\0" in seen or not (notice or name.lower().endswith(TEXT_SUFFIXES))):
                     found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
     except READ_ERRORS as error:
         return found + [finding("scan", "package", f"could not be read ({type(error).__name__})")]
