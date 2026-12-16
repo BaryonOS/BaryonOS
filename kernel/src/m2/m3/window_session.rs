@@ -937,7 +937,11 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     Ok(process)
 }
 
-fn record_app_end(slot: usize, kind: u8) {
+fn record_app_end(_s: &State, slot: usize, kind: u8) {
+    #[cfg(feature = "native-window-session-settings")]
+    if slot == settings::SLOT {
+        return settings::ended(_s);
+    }
     if let Some(index) = APPS.iter().position(|candidate| *candidate == slot) {
         runtime().app_ends[index] = kind;
         // State::cleanup follows the observer and closes all process-owned
@@ -989,9 +993,12 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         // to the compositor. Probe builds keep the strict check.
         slot if APPS.contains(&slot) => {
             require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT");
-            record_app_end(slot, if s.last_event.code == 0 { 1 } else { 2 });
+            record_app_end(s, slot, if s.last_event.code == 0 { 1 } else { 2 });
         }
         COMP => {} // Only init may decide whether/when to replace this group.
+        // Owner rule: a settings end degrades to local defaults, never a stop.
+        #[cfg(feature = "native-window-session-settings")]
+        settings::SLOT => record_app_end(s, slot, 0),
         _ => other_exit(s, slot),
     }
 }
@@ -1003,7 +1010,7 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     // ProcessStatus::Faulted carries the vector, not the exception error code.
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
     require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
-    record_app_end(slot, 2);
+    record_app_end(s, slot, 2);
 }
 /// The product profile survives an app's own exit, fault or invalid return;
 /// probe and session-route builds keep app ends fatal so their tests stay
@@ -1013,6 +1020,10 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn survivable_fault(slot: usize) -> bool {
+    #[cfg(feature = "native-window-session-settings")]
+    if slot == settings::SLOT {
+        return true;
+    }
     #[cfg(feature = "native-window-session-qsim")]
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {
         return APP_ENDS_SURVIVABLE;
@@ -1035,7 +1046,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
     require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
-    record_app_end(slot, 2);
+    record_app_end(s, slot, 2);
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a

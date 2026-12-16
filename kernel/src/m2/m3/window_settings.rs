@@ -3,7 +3,9 @@
 //! system-domain ingress (domain 2); its only client is the current
 //! compositor, through a link rebuilt with every group construction. It holds
 //! no display, input, network, entropy, block, launch or power grant, and no
-//! endpoint of domains 0 or 1. Its exit or fault stays critical (as VOLUME).
+//! endpoint of domains 0 or 1. Its exit, fault or invalid return ends only
+//! this service (WINDOW:SETTINGS:ENDED): cleanup runs as for an app end, the
+//! compositor keeps its local defaults, and nothing restarts it.
 use super::*;
 
 /// After every role, app, AUTH and qsim slot, so no existing slot moves.
@@ -22,6 +24,12 @@ fn state() -> &'static mut ([u64; 2], [u64; 3]) {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/poll callbacks;
     // no borrow survives scheduling and no user pointer is retained.
     unsafe { &mut *ptr::addr_of_mut!(STATE) }
+}
+
+/// Every function below touches the slot only while it is alive: a dead
+/// slot has no mappings, so even reading its words would panic the kernel.
+fn alive(s: &State) -> bool {
+    s.processes[SLOT].status != Status::Dead
 }
 
 fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
@@ -63,6 +71,10 @@ pub(super) fn manifest(s: &State) {
 /// A fresh compositor gets a fresh link; the service re-reads words 72, 80
 /// and 184 when word 192 (the group generation) changes.
 pub(super) fn link(s: &State, comp: u64, generation: u64) {
+    // Ended: the fresh compositor page keeps 672..696 zero (local-only).
+    if !alive(s) {
+        return;
+    }
     let settings = s.processes[SLOT].pid;
     let e = m4::engine();
     let (from, request) = channel(e, settings, comp);
@@ -84,6 +96,9 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
 
 /// Restart preflight: room for the new link beside the outgoing one.
 pub(super) fn can_relink(s: &State, exiting: &[u64]) -> bool {
+    if !alive(s) {
+        return true;
+    }
     let pid = s.processes[SLOT].pid;
     let e = m4::engine();
     e.available_slots(pid) >= 2
@@ -92,6 +107,9 @@ pub(super) fn can_relink(s: &State, exiting: &[u64]) -> bool {
 
 /// Restart commit: the service outlives the group; drop its old link.
 pub(super) fn unlink(s: &State) {
+    if !alive(s) {
+        return;
+    }
     let pid = s.processes[SLOT].pid;
     for handle in state().0 {
         close_recorded(m4::engine(), pid, handle);
@@ -101,6 +119,9 @@ pub(super) fn unlink(s: &State) {
 /// Prints the service's report words when they change: 40 = 1 once serving,
 /// 480 requests answered, 488 requests dropped.
 pub(super) fn poll(s: &State) {
+    if !alive(s) {
+        return;
+    }
     let now = [40, 480, 488].map(|at| word(s, SLOT, at));
     if now != state().1 {
         state().1 = now;
@@ -112,11 +133,21 @@ pub(super) fn poll(s: &State) {
 
 /// Session teardown, as for the other window-session services.
 pub(super) fn finish(s: &mut State) {
+    if !alive(s) {
+        return;
+    }
     poll(s);
     print_number(b"WINDOW:SETTINGS:FINAL_STEP:", word(s, SLOT, 240));
-    if s.processes[SLOT].status != Status::Dead {
-        m4::engine().process_died(s.processes[SLOT].pid, PROCESS_KILLED, 0);
-        s.processes[SLOT].status = Status::Dying;
-        s.cleanup(SLOT);
-    }
+    m4::engine().process_died(s.processes[SLOT].pid, PROCESS_KILLED, 0);
+    s.processes[SLOT].status = Status::Dying;
+    s.cleanup(SLOT);
+}
+/// Exit, fault or invalid return, from the observer before `State::cleanup`
+/// (the page is still mapped). The volume ignores replies it cannot deliver;
+/// the compositor's refused send or deadline falls back to local defaults.
+pub(super) fn ended(s: &State) {
+    poll(s);
+    print_number(b"WINDOW:SETTINGS:ENDED:", word(s, SLOT, 240));
+    // Cleanup closes these with every other handle the service owned.
+    state().0 = [0; 2];
 }
