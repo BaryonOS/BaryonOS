@@ -1,5 +1,14 @@
 use nieuw_os_window_session::quantum::{Job, Jobs, RESULT, TIMEOUT};
 
+fn begin(jobs: &mut Jobs, generation: u64, now: u64) -> Option<Job> {
+    let job = jobs.queue(generation, now)?;
+    jobs.dispatch(now, |bytes| {
+        assert_eq!(bytes, job.request());
+        Ok(())
+    });
+    Some(job)
+}
+
 fn reply(job: Job, zero: u32, one: u32) -> Vec<u8> {
     let mut bytes = job.request().to_vec();
     bytes[0] = RESULT;
@@ -11,15 +20,15 @@ fn reply(job: Job, zero: u32, one: u32) -> Vec<u8> {
 #[test]
 fn matching_reply_is_single_use_and_bound_to_the_initiating_compositor() {
     let mut jobs = Jobs::default();
-    assert_eq!(jobs.begin(0, 0), None);
-    let first = jobs.begin(1, 0).unwrap();
-    assert_eq!(jobs.begin(1, 1), None);
+    assert_eq!(begin(&mut jobs, 0, 0), None);
+    let first = begin(&mut jobs, 1, 0).unwrap();
+    assert_eq!(begin(&mut jobs, 1, 1), None);
     let old = reply(first, 2082, 2014);
     assert_eq!(jobs.finish(&old, 2), None);
     assert!(jobs.pending(), "retired outcome must be reconciled");
     jobs.deliver(2, true, |_| panic!("never disclose to a replacement"));
     assert!(!jobs.pending());
-    let second = jobs.begin(2, 2).unwrap();
+    let second = begin(&mut jobs, 2, 2).unwrap();
     assert_eq!(jobs.finish(&old, 2), None);
     let current = reply(second, 2020, 2076);
     assert_eq!(jobs.finish(&current, 2), Some([2020, 2076]));
@@ -29,7 +38,7 @@ fn matching_reply_is_single_use_and_bound_to_the_initiating_compositor() {
 #[test]
 fn partial_foreign_overflow_and_expired_results_never_become_counts() {
     let mut jobs = Jobs::default();
-    let job = jobs.begin(4, 100).unwrap();
+    let job = begin(&mut jobs, 4, 100).unwrap();
     let valid = reply(job, 2082, 2014);
     for end in 0..valid.len() {
         assert_eq!(jobs.finish(&valid[..end], 4), None);
@@ -49,7 +58,7 @@ fn partial_foreign_overflow_and_expired_results_never_become_counts() {
     jobs.deliver(4, true, |bytes| {
         bytes == [nieuw_os_window_session::quantum::FAILED]
     });
-    let next = jobs.begin(4, 101 + TIMEOUT).unwrap();
+    let next = begin(&mut jobs, 4, 101 + TIMEOUT).unwrap();
     assert_ne!(job, next);
     assert_eq!(jobs.finish(&valid, 4), None);
     assert!(jobs.pending());
@@ -148,7 +157,7 @@ fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
     use nieuw_os_window_session::quantum::FAILED;
     for timeout in [false, true] {
         let mut jobs = Jobs::default();
-        let job = jobs.begin(3, 0).unwrap();
+        let job = begin(&mut jobs, 3, 0).unwrap();
         let payload = reply(job, 2082, 2014);
         if timeout {
             assert_eq!(jobs.expire(TIMEOUT), Some(3));
@@ -157,7 +166,7 @@ fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
             assert_eq!(jobs.finish(&payload, 3), Some([2082, 2014]));
         }
         jobs.deliver(3, false, |_| panic!("still stopping"));
-        assert!(jobs.begin(3, TIMEOUT + 1).is_none());
+        assert!(begin(&mut jobs, 3, TIMEOUT + 1).is_none());
         let mut expected = vec![RESULT];
         expected.extend(&payload[17..]);
         if timeout {
@@ -174,10 +183,10 @@ fn cancelled_stop_delivers_one_result_or_timeout_even_after_backpressure() {
             assert_eq!(jobs.pending(), !accepted);
         }
         jobs.deliver(3, true, |_| panic!("already delivered"));
-        assert!(jobs.begin(3, TIMEOUT + 2).is_some());
+        assert!(begin(&mut jobs, 3, TIMEOUT + 2).is_some());
         jobs.fail(3);
         jobs.deliver(4, true, |_| panic!("different compositor"));
-        assert!(jobs.begin(4, TIMEOUT + 3).is_some());
+        assert!(begin(&mut jobs, 4, TIMEOUT + 3).is_some());
     }
 }
 
@@ -270,7 +279,7 @@ fn repeated_start_keeps_focus_and_announces_the_named_simulation() {
 fn wrapped_deadline_expires_once_and_never_notifies_a_replacement() {
     let mut jobs = Jobs::default();
     let start = u64::MAX - TIMEOUT / 2;
-    let job = jobs.begin(7, start).unwrap();
+    let job = begin(&mut jobs, 7, start).unwrap();
     let deadline = start.wrapping_add(TIMEOUT);
     assert_eq!(jobs.expire(deadline - 1), None);
     assert_eq!(jobs.expire(deadline), Some(7));
@@ -283,7 +292,7 @@ fn wrapped_deadline_expires_once_and_never_notifies_a_replacement() {
 #[test]
 fn backpressured_counts_are_discarded_on_replacement_before_reactivation() {
     let mut jobs = Jobs::default();
-    let first = jobs.begin(7, 0).unwrap();
+    let first = begin(&mut jobs, 7, 0).unwrap();
     let old = reply(first, 2082, 2014);
     assert_eq!(jobs.finish(&old, 7), Some([2082, 2014]));
     let mut attempts = 0;
@@ -296,7 +305,7 @@ fn backpressured_counts_are_discarded_on_replacement_before_reactivation() {
     jobs.deliver(8, false, |_| panic!("inactive compositor"));
     assert!(!jobs.pending());
     jobs.deliver(8, true, |_| panic!("retired counts"));
-    let next = jobs.begin(8, 1).unwrap();
+    let next = begin(&mut jobs, 8, 1).unwrap();
     assert_eq!(jobs.finish(&old, 8), None);
     assert_eq!(jobs.finish(&reply(next, 2020, 2076), 8), Some([2020, 2076]));
     let mut delivered = Vec::new();
@@ -331,17 +340,70 @@ fn availability_retries_once_per_tick_and_only_until_accepted() {
 #[test]
 fn losing_the_compositor_retires_active_work_but_not_an_idle_pair() {
     let mut jobs = Jobs::default();
-    let job = jobs.begin(7, 42).unwrap();
+    let job = begin(&mut jobs, 7, 42).unwrap();
     jobs.advertise(8, 43, |_| panic!("unfinished job"));
     assert!(jobs.retire_compositor());
     assert!(!jobs.pending());
     assert_eq!(jobs.finish(&reply(job, 2048, 2048), 8), None);
     assert!(!jobs.retire_compositor());
 
-    let done = jobs.begin(8, 44).unwrap();
+    let done = begin(&mut jobs, 8, 44).unwrap();
     assert!(jobs.finish(&reply(done, 2048, 2048), 8).is_some());
     jobs.deliver(8, true, |_| false);
     assert!(!jobs.retire_compositor());
     assert!(!jobs.pending());
     jobs.deliver(9, true, |_| panic!("retired result"));
+}
+
+#[test]
+fn busy_submission_is_single_use_and_keeps_the_original_deadline() {
+    use nieuw_os_sdk_runtime::Error;
+    let mut jobs = Jobs::default();
+    let start = u64::MAX - 1;
+    let job = jobs.queue(7, start).unwrap();
+    let result = reply(job, 2048, 2048);
+    jobs.dispatch(start, |bytes| {
+        assert_eq!(bytes, job.request());
+        Err(Error::Kernel(-8))
+    });
+    jobs.dispatch(start, |_| panic!("spin on a busy endpoint"));
+    assert!(jobs.queue(7, start).is_none());
+    assert_eq!(jobs.finish(&result, 7), None);
+    jobs.dispatch(u64::MAX, |_| Err(Error::Kernel(-8)));
+    jobs.dispatch(0, |bytes| {
+        assert_eq!(bytes, job.request());
+        Ok(())
+    });
+    jobs.dispatch(1, |_| panic!("duplicate publication"));
+    assert_eq!(jobs.expire(start.wrapping_add(TIMEOUT - 1)), None);
+    assert_eq!(jobs.expire(start.wrapping_add(TIMEOUT)), Some(7));
+    assert_eq!(jobs.finish(&result, 7), None);
+}
+
+#[test]
+fn unsent_work_fails_once_without_retiring_the_execution_pair() {
+    use nieuw_os_sdk_runtime::Error;
+    use nieuw_os_window_session::quantum::FAILED;
+    for error in [Error::Kernel(-8), Error::Kernel(-1)] {
+        let mut jobs = Jobs::default();
+        jobs.queue(3, 10).unwrap();
+        jobs.dispatch(10, |_| Err(error));
+        if error.is_again() {
+            jobs.dispatch(209, |_| Err(error));
+            jobs.dispatch(210, |_| panic!("unbounded retry"));
+        }
+        let mut delivered = 0;
+        jobs.deliver(3, true, |bytes| {
+            assert_eq!(bytes, [FAILED]);
+            delivered += 1;
+            true
+        });
+        assert_eq!(delivered, 1);
+        assert!(!jobs.pending());
+        jobs.dispatch(211, |_| panic!("retried rejected submission"));
+        jobs.queue(3, 212).unwrap();
+        assert!(!jobs.retire_compositor());
+        assert!(!jobs.pending());
+        jobs.dispatch(213, |_| panic!("stale compositor"));
+    }
 }

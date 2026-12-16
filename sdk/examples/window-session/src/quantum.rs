@@ -37,6 +37,7 @@ pub struct Jobs {
     sequence: u64,
     advertised: u64,
     last_attempt: Option<u64>,
+    queued: Option<(Job, u64)>,
     pending: Option<(Job, u64)>,
     // A shutdown may be cancelled. Keep its terminal notification until the
     // originating compositor receives it or is replaced.
@@ -68,11 +69,12 @@ impl Jobs {
     /// fixed process pair to be torn down when its compositor disappears.
     pub fn retire_compositor(&mut self) -> bool {
         self.advertised = 0;
+        self.queued = None;
         self.outcome = None;
         self.pending.take().is_some()
     }
 
-    pub fn begin(&mut self, generation: u64, now: u64) -> Option<Job> {
+    pub fn queue(&mut self, generation: u64, now: u64) -> Option<Job> {
         if generation == 0 || self.pending() {
             return None;
         }
@@ -81,15 +83,42 @@ impl Jobs {
             generation,
             sequence: self.sequence,
         };
-        self.pending = Some((job, now));
+        self.queued = Some((job, now));
+        self.last_attempt = None;
         Some(job)
     }
 
+    /// Only EAGAIN guarantees no publication. Leave init free to drain
+    /// the registry between attempts and charge the wait to the job.
+    pub fn dispatch(
+        &mut self,
+        now: u64,
+        send: impl FnOnce(&[u8]) -> Result<(), nieuw_os_sdk_runtime::Error>,
+    ) {
+        let Some((job, start)) = self.queued else {
+            return;
+        };
+        if now.wrapping_sub(start) >= 200 {
+            self.fail(job.generation);
+            return;
+        }
+        if self.last_attempt == Some(now) {
+            return;
+        }
+        self.last_attempt = Some(now);
+        match send(&job.request()) {
+            Ok(()) => self.pending = self.queued.take(),
+            Err(error) if error.is_again() => {}
+            Err(_) => self.fail(job.generation),
+        }
+    }
+
     pub fn pending(&self) -> bool {
-        self.pending.is_some() || self.outcome.is_some()
+        self.queued.is_some() || self.pending.is_some() || self.outcome.is_some()
     }
 
     pub fn fail(&mut self, generation: u64) {
+        self.queued = None;
         self.pending = None;
         self.outcome = Some((generation, None));
     }

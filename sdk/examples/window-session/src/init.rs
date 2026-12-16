@@ -206,12 +206,14 @@ fn run() -> ! {
     };
     loop {
         if jobs.pending() {
+            let active = running && !recovering && !stopping;
+            if let Some(run) = local.filter(|_| active) {
+                jobs.dispatch(tick(), |payload| {
+                    native::send(run, &Outgoing::new(CONTROL, payload)?)
+                });
+            }
             expire_job(&mut jobs);
-            jobs.deliver(
-                boot.generation,
-                running && !recovering && !stopping,
-                |bytes| send_once(boot.comp, bytes),
-            );
+            jobs.deliver(boot.generation, active, |bytes| send_once(boot.comp, bytes));
         }
         let mut registry_empty = false;
         let mut received_this_pass = false;
@@ -233,7 +235,7 @@ fn run() -> ! {
             let index = boot.pids[..boot.app_count + 3]
                 .iter()
                 .position(|p| *p == m.sender());
-            if let Some(run) = local {
+            if local.is_some() {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
                     // Time can cross the deadline while draining earlier registry messages.
@@ -258,11 +260,7 @@ fn run() -> ! {
                     let start = tick();
                     // Read-only observation of the same monotonic start as the deadline.
                     support::put(576, start);
-                    if !active
-                        || !jobs
-                            .begin(boot.generation, start)
-                            .is_some_and(|job| send_once(run, &job.request()))
-                    {
+                    if !active || jobs.queue(boot.generation, start).is_none() {
                         jobs.fail(boot.generation);
                     }
                     continue;

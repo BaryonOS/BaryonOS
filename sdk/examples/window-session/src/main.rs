@@ -532,10 +532,14 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
-                    ShellCommand::RunQuantum => send(
-                        boot.registry,
-                        &Outgoing::new(CONTROL, &[quantum::RUN]).unwrap_or_else(|_| fail(18)),
-                    ),
+                    ShellCommand::RunQuantum => {
+                        if Outgoing::new(CONTROL, &[quantum::RUN])
+                            .and_then(|message| native::send(boot.registry, &message))
+                            .is_err()
+                        {
+                            scene.shell.quantum_update(&[quantum::FAILED]);
+                        }
+                    }
                     ShellCommand::Shutdown => send(
                         boot.registry,
                         &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
