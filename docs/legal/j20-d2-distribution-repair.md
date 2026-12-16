@@ -81,8 +81,8 @@ contains no SeaBIOS bytes and carries the two notice texts from the
 [notice set](j20-d2-notice-set.json). The licence status depends on the bytes
 that are shipped, not on the boot test, so the package carries no LGPL-3.0 or
 GPL-3.0 duties. The Windows boot (WHPX) and GOP checks remain functional
-acceptance items. The package ZIP hash is not yet recorded because the package
-upload is paused under owner decision D1. See the
+acceptance items. The hosted run printed the package ZIP hash; the ZIP itself
+is not uploaded under owner decision D1. See the
 [OVMF-only record](j20-ovmf-only-bundle.json).
 
 ## Jurisdiction and licence election
@@ -96,6 +96,5 @@ component in a separate record based on R's declared crate-licence register.
 ## Not run
 
 No reissue, deletion or publication was performed. CI dependence on the old
-pre-release assets, the OVMF-only Windows boot test, the package ZIP hash,
-durable source hosting and a
+pre-release assets, the OVMF-only Windows boot test, durable source hosting and a
 human legal audit remain open.
