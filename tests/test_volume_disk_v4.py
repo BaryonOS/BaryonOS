@@ -156,6 +156,15 @@ class Scope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported volume scope"):
             vd.analyse(empty, scope=600)
 
+    def test_676_scope_refuses_stray_bytes_past_580_in_an_unmarked_volume(self):
+        # Mirrors recover_with_state_scoped: the zero scan reaches the kernel grant.
+        for sector in (vd.VOLUME_SECTORS, 612, V4_SCOPE - 1):
+            with self.subTest(sector=sector):
+                stray = bytearray(vd.empty_image_bytes(V4_SCOPE))
+                stray[(vd.FIRST + sector) * vd.SECTOR] = 0xb5
+                with self.assertRaisesRegex(ValueError, "nonzero data in an unmarked volume"):
+                    vd.analyse(bytes(stray), scope=V4_SCOPE)
+
     def test_v2_volume_reads_the_same_in_both_scopes(self):
         volume = bytearray(V4_SCOPE * vd.SECTOR)
         put(volume, 1, copy(1))

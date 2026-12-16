@@ -461,8 +461,10 @@ def choose(volume: bytes, allow_v3: bool = False, allow_v4: bool = False):
         kind in ("zero", "invalid") or (kind == "valid" and g == 1) for kind, g, _ in b["states"])
     marker_only = a["marker_only"]
     if (all(kind == "zero" for kind, _, _ in a["states"]) or marker_only) and first_attempt:
-        # Rust recover_with_state checks the tables and DATA_START..VOLUME_SECTORS.
-        if marker_only or not any(volume[:VOLUME_SECTORS * SECTOR]):
+        # Rust recover_with_state_scoped checks the tables and DATA_START up to
+        # the kernel grant: 676 sectors exactly when v4 is allowed (#1198).
+        scope = VOLUME_SECTORS_V4 if allow_v4 else VOLUME_SECTORS
+        if marker_only or not any(volume[:scope * SECTOR]):
             return empty_table()
         raise ValueError("nonzero data in an unmarked volume")
     raise ValueError("no recoverable table")
