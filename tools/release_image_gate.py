@@ -20,17 +20,20 @@ import json
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
-DEBUG_MARKER = b".debug_"
+DEBUG_MARKER = re.compile(rb"\.debug_")
 # Generic build-host markers only: this file is public (owner rule, no local paths).
+# Every pattern has a bounded match length (255 = the usual path-component limit),
+# so OVERLAP below can carry any match across a chunk boundary.
 HOST_PATTERNS = {
-    "/home/": re.compile(rb"/home/[A-Za-z0-9._-]+/"),
-    "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]+/"),
+    "/home/": re.compile(rb"/home/[A-Za-z0-9._-]{1,255}/"),
+    "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]{1,255}/"),
     "C:\\Users\\": re.compile(rb"[A-Za-z]:\\\\?Users\\\\?"),
     "/workspace/": re.compile(rb"/workspace/"),
     "/tmp/": re.compile(rb"/tmp/[A-Za-z0-9._-]"),
-    "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]+/(?:src|tools|kernel)/"),
+    "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]{1,255}/(?:src|tools|kernel)/"),
 }
 SEABIOS_NAMES = re.compile(r"(?:^|/)(?:bios(?:-256k)?\.bin|vgabios[^/]*\.bin|VGA\.rom)$", re.I)
 QEMU_NAMES = re.compile(r"(?:^|/)qemu-(?:system-[A-Za-z0-9_]+|img)(?:\.exe)?$", re.I)
@@ -39,35 +42,59 @@ MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
 NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)
 TEXT_SUFFIXES = (".txt", ".md", ".json", ".ps1")
 BINARY_SUFFIXES = (".elf", ".efi")
-# Bytes scanned per file; a larger file is reported, never silently half-scanned.
-MAX_SCAN_BYTES = 256 << 20
+BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg")
+CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
+OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
+READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error)
 
 
 def finding(rule: str, where: str, detail: str) -> dict:
     return {"rule": rule, "where": where, "detail": detail}
 
 
-def is_binary(name: str, data: bytes) -> bool:
-    return name.lower().endswith(BINARY_SUFFIXES) or data[:4] == b"\x7fELF" or data[:2] == b"MZ"
+def is_binary(name: str, head: bytes) -> bool:
+    return (name.lower().endswith(BINARY_SUFFIXES) or bool(MODEL_NAMES.search(name))
+            or head[:4] == b"\x7fELF" or head[:2] == b"MZ")
 
 
-def scan_binary(name: str, data: bytes) -> list[dict]:
-    found = []
-    if DEBUG_MARKER in data:
-        found.append(finding("R-1", name, f"{data.count(DEBUG_MARKER)} debug section name(s)"))
-    for label, pattern in HOST_PATTERNS.items():
-        hits = len(pattern.findall(data))
-        if hits:
-            found.append(finding("R-2", name, f"{hits} match(es) of build-host pattern {label!r}"))
-    return found
+def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[str, int], set[bytes]]:
+    """Scan in fixed chunks: first bytes, pattern match counts, and which markers occur.
+
+    Each buffer is the previous OVERLAP bytes plus a new chunk; a match is counted only
+    when it ends past the carried-over tail, so a match is neither missed nor counted twice.
+    `markers` are matched case-insensitively (pass them lower-case).
+    """
+    patterns = {"debug": DEBUG_MARKER, **HOST_PATTERNS}
+    counts = dict.fromkeys(patterns, 0)
+    seen: set[bytes] = set()
+    head = tail = b""
+    while block := stream.read(CHUNK_BYTES):
+        buffer = tail + block
+        head = head or buffer[:4]
+        for label, pattern in patterns.items():
+            counts[label] += sum(1 for m in pattern.finditer(buffer) if m.end() > len(tail))
+        seen.update(m for m in BYTE_MARKERS if m in buffer)
+        lower = buffer.lower()
+        seen.update(m for m in markers if m in lower)
+        tail = buffer[-OVERLAP:]
+    return head, counts, seen
 
 
-def read_capped(stream, name: str, found: list[dict]) -> bytes:
-    data = stream.read(MAX_SCAN_BYTES + 1)
-    if len(data) > MAX_SCAN_BYTES:
-        found.append(finding("scan", name, f"larger than {MAX_SCAN_BYTES} bytes; not scanned"))
-        return b""
-    return data
+def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
+    """Scan one file; R-1/R-2 findings go to `found`. An unreadable file is a finding, never a skip."""
+    try:
+        with opener() as stream:
+            head, counts, seen = scan_stream(stream, markers)
+    except READ_ERRORS as error:
+        found.append(finding("scan", name, f"could not be read ({type(error).__name__})"))
+        return None
+    if is_binary(name, head):
+        if counts["debug"]:
+            found.append(finding("R-1", name, f"{counts['debug']} debug section name(s)"))
+        for label in HOST_PATTERNS:
+            if counts[label]:
+                found.append(finding("R-2", name, f"{counts[label]} match(es) of build-host pattern {label!r}"))
+    return seen
 
 
 def check_esp(esp: Path) -> list[dict]:
@@ -76,11 +103,8 @@ def check_esp(esp: Path) -> list[dict]:
     found = []
     for path in sorted(p for p in esp.rglob("*") if p.is_file()):
         name = "esp/" + path.relative_to(esp).as_posix()
-        with path.open("rb") as stream:
-            data = read_capped(stream, name, found)
-        if is_binary(name, data):
-            found += scan_binary(name, data)
-        if OVMF_NAMES.search(name) or (b"EDK II" in data and b"OvmfPkg" in data):
+        seen = scan(name, lambda path=path: path.open("rb"), found)
+        if OVMF_NAMES.search(name) or (seen and {b"EDK II", b"OvmfPkg"} <= seen):
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
     return found
 
@@ -94,33 +118,29 @@ def check_package(package: Path) -> list[dict]:
             raise ValueError("unsafe package member name")
         if len(set(names)) != len(names):
             raise ValueError("duplicate package member name")  # a later entry would shadow an earlier one
-        texts = []
+        required = [("UI fonts", "OFL-1.1"), ("Open Sans", "Apache-2.0")]
+        if any(OVMF_NAMES.search(n) for n in names):
+            required += [("OVMF beside the image", "BSD-2-Clause-Patent"), ("OVMF OpenSSL", "OpenSSL")]
+        if any(MODEL_NAMES.search(n) for n in names):
+            required.append(("model weights", "model licence"))
+        wanted = tuple(marker.lower().encode() for _, marker in required)
+        noticed: set[bytes] = set()
         for info in members:
             name = info.filename
-            if MODEL_NAMES.search(name):
-                continue  # weights only need the name, for the R-3 notice check below
-            with archive.open(info) as stream:
-                data = read_capped(stream, name, found)
-            if NOTICE_NAMES.search(name):
-                texts.append(data.decode("utf-8", "replace"))
+            notice = bool(NOTICE_NAMES.search(name))
+            seen = scan(name, lambda info=info: archive.open(info), found, wanted if notice else ()) or set()
+            if notice:
+                noticed |= seen
             if QEMU_NAMES.search(name):
                 found.append(finding("R-4", name, "QEMU in the package"))
             if SEABIOS_NAMES.search(name):
                 found.append(finding("R-4", name, "SeaBIOS in the package"))
-            elif b"SeaBIOS" in data and not name.lower().endswith(TEXT_SUFFIXES):
+            elif b"SeaBIOS" in seen and not name.lower().endswith(TEXT_SUFFIXES):
                 found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
-            if is_binary(name, data):
-                found += scan_binary(name, data)
-        text = "\n".join(texts)
     if not any(NOTICE_NAMES.search(n) for n in names):
         found.append(finding("R-3", "package", "no THIRD-PARTY-NOTICES file"))
-    required = [("UI fonts", "OFL-1.1"), ("Open Sans", "Apache-2.0")]
-    if any(OVMF_NAMES.search(n) for n in names):
-        required += [("OVMF beside the image", "BSD-2-Clause-Patent"), ("OVMF OpenSSL", "OpenSSL")]
-    if any(MODEL_NAMES.search(n) for n in names):
-        required.append(("model weights", "model licence"))
     for what, marker in required:
-        if marker.casefold() not in text.casefold():
+        if marker.lower().encode() not in noticed:
             found.append(finding("R-3", "THIRD-PARTY-NOTICES", f"{what}: no {marker} text"))
     return found
 
@@ -128,7 +148,7 @@ def check_package(package: Path) -> list[dict]:
 def markdown(findings: list[dict]) -> str:
     rows = ["| Rule | Where | Finding |", "|---|---|---|"]
     rows += [f"| {f['rule']} | `{f['where']}` | {f['detail']} |" for f in findings]
-    counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4"))
+    counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4", "scan"))
     return "\n".join(rows) + "\n\n" + counts + "\n"
 
 

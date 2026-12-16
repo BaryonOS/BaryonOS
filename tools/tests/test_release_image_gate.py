@@ -92,11 +92,35 @@ class Gate(unittest.TestCase):
                                 "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
         self.assertEqual(sorted(f["where"] for f in check_package(package)), ["bin/qemu-system-aarch64", "qemu-img"])
 
-    def test_oversized_member_is_reported_not_loaded(self):
-        package = self.package({"big.bin": b"x" * 200, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
-        with mock.patch.object(release_image_gate, "MAX_SCAN_BYTES", 128):
-            found = check_package(package)
-        self.assertEqual([(f["rule"], f["where"]) for f in found], [("scan", "big.bin")])
+    def test_patterns_split_across_chunk_boundaries_are_found_once(self):
+        private = "/".join(("", "home", "someone", "x")).encode()
+        # With 8-byte chunks every marker below spans at least one boundary.
+        data = b"\x7fELF" + b".debug_info" + b"pad" + private + b"..debug_line" + b"SeaB" + b"IOS"
+        package = self.package({"app.elf": data, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        with mock.patch.object(release_image_gate, "CHUNK_BYTES", 8):
+            details = {(f["rule"], f["detail"]) for f in check_package(package)}
+        self.assertEqual(details, {("R-1", "2 debug section name(s)"),
+                                   ("R-2", "1 match(es) of build-host pattern '/home/'"),
+                                   ("R-4", "SeaBIOS bytes in the package")})
+
+    def test_model_weights_are_scanned(self):
+        private = "/".join(("", "home", "someone", "model")).encode()
+        package = self.package({"models/m.gguf": b"GGUF" + private + b"SeaBIOS",
+                                "THIRD-PARTY-NOTICES.txt": (CLEAN_NOTICES + "model licence\n").encode()})
+        found = {(f["rule"], f["where"]) for f in check_package(package)}
+        self.assertEqual(found, {("R-2", "models/m.gguf"), ("R-4", "models/m.gguf")})
+
+    def test_unreadable_member_is_a_finding(self):
+        package = self.package({"app.efi": b"MZ payload", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        raw = package.read_bytes()
+        package.write_bytes(raw.replace(b"MZ payload", b"MZ paylo4d", 1))  # stored member, CRC now wrong
+        found = check_package(package)
+        self.assertEqual([(f["rule"], f["where"]) for f in found], [("scan", "app.efi")])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_markdown_counts_include_scan(self):
+        self.assertIn("scan: 1", release_image_gate.markdown([{"rule": "scan", "where": "x", "detail": "y"}]))
 
 
 if __name__ == "__main__":
