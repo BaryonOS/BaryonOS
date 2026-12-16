@@ -647,7 +647,7 @@ fn orbit_dock_is_bounded_on_tiny_viewports() {
     }
 }
 
-/// Wide Editor (784 logical px and up), compact heights included: the box
+/// Wide Editor (700 logical px and up), compact heights included: the box
 /// holds one full text line, keeps the non-compact gap above the status
 /// row, and the title clears both the Rename row and the editor.
 #[test]
@@ -663,8 +663,9 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
     let gap = reference.status.y - (reference.editor.y + reference.editor.height);
     assert_eq!(gap, 16);
     let mut checked = 0;
-    for w in [784, 800, 880, 960, 1024, 1280] {
-        for h in [240, 250, 260, 287, 288, 300, 359, 360, 510, 540, 720] {
+    let mut intermediate = 0;
+    for w in (700..784).chain([784, 800, 880, 960, 1024, 1280]) {
+        for h in 240..=720 {
             for scale in [Scale::Percent100, Scale::Percent200] {
                 let k = scale.factor();
                 let Ok(viewport) = Viewport::new(w * k, h * k, scale, 1) else {
@@ -703,11 +704,23 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
                     !overlaps(title, editor),
                     "{name}: title {title:?} in {editor:?}"
                 );
+                if h < 360 {
+                    assert!(title.x >= l.tool.x + l.tool.width + 12, "{name}");
+                    assert!(title.x + title.width + 12 <= l.save.x, "{name}");
+                }
+                if w < 784 {
+                    intermediate += 1;
+                }
                 checked += 1;
             }
         }
     }
-    assert!(checked >= 66, "only {checked} viewports were valid");
+    // Physical height is capped at 1080, hence 540 logical pixels at 2x.
+    assert_eq!(intermediate, 84 * (481 + 301));
+    assert!(
+        checked - intermediate >= 66,
+        "only {checked} viewports were valid"
+    );
 }
 
 /// Independent of the renderer's own counter: the break rules of

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "94618b004a6f2d82144158068c4fa80be83e9fd0",
+  "assessment_basis": "parent_commit",
+  "branch": "h/o2-recovery-codec-20261210",
+  "task": "O2 recovery codecs per B on #1060: Sign, VerifySignature, PolicyAuthorize, PolicyNV (counter at most), PolicySecret by object, epoch NV_DefineSpace, PAK Create/Load, with host tests and a swtpm round trip including PolicyNV during lockout.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. Host codec tests and swtpm TEST evidence only; no kernel consumer, no positive PolicyAuthorize chain, no hardware HMAC path, and no criterion is accepted."
+}

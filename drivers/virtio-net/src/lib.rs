@@ -565,6 +565,19 @@ impl LinkMonitor {
         }
     }
 
+    /// Sample the product link using the kernel's monotonic 100 Hz PIT.
+    /// The device generation is never a clock. Refill once for the entire
+    /// sample, including when a hidden change consumes two transitions.
+    pub fn observe_at(
+        &mut self,
+        now: u64,
+        generation: u8,
+        up: bool,
+    ) -> Result<[Option<LinkEvent>; 2], Error> {
+        self.tracker.refill(now)?;
+        self.observe(generation, up)
+    }
+
     /// Consume one coherent sample: at most two events. On an error the
     /// sample's events are discarded and the tracker is latched or unchanged.
     pub fn observe(&mut self, generation: u8, up: bool) -> Result<[Option<LinkEvent>; 2], Error> {

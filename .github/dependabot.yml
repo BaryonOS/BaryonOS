@@ -17,6 +17,20 @@ updates:
       codeql-action:
         patterns:
           - "github/codeql-action*"
+  - package-ecosystem: pip
+    directories:
+      - /.github/actions/setup-python
+      - /.github/actions/setup-python/coverage
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 1
+    labels:
+      - maintenance
+    commit-message:
+      prefix: "chore(pip)"
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:

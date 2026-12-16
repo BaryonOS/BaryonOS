@@ -374,7 +374,7 @@ class BrokerWorkflowTests(unittest.TestCase):
 
 
 class DependabotContractTests(unittest.TestCase):
-    """Cover independent Cargo workspaces without multiplying update PRs."""
+    """Cover independent build inputs without multiplying update PRs."""
 
     def setUp(self):
         self.config = yaml.load(
@@ -388,6 +388,46 @@ class DependabotContractTests(unittest.TestCase):
             with self.subTest(ecosystem=update["package-ecosystem"],
                               directory=update.get("directory", "multiple")):
                 self.assertEqual(update["labels"], ["maintenance"])
+
+    def test_pip_covers_each_ci_requirements_directory_once(self):
+        """Propose updates for nested CI pins without duplicate PR streams."""
+        files = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", ".github/requirements.txt",
+             ".github/**/requirements.txt"], cwd=ROOT,
+        ).decode().split("\0")
+        expected = {"/" + Path(path).parent.as_posix() for path in files if path}
+        self.assertIn("/.github/actions/setup-python", expected)
+        configured = []
+        for update in self.config["updates"]:
+            if update["package-ecosystem"] != "pip":
+                continue
+            self.assertNotEqual("directory" in update, "directories" in update)
+            directories = (update["directories"] if "directories" in update
+                           else [update["directory"]])
+            for path in directories:
+                if path == "/.github" or path.startswith("/.github/"):
+                    self.assertEqual(update["open-pull-requests-limit"], "1")
+                    self.assertEqual(update["schedule"]["interval"], "weekly")
+                    configured.append(path)
+        self.assertCountEqual(configured, expected)
+
+    def test_ci_yaml_parser_has_one_exact_binary_pin(self):
+        """A proposed update still needs one approved wheel digest."""
+        setup = ROOT / ".github/actions/setup-python"
+        requirements = (setup / "requirements.txt").read_text(encoding="utf-8")
+        pins = [line.strip() for line in requirements.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(len(pins), 1)
+        pin = re.fullmatch(r"PyYAML==(\d+\.\d+\.\d+) --hash=sha256:[0-9a-f]{64}", pins[0])
+        self.assertIsNotNone(pin)
+        workflow = (ROOT / ".github/workflows/native-smp.yml").read_text(encoding="utf-8")
+        aggregate = yaml.load(workflow, Loader=UniqueKeyLoader)["jobs"]["smp-matrix-aggregate"]
+        scripts = [step["run"] for step in aggregate["steps"] if "run" in step]
+        assertions = [line.strip() for script in scripts for line in script.splitlines()
+                      if line.strip().startswith("python3 -c ") and "yaml.__version__" in line]
+        self.assertEqual(assertions, [
+            f"""python3 -c 'import yaml; assert yaml.__version__ == "{pin.group(1)}", yaml.__version__'"""
+        ])
 
     def test_each_owned_cargo_workspace_is_covered_once(self):
         """Find workspace boundaries, excluding members and vendored packages."""
@@ -1314,6 +1354,23 @@ python3() {
         for reference, expected in fixtures.items():
             with self.subTest(fixture=reference):
                 self.assertEqual(uses_reference_is_pinned(reference), expected)
+
+    def test_python_coverage_installs_only_the_pinned_binary(self):
+        """Keep coverage installation separate from the shared parser setup."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        commands = [step["run"] for step in steps if "python3 -m pip install" in step.get("run", "")]
+        command, = commands
+        install, = [line for line in command.replace("\\\n", " ").splitlines()
+                    if line.strip().startswith("python3 -m pip install")]
+        requirement = ".github/actions/setup-python/coverage/requirements.txt"
+        self.assertEqual(shlex.split(install), [
+            "python3", "-m", "pip", "install", "--disable-pip-version-check", "--no-deps",
+            "--only-binary=:all:", "--require-hashes", "--requirement", requirement,
+        ])
+        pins = [line.strip() for line in (ROOT / requirement).read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r"^coverage==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
 
     def test_cargo_llvm_cov_is_a_checksum_pinned_release_binary(self):
         """#494 B3: the required host gate verifies the upstream archive before extracting it."""

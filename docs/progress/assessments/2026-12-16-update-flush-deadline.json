@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "e6c7ffd62e3d42df2d00d6934de774ed5e4ac42f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/update-flush-1216",
+  "task": "Bound the update service durability wait separately from sector I/O",
+  "previous_score": 46,
+  "summary": "B03 and B04 evidence is scoped to the test profiles. All 18 signed update stages and the policy probe passed, including the cut and recovery sequence. A delayed first flush completed at 907 ms. At six seconds the update failed with uncertain status and no subsequent writes or header change. This does not identify the original hosted failure conclusively or prove later barrier failure leaves the header untouched. No hardware evidence or score change."
+}

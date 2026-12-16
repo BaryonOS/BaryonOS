@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "3bbdf6c96e16193f5f02980cab4f8df570b08f4d",
+  "assessment_basis": "parent_commit",
+  "branch": "h/o2-recovery-codec-20261210",
+  "task": "O2 verify retained lockout and count across two boots",
+  "previous_score": 46,
+  "summary": "The TEST loader now reports a retained lockout only after checking the DA policy. Thirty runner tests passed. Seven isolated swtpm guest boots gave six expected raw 33 exits and one expected raw 35 refusal. The nonzero counter was preserved across both counted boots. The foreign lockout state stayed unchanged. Existing unverified policy still requires separate recovery. No hardware, production enrollment or score claim."
+}

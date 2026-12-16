@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "e396921efdb3a784f62b52fc52d1149582cf7d3c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/power-shutdown-1216",
+  "task": "Publish the closed volume state before acknowledging shutdown",
+  "previous_score": 46,
+  "summary": "H05. Preemption after closing the block handle reproduced a premature power transition on 87683e72b. The same schedule on the corrected service passed. The integrated gate passed all 26 native QEMU stages. All 13 recovery boots read the exact preceding disk image without changing it. The original hosted error lacked a unique failure marker. No physical power or hardware acceptance follows."
+}
