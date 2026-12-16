@@ -10,7 +10,7 @@
 //! 2 on a failure, so the kernel fails the run (observe_exit).
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("dest-dialog is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("dest-dialog is only for the Baryon OS x86_64-unknown-none target");
 
 #[path = "../../volume-docs/src/support.rs"]
 mod support;
