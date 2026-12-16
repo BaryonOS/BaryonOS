@@ -88,12 +88,11 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
     except READ_ERRORS as error:
         found.append(finding("scan", name, f"could not be read ({type(error).__name__})"))
         return None
-    if is_binary(name, head):
-        if counts["debug"]:
-            found.append(finding("R-1", name, f"{counts['debug']} debug section name(s)"))
-        for label in HOST_PATTERNS:
-            if counts[label]:
-                found.append(finding("R-2", name, f"{counts[label]} match(es) of build-host pattern {label!r}"))
+    if counts["debug"] and is_binary(name, head):
+        found.append(finding("R-1", name, f"{counts['debug']} debug section name(s)"))
+    for label in HOST_PATTERNS:  # R-2 covers every shipped file, text included
+        if counts[label]:
+            found.append(finding("R-2", name, f"{counts[label]} match(es) of build-host pattern {label!r}"))
     return seen
 
 
@@ -110,37 +109,47 @@ def check_esp(esp: Path) -> list[dict]:
 
 
 def check_package(package: Path) -> list[dict]:
+    """Every problem, including an unreadable ZIP or unsafe member names, is a finding."""
     found = []
-    with zipfile.ZipFile(package) as archive:
-        members = [info for info in archive.infolist() if not info.is_dir()]
-        names = [info.filename for info in members]
-        if any(PurePosixPath(n).is_absolute() or ".." in PurePosixPath(n).parts for n in names):
-            raise ValueError("unsafe package member name")
-        if len(set(names)) != len(names):
-            raise ValueError("duplicate package member name")  # a later entry would shadow an earlier one
-        required = [("UI fonts", "OFL-1.1"), ("Open Sans", "Apache-2.0")]
-        if any(OVMF_NAMES.search(n) for n in names):
-            required += [("OVMF beside the image", "BSD-2-Clause-Patent"), ("OVMF OpenSSL", "OpenSSL")]
-        if any(MODEL_NAMES.search(n) for n in names):
-            required.append(("model weights", "model licence"))
-        wanted = tuple(marker.lower().encode() for _, marker in required)
-        noticed: set[bytes] = set()
-        for info in members:
-            name = info.filename
-            notice = bool(NOTICE_NAMES.search(name))
-            seen = scan(name, lambda info=info: archive.open(info), found, wanted if notice else ()) or set()
-            if notice:
-                noticed |= seen
-            if QEMU_NAMES.search(name):
-                found.append(finding("R-4", name, "QEMU in the package"))
-            if SEABIOS_NAMES.search(name):
-                found.append(finding("R-4", name, "SeaBIOS in the package"))
-            elif b"SeaBIOS" in seen and not name.lower().endswith(TEXT_SUFFIXES):
-                found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
+    # Each requirement: (what, marker shown in the finding, accepted spellings).
+    required = [("UI fonts", "OFL-1.1", ("OFL-1.1",)), ("Open Sans", "Apache-2.0", ("Apache-2.0",))]
+    ovmf = [("OVMF beside the image", "BSD-2-Clause-Patent", ("BSD-2-Clause-Patent",)),
+            ("OVMF OpenSSL", "OpenSSL", ("OpenSSL",))]
+    model = [("model weights", "model licence", ("model licence", "model license"))]
+    wanted = tuple(s.lower().encode() for _, _, spellings in required + ovmf + model for s in spellings)
+    try:
+        with zipfile.ZipFile(package) as archive:
+            members = [info for info in archive.infolist() if not info.is_dir()]
+            names = [info.filename for info in members]
+            for name in names:
+                if PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts:
+                    found.append(finding("scan", name, "unsafe package member name"))
+            for name in sorted({n for n in names if names.count(n) > 1}):
+                found.append(finding("scan", name, "duplicate package member name"))  # a later entry shadows an earlier one
+            has_ovmf = any(OVMF_NAMES.search(n) for n in names)
+            noticed: set[bytes] = set()
+            for info in members:
+                name = info.filename
+                notice = bool(NOTICE_NAMES.search(name))
+                seen = scan(name, lambda info=info: archive.open(info), found, wanted if notice else ()) or set()
+                if notice:
+                    noticed |= seen
+                elif {b"EDK II", b"OvmfPkg"} <= seen:
+                    has_ovmf = True  # OVMF bytes under another name still need the OVMF notices
+                if QEMU_NAMES.search(name):
+                    found.append(finding("R-4", name, "QEMU in the package"))
+                if SEABIOS_NAMES.search(name):
+                    found.append(finding("R-4", name, "SeaBIOS in the package"))
+                elif b"SeaBIOS" in seen and not name.lower().endswith(TEXT_SUFFIXES):
+                    found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
+    except READ_ERRORS as error:
+        return found + [finding("scan", "package", f"could not be read ({type(error).__name__})")]
     if not any(NOTICE_NAMES.search(n) for n in names):
         found.append(finding("R-3", "package", "no THIRD-PARTY-NOTICES file"))
-    for what, marker in required:
-        if marker.lower().encode() not in noticed:
+    required += ovmf if has_ovmf else []
+    required += model if any(MODEL_NAMES.search(n) for n in names) else []
+    for what, marker, spellings in required:
+        if not any(s.lower().encode() in noticed for s in spellings):
             found.append(finding("R-3", "THIRD-PARTY-NOTICES", f"{what}: no {marker} text"))
     return found
 

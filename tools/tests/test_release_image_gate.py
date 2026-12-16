@@ -65,9 +65,10 @@ class Gate(unittest.TestCase):
             self.assertEqual(main(["--package", str(package)]), 0)  # report-only
             self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
 
-    def test_unsafe_member_names_are_rejected(self):
-        with self.assertRaises(ValueError):
-            check_package(self.package({"../escape.txt": b"x"}))
+    def test_unsafe_member_names_are_findings(self):
+        package = self.package({"../escape.txt": b"x", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(check_package(package), [{"rule": "scan", "where": "../escape.txt",
+                                                    "detail": "unsafe package member name"}])
 
     def test_duplicate_member_names_are_rejected(self):
         with warnings.catch_warnings():
@@ -76,8 +77,38 @@ class Gate(unittest.TestCase):
             with zipfile.ZipFile(package, "a") as archive:
                 archive.writestr("app.efi", b"MZ.debug_info")
                 archive.writestr("app.efi", b"MZ")
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            check_package(package)
+        found = check_package(package)
+        self.assertIn({"rule": "scan", "where": "app.efi", "detail": "duplicate package member name"}, found)
+        self.assertIn(("R-1", "app.efi"), {(f["rule"], f["where"]) for f in found})  # both entries are still scanned
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--package", str(package)]), 0)  # report-only: a report, not a traceback
+            self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_unreadable_package_is_a_finding(self):
+        package = Path(self.enterContext(tempfile.TemporaryDirectory())) / "package.zip"
+        package.write_bytes(b"not a zip")
+        self.assertEqual(check_package(package), [{"rule": "scan", "where": "package",
+                                                   "detail": "could not be read (BadZipFile)"}])
+
+    def test_renamed_ovmf_bytes_still_need_ovmf_notices(self):
+        notices = "Fonts: OFL-1.1. Open Sans: Apache-2.0.\n"
+        package = self.package({"firmware/code.bin": b"EDK II ... OvmfPkg", "THIRD-PARTY-NOTICES.txt": notices.encode()})
+        found = {f["detail"] for f in check_package(package)}
+        self.assertEqual(found, {"OVMF beside the image: no BSD-2-Clause-Patent text", "OVMF OpenSSL: no OpenSSL text"})
+
+    def test_host_paths_in_text_files_are_reported(self):
+        private = "/".join(("", "home", "someone", "x")).encode()
+        package = self.package({"README.md": b"see " + private, "launch.ps1": b"C:\\Users\\x",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual({(f["rule"], f["where"]) for f in check_package(package)},
+                         {("R-2", "README.md"), ("R-2", "launch.ps1")})
+
+    def test_model_notice_accepts_both_spellings(self):
+        for spelling in ("model licence", "Model License"):
+            with self.subTest(spelling=spelling):
+                package = self.package({"models/m.onnx": b"w",
+                                        "THIRD-PARTY-NOTICES.txt": (CLEAN_NOTICES + spelling + "\n").encode()})
+                self.assertEqual(check_package(package), [])
 
     def test_missing_esp_fails_closed(self):
         missing = Path(self.enterContext(tempfile.TemporaryDirectory())) / "no-such-esp"
