@@ -176,20 +176,24 @@ fn mark_focus(scene: &Scene, damage: &mut Damage) {
     }
     damage.mark(scene.dock());
 }
-/// Try a validated reply immediately and use exactly the same path for retry.
-/// EAGAIN retains the original deadline and blocks only this app's next RPC.
 // #589 B TEST fixture: F11 makes Materiaal's next surface reply count as
 // expired, so leaf 0 takes the exact lost-reply retirement path below.
 #[cfg(feature = "fault-injection")]
 static EXPIRE_MATERIAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-fn injected_expiry(index: usize) -> bool {
+fn injected_expiry(index: usize, work: &ReplyWork) -> bool {
     #[cfg(feature = "fault-injection")]
-    if index == 0 && EXPIRE_MATERIAL.load(core::sync::atomic::Ordering::Relaxed) {
-        return true;
+    if index == 0 {
+        // Input polling and clipboard replies share this path with SUR1.
+        if let ReplyWork::Message(_, message, _) = work {
+            return message.as_bytes()[8..16] == sur::TAG.to_le_bytes()
+                && EXPIRE_MATERIAL.swap(false, core::sync::atomic::Ordering::Relaxed);
+        }
     }
-    let _ = index;
+    let _ = (index, work);
     false
 }
+/// Try a validated reply immediately and use exactly the same path for retry.
+/// EAGAIN retains the original deadline and blocks only this app's next RPC.
 fn flush_reply(
     index: usize,
     now: u64,
@@ -205,7 +209,7 @@ fn flush_reply(
     let start = match &work {
         ReplyWork::Message(_, _, start) | ReplyWork::Clipboard(_, _, start) => *start,
     };
-    let expired = now.saturating_sub(start) > 200 || injected_expiry(index);
+    let expired = now.saturating_sub(start) > 200 || injected_expiry(index, &work);
     let failed = if expired {
         true
     } else {

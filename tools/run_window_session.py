@@ -1682,9 +1682,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         if comp(observed_serial()).get("FOCUSED") != 0:
                             key("f6")
                         shell_key("f11")
-                        shell_key("down")
+                        armed = comp(observed_serial())
+                        if armed.get("FOCUSED") != 0 or armed.get("RETIRED") != 0:
+                            raise ValueError("Materiaal unavailable before the surface redraw")
+                        # Opening the document menu repaints even on a single-line document.
+                        shell_key("shift", "f10")
                         wait("leaf-retired", lambda raw, s:
-                             comp(raw).get("SHELL") == 4, material_retired=True)
+                             comp(raw).get("SHELL") == 4 and s["MATERIAL"] and
+                             s["MATERIAL"][-1]["DIRTY"] == 0 and
+                             s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM and
+                             s["MATERIAL"][-1]["SAVE_ACKS"] == 1, material_retired=True)
                         # Retirement already focuses a visible peer. F6 restores a hidden one.
                         if comp(observed_serial()).get("FOCUSED") == 0:
                             key("f6")
