@@ -706,6 +706,41 @@ timeout_minutes = 5
 evidence = []
 
 [[workflow]]
+path = ".github/workflows/milestone-acceptance.yml"
+owner = "ci-owner"
+granularity = "workflow"
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
+obligation = [{ cite = "AGENTS.md:131", anchor = "For M1 use `python3 -B tools/test.py`" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+trigger.merge_group = { types = ["checks_requested"] }
+
+[[workflow.job]]
+id = "merge-group-gate"
+name = "milestone-acceptance merge-group gate"
+class = "operational"
+activation = "automatic"
+condition = "${{ github.event_name == 'merge_group' }}"
+timeout_minutes = 20
+evidence = []
+
+[[workflow.job]]
+id = "milestone-acceptance"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = []
+variant = [
+  { id = "kernel", check_name = "milestone-acceptance (kernel)", matrix = { gate = "kernel" }, evidence = ["milestone-kernel-evidence"] },
+  { id = "device", check_name = "milestone-acceptance (device)", matrix = { gate = "device" }, evidence = ["milestone-device-evidence"] },
+  { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
+  { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
+]
+
+[[workflow]]
 path = ".github/workflows/nas-core.yml"
 owner = "ci-owner"
 granularity = "workflow"
