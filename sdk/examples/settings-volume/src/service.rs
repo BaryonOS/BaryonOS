@@ -155,8 +155,9 @@ fn run() -> ! {
                 if message.cap_count() != 0 {
                     let _ = native::close_received_caps(&message);
                 }
-                if let Some(body) = answer {
-                    reply(SendEndpoint::from_handle(endpoint(80, 6)), &body);
+                // An invalid word 80 drops this reply; the resident service keeps serving.
+                if let (Some(body), Ok(to)) = (answer, Handle::from_raw(support::word(80))) {
+                    reply(SendEndpoint::from_handle(to), &body);
                 }
                 support::put(480, service.served());
                 support::put(488, service.dropped());
