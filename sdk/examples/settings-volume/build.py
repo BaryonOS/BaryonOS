@@ -17,7 +17,9 @@ from build_users import path_remaps
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
-    action = parser.parse_args().action
+    parser.add_argument("--bin", choices=("settings-app", "settings-service"), default="settings-app")
+    args = parser.parse_args()
+    action = args.action
     env = environment()
     # Explicit target flags prevent inheriting the parent kernel linker script.
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
@@ -29,7 +31,7 @@ def main() -> int:
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-settings-volume"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
-               "--bin", "settings-app", "--target", "x86_64-unknown-none"]
+               "--bin", args.bin, "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
     print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],

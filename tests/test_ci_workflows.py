@@ -717,7 +717,7 @@ class WorkflowContractTests(unittest.TestCase):
             self.assertEqual(outputs["required-files"], "true")
 
     def window_job(self):
-        """Return the five-leg native window matrix job."""
+        """Return the six-leg native window matrix job."""
         return self.workflows[WINDOW_WORKFLOW]["jobs"]["native-window-session"]
 
     def window_evidence_fixture(self, leg, *, serial_size=4 * 1024 * 1024):
@@ -737,7 +737,7 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"]}[combination["mode"]]
         expected = {}
         reports = {}
         serial_line = b"Synthetic archive-size fixture; not QEMU evidence.\n"
@@ -749,7 +749,9 @@ class WorkflowContractTests(unittest.TestCase):
             run = workspace / f"build/window-session-ci/{directory}/run/window-{number:032x}"
             run.mkdir(parents=True)
             report = dict(source_commit=source, run_directory=str(run), scale=scale,
-                          workspace_requested=role == "native", clipboard_requested=role == "native",
+                          workspace_requested=role in ("native", "leaf-loss"),
+                          clipboard_requested=role in ("native", "leaf-loss"),
+                          leaf_loss_requested=role == "leaf-loss",
                           library_requested=role in ("library-write", "library-cold"),
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
@@ -766,7 +768,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role != "native":
+            if role not in ("native", "leaf-loss"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -2710,7 +2712,7 @@ KVM_TWIN_JOB = "native-window-session-kvm"
 # keyed by the run content that selects its own step. Parallel legs may move
 # steps between jobs but must not drop or exchange an assertion.
 WINDOW_STEP_ASSERTS = {
-    "--clipboard": {
+    "gate_timeout=1800": {
         'assert report["passed"] is True and report["native_gate"] is True',
         'assert report["clipboard_requested"] is True and report["clipboard_gate"] is True',
         'assert report["workspace_requested"] is True and report["workspace_gate"] is True',
@@ -2761,6 +2763,15 @@ WINDOW_STEP_ASSERTS = {
         'assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]',
         'assert set(digests.values()) == {write["volume_sha256"]}, digests',
     },
+    "--leaf-loss": {
+        'assert report["passed"] is True and report["native_gate"] is True',
+        'assert report["leaf_loss_requested"] is True and report["leaf_loss_gate"] is True',
+        'assert report["clipboard_requested"] is True and report["workspace_requested"] is True',
+        'assert report["trusted_lock_gate"] is True',
+        'assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
+        'assert report["scale"] == 1',
+    },
     "--switcher": {
         'assert report["passed"] is True and report["switcher_gate"] is True',
         'assert report["native_gate"] is False and report["scale"] == scale',
@@ -2783,8 +2794,10 @@ WINDOW_STEP_RULES = {
         'directory = (leg + "-" + expected_mode.removeprefix("library-")',
         'if report.get("readonly_requested") is True:',
         'if report.get("readonly_mode_requested") is True:',
+        'if report.get("leaf_loss_requested") is True:',
+        '"leaf-loss": {"primary": (1, "leaf-loss")}',
     ),
-    "--clipboard": ('volume.relative_to(Path.cwd()).as_posix()',),
+    "gate_timeout=1800": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
 
 
@@ -2812,6 +2825,7 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-write-proof", "native-window-library-cold-proof",
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
+    "native-window-leaf-loss-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
@@ -2822,6 +2836,7 @@ WINDOW_INVOCATIONS = {
     frozenset({"--readonly", "--readonly-parent"} | ROMS),
     frozenset({"--readonly", "--readonly-mode", "--readonly-parent"} | ROMS),
     frozenset({"--switcher", "--scale"} | ROMS),
+    frozenset({"--clipboard", "--workspace", "--leaf-loss", "--scale"} | ROMS),
 }
 # leg: (mode, scale, probe feature, primary proof artifact, harness seconds).
 WINDOW_LEGS = {
@@ -2830,6 +2845,7 @@ WINDOW_LEGS = {
     "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
+    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
@@ -3038,16 +3054,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
-        for step in (tcg, kvm):
+        leaf = self.step("native-window-session", "--leaf-loss")
+        for step in (tcg, kvm, leaf):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 4 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
         self.assert_gated_root(job)
-        self.assertEqual(job["strategy"]["max-parallel"], "5")
+        # Every leg starts at once (#567); a queued leg would extend the merge-group critical path.
+        self.assertEqual(job["strategy"]["max-parallel"], str(len(WINDOW_LEGS)))
         self.assertEqual(job["strategy"]["fail-fast"], "false")
         self.assertEqual(job["timeout-minutes"], "${{ matrix.timeout }}")
         legs = {entry["leg"]: entry for entry in matrix_combinations(job)}
@@ -3069,13 +3087,27 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         build = self.step("native-window-session", '--kernel-feature "$NOS_WINDOW_PROBE_FEATURE"')
         self.assertNotIn("if", build)
         self.assertIn("actions/cache@", json.dumps(job["steps"]))
-        native = self.step("native-window-session", "--clipboard")
+        native = self.step("native-window-session", "gate_timeout=1800")
         self.assertEqual(native["if"], "${{ matrix.mode == 'native' }}")
-        self.assertIn("gate_timeout=1800", native["run"])
+        self.assertIn("--clipboard \\\n", native["run"])
+        self.assertNotIn("--leaf-loss", native["run"])
         self.assertIn('if [ "$NOS_WINDOW_SCALE" = 2 ]; then gate_timeout=2700; fi', native["run"])
         switcher = self.step("native-window-session", "--switcher")
         self.assertEqual(switcher["if"], "${{ matrix.mode == 'switcher' }}")
         self.assertIn("--timeout 1800", switcher["run"])
+
+    def test_leaf_loss_leg_runs_its_own_step_and_is_classified_apart_from_native(self):
+        """#589 lost-reply gate: own mode, 1800 s harness, locator checked before the native rule."""
+        steps = self.jobs["native-window-session"]["steps"]
+        leaf = self.step("native-window-session", "--leaf-loss")
+        native = self.step("native-window-session", "gate_timeout=1800")
+        self.assertEqual(leaf["id"], "leaf-loss-gate")
+        self.assertEqual(leaf["if"], "${{ matrix.mode == 'leaf-loss' }}")
+        self.assertIn("--timeout 1800", leaf["run"])
+        self.assertEqual(steps.index(leaf), steps.index(native) + 1)
+        locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
+        self.assertLess(locator.index('report.get("leaf_loss_requested") is True'),
+                        locator.index('report.get("workspace_requested") is True'))
 
     def test_library_cold_reopens_the_parent_written_in_the_same_leg(self):
         steps = self.jobs["native-window-session"]["steps"]
