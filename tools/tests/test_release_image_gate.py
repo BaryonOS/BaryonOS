@@ -118,6 +118,13 @@ class Gate(unittest.TestCase):
         self.assertEqual(check_package(package), [{"rule": "scan", "where": "package",
                                                    "detail": "could not be read (UnicodeDecodeError)"}])
 
+    def test_renamed_qemu_binary_is_found_by_content(self):
+        package = self.package({"tools/emu.exe": b"MZ\0\0QEMU emulator version 10.2.1\0",
+                                "README.txt": b"Install QEMU emulator version 10.2.1 or later.",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual([(f["rule"], f["where"], f["detail"]) for f in check_package(package)],
+                         [("R-4", "tools/emu.exe", "QEMU bytes in the package")])
+
     def test_text_naming_firmware_needs_no_firmware_notices(self):
         fonts_only = b"Fonts: OFL-1.1. Open Sans: Apache-2.0.\n"  # no OVMF notices, so a wrong OVMF requirement shows
         package = self.package({"README.md": b"Built without EDK II OvmfPkg.", "README.rst": b"SeaBIOS is not shipped.",

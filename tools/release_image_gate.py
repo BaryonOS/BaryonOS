@@ -46,7 +46,9 @@ OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
 MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
 NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)
 BINARY_SUFFIXES = (".elf", ".efi")
-BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg")
+# QEMU_VERSION is the banner every QEMU program prints for -version; it finds a renamed QEMU binary.
+QEMU_VERSION = b"QEMU emulator version"
+BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg", QEMU_VERSION)
 CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
 # UnicodeDecodeError: a ZIP name flagged UTF-8 that is not valid UTF-8.
@@ -148,6 +150,8 @@ def check_package(package: Path) -> list[dict]:
                     has_ovmf = True  # OVMF bytes under another name still need the OVMF notices
                 if QEMU_NAMES.search(name):
                     found.append(finding("R-4", name, "QEMU in the package"))
+                elif b"\0" in seen and QEMU_VERSION in seen:
+                    found.append(finding("R-4", name, "QEMU bytes in the package"))
                 if SEABIOS_NAMES.search(name):
                     found.append(finding("R-4", name, "SeaBIOS in the package"))
                 elif b"\0" in seen and b"SeaBIOS" in seen:
