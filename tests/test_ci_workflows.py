@@ -4696,7 +4696,7 @@ class PowerFailedSerialTests(unittest.TestCase):
         cls.preserve, = [step for step in steps if step.get("name") == "Preserve POWER-system gate report"]
         cls.steps = steps
 
-    def locate(self, stages, *, link=False):
+    def locate(self, stages, *, link=False, record=True):
         """Run the actual locator script on a synthetic workspace, never on QEMU output."""
         temporary = tempfile.TemporaryDirectory(prefix="power-serial-")
         self.addCleanup(temporary.cleanup)
@@ -4711,7 +4711,9 @@ class PowerFailedSerialTests(unittest.TestCase):
             (outside / "serial.txt").write_text("not a run\n")
             run = build / "run" / ("system-power-" + "b" * 32)
             run.symlink_to(outside, target_is_directory=True)
-        report = [dict(stage, run_directory=str(run)) for stage in stages]
+        # Unrecorded: the passed stage names another run directory than the one on disk.
+        recorded = run if record else build / "run" / ("system-power-" + "c" * 32)
+        report = [dict(stage, run_directory=str(recorded)) for stage in stages]
         (build / "power-system-gate.json").write_text(json.dumps({"stages": report}))
         output = workspace / "github-output"
         script = self.locator["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0]
@@ -4733,6 +4735,12 @@ class PowerFailedSerialTests(unittest.TestCase):
 
     def test_failed_stage_serial_is_named_relative_to_the_checkout(self):
         output = self.locate([{"case": "power", "passed": True}, {"case": "power-s3-reinit", "passed": False}])
+        self.assertEqual(output, "serial=build/power-system-gate/run/system-power-s3-reinit-"
+                                 + "a" * 32 + "/serial.txt\n")
+
+    def test_a_stage_that_raised_is_found_in_its_unrecorded_run_directory(self):
+        """run_system re-raises S3 control failures, so the failed stage is never recorded."""
+        output = self.locate([{"case": "power", "passed": True}], record=False)
         self.assertEqual(output, "serial=build/power-system-gate/run/system-power-s3-reinit-"
                                  + "a" * 32 + "/serial.txt\n")
 
