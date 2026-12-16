@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "9d4a0738aaec5127d7466edfc930bf2af07eb4d8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-egress-dns-retry-1216",
+  "task": "Retry only timeouts of the positive N02 egress DNS probe to remove a runner packet-loss flake",
+  "previous_score": 46,
+  "summary": "Test-reliability change in the host egress precheck of the non-required internet job. The positive probe still needs a real answer from the agreed resolver; only a timeout is retried, at most three attempts. Negative probes are unchanged. No criterion changes; score stays 46."
+}
