@@ -328,7 +328,7 @@ compile_error!("the local NAS probe requires its own diagnostic process manifest
     )
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
-#[cfg(feature = "native-tpm-crb")]
+#[cfg(feature = "tpm-crb-core")]
 mod tpm_fixture;
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
@@ -1117,7 +1117,7 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     // native-smp-m3: `smp::start` already recorded every CPU's slot (K-2).
     #[cfg(not(feature = "native-smp-m3"))]
     kernel.begin_scratch(frames);
-    #[cfg(feature = "native-tpm-crb")]
+    #[cfg(feature = "tpm-crb-core")]
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
     m5::prepare(frames, &mut kernel);
@@ -1816,7 +1816,7 @@ impl State {
             self.refresh_kills();
             #[cfg(feature = "ipc-wait")]
             wait::refresh(self);
-            #[cfg(feature = "native-tpm-crb")]
+            #[cfg(feature = "tpm-crb-core")]
             tpm_fixture::poll(self.ticks);
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
