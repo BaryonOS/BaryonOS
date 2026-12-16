@@ -2582,7 +2582,7 @@ replaces this ADR's halt on an absent or faulty TPM: the product boot continues
 and TPM-dependent operations fail closed. The evening amendment there (item C)
 revises C665's identity cases for the product: never silently trusted, fail
 closed, restricted verified recovery preferred over a halt. This ADR's text
-changes before the code does. It is unchanged for its TEST profile.
+changes before its C665 contract does. It is unchanged for its TEST profile.
 
 ## ADR-SPECIALIST-TEAM-20261125 — Permanent specialists A, P, L and R; handoffs, naming and context rotation
 

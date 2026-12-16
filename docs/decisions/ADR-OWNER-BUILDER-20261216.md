@@ -53,7 +53,7 @@
 **Amendment of 16 December 2026 (owner, direct, in answer to a Builder question): item 6 and the product loader.**
 - ADR-B03-REL05-TPM-20261125 (docs/DECISIONS.md) and REL-05 (docs/implementation/B03-REL05-TRIAL-BOOT-TPM.md §7.8, §7.9 and §10.2) halt the loader on an absent or faulty TPM and remove DEGRADED mode. The owner approved them for the TEST/QEMU/swtpm profile only, and their loader TPM path is built only by TEST features today.
 - When that path reaches the product loader, item 6 prevails there for an absent or faulty TPM. Such a TPM does not halt the product boot. Every operation that needs the TPM, such as an anchor read or extend, a sealed unwrap or an update anchor check, fails closed for that operation, with no fallback.
-- Out of scope: the identity cases of owner decision C665 (an unknown, replaced, reset or unverifiable TPM). The later amendment below, item C, decides them.
+- Out of scope: the identity cases of owner decision C665 (an unknown, replaced, reset or unverifiable TPM), decided by item C of the amendment below, and kernel integrity violations, decided by item D. "Faulty" here means an external TPM failure.
 - REL-05's halt and C665 remain the rule for their TEST profiles.
 - Owner's choice, verbatim: "Keep running, no bypass".
 - Emulated evidence for the kernel half (QEMU with swtpm on the VM-FR shape, not hardware): the product runner (tools/run_window_session_net.py) accepts a TPM outcome only where the attached device explains it. The outcome is ABSENT without a TPM, READY with a TPM 2.0, and UNAVAILABLE with a TPM 1.2, in which case the desktop still runs.
@@ -71,8 +71,8 @@
     - the scale marker;
     - the logical scale actually applied;
     - header and dock rendering;
-    - no critical clipping and no unreachable control;
-    - desktop start.
+    - no critical clipping and no inaccessible or unreachable control;
+    - successful desktop initialisation.
   - It adds to the complete 200% route in the dedicated workflow and does not replace it. Both bind to the product source and configuration they test.
   - Accessibility requirements are not reduced to save CI time.
 - **C. Changed or unverifiable TPM identity (revises C665 for the product).**
@@ -84,6 +84,7 @@
     - reset;
     - unverifiable identity;
     - verified and trusted.
+  - Missing and malfunctioning TPMs follow item 6 and the amendment above.
   - An unknown, replaced, reset or unverifiable TPM never silently becomes trusted. Every security-sensitive operation that depends on the previously established TPM identity fails closed.
   - A restricted, independently verified recovery environment is preferred over a system-wide halt, provided that entering it breaks no existing security invariant. If no such environment can be established, the system fails closed instead of continuing insecurely.
   - Never permitted:
@@ -93,11 +94,11 @@
     - automatic destruction of encrypted data;
     - normal trusted operation on an unverifiable identity.
   - Recovery or re-enrolment needs explicit authorisation and suitable evidence. Legitimate recovery and data access are kept wherever cryptographically possible.
-  - The revised C665 behaviour is written into ADR-B03-REL05-TPM-20261125 before that contract changes in code.
+  - The revised C665 behaviour is written into ADR-B03-REL05-TPM-20261125 before the existing C665 contract is changed.
 - **D. TPM internal invariants.**
   - ADAPTER_BOUNDS, ENCODE and CLOCK_OVERFLOW stay fail-closed.
   - For each invariant, the design records whether continuing the kernel is unsafe, whether the failure can be contained in the TPM subsystem, and whether a controlled recovery transition is possible.
-  - A full stop remains right when kernel integrity cannot be guaranteed. A containable subsystem failure does not halt the OS.
+  - Kernel integrity violations are distinguished from external TPM failures. A full stop remains right when kernel integrity cannot be guaranteed. A safely containable failure does not halt the OS.
   - Invariant failures are never ignored, never silently continued and never given an unchecked fallback. Fault-injection coverage and diagnostics are added.
 - **E. First production TPM consumer: B03, the update trust anchor.**
   - It gets a dedicated ADR and a real integrated function, not a synthetic demonstration. The design covers rollback protection, trusted update state and authenticated recovery.
@@ -115,7 +116,9 @@
   - It covers the ADR, the diff, the capability boundaries, the negative cases and the acceptance evidence. All security and merge gates stay in force.
   - The full U04/S3 rights chain is not claimed complete until the syscall, manifest, broker, session enforcement and native product integration are implemented and verified.
 - **G. Licensing (D-13).**
-  - Production licence enforcement waits for explicit owner approval of the final design. That wait does not block independently useful TPM, installer, cryptographic or recovery infrastructure.
+  - Production licence enforcement waits for explicit owner approval of the final design. That wait does not block TPM, installer, cryptographic or recovery infrastructure.
+  - Confidential legal and commercial planning stays outside the public repository.
 - **H. Physical installation.**
   - Installation and destructive storage tests run only in authorised disposable virtual environments. A physical disk or partition table needs separate explicit authorisation for that device.
+  - Procedures for later physical installation are prepared, but not executed.
   - Unperformed physical acceptance is never marked as passed.
