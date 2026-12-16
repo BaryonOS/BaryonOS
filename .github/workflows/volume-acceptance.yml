@@ -98,6 +98,7 @@ jobs:
       # S06 accepted evidence path (docs/verification/S06-ACCEPTANCE.md): the mutation check
       # and the hash-bound capture follow the gate on the same frozen source.
       - name: S06 mutation check (every volume rule mutant must be caught)
+        id: mutants
         run: python3 -B -u tools/mutate_volume.py
       - name: S06 capture revalidates every gate stage and its image hash
         run: python3 -B tools/capture_volume.py --destination docs/verification/s06-ci
@@ -108,6 +109,16 @@ jobs:
           report='build/ci-m6e/volume-gate.json'
           if [[ ! -f "$report" || ! -s "$report" || -L "$report" ]]; then
             echo "::error::Required gate report is missing, empty, or not a regular file: $report"
+            exit 1
+          fi
+      - name: Require the mutation report when the mutation check ran
+        # Not in required-paths: that would block the whole upload when an earlier step failed.
+        if: ${{ always() && steps.mutants.outcome == 'success' }}
+        shell: bash
+        run: |
+          report='build/ci-m6e/volume-mutants.json'
+          if [[ ! -f "$report" || ! -s "$report" || -L "$report" ]]; then
+            echo "::error::Required mutation report is missing, empty, or not a regular file: $report"
             exit 1
           fi
       - name: Preserve compact evidence and report archive availability
