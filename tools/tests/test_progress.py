@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Progress reporting invariants: no partial points, false evidence or stale views."""
 import contextlib
 import copy

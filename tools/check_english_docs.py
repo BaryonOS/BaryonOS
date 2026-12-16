@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Flag active first-party Markdown that is still written mainly in Dutch.
 
 Issue #274 requires English active documentation. This check uses a stopword
