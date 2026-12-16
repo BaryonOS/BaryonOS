@@ -294,7 +294,13 @@ impl Rights {
     /// H03-T3b: audio output transport; manifest-only, ring-3 audio broker
     /// only, never delegable.
     pub const AUDIO: Self = Self(1 << 21);
-    pub const KNOWN_MASK: u64 = (1 << 22) - 1;
+    /// U04 S3: read one session's semantic view; manifest-only, first-party
+    /// accessibility broker only, never delegable.
+    pub const ASSIST_READ: Self = Self(1 << 22);
+    /// U04 S3: request advertised actions in that session; never implied by
+    /// `ASSIST_READ`.
+    pub const ASSIST_ACT: Self = Self(1 << 23);
+    pub const KNOWN_MASK: u64 = (1 << 24) - 1;
 
     pub const fn from_bits(bits: u64) -> Result<Self, Error> {
         if bits & !Self::KNOWN_MASK != 0 {

@@ -981,7 +981,12 @@ fn k05_rights_constants_and_known_mask() {
     assert_eq!(SESSION_OBSERVE, 524288);
     assert_eq!(ARTIFACT_FILL, 1048576);
     assert_eq!(AUDIO, 2097152);
-    assert_eq!(KNOWN_RIGHTS, 4194303);
+    assert_eq!(ASSIST_READ, 4194304);
+    assert_eq!(ASSIST_ACT, 8388608);
+    assert_eq!(KNOWN_RIGHTS, 16777215);
+    // U04 S3 appends bits only: every earlier right keeps its value.
+    assert_eq!(KNOWN_RIGHTS & !ASSIST_RIGHTS, 4194303);
+    assert_eq!(ASSIST_RIGHTS & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(ANCHOR & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_ISSUE & (DERIVE | TRANSFER | REVOKE), 0);
     assert_eq!(SESSION_OBSERVE & (DERIVE | TRANSFER | REVOKE), 0);
@@ -2287,7 +2292,7 @@ fn session_of_reports_only_the_kernel_binding() {
 
 #[test]
 fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() {
-    // R1 (A on #777): the 21 single-bit rights are pairwise disjoint and
+    // R1 (A on #777): the single-bit rights are pairwise disjoint and
     // KNOWN_RIGHTS is exactly their union (K allocation: FILL = 1 << 20).
     let bits = [
         SEND,
@@ -2312,6 +2317,8 @@ fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() 
         SESSION_OBSERVE,
         ARTIFACT_FILL,
         AUDIO,
+        ASSIST_READ,
+        ASSIST_ACT,
     ];
     let mut union = 0;
     for (i, a) in bits.iter().enumerate() {
@@ -2322,7 +2329,7 @@ fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() 
         union |= a;
     }
     assert_eq!(union, KNOWN_RIGHTS);
-    assert_eq!(KNOWN_RIGHTS, (1 << 22) - 1);
+    assert_eq!(KNOWN_RIGHTS, (1 << 24) - 1);
     // R5: an ARTIFACT_FILL handle never passes a SESSION_* check, and a
     // session handle never passes the FILL check.
     run(|e| {
@@ -2795,5 +2802,185 @@ fn right_holders_and_live_sessions_are_read_only_audits() {
         // Process-table order, not PID order.
         pids[..2].sort_unstable();
         assert_eq!(pids[..2], [4, 5]);
+    });
+}
+
+// U04 S3 (ADR-U04-ASSIST-RIGHTS-20261209 with the owner amendment of
+// 16 December 2026): the full rights chain, from grant to use to revocation.
+#[test]
+fn assist_grant_is_session_bound_one_per_session_and_typed() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        assert_atomic(e, Error::Type, |e| e.create_assist(4, ASSIST_READ));
+        for right in [AUDIO, ASSIST_RIGHTS, SESSION_OBSERVE, 0] {
+            assert_atomic(e, Error::Invalid, |e| e.create_assist(3, right));
+        }
+        let read = e.create_assist(3, ASSIST_READ).unwrap();
+        let act = e.create_assist(3, ASSIST_ACT).unwrap();
+        e.register_in_session(5, 1, issue, key).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_assist(5, ASSIST_READ));
+        assert_atomic(e, Error::Access, |e| e.create_assist(5, ASSIST_ACT));
+        assert!(e.check_assist_read(3, read).is_ok());
+        assert!(e.check_assist_act(3, act).is_ok());
+        assert_atomic(e, Error::Type, |e| e.check_assist_act(3, read));
+        assert_atomic(e, Error::Type, |e| e.check_assist_read(3, act));
+        assert_atomic(e, Error::Type, |e| e.check_audio(3, read));
+        assert_atomic(e, Error::Type, |e| e.check_power(3, act));
+        assert_eq!(e.stats().assist_read_objects, 1);
+        assert_eq!(e.stats().assist_act_objects, 1);
+        assert_eq!(e.process_usage(3).unwrap().assist_read_objects, 1);
+        assert_eq!(e.process_usage(3).unwrap().assist_act_objects, 1);
+        assert!(e.check_invariants());
+    });
+}
+
+// Review findings F1, F2 and F5: one broker holds both kinds, a retiring
+// session gets no new object, and the limit is per session, not global.
+#[test]
+fn assist_grant_has_one_holder_per_session_and_none_while_retiring() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        e.create_assist(3, ASSIST_READ).unwrap();
+        e.register_in_session(5, 1, issue, key).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_assist(5, ASSIST_ACT));
+        // Close then re-create: a new generation for the same holder.
+        let act = e.create_assist(3, ASSIST_ACT).unwrap();
+        e.close(3, act).unwrap();
+        e.maintain();
+        let again = e.create_assist(3, ASSIST_ACT).unwrap();
+        assert!(e.check_assist_act(3, again).is_ok());
+        // A second session gets its own pair.
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        let other = e.session_open(1, issue, 8).unwrap();
+        e.register_in_session(6, 1, issue, other).unwrap();
+        e.create_assist(6, ASSIST_READ).unwrap();
+        e.create_assist(6, ASSIST_ACT).unwrap();
+        // A retiring session cannot gain authority.
+        e.register_in_session(7, 1, issue, other).unwrap();
+        e.session_retire(1, issue, other).unwrap();
+        assert_atomic(e, Error::Revoked, |e| e.create_assist(7, ASSIST_READ));
+        assert!(e.check_invariants());
+    });
+}
+
+#[test]
+fn assist_of_discloses_only_the_assist_mask_and_session_record() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let root = e.create_endpoint(2).unwrap();
+        e.bootstrap_delegate(2, root, 3, SEND).unwrap();
+        e.create_assist(3, ASSIST_READ).unwrap();
+        let (mask, record) = e.assist_of(2, observe, 3).unwrap();
+        assert_eq!(mask, ASSIST_READ, "SEND on the endpoint is never disclosed");
+        assert_eq!(record, e.session_of(2, observe, 3).unwrap());
+        assert_eq!(record.key, key);
+        e.create_assist(3, ASSIST_ACT).unwrap();
+        assert_eq!(e.assist_of(2, observe, 3).unwrap().0, ASSIST_RIGHTS);
+        e.register_in_session(5, 1, issue, key).unwrap();
+        assert_eq!(e.assist_of(2, observe, 5).unwrap().0, 0);
+        // Refusals are exactly those of session_of.
+        for (pid, handle, target) in [
+            (2, observe, 4),
+            (2, observe, 99),
+            (3, observe, 3),
+            (1, issue, 3),
+        ] {
+            assert_eq!(
+                e.assist_of(pid, handle, target).err(),
+                e.session_of(pid, handle, target).err()
+            );
+            assert!(e.assist_of(pid, handle, target).is_err());
+        }
+    });
+}
+
+#[test]
+fn assist_rights_cannot_derive_delegate_transfer_or_revoke() {
+    run(|e| {
+        let (_issue, _observe, _key) = session_fixture(e);
+        let root = e.create_endpoint(2).unwrap();
+        let send = e.bootstrap_delegate(2, root, 3, SEND).unwrap();
+        for right in [ASSIST_READ, ASSIST_ACT] {
+            let assist = e.create_assist(3, right).unwrap();
+            for rights in [
+                right,
+                right | DERIVE,
+                right | TRANSFER,
+                ASSIST_RIGHTS,
+                ALL_RIGHTS,
+            ] {
+                assert_atomic(e, Error::Invalid, |e| e.derive(3, assist, rights));
+                assert_atomic(e, Error::Invalid, |e| {
+                    e.bootstrap_delegate(3, assist, 4, rights)
+                });
+                assert_atomic(e, Error::Invalid, |e| e.check_delegation(3, assist, rights));
+                assert_atomic(e, Error::Invalid, |e| {
+                    e.send(3, send, &cap_message(assist, rights))
+                });
+            }
+            assert_atomic(e, Error::Invalid, |e| e.revoke(3, assist));
+        }
+    });
+}
+
+#[test]
+fn an_exited_brokers_assist_object_is_reclaimed_before_a_restart() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        let read = e.create_assist(3, ASSIST_READ).unwrap();
+        let act = e.create_assist(3, ASSIST_ACT).unwrap();
+        // The broker exits while its session stays active: its objects lose
+        // their last node and are reclaimed, not left live and closed.
+        e.exit(3).unwrap();
+        assert_eq!(e.stats().assist_read_objects, 0);
+        assert_eq!(e.stats().assist_act_objects, 0);
+        assert!(e.check_invariants());
+        // A restarted broker in the same session gets a fresh pair; the old
+        // handles name nothing.
+        e.register_in_session(5, 1, issue, key).unwrap();
+        let fresh = e.create_assist(5, ASSIST_READ).unwrap();
+        e.create_assist(5, ASSIST_ACT).unwrap();
+        assert_eq!(e.stats().assist_read_objects, 1);
+        assert_eq!(e.stats().assist_act_objects, 1);
+        assert!(e.check_assist_read(5, fresh).is_ok());
+        assert_atomic(e, Error::BadHandle, |e| e.check_assist_read(3, read));
+        assert_atomic(e, Error::BadHandle, |e| e.check_assist_act(3, act));
+        // Still one holder per session.
+        e.register_in_session(6, 1, issue, key).unwrap();
+        assert_eq!(e.create_assist(6, ASSIST_READ).err(), Some(Error::Access));
+    });
+}
+
+#[test]
+fn assist_use_follows_lock_unlock_retire_and_exit() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        let read = e.create_assist(3, ASSIST_READ).unwrap();
+        let (_, before) = e.assist_of(2, observe, 3).unwrap();
+        assert_eq!(before.state, SESSION_ACTIVE);
+        // LOCK is visible on every use; UNLOCK starts a new epoch, so a
+        // subscription taken before the lock is stale (N-A8a, N-A15).
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        let (mask, locked) = e.assist_of(2, observe, 3).unwrap();
+        assert_eq!((mask, locked.state), (ASSIST_READ, SESSION_LOCKED));
+        // The handle check ignores session state by design; only assist_of
+        // carries it (F3).
+        assert!(e.check_assist_read(3, read).is_ok());
+        e.session_set_state(1, issue, key, SESSION_ACTIVE).unwrap();
+        let (_, after) = e.assist_of(2, observe, 3).unwrap();
+        assert_eq!(after.state, SESSION_ACTIVE);
+        assert_ne!(after.unlock_epoch, before.unlock_epoch);
+        // Retire: the binding no longer names a live session.
+        e.session_retire(1, issue, key).unwrap();
+        assert_eq!(
+            e.assist_of(2, observe, 3).err(),
+            e.session_of(2, observe, 3).err()
+        );
+        assert!(e.assist_of(2, observe, 3).is_err());
+        // Exit ends the object; its handle is never restored.
+        e.exit(3).unwrap();
+        assert_atomic(e, Error::BadHandle, |e| e.check_assist_read(3, read));
+        assert_eq!(e.stats().assist_read_objects, 0);
+        assert!(e.check_invariants());
     });
 }
