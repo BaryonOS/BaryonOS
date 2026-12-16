@@ -94,7 +94,7 @@ class SnapshotArtifactBinding(unittest.TestCase):
     def fake_process(self, command, **kwargs):
         if command[0] == self.qemu:
             # Deliberately no PASS output: this double cannot supply guest proof.
-            return subprocess.CompletedProcess(command, 0, b'', b'')
+            return subprocess.CompletedProcess(command, 0, b'\xff\r\n', b'\xfe')
         if command == ['git', 'rev-parse', 'HEAD']:
             return subprocess.CompletedProcess(command, 0, 'synthetic-commit\n', '')
         raise AssertionError(f'Unexpected subprocess request: {command}')
@@ -106,6 +106,8 @@ class SnapshotArtifactBinding(unittest.TestCase):
             report = runner.run_guest('matching-snapshot', **self.expected)
         self.assertEqual(child.call_count, 2)
         self.assertEqual(child.call_args_list[0].args[0][0], self.qemu)
+        self.assertEqual(report['serial_sha256'], digest(b'\xff\r\n'))
+        self.assertEqual(report['stderr_sha256'], digest(b'\xfe'))
         self.assertEqual(report['expected_artifact_sha256'], {
             'esp/kernel.elf': digest(self.kernel),
             'esp/EFI/BOOT/BOOTX64.EFI': digest(self.loader),

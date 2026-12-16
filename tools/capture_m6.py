@@ -84,7 +84,7 @@ def raw_checks(directory, report, frozen, build_root):
         raw = capture_source(directory/name, directory).read_bytes()
         if raw.decode("utf-8", "replace") != report[key]:
             raise ValueError(f"Changed raw output: {directory/name}")
-        if report.get("case") and hashlib.sha256(raw).hexdigest() != report[name.split('.')[0] + "_sha256"]:
+        if hashlib.sha256(raw).hexdigest() != report.get(name.split('.')[0] + "_sha256"):
             raise ValueError(f"Changed raw byte hash: {directory/name}")
     for name, expected in report["artifact_sha256"].items():
         artifact = capture_source(directory/name, directory)

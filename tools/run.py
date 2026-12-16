@@ -423,7 +423,9 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             artifacts["test-disk.img"] = sha256(disk_path)
         git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
         report = {"label": label, "started_utc": started, "duration_s": time.monotonic()-start, "timeout_s": timeout, "timed_out": timed_out, "raw_qemu_exit": rc, "expected_exit": expected_exit, "required_markers": list(required_markers), "forbidden_markers": list(forbidden_markers), "passed": is_success(rc, stdout, timed_out, required_markers=required_markers, expected_exit=expected_exit, forbidden_markers=forbidden_markers), "command": args, "qemu_version": version, "profile": f"development-package; {machine}/qemu64/TCG{'' if tcg_threads == 'single' else '-MT'}/{cpus}CPU/{memory_mib}MiB", "base_commit": git.stdout.strip() if git.returncode == 0 else None, "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts, "firmware_source": [str(code), str(variables)], "run_directory": str(display_run_dir if artifact_fd is not None else run_dir), "stdout": stdout, "stderr": stderr}
-        report.update(expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
+        report.update(serial_sha256=hashlib.sha256(out).hexdigest(),
+                      stderr_sha256=hashlib.sha256(err).hexdigest(),
+                      expected_artifact_sha256=expected_artifacts, artifact_binding_passed=artifact_binding_passed)
         if virtio_rng:
             report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
         if xhci_case is not None:
