@@ -180,6 +180,47 @@ const L2_COLLECTION_UPGRADE: &[Step] = &[
     },
 ];
 
+/// Table v4: domains 0 and 1 commit in v2, the first domain-2 write is the
+/// upgrade commit, then commits of every domain continue in v4. Domain 2
+/// stays within its 8-chunk pool (BEGIN counts the replaced version).
+const D2_UPGRADE: &[Step] = &[
+    Step::Write {
+        object: 0,
+        length: 700,
+    },
+    Step::Write {
+        object: 8,
+        length: 2 * CHUNK + 5,
+    },
+    Step::Write {
+        object: 16,
+        length: 3 * CHUNK,
+    },
+    Step::Write {
+        object: 0,
+        length: CHUNK + 1,
+    },
+    Step::Write {
+        object: 17,
+        length: 513,
+    },
+    Step::Write {
+        object: 16,
+        length: 2 * CHUNK + 1,
+    },
+    Step::Rename { object: 17 },
+    Step::Delete { object: 16 },
+    Step::Restore {
+        object: 16,
+        selector: 1,
+    },
+    Step::Purge { object: 16 },
+    Step::Write {
+        object: 9,
+        length: 10,
+    },
+];
+
 fn domain(object: u64) -> usize {
     (object / 8) as usize
 }
@@ -420,12 +461,105 @@ fn install_collection_upgrade_crash_points_recover_to_before_or_after() {
     assert!(checked > 100, "only {checked} crash images checked");
 }
 
+/// Table v4: every crash point of the upgrade commit and of the v4 commits
+/// after it (extension, data and base sector writes and flushes) recovers
+/// to the state before or after the step.
+#[test]
+fn v4_upgrade_and_later_commits_recover_to_before_or_after() {
+    let mut disk = SimDisk::v4();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    let formats: Vec<u16> = D2_UPGRADE
+        .iter()
+        .map(|step| {
+            apply(&mut service, &mut disk, *step).unwrap();
+            service.table().format
+        })
+        .collect();
+    assert_eq!(formats[..2], [table::VERSION; 2]);
+    assert!(formats[2..].iter().all(|f| *f == table::VERSION_V4));
+    let checked = crash_every_step_on(SimDisk::v4(), D2_UPGRADE);
+    assert!(checked > 1000, "only {checked} crash images checked");
+    eprintln!("checked {checked} table v4 crash images");
+}
+
+/// Test 3 of the v4 brief: a crash at every single write or flush of the
+/// upgrade commit, with every prefix of the write cache and a torn next
+/// sector, plus only the base copy persisted. Each image mounts as the v2
+/// generation before (domain 2 empty, domains 0 and 1 intact) or as the
+/// complete v4 generation; from every "before" image a fresh instance
+/// retries the same commit successfully.
+#[test]
+fn interrupted_v4_upgrade_mounts_the_previous_generation_and_a_retry_succeeds() {
+    let upgrade = D2_UPGRADE[2];
+    let mut disk = SimDisk::v4();
+    table::write_format_marker(&mut disk).unwrap();
+    disk.flush().unwrap();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    for step in &D2_UPGRADE[..2] {
+        apply(&mut service, &mut disk, *step).unwrap();
+    }
+    let before = *service.table();
+    assert_eq!(before.format, table::VERSION);
+    let image = disk.settled();
+    let mut reference = SimDisk::from_image(image.clone());
+    let mut upgraded = Service::new(EPOCH, before, false);
+    apply(&mut upgraded, &mut reference, upgrade).unwrap();
+    let after = *upgraded.table();
+    assert_eq!(after.format, table::VERSION_V4);
+    let operations = reference.mutating_ops;
+    let (mut retried, mut complete) = (0, 0);
+    for crash in 0..operations {
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, before, false);
+        disk.crash_at = Some(crash);
+        assert!(apply(&mut service, &mut disk, upgrade).is_err());
+        let pending = disk.pending.len();
+        let mut images: Vec<_> = (0..=pending)
+            .map(|keep| disk.crash_image(keep, (keep < pending).then_some(SECTOR / 3)))
+            .collect();
+        let suffix = pending.saturating_sub(table::TABLE_SECTORS_USIZE);
+        images.push(disk.crash_subset(|i| i >= suffix));
+        for image in images {
+            let recovered =
+                common::recover(image.clone()).unwrap_or_else(|e| panic!("crash {crash}: {e:?}"));
+            if recovered != before {
+                assert_eq!(recovered, after, "crash {crash}");
+                verify_content(&recovered, image);
+                complete += 1;
+                continue;
+            }
+            assert!(recovered.entries[16..].iter().all(|e| e.revision == 0));
+            let mut disk = SimDisk::from_image(image);
+            let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+            apply(&mut service, &mut disk, upgrade)
+                .unwrap_or_else(|e| panic!("retry after crash {crash}: {e:?}"));
+            let settled = disk.settled();
+            let mounted = common::recover(settled.clone()).unwrap();
+            assert_eq!(&mounted, service.table());
+            assert_eq!(mounted.format, table::VERSION_V4);
+            assert_eq!(mounted.entries[..16], before.entries[..16]);
+            assert!(mounted.entries[16].present);
+            verify_content(&mounted, settled);
+            retried += 1;
+        }
+    }
+    assert!(
+        retried > 100 && complete > 0,
+        "{retried} retried, {complete} complete"
+    );
+    eprintln!("{operations} crash points: {retried} retried, {complete} complete");
+}
+
 /// Crash every mutating disk operation of every step; returns the number of
 /// durable images checked.
 fn crash_every_step(scenario: &[Step]) -> usize {
+    crash_every_step_on(SimDisk::new(), scenario)
+}
+
+/// `crash_every_step` on a given empty disk (e.g. one with the v4 extension).
+fn crash_every_step_on(mut disk: SimDisk, scenario: &[Step]) -> usize {
     // Document recovery starts after durable format identification; see the
     // separate exhaustive first-format test above.
-    let mut disk = SimDisk::new();
     table::write_format_marker(&mut disk).unwrap();
     disk.flush().unwrap();
     let mut service = Service::new(EPOCH, Table::EMPTY, false);

@@ -25,20 +25,38 @@ pub mod wire;
 pub use catalog_core::wire::{checksum_update, valid_name, FNV_OFFSET};
 
 pub const SECTOR: usize = 512;
-/// Header, collections, then two sectors per object (head+current, history).
-pub const TABLE_SECTORS: u64 = 2 + 2 * OBJECTS as u64;
+/// Domains 0 and 1: the table v2/v3 layout, the shared chunk pool and the
+/// collections. Every v2/v3 sector keeps its position for these two.
+pub const LEGACY_DOMAINS: usize = 2;
+pub const LEGACY_OBJECTS: usize = LEGACY_DOMAINS * PER_DOMAIN;
+/// Header, collections, then two sectors per object (head+current, history)
+/// of domains 0 and 1. Domain 2 lives in the v4 extension below.
+pub const TABLE_SECTORS: u64 = 2 + 2 * LEGACY_OBJECTS as u64;
 pub const DATA_START: u64 = 2 * TABLE_SECTORS;
 pub const CHUNK_SECTORS: u64 = 8;
 pub const CHUNK: usize = 4096;
+/// Chunks shared by domains 0 and 1.
 pub const CHUNKS: usize = 64;
 pub const VOLUME_SECTORS: u64 = DATA_START + CHUNKS as u64 * CHUNK_SECTORS;
-pub const DOMAINS: usize = 2;
+/// Table v4: domain 2, used only by the desktop settings service. It has no
+/// collections and a private pool of chunks `CHUNKS..ALL_CHUNKS`, placed
+/// directly after the shared data area.
+pub const SYSTEM_DOMAIN: usize = 2;
+pub const SYSTEM_CHUNKS: usize = 8;
+pub const ALL_CHUNKS: usize = CHUNKS + SYSTEM_CHUNKS;
+/// Per table slot: domain 2's head and history sectors, after the private
+/// pool; slot `s` starts at `EXTENSION_START + s * EXTENSION_SECTORS`.
+pub const EXTENSION_SECTORS: u64 = 2 * PER_DOMAIN as u64;
+pub const EXTENSION_START: u64 = DATA_START + ALL_CHUNKS as u64 * CHUNK_SECTORS;
+pub const VOLUME_SECTORS_V4: u64 = EXTENSION_START + 2 * EXTENSION_SECTORS;
+pub const DOMAINS: usize = 3;
 pub const PER_DOMAIN: usize = 8;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
-/// Committed plus staged chunks per domain. Quotas deliberately overcommit
-/// the 64-chunk volume (2 x 40), so both Quota and Full are reachable.
+/// Committed plus staged chunks of domain 0 or 1 (domain 2: `quota`).
+/// Quotas deliberately overcommit the 64-chunk shared pool (2 x 40), so
+/// both Quota and Full are reachable.
 pub const QUOTA: usize = 40;
 pub const NAME: usize = 32;
 pub const NO_CHUNK: u16 = 0xffff;
@@ -127,6 +145,26 @@ impl<D: Disk> Disk for &mut D {
 
 pub const fn domain_of(object: usize) -> usize {
     object / PER_DOMAIN
+}
+
+/// Chunks `domain` may allocate: the shared pool for domains 0 and 1, the
+/// private pool for domain 2. No domain ever allocates from another pool.
+pub const fn pool(domain: usize) -> core::ops::Range<u16> {
+    if domain == SYSTEM_DOMAIN {
+        CHUNKS as u16..ALL_CHUNKS as u16
+    } else {
+        0..CHUNKS as u16
+    }
+}
+
+/// Committed plus staged chunks of `domain`: `QUOTA` for domains 0 and 1,
+/// the private pool for domain 2.
+pub const fn quota(domain: usize) -> usize {
+    if domain == SYSTEM_DOMAIN {
+        SYSTEM_CHUNKS
+    } else {
+        QUOTA
+    }
 }
 
 pub const fn chunks_for(length: usize) -> usize {

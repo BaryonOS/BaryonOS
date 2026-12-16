@@ -1,0 +1,658 @@
+//! Table v4 (issue 1198 part D, slice 1): domain 2, used only by the desktop
+//! settings service, with no collections and a private pool of chunks
+//! 64..71. Covers the v2 layout of domain 0/1 commits, the upgrade commit,
+//! pool isolation, a disk scope without the extension, domain isolation, the
+//! refusal of a v4 copy by a v2/v3 reader and the archive refusal. Crash
+//! injection of the upgrade commit is in `crash.rs`.
+mod common;
+
+use common::{fill, pattern, recover, Local, SimDisk};
+use volume_core::{
+    archive::{self, Sink, Source},
+    checksum_update,
+    client::Client,
+    get16, get64,
+    service::Service,
+    table::{self, Table, VERSION, VERSION_V4},
+    wire::{self, Header, SubOp},
+    Status, ALL_CHUNKS, CHUNK, CHUNKS, EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, MAX_LENGTH,
+    OBJECTS, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, VOLUME_SECTORS,
+};
+
+const EPOCH: u64 = 7;
+
+fn client<'a>(
+    service: &'a mut Service,
+    disk: &'a mut SimDisk,
+    domain: usize,
+    first_request: u64,
+) -> Client<Local<'a>> {
+    Client::new(
+        Local {
+            service,
+            disk,
+            domain,
+        },
+        EPOCH,
+        first_request,
+    )
+}
+
+/// Status of one raw request, so no client-side check filters it.
+fn status(
+    service: &mut Service,
+    disk: &mut SimDisk,
+    domain: usize,
+    header: &Header,
+    data: &[u8],
+) -> Status {
+    let reply = service.handle(domain, &wire::encode(header, data), disk);
+    Status::from_code(i64::from(wire::header(&reply).status))
+}
+
+/// The content of `object` at `revision` must be the `fill(object, written)`
+/// pattern.
+fn assert_content(c: &mut Client<Local<'_>>, object: u64, revision: u64, written: u64) {
+    let length = c.stat(object).unwrap().length;
+    let mut seen = 0;
+    c.read(object, revision, length, |offset, bytes| {
+        for (index, byte) in bytes.iter().enumerate() {
+            assert_eq!(*byte, pattern(object, written, offset + index));
+        }
+        seen += bytes.len();
+    })
+    .unwrap();
+    assert_eq!(seen, length);
+}
+
+/// Domain 0 and 1 objects at generation 2 on `disk`, then (if `upgrade`) a
+/// domain-2 object written as the upgrade commit.
+fn volume(mut disk: SimDisk, upgrade: bool) -> (Service, SimDisk) {
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    client(&mut service, &mut disk, 0, 100)
+        .write(0, 0, b"Doc", 5000, fill(0, 1))
+        .unwrap();
+    client(&mut service, &mut disk, 1, 200)
+        .write(8, 0, b"Other", 300, fill(8, 1))
+        .unwrap();
+    if upgrade {
+        client(&mut service, &mut disk, 2, 300)
+            .write(16, 0, b"Settings", 2 * CHUNK + 7, fill(16, 1))
+            .unwrap();
+    }
+    (service, disk)
+}
+
+/// `image` with each table copy (base and, in v4, extension) rewritten in
+/// its slot.
+fn with_copies(mut image: Vec<[u8; SECTOR]>, tables: &[Table]) -> Vec<[u8; SECTOR]> {
+    for t in tables {
+        let slot = Table::slot(t.generation);
+        for index in 0..table::copy_sectors(t.format) {
+            image[table::address(slot, index) as usize] = t.encode_sector(index);
+        }
+    }
+    image
+}
+
+// ------------------------------------------------------------ required test 1
+
+/// Domain 0/1 commits on a disk with room for the extension write exactly
+/// the bytes they write on a 580-sector disk (whose whole-image digests
+/// `table_v3.rs` pins against the 837619ef encoder) and stay v2. Neither the
+/// service nor recovery touches a sector at or beyond 580.
+#[test]
+fn domain_0_1_commits_keep_the_v2_layout_and_never_touch_the_extension() {
+    let run = |mut disk: SimDisk| {
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        let mut c = client(&mut service, &mut disk, 0, 100);
+        let r = c.write(0, 0, b"Alpha", 5000, fill(0, 1)).unwrap().0;
+        c.collection(0, 1, 0, b"Work").unwrap();
+        let r = c.meta(0, r, 5, 7, 1).unwrap();
+        c.delete(0, r).unwrap();
+        client(&mut service, &mut disk, 1, 1000)
+            .write(8, 0, b"Other", 10, fill(8, 1))
+            .unwrap();
+        (*service.table(), disk)
+    };
+    let (small_table, small) = run(SimDisk::new());
+    let (table, large) = run(SimDisk::v4());
+    assert_eq!(table.format, VERSION);
+    assert_eq!(table, small_table);
+    assert!(table.entries[16..].iter().all(|e| e.revision == 0));
+    assert_eq!(table.clocks[2], 0);
+    let settled = large.settled();
+    assert_eq!(settled[..VOLUME_SECTORS as usize], small.settled()[..]);
+    assert!(settled[VOLUME_SECTORS as usize..]
+        .iter()
+        .all(|sector| *sector == [0; SECTOR]));
+    assert!(large.log.iter().all(|(_, sector)| *sector < VOLUME_SECTORS));
+    let mut disk = SimDisk::from_image(settled);
+    let mut recovered = Table::EMPTY;
+    table::recover(&mut disk, &mut recovered).unwrap();
+    assert_eq!(recovered, table);
+    assert!(disk.log.iter().all(|(_, sector)| *sector < VOLUME_SECTORS));
+}
+
+// ------------------------------------------------------------ required test 2
+
+#[test]
+fn first_domain_2_write_upgrades_to_v4_and_survives_remount() {
+    let (before, _) = volume(SimDisk::v4(), false);
+    let before = *before.table();
+    assert_eq!(before.format, VERSION);
+    let (service, disk) = volume(SimDisk::v4(), true);
+    let upgraded = *service.table();
+    eprintln!(
+        "Table={} bytes ({} entries of {} bytes)",
+        core::mem::size_of::<Table>(),
+        OBJECTS,
+        core::mem::size_of::<table::Entry>()
+    );
+    assert_eq!(upgraded.format, VERSION_V4);
+    assert_eq!(upgraded.clocks, [1, 1, 1]);
+    assert_eq!(upgraded.entries[..16], before.entries[..16]);
+    assert_eq!(upgraded.collections, before.collections);
+    let chunks = upgraded.entries[16].current.chunks();
+    assert_eq!(chunks, [64, 65, 66]);
+    let settled = disk.settled();
+    let slot = Table::slot(upgraded.generation);
+    assert_eq!(
+        get16(&settled[(slot * TABLE_SECTORS) as usize], 8),
+        VERSION_V4
+    );
+    // The older copy is the untouched v2 generation.
+    assert_eq!(
+        get16(&settled[((1 - slot) * TABLE_SECTORS) as usize], 8),
+        VERSION
+    );
+
+    let mut disk = SimDisk::from_image(settled);
+    let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+    assert_eq!(service.table(), &upgraded);
+    assert_content(&mut client(&mut service, &mut disk, 2, 400), 16, 1, 1);
+    assert_content(&mut client(&mut service, &mut disk, 0, 500), 0, 1, 1);
+    assert_content(&mut client(&mut service, &mut disk, 1, 600), 8, 1, 1);
+    // Later commits of every domain stay v4.
+    client(&mut service, &mut disk, 0, 700)
+        .write(0, 1, b"Doc", 10, fill(0, 2))
+        .unwrap();
+    client(&mut service, &mut disk, 2, 800)
+        .write(17, 0, b"Theme", 1, fill(17, 1))
+        .unwrap();
+    assert_eq!(service.table().format, VERSION_V4);
+    assert_eq!(service.table().clocks, [2, 1, 2]);
+    assert_eq!(recover(disk.settled()), Ok(*service.table()));
+}
+
+/// The upgrade from a v3 volume keeps installed provenance of domain 0.
+#[test]
+#[cfg(feature = "l2-install")]
+fn upgrade_from_v3_keeps_installed_provenance() {
+    let mut disk = SimDisk::v4();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    let mut manifest = wire::Manifest {
+        origin_revision: 90,
+        origin_created: 40,
+        origin_modified: 80,
+        count: 2,
+        ..wire::Manifest::default()
+    };
+    for (index, version) in manifest.versions.iter_mut().take(2).enumerate() {
+        *version = wire::ManifestVersion {
+            origin: 80 - index as u64,
+            length: 700 + index,
+            name_length: 1,
+            name: [0; volume_core::NAME],
+        };
+        version.name[0] = b'v';
+    }
+    client(&mut service, &mut disk, 0, 100)
+        .install(3, &manifest, (0, 0, 0), |index, offset, buffer| {
+            fill(3, (2 - index) as u64)(offset, buffer)
+        })
+        .unwrap();
+    let installed = *service.table();
+    assert_eq!(installed.format, table::VERSION_V3);
+    client(&mut service, &mut disk, 2, 200)
+        .write(20, 0, b"Settings", 10, fill(20, 1))
+        .unwrap();
+    let upgraded = *service.table();
+    assert_eq!(upgraded.format, VERSION_V4);
+    assert_eq!(upgraded.entries[..16], installed.entries[..16]);
+    assert_eq!(
+        (
+            upgraded.entries[3].installed,
+            upgraded.entries[3].origin_revision
+        ),
+        (2, 90)
+    );
+    assert_eq!(recover(disk.settled()), Ok(upgraded));
+}
+
+// ------------------------------------------------------------ required test 4
+
+/// Domains 0 and 1 exhaust the shared pool while domain 2 is empty: no
+/// shared allocation ever uses chunks 64..71, and the next one is Full.
+/// Domain 2 then gets exactly its 8 private chunks; more is Quota.
+#[test]
+fn chunk_pools_are_isolated() {
+    let mut disk = SimDisk::v4();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    let mut c = client(&mut service, &mut disk, 0, 100);
+    for (object, length) in [(0, MAX_LENGTH), (1, MAX_LENGTH), (2, 8 * CHUNK)] {
+        c.write(object, 0, b"Shared", length, fill(object, 1))
+            .unwrap();
+    }
+    let mut c = client(&mut service, &mut disk, 1, 200);
+    for (object, length) in [(8, MAX_LENGTH), (9, 8 * CHUNK)] {
+        c.write(object, 0, b"Shared", length, fill(object, 1))
+            .unwrap();
+    }
+    // 64 shared chunks used, domain 1 holds 24 of its 40: the pool is full.
+    assert_eq!(c.write(10, 0, b"More", 1, fill(10, 1)), Err(Status::Full));
+    let t = *service.table();
+    assert_eq!(t.format, VERSION);
+    assert_eq!(t.domain_chunks(0) + t.domain_chunks(1), CHUNKS);
+    assert!(t.entries.iter().all(|entry| entry
+        .versions()
+        .all(|version| version.chunks().iter().all(|c| usize::from(*c) < CHUNKS))));
+    assert!(disk.log.iter().all(|(_, sector)| *sector < VOLUME_SECTORS));
+
+    let mut c = client(&mut service, &mut disk, 2, 300);
+    let pool = SYSTEM_CHUNKS * CHUNK;
+    assert_eq!(
+        c.write(16, 0, b"Big", pool + 1, fill(16, 1)),
+        Err(Status::Quota)
+    );
+    assert_eq!(
+        c.write(16, 0, b"Big", MAX_LENGTH, fill(16, 1)),
+        Err(Status::Quota)
+    );
+    c.write(16, 0, b"Pool", pool, fill(16, 1)).unwrap();
+    assert_eq!(c.write(17, 0, b"More", 1, fill(17, 1)), Err(Status::Quota));
+    // A replacement counts the retained version: still bounded by the pool.
+    assert_eq!(c.write(16, 1, b"Pool", 1, fill(16, 2)), Err(Status::Quota));
+    assert_content(&mut c, 16, 1, 1);
+    let t = *service.table();
+    let chunks: Vec<u16> = t.entries[16].current.chunks().to_vec();
+    assert_eq!(
+        chunks,
+        (CHUNKS as u16..ALL_CHUNKS as u16).collect::<Vec<_>>()
+    );
+    assert_eq!(recover(disk.settled()), Ok(t));
+}
+
+/// Decode enforces the pools and the collection rule of domain 2: the
+/// newest copy (generation 3, v4) is edited, the older v2 copy stays valid,
+/// and a uniform newest copy that fails validation is Corrupt.
+#[test]
+fn v4_decode_refuses_foreign_pool_chunks_and_domain_2_collections() {
+    let (service, disk) = volume(SimDisk::v4(), true);
+    let control = *service.table();
+    let image = disk.settled();
+    assert_eq!(recover(with_copies(image.clone(), &[control])), Ok(control));
+    let free = (0..CHUNKS as u16)
+        .find(|chunk| !control.references(*chunk))
+        .unwrap();
+    type Edit = fn(&mut Table, u16);
+    let cases: [(&str, Edit); 5] = [
+        ("domain 0 chunk in the private pool (unused)", |t, _| {
+            t.entries[0].current.chunks[0] = ALL_CHUNKS as u16 - 1
+        }),
+        ("domain 2 chunk in the shared pool", |t, free| {
+            t.entries[16].current.chunks[0] = free
+        }),
+        ("domain 2 chunk beyond every pool", |t, _| {
+            t.entries[16].current.chunks[0] = ALL_CHUNKS as u16
+        }),
+        ("domain 2 object in a collection", |t, _| {
+            t.entries[16].collection = 1
+        }),
+        // A v3 header with domain-2 state: the clock lies in bytes a v3
+        // copy reserves as zero.
+        ("v3 copy with a domain 2 clock", |t, _| {
+            t.format = table::VERSION_V3
+        }),
+    ];
+    for (label, edit) in cases {
+        let mut t = control;
+        edit(&mut t, free);
+        assert_eq!(
+            recover(with_copies(image.clone(), &[t])),
+            Err(Status::Corrupt),
+            "{label}"
+        );
+    }
+}
+
+// ------------------------------------------------------------ required test 5
+
+/// A disk scope of 580 sectors: domain-2 content and its table extension lie
+/// beyond it. Each domain-2 commit is a certain abort (`Io`), the instance
+/// keeps serving domains 0 and 1, and the volume mounts at the generation
+/// before.
+#[test]
+fn disk_scope_without_the_extension_refuses_domain_2_commits_cleanly() {
+    let mut disk = SimDisk::v4();
+    disk.scope = Some(VOLUME_SECTORS);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    client(&mut service, &mut disk, 0, 100)
+        .write(0, 0, b"Doc", 700, fill(0, 1))
+        .unwrap();
+    let before = *service.table();
+    let mut c = client(&mut service, &mut disk, 2, 200);
+    // Content lands in the private pool.
+    assert_eq!(c.write(16, 0, b"Set", 10, fill(16, 1)), Err(Status::Io));
+    assert_eq!(
+        c.write(16, 0, b"Set", 2 * SECTOR, fill(16, 1)),
+        Err(Status::Io)
+    );
+    // A zero-length object writes no content, only the table copy.
+    assert_eq!(c.write(16, 0, b"Set", 0, fill(16, 1)), Err(Status::Io));
+    assert!(!service.uncertain());
+    assert_eq!(*service.table(), before);
+    let mount = |image: Vec<[u8; SECTOR]>| {
+        let mut disk = SimDisk::from_image(image);
+        disk.scope = Some(VOLUME_SECTORS);
+        let mut recovered = Table::EMPTY;
+        table::recover(&mut disk, &mut recovered).map(|()| recovered)
+    };
+    assert_eq!(mount(disk.settled()), Ok(before));
+    // Domain 0 commits on the same instance and stays v2.
+    client(&mut service, &mut disk, 0, 300)
+        .write(0, 1, b"Doc", 5, fill(0, 2))
+        .unwrap();
+    let after = *service.table();
+    assert_eq!(
+        (after.format, after.generation),
+        (VERSION, before.generation + 1)
+    );
+    assert_eq!(mount(disk.settled()), Ok(after));
+}
+
+// ------------------------------------------------------------ required test 6
+
+/// A client bound to domain d addresses only objects 8d..8d+7, for d in
+/// 0..3; object 24 and beyond is Range for everyone.
+#[test]
+fn domain_2_is_isolated_like_domains_0_and_1() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), true);
+    let durable = *service.table();
+    let id = std::cell::Cell::new(1000);
+    let header = |operation: u16, object: u64| {
+        id.set(id.get() + 1);
+        let mut h = Header::new(operation, id.get(), EPOCH, object);
+        match operation {
+            wire::READ => {
+                h.revision = 1;
+                h.count = 1;
+            }
+            wire::DELETE | wire::VERSION_STAT => h.revision = 1,
+            wire::BEGIN => {
+                h.aux = 1;
+                h.length = 1;
+                h.name_length = 1;
+            }
+            _ => {}
+        }
+        h
+    };
+    let foreign = [
+        (2, 0),
+        (2, 7),
+        (2, 8),
+        (2, 15),
+        (0, 16),
+        (0, 23),
+        (1, 16),
+        (1, 23),
+        (0, 8),
+        (1, 0),
+    ];
+    for (domain, object) in foreign {
+        for operation in [
+            wire::STAT,
+            wire::READ,
+            wire::DELETE,
+            wire::VERSION_STAT,
+            wire::BEGIN,
+        ] {
+            let h = header(operation, object);
+            let data: &[u8] = if operation == wire::BEGIN { b"x" } else { &[] };
+            assert_eq!(
+                status(&mut service, &mut disk, domain, &h, data),
+                Status::Access,
+                "domain {domain} object {object} operation {operation}"
+            );
+        }
+    }
+    for domain in 0..3 {
+        let h = header(wire::STAT, OBJECTS as u64);
+        assert_eq!(
+            status(&mut service, &mut disk, domain, &h, &[]),
+            Status::Range
+        );
+    }
+    assert_eq!(*service.table(), durable);
+    assert!(service.session(0).is_none() && service.session(2).is_none());
+    // Each domain still reaches its own objects.
+    for (domain, object) in [(0, 0), (1, 8), (2, 16)] {
+        let h = header(wire::STAT, object);
+        assert_eq!(status(&mut service, &mut disk, domain, &h, &[]), Status::Ok);
+    }
+}
+
+/// Domain 2 has no collections: every collection operation or non-zero
+/// collection field is Invalid; the same requests without a collection
+/// succeed.
+#[test]
+fn domain_2_collection_selectors_are_invalid() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), true);
+    let durable = *service.table();
+    let mut c = client(&mut service, &mut disk, 2, 1000);
+    assert_eq!(c.collection(2, 1, 0, b"Work"), Err((Status::Invalid, 0)));
+    assert_eq!(c.collection_stat(2, 1).map(|_| ()), Err(Status::Invalid));
+    assert_eq!(c.meta(16, 1, 5, 7, 1), Err((Status::Invalid, 0)));
+    let mut entries = [wire::ListEntry::EMPTY; volume_core::PER_DOMAIN];
+    assert_eq!(c.list_filtered(2, 1, &mut entries), Err(Status::Invalid));
+    let sub = |collection| SubOp {
+        index: 0,
+        op: wire::SUB_META,
+        collection,
+        tags: 3,
+        expected: 1,
+        kind: 0,
+    };
+    assert_eq!(c.transact(2, &[sub(1)]), Err(Status::Invalid));
+    #[cfg(feature = "l2-install")]
+    {
+        assert_eq!(
+            c.install_collection(2, 1, b"Old", 17),
+            Err((Status::Invalid, 0))
+        );
+        assert_eq!(
+            c.collection_provenance(2, 1, 1).map(|_| ()),
+            Err((Status::Invalid, 0))
+        );
+    }
+    #[cfg(feature = "content-search")]
+    assert_eq!(
+        c.search(2, 1, b"Set", &mut entries).map(|_| ()),
+        Err(Status::Invalid)
+    );
+    assert_eq!(*c.transport.service.table(), durable);
+    // Controls: the same operations without a collection.
+    assert_eq!(c.list(2, &mut entries).map(|(count, _)| count), Ok(1));
+    let revision = c.meta(16, 1, 5, 7, 0).unwrap();
+    c.transact(
+        2,
+        &[SubOp {
+            expected: revision,
+            ..sub(0)
+        }],
+    )
+    .unwrap();
+    assert_eq!(c.domain_stat(2).map(|(_, clock)| clock), Ok(3));
+}
+
+// ------------------------------------------------- v2/v3 readers refuse v4
+
+/// The 5b2ffb77a decoder accepts header versions 2 and 3 only and refuses
+/// every other value with Corrupt (pinned there by
+/// `unknown_table_versions_are_refused_on_a_plain_copy`, which listed 4).
+/// A v4 copy carries 4 in that field; and its attempt digest covers the
+/// extension, so a reader that reads only the 34 base sectors also fails
+/// the digest check. Computed here independently of `table.rs`.
+#[test]
+fn v2_v3_readers_refuse_every_v4_copy() {
+    let (service, disk) = volume(SimDisk::v4(), true);
+    let image = disk.settled();
+    let slot = Table::slot(service.table().generation);
+    let base = &image[(slot * TABLE_SECTORS) as usize..((slot + 1) * TABLE_SECTORS) as usize];
+    let first = (EXTENSION_START + slot * EXTENSION_SECTORS) as usize;
+    let extension = &image[first..first + EXTENSION_SECTORS as usize];
+    let header = &base[0];
+    assert_eq!(get16(header, 8), VERSION_V4);
+    assert!(![VERSION, table::VERSION_V3].contains(&get16(header, 8)));
+    let attempt = get64(header, 496);
+    let digest = |sectors: &mut dyn Iterator<Item = &[u8; SECTOR]>| {
+        sectors.fold(FNV_OFFSET, |digest, sector| {
+            checksum_update(digest, &sector[..488])
+        })
+    };
+    assert_ne!(digest(&mut base.iter()), attempt);
+    assert_eq!(digest(&mut base.iter().chain(extension)), attempt);
+    // Extension sectors are bound to their slot and to indices 34..49.
+    for (offset, sector) in extension.iter().enumerate() {
+        let index = TABLE_SECTORS as usize + offset;
+        let sum = checksum_update(
+            checksum_update(FNV_OFFSET, &[slot as u8, index as u8]),
+            &sector[..504],
+        );
+        assert_eq!(get64(sector, 504), sum, "extension sector {offset}");
+        assert_eq!(get64(sector, 488), service.table().generation);
+        assert_eq!(get64(sector, 496), attempt);
+    }
+}
+
+// ------------------------------------------------------------------- archive
+
+struct Discard;
+impl Sink for Discard {
+    fn put(&mut self, _: &[u8]) -> Result<(), Status> {
+        Ok(())
+    }
+}
+
+struct Empty;
+impl Source for Empty {
+    fn get(&mut self, _: &mut [u8]) -> Result<usize, Status> {
+        Ok(0)
+    }
+}
+
+/// Archives cover domains 0 and 1; domain 2 is refused before any request.
+#[test]
+fn archives_refuse_domain_2() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), true);
+    let mut c = client(&mut service, &mut disk, 2, 1000);
+    let first = c.next_request_id();
+    assert!(matches!(
+        archive::export(&mut c, 2, &mut Discard),
+        Err(Status::Invalid)
+    ));
+    assert!(matches!(
+        archive::export_v2(&mut c, 2, &mut Discard),
+        Err(Status::Invalid)
+    ));
+    let mut scratch = vec![0u8; MAX_LENGTH].into_boxed_slice();
+    let scratch: &mut [u8; MAX_LENGTH] = (&mut *scratch).try_into().unwrap();
+    assert!(matches!(
+        archive::restore(&mut Empty, scratch, &mut c, 2),
+        Err((Status::Invalid, _))
+    ));
+    assert_eq!(c.next_request_id(), first);
+}
+
+// ------------------------------------------------------- additional checks
+
+/// v4 is sticky at recovery too: a newer copy with an older format next to
+/// a v4 copy is Corrupt, never a mount without domain 2. The same content
+/// as a v4 copy mounts (an empty domain 2 is a valid v4 state).
+#[test]
+fn a_newer_v2_or_v3_copy_after_a_v4_copy_is_corrupt() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), true);
+    client(&mut service, &mut disk, 0, 400)
+        .write(0, 1, b"Doc", 10, fill(0, 2))
+        .unwrap();
+    let mut t = *service.table();
+    assert_eq!((t.generation, t.format), (4, VERSION_V4));
+    // Same generation without domain-2 state; the clocks still add up.
+    t.entries[16] = Table::EMPTY.entries[16];
+    t.clocks = [t.clocks[0] + t.clocks[2], t.clocks[1], 0];
+    let image = disk.settled();
+    assert_eq!(recover(with_copies(image.clone(), &[t])), Ok(t));
+    for format in [VERSION, table::VERSION_V3] {
+        let mut older = t;
+        older.format = format;
+        assert_eq!(
+            recover(with_copies(image.clone(), &[older])),
+            Err(Status::Corrupt),
+            "format {format}"
+        );
+    }
+}
+
+/// A failed extension write of a domain-2 commit with content is a certain
+/// abort on a live instance: `Io`, no Unknown state, the table and the
+/// private pool unchanged, and the same write then succeeds.
+#[test]
+fn failed_extension_write_aborts_one_commit_and_a_retry_succeeds() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), false);
+    let before = *service.table();
+    let write = |service: &mut Service, disk: &mut SimDisk, first_request| {
+        client(service, disk, 2, first_request).write(
+            16,
+            0,
+            b"Settings",
+            2 * CHUNK + 7,
+            fill(16, 1),
+        )
+    };
+    let mut reference = disk.clone();
+    write(&mut Service::new(EPOCH, before, false), &mut reference, 300).unwrap();
+    let first = reference
+        .log
+        .iter()
+        .filter(|(op, _)| !matches!(op, common::Op::Read))
+        .position(|(op, sector)| matches!(op, common::Op::Write) && *sector >= EXTENSION_START)
+        .unwrap();
+    disk.fail_once_at = Some(first);
+    assert_eq!(write(&mut service, &mut disk, 300), Err(Status::Io));
+    assert!(!service.uncertain());
+    assert_eq!(*service.table(), before);
+    assert_eq!(service.table().domain_chunks(2), 0);
+    assert_eq!(recover(disk.settled()), Ok(before));
+    write(&mut service, &mut disk, 400).unwrap();
+    let after = *service.table();
+    assert_eq!((after.format, after.domain_chunks(2)), (VERSION_V4, 3));
+    assert_eq!(recover(disk.settled()), Ok(after));
+    assert_content(&mut client(&mut service, &mut disk, 2, 500), 16, 1, 1);
+}
+
+/// LIST of domain 2 pages like domains 0 and 1 (more objects than
+/// `LIST_MAX` per reply) without tripping the collection refusal.
+#[test]
+fn domain_2_listing_is_paged() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), false);
+    let mut c = client(&mut service, &mut disk, 2, 300);
+    for object in 16..21 {
+        c.write(object, 0, b"Key", 1, fill(object, 1)).unwrap();
+    }
+    let mut entries = [wire::ListEntry::EMPTY; volume_core::PER_DOMAIN];
+    let (count, _) = c.list(2, &mut entries).unwrap();
+    assert_eq!(count, 5);
+    let objects: Vec<u64> = entries[..count].iter().map(|e| e.object).collect();
+    assert_eq!(objects, [16, 17, 18, 19, 20]);
+}

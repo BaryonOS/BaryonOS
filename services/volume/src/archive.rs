@@ -12,12 +12,14 @@
 //! It is not authentication or encryption: an archive is plaintext personal
 //! data and must only go to a destination the user chose (B02/P01 open).
 //! Only current versions are exported; local history is not a backup.
+//! Archives cover domains 0 and 1; domain 2 (table v4, no collections) is
+//! refused with `Invalid` by every export and restore.
 use crate::client::{Client, CollectionInfo, Transport};
 use crate::wire::{ListEntry, Manifest, ManifestVersion};
 use crate::{
     checksum_update, chunks_for, get16, get32, get64, put16, put32, put64, valid_name, Disk,
-    Status, CHUNK, CHUNKS, COLLECTIONS, DOMAINS, FNV_OFFSET, HISTORY, MAX_LENGTH, NAME, PER_DOMAIN,
-    QUOTA, SECTOR,
+    Status, CHUNK, CHUNKS, COLLECTIONS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_LENGTH, NAME,
+    PER_DOMAIN, QUOTA, SECTOR,
 };
 
 pub const MAGIC: [u8; 8] = *b"NOSBAK\x00\x01";
@@ -120,7 +122,7 @@ pub fn export<T: Transport>(
     domain: usize,
     sink: &mut impl Sink,
 ) -> Result<Summary, Status> {
-    if domain >= DOMAINS {
+    if domain >= LEGACY_DOMAINS {
         return Err(Status::Invalid);
     }
     let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
@@ -409,7 +411,7 @@ pub fn restore<S: Source, T: Transport>(
     domain: usize,
 ) -> Result<Report, (Status, Report)> {
     let mut report = Report::default();
-    if domain >= DOMAINS {
+    if domain >= LEGACY_DOMAINS {
         return Err((Status::Invalid, report));
     }
     let mut existing = [ListEntry::EMPTY; PER_DOMAIN];
@@ -965,7 +967,9 @@ pub fn verify_v2<S: Source>(
 
 /// Chunks free for a never-used domain whatever the other domains hold:
 /// BEGIN keeps every domain's committed plus staged chunks within `QUOTA`.
-pub const GUARANTEED_FREE: usize = CHUNKS - (DOMAINS - 1) * QUOTA;
+/// Domain 2 never allocates from the shared pool, so only domains 0 and 1
+/// count.
+pub const GUARANTEED_FREE: usize = CHUNKS - (LEGACY_DOMAINS - 1) * QUOTA;
 const _: () = assert!(GUARANTEED_FREE > 0);
 
 /// Result of [`restore_native`]. A lost reply is resolved by reading state
@@ -1096,7 +1100,7 @@ pub fn restore_native<S: Source, T: Transport>(
     source: &mut ArchiveV2,
 ) -> Result<NativeReport, (Status, NativeReport)> {
     let mut report = NativeReport::default();
-    if domain >= DOMAINS {
+    if domain >= LEGACY_DOMAINS {
         return Err((Status::Invalid, report));
     }
     let plan = verify_v2(&mut open(), scratch).map_err(|status| (status, report))?;
@@ -1276,7 +1280,7 @@ pub fn export_v2<T: Transport>(
     domain: usize,
     sink: &mut impl Sink,
 ) -> Result<ExportV2, Status> {
-    if domain >= DOMAINS {
+    if domain >= LEGACY_DOMAINS {
         return Err(Status::Invalid);
     }
     let first = client.domain_stat(domain)?;
@@ -1551,7 +1555,7 @@ pub fn restore_native_l2<S: Source, T: Transport>(
     source: &mut ArchiveV2,
 ) -> Result<L2Report, (Status, L2Report)> {
     let mut report = L2Report::default();
-    if domain >= DOMAINS {
+    if domain >= LEGACY_DOMAINS {
         return Err((Status::Invalid, report));
     }
     if let Some(pending) = client.unconfirmed_install() {

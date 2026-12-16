@@ -433,7 +433,10 @@ fn staged_session_size_is_pinned() {
     eprintln!("Staged={staged} Service={service}");
     assert!(staged <= 1600, "Staged grew to {staged}");
     // The native service runs on a 64 KiB stack (16 pages, image fixture).
-    assert!(service <= 24 * 1024, "Service grew to {service}");
+    // Table v4 added domain 2: 8 table entries and one staged-session slot
+    // (20632 -> 28392 bytes on x86_64), so the bound rose from 24 KiB. The
+    // native stack headroom needs its own native evidence.
+    assert!(service <= 28 * 1024, "Service grew to {service}");
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
