@@ -1,7 +1,14 @@
 """Selection logic of the cargo-deny licence gate (tools/deny_licences.py)."""
+import contextlib
+import io
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deny_licences  # noqa: E402
@@ -53,6 +60,49 @@ class SelectionTests(unittest.TestCase):
         for path in ("services/x/vendor/y/Cargo.lock", "services/x/vendor/y/Cargo.toml",
                      "experiments/quantum/third-party/q/Cargo.toml"):
             self.assertEqual(deny_licences.selected([path], self.roots), [])
+
+
+class GitRepositoryTests(unittest.TestCase):
+    """The gate against a disposable git repository: what git itself reports."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo)
+        cwd = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, cwd)
+        self.git("init", "-q")
+        (self.repo / "Cargo.toml").write_text("[workspace]\n")
+        (self.repo / "Cargo.lock").write_text("version = 4\n")
+        self.base = self.commit("base")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def run_gate(self):
+        argv = ["deny_licences.py", "--base", self.base, "--head", "HEAD"]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
+            return deny_licences.main(), out.getvalue()
+
+    def test_a_lockfile_renamed_away_fails_the_gate(self):
+        self.git("mv", "Cargo.lock", "Cargo.lock.old")
+        self.commit("move the lockfile away")
+        status, out = self.run_gate()
+        self.assertEqual(status, 1)
+        self.assertIn("Cargo.lock was removed", out)
+
+    def test_non_utf8_path_names_do_not_crash_git_output_parsing(self):
+        name = os.fsdecode(b"bad-\xff.txt")
+        (self.repo / name).write_text("x")
+        self.commit("non-UTF-8 name")
+        self.assertIn(name, deny_licences.git_lines("ls-files"))
 
 
 if __name__ == "__main__":

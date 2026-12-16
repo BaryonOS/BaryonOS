@@ -61,8 +61,9 @@ def selected(changed: list[str], roots: list[str]) -> list[str]:
 
 
 def git_lines(*args: str) -> list[str]:
-    # -z keeps paths with special characters unquoted.
-    output = subprocess.run(["git", *args, "-z"], check=True, capture_output=True, text=True).stdout
+    # -z keeps paths with special characters unquoted; surrogateescape keeps non-UTF-8 path bytes round-trippable.
+    output = subprocess.run(["git", *args, "-z"], check=True, capture_output=True, text=True,
+                            encoding="utf-8", errors="surrogateescape").stdout
     return [path for path in output.split("\0") if path]
 
 
@@ -71,7 +72,9 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="commit the change is compared against")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args()
-    changed, tracked = git_lines("diff", "--name-only", args.base, args.head), git_lines("ls-files")
+    # --no-renames lists a renamed lockfile under its old path too, so a lockfile moved away counts as removed.
+    changed = git_lines("diff", "--name-only", "--no-renames", args.base, args.head)
+    tracked = git_lines("ls-files")
     removed = removed_lockfiles(changed, tracked)
     for path in removed:
         print(f"::error title=Licence gate::{path} was removed while its Cargo.toml remains; "
