@@ -182,7 +182,7 @@ jobs:
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 7
       matrix:
         include:
           - leg: native-scale1
@@ -225,6 +225,12 @@ jobs:
             probe_feature: native-window-session-probe
             proof: native-window-leaf-loss-proof
             timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback; 96.4 s on local TCG, #1195)
+          - leg: qsim
+            mode: qsim
+            scale: 1
+            probe_feature: native-window-session-qsim
+            proof: native-window-qsim-proof
+            timeout: 30 # 900 s harness + 15 min (FR-L04 desktop launcher, #1197)
     env:
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}
@@ -363,6 +369,20 @@ jobs:
           assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           assert report["scale"] == 1
+          PY
+      - name: Two local simulator jobs from the native desktop launcher (FR-L04)
+        id: qsim-gate
+        if: ${{ matrix.mode == 'qsim' }}
+        run: |
+          python3 -B -u tools/run_window_qsim.py --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/qsim-gate.txt"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "native-window-qsim-result.json").read_text())
+          # This harness ends with LOCK and an S5 power-off, so QEMU exits 0 (check_keylock_shutdown).
+          assert report["passed"] is True and report["raw_qemu_exit"] == 0
+          assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"
+          assert len(report["observed"]) == 2
           PY
       - name: Native material names, collections, search and revision recovery
         # Library walkthrough and cold parent are 100%-profile gates.
@@ -548,10 +568,14 @@ jobs:
                                "library-readonly-mode": (1, "library-readonly-mode")},
                    "switcher-scale1": {"primary": (1, "switcher")},
                    "switcher-scale2": {"primary": (2, "switcher")},
-                   "leaf-loss": {"primary": (1, "leaf-loss")}}[leg]
+                   "leaf-loss": {"primary": (1, "leaf-loss")},
+                   "qsim": {"primary": (1, "qsim")}}[leg]
           if any(expected_scale != scale for expected_scale, _ in plans.values()):
               raise SystemExit("Leg scale differs from its proof plan: " + leg)
           def mode(report):
+              # The FR-L04 harness writes its own report: no scale or commit, a source fingerprint instead.
+              if report.get("kernel_feature") == "native-window-session-qsim":
+                  return "qsim"
               if report.get("leaf_loss_requested") is True:
                   return "leaf-loss"
               if report.get("readonly_requested") is True:
@@ -574,15 +598,25 @@ jobs:
                            if expected_mode.startswith("library-readonly") else leg)
               for path in sorted((root / "build/window-session-ci" / directory / "run").glob("window-*/result.json")):
                   if (path.is_symlink() or path.parent.is_symlink()
-                          or not re.fullmatch(r"window-[0-9a-f]{32}", path.parent.name)
+                          or not re.fullmatch(r"window-(qsim-)?[0-9a-f]{32}", path.parent.name)
                           or not path.resolve().is_relative_to(root)
                           or path.stat().st_size > 4 * 1024 * 1024):
                       raise SystemExit("Unsafe or oversized native proof path: " + str(path))
                   report = json.loads(path.read_text())
-                  if mode(report) != expected_mode or report.get("scale") != expected_scale:
+                  if mode(report) != expected_mode:
                       continue
-                  if (report.get("source_commit") != os.environ["GITHUB_SHA"]
-                          or Path(report["run_directory"]).resolve() != path.parent.resolve()):
+                  if expected_mode == "qsim":
+                      # No commit in this report: bind it through the leg's manifest and the
+                      # checkout's source record, which names GITHUB_SHA.
+                      manifest = json.loads((root / "build/window-session-ci" / leg / "manifest.json").read_text())
+                      source = json.loads((root / "build/window-session-ci/evidence/source.json").read_text())
+                      bound = (source["source_commit"] == os.environ["GITHUB_SHA"]
+                               and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])
+                  elif report.get("scale") != expected_scale:
+                      continue
+                  else:
+                      bound = report.get("source_commit") == os.environ["GITHUB_SHA"]
+                  if not bound or Path(report["run_directory"]).resolve() != path.parent.resolve():
                       raise SystemExit("Native proof source or run directory differs: " + str(path))
                   matches.append(path.parent.relative_to(root).as_posix())
               if len(matches) > 1:
