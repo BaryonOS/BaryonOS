@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Report-only release-image checks R-1..R-4 (J-70, #1209) for a built ESP and a product package.
+
+R-1  No debug sections in the shipped kernel, loader or app binaries.
+R-2  No build-host path prefixes in shipped bytes (generic patterns only; the
+     report names the pattern and file, never the matched bytes).
+R-3  The package carries third-party notices covering what it ships: OVMF
+     (edk2 BSD-2-Clause-Patent and the OpenSSL notice) when OVMF is beside the
+     image, the UI fonts (OFL-1.1, Apache-2.0 for Open Sans) and model weights.
+R-4  No QEMU or SeaBIOS anywhere in the package; no OVMF inside the OS image.
+
+Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding.
+shortcut: byte-pattern scans, not ELF/PE section parsing; a section-level parser
+is worth it once R-1 blocks a release (it would also catch stripped name tables).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import zipfile
+import zlib
+from pathlib import Path, PurePosixPath
+
+DEBUG_MARKER = re.compile(rb"\.debug_")
+# Generic build-host markers only: this file is public (owner rule, no local paths).
+# Every pattern has a bounded match length (255 = the usual path-component limit),
+# so OVERLAP below can carry any match across a chunk boundary.
+HOST_PATTERNS = {
+    "/home/": re.compile(rb"/home/[A-Za-z0-9._-]{1,255}/"),
+    "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]{1,255}/"),
+    "C:\\Users\\": re.compile(rb"[A-Za-z]:\\\\?Users\\\\?"),
+    "/workspace/": re.compile(rb"/workspace/"),
+    "/tmp/": re.compile(rb"/tmp/[A-Za-z0-9._-]"),
+    "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]{1,255}/(?:src|tools|kernel)/"),
+}
+SEABIOS_NAMES = re.compile(r"(?:^|/)(?:bios(?:-256k)?\.bin|vgabios[^/]*\.bin|VGA\.rom)$", re.I)
+QEMU_NAMES = re.compile(r"(?:^|/)qemu-(?:system-[A-Za-z0-9_]+|img)(?:\.exe)?$", re.I)
+OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
+MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
+NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)
+TEXT_SUFFIXES = (".txt", ".md", ".json", ".ps1")
+BINARY_SUFFIXES = (".elf", ".efi")
+BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg")
+CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
+OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
+READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error)
+
+
+def finding(rule: str, where: str, detail: str) -> dict:
+    return {"rule": rule, "where": where, "detail": detail}
+
+
+def is_binary(name: str, head: bytes) -> bool:
+    return (name.lower().endswith(BINARY_SUFFIXES) or bool(MODEL_NAMES.search(name))
+            or head[:4] == b"\x7fELF" or head[:2] == b"MZ")
+
+
+def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[str, int], set[bytes]]:
+    """Scan in fixed chunks: first bytes, pattern match counts, and which markers occur.
+
+    Each buffer is the previous OVERLAP bytes plus a new chunk; a match is counted only
+    when it ends past the carried-over tail, so a match is neither missed nor counted twice.
+    `markers` are matched case-insensitively (pass them lower-case).
+    """
+    patterns = {"debug": DEBUG_MARKER, **HOST_PATTERNS}
+    counts = dict.fromkeys(patterns, 0)
+    seen: set[bytes] = set()
+    head = tail = b""
+    while block := stream.read(CHUNK_BYTES):
+        buffer = tail + block
+        head = head or buffer[:4]
+        for label, pattern in patterns.items():
+            counts[label] += sum(1 for m in pattern.finditer(buffer) if m.end() > len(tail))
+        seen.update(m for m in BYTE_MARKERS if m in buffer)
+        lower = buffer.lower()
+        seen.update(m for m in markers if m in lower)
+        tail = buffer[-OVERLAP:]
+    return head, counts, seen
+
+
+def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
+    """Scan one file; R-1/R-2 findings go to `found`. An unreadable file is a finding, never a skip."""
+    try:
+        with opener() as stream:
+            head, counts, seen = scan_stream(stream, markers)
+    except READ_ERRORS as error:
+        found.append(finding("scan", name, f"could not be read ({type(error).__name__})"))
+        return None
+    if is_binary(name, head):
+        if counts["debug"]:
+            found.append(finding("R-1", name, f"{counts['debug']} debug section name(s)"))
+        for label in HOST_PATTERNS:
+            if counts[label]:
+                found.append(finding("R-2", name, f"{counts[label]} match(es) of build-host pattern {label!r}"))
+    return seen
+
+
+def check_esp(esp: Path) -> list[dict]:
+    if not esp.is_dir():
+        raise ValueError("--esp is not a directory")  # a mistyped path must not pass as a clean image
+    found = []
+    for path in sorted(p for p in esp.rglob("*") if p.is_file()):
+        name = "esp/" + path.relative_to(esp).as_posix()
+        seen = scan(name, lambda path=path: path.open("rb"), found)
+        if OVMF_NAMES.search(name) or (seen and {b"EDK II", b"OvmfPkg"} <= seen):
+            found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
+    return found
+
+
+def check_package(package: Path) -> list[dict]:
+    found = []
+    with zipfile.ZipFile(package) as archive:
+        members = [info for info in archive.infolist() if not info.is_dir()]
+        names = [info.filename for info in members]
+        if any(PurePosixPath(n).is_absolute() or ".." in PurePosixPath(n).parts for n in names):
+            raise ValueError("unsafe package member name")
+        if len(set(names)) != len(names):
+            raise ValueError("duplicate package member name")  # a later entry would shadow an earlier one
+        required = [("UI fonts", "OFL-1.1"), ("Open Sans", "Apache-2.0")]
+        if any(OVMF_NAMES.search(n) for n in names):
+            required += [("OVMF beside the image", "BSD-2-Clause-Patent"), ("OVMF OpenSSL", "OpenSSL")]
+        if any(MODEL_NAMES.search(n) for n in names):
+            required.append(("model weights", "model licence"))
+        wanted = tuple(marker.lower().encode() for _, marker in required)
+        noticed: set[bytes] = set()
+        for info in members:
+            name = info.filename
+            notice = bool(NOTICE_NAMES.search(name))
+            seen = scan(name, lambda info=info: archive.open(info), found, wanted if notice else ()) or set()
+            if notice:
+                noticed |= seen
+            if QEMU_NAMES.search(name):
+                found.append(finding("R-4", name, "QEMU in the package"))
+            if SEABIOS_NAMES.search(name):
+                found.append(finding("R-4", name, "SeaBIOS in the package"))
+            elif b"SeaBIOS" in seen and not name.lower().endswith(TEXT_SUFFIXES):
+                found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
+    if not any(NOTICE_NAMES.search(n) for n in names):
+        found.append(finding("R-3", "package", "no THIRD-PARTY-NOTICES file"))
+    for what, marker in required:
+        if marker.lower().encode() not in noticed:
+            found.append(finding("R-3", "THIRD-PARTY-NOTICES", f"{what}: no {marker} text"))
+    return found
+
+
+def markdown(findings: list[dict]) -> str:
+    rows = ["| Rule | Where | Finding |", "|---|---|---|"]
+    rows += [f"| {f['rule']} | `{f['where']}` | {f['detail']} |" for f in findings]
+    counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4", "scan"))
+    return "\n".join(rows) + "\n\n" + counts + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--esp", type=Path, help="built ESP directory (the OS image contents)")
+    parser.add_argument("--package", type=Path, help="product package ZIP")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--enforce", action="store_true", help="exit 1 on any finding")
+    args = parser.parse_args(argv)
+    if not args.esp and not args.package:
+        parser.error("give --esp, --package or both")
+    findings = (check_esp(args.esp) if args.esp else []) + (check_package(args.package) if args.package else [])
+    print(json.dumps(findings, indent=2) if args.json else markdown(findings), end="")
+    return 1 if args.enforce and findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
