@@ -64,6 +64,13 @@ class MplFreezeTests(unittest.TestCase):
         self.assertEqual(sorted(set(files_with_header()) & set(STRIPPED_AT_TRANSITION)), [])
         self.assertEqual(len(STRIPPED_AT_TRANSITION), 19)
 
+    def test_files_stripped_at_the_transition_stay_tracked(self):
+        # A rename would move a file out of the check above (plugins/token-guard/ is also exempt from the
+        # repository-wide one), so deleting or renaming any of them must update this pinned list with J.
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", *STRIPPED_AT_TRANSITION], cwd=ROOT,
+                                 capture_output=True, text=True, check=True).stdout.split("\0")
+        self.assertEqual(sorted(set(STRIPPED_AT_TRANSITION) - set(tracked)), [])
+
 
 if __name__ == "__main__":
     unittest.main()
