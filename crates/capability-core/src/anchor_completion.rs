@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-
 //! Private ticket lifetime for the S7 TEST profile. The caller supplies
 //! authority resolved by the capability engine. No user pointer reaches here.
 use crate::{Error, MAX_ANCHOR_DOMAINS};

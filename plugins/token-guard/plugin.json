@@ -7,7 +7,7 @@
     "name": "Simon van Ieperen"
   },
   "repository": "https://github.com/BaryonOS/BaryonOS",
-  "license": "MPL-2.0",
+  "license": "LicenseRef-BaryonOS-Proprietary",
   "keywords": [
     "coding",
     "token-efficiency",

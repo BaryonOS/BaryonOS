@@ -1,5 +1,7 @@
 # License review — applied proposal
 
+> Historical record. Superseded by the licensing transition in [LICENSING.md](LICENSING.md) (owner decision of 16 December 2026).
+
 The previous license plan is preserved as a [historical snapshot](docs/history/LICENSE-PLAN-before-application-2026-11-09.md).
 
 This branch applies the previously selected MPL-2.0 direction to project-owned software explicitly listed in [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt). The official text is in [LICENSE](LICENSE); [LICENSING.md](LICENSING.md) defines scope, exclusions, and contribution requirements.

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MPL-2.0
 """Run the shared plugin helper without maintaining a second implementation."""
 from pathlib import Path
 import runpy

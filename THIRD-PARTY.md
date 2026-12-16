@@ -1,6 +1,6 @@
 # Third-party components and licenses
 
-Third-party code and fonts retain their own license terms. Applying MPL-2.0 to project-owned software does not change those terms. [LICENSING.md](LICENSING.md) and [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) define the project-owned software scope; that register grants no additional rights to third-party material.
+Third-party code and fonts retain their own license terms. The licence terms for project-owned software in LICENSING.md do not change those terms. [LICENSING.md](LICENSING.md) and [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) define the project-owned software scope; that register grants no additional rights to third-party material.
 
 ## Included code and fonts
 

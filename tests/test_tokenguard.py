@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Token Guard must reduce displayed output without changing command evidence."""
 
 import hashlib

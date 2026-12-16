@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "33cec436e850987f1afa71a3d9bc7c1a694ab312",
+  "source_commit": "bc352c314e64800d2d7a312ebd562887b17f056a",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-window-qsim-leg",
   "task": "Add a hosted native-window-session leg for the FR-L04 desktop launcher harness (run_window_qsim.py, two local simulator jobs); max-parallel 6 to 7 so all seven legs start at once.",
