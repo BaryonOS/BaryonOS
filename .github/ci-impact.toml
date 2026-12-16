@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 40
+revision = 41
 
 [policy]
 mode = "select"
@@ -1291,10 +1291,11 @@ variant = [
 ]
 
 [[workflow.job]]
-# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+# PDCA cycle 2 (#494): KVM twin of native-scale2, required beside TCG (owner, 16 Dec 2026);
+# TCG stays the authoritative acceptance leg.
 id = "native-window-session-kvm"
 name = "native-window-session-kvm (native-scale2)"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
