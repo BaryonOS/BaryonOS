@@ -302,3 +302,19 @@ class GrantScope(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SettingsFeatureList(unittest.TestCase):
+    def test_settings_features_match_the_kernel_manifest(self):
+        """Every kernel feature that enables the settings service gets the 676-sector grant."""
+        import tomllib
+        features = tomllib.loads((Path(__file__).resolve().parents[1] / "kernel/Cargo.toml")
+                                 .read_text())["features"]
+
+        def enables(name, seen=()):
+            return name == "native-window-session-settings" or any(
+                enables(dep, seen + (name,)) for dep in features.get(name, ()) if dep not in seen)
+
+        expected = {name for name in features
+                    if name != "native-window-session-settings" and enables(name)}
+        self.assertEqual(set(vd.SETTINGS_FEATURES), expected)

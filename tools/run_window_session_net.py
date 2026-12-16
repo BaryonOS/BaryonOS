@@ -82,6 +82,9 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
            "-netdev", "user,id=net0,restrict=off,ipv6=off",
            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
 # Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+# The settings service answered the compositor, so the volume mounted (#1198):
+# without it a volume that never mounts would still pass the boot smoke.
+SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
@@ -214,6 +217,8 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
     if case == "default":
+        if not SETTINGS_SERVED.search(serial):
+            return False, "settings service never served the compositor"
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:

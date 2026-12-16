@@ -24,6 +24,8 @@ def record(**fields: int) -> bytes:
 
 MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
+          b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
 
 
 class Verdict(unittest.TestCase):
@@ -50,6 +52,14 @@ class Verdict(unittest.TestCase):
                 self.assertFalse(runner.evaluate_product(
                     "default", transcript, feature="native-window-session-apps")[0])
 
+    def test_default_requires_a_served_settings_request(self):
+        base = MANIFESTS + record()
+        for markers in (b"", b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n" % (0, 0),
+                        b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n" % (1, 0)):
+            with self.subTest(markers=markers):
+                self.assertFalse(runner.evaluate_product("default", base + markers)[0])
+        self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
+
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
                     b"WINDOW:INITMASK:00000000000000000255\r"
@@ -64,7 +74,10 @@ class Verdict(unittest.TestCase):
             b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
-        transcript = MANIFESTS + record() + snapshot
+        transcript = MANIFESTS + record() + SERVED + snapshot
+        self.assertEqual(runner.evaluate_product(
+            "default", MANIFESTS + record() + snapshot, feature="native-window-session-apps"),
+            (False, "settings service never served the compositor"))
         for newline in (b"\r\n", b"\r"):
             with self.subTest(newline=newline):
                 wire = transcript.replace(b"\n", newline)
@@ -347,7 +360,7 @@ class ProductSettleLifecycle(unittest.TestCase):
                     raise ValueError("serial log exceeds size limit")
                 result = MANIFESTS + STARTING
                 if clock[0] >= ready_at:
-                    result += record()
+                    result += record() + SERVED
                 if late_failure and process.returncode is not None:
                     result += b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
                 return result
@@ -460,7 +473,7 @@ class SmokeLifecycle(unittest.TestCase):
                 transcript = MANIFESTS + STARTING + (rewrite(now[0]) if rewrite else during)
                 transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
-                    transcript += record()
+                    transcript += record() + SERVED
                 return transcript + (shutdown_suffix if stopped[0] else b"")
 
             process.poll.side_effect = poll
