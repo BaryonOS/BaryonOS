@@ -3154,7 +3154,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR"):
             self.assertNotIn(mode["env"][key], {refusal["env"][key], self.jobs["native-window-session"]["env"][key]})
 
-    def test_packaging_waits_for_every_gate_and_uses_only_the_normal_build(self):
+    def test_packaging_waits_for_its_gates_and_uses_only_the_normal_build(self):
         job = self.jobs["normal-and-package"]
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
@@ -3209,7 +3209,7 @@ python3() {
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
     def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed native leg."""
+        """An `always()` job condition would package after a failed host or read-only gate."""
         line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
         self.assertEqual(self.text.count(line), 1)
         dropped = below_gate_condition(PACKAGING_NEEDS[:-1])

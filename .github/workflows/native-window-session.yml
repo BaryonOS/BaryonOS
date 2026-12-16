@@ -983,7 +983,7 @@ jobs:
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
-      - name: Build the normal window session only after native acceptance
+      - name: Build the normal window session after the host and read-only gates
         env:
           CARGO_NET_OFFLINE: 'true'
         # Separate jobs retain the probe manifest and every tested input.
