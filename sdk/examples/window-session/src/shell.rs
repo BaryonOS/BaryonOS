@@ -395,7 +395,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .service
             .as_mut()
             .and_then(|client| client.expire(self.service_now));
-        self.settings_outcome(outcome)
+        let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
+        let changed = self.settings_outcome(outcome);
+        // The service answers only once the volume has mounted, which can
+        // outlast one deadline at boot: ask again until a record is confirmed.
+        // A refused send (service gone) aborts instead and is not retried.
+        if lost_get && self.service_out.is_none() {
+            if let Some(client) = self.service.as_mut().filter(|c| !c.has_record()) {
+                self.service_out = client.get(self.service_now);
+            }
+        }
+        changed
     }
     /// The service endpoint refused the request.
     pub fn settings_send_failed(&mut self) -> bool {
