@@ -90,7 +90,9 @@ use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
     WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
-use volume_core::{service::Service, table::Table, upload, wire, Status};
+use volume_core::{
+    service::Service, table::Table, upload, wire, Status, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+};
 
 fn evidence(service: &Service) {
     let c = service.counters;
@@ -117,8 +119,8 @@ fn evidence(service: &Service) {
 // they stay on the private stack under every request, and with the S09 L2
 // install session linked in the deepest commit path then overflows it.
 #[inline(never)]
-fn recover(service: &mut Service, disk: &mut NativeDisk) -> Result<(), Status> {
-    service.mount(disk)
+fn recover(service: &mut Service, disk: &mut NativeDisk, sectors: u64) -> Result<(), Status> {
+    service.mount_scoped(disk, sectors)
 }
 
 // Out of line for the same reason: the empty table argument stays in this
@@ -206,7 +208,14 @@ pub extern "C" fn _start() -> ! {
     // Recover in place: a returned `Service` would cost a second copy of it
     // on the 64 KiB stack, under every request the process serves.
     let mut service = fresh(epoch, read_only);
-    if let Err(error) = recover(&mut service, &mut disk) {
+    // A third ingress means the v4 scope: an unmarked volume must then be
+    // zero through the private pool and the extension too.
+    let sectors = if ingresses == 3 {
+        VOLUME_SECTORS_V4
+    } else {
+        VOLUME_SECTORS
+    };
+    if let Err(error) = recover(&mut service, &mut disk, sectors) {
         startup_error(error);
     }
     let service = &mut service;

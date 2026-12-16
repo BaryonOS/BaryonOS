@@ -16,7 +16,7 @@ use volume_core::{
     table::{self, Table, VERSION, VERSION_V4},
     wire::{self, Header, SubOp},
     Status, ALL_CHUNKS, CHUNK, CHUNKS, EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, MAX_LENGTH,
-    OBJECTS, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, VOLUME_SECTORS,
+    OBJECTS, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, VOLUME_SECTORS, VOLUME_SECTORS_V4,
 };
 
 const EPOCH: u64 = 7;
@@ -369,6 +369,44 @@ fn disk_scope_without_the_extension_refuses_domain_2_commits_cleanly() {
         (VERSION, before.generation + 1)
     );
     assert_eq!(mount(disk.settled()), Ok(after));
+}
+
+/// A never-initialized volume is zero-scanned through the scope its caller
+/// names: with the v4 scope, a stray byte in the private pool (600) or the
+/// extension (660) is Corrupt; the v2 scope mounts the same image as empty
+/// without reading or writing anything at or beyond sector 580.
+#[test]
+fn unmarked_volume_zero_scan_follows_the_named_scope() {
+    for stray in [600, 660] {
+        let mut image = vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize];
+        image[stray][17] = 1;
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut out = Table::EMPTY;
+        assert_eq!(
+            table::recover_with_state_scoped(&mut disk, &mut out, VOLUME_SECTORS_V4),
+            Err(Status::Corrupt),
+            "{stray}"
+        );
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_scoped(&mut disk, VOLUME_SECTORS_V4),
+            Err(Status::Corrupt)
+        );
+
+        let mut disk = SimDisk::from_image(image.clone());
+        disk.scope = Some(VOLUME_SECTORS);
+        assert_eq!(
+            table::recover_with_state_scoped(&mut disk, &mut out, VOLUME_SECTORS),
+            Ok(false)
+        );
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(service.mount_scoped(&mut disk, VOLUME_SECTORS), Ok(()));
+        assert_eq!(
+            service.mount(&mut SimDisk::from_image(image.clone())),
+            Ok(())
+        );
+        assert_eq!(disk.settled(), image, "{stray}");
+    }
 }
 
 // ------------------------------------------------------------ required test 6

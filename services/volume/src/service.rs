@@ -10,7 +10,7 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX,
+    NO_CHUNK, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -379,13 +379,21 @@ impl Service {
     /// single `Service`: call it once on a fresh `new(.., Table::EMPTY, ..)`.
     /// On error the instance is uncertain and refuses every request.
     pub fn mount(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
-        let mounted = table::recover_with_state(disk, &mut self.table).and_then(|initialized| {
-            if !self.read_only {
-                disk.flush()?;
-                self.counters.flushes += 1;
-            }
-            Ok(initialized)
-        });
+        self.mount_scoped(disk, VOLUME_SECTORS)
+    }
+
+    /// `mount` for a disk scope of `sectors` (see
+    /// `table::recover_with_state_scoped`); `mount` keeps the v2 scope.
+    pub fn mount_scoped(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<(), Status> {
+        let mounted = table::recover_with_state_scoped(disk, &mut self.table, sectors).and_then(
+            |initialized| {
+                if !self.read_only {
+                    disk.flush()?;
+                    self.counters.flushes += 1;
+                }
+                Ok(initialized)
+            },
+        );
         match mounted {
             Ok(initialized) => {
                 self.format_initialized = initialized;
