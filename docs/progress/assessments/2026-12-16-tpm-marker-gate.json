@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "27c31c4562f4df7d9950da7a40839355aeac37b3",
+  "source_commit": "7cd3b0e968c699e4762c673920a311d4241d63ea",
   "assessment_basis": "tested_branch_commit",
   "branch": "claude/tpm-marker-gate",
   "task": "Gate the product image on its TPM probe outcome and record the owner's product-loader TPM amendment (#1209 slice 1 gate).",
