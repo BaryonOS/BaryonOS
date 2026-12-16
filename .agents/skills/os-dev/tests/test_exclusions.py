@@ -60,7 +60,7 @@ class ExcludeScript(unittest.TestCase):
 
     def _target(self, root):
         rows = json.loads((root / "references/source-index.json").read_text(encoding="utf-8"))
-        return next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-02.md"))
+        return next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-08.md"))
 
     def test_exclusion_keeps_remaining_hashes_valid(self):
         import hashlib, sys
@@ -73,7 +73,7 @@ class ExcludeScript(unittest.TestCase):
             rows = json.loads((root / "references/source-index.json").read_text(encoding="utf-8"))
             self.assertNotIn(target["source_id"], {r["source_id"] for r in rows})
             for r in rows:
-                if r["local_path"].endswith("wiki-02.md"):
+                if r["local_path"].endswith("wiki-08.md"):
                     data = (root / r["local_path"]).read_bytes()
                     block = data[r["start_byte"]:r["start_byte"] + r["length_bytes"]]
                     self.assertEqual(hashlib.sha256(block).hexdigest(), r["text_sha256"])
@@ -109,8 +109,8 @@ class ExcludeScript(unittest.TestCase):
             root = self._copy(tmp)
             index = root / "references/source-index.json"
             rows = json.loads(index.read_text(encoding="utf-8"))
-            first = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-02.md"))
-            second = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-04.md"))
+            first = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-08.md"))
+            second = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-10.md"))
             second["text_sha256"] = "0" * 64
             index.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
             before = self._snapshot(root)

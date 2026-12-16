@@ -13,13 +13,16 @@ class T(unittest.TestCase):
         excluded=json.loads((ROOT/"references/exclusions.json").read_text())
         self.assertGreaterEqual(manifest["wiki_pages"]+len(excluded),3000)
         self.assertEqual(manifest["pdf_pages"],78)
-    def test_page_frame(self):
-        matches=z.search("page frame allocation",title="Page Frame Allocation")
-        self.assertTrue(any(r["source_id"]=="W001461" for r in matches))
-    def test_uefi(self):
-        self.assertEqual(z.search("UEFI")[0]["title"],"UEFI")
-    def test_microkernel(self):
-        self.assertEqual(z.search("microkernel")[0]["title"],"Microkernel")
+    def test_excluded_records_never_returned(self):
+        # Page Frame Allocation, UEFI and Microkernel are class B records excluded on 16 Dec 2026 (#283).
+        excluded={e["source_id"] for e in json.loads((ROOT/"references/exclusions.json").read_text())}
+        self.assertTrue({"W001461"} <= excluded)
+        for query in ("page frame allocation","UEFI","microkernel","paging","ACPI"):
+            self.assertFalse(excluded & {r["source_id"] for r in z.search(query)}, query)
+    def test_hpet(self):
+        self.assertEqual(z.search("HPET")[0]["title"],"HPET")
+    def test_multiboot(self):
+        self.assertEqual(z.search("multiboot")[0]["title"],"Multiboot")
     def test_pdf(self):
         self.assertTrue(all(r["kind"]=="pdf" for r in z.search("interrupt","pdf")))
     def test_book_page(self):

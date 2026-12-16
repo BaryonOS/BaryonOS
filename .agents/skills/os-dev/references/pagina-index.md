@@ -4,66 +4,50 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 
 ## Wiki
 
-- [W004929 — "8042" PS/2 Controller](corpus/wiki-14.md#w004929) · source lines 12860–12860 | namespace 0 | revision 29478 | 2025-04-19T23:56:34Z
+- [W004929 — "8042" PS/2 Controller](corpus/wiki-14.md#w004929) · source lines 12652–12652 | namespace 0 | revision 29478 | 2025-04-19T23:56:34Z
 - [W004479 — "zig cc" Cross-Compiler](corpus/wiki-13.md#w004479) · source lines 10064–10092 | namespace 0 | revision 30526 | 2026-04-29T19:26:48Z
 - [W004706 — 3270](corpus/wiki-14.md#w004706) · source lines 5679–5815 | namespace 0 | revision 27040 | 2022-04-19T01:17:00Z
-- [W001429 — 3c90x](corpus/wiki-01.md#w001429) · source lines 4093–4123 | namespace 0 | revision 22698 | 2018-09-10T01:35:54Z
 - [W004019 — 3D Renderer Basics](corpus/wiki-11.md#w004019) · source lines 14136–14393 | namespace 0 | revision 23566 | 2019-04-08T09:15:57Z
-- [W002626 — 802.11](corpus/wiki-06.md#w002626) · source lines 2587–2622 | namespace 0 | revision 21595 | 2017-10-01T21:45:18Z
-- [W001478 — 8259 PIC](corpus/wiki-01.md#w001478) · source lines 9074–9342 | namespace 0 | revision 30849 | 2026-07-04T18:16:11Z
-- [W001955 — A.out](corpus/wiki-04.md#w001955) · source lines 162–333 | namespace 0 | revision 30550 | 2026-05-02T19:07:46Z
-- [W003016 — A20](corpus/wiki-07.md#w003016) · source lines 7249–7250 | namespace 0 | revision 11766 | 2011-07-10T17:16:45Z
-- [W001433 — A20 Line](corpus/wiki-01.md#w001433) · source lines 4366–4881 | namespace 0 | revision 30909 | 2026-08-14T21:48:42Z
-- [W004986 — AArch32](corpus/wiki-14.md#w004986) · source lines 15332–15332 | namespace 0 | revision 30026 | 2026-02-18T16:48:30Z
+- [W004986 — AArch32](corpus/wiki-14.md#w004986) · source lines 15124–15124 | namespace 0 | revision 30026 | 2026-02-18T16:48:30Z
 - [W004267 — AArch64](corpus/wiki-12.md#w004267) · source lines 11073–11111 | namespace 0 | revision 30864 | 2026-07-07T17:29:26Z
-- [W005028 — AArch64 Exceptions](corpus/wiki-14.md#w005028) · source lines 18483–18644 | namespace 0 | revision 30938 | 2026-09-03T15:43:31Z
+- [W005028 — AArch64 Exceptions](corpus/wiki-14.md#w005028) · source lines 18275–18436 | namespace 0 | revision 30938 | 2026-09-03T15:43:31Z
 - [W004233 — Abandoned Projects](corpus/wiki-12.md#w004233) · source lines 7634–8523 | namespace 0 | revision 28552 | 2024-01-09T21:37:07Z
 - [W003314 — AC97](corpus/wiki-08.md#w003314) · source lines 12598–12999 | namespace 0 | revision 30980 | 2026-09-28T12:28:12Z
 - [W003903 — Academic Papers](corpus/wiki-11.md#w003903) · source lines 7034–7085 | namespace 0 | revision 31041 | 2026-10-23T21:22:10Z
 - [W003399 — Accelerated Graphics Cards](corpus/wiki-09.md#w003399) · source lines 1180–1180 | namespace 0 | revision 15098 | 2013-08-12T08:56:15Z
-- [W001438 — ACPI](corpus/wiki-01.md#w001438) · source lines 5027–5079 | namespace 0 | revision 30223 | 2026-03-16T14:50:17Z
 - [W004598 — ACPI Timer](corpus/wiki-13.md#w004598) · source lines 15559–15611 | namespace 0 | revision 30392 | 2026-03-24T00:36:08Z
-- [W002593 — ACPICA](corpus/wiki-06.md#w002593) · source lines 772–1011 | namespace 0 | revision 29487 | 2025-04-25T13:37:02Z
 - [W004477 — Ada](corpus/wiki-13.md#w004477) · source lines 9822–10036 | namespace 0 | revision 28262 | 2023-08-04T01:53:38Z
 - [W003231 — Ada Bare Bones](corpus/wiki-08.md#w003231) · source lines 6500–7229 | namespace 0 | revision 30645 | 2026-05-27T15:21:22Z
 - [W004630 — Ada Bare bones](corpus/wiki-14.md#w004630) · source lines 999–999 | namespace 0 | revision 26306 | 2021-08-12T23:08:22Z
 - [W004261 — Ada Kalinda](corpus/wiki-12.md#w004261) · source lines 10209–10280 | namespace 0 | revision 30501 | 2026-04-20T23:22:47Z
 - [W004421 — Ada Runtime Library](corpus/wiki-13.md#w004421) · source lines 5648–6212 | namespace 0 | revision 24723 | 2020-05-25T14:11:27Z
-- [W002244 — ADMA](corpus/wiki-04.md#w002244) · source lines 11337–11363 | namespace 0 | revision 20357 | 2017-02-11T16:20:32Z
-- [W002090 — Advanced Integrated Peripheral](corpus/wiki-04.md#w002090) · source lines 5025–5051 | namespace 0 | revision 19821 | 2016-09-17T15:43:43Z
-- [W004962 — Advanced Interrupt Architecture](corpus/wiki-14.md#w004962) · source lines 14410–14577 | namespace 0 | revision 30817 | 2026-06-24T14:58:21Z
+- [W004962 — Advanced Interrupt Architecture](corpus/wiki-14.md#w004962) · source lines 14202–14369 | namespace 0 | revision 30817 | 2026-06-24T14:58:21Z
 - [W004538 — Advanced Projects](corpus/wiki-13.md#w004538) · source lines 12682–12790 | namespace 0 | revision 27855 | 2023-07-08T17:59:27Z
-- [W002674 — AHCI](corpus/wiki-06.md#w002674) · source lines 3642–4407 | namespace 0 | revision 29504 | 2025-04-29T14:21:32Z
-- [W001500 — ALink](corpus/wiki-01.md#w001500) · source lines 11652–11675 | namespace 0 | revision 31016 | 2026-10-12T11:57:25Z
-- [W004980 — Alpha](corpus/wiki-14.md#w004980) · source lines 14946–14975 | namespace 0 | revision 30145 | 2026-03-05T23:21:38Z
-- [W002449 — Alta Lang](corpus/wiki-05.md#w002449) · source lines 6580–6612 | namespace 0 | revision 30200 | 2026-03-11T23:59:48Z
+- [W004980 — Alpha](corpus/wiki-14.md#w004980) · source lines 14738–14767 | namespace 0 | revision 30145 | 2026-03-05T23:21:38Z
 - [W004257 — AMD Atombios](corpus/wiki-12.md#w004257) · source lines 9350–10134 | namespace 0 | revision 30413 | 2026-03-25T03:12:18Z
 - [W003177 — AMD PCNET](corpus/wiki-08.md#w003177) · source lines 2620–3074 | namespace 0 | revision 28252 | 2023-07-18T00:32:29Z
-- [W004987 — AMD-Vi IOMMU](corpus/wiki-14.md#w004987) · source lines 15346–16037 | namespace 0 | revision 30805 | 2026-06-20T22:26:35Z
+- [W004987 — AMD-Vi IOMMU](corpus/wiki-14.md#w004987) · source lines 15138–15829 | namespace 0 | revision 30805 | 2026-06-20T22:26:35Z
 - [W003184 — AML](corpus/wiki-08.md#w003184) · source lines 3562–3958 | namespace 0 | revision 30224 | 2026-03-16T14:52:15Z
 - [W004491 — Andy Microbaum](corpus/wiki-13.md#w004491) · source lines 10371–10398 | namespace 0 | revision 29225 | 2024-08-18T21:05:17Z
-- [W003127 — APIC Timer](corpus/wiki-07.md#w003127) · source lines 12355–12612 | namespace 0 | revision 28146 | 2023-07-10T14:11:19Z
+- [W003127 — APIC Timer](corpus/wiki-07.md#w003127) · source lines 8240–8497 | namespace 0 | revision 28146 | 2023-07-10T14:11:19Z
 - [W004793 — APIC timer](corpus/wiki-14.md#w004793) · source lines 8971–8971 | namespace 0 | revision 28147 | 2023-07-10T14:11:19Z
-- [W001441 — APM](corpus/wiki-01.md#w001441) · source lines 5183–5341 | namespace 0 | revision 30229 | 2026-03-16T14:59:20Z
 - [W004854 — Apple Screen Info](corpus/wiki-14.md#w004854) · source lines 10641–10681 | namespace 0 | revision 30230 | 2026-03-16T14:59:46Z
 - [W004740 — Apple TV 1st Generation](corpus/wiki-14.md#w004740) · source lines 7946–7952 | namespace 0 | revision 28468 | 2023-11-16T15:29:03Z
 - [W004382 — ARC](corpus/wiki-13.md#w004382) · source lines 3691–3704 | namespace 0 | revision 29927 | 2026-01-22T21:37:38Z
 - [W004633 — ARM](corpus/wiki-14.md#w004633) · source lines 1110–1110 | namespace 0 | revision 26335 | 2021-08-16T13:21:24Z
-- [W003037 — ARM Beagleboard](corpus/wiki-07.md#w003037) · source lines 8228–8515 | namespace 0 | revision 30411 | 2026-03-24T22:34:19Z
+- [W003037 — ARM Beagleboard](corpus/wiki-07.md#w003037) · source lines 4113–4400 | namespace 0 | revision 30411 | 2026-03-24T22:34:19Z
 - [W004371 — ARM Generic Timer](corpus/wiki-13.md#w004371) · source lines 2925–2925 | namespace 0 | revision 23793 | 2019-08-08T03:53:58Z
-- [W002866 — ARM Integrator-CP Bare Bones](corpus/wiki-06.md#w002866) · source lines 14492–14602 | namespace 0 | revision 30231 | 2026-03-16T15:00:30Z
 - [W003468 — ARM Integrator-CP IRQTimerAndPIC](corpus/wiki-09.md#w003468) · source lines 7488–7823 | namespace 0 | revision 30232 | 2026-03-16T15:01:28Z
 - [W003469 — ARM Integrator-CP IRQTimerAndPICAndTaskSwitch](corpus/wiki-09.md#w003469) · source lines 7837–8471 | namespace 0 | revision 28004 | 2023-07-09T17:47:33Z
 - [W003483 — ARM Integrator-CP IRQTimerPICTasksMMAndMods](corpus/wiki-09.md#w003483) · source lines 11159–11531 | namespace 0 | revision 28001 | 2023-07-09T17:45:27Z
 - [W003504 — ARM Integrator-CP ITPTMME Main](corpus/wiki-09.md#w003504) · source lines 14202–14253 | namespace 0 | revision 28085 | 2023-07-09T21:14:02Z
 - [W003503 — ARM Integrator-CP ITPTMME Phase2](corpus/wiki-09.md#w003503) · source lines 13480–14188 | namespace 0 | revision 28043 | 2023-07-09T19:00:12Z
-- [W003150 — ARM Integrator-CP PL110 Dirty](corpus/wiki-07.md#w003150) · source lines 14231–14421 | namespace 0 | revision 28052 | 2023-07-09T19:14:19Z
+- [W003150 — ARM Integrator-CP PL110 Dirty](corpus/wiki-07.md#w003150) · source lines 10116–10306 | namespace 0 | revision 28052 | 2023-07-09T19:14:19Z
 - [W004370 — ARM Local Timer](corpus/wiki-13.md#w004370) · source lines 2895–2910 | namespace 0 | revision 28113 | 2023-07-09T22:48:42Z
 - [W004221 — ARM Paging](corpus/wiki-12.md#w004221) · source lines 6451–7497 | namespace 0 | revision 30870 | 2026-07-07T17:36:55Z
 - [W004662 — ARM RaspberryPi](corpus/wiki-14.md#w004662) · source lines 2582–2582 | namespace 0 | revision 26587 | 2021-10-24T10:48:56Z
-- [W003681 — ARM RaspberryPi Tutorial C](corpus/wiki-10.md#w003681) · source lines 13344–13344 | namespace 0 | revision 17154 | 2014-11-30T22:44:49Z
+- [W003681 — ARM RaspberryPi Tutorial C](corpus/wiki-10.md#w003681) · source lines 13328–13328 | namespace 0 | revision 17154 | 2014-11-30T22:44:49Z
 - [W004366 — ARM SMMU versions 1 and 2](corpus/wiki-13.md#w004366) · source lines 2538–2819 | namespace 0 | revision 30115 | 2026-03-03T15:12:55Z
-- [W002877 — ARM System Calls](corpus/wiki-07.md#w002877) · source lines 295–345 | namespace 0 | revision 30643 | 2026-05-27T15:12:59Z
 - [W003450 — ARM TargetingMultipleDevices](corpus/wiki-09.md#w003450) · source lines 5559–5607 | namespace 0 | revision 20525 | 2017-02-20T14:13:49Z
 - [W004017 — ARMv7 Common Memory System Architecture](corpus/wiki-11.md#w004017) · source lines 13985–14107 | namespace 0 | revision 27995 | 2023-07-09T17:39:04Z
 - [W004078 — ARMv7 Common Memory System Architecture,](corpus/wiki-12.md#w004078) · source lines 2780–2780 | namespace 0 | revision 21041 | 2017-08-03T02:16:48Z
@@ -71,68 +55,38 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003802 — ARMv7-A Bare Bones](corpus/wiki-11.md#w003802) · source lines 1103–1199 | namespace 0 | revision 30234 | 2026-03-16T15:03:40Z
 - [W003282 — ARP](corpus/wiki-08.md#w003282) · source lines 8728–8728 | namespace 0 | revision 13976 | 2012-09-11T22:20:58Z
 - [W003597 — AS86](corpus/wiki-10.md#w003597) · source lines 5615–5634 | namespace 0 | revision 19822 | 2016-09-17T15:46:46Z
-- [W002751 — ASCII](corpus/wiki-06.md#w002751) · source lines 7456–7636 | namespace 0 | revision 30668 | 2026-05-29T09:02:41Z
-- [W003754 — Assemblers](corpus/wiki-10.md#w003754) · source lines 17102–17102 | namespace 0 | revision 17776 | 2015-03-11T15:23:22Z
-- [W001425 — Assembly](corpus/wiki-01.md#w001425) · source lines 4016–4079 | namespace 0 | revision 26136 | 2021-06-13T16:02:07Z
+- [W003754 — Assemblers](corpus/wiki-10.md#w003754) · source lines 16957–16957 | namespace 0 | revision 17776 | 2015-03-11T15:23:22Z
 - [W004219 — Assembly Language](corpus/wiki-12.md#w004219) · source lines 6422–6422 | namespace 0 | revision 21765 | 2017-11-26T16:44:45Z
 - [W004275 — ATA Command Matrix](corpus/wiki-12.md#w004275) · source lines 11371–12968 | namespace 0 | revision 26274 | 2021-08-07T01:06:17Z
 - [W004636 — ATA in x86 RealMode (BIOS)](corpus/wiki-14.md#w004636) · source lines 1139–1139 | namespace 0 | revision 26462 | 2021-10-05T18:52:22Z
-- [W003118 — ATA PIO](corpus/wiki-07.md#w003118) · source lines 12070–12070 | namespace 0 | revision 12829 | 2012-02-25T08:05:22Z
-- [W002239 — ATA PIO Mode](corpus/wiki-04.md#w002239) · source lines 10128–11065 | namespace 0 | revision 27609 | 2023-01-31T21:30:32Z
-- [W002984 — ATA read/write sectors](corpus/wiki-07.md#w002984) · source lines 3796–4029 | namespace 0 | revision 20723 | 2017-04-19T05:42:05Z
-- [W002242 — ATA/ATAPI Power Management](corpus/wiki-04.md#w002242) · source lines 11254–11273 | namespace 0 | revision 23759 | 2019-07-16T04:20:40Z
-- [W002241 — ATA/ATAPI using DMA](corpus/wiki-04.md#w002241) · source lines 11113–11240 | namespace 0 | revision 19394 | 2016-07-02T20:51:22Z
-- [W004956 — ATI Rage 128](corpus/wiki-14.md#w004956) · source lines 14123–14288 | namespace 0 | revision 30877 | 2026-07-09T01:38:13Z
-- [W001766 — Atomic operation](corpus/wiki-03.md#w001766) · source lines 1477–1495 | namespace 0 | revision 24056 | 2019-10-13T12:47:58Z
+- [W003118 — ATA PIO](corpus/wiki-07.md#w003118) · source lines 7955–7955 | namespace 0 | revision 12829 | 2012-02-25T08:05:22Z
+- [W004956 — ATI Rage 128](corpus/wiki-14.md#w004956) · source lines 13915–14080 | namespace 0 | revision 30877 | 2026-07-09T01:38:13Z
 - [W003841 — AudioPCI](corpus/wiki-11.md#w003841) · source lines 3625–3625 | namespace 0 | revision 18684 | 2015-12-07T05:19:30Z
 - [W004016 — Automated Build Using CircleCI](corpus/wiki-11.md#w004016) · source lines 13808–13971 | namespace 0 | revision 20119 | 2017-01-07T19:29:55Z
 - [W004013 — AVX](corpus/wiki-11.md#w004013) · source lines 13766–13766 | namespace 0 | revision 20133 | 2017-01-09T08:53:36Z
 - [W004725 — AVX2](corpus/wiki-14.md#w004725) · source lines 7529–7577 | namespace 0 | revision 29871 | 2026-01-12T02:58:53Z
-- [W001769 — Babystep1](corpus/wiki-03.md#w001769) · source lines 1531–1638 | namespace 0 | revision 25013 | 2020-07-15T13:33:11Z
-- [W001770 — Babystep2](corpus/wiki-03.md#w001770) · source lines 1652–1802 | namespace 0 | revision 26162 | 2021-06-28T19:56:03Z
-- [W001771 — Babystep3](corpus/wiki-03.md#w001771) · source lines 1816–1900 | namespace 0 | revision 19080 | 2016-04-18T06:00:53Z
-- [W001774 — Babystep4](corpus/wiki-03.md#w001774) · source lines 1931–2040 | namespace 0 | revision 22352 | 2018-04-27T02:12:30Z
-- [W001775 — Babystep5](corpus/wiki-03.md#w001775) · source lines 2054–2210 | namespace 0 | revision 23448 | 2019-03-09T22:48:07Z
-- [W001776 — Babystep6](corpus/wiki-03.md#w001776) · source lines 2224–2317 | namespace 0 | revision 22878 | 2018-09-14T23:35:03Z
-- [W001777 — Babystep7](corpus/wiki-03.md#w001777) · source lines 2331–2410 | namespace 0 | revision 19020 | 2016-03-26T03:34:55Z
-- [W005034 — Bad Practices](corpus/wiki-14.md#w005034) · source lines 19046–19055 | namespace 0 | revision 30891 | 2026-07-14T06:07:09Z
-- [W001741 — Bare Bones](corpus/wiki-03.md#w001741) · source lines 16–546 | namespace 0 | revision 30776 | 2026-06-18T20:37:12Z
+- [W005034 — Bad Practices](corpus/wiki-14.md#w005034) · source lines 18838–18847 | namespace 0 | revision 30891 | 2026-07-14T06:07:09Z
 - [W003990 — Bare Bones Compiler](corpus/wiki-11.md#w003990) · source lines 10723–10723 | namespace 0 | revision 19921 | 2016-10-27T19:25:46Z
 - [W003361 — Bare Bones with NASM](corpus/wiki-08.md#w003361) · source lines 17090–17371 | namespace 0 | revision 30237 | 2026-03-16T15:07:57Z
 - [W004442 — Basic Theory Of Computer Science](corpus/wiki-13.md#w004442) · source lines 7154–7268 | namespace 0 | revision 28637 | 2024-02-21T23:33:33Z
 - [W004781 — Batch](corpus/wiki-14.md#w004781) · source lines 8798–8798 | namespace 0 | revision 27993 | 2023-07-09T17:36:44Z
-- [W002905 — Batch File](corpus/wiki-07.md#w002905) · source lines 890–961 | namespace 0 | revision 30613 | 2026-05-24T14:29:14Z
 - [W004369 — BCM System Timer](corpus/wiki-13.md#w004369) · source lines 2861–2881 | namespace 0 | revision 28167 | 2023-07-10T14:52:12Z
-- [W003038 — Beagleboard](corpus/wiki-07.md#w003038) · source lines 8530–8530 | namespace 0 | revision 12054 | 2011-09-30T15:36:05Z
-- [W001512 — BeFS](corpus/wiki-01.md#w001512) · source lines 13900–14041 | namespace 0 | revision 29835 | 2026-01-07T06:35:01Z
-- [W001604 — BFI](corpus/wiki-02.md#w001604) · source lines 5484–5488 | namespace 0 | revision 28809 | 2024-05-13T10:51:12Z
-- [W001517 — BFS](corpus/wiki-01.md#w001517) · source lines 14538–14547 | namespace 0 | revision 30004 | 2026-02-14T16:40:08Z
+- [W003038 — Beagleboard](corpus/wiki-07.md#w003038) · source lines 4415–4415 | namespace 0 | revision 12054 | 2011-09-30T15:36:05Z
 - [W004600 — BGRT](corpus/wiki-13.md#w004600) · source lines 15640–15711 | namespace 0 | revision 29081 | 2024-06-07T13:37:35Z
-- [W003746 — Big-endian](corpus/wiki-10.md#w003746) · source lines 16887–16887 | namespace 0 | revision 17961 | 2015-04-29T19:03:38Z
-- [W003137 — Binary Notation](corpus/wiki-07.md#w003137) · source lines 12875–12965 | namespace 0 | revision 16269 | 2014-04-24T05:32:44Z
+- [W003746 — Big-endian](corpus/wiki-10.md#w003746) · source lines 16742–16742 | namespace 0 | revision 17961 | 2015-04-29T19:03:38Z
+- [W003137 — Binary Notation](corpus/wiki-07.md#w003137) · source lines 8760–8850 | namespace 0 | revision 16269 | 2014-04-24T05:32:44Z
 - [W004051 — Binutils](corpus/wiki-12.md#w004051) · source lines 826–850 | namespace 0 | revision 22633 | 2018-09-09T23:02:02Z
-- [W001484 — BIOS](corpus/wiki-01.md#w001484) · source lines 9519–9841 | namespace 0 | revision 30975 | 2026-09-27T17:55:31Z
-- [W003053 — BIOS (PC)](corpus/wiki-07.md#w003053) · source lines 9019–9019 | namespace 0 | revision 12288 | 2011-12-12T14:36:19Z
+- [W003053 — BIOS (PC)](corpus/wiki-07.md#w003053) · source lines 4904–4904 | namespace 0 | revision 12288 | 2011-12-12T14:36:19Z
 - [W003623 — BIOS32](corpus/wiki-10.md#w003623) · source lines 7109–7202 | namespace 0 | revision 30199 | 2026-03-11T21:16:30Z
-- [W001797 — Blocking Process](corpus/wiki-03.md#w001797) · source lines 2798–2826 | namespace 0 | revision 24004 | 2019-09-25T13:09:58Z
 - [W004263 — BMFS](corpus/wiki-12.md#w004263) · source lines 10611–10860 | namespace 0 | revision 30218 | 2026-03-15T23:49:16Z
-- [W001556 — Bochs](corpus/wiki-02.md#w001556) · source lines 2573–2772 | namespace 0 | revision 30658 | 2026-05-28T15:31:09Z
-- [W002231 — Bochs VBE Extensions](corpus/wiki-04.md#w002231) · source lines 9622–9783 | namespace 0 | revision 30571 | 2026-05-12T15:39:18Z
-- [W001572 — Books](corpus/wiki-02.md#w001572) · source lines 3436–4267 | namespace 0 | revision 29661 | 2025-09-18T03:57:46Z
-- [W001871 — Boot Sequence](corpus/wiki-03.md#w001871) · source lines 4623–4694 | namespace 0 | revision 30544 | 2026-05-02T10:58:50Z
-- [W003050 — Boot sequence](corpus/wiki-07.md#w003050) · source lines 8974–8974 | namespace 0 | revision 12256 | 2011-12-12T10:34:25Z
-- [W003732 — Boot Signature](corpus/wiki-10.md#w003732) · source lines 16092–16092 | namespace 0 | revision 19564 | 2016-07-23T11:58:22Z
-- [W003762 — Boot signature](corpus/wiki-10.md#w003762) · source lines 17252–17252 | namespace 0 | revision 20682 | 2017-04-10T17:39:51Z
-- [W001754 — Bootable CD](corpus/wiki-03.md#w001754) · source lines 1187–1245 | namespace 0 | revision 30479 | 2026-04-12T16:55:30Z
+- [W003050 — Boot sequence](corpus/wiki-07.md#w003050) · source lines 4859–4859 | namespace 0 | revision 12256 | 2011-12-12T10:34:25Z
+- [W003732 — Boot Signature](corpus/wiki-10.md#w003732) · source lines 15947–15947 | namespace 0 | revision 19564 | 2016-07-23T11:58:22Z
+- [W003762 — Boot signature](corpus/wiki-10.md#w003762) · source lines 17107–17107 | namespace 0 | revision 20682 | 2017-04-10T17:39:51Z
 - [W004471 — Bootable Disk](corpus/wiki-13.md#w004471) · source lines 8964–9140 | namespace 0 | revision 30564 | 2026-05-06T21:26:53Z
-- [W002415 — Bootable El-Torito CD with GRUB Legacy](corpus/wiki-05.md#w002415) · source lines 5479–5661 | namespace 0 | revision 30412 | 2026-03-24T22:44:12Z
 - [W004393 — BOOTBOOT](corpus/wiki-13.md#w004393) · source lines 4045–4122 | namespace 0 | revision 27196 | 2022-06-21T07:40:45Z
 - [W004265 — Booting Raspberry Pi 3](corpus/wiki-12.md#w004265) · source lines 10889–11045 | namespace 0 | revision 28051 | 2023-07-09T19:08:29Z
-- [W001682 — Bootloader](corpus/wiki-02.md#w001682) · source lines 6691–6770 | namespace 0 | revision 30966 | 2026-09-22T22:19:12Z
 - [W004321 — Bootloader FAQ](corpus/wiki-12.md#w004321) · source lines 16820–16897 | namespace 0 | revision 29620 | 2025-08-06T22:24:49Z
-- [W003753 — Bootloaders](corpus/wiki-10.md#w003753) · source lines 17087–17087 | namespace 0 | revision 17775 | 2015-03-11T15:21:10Z
-- [W001916 — BootProg](corpus/wiki-03.md#w001916) · source lines 10274–10281 | namespace 0 | revision 28477 | 2023-11-23T08:43:57Z
-- [W001950 — Bran's Kernel Development Tutorial Known Bugs](corpus/wiki-04.md#w001950) · source lines 16–99 | namespace 0 | revision 27236 | 2022-07-12T19:46:31Z
+- [W003753 — Bootloaders](corpus/wiki-10.md#w003753) · source lines 16942–16942 | namespace 0 | revision 17775 | 2015-03-11T15:21:10Z
 - [W004488 — Bran's Known Bugs](corpus/wiki-13.md#w004488) · source lines 10303–10303 | namespace 0 | revision 24787 | 2020-06-18T13:00:27Z
 - [W003809 — Brendan's Memory Management Guide](corpus/wiki-11.md#w003809) · source lines 2038–2121 | namespace 0 | revision 23066 | 2018-10-31T19:39:58Z
 - [W004285 — Brendan's Multi-tasking Tutorial](corpus/wiki-12.md#w004285) · source lines 14435–15412 | namespace 0 | revision 30636 | 2026-05-26T21:59:31Z
@@ -143,48 +97,35 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004070 — Building libgcc for mcmodel=kernel](corpus/wiki-12.md#w004070) · source lines 2192–2269 | namespace 0 | revision 28490 | 2023-12-05T12:35:18Z
 - [W003357 — Building Upon Existing Software](corpus/wiki-08.md#w003357) · source lines 16909–16930 | namespace 0 | revision 30831 | 2026-06-30T02:51:13Z
 - [W004518 — Busy loop](corpus/wiki-13.md#w004518) · source lines 11330–11346 | namespace 0 | revision 28366 | 2023-10-04T11:58:33Z
-- [W001803 — C](corpus/wiki-03.md#w001803) · source lines 3272–3317 | namespace 0 | revision 22953 | 2018-09-25T20:25:59Z
 - [W003192 — C Library](corpus/wiki-08.md#w003192) · source lines 5757–5882 | namespace 0 | revision 30151 | 2026-03-06T12:08:15Z
-- [W002352 — C preprocessor](corpus/wiki-05.md#w002352) · source lines 3763–3950 | namespace 0 | revision 30418 | 2026-03-25T17:26:50Z
-- [W002255 — C Sharp](corpus/wiki-05.md#w002255) · source lines 195–244 | namespace 0 | revision 29217 | 2024-08-13T19:02:19Z
 - [W003240 — C Sharp Bare Bones](corpus/wiki-08.md#w003240) · source lines 7327–7498 | namespace 0 | revision 30659 | 2026-05-28T15:36:53Z
-- [W001528 — C++](corpus/wiki-02.md#w001528) · source lines 128–653 | namespace 0 | revision 30364 | 2026-03-22T16:20:56Z
-- [W001742 — C++ Bare Bones](corpus/wiki-03.md#w001742) · source lines 561–561 | namespace 0 | revision 14706 | 2013-05-18T16:45:01Z
-- [W003018 — C++ Exception Support](corpus/wiki-07.md#w003018) · source lines 7264–7396 | namespace 0 | revision 27230 | 2022-07-12T19:32:04Z
-- [W002714 — C++ to ASM linkage in GCC](corpus/wiki-06.md#w002714) · source lines 5653–5806 | namespace 0 | revision 28237 | 2023-07-10T22:05:18Z
-- [W002364 — C--](corpus/wiki-05.md#w002364) · source lines 4176–4465 | namespace 0 | revision 31021 | 2026-10-14T12:13:26Z
+- [W003018 — C++ Exception Support](corpus/wiki-07.md#w003018) · source lines 3149–3281 | namespace 0 | revision 27230 | 2022-07-12T19:32:04Z
 - [W003254 — Calling C++ Constructors From C++](corpus/wiki-08.md#w003254) · source lines 7760–7760 | namespace 0 | revision 14730 | 2013-05-24T11:58:55Z
 - [W004212 — Calling Convention](corpus/wiki-12.md#w004212) · source lines 5228–5228 | namespace 0 | revision 21683 | 2017-11-12T21:20:39Z
-- [W001759 — Calling Conventions](corpus/wiki-03.md#w001759) · source lines 1259–1380 | namespace 0 | revision 29385 | 2025-02-08T13:33:55Z
 - [W003336 — Calling Global Constructors](corpus/wiki-08.md#w003336) · source lines 15396–15694 | namespace 0 | revision 28110 | 2023-07-09T22:43:14Z
-- [W003134 — Can I have a list of IO Ports](corpus/wiki-07.md#w003134) · source lines 12829–12830 | namespace 0 | revision 12937 | 2012-03-07T18:36:43Z
-- [W002845 — Categorized Main Page](corpus/wiki-06.md#w002845) · source lines 13957–13974 | namespace 0 | revision 29148 | 2024-06-24T04:50:14Z
-- [W003102 — Category talk:SSE](corpus/wiki-07.md#w003102) · source lines 11761–11761 | namespace 15 | revision 12668 | 2012-02-19T07:35:48Z
-- [W005075 — Category:AArch64](corpus/wiki-14.md#w005075) · source lines 21691–21693 | namespace 14 | revision 30861 | 2026-07-07T17:27:27Z
+- [W003134 — Can I have a list of IO Ports](corpus/wiki-07.md#w003134) · source lines 8714–8715 | namespace 0 | revision 12937 | 2012-03-07T18:36:43Z
+- [W003102 — Category talk:SSE](corpus/wiki-07.md#w003102) · source lines 7646–7646 | namespace 15 | revision 12668 | 2012-02-19T07:35:48Z
+- [W005075 — Category:AArch64](corpus/wiki-14.md#w005075) · source lines 21483–21485 | namespace 14 | revision 30861 | 2026-07-07T17:27:27Z
 - [W003508 — Category:ABI](corpus/wiki-09.md#w003508) · source lines 14385–14385 | namespace 14 | revision 15943 | 2014-04-08T19:10:34Z
-- [W003107 — Category:ACPI](corpus/wiki-07.md#w003107) · source lines 11840–11841 | namespace 14 | revision 12696 | 2012-02-19T19:32:15Z
+- [W003107 — Category:ACPI](corpus/wiki-07.md#w003107) · source lines 7725–7726 | namespace 14 | revision 12696 | 2012-02-19T19:32:15Z
 - [W004040 — Category:Ada](corpus/wiki-11.md#w004040) · source lines 15649–15651 | namespace 14 | revision 24063 | 2019-10-15T07:42:31Z
 - [W003982 — Category:Anti-Pattern](corpus/wiki-11.md#w003982) · source lines 10185–10185 | namespace 14 | revision 19889 | 2016-10-12T17:24:47Z
-- [W005002 — Category:ARM Virtualization](corpus/wiki-14.md#w005002) · source lines 17532–17533 | namespace 14 | revision 30114 | 2026-03-03T15:12:24Z
+- [W005002 — Category:ARM Virtualization](corpus/wiki-14.md#w005002) · source lines 17324–17325 | namespace 14 | revision 30114 | 2026-03-03T15:12:24Z
 - [W004308 — Category:Articles Written in First Person](corpus/wiki-12.md#w004308) · source lines 16434–16436 | namespace 14 | revision 29403 | 2025-02-17T08:45:29Z
-- [W002240 — Category:ATA](corpus/wiki-04.md#w002240) · source lines 11079–11099 | namespace 14 | revision 23196 | 2019-01-12T07:37:08Z
-- [W001772 — Category:Babystep](corpus/wiki-03.md#w001772) · source lines 1914–1917 | namespace 14 | revision 29109 | 2024-06-07T13:41:27Z
 - [W004324 — Category:Bias](corpus/wiki-12.md#w004324) · source lines 16925–16925 | namespace 14 | revision 22952 | 2018-09-25T20:06:35Z
 - [W003975 — Category:Binutils](corpus/wiki-11.md#w003975) · source lines 10079–10080 | namespace 14 | revision 30161 | 2026-03-09T08:51:35Z
 - [W003624 — Category:BIOS](corpus/wiki-10.md#w003624) · source lines 7216–7219 | namespace 14 | revision 20360 | 2017-02-11T17:28:17Z
 - [W004769 — Category:Booting](corpus/wiki-14.md#w004769) · source lines 8642–8642 | namespace 14 | revision 27899 | 2023-07-09T04:50:07Z
 - [W004782 — Category:Build Tools](corpus/wiki-14.md#w004782) · source lines 8812–8813 | namespace 14 | revision 30162 | 2026-03-09T08:52:22Z
-- [W001671 — Category:Categories](corpus/wiki-02.md#w001671) · source lines 6608–6609 | namespace 14 | revision 12679 | 2012-02-19T18:57:51Z
-- [W005043 — Category:Character Encoding](corpus/wiki-14.md#w005043) · source lines 19818–19819 | namespace 14 | revision 30675 | 2026-05-29T16:49:53Z
-- [W005009 — Category:Compatability Layers](corpus/wiki-14.md#w005009) · source lines 17657–17657 | namespace 14 | revision 30175 | 2026-03-09T16:44:16Z
+- [W005043 — Category:Character Encoding](corpus/wiki-14.md#w005043) · source lines 19610–19611 | namespace 14 | revision 30675 | 2026-05-29T16:49:53Z
+- [W005009 — Category:Compatability Layers](corpus/wiki-14.md#w005009) · source lines 17449–17449 | namespace 14 | revision 30175 | 2026-03-09T16:44:16Z
 - [W004785 — Category:Compatibility Layers](corpus/wiki-14.md#w004785) · source lines 8855–8855 | namespace 14 | revision 30174 | 2026-03-09T16:44:16Z
 - [W004789 — Category:Compiler Development](corpus/wiki-14.md#w004789) · source lines 8913–8913 | namespace 14 | revision 28075 | 2023-07-09T20:47:37Z
-- [W001491 — Category:Compilers](corpus/wiki-01.md#w001491) · source lines 11424–11425 | namespace 14 | revision 16376 | 2014-05-15T02:48:35Z
 - [W003885 — Category:CPU Registers](corpus/wiki-11.md#w003885) · source lines 5897–5899 | namespace 14 | revision 19601 | 2016-07-25T12:34:40Z
 - [W004672 — Category:CSharp](corpus/wiki-14.md#w004672) · source lines 3108–3109 | namespace 14 | revision 27587 | 2023-01-14T06:08:51Z
 - [W004310 — Category:D](corpus/wiki-12.md#w004310) · source lines 16464–16465 | namespace 14 | revision 27588 | 2023-01-14T06:10:59Z
 - [W004771 — Category:Debugging](corpus/wiki-14.md#w004771) · source lines 8671–8671 | namespace 14 | revision 27908 | 2023-07-09T05:03:20Z
-- [W005005 — Category:DEC Alpha](corpus/wiki-14.md#w005005) · source lines 17579–17581 | namespace 14 | revision 30148 | 2026-03-06T01:55:31Z
+- [W005005 — Category:DEC Alpha](corpus/wiki-14.md#w005005) · source lines 17371–17373 | namespace 14 | revision 30148 | 2026-03-06T01:55:31Z
 - [W003983 — Category:Developer Anti-Pattern](corpus/wiki-11.md#w003983) · source lines 10199–10199 | namespace 14 | revision 19890 | 2016-10-12T17:25:20Z
 - [W003981 — Category:Developer Archetype](corpus/wiki-11.md#w003981) · source lines 10171–10171 | namespace 14 | revision 19877 | 2016-10-12T17:12:32Z
 - [W004764 — Category:Disks](corpus/wiki-14.md#w004764) · source lines 8570–8570 | namespace 14 | revision 27886 | 2023-07-09T04:36:34Z
@@ -192,42 +133,39 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003375 — Category:Drivers](corpus/wiki-09.md#w003375) · source lines 303–305 | namespace 14 | revision 14846 | 2013-06-13T07:46:48Z
 - [W004883 — Category:FAQ](corpus/wiki-14.md#w004883) · source lines 11481–11483 | namespace 14 | revision 29097 | 2024-06-07T13:39:26Z
 - [W004780 — Category:File Formats](corpus/wiki-14.md#w004780) · source lines 8783–8783 | namespace 14 | revision 27987 | 2023-07-09T17:30:00Z
-- [W002928 — Category:Firmware](corpus/wiki-07.md#w002928) · source lines 2241–2244 | namespace 14 | revision 12565 | 2012-02-06T18:17:29Z
 - [W004788 — Category:Fonts](corpus/wiki-14.md#w004788) · source lines 8899–8899 | namespace 14 | revision 28069 | 2023-07-09T20:41:38Z
-- [W002015 — Category:Graphical UI](corpus/wiki-04.md#w002015) · source lines 2914–2915 | namespace 14 | revision 22822 | 2018-09-10T05:40:40Z
 - [W004338 — Category:GRUB](corpus/wiki-12.md#w004338) · source lines 17725–17726 | namespace 14 | revision 23076 | 2018-11-10T20:54:03Z
 - [W004776 — Category:Hardware Detection](corpus/wiki-14.md#w004776) · source lines 8727–8727 | namespace 14 | revision 29978 | 2026-02-11T17:00:57Z
 - [W004774 — Category:Hardware Interfaces](corpus/wiki-14.md#w004774) · source lines 8699–8699 | namespace 14 | revision 27925 | 2023-07-09T14:55:44Z
-- [W005045 — Category:Higher Half Barebones](corpus/wiki-14.md#w005045) · source lines 20153–20155 | namespace 14 | revision 30680 | 2026-06-03T11:09:47Z
-- [W004983 — Category:Historical Curiosities](corpus/wiki-14.md#w004983) · source lines 15287–15287 | namespace 14 | revision 29979 | 2026-02-11T17:02:43Z
+- [W005045 — Category:Higher Half Barebones](corpus/wiki-14.md#w005045) · source lines 19945–19947 | namespace 14 | revision 30680 | 2026-06-03T11:09:47Z
+- [W004983 — Category:Historical Curiosities](corpus/wiki-14.md#w004983) · source lines 15079–15079 | namespace 14 | revision 29979 | 2026-02-11T17:02:43Z
 - [W004798 — Category:History](corpus/wiki-14.md#w004798) · source lines 9042–9042 | namespace 14 | revision 28177 | 2023-07-10T15:50:42Z
 - [W003782 — Category:Humor](corpus/wiki-11.md#w003782) · source lines 60–60 | namespace 14 | revision 18006 | 2015-05-01T22:24:34Z
-- [W003085 — Category:IA-64](corpus/wiki-07.md#w003085) · source lines 10421–10422 | namespace 14 | revision 12624 | 2012-02-17T23:24:57Z
+- [W003085 — Category:IA-64](corpus/wiki-07.md#w003085) · source lines 6306–6307 | namespace 14 | revision 12624 | 2012-02-17T23:24:57Z
 - [W003641 — Category:Inadvisable](corpus/wiki-10.md#w003641) · source lines 11255–11255 | namespace 14 | revision 16800 | 2014-09-23T22:28:06Z
 - [W004772 — Category:Instruction Set Architecture](corpus/wiki-14.md#w004772) · source lines 8685–8685 | namespace 14 | revision 27921 | 2023-07-09T14:51:52Z
-- [W003128 — Category:Level 0 Tutorials](corpus/wiki-07.md#w003128) · source lines 12626–12627 | namespace 14 | revision 12925 | 2012-03-07T13:10:13Z
-- [W003129 — Category:Level 1 Tutorials](corpus/wiki-07.md#w003129) · source lines 12641–12642 | namespace 14 | revision 12926 | 2012-03-07T13:11:55Z
-- [W003130 — Category:Level 2 Tutorials](corpus/wiki-07.md#w003130) · source lines 12656–12657 | namespace 14 | revision 12927 | 2012-03-07T13:12:39Z
-- [W003131 — Category:Level 3 Tutorials](corpus/wiki-07.md#w003131) · source lines 12671–12672 | namespace 14 | revision 12928 | 2012-03-07T13:13:04Z
-- [W003084 — Category:Level 4 Tutorials](corpus/wiki-07.md#w003084) · source lines 10405–10407 | namespace 14 | revision 12564 | 2012-02-06T18:09:17Z
+- [W003128 — Category:Level 0 Tutorials](corpus/wiki-07.md#w003128) · source lines 8511–8512 | namespace 14 | revision 12925 | 2012-03-07T13:10:13Z
+- [W003129 — Category:Level 1 Tutorials](corpus/wiki-07.md#w003129) · source lines 8526–8527 | namespace 14 | revision 12926 | 2012-03-07T13:11:55Z
+- [W003130 — Category:Level 2 Tutorials](corpus/wiki-07.md#w003130) · source lines 8541–8542 | namespace 14 | revision 12927 | 2012-03-07T13:12:39Z
+- [W003131 — Category:Level 3 Tutorials](corpus/wiki-07.md#w003131) · source lines 8556–8557 | namespace 14 | revision 12928 | 2012-03-07T13:13:04Z
+- [W003084 — Category:Level 4 Tutorials](corpus/wiki-07.md#w003084) · source lines 6290–6292 | namespace 14 | revision 12564 | 2012-02-06T18:09:17Z
 - [W004791 — Category:Linux](corpus/wiki-14.md#w004791) · source lines 8941–8942 | namespace 14 | revision 30163 | 2026-03-09T08:54:14Z
 - [W004765 — Category:Loaders](corpus/wiki-14.md#w004765) · source lines 8584–8584 | namespace 14 | revision 27888 | 2023-07-09T04:37:59Z
-- [W003690 — Category:Lovecraftian](corpus/wiki-10.md#w003690) · source lines 13648–13649 | namespace 14 | revision 17259 | 2014-12-03T18:03:35Z
+- [W003690 — Category:Lovecraftian](corpus/wiki-10.md#w003690) · source lines 13503–13504 | namespace 14 | revision 17259 | 2014-12-03T18:03:35Z
 - [W004775 — Category:Memory Segmentation](corpus/wiki-14.md#w004775) · source lines 8713–8713 | namespace 14 | revision 27937 | 2023-07-09T15:09:18Z
 - [W003590 — Category:Multiprocessing](corpus/wiki-10.md#w003590) · source lines 4984–4986 | namespace 14 | revision 16224 | 2014-04-17T20:03:13Z
 - [W004766 — Category:Multitasking](corpus/wiki-14.md#w004766) · source lines 8598–8598 | namespace 14 | revision 27889 | 2023-07-09T04:38:33Z
-- [W002546 — Category:Network Hardware](corpus/wiki-05.md#w002546) · source lines 9680–9688 | namespace 14 | revision 27489 | 2022-11-15T21:25:54Z
-- [W003106 — Category:Object Files](corpus/wiki-07.md#w003106) · source lines 11824–11826 | namespace 14 | revision 12690 | 2012-02-19T19:25:54Z
+- [W003106 — Category:Object Files](corpus/wiki-07.md#w003106) · source lines 7709–7711 | namespace 14 | revision 12690 | 2012-02-19T19:25:54Z
 - [W004792 — Category:Operating Systems](corpus/wiki-14.md#w004792) · source lines 8956–8956 | namespace 14 | revision 28109 | 2023-07-09T22:41:45Z
-- [W004985 — Category:PA-RISC](corpus/wiki-14.md#w004985) · source lines 15315–15317 | namespace 14 | revision 30149 | 2026-03-06T01:55:56Z
-- [W004917 — Category:Pages using deprecated source tags](corpus/wiki-14.md#w004917) · source lines 12722–12722 | namespace 14 | revision 29404 | 2025-02-17T08:56:49Z
+- [W004985 — Category:PA-RISC](corpus/wiki-14.md#w004985) · source lines 15107–15109 | namespace 14 | revision 30149 | 2026-03-06T01:55:56Z
+- [W004917 — Category:Pages using deprecated source tags](corpus/wiki-14.md#w004917) · source lines 12514–12514 | namespace 14 | revision 29404 | 2025-02-17T08:56:49Z
 - [W004821 — Category:Pages with broken file links](corpus/wiki-14.md#w004821) · source lines 9755–9755 | namespace 14 | revision 28365 | 2023-10-04T11:53:38Z
 - [W004768 — Category:Paging](corpus/wiki-14.md#w004768) · source lines 8628–8628 | namespace 14 | revision 27891 | 2023-07-09T04:40:13Z
-- [W005015 — Category:Pascal](corpus/wiki-14.md#w005015) · source lines 17782–17783 | namespace 14 | revision 30259 | 2026-03-16T16:01:45Z
+- [W005015 — Category:Pascal](corpus/wiki-14.md#w005015) · source lines 17574–17575 | namespace 14 | revision 30259 | 2026-03-16T16:01:45Z
 - [W004767 — Category:PCI](corpus/wiki-14.md#w004767) · source lines 8612–8614 | namespace 14 | revision 30431 | 2026-03-27T19:57:11Z
 - [W004429 — Category:PCI Local Bus](corpus/wiki-13.md#w004429) · source lines 6451–6451 | namespace 14 | revision 24137 | 2019-12-02T22:46:03Z
 - [W004802 — Category:Physical Memory](corpus/wiki-14.md#w004802) · source lines 9134–9134 | namespace 14 | revision 28207 | 2023-07-10T18:48:00Z
-- [W005014 — Category:PinePhone](corpus/wiki-14.md#w005014) · source lines 17766–17768 | namespace 14 | revision 30205 | 2026-03-12T15:37:59Z
+- [W005014 — Category:PinePhone](corpus/wiki-14.md#w005014) · source lines 17558–17560 | namespace 14 | revision 30205 | 2026-03-12T15:37:59Z
 - [W004796 — Category:Porting](corpus/wiki-14.md#w004796) · source lines 9014–9014 | namespace 14 | revision 28166 | 2023-07-10T14:50:39Z
 - [W004783 — Category:Printing](corpus/wiki-14.md#w004783) · source lines 8827–8827 | namespace 14 | revision 28017 | 2023-07-09T18:02:04Z
 - [W004790 — Category:Programming](corpus/wiki-14.md#w004790) · source lines 8927–8927 | namespace 14 | revision 28104 | 2023-07-09T22:38:36Z
@@ -241,37 +179,28 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004688 — Category:Stivale](corpus/wiki-14.md#w004688) · source lines 4068–4069 | namespace 14 | revision 27589 | 2023-01-14T06:21:49Z
 - [W004797 — Category:System Calls](corpus/wiki-14.md#w004797) · source lines 9028–9028 | namespace 14 | revision 28169 | 2023-07-10T14:55:38Z
 - [W004779 — Category:Testing](corpus/wiki-14.md#w004779) · source lines 8769–8769 | namespace 14 | revision 27985 | 2023-07-09T17:28:13Z
-- [W003104 — Category:Text UI](corpus/wiki-07.md#w003104) · source lines 11790–11792 | namespace 14 | revision 22821 | 2018-09-10T05:40:18Z
-- [W003103 — Category:Time](corpus/wiki-07.md#w003103) · source lines 11775–11776 | namespace 14 | revision 12672 | 2012-02-19T18:50:37Z
+- [W003104 — Category:Text UI](corpus/wiki-07.md#w003104) · source lines 7675–7677 | namespace 14 | revision 22821 | 2018-09-10T05:40:18Z
+- [W003103 — Category:Time](corpus/wiki-07.md#w003103) · source lines 7660–7661 | namespace 14 | revision 12672 | 2012-02-19T18:50:37Z
 - [W004778 — Category:Timers](corpus/wiki-14.md#w004778) · source lines 8755–8755 | namespace 14 | revision 27963 | 2023-07-09T16:17:59Z
 - [W004042 — Category:Tone](corpus/wiki-11.md#w004042) · source lines 15679–15681 | namespace 14 | revision 29405 | 2025-02-17T09:01:30Z
 - [W004080 — Category:UEFI](corpus/wiki-12.md#w004080) · source lines 2812–2814 | namespace 14 | revision 21067 | 2017-08-10T09:56:00Z
 - [W003377 — Category:Uniform Driver Interface](corpus/wiki-09.md#w003377) · source lines 335–337 | namespace 14 | revision 27019 | 2022-03-28T21:23:01Z
-- [W005011 — Category:Version Control Systems](corpus/wiki-14.md#w005011) · source lines 17719–17719 | namespace 14 | revision 30182 | 2026-03-10T00:52:32Z
-- [W004999 — Category:Virtual](corpus/wiki-14.md#w004999) · source lines 17469–17469 | namespace 14 | revision 30105 | 2026-03-03T15:03:21Z
+- [W005011 — Category:Version Control Systems](corpus/wiki-14.md#w005011) · source lines 17511–17511 | namespace 14 | revision 30182 | 2026-03-10T00:52:32Z
+- [W004999 — Category:Virtual](corpus/wiki-14.md#w004999) · source lines 17261–17261 | namespace 14 | revision 30105 | 2026-03-03T15:03:21Z
 - [W004803 — Category:Virtual Memory](corpus/wiki-14.md#w004803) · source lines 9148–9148 | namespace 14 | revision 28208 | 2023-07-10T18:48:57Z
 - [W003312 — Category:Virtualization](corpus/wiki-08.md#w003312) · source lines 12045–12045 | namespace 14 | revision 30104 | 2026-03-03T15:03:21Z
-- [W002993 — Category:Visual C++](corpus/wiki-07.md#w002993) · source lines 4421–4425 | namespace 14 | revision 12563 | 2012-02-06T18:06:55Z
+- [W002993 — Category:Visual C++](corpus/wiki-07.md#w002993) · source lines 322–326 | namespace 14 | revision 12563 | 2012-02-06T18:06:55Z
 - [W004881 — Category:Wiki administration](corpus/wiki-14.md#w004881) · source lines 11465–11467 | namespace 14 | revision 28990 | 2024-06-06T17:25:18Z
 - [W004784 — Category:Windows](corpus/wiki-14.md#w004784) · source lines 8841–8841 | namespace 14 | revision 28020 | 2023-07-09T18:05:47Z
-- [W001384 — Category:X86](corpus/wiki-01.md#w001384) · source lines 2641–2643 | namespace 14 | revision 12645 | 2012-02-18T11:36:15Z
-- [W005000 — Category:X86 Virtualization](corpus/wiki-14.md#w005000) · source lines 17483–17484 | namespace 14 | revision 30110 | 2026-03-03T15:08:57Z
+- [W005000 — Category:X86 Virtualization](corpus/wiki-14.md#w005000) · source lines 17275–17276 | namespace 14 | revision 30110 | 2026-03-03T15:08:57Z
 - [W004043 — Category:Xbox](corpus/wiki-11.md#w004043) · source lines 15695–15697 | namespace 14 | revision 30166 | 2026-03-09T08:57:13Z
-- [W003089 — CFE Bare Bones](corpus/wiki-07.md#w003089) · source lines 10466–10610 | namespace 0 | revision 30248 | 2026-03-16T15:49:22Z
-- [W003144 — CFS](corpus/wiki-07.md#w003144) · source lines 14062–14062 | namespace 0 | revision 19209 | 2016-05-11T12:57:32Z
-- [W002039 — Chat](corpus/wiki-04.md#w002039) · source lines 3517–3565 | namespace 0 | revision 30127 | 2026-03-04T19:15:53Z
-- [W001825 — Chip Numbers, Acronyms and Things](corpus/wiki-03.md#w001825) · source lines 3451–3524 | namespace 0 | revision 17416 | 2015-01-01T19:25:29Z
-- [W002335 — CIL](corpus/wiki-05.md#w002335) · source lines 2508–2524 | namespace 0 | revision 24894 | 2020-06-22T13:59:50Z
+- [W003089 — CFE Bare Bones](corpus/wiki-07.md#w003089) · source lines 6351–6495 | namespace 0 | revision 30248 | 2026-03-16T15:49:22Z
+- [W003144 — CFS](corpus/wiki-07.md#w003144) · source lines 9947–9947 | namespace 0 | revision 19209 | 2016-05-11T12:57:32Z
 - [W003853 — CISC, RISC, and other CPU Architecture Concepts](corpus/wiki-11.md#w003853) · source lines 4500–4501 | namespace 0 | revision 19603 | 2016-07-25T17:40:05Z
-- [W002757 — CLI](corpus/wiki-06.md#w002757) · source lines 7767–7773 | namespace 0 | revision 28142 | 2023-07-10T03:18:52Z
 - [W004055 — CMake](corpus/wiki-12.md#w004055) · source lines 912–912 | namespace 0 | revision 20767 | 2017-05-06T12:06:58Z
 - [W003187 — CMake Build System](corpus/wiki-08.md#w003187) · source lines 5480–5720 | namespace 0 | revision 28241 | 2023-07-10T23:28:57Z
-- [W001717 — CMOS](corpus/wiki-02.md#w001717) · source lines 9167–9547 | namespace 0 | revision 30263 | 2026-03-16T17:42:49Z
 - [W003405 — Code Management](corpus/wiki-09.md#w003405) · source lines 1783–1848 | namespace 0 | revision 25368 | 2020-11-19T19:25:42Z
-- [W002811 — COFF](corpus/wiki-06.md#w002811) · source lines 12046–12497 | namespace 0 | revision 30559 | 2026-05-05T18:06:26Z
-- [W002950 — Colour Quantisation](corpus/wiki-07.md#w002950) · source lines 2908–3017 | namespace 0 | revision 16268 | 2014-04-24T05:31:15Z
-- [W002656 — COM](corpus/wiki-06.md#w002656) · source lines 3335–3357 | namespace 0 | revision 30376 | 2026-03-22T23:38:46Z
-- [W003735 — Command Line](corpus/wiki-10.md#w003735) · source lines 16197–16236 | namespace 0 | revision 29778 | 2025-12-01T15:48:07Z
+- [W003735 — Command Line](corpus/wiki-10.md#w003735) · source lines 16052–16091 | namespace 0 | revision 29778 | 2025-12-01T15:48:07Z
 - [W004641 — Command SubSystem](corpus/wiki-14.md#w004641) · source lines 1381–1514 | namespace 0 | revision 26503 | 2021-10-15T18:59:39Z
 - [W003842 — Common Driver Interface](corpus/wiki-11.md#w003842) · source lines 3639–3643 | namespace 0 | revision 28405 | 2023-10-18T07:37:38Z
 - [W004408 — Communications](corpus/wiki-13.md#w004408) · source lines 4801–4931 | namespace 0 | revision 30158 | 2026-03-09T08:41:58Z
@@ -279,144 +208,91 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003594 — Compiler](corpus/wiki-10.md#w003594) · source lines 5505–5582 | namespace 0 | revision 23942 | 2019-09-22T16:44:18Z
 - [W003643 — CompilerDev/Bare Bones Compiler](corpus/wiki-10.md#w003643) · source lines 11283–11299 | namespace 0 | revision 28201 | 2023-07-10T17:58:57Z
 - [W003986 — CompilerDev/Implementing Conditional Statements And Loops](corpus/wiki-11.md#w003986) · source lines 10381–10652 | namespace 0 | revision 28080 | 2023-07-09T20:55:44Z
-- [W003756 — Compilers](corpus/wiki-10.md#w003756) · source lines 17131–17131 | namespace 0 | revision 17780 | 2015-03-11T18:23:35Z
+- [W003756 — Compilers](corpus/wiki-10.md#w003756) · source lines 16986–16986 | namespace 0 | revision 17780 | 2015-03-11T18:23:35Z
 - [W003354 — Compositing](corpus/wiki-08.md#w003354) · source lines 16857–16880 | namespace 0 | revision 28115 | 2023-07-09T23:12:52Z
-- [W001418 — Context Switching](corpus/wiki-01.md#w001418) · source lines 3439–3500 | namespace 0 | revision 28474 | 2023-11-21T04:00:11Z
-- [W002062 — Continuation Systems](corpus/wiki-04.md#w002062) · source lines 3614–3639 | namespace 0 | revision 22715 | 2018-09-10T02:20:34Z
 - [W004651 — Control Register](corpus/wiki-14.md#w004651) · source lines 2338–2338 | namespace 0 | revision 26549 | 2021-10-20T05:30:22Z
 - [W004652 — Control registers](corpus/wiki-14.md#w004652) · source lines 2353–2353 | namespace 0 | revision 26550 | 2021-10-20T05:32:06Z
-- [W003671 — Cooperative Multitasking](corpus/wiki-10.md#w003671) · source lines 12090–12097 | namespace 0 | revision 30768 | 2026-06-16T15:05:25Z
+- [W003671 — Cooperative Multitasking](corpus/wiki-10.md#w003671) · source lines 12074–12081 | namespace 0 | revision 30768 | 2026-06-16T15:05:25Z
 - [W004493 — Cowboy Coder](corpus/wiki-13.md#w004493) · source lines 10426–10464 | namespace 0 | revision 29821 | 2026-01-02T03:40:59Z
-- [W001452 — CPU Bugs](corpus/wiki-01.md#w001452) · source lines 6132–6273 | namespace 0 | revision 30264 | 2026-03-16T17:43:15Z
-- [W002699 — CPU Caches](corpus/wiki-06.md#w002699) · source lines 5107–5188 | namespace 0 | revision 28242 | 2023-07-10T23:29:26Z
 - [W003775 — CPU Register x86](corpus/wiki-11.md#w003775) · source lines 17–17 | namespace 0 | revision 17967 | 2015-04-30T08:21:30Z
-- [W003729 — CPU Registers x86](corpus/wiki-10.md#w003729) · source lines 15425–16062 | namespace 0 | revision 30487 | 2026-04-16T09:34:41Z
+- [W003729 — CPU Registers x86](corpus/wiki-10.md#w003729) · source lines 15280–15917 | namespace 0 | revision 30487 | 2026-04-16T09:34:41Z
 - [W003869 — CPU Registers x86 64](corpus/wiki-11.md#w003869) · source lines 5066–5066 | namespace 0 | revision 18836 | 2016-01-10T11:29:17Z
-- [W001450 — CPUID](corpus/wiki-01.md#w001450) · source lines 5871–6118 | namespace 0 | revision 30267 | 2026-03-16T17:44:54Z
-- [W003736 — CR0](corpus/wiki-10.md#w003736) · source lines 16251–16251 | namespace 0 | revision 17970 | 2015-04-30T08:23:13Z
+- [W003736 — CR0](corpus/wiki-10.md#w003736) · source lines 16106–16106 | namespace 0 | revision 17970 | 2015-04-30T08:23:13Z
 - [W004653 — Cr2](corpus/wiki-14.md#w004653) · source lines 2368–2368 | namespace 0 | revision 26554 | 2021-10-20T06:06:32Z
 - [W004654 — Cr3](corpus/wiki-14.md#w004654) · source lines 2383–2383 | namespace 0 | revision 26555 | 2021-10-20T06:06:53Z
-- [W003757 — CR4](corpus/wiki-10.md#w003757) · source lines 17146–17146 | namespace 0 | revision 17971 | 2015-04-30T08:23:24Z
+- [W003757 — CR4](corpus/wiki-10.md#w003757) · source lines 17001–17001 | namespace 0 | revision 17971 | 2015-04-30T08:23:24Z
 - [W004655 — Cr8](corpus/wiki-14.md#w004655) · source lines 2398–2398 | namespace 0 | revision 26556 | 2021-10-20T06:07:28Z
-- [W002582 — CRC32](corpus/wiki-06.md#w002582) · source lines 256–489 | namespace 0 | revision 30503 | 2026-04-21T00:03:29Z
-- [W002257 — Creating a 64-bit kernel](corpus/wiki-05.md#w002257) · source lines 281–534 | namespace 0 | revision 30270 | 2026-03-16T17:47:34Z
 - [W003998 — Creating a 64-bit kernel using a separate loader](corpus/wiki-11.md#w003998) · source lines 12364–12557 | namespace 0 | revision 30494 | 2026-04-18T15:18:12Z
 - [W003299 — Creating a C Library](corpus/wiki-08.md#w003299) · source lines 10406–10585 | namespace 0 | revision 30272 | 2026-03-16T17:49:42Z
 - [W003617 — Creating A Shell](corpus/wiki-10.md#w003617) · source lines 6709–6988 | namespace 0 | revision 19431 | 2016-07-12T08:20:00Z
 - [W003353 — Creating an Operating System](corpus/wiki-08.md#w003353) · source lines 16637–16843 | namespace 0 | revision 29373 | 2025-02-05T22:41:52Z
-- [W002805 — Cross-Compiler Successful Builds](corpus/wiki-06.md#w002805) · source lines 10328–12017 | namespace 0 | revision 30946 | 2026-09-12T19:11:02Z
 - [W003628 — Cross-Porting Software](corpus/wiki-10.md#w003628) · source lines 7469–7632 | namespace 0 | revision 28165 | 2023-07-10T14:49:59Z
-- [W003062 — Crt0](corpus/wiki-07.md#w003062) · source lines 9896–9896 | namespace 0 | revision 14158 | 2012-12-19T14:02:11Z
-- [W001453 — Cygwin](corpus/wiki-01.md#w001453) · source lines 6287–6333 | namespace 0 | revision 30176 | 2026-03-09T16:45:35Z
-- [W002508 — D](corpus/wiki-05.md#w002508) · source lines 8097–8118 | namespace 0 | revision 30986 | 2026-09-28T14:34:58Z
-- [W002528 — D Bare Bones](corpus/wiki-05.md#w002528) · source lines 8801–8972 | namespace 0 | revision 30605 | 2026-05-22T14:00:48Z
+- [W003062 — Crt0](corpus/wiki-07.md#w003062) · source lines 5781–5781 | namespace 0 | revision 14158 | 2012-12-19T14:02:11Z
 - [W004691 — D Bare Bones II](corpus/wiki-14.md#w004691) · source lines 4209–4397 | namespace 0 | revision 30285 | 2026-03-16T18:55:31Z
 - [W003292 — D Bare Bones With LDC2](corpus/wiki-08.md#w003292) · source lines 9610–9956 | namespace 0 | revision 26640 | 2021-11-02T00:27:19Z
 - [W004670 — D barebone with ldc2](corpus/wiki-14.md#w004670) · source lines 3079–3079 | namespace 0 | revision 26641 | 2021-11-02T00:27:19Z
 - [W004494 — Dae Dreamer](corpus/wiki-13.md#w004494) · source lines 10478–10506 | namespace 0 | revision 29207 | 2024-08-09T09:35:52Z
 - [W003833 — Debugging UEFI applications with GDB](corpus/wiki-11.md#w003833) · source lines 3047–3224 | namespace 0 | revision 30286 | 2026-03-16T18:57:21Z
-- [W004981 — DEC Alpha](corpus/wiki-14.md#w004981) · source lines 14990–14990 | namespace 0 | revision 29926 | 2026-01-22T18:16:18Z
-- [W003120 — Definitions](corpus/wiki-07.md#w003120) · source lines 12085–12085 | namespace 0 | revision 12849 | 2012-02-28T10:35:01Z
-- [W002985 — Deprecated](corpus/wiki-07.md#w002985) · source lines 4043–4101 | namespace 0 | revision 20311 | 2017-02-01T11:33:01Z
-- [W002882 — Descriptor](corpus/wiki-07.md#w002882) · source lines 387–588 | namespace 0 | revision 28185 | 2023-07-10T17:32:31Z
-- [W002124 — Descriptor Cache](corpus/wiki-04.md#w002124) · source lines 6342–6356 | namespace 0 | revision 26974 | 2022-02-16T18:25:12Z
-- [W001877 — Descriptors](corpus/wiki-03.md#w001877) · source lines 5010–5169 | namespace 0 | revision 16219 | 2014-04-17T18:42:21Z
-- [W001914 — Detecting Colour and Monochrome Monitors](corpus/wiki-03.md#w001914) · source lines 10191–10217 | namespace 0 | revision 28077 | 2023-07-09T20:51:24Z
-- [W001446 — Detecting CPU Speed](corpus/wiki-01.md#w001446) · source lines 5395–5625 | namespace 0 | revision 30288 | 2026-03-16T18:58:39Z
-- [W002973 — Detecting CPU Topology (80x86)](corpus/wiki-07.md#w002973) · source lines 3576–3702 | namespace 0 | revision 28239 | 2023-07-10T23:27:32Z
+- [W004981 — DEC Alpha](corpus/wiki-14.md#w004981) · source lines 14782–14782 | namespace 0 | revision 29926 | 2026-01-22T18:16:18Z
+- [W003120 — Definitions](corpus/wiki-07.md#w003120) · source lines 7970–7970 | namespace 0 | revision 12849 | 2012-02-28T10:35:01Z
 - [W003884 — Detecting Hardware](corpus/wiki-11.md#w003884) · source lines 5869–5883 | namespace 0 | revision 28187 | 2023-07-10T17:33:43Z
 - [W003886 — Detecting hardware](corpus/wiki-11.md#w003886) · source lines 5914–5914 | namespace 0 | revision 19007 | 2016-03-19T12:37:09Z
 - [W004416 — Detecting Raspberry Pi Board](corpus/wiki-13.md#w004416) · source lines 5164–5239 | namespace 0 | revision 30289 | 2026-03-16T18:59:11Z
-- [W001893 — Dev-C++](corpus/wiki-03.md#w001893) · source lines 5366–5391 | namespace 0 | revision 28244 | 2023-07-10T23:38:35Z
 - [W003410 — Device Driver Interfaces](corpus/wiki-09.md#w003410) · source lines 2019–2019 | namespace 0 | revision 15223 | 2013-10-02T22:07:49Z
-- [W002355 — Device Management](corpus/wiki-05.md#w002355) · source lines 3964–4026 | namespace 0 | revision 28406 | 2023-10-18T07:43:32Z
 - [W004422 — Devicetree](corpus/wiki-13.md#w004422) · source lines 6226–6246 | namespace 0 | revision 30825 | 2026-06-29T19:22:14Z
-- [W001901 — Direct Mapping](corpus/wiki-03.md#w001901) · source lines 8311–8373 | namespace 0 | revision 30754 | 2026-06-15T09:50:02Z
-- [W002495 — Disassemble](corpus/wiki-05.md#w002495) · source lines 7870–7870 | namespace 0 | revision 21457 | 2017-08-30T18:00:25Z
-- [W002245 — Disk access using the BIOS (INT 13h)](corpus/wiki-04.md#w002245) · source lines 11377–11594 | namespace 0 | revision 30242 | 2026-03-16T15:43:42Z
-- [W001606 — Disk Images](corpus/wiki-02.md#w001606) · source lines 5538–5792 | namespace 0 | revision 26884 | 2022-01-24T01:55:20Z
-- [W001872 — Diskless Booting](corpus/wiki-03.md#w001872) · source lines 4708–4788 | namespace 0 | revision 29089 | 2024-06-07T13:38:42Z
-- [W003052 — Diskless booting](corpus/wiki-07.md#w003052) · source lines 9004–9004 | namespace 0 | revision 12265 | 2011-12-12T10:39:30Z
+- [W003052 — Diskless booting](corpus/wiki-07.md#w003052) · source lines 4889–4889 | namespace 0 | revision 12265 | 2011-12-12T10:39:30Z
 - [W004709 — DisplayPort](corpus/wiki-14.md#w004709) · source lines 5863–5984 | namespace 0 | revision 28118 | 2023-07-10T02:06:27Z
 - [W004534 — Dizz Tracked](corpus/wiki-13.md#w004534) · source lines 12506–12526 | namespace 0 | revision 29743 | 2025-11-01T23:54:14Z
-- [W001746 — DJGPP](corpus/wiki-03.md#w001746) · source lines 762–854 | namespace 0 | revision 11721 | 2011-07-05T11:33:26Z
 - [W005099 — DMAR](corpus/wiki-15.md#w005099) · source lines 1261–1261 | namespace 0 | revision 31012 | 2026-10-11T16:55:17Z
-- [W001564 — DMI](corpus/wiki-02.md#w001564) · source lines 3362–3377 | namespace 0 | revision 28160 | 2023-07-10T14:45:15Z
-- [W004961 — Doors (IPC)](corpus/wiki-14.md#w004961) · source lines 14381–14396 | namespace 0 | revision 29745 | 2025-11-04T18:01:22Z
-- [W002489 — Double Buffering](corpus/wiki-05.md#w002489) · source lines 7236–7469 | namespace 0 | revision 28579 | 2024-01-26T16:31:33Z
-- [W002188 — DP8390](corpus/wiki-04.md#w002188) · source lines 8427–8437 | namespace 0 | revision 22650 | 2018-09-09T23:36:25Z
+- [W004961 — Doors (IPC)](corpus/wiki-14.md#w004961) · source lines 14173–14188 | namespace 0 | revision 29745 | 2025-11-04T18:01:22Z
 - [W003964 — DPL](corpus/wiki-11.md#w003964) · source lines 9274–9278 | namespace 0 | revision 28238 | 2023-07-10T22:05:40Z
 - [W004597 — Drawing In a Linear Framebuffer](corpus/wiki-13.md#w004597) · source lines 15319–15545 | namespace 0 | revision 30599 | 2026-05-21T22:46:51Z
-- [W003111 — DSDT](corpus/wiki-07.md#w003111) · source lines 11899–11968 | namespace 0 | revision 30291 | 2026-03-16T19:00:48Z
-- [W005072 — DTB](corpus/wiki-14.md#w005072) · source lines 21647–21647 | namespace 0 | revision 30826 | 2026-06-29T19:23:36Z
-- [W005073 — DTS](corpus/wiki-14.md#w005073) · source lines 21662–21662 | namespace 0 | revision 30827 | 2026-06-29T19:23:55Z
+- [W003111 — DSDT](corpus/wiki-07.md#w003111) · source lines 7784–7853 | namespace 0 | revision 30291 | 2026-03-16T19:00:48Z
+- [W005072 — DTB](corpus/wiki-14.md#w005072) · source lines 21439–21439 | namespace 0 | revision 30826 | 2026-06-29T19:23:36Z
+- [W005073 — DTS](corpus/wiki-14.md#w005073) · source lines 21454–21454 | namespace 0 | revision 30827 | 2026-06-29T19:23:55Z
 - [W004034 — Duct von Tape](corpus/wiki-11.md#w004034) · source lines 15340–15363 | namespace 0 | revision 24785 | 2020-06-18T12:39:06Z
 - [W003878 — DWARF](corpus/wiki-11.md#w003878) · source lines 5514–5796 | namespace 0 | revision 30292 | 2026-03-16T19:03:56Z
 - [W004000 — Dynamic Linker](corpus/wiki-11.md#w004000) · source lines 12835–13094 | namespace 0 | revision 30293 | 2026-03-16T19:05:14Z
-- [W005042 — EBCDIC](corpus/wiki-14.md#w005042) · source lines 19421–19804 | namespace 0 | revision 30670 | 2026-05-29T09:49:19Z
+- [W005042 — EBCDIC](corpus/wiki-14.md#w005042) · source lines 19213–19596 | namespace 0 | revision 30670 | 2026-05-29T09:49:19Z
 - [W003805 — EDID](corpus/wiki-11.md#w003805) · source lines 1262–1872 | namespace 0 | revision 30475 | 2026-04-11T00:15:02Z
-- [W003747 — Editors](corpus/wiki-10.md#w003747) · source lines 16902–16902 | namespace 0 | revision 17740 | 2015-03-04T15:16:41Z
+- [W003747 — Editors](corpus/wiki-10.md#w003747) · source lines 16757–16757 | namespace 0 | revision 17740 | 2015-03-04T15:16:41Z
 - [W004624 — EDK2](corpus/wiki-14.md#w004624) · source lines 471–654 | namespace 0 | revision 30304 | 2026-03-16T20:35:59Z
 - [W004394 — EFI System Partition](corpus/wiki-13.md#w004394) · source lines 4136–4171 | namespace 0 | revision 27953 | 2023-07-09T16:07:02Z
 - [W003783 — EFLAGS](corpus/wiki-11.md#w003783) · source lines 75–75 | namespace 0 | revision 18012 | 2015-05-02T11:25:54Z
 - [W003304 — EHCI](corpus/wiki-08.md#w003304) · source lines 10978–10978 | namespace 0 | revision 14218 | 2013-01-10T12:33:12Z
 - [W004820 — El Torito](corpus/wiki-14.md#w004820) · source lines 9741–9741 | namespace 0 | revision 28353 | 2023-10-03T09:15:38Z
-- [W002476 — El-Torito](corpus/wiki-05.md#w002476) · source lines 6824–7089 | namespace 0 | revision 27153 | 2022-06-03T12:46:54Z
-- [W001578 — Eleanore Semaphore](corpus/wiki-02.md#w001578) · source lines 4402–4473 | namespace 0 | revision 24892 | 2020-06-22T13:53:15Z
-- [W001542 — ELF](corpus/wiki-02.md#w001542) · source lines 1709–2114 | namespace 0 | revision 30569 | 2026-05-10T03:28:40Z
 - [W003429 — ELF Tutorial](corpus/wiki-09.md#w003429) · source lines 2961–3557 | namespace 0 | revision 30303 | 2026-03-16T20:34:39Z
-- [W001895 — EM64T](corpus/wiki-03.md#w001895) · source lines 5405–5430 | namespace 0 | revision 28117 | 2023-07-09T23:15:46Z
-- [W002678 — Emulator Comparison](corpus/wiki-06.md#w002678) · source lines 4442–4672 | namespace 0 | revision 25140 | 2020-09-08T02:50:42Z
-- [W002595 — Emulators](corpus/wiki-06.md#w002595) · source lines 1025–1086 | namespace 0 | revision 16270 | 2014-04-24T05:34:09Z
-- [W003773 — Endian](corpus/wiki-10.md#w003773) · source lines 18213–18213 | namespace 0 | revision 17959 | 2015-04-29T19:00:54Z
-- [W003744 — Endianness](corpus/wiki-10.md#w003744) · source lines 16696–16857 | namespace 0 | revision 29914 | 2026-01-22T04:02:03Z
+- [W003773 — Endian](corpus/wiki-10.md#w003773) · source lines 18068–18068 | namespace 0 | revision 17959 | 2015-04-29T19:00:54Z
+- [W003744 — Endianness](corpus/wiki-10.md#w003744) · source lines 16551–16712 | namespace 0 | revision 29914 | 2026-01-22T04:02:03Z
 - [W003303 — Enhanced Host Controller Interface](corpus/wiki-08.md#w003303) · source lines 10656–10963 | namespace 0 | revision 25813 | 2021-04-21T00:43:14Z
 - [W003840 — Ensoniq AudioPCI](corpus/wiki-11.md#w003840) · source lines 3475–3610 | namespace 0 | revision 26176 | 2021-07-06T18:07:08Z
-- [W002322 — Entering Long Mode Directly](corpus/wiki-05.md#w002322) · source lines 2046–2353 | namespace 0 | revision 30302 | 2026-03-16T20:32:46Z
 - [W004844 — Español Llano](corpus/wiki-14.md#w004844) · source lines 10302–10306 | namespace 0 | revision 28597 | 2024-02-03T12:29:18Z
-- [W002362 — Ethernet devices](corpus/wiki-05.md#w002362) · source lines 4071–4095 | namespace 0 | revision 26434 | 2021-09-30T20:20:39Z
 - [W004648 — Exception](corpus/wiki-14.md#w004648) · source lines 2109–2109 | namespace 0 | revision 26525 | 2021-10-17T08:18:09Z
-- [W002400 — Exceptions](corpus/wiki-05.md#w002400) · source lines 4789–5254 | namespace 0 | revision 29749 | 2025-11-08T00:40:46Z
 - [W003505 — Executable and Linkable Format](corpus/wiki-09.md#w003505) · source lines 14268–14268 | namespace 0 | revision 15936 | 2014-04-08T18:03:07Z
 - [W003506 — Executable and Linking Format](corpus/wiki-09.md#w003506) · source lines 14283–14283 | namespace 0 | revision 15937 | 2014-04-08T18:26:53Z
 - [W004213 — Executable Format](corpus/wiki-12.md#w004213) · source lines 5243–5243 | namespace 0 | revision 21694 | 2017-11-19T17:55:39Z
-- [W001954 — Executable Formats](corpus/wiki-04.md#w001954) · source lines 130–148 | namespace 0 | revision 27885 | 2023-07-09T04:33:20Z
 - [W003857 — Execution Architecture](corpus/wiki-11.md#w003857) · source lines 4846–4847 | namespace 0 | revision 22214 | 2018-03-16T00:31:24Z
 - [W003824 — Execution Loader](corpus/wiki-11.md#w003824) · source lines 2684–2692 | namespace 0 | revision 27879 | 2023-07-09T04:22:45Z
-- [W003739 — ExFAT](corpus/wiki-10.md#w003739) · source lines 16288–16665 | namespace 0 | revision 30517 | 2026-04-26T04:15:40Z
-- [W001465 — Exokernel](corpus/wiki-01.md#w001465) · source lines 8055–8114 | namespace 0 | revision 29667 | 2025-09-19T21:30:09Z
-- [W004974 — ExoOs](corpus/wiki-14.md#w004974) · source lines 14804–14804 | namespace 0 | revision 29855 | 2026-01-10T19:13:45Z
+- [W003739 — ExFAT](corpus/wiki-10.md#w003739) · source lines 16143–16520 | namespace 0 | revision 30517 | 2026-04-26T04:15:40Z
+- [W004974 — ExoOs](corpus/wiki-14.md#w004974) · source lines 14596–14596 | namespace 0 | revision 29855 | 2026-01-10T19:13:45Z
 - [W003549 — Expand Down](corpus/wiki-10.md#w003549) · source lines 1675–1675 | namespace 0 | revision 16091 | 2014-04-13T05:16:20Z
-- [W004888 — Expanded Main Page](corpus/wiki-14.md#w004888) · source lines 11546–11563 | namespace 0 | revision 30560 | 2026-05-06T12:56:57Z
-- [W001509 — Ext2](corpus/wiki-01.md#w001509) · source lines 13202–13822 | namespace 0 | revision 29719 | 2025-10-19T14:43:19Z
-- [W002998 — Ext3](corpus/wiki-07.md#w002998) · source lines 4671–4794 | namespace 0 | revision 29777 | 2025-12-01T16:12:15Z
-- [W003001 — Ext4](corpus/wiki-07.md#w003001) · source lines 4893–5599 | namespace 0 | revision 30518 | 2026-04-26T04:18:19Z
-- [W002681 — Extensible Driver Interface](corpus/wiki-06.md#w002681) · source lines 4686–4703 | namespace 0 | revision 27966 | 2023-07-09T16:27:40Z
+- [W002998 — Ext3](corpus/wiki-07.md#w002998) · source lines 572–695 | namespace 0 | revision 29777 | 2025-12-01T16:12:15Z
+- [W003001 — Ext4](corpus/wiki-07.md#w003001) · source lines 794–1500 | namespace 0 | revision 30518 | 2026-04-26T04:18:19Z
 - [W003309 — EXtensible Host Controller Interface](corpus/wiki-08.md#w003309) · source lines 11620–11769 | namespace 0 | revision 30300 | 2026-03-16T20:31:16Z
-- [W002812 — FADT](corpus/wiki-06.md#w002812) · source lines 12511–12695 | namespace 0 | revision 30278 | 2026-03-16T17:57:33Z
-- [W001584 — FASM](corpus/wiki-02.md#w001584) · source lines 4718–4735 | namespace 0 | revision 25422 | 2020-12-10T16:20:30Z
-- [W001506 — FAT](corpus/wiki-01.md#w001506) · source lines 11953–12985 | namespace 0 | revision 30279 | 2026-03-16T17:58:45Z
-- [W002401 — Fat imgen](corpus/wiki-05.md#w002401) · source lines 5268–5288 | namespace 0 | revision 22632 | 2018-09-09T23:00:35Z
-- [W002331 — FAT12](corpus/wiki-05.md#w002331) · source lines 2494–2494 | namespace 0 | revision 28332 | 2023-09-28T15:07:39Z
-- [W002337 — FAT16](corpus/wiki-05.md#w002337) · source lines 2583–2583 | namespace 0 | revision 28333 | 2023-09-28T15:08:09Z
-- [W002330 — FAT32](corpus/wiki-05.md#w002330) · source lines 2479–2479 | namespace 0 | revision 28334 | 2023-09-28T15:08:19Z
-- [W001514 — FFS (Amiga)](corpus/wiki-01.md#w001514) · source lines 14078–14326 | namespace 0 | revision 29569 | 2025-06-22T13:32:16Z
-- [W001601 — File Disk](corpus/wiki-02.md#w001601) · source lines 5401–5414 | namespace 0 | revision 12043 | 2011-09-30T06:25:03Z
 - [W004220 — File System](corpus/wiki-12.md#w004220) · source lines 6437–6437 | namespace 0 | revision 21768 | 2017-11-26T17:51:44Z
-- [W001505 — File Systems](corpus/wiki-01.md#w001505) · source lines 11780–11939 | namespace 0 | revision 29795 | 2025-12-19T21:49:56Z
-- [W003112 — File talk:Difficulty 2.png](corpus/wiki-07.md#w003112) · source lines 11982–11984 | namespace 7 | revision 12798 | 2012-02-22T19:35:19Z
+- [W003112 — File talk:Difficulty 2.png](corpus/wiki-07.md#w003112) · source lines 7867–7869 | namespace 7 | revision 12798 | 2012-02-22T19:35:19Z
 - [W004517 — File:1267.png](corpus/wiki-13.md#w004517) · source lines 11316–11316 | namespace 6 | revision 25091 | 2020-08-25T13:28:23Z
 - [W004755 — File:5-Difficulty 1.png](corpus/wiki-14.md#w004755) · source lines 8458–8458 | namespace 6 | revision 27829 | 2023-06-24T18:36:24Z
 - [W004646 — File:64-bit page tables1.png](corpus/wiki-14.md#w004646) · source lines 2080–2080 | namespace 6 | revision 26521 | 2021-10-17T05:43:35Z
 - [W004647 — File:64-bit page tables2.png](corpus/wiki-14.md#w004647) · source lines 2094–2094 | namespace 6 | revision 26522 | 2021-10-17T05:45:16Z
 - [W004234 — File:9front.png](corpus/wiki-12.md#w004234) · source lines 8537–8537 | namespace 6 | revision 22027 | 2018-01-04T09:58:03Z
-- [W003704 — File:Abbbab.png](corpus/wiki-10.md#w003704) · source lines 14478–14478 | namespace 6 | revision 17372 | 2014-12-15T03:52:42Z
+- [W003704 — File:Abbbab.png](corpus/wiki-10.md#w003704) · source lines 14333–14333 | namespace 6 | revision 17372 | 2014-12-15T03:52:42Z
 - [W004443 — File:Abstraction Layers.png](corpus/wiki-13.md#w004443) · source lines 7282–7282 | namespace 6 | revision 24335 | 2020-01-17T20:34:18Z
 - [W004761 — File:Access2.png](corpus/wiki-14.md#w004761) · source lines 8542–8542 | namespace 6 | revision 27859 | 2023-07-09T02:47:14Z
-- [W004992 — File:AeroSync-r0c4-5.4.9-sample-qemu-boot.png](corpus/wiki-14.md#w004992) · source lines 16870–16870 | namespace 6 | revision 30060 | 2026-02-22T11:48:47Z
-- [W004990 — File:AeroSync-r0c4-5.4.9-sample-qemu-boot.png.png](corpus/wiki-14.md#w004990) · source lines 16224–16224 | namespace 6 | revision 30058 | 2026-02-22T01:54:29Z
-- [W004898 — File:Amethyst-Screenshot.png](corpus/wiki-14.md#w004898) · source lines 12016–12016 | namespace 6 | revision 29230 | 2024-08-22T03:26:34Z
-- [W004968 — File:Amiga Guru Meditation.gif](corpus/wiki-14.md#w004968) · source lines 14664–14665 | namespace 6 | revision 29792 | 2025-12-18T13:40:58Z
+- [W004992 — File:AeroSync-r0c4-5.4.9-sample-qemu-boot.png](corpus/wiki-14.md#w004992) · source lines 16662–16662 | namespace 6 | revision 30060 | 2026-02-22T11:48:47Z
+- [W004990 — File:AeroSync-r0c4-5.4.9-sample-qemu-boot.png.png](corpus/wiki-14.md#w004990) · source lines 16016–16016 | namespace 6 | revision 30058 | 2026-02-22T01:54:29Z
+- [W004898 — File:Amethyst-Screenshot.png](corpus/wiki-14.md#w004898) · source lines 11808–11808 | namespace 6 | revision 29230 | 2024-08-22T03:26:34Z
+- [W004968 — File:Amiga Guru Meditation.gif](corpus/wiki-14.md#w004968) · source lines 14456–14457 | namespace 6 | revision 29792 | 2025-12-18T13:40:58Z
 - [W004448 — File:Analog Circuits.png](corpus/wiki-13.md#w004448) · source lines 7338–7338 | namespace 6 | revision 24345 | 2020-01-18T09:46:51Z
 - [W004463 — File:Analog Digital Compare.png](corpus/wiki-13.md#w004463) · source lines 8428–8428 | namespace 6 | revision 24475 | 2020-03-04T17:56:58Z
 - [W004074 — File:Apbstatediagram.png](corpus/wiki-12.md#w004074) · source lines 2356–2356 | namespace 6 | revision 21028 | 2017-08-01T05:37:19Z
@@ -426,7 +302,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003307 — File:ARM RaspberryPi serial.jpg](corpus/wiki-08.md#w003307) · source lines 11591–11591 | namespace 6 | revision 14231 | 2013-01-12T17:29:35Z
 - [W004760 — File:Aros.jpg](corpus/wiki-14.md#w004760) · source lines 8528–8528 | namespace 6 | revision 27854 | 2023-07-08T17:58:18Z
 - [W004872 — File:AstralFvwm3.png](corpus/wiki-14.md#w004872) · source lines 11437–11437 | namespace 6 | revision 28873 | 2024-05-26T18:19:12Z
-- [W005007 — File:Asuro.png](corpus/wiki-14.md#w005007) · source lines 17626–17627 | namespace 6 | revision 30156 | 2026-03-08T22:17:58Z
+- [W005007 — File:Asuro.png](corpus/wiki-14.md#w005007) · source lines 17418–17419 | namespace 6 | revision 30156 | 2026-03-08T22:17:58Z
 - [W004365 — File:AsuroTUIWindows.png](corpus/wiki-13.md#w004365) · source lines 2524–2524 | namespace 6 | revision 23453 | 2019-03-13T14:51:29Z
 - [W004729 — File:ATOS Img2.png](corpus/wiki-14.md#w004729) · source lines 7645–7645 | namespace 6 | revision 27505 | 2022-12-01T21:20:52Z
 - [W004701 — File:Banana os 2.jpg](corpus/wiki-14.md#w004701) · source lines 4974–4974 | namespace 6 | revision 27013 | 2022-03-27T05:15:47Z
@@ -435,7 +311,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004837 — File:Bleskos 2023.png](corpus/wiki-14.md#w004837) · source lines 10173–10173 | namespace 6 | revision 28545 | 2024-01-04T17:37:01Z
 - [W004699 — File:BleskOS 28 2 2022.png](corpus/wiki-14.md#w004699) · source lines 4945–4945 | namespace 6 | revision 26992 | 2022-02-28T13:51:28Z
 - [W004573 — File:BleskOS-VGA-edition-Alpha-2-computer.jpg](corpus/wiki-13.md#w004573) · source lines 14352–14352 | namespace 6 | revision 25729 | 2021-03-04T16:14:43Z
-- [W004998 — File:BoredOSscreenshot.jpg](corpus/wiki-14.md#w004998) · source lines 17454–17454 | namespace 6 | revision 30100 | 2026-03-02T21:52:57Z
+- [W004998 — File:BoredOSscreenshot.jpg](corpus/wiki-14.md#w004998) · source lines 17246–17246 | namespace 6 | revision 30100 | 2026-03-02T21:52:57Z
 - [W005082 — File:BoredOSScreenshot26.jpg](corpus/wiki-15.md#w005082) · source lines 72–72 | namespace 6 | revision 30915 | 2026-08-21T01:01:41Z
 - [W004704 — File:BrutalDemo.png](corpus/wiki-14.md#w004704) · source lines 5650–5650 | namespace 6 | revision 27033 | 2022-04-11T13:34:51Z
 - [W004467 — File:Bsod bsd.jpg](corpus/wiki-13.md#w004467) · source lines 8822–8822 | namespace 6 | revision 24502 | 2020-03-14T10:55:42Z
@@ -447,7 +323,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003843 — File:ChaiOS sine.png](corpus/wiki-11.md#w003843) · source lines 3657–3657 | namespace 6 | revision 18690 | 2015-12-13T10:17:44Z
 - [W003406 — File:Compilers1.png](corpus/wiki-09.md#w003406) · source lines 1862–1862 | namespace 6 | revision 15210 | 2013-09-29T22:49:17Z
 - [W003407 — File:Compilers2.png](corpus/wiki-09.md#w003407) · source lines 1876–1876 | namespace 6 | revision 15211 | 2013-09-29T22:50:06Z
-- [W004940 — File:CoolPotOS.png](corpus/wiki-14.md#w004940) · source lines 13588–13588 | namespace 6 | revision 29562 | 2025-06-21T10:37:32Z
+- [W004940 — File:CoolPotOS.png](corpus/wiki-14.md#w004940) · source lines 13380–13380 | namespace 6 | revision 29562 | 2025-06-21T10:37:32Z
 - [W003334 — File:Correct-flow-of-PCI-traffic.png](corpus/wiki-08.md#w003334) · source lines 15368–15368 | namespace 6 | revision 14480 | 2013-02-20T21:04:17Z
 - [W003961 — File:Cromwell Firmware on an Xbox.jpg](corpus/wiki-11.md#w003961) · source lines 9211–9211 | namespace 6 | revision 19677 | 2016-08-12T12:49:04Z
 - [W004737 — File:Current.png](corpus/wiki-14.md#w004737) · source lines 7904–7904 | namespace 6 | revision 27603 | 2023-01-26T12:48:58Z
@@ -455,16 +331,11 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004660 — File:Cyjon v0.1720.png](corpus/wiki-14.md#w004660) · source lines 2552–2552 | namespace 6 | revision 26581 | 2021-10-23T20:03:26Z
 - [W004715 — File:Cyjon v1440.png](corpus/wiki-14.md#w004715) · source lines 6074–6074 | namespace 6 | revision 27244 | 2022-07-19T08:08:39Z
 - [W004514 — File:Cyjon.png](corpus/wiki-13.md#w004514) · source lines 11266–11266 | namespace 6 | revision 25055 | 2020-08-13T06:09:54Z
-- [W005004 — File:Cylinder Head Sector.svg.png](corpus/wiki-14.md#w005004) · source lines 17562–17565 | namespace 6 | revision 30142 | 2026-03-05T23:09:48Z
+- [W005004 — File:Cylinder Head Sector.svg.png](corpus/wiki-14.md#w005004) · source lines 17354–17357 | namespace 6 | revision 30142 | 2026-03-05T23:09:48Z
 - [W004044 — File:Dawn.png](corpus/wiki-11.md#w004044) · source lines 15711–15711 | namespace 6 | revision 20589 | 2017-03-15T03:40:10Z
-- [W004948 — File:Demo.jpg](corpus/wiki-14.md#w004948) · source lines 13779–13779 | namespace 6 | revision 29606 | 2025-07-30T07:41:33Z
-- [W004978 — File:Development.png](corpus/wiki-14.md#w004978) · source lines 14917–14917 | namespace 6 | revision 29903 | 2026-01-18T07:32:34Z
+- [W004948 — File:Demo.jpg](corpus/wiki-14.md#w004948) · source lines 13571–13571 | namespace 6 | revision 29606 | 2025-07-30T07:41:33Z
+- [W004978 — File:Development.png](corpus/wiki-14.md#w004978) · source lines 14709–14709 | namespace 6 | revision 29903 | 2026-01-18T07:32:34Z
 - [W004447 — File:Devices.png](corpus/wiki-13.md#w004447) · source lines 7324–7324 | namespace 6 | revision 24344 | 2020-01-18T09:46:30Z
-- [W002406 — File:Difficulty 0.png](corpus/wiki-05.md#w002406) · source lines 5324–5324 | namespace 6 | revision 27823 | 2023-06-24T18:19:42Z
-- [W002407 — File:Difficulty 1.png](corpus/wiki-05.md#w002407) · source lines 5338–5338 | namespace 6 | revision 27822 | 2023-06-24T18:19:32Z
-- [W002408 — File:Difficulty 2.png](corpus/wiki-05.md#w002408) · source lines 5352–5352 | namespace 6 | revision 27824 | 2023-06-24T18:19:50Z
-- [W002409 — File:Difficulty 3.png](corpus/wiki-05.md#w002409) · source lines 5366–5366 | namespace 6 | revision 27825 | 2023-06-24T18:19:56Z
-- [W002410 — File:Difficulty 4.png](corpus/wiki-05.md#w002410) · source lines 5380–5380 | namespace 6 | revision 27826 | 2023-06-24T18:20:02Z
 - [W004449 — File:Digital Circuits.png](corpus/wiki-13.md#w004449) · source lines 7352–7352 | namespace 6 | revision 24346 | 2020-01-18T09:47:07Z
 - [W004344 — File:Diyos.png](corpus/wiki-12.md#w004344) · source lines 17874–17874 | namespace 6 | revision 23148 | 2018-12-21T23:41:03Z
 - [W005102 — File:DragonWare-dcp.png](corpus/wiki-15.md#w005102) · source lines 1357–1357 | namespace 6 | revision 31033 | 2026-10-21T13:23:09Z
@@ -472,14 +343,14 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004749 — File:DuckOS.png](corpus/wiki-14.md#w004749) · source lines 8361–8361 | namespace 6 | revision 27767 | 2023-05-16T19:20:33Z
 - [W004753 — File:Edge vs level.png](corpus/wiki-14.md#w004753) · source lines 8417–8417 | namespace 6 | revision 27798 | 2023-06-16T01:20:12Z
 - [W003891 — File:Exdos64.png](corpus/wiki-11.md#w003891) · source lines 5973–5973 | namespace 6 | revision 19035 | 2016-04-02T11:30:49Z
-- [W004947 — File:ExectOS.png](corpus/wiki-14.md#w004947) · source lines 13765–13765 | namespace 6 | revision 29597 | 2025-07-19T21:45:01Z
+- [W004947 — File:ExectOS.png](corpus/wiki-14.md#w004947) · source lines 13557–13557 | namespace 6 | revision 29597 | 2025-07-19T21:45:01Z
 - [W004743 — File:Fig15-3.gif](corpus/wiki-14.md#w004743) · source lines 7982–7982 | namespace 6 | revision 27657 | 2023-03-06T12:53:21Z
-- [W004945 — File:Foton v0.638.png](corpus/wiki-14.md#w004945) · source lines 13670–13670 | namespace 6 | revision 29579 | 2025-07-04T20:06:03Z
+- [W004945 — File:Foton v0.638.png](corpus/wiki-14.md#w004945) · source lines 13462–13462 | namespace 6 | revision 29579 | 2025-07-04T20:06:03Z
 - [W004587 — File:FoxOS.png](corpus/wiki-13.md#w004587) · source lines 14764–14764 | namespace 6 | revision 25873 | 2021-05-19T18:33:09Z
 - [W004235 — File:FreeDOS.png](corpus/wiki-12.md#w004235) · source lines 8551–8551 | namespace 6 | revision 22028 | 2018-01-04T09:58:56Z
 - [W004666 — File:FuzzyOS.gif](corpus/wiki-14.md#w004666) · source lines 2626–2626 | namespace 6 | revision 26604 | 2021-10-25T20:40:07Z
 - [W004339 — File:Gdt bits fixed.png](corpus/wiki-12.md#w004339) · source lines 17740–17740 | namespace 6 | revision 23082 | 2018-11-14T22:08:27Z
-- [W003772 — File:Ghost-ui-preview.png](corpus/wiki-10.md#w003772) · source lines 18198–18198 | namespace 6 | revision 17937 | 2015-04-28T13:44:21Z
+- [W003772 — File:Ghost-ui-preview.png](corpus/wiki-10.md#w003772) · source lines 18053–18053 | namespace 6 | revision 17937 | 2015-04-28T13:44:21Z
 - [W004818 — File:Gloire.png](corpus/wiki-14.md#w004818) · source lines 9712–9712 | namespace 6 | revision 28328 | 2023-09-27T03:53:42Z
 - [W004841 — File:GloireJWM.png](corpus/wiki-14.md#w004841) · source lines 10250–10250 | namespace 6 | revision 29439 | 2025-03-15T16:15:22Z
 - [W004434 — File:GreenteaOS-preview.jpg](corpus/wiki-13.md#w004434) · source lines 6963–6963 | namespace 6 | revision 29167 | 2024-06-29T14:31:56Z
@@ -488,15 +359,15 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004817 — File:HhuOS-logo.png](corpus/wiki-14.md#w004817) · source lines 9698–9698 | namespace 6 | revision 28323 | 2023-09-25T13:45:26Z
 - [W004815 — File:HhuOS.png](corpus/wiki-14.md#w004815) · source lines 9616–9616 | namespace 6 | revision 28320 | 2023-09-25T13:08:56Z
 - [W004679 — File:HistoricalCuriosity.png](corpus/wiki-14.md#w004679) · source lines 3628–3628 | namespace 6 | revision 26761 | 2021-12-19T06:45:13Z
-- [W004897 — File:Hypnoticos-screenshot.png](corpus/wiki-14.md#w004897) · source lines 12002–12002 | namespace 6 | revision 29180 | 2024-07-13T18:08:07Z
+- [W004897 — File:Hypnoticos-screenshot.png](corpus/wiki-14.md#w004897) · source lines 11794–11794 | namespace 6 | revision 29180 | 2024-07-13T18:08:07Z
 - [W004227 — File:Icon clock.png](corpus/wiki-12.md#w004227) · source lines 7546–7546 | namespace 6 | revision 21846 | 2017-12-13T14:01:45Z
 - [W004226 — File:Icon floppy.png](corpus/wiki-12.md#w004226) · source lines 7532–7532 | namespace 6 | revision 21844 | 2017-12-13T13:27:11Z
 - [W004230 — File:Icon license.png](corpus/wiki-12.md#w004230) · source lines 7588–7588 | namespace 6 | revision 21852 | 2017-12-13T16:39:34Z
 - [W004228 — File:Icon phone.png](corpus/wiki-12.md#w004228) · source lines 7560–7560 | namespace 6 | revision 21849 | 2017-12-13T14:33:45Z
 - [W004229 — File:Icon site.png](corpus/wiki-12.md#w004229) · source lines 7574–7574 | namespace 6 | revision 21850 | 2017-12-13T15:22:51Z
 - [W003333 — File:Incorrect-flow-of-PCI-traffic.png](corpus/wiki-08.md#w003333) · source lines 15354–15354 | namespace 6 | revision 14479 | 2013-02-20T21:00:34Z
-- [W004932 — File:Intel Graphics Overview.png](corpus/wiki-14.md#w004932) · source lines 13023–13024 | namespace 6 | revision 29497 | 2025-04-28T11:00:33Z
-- [W004996 — File:Intel X520 SR2.jpg](corpus/wiki-14.md#w004996) · source lines 17424–17425 | namespace 6 | revision 30081 | 2026-02-28T13:08:19Z
+- [W004932 — File:Intel Graphics Overview.png](corpus/wiki-14.md#w004932) · source lines 12815–12816 | namespace 6 | revision 29497 | 2025-04-28T11:00:33Z
+- [W004996 — File:Intel X520 SR2.jpg](corpus/wiki-14.md#w004996) · source lines 17216–17217 | namespace 6 | revision 30081 | 2026-02-28T13:08:19Z
 - [W004838 — File:ISA Bus pins.svg.png](corpus/wiki-14.md#w004838) · source lines 10187–10189 | namespace 6 | revision 28557 | 2024-01-12T01:18:39Z
 - [W003265 — File:ISBN 0073523402.jpg](corpus/wiki-08.md#w003265) · source lines 8474–8474 | namespace 6 | revision 13858 | 2012-07-26T13:06:55Z
 - [W004439 — File:ISBN 012383872X.jpg](corpus/wiki-13.md#w004439) · source lines 7112–7112 | namespace 6 | revision 24256 | 2020-01-03T04:18:28Z
@@ -506,8 +377,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003213 — File:ISBN 013089592X.jpg](corpus/wiki-08.md#w003213) · source lines 6262–6262 | namespace 6 | revision 13563 | 2012-06-13T06:47:48Z
 - [W003208 — File:ISBN 0131103628.jpg](corpus/wiki-08.md#w003208) · source lines 6192–6192 | namespace 6 | revision 13556 | 2012-06-13T06:28:34Z
 - [W003222 — File:ISBN 0131411551.jpg](corpus/wiki-08.md#w003222) · source lines 6388–6388 | namespace 6 | revision 13577 | 2012-06-13T09:54:33Z
-- [W001566 — File:ISBN 0131429388.jpg](corpus/wiki-02.md#w001566) · source lines 3391–3392 | namespace 6 | revision 13537 | 2012-06-13T02:40:58Z
-- [W004969 — File:ISBN 0132017997.jpg](corpus/wiki-14.md#w004969) · source lines 14679–14680 | namespace 6 | revision 29799 | 2025-12-24T22:03:09Z
+- [W004969 — File:ISBN 0132017997.jpg](corpus/wiki-14.md#w004969) · source lines 14471–14472 | namespace 6 | revision 29799 | 2025-12-24T22:03:09Z
 - [W003211 — File:ISBN 0132126958.jpg](corpus/wiki-08.md#w003211) · source lines 6234–6234 | namespace 6 | revision 13561 | 2012-06-13T06:40:18Z
 - [W003270 — File:ISBN 013230998X.jpg](corpus/wiki-08.md#w003270) · source lines 8587–8587 | namespace 6 | revision 13878 | 2012-07-28T05:05:31Z
 - [W003238 — File:ISBN 0132856204.jpg](corpus/wiki-08.md#w003238) · source lines 7313–7313 | namespace 6 | revision 13656 | 2012-06-13T20:23:00Z
@@ -519,8 +389,6 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003266 — File:ISBN 0138297711.jpg](corpus/wiki-08.md#w003266) · source lines 8488–8488 | namespace 6 | revision 13859 | 2012-07-26T13:07:32Z
 - [W003221 — File:ISBN 0139319573.jpg](corpus/wiki-08.md#w003221) · source lines 6374–6374 | namespace 6 | revision 13576 | 2012-06-13T09:52:29Z
 - [W003224 — File:ISBN 013937681X.jpg](corpus/wiki-08.md#w003224) · source lines 6416–6416 | namespace 6 | revision 13579 | 2012-06-13T09:59:01Z
-- [W001972 — File:ISBN 0201479508.jpg](corpus/wiki-04.md#w001972) · source lines 2331–2331 | namespace 6 | revision 13539 | 2012-06-13T02:44:20Z
-- [W002033 — File:ISBN 0201544288.jpg](corpus/wiki-04.md#w002033) · source lines 3344–3344 | namespace 6 | revision 13542 | 2012-06-13T03:09:52Z
 - [W003228 — File:ISBN 0201550210.jpg](corpus/wiki-08.md#w003228) · source lines 6472–6472 | namespace 6 | revision 13583 | 2012-06-13T11:42:49Z
 - [W003215 — File:ISBN 020163354X.jpg](corpus/wiki-08.md#w003215) · source lines 6290–6290 | namespace 6 | revision 13565 | 2012-06-13T06:50:54Z
 - [W003295 — File:ISBN 0201633612.jpg](corpus/wiki-08.md#w003295) · source lines 10338–10338 | namespace 6 | revision 14117 | 2012-11-29T12:33:39Z
@@ -535,7 +403,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003242 — File:ISBN 032157351X.jpg](corpus/wiki-08.md#w003242) · source lines 7534–7534 | namespace 6 | revision 13685 | 2012-06-16T05:46:15Z
 - [W003294 — File:ISBN 0321637739.jpg](corpus/wiki-08.md#w003294) · source lines 10324–10324 | namespace 6 | revision 14116 | 2012-11-29T12:19:58Z
 - [W003209 — File:ISBN 0321751043.jpg](corpus/wiki-08.md#w003209) · source lines 6206–6206 | namespace 6 | revision 13559 | 2012-06-13T06:31:57Z
-- [W003697 — File:ISBN 0321968972.jpg](corpus/wiki-10.md#w003697) · source lines 14262–14262 | namespace 6 | revision 17340 | 2014-12-08T13:48:10Z
+- [W003697 — File:ISBN 0321968972.jpg](corpus/wiki-10.md#w003697) · source lines 14117–14117 | namespace 6 | revision 17340 | 2014-12-08T13:48:10Z
 - [W003234 — File:ISBN 0470068523.jpg](corpus/wiki-08.md#w003234) · source lines 7271–7271 | namespace 6 | revision 13628 | 2012-06-13T14:10:35Z
 - [W003275 — File:ISBN 0471117099.jpg](corpus/wiki-08.md#w003275) · source lines 8643–8643 | namespace 6 | revision 13885 | 2012-07-28T13:18:05Z
 - [W003212 — File:ISBN 0596006101.jpg](corpus/wiki-08.md#w003212) · source lines 6248–6248 | namespace 6 | revision 13562 | 2012-06-13T06:42:18Z
@@ -549,7 +417,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003233 — File:ISBN 0764574817.jpg](corpus/wiki-08.md#w003233) · source lines 7257–7257 | namespace 6 | revision 13627 | 2012-06-13T14:09:26Z
 - [W003296 — File:ISBN 1118063333.jpg](corpus/wiki-08.md#w003296) · source lines 10352–10352 | namespace 6 | revision 14119 | 2012-11-30T16:40:17Z
 - [W003244 — File:ISBN 113318779X.jpg](corpus/wiki-08.md#w003244) · source lines 7562–7562 | namespace 6 | revision 13688 | 2012-06-16T07:40:47Z
-- [W004955 — File:ISBN 1558603204.jpg](corpus/wiki-14.md#w004955) · source lines 14108–14109 | namespace 6 | revision 29669 | 2025-09-18T04:00:40Z
+- [W004955 — File:ISBN 1558603204.jpg](corpus/wiki-14.md#w004955) · source lines 13900–13901 | namespace 6 | revision 29669 | 2025-09-18T04:00:40Z
 - [W003267 — File:ISBN 1558604960.jpg](corpus/wiki-08.md#w003267) · source lines 8502–8502 | namespace 6 | revision 13860 | 2012-07-26T13:07:52Z
 - [W003207 — File:ISBN 1558604979.jpg](corpus/wiki-08.md#w003207) · source lines 6178–6178 | namespace 6 | revision 13555 | 2012-06-13T06:25:48Z
 - [W003271 — File:ISBN 1588530000.jpg](corpus/wiki-08.md#w003271) · source lines 8601–8601 | namespace 6 | revision 13879 | 2012-07-28T05:06:41Z
@@ -557,21 +425,21 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004456 — File:ISBN 1717425364.jpg](corpus/wiki-13.md#w004456) · source lines 7450–7450 | namespace 6 | revision 24371 | 2020-01-25T20:14:00Z
 - [W004515 — File:ISBN 198508659X.jpg](corpus/wiki-13.md#w004515) · source lines 11280–11280 | namespace 6 | revision 25085 | 2020-08-24T02:57:34Z
 - [W003202 — File:ISBN 9780123838728.jpg](corpus/wiki-08.md#w003202) · source lines 6098–6098 | namespace 6 | revision 13544 | 2012-06-13T03:54:34Z
-- [W004954 — File:ISBN 9780128154120.jpg](corpus/wiki-14.md#w004954) · source lines 14094–14094 | namespace 6 | revision 29668 | 2025-09-18T02:33:51Z
+- [W004954 — File:ISBN 9780128154120.jpg](corpus/wiki-14.md#w004954) · source lines 13886–13886 | namespace 6 | revision 29668 | 2025-09-18T02:33:51Z
 - [W004377 — File:Itmouse.png](corpus/wiki-13.md#w004377) · source lines 3151–3151 | namespace 6 | revision 23553 | 2019-04-04T15:31:14Z
 - [W004445 — File:Jsdos-1.gif](corpus/wiki-13.md#w004445) · source lines 7296–7296 | namespace 6 | revision 24339 | 2020-01-17T23:02:11Z
 - [W004426 — File:Klika os.png](corpus/wiki-13.md#w004426) · source lines 6294–6294 | namespace 6 | revision 24138 | 2019-12-04T21:44:34Z
 - [W004236 — File:KolibriOS.png](corpus/wiki-12.md#w004236) · source lines 8565–8565 | namespace 6 | revision 22029 | 2018-01-04T09:59:52Z
-- [W005067 — File:LaCarreraLibra.png](corpus/wiki-14.md#w005067) · source lines 21222–21222 | namespace 6 | revision 30772 | 2026-06-17T19:35:39Z
+- [W005067 — File:LaCarreraLibra.png](corpus/wiki-14.md#w005067) · source lines 21014–21014 | namespace 6 | revision 30772 | 2026-06-17T19:35:39Z
 - [W004457 — File:Latest gui.png](corpus/wiki-13.md#w004457) · source lines 7464–7464 | namespace 6 | revision 24374 | 2020-01-25T20:37:04Z
-- [W004902 — File:LaylaOS.png](corpus/wiki-14.md#w004902) · source lines 12059–12060 | namespace 6 | revision 29286 | 2024-11-01T10:27:26Z
+- [W004902 — File:LaylaOS.png](corpus/wiki-14.md#w004902) · source lines 11851–11852 | namespace 6 | revision 29286 | 2024-11-01T10:27:26Z
 - [W004529 — File:LemonOS.png](corpus/wiki-13.md#w004529) · source lines 12274–12274 | namespace 6 | revision 25737 | 2021-03-05T22:20:03Z
 - [W004586 — File:LF OS-20210519.png](corpus/wiki-13.md#w004586) · source lines 14750–14750 | namespace 6 | revision 25871 | 2021-05-19T13:37:24Z
 - [W004450 — File:Logic.png](corpus/wiki-13.md#w004450) · source lines 7366–7366 | namespace 6 | revision 24347 | 2020-01-18T09:47:23Z
 - [W004579 — File:LongModePagingVirtualAddressExample.png](corpus/wiki-13.md#w004579) · source lines 14601–14601 | namespace 6 | revision 25809 | 2021-04-15T17:39:17Z
 - [W004714 — File:Lotus-Effect v2017.png](corpus/wiki-14.md#w004714) · source lines 6060–6060 | namespace 6 | revision 27242 | 2022-07-19T08:05:19Z
 - [W003329 — File:Lspci-with-multifunction-device-highlighted.png](corpus/wiki-08.md#w003329) · source lines 15298–15298 | namespace 6 | revision 14472 | 2013-02-20T20:06:32Z
-- [W004944 — File:Maestro.png](corpus/wiki-14.md#w004944) · source lines 13655–13656 | namespace 6 | revision 29572 | 2025-06-24T16:25:28Z
+- [W004944 — File:Maestro.png](corpus/wiki-14.md#w004944) · source lines 13447–13448 | namespace 6 | revision 29572 | 2025-06-24T16:25:28Z
 - [W004513 — File:Managarm-demo.png](corpus/wiki-13.md#w004513) · source lines 11252–11252 | namespace 6 | revision 25040 | 2020-08-05T18:12:34Z
 - [W004835 — File:MaslOS2-demo.png](corpus/wiki-14.md#w004835) · source lines 10116–10116 | namespace 6 | revision 28536 | 2023-12-26T18:50:53Z
 - [W004873 — File:Merlon os.jpg](corpus/wiki-14.md#w004873) · source lines 11451–11451 | namespace 6 | revision 28913 | 2024-06-01T02:44:06Z
@@ -583,7 +451,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004831 — File:Mintia.png](corpus/wiki-14.md#w004831) · source lines 10032–10032 | namespace 6 | revision 28440 | 2023-11-07T06:22:21Z
 - [W004590 — File:Mu-screenshot.png](corpus/wiki-13.md#w004590) · source lines 14817–14817 | namespace 6 | revision 25887 | 2021-05-21T18:28:09Z
 - [W003335 — File:Multi-bus-PCI-host-controller-with-multiple-bridges.png](corpus/wiki-08.md#w003335) · source lines 15382–15382 | namespace 6 | revision 14481 | 2013-02-20T21:15:27Z
-- [W004942 — File:Neofetch.png](corpus/wiki-14.md#w004942) · source lines 13616–13616 | namespace 6 | revision 29570 | 2025-06-24T17:37:11Z
+- [W004942 — File:Neofetch.png](corpus/wiki-14.md#w004942) · source lines 13408–13408 | namespace 6 | revision 29570 | 2025-06-24T17:37:11Z
 - [W005079 — File:NeuroSamaOSImg.png](corpus/wiki-15.md#w005079) · source lines 30–30 | namespace 6 | revision 30912 | 2026-08-19T12:46:10Z
 - [W005081 — File:NeuroSamaOSRunningPng.png](corpus/wiki-15.md#w005081) · source lines 58–58 | namespace 6 | revision 30914 | 2026-08-19T12:55:52Z
 - [W005080 — File:NeuroSamaOSRunningPng.png.png](corpus/wiki-15.md#w005080) · source lines 44–44 | namespace 6 | revision 30913 | 2026-08-19T12:49:51Z
@@ -593,7 +461,6 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003827 — File:OVMF browse fs.png](corpus/wiki-11.md#w003827) · source lines 2735–2735 | namespace 6 | revision 18516 | 2015-11-11T15:45:53Z
 - [W003828 — File:OVMF run app.png](corpus/wiki-11.md#w003828) · source lines 2749–2749 | namespace 6 | revision 18520 | 2015-11-11T16:53:32Z
 - [W003826 — File:OVMF shell.png](corpus/wiki-11.md#w003826) · source lines 2721–2721 | namespace 6 | revision 18511 | 2015-11-11T14:32:11Z
-- [W002193 — File:Page dir.png](corpus/wiki-04.md#w002193) · source lines 8451–8451 | namespace 6 | revision 26486 | 2021-10-14T22:37:04Z
 - [W004639 — File:Page directory entry.png](corpus/wiki-14.md#w004639) · source lines 1353–1353 | namespace 6 | revision 26578 | 2021-10-22T23:09:22Z
 - [W004640 — File:Page table entry.png](corpus/wiki-14.md#w004640) · source lines 1367–1367 | namespace 6 | revision 26490 | 2021-10-14T23:15:58Z
 - [W004847 — File:PatienceOS.png](corpus/wiki-14.md#w004847) · source lines 10348–10348 | namespace 6 | revision 28638 | 2024-02-27T11:13:03Z
@@ -612,10 +479,10 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004846 — File:Raidou.png](corpus/wiki-14.md#w004846) · source lines 10334–10334 | namespace 6 | revision 28616 | 2024-02-09T22:45:50Z
 - [W003618 — File:Rand spectrum.png](corpus/wiki-10.md#w003618) · source lines 7002–7002 | namespace 6 | revision 16613 | 2014-08-15T15:49:48Z
 - [W004757 — File:ReactOS.png](corpus/wiki-14.md#w004757) · source lines 8486–8486 | namespace 6 | revision 27851 | 2023-07-08T17:42:43Z
-- [W004966 — File:Receive Ring Structure.png](corpus/wiki-14.md#w004966) · source lines 14635–14635 | namespace 6 | revision 29751 | 2025-11-09T18:54:49Z
-- [W005026 — File:Screenshot of COS.png](corpus/wiki-14.md#w005026) · source lines 18455–18455 | namespace 6 | revision 30489 | 2026-04-17T07:14:49Z
+- [W004966 — File:Receive Ring Structure.png](corpus/wiki-14.md#w004966) · source lines 14427–14427 | namespace 6 | revision 29751 | 2025-11-09T18:54:49Z
+- [W005026 — File:Screenshot of COS.png](corpus/wiki-14.md#w005026) · source lines 18247–18247 | namespace 6 | revision 30489 | 2026-04-17T07:14:49Z
 - [W004391 — File:Screenshot-191112e.png](corpus/wiki-13.md#w004391) · source lines 3987–3987 | namespace 6 | revision 23701 | 2019-06-21T20:10:55Z
-- [W005027 — File:SecondStepOfMany.png](corpus/wiki-14.md#w005027) · source lines 18469–18469 | namespace 6 | revision 30505 | 2026-04-21T01:56:03Z
+- [W005027 — File:SecondStepOfMany.png](corpus/wiki-14.md#w005027) · source lines 18261–18261 | namespace 6 | revision 30505 | 2026-04-21T01:56:03Z
 - [W004486 — File:SerenityOS-8ea4375.png](corpus/wiki-13.md#w004486) · source lines 10273–10273 | namespace 6 | revision 24737 | 2020-06-03T05:50:17Z
 - [W004756 — File:SerenityOS.png](corpus/wiki-14.md#w004756) · source lines 8472–8472 | namespace 6 | revision 27849 | 2023-07-08T17:35:42Z
 - [W003845 — File:Shot10.jpg](corpus/wiki-11.md#w003845) · source lines 3686–3686 | namespace 6 | revision 18722 | 2015-12-22T23:40:17Z
@@ -629,26 +496,26 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004412 — File:Soso-gears.png](corpus/wiki-13.md#w004412) · source lines 5024–5024 | namespace 6 | revision 23903 | 2019-09-07T23:14:49Z
 - [W004413 — File:Soso-lua.png](corpus/wiki-13.md#w004413) · source lines 5038–5038 | namespace 6 | revision 23904 | 2019-09-07T23:16:32Z
 - [W004577 — File:Soso-v0.3-gears.png](corpus/wiki-13.md#w004577) · source lines 14573–14573 | namespace 6 | revision 25787 | 2021-04-03T14:07:17Z
-- [W004960 — File:Symbos.gif](corpus/wiki-14.md#w004960) · source lines 14366–14367 | namespace 6 | revision 29727 | 2025-10-23T21:16:32Z
+- [W004960 — File:Symbos.gif](corpus/wiki-14.md#w004960) · source lines 14158–14159 | namespace 6 | revision 29727 | 2025-10-23T21:16:32Z
 - [W004241 — File:TatOS.png](corpus/wiki-12.md#w004241) · source lines 8635–8635 | namespace 6 | revision 22034 | 2018-01-04T10:03:46Z
 - [W004242 — File:TempleOS.png](corpus/wiki-12.md#w004242) · source lines 8649–8649 | namespace 6 | revision 22035 | 2018-01-04T10:04:22Z
 - [W004455 — File:Threshold Formation MOSFET.gif](corpus/wiki-13.md#w004455) · source lines 7436–7436 | namespace 6 | revision 24362 | 2020-01-20T11:52:07Z
 - [W004557 — File:Tilck screenshot.png](corpus/wiki-13.md#w004557) · source lines 13603–13603 | namespace 6 | revision 25568 | 2021-01-19T17:17:25Z
 - [W003388 — File:Toaruos screenshot.png](corpus/wiki-09.md#w003388) · source lines 907–907 | namespace 6 | revision 26667 | 2021-11-09T10:16:28Z
-- [W004965 — File:Transmit Ring Structure.png](corpus/wiki-14.md#w004965) · source lines 14621–14621 | namespace 6 | revision 29750 | 2025-11-09T18:53:44Z
+- [W004965 — File:Transmit Ring Structure.png](corpus/wiki-14.md#w004965) · source lines 14413–14413 | namespace 6 | revision 29750 | 2025-11-09T18:53:44Z
 - [W004266 — File:TravorOS 20180422.png](corpus/wiki-12.md#w004266) · source lines 11059–11059 | namespace 6 | revision 22346 | 2018-04-22T19:32:12Z
 - [W005090 — File:Treonos logo.png](corpus/wiki-15.md#w005090) · source lines 722–722 | namespace 6 | revision 30957 | 2026-09-18T06:35:41Z
 - [W003997 — File:Tupai-0-1-0.png](corpus/wiki-11.md#w003997) · source lines 12350–12350 | namespace 6 | revision 19978 | 2016-11-30T03:26:04Z
 - [W004498 — File:Turbo C Preview.png](corpus/wiki-13.md#w004498) · source lines 10700–10700 | namespace 6 | revision 24889 | 2020-06-22T13:25:50Z
 - [W003876 — File:U365 0.6.png](corpus/wiki-11.md#w003876) · source lines 5486–5486 | namespace 6 | revision 18907 | 2016-02-06T13:32:36Z
-- [W005048 — File:UBixOS.png](corpus/wiki-14.md#w005048) · source lines 20284–20284 | namespace 6 | revision 30701 | 2026-06-08T16:20:03Z
+- [W005048 — File:UBixOS.png](corpus/wiki-14.md#w005048) · source lines 20076–20076 | namespace 6 | revision 30701 | 2026-06-08T16:20:03Z
 - [W004572 — File:UDOS.png](corpus/wiki-13.md#w004572) · source lines 14338–14338 | namespace 6 | revision 27043 | 2022-04-20T23:20:10Z
-- [W004939 — File:Ux.png](corpus/wiki-14.md#w004939) · source lines 13574–13574 | namespace 6 | revision 29549 | 2025-06-14T04:38:44Z
+- [W004939 — File:Ux.png](corpus/wiki-14.md#w004939) · source lines 13366–13366 | namespace 6 | revision 29549 | 2025-06-14T04:38:44Z
 - [W005078 — File:UX20260722-234105.png](corpus/wiki-15.md#w005078) · source lines 16–16 | namespace 6 | revision 30899 | 2026-07-22T15:54:18Z
 - [W004243 — File:VanadiumOS.png](corpus/wiki-12.md#w004243) · source lines 8663–8663 | namespace 6 | revision 22036 | 2018-01-04T10:04:45Z
-- [W003714 — File:Vector desktop.png](corpus/wiki-10.md#w003714) · source lines 14916–14916 | namespace 6 | revision 17512 | 2015-02-02T16:36:31Z
-- [W003760 — File:Vector shell.png](corpus/wiki-10.md#w003760) · source lines 17174–17174 | namespace 6 | revision 17848 | 2015-04-02T21:26:15Z
-- [W003713 — File:Vector.png](corpus/wiki-10.md#w003713) · source lines 14902–14902 | namespace 6 | revision 17489 | 2015-01-24T10:42:41Z
+- [W003714 — File:Vector desktop.png](corpus/wiki-10.md#w003714) · source lines 14771–14771 | namespace 6 | revision 17512 | 2015-02-02T16:36:31Z
+- [W003760 — File:Vector shell.png](corpus/wiki-10.md#w003760) · source lines 17029–17029 | namespace 6 | revision 17848 | 2015-04-02T21:26:15Z
+- [W003713 — File:Vector.png](corpus/wiki-10.md#w003713) · source lines 14757–14757 | namespace 6 | revision 17489 | 2015-01-24T10:42:41Z
 - [W003931 — File:Vga mode.gif](corpus/wiki-11.md#w003931) · source lines 8389–8389 | namespace 6 | revision 19409 | 2016-07-08T19:25:41Z
 - [W004871 — File:Vinix.png](corpus/wiki-14.md#w004871) · source lines 11423–11423 | namespace 6 | revision 28871 | 2024-05-26T17:48:46Z
 - [W004819 — File:VirtualBox BleskOS 28 09 2023 16 46 49.png](corpus/wiki-14.md#w004819) · source lines 9726–9726 | namespace 6 | revision 28336 | 2023-09-28T15:40:33Z
@@ -657,53 +524,38 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004283 — File:Vscode dbg2.PNG](corpus/wiki-12.md#w004283) · source lines 14291–14291 | namespace 6 | revision 22546 | 2018-08-03T22:45:52Z
 - [W004281 — File:Vscode debug.PNG](corpus/wiki-12.md#w004281) · source lines 14263–14263 | namespace 6 | revision 22543 | 2018-08-03T22:32:55Z
 - [W004569 — File:VT220 Irssi.jpg](corpus/wiki-13.md#w004569) · source lines 14296–14296 | namespace 6 | revision 25703 | 2021-02-19T12:09:28Z
-- [W003722 — File:Wataha 0.328.jpg](corpus/wiki-10.md#w003722) · source lines 15325–15325 | namespace 6 | revision 17620 | 2015-02-17T20:22:58Z
-- [W003723 — File:Wataha.net 0.312.gif](corpus/wiki-10.md#w003723) · source lines 15339–15339 | namespace 6 | revision 17623 | 2015-02-17T20:28:12Z
+- [W003722 — File:Wataha 0.328.jpg](corpus/wiki-10.md#w003722) · source lines 15180–15180 | namespace 6 | revision 17620 | 2015-02-17T20:22:58Z
+- [W003723 — File:Wataha.net 0.312.gif](corpus/wiki-10.md#w003723) · source lines 15194–15194 | namespace 6 | revision 17623 | 2015-02-17T20:28:12Z
 - [W003812 — File:Wataha.png](corpus/wiki-11.md#w003812) · source lines 2158–2158 | namespace 6 | revision 18297 | 2015-08-20T06:57:20Z
 - [W003893 — File:Win32 lpthandler exe 0000.jpg](corpus/wiki-11.md#w003893) · source lines 5987–5987 | namespace 6 | revision 19058 | 2016-04-09T04:51:54Z
-- [W004911 — File:Windows BSOD.png](corpus/wiki-14.md#w004911) · source lines 12213–12213 | namespace 6 | revision 29346 | 2025-01-23T16:58:01Z
+- [W004911 — File:Windows BSOD.png](corpus/wiki-14.md#w004911) · source lines 12005–12005 | namespace 6 | revision 29346 | 2025-01-23T16:58:01Z
 - [W004804 — File:Windows-Computer-Management.png](corpus/wiki-14.md#w004804) · source lines 9162–9162 | namespace 6 | revision 28213 | 2023-07-10T19:01:22Z
 - [W004805 — File:Windows-Create-VHD.png](corpus/wiki-14.md#w004805) · source lines 9176–9176 | namespace 6 | revision 28214 | 2023-07-10T19:03:33Z
-- [W005059 — File:Windows9xRunningOutVirtualMemory.jpg](corpus/wiki-14.md#w005059) · source lines 20780–20781 | namespace 6 | revision 30752 | 2026-06-15T09:47:57Z
+- [W005059 — File:Windows9xRunningOutVirtualMemory.jpg](corpus/wiki-14.md#w005059) · source lines 20572–20573 | namespace 6 | revision 30752 | 2026-06-15T09:47:57Z
 - [W003956 — File:Xbox-Console-Open-Drives.jpg](corpus/wiki-11.md#w003956) · source lines 9097–9097 | namespace 6 | revision 19646 | 2016-08-03T08:49:56Z
 - [W004857 — File:Xeneva2024March 5.png](corpus/wiki-14.md#w004857) · source lines 10815–10815 | namespace 6 | revision 28718 | 2024-03-30T03:03:31Z
 - [W004650 — FLATBOOT Barebones](corpus/wiki-14.md#w004650) · source lines 2138–2323 | namespace 0 | revision 30280 | 2026-03-16T17:59:26Z
-- [W003097 — Floating Point Number](corpus/wiki-07.md#w003097) · source lines 11542–11669 | namespace 0 | revision 30995 | 2026-09-30T17:10:30Z
-- [W003114 — Floats](corpus/wiki-07.md#w003114) · source lines 11999–11999 | namespace 0 | revision 12808 | 2012-02-22T20:30:24Z
+- [W003097 — Floating Point Number](corpus/wiki-07.md#w003097) · source lines 7427–7554 | namespace 0 | revision 30995 | 2026-09-30T17:10:30Z
+- [W003114 — Floats](corpus/wiki-07.md#w003114) · source lines 7884–7884 | namespace 0 | revision 12808 | 2012-02-22T20:30:24Z
 - [W003297 — Floppy](corpus/wiki-08.md#w003297) · source lines 10367–10367 | namespace 0 | revision 14123 | 2012-12-02T20:42:31Z
-- [W001458 — Floppy Disk Controller](corpus/wiki-01.md#w001458) · source lines 6876–7777 | namespace 0 | revision 28697 | 2024-03-12T03:43:00Z
-- [W003734 — Floppy Programming](corpus/wiki-10.md#w003734) · source lines 16183–16183 | namespace 0 | revision 17672 | 2015-03-02T15:34:48Z
-- [W003669 — Formatted Printing](corpus/wiki-10.md#w003669) · source lines 11940–12051 | namespace 0 | revision 30406 | 2026-03-24T22:11:31Z
-- [W002427 — FPU](corpus/wiki-05.md#w002427) · source lines 5675–5780 | namespace 0 | revision 29122 | 2024-06-08T14:58:12Z
+- [W003734 — Floppy Programming](corpus/wiki-10.md#w003734) · source lines 16038–16038 | namespace 0 | revision 17672 | 2015-03-02T15:34:48Z
+- [W003669 — Formatted Printing](corpus/wiki-10.md#w003669) · source lines 11924–12035 | namespace 0 | revision 30406 | 2026-03-24T22:11:31Z
 - [W003820 — Fractal Page Mapping](corpus/wiki-11.md#w003820) · source lines 2282–2297 | namespace 0 | revision 29409 | 2025-02-17T09:30:32Z
-- [W001994 — FreeBASIC](corpus/wiki-04.md#w001994) · source lines 2527–2570 | namespace 0 | revision 12296 | 2011-12-12T14:47:28Z
-- [W002155 — FreeBasic Bare Bones](corpus/wiki-04.md#w002155) · source lines 7010–7240 | namespace 0 | revision 30662 | 2026-05-28T15:43:25Z
-- [W003058 — FreeBasic Barebones](corpus/wiki-07.md#w003058) · source lines 9837–9837 | namespace 0 | revision 12309 | 2011-12-13T06:05:51Z
+- [W003058 — FreeBasic Barebones](corpus/wiki-07.md#w003058) · source lines 5722–5722 | namespace 0 | revision 12309 | 2011-12-13T06:05:51Z
 - [W004372 — FUSE](corpus/wiki-13.md#w004372) · source lines 2939–3077 | namespace 0 | revision 27939 | 2023-07-09T15:49:54Z
 - [W004378 — Game port](corpus/wiki-13.md#w004378) · source lines 3165–3345 | namespace 0 | revision 28285 | 2023-08-18T18:04:55Z
-- [W002894 — GameBoy Advance Barebones](corpus/wiki-07.md#w002894) · source lines 675–840 | namespace 0 | revision 24571 | 2020-04-08T20:31:54Z
-- [W002889 — GameBoy Advance Introduction](corpus/wiki-07.md#w002889) · source lines 602–661 | namespace 0 | revision 22870 | 2018-09-14T23:27:49Z
-- [W001698 — Garbage collection](corpus/wiki-02.md#w001698) · source lines 7838–7891 | namespace 0 | revision 19321 | 2016-06-02T20:59:53Z
 - [W004210 — Garbage Collection](corpus/wiki-12.md#w004210) · source lines 5137–5137 | namespace 0 | revision 21680 | 2017-11-12T19:31:04Z
-- [W001480 — GAS](corpus/wiki-01.md#w001480) · source lines 9399–9432 | namespace 0 | revision 20294 | 2017-01-26T21:05:28Z
-- [W001481 — GCC](corpus/wiki-01.md#w001481) · source lines 9446–9505 | namespace 0 | revision 27491 | 2022-11-18T21:23:12Z
 - [W003870 — GCC and Libc++](corpus/wiki-11.md#w003870) · source lines 5080–5212 | namespace 0 | revision 28088 | 2023-07-09T21:21:49Z
-- [W001824 — GCC Canadian Cross](corpus/wiki-03.md#w001824) · source lines 3430–3437 | namespace 0 | revision 22688 | 2018-09-10T01:13:02Z
-- [W003034 — GCC Cross Compiler](corpus/wiki-07.md#w003034) · source lines 8087–8087 | namespace 0 | revision 12001 | 2011-09-15T09:01:01Z
+- [W003034 — GCC Cross Compiler](corpus/wiki-07.md#w003034) · source lines 3972–3972 | namespace 0 | revision 12001 | 2011-09-15T09:01:01Z
 - [W003657 — GCC Stack Smashing Protector](corpus/wiki-10.md#w003657) · source lines 11667–11667 | namespace 0 | revision 16949 | 2014-10-22T23:28:49Z
-- [W001544 — GDB](corpus/wiki-02.md#w001544) · source lines 2128–2203 | namespace 0 | revision 28511 | 2023-12-13T07:13:30Z
 - [W004606 — GDC Cross-Compiler](corpus/wiki-13.md#w004606) · source lines 15814–15876 | namespace 0 | revision 28036 | 2023-07-09T18:46:46Z
-- [W001531 — GDT Tutorial](corpus/wiki-02.md#w001531) · source lines 719–1118 | namespace 0 | revision 30355 | 2026-03-18T19:41:25Z
 - [W004574 — General Protection Fault](corpus/wiki-13.md#w004574) · source lines 14367–14367 | namespace 0 | revision 25746 | 2021-03-11T23:15:59Z
 - [W004060 — Generic Interrrupt Controller](corpus/wiki-12.md#w004060) · source lines 993–993 | namespace 0 | revision 20795 | 2017-05-11T00:16:19Z
 - [W004059 — Generic Interrrupt Controller versions 3 and 4](corpus/wiki-12.md#w004059) · source lines 978–978 | namespace 0 | revision 20793 | 2017-05-11T00:15:34Z
 - [W004006 — Generic Interrupt Controller](corpus/wiki-11.md#w004006) · source lines 13376–13507 | namespace 0 | revision 28096 | 2023-07-09T21:32:12Z
 - [W004011 — Generic Interrupt Controller versions 3 and 4](corpus/wiki-11.md#w004011) · source lines 13571–13751 | namespace 0 | revision 30720 | 2026-06-11T00:24:39Z
-- [W001748 — Getting Started](corpus/wiki-03.md#w001748) · source lines 895–1020 | namespace 0 | revision 29110 | 2024-06-07T13:41:28Z
-- [W002603 — Getting to Ring 3](corpus/wiki-06.md#w002603) · source lines 1478–1722 | namespace 0 | revision 27736 | 2023-04-07T18:45:20Z
 - [W003834 — Getting VBE Mode Info](corpus/wiki-11.md#w003834) · source lines 3239–3239 | namespace 0 | revision 18659 | 2015-11-28T17:30:37Z
 - [W004746 — Git](corpus/wiki-14.md#w004746) · source lines 8150–8316 | namespace 0 | revision 30354 | 2026-03-18T19:40:10Z
-- [W001533 — Global Descriptor Table](corpus/wiki-02.md#w001533) · source lines 1132–1339 | namespace 0 | revision 29554 | 2025-06-16T22:22:03Z
 - [W004464 — GNAT Cross-Compiler](corpus/wiki-13.md#w004464) · source lines 8442–8780 | namespace 0 | revision 25437 | 2020-12-14T00:38:28Z
 - [W004531 — GNU-EFI](corpus/wiki-13.md#w004531) · source lines 12335–12456 | namespace 0 | revision 30353 | 2026-03-18T19:39:41Z
 - [W004556 — Go](corpus/wiki-13.md#w004556) · source lines 13553–13589 | namespace 0 | revision 29986 | 2026-02-12T17:10:33Z
@@ -714,310 +566,186 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004512 — GOP](corpus/wiki-13.md#w004512) · source lines 11082–11238 | namespace 0 | revision 30351 | 2026-03-18T19:37:13Z
 - [W004661 — GPF](corpus/wiki-14.md#w004661) · source lines 2567–2567 | namespace 0 | revision 26594 | 2021-10-25T02:30:35Z
 - [W004664 — Gpf](corpus/wiki-14.md#w004664) · source lines 2612–2612 | namespace 0 | revision 29868 | 2026-01-12T02:17:04Z
-- [W003126 — GPT](corpus/wiki-07.md#w003126) · source lines 12203–12341 | namespace 0 | revision 27892 | 2023-07-09T04:40:45Z
+- [W003126 — GPT](corpus/wiki-07.md#w003126) · source lines 8088–8226 | namespace 0 | revision 27892 | 2023-07-09T04:40:45Z
 - [W004822 — GPU](corpus/wiki-14.md#w004822) · source lines 9770–9770 | namespace 0 | revision 28367 | 2023-10-04T12:07:15Z
 - [W004024 — Graphics stack](corpus/wiki-11.md#w004024) · source lines 14809–14894 | namespace 0 | revision 28083 | 2023-07-09T21:10:40Z
-- [W002803 — GRUB](corpus/wiki-06.md#w002803) · source lines 9911–10277 | namespace 0 | revision 30711 | 2026-06-10T11:30:45Z
 - [W003939 — GRUB 2](corpus/wiki-11.md#w003939) · source lines 8857–8857 | namespace 0 | revision 19452 | 2016-07-14T15:14:48Z
-- [W002713 — Grub Error 13](corpus/wiki-06.md#w002713) · source lines 5567–5639 | namespace 0 | revision 30350 | 2026-03-18T19:36:16Z
-- [W001432 — GRUB Legacy](corpus/wiki-01.md#w001432) · source lines 4137–4352 | namespace 0 | revision 23075 | 2018-11-10T20:53:38Z
-- [W002848 — GRUB2](corpus/wiki-06.md#w002848) · source lines 13989–13989 | namespace 0 | revision 20683 | 2017-04-10T17:40:27Z
-- [W002346 — GUI](corpus/wiki-05.md#w002346) · source lines 2645–2777 | namespace 0 | revision 26818 | 2021-12-30T10:55:02Z
-- [W002272 — Gujin](corpus/wiki-05.md#w002272) · source lines 991–1249 | namespace 0 | revision 30357 | 2026-03-18T19:43:22Z
-- [W003698 — Hard Build System](corpus/wiki-10.md#w003698) · source lines 14276–14420 | namespace 0 | revision 29647 | 2025-09-13T09:28:47Z
-- [W002768 — Hard disks](corpus/wiki-06.md#w002768) · source lines 7788–7788 | namespace 0 | revision 20689 | 2017-04-10T17:43:11Z
-- [W002037 — Hardware Abstraction Layer](corpus/wiki-04.md#w002037) · source lines 3496–3503 | namespace 0 | revision 29462 | 2025-04-07T15:58:17Z
-- [W002702 — Haskell](corpus/wiki-06.md#w002702) · source lines 5345–5375 | namespace 0 | revision 31040 | 2026-10-23T17:14:32Z
+- [W003698 — Hard Build System](corpus/wiki-10.md#w003698) · source lines 14131–14275 | namespace 0 | revision 29647 | 2025-09-13T09:28:47Z
 - [W003819 — HD Audio](corpus/wiki-11.md#w003819) · source lines 2268–2268 | namespace 0 | revision 18391 | 2015-10-13T14:00:03Z
 - [W003818 — HDAudio](corpus/wiki-11.md#w003818) · source lines 2253–2253 | namespace 0 | revision 18390 | 2015-10-13T13:59:24Z
 - [W003822 — Hdaudio](corpus/wiki-11.md#w003822) · source lines 2328–2328 | namespace 0 | revision 18439 | 2015-11-03T22:24:07Z
 - [W003452 — Heap](corpus/wiki-09.md#w003452) · source lines 5790–5813 | namespace 0 | revision 15620 | 2014-02-21T23:16:16Z
 - [W003293 — Henriavelabarbe:D barebone with ldc2](corpus/wiki-08.md#w003293) · source lines 9970–10310 | namespace 0 | revision 22661 | 2018-09-10T00:02:43Z
-- [W001455 — Hexadecimal Notation](corpus/wiki-01.md#w001455) · source lines 6739–6830 | namespace 0 | revision 29869 | 2026-01-12T02:51:39Z
-- [W002947 — Hexeditor](corpus/wiki-07.md#w002947) · source lines 2787–2801 | namespace 0 | revision 28470 | 2023-11-16T15:47:35Z
-- [W002769 — HFS](corpus/wiki-06.md#w002769) · source lines 7802–7808 | namespace 0 | revision 30689 | 2026-06-03T20:32:09Z
-- [W002770 — HFS+](corpus/wiki-06.md#w002770) · source lines 7822–7832 | namespace 0 | revision 18331 | 2015-09-01T22:29:12Z
-- [W002957 — Hierarchical VFS Theory](corpus/wiki-07.md#w002957) · source lines 3031–3117 | namespace 0 | revision 27996 | 2023-07-09T17:40:12Z
 - [W004291 — HiFive-1 Bare Bones](corpus/wiki-12.md#w004291) · source lines 15812–16178 | namespace 0 | revision 30458 | 2026-04-06T15:40:25Z
 - [W003944 — Higher Half bare bones](corpus/wiki-11.md#w003944) · source lines 8930–8930 | namespace 0 | revision 19518 | 2016-07-22T14:07:48Z
 - [W003947 — Higher Half Bare Bones](corpus/wiki-11.md#w003947) · source lines 8945–8945 | namespace 0 | revision 30682 | 2026-06-03T11:15:19Z
-- [W001868 — Higher Half Kernel](corpus/wiki-03.md#w001868) · source lines 4571–4609 | namespace 0 | revision 30637 | 2026-05-27T07:15:31Z
-- [W005041 — Higher Half x86 Bare Bones](corpus/wiki-14.md#w005041) · source lines 19407–19407 | namespace 0 | revision 30654 | 2026-05-28T12:50:08Z
-- [W001745 — Higher Half x86 Bare Bones (Backup)](corpus/wiki-03.md#w001745) · source lines 575–748 | namespace 0 | revision 23056 | 2018-10-27T19:39:13Z
+- [W005041 — Higher Half x86 Bare Bones](corpus/wiki-14.md#w005041) · source lines 19199–19199 | namespace 0 | revision 30654 | 2026-05-28T12:50:08Z
 - [W003850 — Historical Notes on CISC and RISC](corpus/wiki-11.md#w003850) · source lines 4365–4409 | namespace 0 | revision 30409 | 2026-03-24T22:16:35Z
-- [W001409 — History](corpus/wiki-01.md#w001409) · source lines 3218–3270 | namespace 0 | revision 30565 | 2026-05-06T21:21:54Z
 - [W003458 — Host Triplet](corpus/wiki-09.md#w003458) · source lines 6700–6700 | namespace 0 | revision 15660 | 2014-02-26T19:06:33Z
 - [W003637 — Hosted GCC Cross-Compiler](corpus/wiki-10.md#w003637) · source lines 10965–11081 | namespace 0 | revision 30283 | 2026-03-16T18:03:27Z
-- [W002565 — How do I set a graphics mode](corpus/wiki-05.md#w002565) · source lines 10009–10034 | namespace 0 | revision 25183 | 2020-09-17T16:21:17Z
 - [W003372 — How Do I Use A Debugger With My OS](corpus/wiki-09.md#w003372) · source lines 182–183 | namespace 0 | revision 14839 | 2013-06-05T16:45:48Z
-- [W001896 — How kernel, compiler, and C library work together](corpus/wiki-03.md#w001896) · source lines 5444–5513 | namespace 0 | revision 27935 | 2023-07-09T15:07:12Z
 - [W003378 — HPET](corpus/wiki-09.md#w003378) · source lines 351–730 | namespace 0 | revision 30935 | 2026-09-01T14:51:09Z
-- [W001507 — HPFS](corpus/wiki-01.md#w001507) · source lines 12999–13015 | namespace 0 | revision 30688 | 2026-06-03T20:31:41Z
-- [W004977 — HPPA](corpus/wiki-14.md#w004977) · source lines 14903–14903 | namespace 0 | revision 29890 | 2026-01-12T21:16:53Z
-- [W002695 — Hybrid Kernel](corpus/wiki-06.md#w002695) · source lines 5025–5039 | namespace 0 | revision 30585 | 2026-05-19T18:12:29Z
+- [W004977 — HPPA](corpus/wiki-14.md#w004977) · source lines 14695–14695 | namespace 0 | revision 29890 | 2026-01-12T21:16:53Z
 - [W003847 — I Cant Get Interrupts Working](corpus/wiki-11.md#w003847) · source lines 3782–3782 | namespace 0 | revision 18731 | 2015-12-26T12:16:00Z
-- [W003710 — I have followed a tutorial and it does not work](corpus/wiki-10.md#w003710) · source lines 14861–14873 | namespace 0 | revision 28081 | 2023-07-09T21:04:15Z
-- [W002715 — I use a Custom Filesystem - What Bootloader Solution is right for me?](corpus/wiki-06.md#w002715) · source lines 5820–5869 | namespace 0 | revision 28121 | 2023-07-10T02:30:35Z
+- [W003710 — I have followed a tutorial and it does not work](corpus/wiki-10.md#w003710) · source lines 14716–14728 | namespace 0 | revision 28081 | 2023-07-09T21:04:15Z
 - [W003186 — I/O APIC](corpus/wiki-08.md#w003186) · source lines 5466–5466 | namespace 0 | revision 13361 | 2012-05-13T21:30:15Z
-- [W003132 — I/O Ports](corpus/wiki-07.md#w003132) · source lines 12686–12794 | namespace 0 | revision 29787 | 2025-12-12T20:06:08Z
-- [W003135 — I/O ports](corpus/wiki-07.md#w003135) · source lines 12845–12845 | namespace 0 | revision 12939 | 2012-03-07T18:37:17Z
-- [W005021 — I2C](corpus/wiki-14.md#w005021) · source lines 18365–18365 | namespace 0 | revision 30454 | 2026-04-05T17:55:29Z
+- [W003132 — I/O Ports](corpus/wiki-07.md#w003132) · source lines 8571–8679 | namespace 0 | revision 29787 | 2025-12-12T20:06:08Z
+- [W003135 — I/O ports](corpus/wiki-07.md#w003135) · source lines 8730–8730 | namespace 0 | revision 12939 | 2012-03-07T18:37:17Z
+- [W005021 — I2C](corpus/wiki-14.md#w005021) · source lines 18157–18157 | namespace 0 | revision 30454 | 2026-04-05T17:55:29Z
 - [W003160 — I8042 PS/2 Controller](corpus/wiki-08.md#w003160) · source lines 597–1136 | namespace 0 | revision 30586 | 2026-05-20T07:46:42Z
-- [W002772 — IA-64](corpus/wiki-06.md#w002772) · source lines 7846–7888 | namespace 0 | revision 30370 | 2026-03-22T23:17:15Z
-- [W001897 — IA32 Architecture Family](corpus/wiki-03.md#w001897) · source lines 5527–6051 | namespace 0 | revision 22159 | 2018-02-21T05:15:22Z
 - [W005085 — IBM Mainframe architecture](corpus/wiki-15.md#w005085) · source lines 422–584 | namespace 0 | revision 30934 | 2026-09-01T00:37:40Z
 - [W003844 — Ich](corpus/wiki-11.md#w003844) · source lines 3672–3672 | namespace 0 | revision 18713 | 2015-12-15T22:53:30Z
 - [W003915 — ICMP](corpus/wiki-11.md#w003915) · source lines 7715–7715 | namespace 0 | revision 19281 | 2016-05-28T12:20:27Z
 - [W003380 — IDE](corpus/wiki-09.md#w003380) · source lines 775–775 | namespace 0 | revision 14930 | 2013-07-12T15:14:16Z
-- [W005057 — Identity Paging](corpus/wiki-14.md#w005057) · source lines 20750–20750 | namespace 0 | revision 30741 | 2026-06-12T23:18:57Z
-- [W003087 — IDT problems](corpus/wiki-07.md#w003087) · source lines 10437–10437 | namespace 0 | revision 19308 | 2016-06-02T09:49:35Z
+- [W005057 — Identity Paging](corpus/wiki-14.md#w005057) · source lines 20542–20542 | namespace 0 | revision 30741 | 2026-06-12T23:18:57Z
+- [W003087 — IDT problems](corpus/wiki-07.md#w003087) · source lines 6322–6322 | namespace 0 | revision 19308 | 2016-06-02T09:49:35Z
 - [W003988 — Implementing Conditional Statements And Loops](corpus/wiki-11.md#w003988) · source lines 10693–10693 | namespace 0 | revision 19915 | 2016-10-27T19:16:50Z
-- [W003725 — Implications of writing a freestanding C project](corpus/wiki-10.md#w003725) · source lines 15367–15394 | namespace 0 | revision 29429 | 2025-03-06T11:59:57Z
+- [W003725 — Implications of writing a freestanding C project](corpus/wiki-10.md#w003725) · source lines 15222–15249 | namespace 0 | revision 29429 | 2025-03-06T11:59:57Z
 - [W004851 — Initramfs](corpus/wiki-14.md#w004851) · source lines 10449–10449 | namespace 0 | revision 28686 | 2024-03-04T16:18:11Z
 - [W003194 — Initrd](corpus/wiki-08.md#w003194) · source lines 5919–5963 | namespace 0 | revision 28032 | 2023-07-09T18:43:01Z
-- [W001706 — Inline Assembly](corpus/wiki-02.md#w001706) · source lines 8124–8384 | namespace 0 | revision 30389 | 2026-03-23T13:58:23Z
 - [W003437 — Inline assembly](corpus/wiki-09.md#w003437) · source lines 3662–3662 | namespace 0 | revision 15500 | 2013-12-30T15:54:03Z
-- [W001707 — Inline Assembly/Examples](corpus/wiki-02.md#w001707) · source lines 8398–8679 | namespace 0 | revision 28596 | 2024-02-01T10:49:24Z
 - [W004068 — Inline Functions in C](corpus/wiki-12.md#w004068) · source lines 1859–1894 | namespace 0 | revision 21003 | 2017-07-25T20:42:03Z
 - [W003856 — Instruction Set Architecture](corpus/wiki-11.md#w003856) · source lines 4782–4832 | namespace 0 | revision 27928 | 2023-07-09T14:57:55Z
 - [W003854 — Instruction Set Architectures](corpus/wiki-11.md#w003854) · source lines 4516–4516 | namespace 0 | revision 18783 | 2016-01-07T00:40:17Z
-- [W005012 — INT 13h](corpus/wiki-14.md#w005012) · source lines 17734–17734 | namespace 0 | revision 30184 | 2026-03-10T20:48:07Z
-- [W002789 — Intel 8254x](corpus/wiki-06.md#w002789) · source lines 8452–9748 | namespace 0 | revision 30346 | 2026-03-17T21:07:33Z
-- [W004994 — Intel 82599](corpus/wiki-14.md#w004994) · source lines 16969–17225 | namespace 0 | revision 30567 | 2026-05-08T10:32:15Z
+- [W005012 — INT 13h](corpus/wiki-14.md#w005012) · source lines 17526–17526 | namespace 0 | revision 30184 | 2026-03-10T20:48:07Z
+- [W004994 — Intel 82599](corpus/wiki-14.md#w004994) · source lines 16761–17017 | namespace 0 | revision 30567 | 2026-05-08T10:32:15Z
 - [W004064 — Intel Advanced Encryption Standard New Instructions](corpus/wiki-12.md#w004064) · source lines 1644–1672 | namespace 0 | revision 29083 | 2024-06-07T13:37:37Z
 - [W004278 — Intel Dual Band Wireless](corpus/wiki-12.md#w004278) · source lines 13700–14046 | namespace 0 | revision 30414 | 2026-03-25T12:34:42Z
-- [W003768 — Intel Ethernet i217](corpus/wiki-10.md#w003768) · source lines 17342–18078 | namespace 0 | revision 27712 | 2023-03-30T20:11:25Z
+- [W003768 — Intel Ethernet i217](corpus/wiki-10.md#w003768) · source lines 17197–17933 | namespace 0 | revision 27712 | 2023-03-30T20:11:25Z
 - [W004023 — Intel HD Graphics](corpus/wiki-11.md#w004023) · source lines 14520–14795 | namespace 0 | revision 30452 | 2026-04-05T17:39:15Z
 - [W003313 — Intel High Definition Audio](corpus/wiki-08.md#w003313) · source lines 12059–12584 | namespace 0 | revision 30627 | 2026-05-26T15:09:57Z
 - [W003832 — Intel I/O Controller Hub](corpus/wiki-11.md#w003832) · source lines 3022–3033 | namespace 0 | revision 30196 | 2026-03-11T04:01:42Z
-- [W004995 — Intel NICs](corpus/wiki-14.md#w004995) · source lines 17239–17410 | namespace 0 | revision 30075 | 2026-02-26T09:05:44Z
-- [W005063 — Intel VT-d](corpus/wiki-14.md#w005063) · source lines 20863–21002 | namespace 0 | revision 30803 | 2026-06-20T21:39:56Z
+- [W004995 — Intel NICs](corpus/wiki-14.md#w004995) · source lines 17031–17202 | namespace 0 | revision 30075 | 2026-02-26T09:05:44Z
+- [W005063 — Intel VT-d](corpus/wiki-14.md#w005063) · source lines 20655–20794 | namespace 0 | revision 30803 | 2026-06-20T21:39:56Z
 - [W004472 — Internal Kernel Debugger](corpus/wiki-13.md#w004472) · source lines 9154–9170 | namespace 0 | revision 29625 | 2025-08-22T00:03:46Z
 - [W003894 — Interrupt Service Routine](corpus/wiki-11.md#w003894) · source lines 6002–6002 | namespace 0 | revision 19066 | 2016-04-11T06:54:15Z
-- [W001719 — Interrupt Service Routines](corpus/wiki-02.md#w001719) · source lines 9561–9821 | namespace 0 | revision 30979 | 2026-09-27T19:56:54Z
-- [W005050 — Interrupt Translation Service](corpus/wiki-14.md#w005050) · source lines 20315–20637 | namespace 0 | revision 30730 | 2026-06-11T19:18:27Z
-- [W001550 — Interrupt Vector Table](corpus/wiki-02.md#w001550) · source lines 2217–2449 | namespace 0 | revision 30918 | 2026-08-22T04:25:58Z
-- [W005060 — Interrupts](corpus/wiki-14.md#w005060) · source lines 20796–20796 | namespace 0 | revision 30756 | 2026-06-15T16:30:27Z
+- [W005050 — Interrupt Translation Service](corpus/wiki-14.md#w005050) · source lines 20107–20429 | namespace 0 | revision 30730 | 2026-06-11T19:18:27Z
+- [W005060 — Interrupts](corpus/wiki-14.md#w005060) · source lines 20588–20588 | namespace 0 | revision 30756 | 2026-06-15T16:30:27Z
 - [W004320 — Interrupts Tutorial](corpus/wiki-12.md#w004320) · source lines 16593–16806 | namespace 0 | revision 29118 | 2024-06-08T07:23:54Z
 - [W004602 — Interrupts tutorial](corpus/wiki-13.md#w004602) · source lines 15743–15743 | namespace 0 | revision 26024 | 2021-05-30T20:50:23Z
-- [W001852 — Introduction](corpus/wiki-03.md#w001852) · source lines 4153–4259 | namespace 0 | revision 30898 | 2026-07-22T01:54:03Z
-- [W002434 — IOAPIC](corpus/wiki-05.md#w002434) · source lines 5904–6182 | namespace 0 | revision 30694 | 2026-06-07T16:19:01Z
-- [W005001 — IOMMU](corpus/wiki-14.md#w005001) · source lines 17498–17518 | namespace 0 | revision 30116 | 2026-03-03T15:35:16Z
+- [W005001 — IOMMU](corpus/wiki-14.md#w005001) · source lines 17290–17310 | namespace 0 | revision 30116 | 2026-03-03T15:35:16Z
 - [W003424 — IPC Data Copying methods](corpus/wiki-09.md#w003424) · source lines 2719–2784 | namespace 0 | revision 28094 | 2023-07-09T21:29:39Z
-- [W005069 — IPL and Loading your kernel](corpus/wiki-14.md#w005069) · source lines 21250–21569 | namespace 0 | revision 30811 | 2026-06-23T02:07:13Z
-- [W002187 — ISA](corpus/wiki-04.md#w002187) · source lines 8248–8413 | namespace 0 | revision 30189 | 2026-03-11T02:45:58Z
-- [W001467 — ISA DMA](corpus/wiki-01.md#w001467) · source lines 8128–8679 | namespace 0 | revision 30347 | 2026-03-17T21:08:14Z
-- [W002211 — ISO 9660](corpus/wiki-04.md#w002211) · source lines 8609–9087 | namespace 0 | revision 29375 | 2025-02-06T23:03:34Z
-- [W004979 — Itanium](corpus/wiki-14.md#w004979) · source lines 14932–14932 | namespace 0 | revision 29906 | 2026-01-20T19:52:44Z
-- [W004991 — Iwlwifi](corpus/wiki-14.md#w004991) · source lines 16238–16856 | namespace 0 | revision 30192 | 2026-03-11T02:53:27Z
-- [W005020 — I²C](corpus/wiki-14.md#w005020) · source lines 18341–18350 | namespace 0 | revision 30453 | 2026-04-05T17:54:47Z
+- [W005069 — IPL and Loading your kernel](corpus/wiki-14.md#w005069) · source lines 21042–21361 | namespace 0 | revision 30811 | 2026-06-23T02:07:13Z
+- [W004979 — Itanium](corpus/wiki-14.md#w004979) · source lines 14724–14724 | namespace 0 | revision 29906 | 2026-01-20T19:52:44Z
+- [W004991 — Iwlwifi](corpus/wiki-14.md#w004991) · source lines 16030–16648 | namespace 0 | revision 30192 | 2026-03-11T02:53:27Z
+- [W005020 — I²C](corpus/wiki-14.md#w005020) · source lines 18133–18142 | namespace 0 | revision 30453 | 2026-04-05T17:54:47Z
 - [W003461 — James Molloy's Known Bugs](corpus/wiki-09.md#w003461) · source lines 7016–7016 | namespace 0 | revision 15695 | 2014-03-07T07:16:33Z
 - [W003459 — James Molloy's Tutorial Known Bugs](corpus/wiki-09.md#w003459) · source lines 6714–6983 | namespace 0 | revision 25869 | 2021-05-18T22:17:05Z
-- [W001580 — James T. Klik](corpus/wiki-02.md#w001580) · source lines 4507–4575 | namespace 0 | revision 24652 | 2020-05-07T19:02:24Z
 - [W003831 — Java For Starters](corpus/wiki-11.md#w003831) · source lines 2822–3008 | namespace 0 | revision 27951 | 2023-07-09T16:06:01Z
 - [W003849 — Java Primer](corpus/wiki-11.md#w003849) · source lines 3811–4351 | namespace 0 | revision 28229 | 2023-07-10T20:34:16Z
 - [W004523 — Jbd2](corpus/wiki-13.md#w004523) · source lines 12162–12166 | namespace 0 | revision 27954 | 2023-07-09T16:08:12Z
 - [W003633 — JFFS2](corpus/wiki-10.md#w003633) · source lines 7730–7743 | namespace 0 | revision 30942 | 2026-09-04T15:46:18Z
-- [W001499 — JLoc](corpus/wiki-01.md#w001499) · source lines 11617–11638 | namespace 0 | revision 30984 | 2026-09-28T14:17:30Z
-- [W002775 — Joliet](corpus/wiki-06.md#w002775) · source lines 7902–7918 | namespace 0 | revision 27897 | 2023-07-09T04:48:05Z
-- [W003000 — Journaling](corpus/wiki-07.md#w003000) · source lines 4822–4879 | namespace 0 | revision 27725 | 2023-04-02T22:31:31Z
+- [W003000 — Journaling](corpus/wiki-07.md#w003000) · source lines 723–780 | namespace 0 | revision 27725 | 2023-04-02T22:31:31Z
 - [W004399 — Joystick](corpus/wiki-13.md#w004399) · source lines 4437–4437 | namespace 0 | revision 23756 | 2019-07-13T20:35:16Z
-- [W002929 — Julian Day Number](corpus/wiki-07.md#w002929) · source lines 2258–2374 | namespace 0 | revision 24946 | 2020-06-26T14:01:16Z
-- [W002436 — JWasm](corpus/wiki-05.md#w002436) · source lines 6267–6438 | namespace 0 | revision 21651 | 2017-10-25T22:25:31Z
-- [W002317 — KBC](corpus/wiki-05.md#w002317) · source lines 2032–2032 | namespace 0 | revision 17682 | 2015-03-02T16:19:02Z
-- [W002697 — Kernel](corpus/wiki-06.md#w002697) · source lines 5053–5093 | namespace 0 | revision 11619 | 2011-06-13T09:17:47Z
 - [W004503 — Kernel Multitasking](corpus/wiki-13.md#w004503) · source lines 10808–10933 | namespace 0 | revision 30655 | 2026-05-28T14:09:53Z
 - [W004470 — Kernel Panic](corpus/wiki-13.md#w004470) · source lines 8864–8950 | namespace 0 | revision 29939 | 2026-01-30T17:29:41Z
-- [W002701 — Kernel Stdio Theory](corpus/wiki-06.md#w002701) · source lines 5240–5331 | namespace 0 | revision 28519 | 2023-12-13T08:05:24Z
-- [W002834 — Keyboard](corpus/wiki-06.md#w002834) · source lines 13599–13599 | namespace 0 | revision 17288 | 2014-12-03T22:46:04Z
-- [W002095 — Keyboard Controller](corpus/wiki-04.md#w002095) · source lines 5306–5306 | namespace 0 | revision 17781 | 2015-03-11T18:35:02Z
-- [W004918 — KVM](corpus/wiki-14.md#w004918) · source lines 12736–12743 | namespace 0 | revision 29407 | 2025-02-17T09:11:52Z
-- [W002817 — L4](corpus/wiki-06.md#w002817) · source lines 13080–13093 | namespace 0 | revision 28026 | 2023-07-09T18:12:09Z
+- [W004918 — KVM](corpus/wiki-14.md#w004918) · source lines 12528–12535 | namespace 0 | revision 29407 | 2025-02-17T09:11:52Z
 - [W004607 — LAI](corpus/wiki-13.md#w004607) · source lines 15890–16050 | namespace 0 | revision 31024 | 2026-10-15T12:25:08Z
 - [W004610 — Lai](corpus/wiki-13.md#w004610) · source lines 16084–16084 | namespace 0 | revision 26044 | 2021-06-01T06:03:41Z
-- [W001680 — Languages](corpus/wiki-02.md#w001680) · source lines 6623–6677 | namespace 0 | revision 27206 | 2022-07-01T04:41:39Z
 - [W004812 — LAPIC](corpus/wiki-14.md#w004812) · source lines 9386–9386 | namespace 0 | revision 28282 | 2023-08-16T22:23:38Z
-- [W005003 — LBA](corpus/wiki-14.md#w005003) · source lines 17548–17548 | namespace 0 | revision 30141 | 2026-03-05T16:54:34Z
-- [W001496 — LD](corpus/wiki-01.md#w001496) · source lines 11499–11572 | namespace 0 | revision 27591 | 2023-01-15T00:03:15Z
+- [W005003 — LBA](corpus/wiki-14.md#w005003) · source lines 17340–17340 | namespace 0 | revision 30141 | 2026-03-05T16:54:34Z
 - [W004696 — LDT](corpus/wiki-14.md#w004696) · source lines 4496–4496 | namespace 0 | revision 26961 | 2022-02-16T13:45:55Z
-- [W001958 — LE](corpus/wiki-04.md#w001958) · source lines 984–997 | namespace 0 | revision 30374 | 2026-03-22T23:32:17Z
-- [W002851 — LEAN](corpus/wiki-06.md#w002851) · source lines 14003–14237 | namespace 0 | revision 27486 | 2022-11-09T22:15:35Z
-- [W002703 — Learning 80x86 Assembly](corpus/wiki-06.md#w002703) · source lines 5389–5428 | namespace 0 | revision 27910 | 2023-07-09T05:04:05Z
-- [W003705 — Lexical Analyzer](corpus/wiki-10.md#w003705) · source lines 14492–14556 | namespace 0 | revision 30322 | 2026-03-17T19:07:57Z
+- [W003705 — Lexical Analyzer](corpus/wiki-10.md#w003705) · source lines 14347–14411 | namespace 0 | revision 30322 | 2026-03-17T19:07:57Z
 - [W003848 — LGDT](corpus/wiki-11.md#w003848) · source lines 3797–3797 | namespace 0 | revision 23545 | 2019-04-03T19:29:45Z
 - [W004404 — Libc](corpus/wiki-13.md#w004404) · source lines 4745–4745 | namespace 0 | revision 23811 | 2019-08-12T08:34:19Z
 - [W003457 — Libgcc](corpus/wiki-09.md#w003457) · source lines 6591–6685 | namespace 0 | revision 30323 | 2026-03-17T19:08:33Z
 - [W003615 — Libgcc without red zone](corpus/wiki-10.md#w003615) · source lines 6579–6668 | namespace 0 | revision 28491 | 2023-12-05T12:37:20Z
-- [W001912 — Library Calls](corpus/wiki-03.md#w001912) · source lines 9996–10080 | namespace 0 | revision 28159 | 2023-07-10T14:40:06Z
-- [W004903 — Libreboot](corpus/wiki-14.md#w004903) · source lines 12074–12092 | namespace 0 | revision 30563 | 2026-05-06T13:30:09Z
-- [W002160 — Libsupcxx](corpus/wiki-04.md#w002160) · source lines 7277–7356 | namespace 0 | revision 17502 | 2015-01-28T12:50:16Z
-- [W001907 — LILO](corpus/wiki-03.md#w001907) · source lines 9177–9188 | namespace 0 | revision 17713 | 2015-03-03T15:18:58Z
+- [W004903 — Libreboot](corpus/wiki-14.md#w004903) · source lines 11866–11884 | namespace 0 | revision 30563 | 2026-05-06T13:30:09Z
 - [W004530 — Limine](corpus/wiki-13.md#w004530) · source lines 12288–12321 | namespace 0 | revision 30493 | 2026-04-18T12:40:08Z
 - [W004702 — Limine Bare Bones](corpus/wiki-14.md#w004702) · source lines 4988–5567 | namespace 0 | revision 30950 | 2026-09-15T06:39:45Z
-- [W005017 — Linear Executable](corpus/wiki-14.md#w005017) · source lines 17812–17812 | namespace 0 | revision 30375 | 2026-03-22T23:32:50Z
+- [W005017 — Linear Executable](corpus/wiki-14.md#w005017) · source lines 17604–17604 | namespace 0 | revision 30375 | 2026-03-22T23:32:50Z
 - [W004726 — Lingemu](corpus/wiki-14.md#w004726) · source lines 7591–7597 | namespace 0 | revision 28097 | 2023-07-09T22:34:09Z
-- [W001501 — Link](corpus/wiki-01.md#w001501) · source lines 11689–11703 | namespace 0 | revision 22691 | 2018-09-10T01:16:14Z
-- [W001908 — Link Archiver](corpus/wiki-03.md#w001908) · source lines 9202–9228 | namespace 0 | revision 19525 | 2016-07-22T19:42:53Z
 - [W004536 — Linker Script](corpus/wiki-13.md#w004536) · source lines 12555–12555 | namespace 0 | revision 25280 | 2020-10-29T21:06:17Z
-- [W002604 — Linker Scripts](corpus/wiki-06.md#w002604) · source lines 1736–1925 | namespace 0 | revision 30365 | 2026-03-22T17:18:01Z
-- [W001495 — Linkers](corpus/wiki-01.md#w001495) · source lines 11439–11485 | namespace 0 | revision 25052 | 2020-08-10T05:21:16Z
-- [W001582 — Lino Commando](corpus/wiki-02.md#w001582) · source lines 4657–4704 | namespace 0 | revision 26660 | 2021-11-07T17:09:25Z
-- [W003766 — Linux](corpus/wiki-10.md#w003766) · source lines 17282–17282 | namespace 0 | revision 17876 | 2015-04-12T10:48:52Z
-- [W005049 — Linux Boot Protocol](corpus/wiki-14.md#w005049) · source lines 20298–20301 | namespace 0 | revision 30708 | 2026-06-10T01:43:55Z
-- [W002209 — Linux Kernel Primer](corpus/wiki-04.md#w002209) · source lines 8509–8595 | namespace 0 | revision 28235 | 2023-07-10T22:02:54Z
-- [W002207 — List of editors](corpus/wiki-04.md#w002207) · source lines 8465–8495 | namespace 0 | revision 26190 | 2021-07-17T08:44:37Z
-- [W003745 — Little-endian](corpus/wiki-10.md#w003745) · source lines 16872–16872 | namespace 0 | revision 17960 | 2015-04-29T19:03:01Z
+- [W003766 — Linux](corpus/wiki-10.md#w003766) · source lines 17137–17137 | namespace 0 | revision 17876 | 2015-04-12T10:48:52Z
+- [W005049 — Linux Boot Protocol](corpus/wiki-14.md#w005049) · source lines 20090–20093 | namespace 0 | revision 30708 | 2026-06-10T01:43:55Z
+- [W003745 — Little-endian](corpus/wiki-10.md#w003745) · source lines 16727–16727 | namespace 0 | revision 17960 | 2015-04-29T19:03:01Z
 - [W004199 — LLVM](corpus/wiki-12.md#w004199) · source lines 4141–4165 | namespace 0 | revision 26382 | 2021-09-06T12:43:56Z
-- [W002968 — LLVM Cross-Compiler](corpus/wiki-07.md#w002968) · source lines 3342–3479 | namespace 0 | revision 27941 | 2023-07-09T15:53:37Z
-- [W002367 — Loading a Process](corpus/wiki-05.md#w002367) · source lines 4479–4546 | namespace 0 | revision 28561 | 2024-01-16T16:00:45Z
 - [W004537 — Loading files under UEFI](corpus/wiki-13.md#w004537) · source lines 12569–12668 | namespace 0 | revision 30859 | 2026-07-07T17:24:59Z
 - [W004575 — Loading Icons](corpus/wiki-13.md#w004575) · source lines 14381–14559 | namespace 0 | revision 28586 | 2024-01-31T08:23:18Z
 - [W003916 — Local Descriptor Table](corpus/wiki-11.md#w003916) · source lines 7729–7786 | namespace 0 | revision 28315 | 2023-09-23T22:21:53Z
-- [W002970 — Logical Block Addressing](corpus/wiki-07.md#w002970) · source lines 3533–3562 | namespace 0 | revision 30324 | 2026-03-17T19:08:59Z
-- [W001598 — Loopback Device](corpus/wiki-02.md#w001598) · source lines 4789–5188 | namespace 0 | revision 20229 | 2017-01-23T00:55:43Z
 - [W003302 — Low Pin Count](corpus/wiki-08.md#w003302) · source lines 10635–10642 | namespace 0 | revision 28064 | 2023-07-09T20:32:06Z
 - [W005098 — Lowcore and Prefixing](corpus/wiki-15.md#w005098) · source lines 932–1246 | namespace 0 | revision 31008 | 2026-10-10T08:17:44Z
 - [W003925 — LPT](corpus/wiki-11.md#w003925) · source lines 8044–8044 | namespace 0 | revision 19348 | 2016-06-11T20:46:58Z
 - [W004274 — Lua](corpus/wiki-12.md#w004274) · source lines 11215–11357 | namespace 0 | revision 30247 | 2026-03-16T15:47:37Z
-- [W002873 — M68k Overview](corpus/wiki-07.md#w002873) · source lines 16–59 | namespace 0 | revision 28394 | 2023-10-14T21:18:28Z
 - [W003785 — Mac OS X](corpus/wiki-11.md#w003785) · source lines 160–160 | namespace 0 | revision 20687 | 2017-04-10T17:42:34Z
 - [W004208 — Mach-O](corpus/wiki-12.md#w004208) · source lines 5094–5108 | namespace 0 | revision 30179 | 2026-03-09T18:36:53Z
 - [W004799 — MACH-O](corpus/wiki-14.md#w004799) · source lines 9057–9057 | namespace 0 | revision 28180 | 2023-07-10T16:51:25Z
 - [W003784 — MacOS](corpus/wiki-11.md#w003784) · source lines 89–145 | namespace 0 | revision 26140 | 2021-06-15T14:50:00Z
 - [W003259 — MADT](corpus/wiki-08.md#w003259) · source lines 7842–8066 | namespace 0 | revision 29938 | 2026-01-28T14:45:54Z
-- [W002756 — MagicISO](corpus/wiki-06.md#w002756) · source lines 7698–7753 | namespace 0 | revision 16259 | 2014-04-24T05:22:58Z
-- [W001388 — Main Page](corpus/wiki-01.md#w001388) · source lines 2658–2658 | namespace 0 | revision 29074 | 2024-06-07T13:34:23Z
 - [W004084 — Make](corpus/wiki-12.md#w004084) · source lines 3548–3548 | namespace 0 | revision 21113 | 2017-08-21T14:07:59Z
-- [W001785 — Makefile](corpus/wiki-03.md#w001785) · source lines 2491–2763 | namespace 0 | revision 30883 | 2026-07-11T22:19:14Z
 - [W003408 — Making a Compiler](corpus/wiki-09.md#w003408) · source lines 1890–1989 | namespace 0 | revision 29987 | 2026-02-12T17:19:55Z
-- [W002100 — MASM](corpus/wiki-04.md#w002100) · source lines 5413–5615 | namespace 0 | revision 22961 | 2018-09-25T20:28:49Z
-- [W001379 — MBR (x86)](corpus/wiki-01.md#w001379) · source lines 2302–2627 | namespace 0 | revision 28022 | 2023-07-09T18:08:27Z
-- [W005051 — MCFG](corpus/wiki-14.md#w005051) · source lines 20652–20652 | namespace 0 | revision 30724 | 2026-06-11T07:47:06Z
+- [W005051 — MCFG](corpus/wiki-14.md#w005051) · source lines 20444–20444 | namespace 0 | revision 30724 | 2026-06-11T07:47:06Z
 - [W003448 — Meaty Skeleton](corpus/wiki-09.md#w003448) · source lines 4260–5530 | namespace 0 | revision 30797 | 2026-06-19T11:17:13Z
-- [W003067 — MediaWiki:Common.css](corpus/wiki-07.md#w003067) · source lines 9985–9998 | namespace 8 | revision 29133 | 2024-06-22T20:56:43Z
-- [W003007 — MediaWiki:Copyrightwarning2](corpus/wiki-07.md#w003007) · source lines 5919–5920 | namespace 8 | revision 11733 | 2011-07-07T20:49:00Z
-- [W003068 — MediaWiki:Geshi.css](corpus/wiki-07.md#w003068) · source lines 10012–10018 | namespace 8 | revision 12400 | 2012-01-07T21:58:51Z
-- [W003026 — Megalithic Kernel](corpus/wiki-07.md#w003026) · source lines 7811–7818 | namespace 0 | revision 27517 | 2022-12-12T04:08:52Z
-- [W001460 — Memory Allocation](corpus/wiki-01.md#w001460) · source lines 7791–7923 | namespace 0 | revision 30361 | 2026-03-19T23:08:33Z
+- [W003067 — MediaWiki:Common.css](corpus/wiki-07.md#w003067) · source lines 5870–5883 | namespace 8 | revision 29133 | 2024-06-22T20:56:43Z
+- [W003007 — MediaWiki:Copyrightwarning2](corpus/wiki-07.md#w003007) · source lines 1820–1821 | namespace 8 | revision 11733 | 2011-07-07T20:49:00Z
+- [W003068 — MediaWiki:Geshi.css](corpus/wiki-07.md#w003068) · source lines 5897–5903 | namespace 8 | revision 12400 | 2012-01-07T21:58:51Z
+- [W003026 — Megalithic Kernel](corpus/wiki-07.md#w003026) · source lines 3696–3703 | namespace 0 | revision 27517 | 2022-12-12T04:08:52Z
 - [W003855 — Memory Architecture](corpus/wiki-11.md#w003855) · source lines 4530–4768 | namespace 0 | revision 30886 | 2026-07-12T13:42:29Z
 - [W003852 — Memory Architectures](corpus/wiki-11.md#w003852) · source lines 4484–4485 | namespace 0 | revision 18781 | 2016-01-07T00:38:42Z
-- [W002499 — Memory barriers](corpus/wiki-05.md#w002499) · source lines 7884–7898 | namespace 0 | revision 22592 | 2018-08-22T04:05:59Z
-- [W001469 — Memory management](corpus/wiki-01.md#w001469) · source lines 8693–8766 | namespace 0 | revision 29805 | 2025-12-26T12:33:42Z
-- [W003010 — Memory Management Unit](corpus/wiki-07.md#w003010) · source lines 6673–6858 | namespace 0 | revision 30832 | 2026-06-30T04:52:39Z
-- [W003695 — Memory Map](corpus/wiki-10.md#w003695) · source lines 14223–14224 | namespace 0 | revision 26505 | 2021-10-15T19:03:02Z
+- [W003010 — Memory Management Unit](corpus/wiki-07.md#w003010) · source lines 2574–2759 | namespace 0 | revision 30832 | 2026-06-30T04:52:39Z
+- [W003695 — Memory Map](corpus/wiki-10.md#w003695) · source lines 14078–14079 | namespace 0 | revision 26505 | 2021-10-15T19:03:02Z
 - [W004644 — Memory Map (S390)](corpus/wiki-14.md#w004644) · source lines 1930–2051 | namespace 0 | revision 30894 | 2026-07-14T22:02:15Z
 - [W004357 — Memory Map (x86](corpus/wiki-13.md#w004357) · source lines 869–869 | namespace 0 | revision 23244 | 2019-01-23T11:46:57Z
-- [W002278 — Memory Map (x86)](corpus/wiki-05.md#w002278) · source lines 1263–1511 | namespace 0 | revision 30132 | 2026-03-04T23:07:33Z
 - [W003198 — Memory mapped registers in C/C++](corpus/wiki-08.md#w003198) · source lines 5999–6056 | namespace 0 | revision 30402 | 2026-03-24T22:05:22Z
-- [W001711 — Message Passing](corpus/wiki-02.md#w001711) · source lines 8693–8754 | namespace 0 | revision 29080 | 2024-06-07T13:37:33Z
-- [W003139 — Message Passing Tutorial](corpus/wiki-07.md#w003139) · source lines 12995–13133 | namespace 0 | revision 24893 | 2020-06-22T13:56:22Z
+- [W003139 — Message Passing Tutorial](corpus/wiki-07.md#w003139) · source lines 8880–9018 | namespace 0 | revision 24893 | 2020-06-22T13:56:22Z
 - [W004599 — Message Signaled Interrupts](corpus/wiki-13.md#w004599) · source lines 15626–15626 | namespace 0 | revision 26004 | 2021-05-29T15:19:58Z
 - [W003612 — MessiahAndrw/Designing A Language](corpus/wiki-10.md#w003612) · source lines 6222–6267 | namespace 0 | revision 30160 | 2026-03-09T08:45:48Z
-- [W003003 — MFS](corpus/wiki-07.md#w003003) · source lines 5635–5828 | namespace 0 | revision 30686 | 2026-06-03T18:21:23Z
-- [W001411 — Microkernel](corpus/wiki-01.md#w001411) · source lines 3330–3365 | namespace 0 | revision 29930 | 2026-01-25T01:36:59Z
-- [W003685 — Microsoft C/C++ Optimizing Compiler Build Environment on Linux](corpus/wiki-10.md#w003685) · source lines 13503–13503 | namespace 0 | revision 17176 | 2014-12-01T19:32:25Z
-- [W001554 — Microsoft Virtual PC](corpus/wiki-02.md#w001554) · source lines 2463–2486 | namespace 0 | revision 28348 | 2023-10-02T21:00:48Z
-- [W001747 — MinGW](corpus/wiki-03.md#w001747) · source lines 868–881 | namespace 0 | revision 28040 | 2023-07-09T18:57:25Z
+- [W003003 — MFS](corpus/wiki-07.md#w003003) · source lines 1536–1729 | namespace 0 | revision 30686 | 2026-06-03T18:21:23Z
+- [W003685 — Microsoft C/C++ Optimizing Compiler Build Environment on Linux](corpus/wiki-10.md#w003685) · source lines 13358–13358 | namespace 0 | revision 17176 | 2014-12-01T19:32:25Z
 - [W004381 — MIPS](corpus/wiki-13.md#w004381) · source lines 3677–3677 | namespace 0 | revision 23598 | 2019-05-03T18:45:19Z
-- [W001832 — MIPS Overview](corpus/wiki-03.md#w001832) · source lines 3538–3789 | namespace 0 | revision 29859 | 2026-01-11T19:10:23Z
 - [W004490 — Mister Perfect](corpus/wiki-13.md#w004490) · source lines 10332–10357 | namespace 0 | revision 24954 | 2020-06-27T08:32:53Z
-- [W001599 — Mkisofs](corpus/wiki-02.md#w001599) · source lines 5202–5387 | namespace 0 | revision 24395 | 2020-02-10T11:04:25Z
-- [W002125 — MMU](corpus/wiki-04.md#w002125) · source lines 6371–6371 | namespace 0 | revision 24592 | 2020-04-11T16:54:22Z
-- [W003100 — MMX](corpus/wiki-07.md#w003100) · source lines 11713–11727 | namespace 0 | revision 29873 | 2026-01-12T03:39:52Z
-- [W001919 — Model Specific Registers](corpus/wiki-03.md#w001919) · source lines 10329–10470 | namespace 0 | revision 30860 | 2026-07-07T17:25:46Z
-- [W005077 — Modula-2 Bare Bones](corpus/wiki-14.md#w005077) · source lines 21721–22256 | namespace 0 | revision 30902 | 2026-07-24T17:17:24Z
-- [W001906 — Modular Kernel](corpus/wiki-03.md#w001906) · source lines 9109–9163 | namespace 0 | revision 23607 | 2019-05-07T17:18:28Z
-- [W004891 — Module:Flex columns](corpus/wiki-14.md#w004891) · source lines 11817–11859 | namespace 828 | revision 29135 | 2024-06-22T22:39:18Z
-- [W004890 — Module:Flex columns/styles.css](corpus/wiki-14.md#w004890) · source lines 11754–11803 | namespace 828 | revision 29134 | 2024-06-22T22:38:07Z
+- [W003100 — MMX](corpus/wiki-07.md#w003100) · source lines 7598–7612 | namespace 0 | revision 29873 | 2026-01-12T03:39:52Z
+- [W005077 — Modula-2 Bare Bones](corpus/wiki-14.md#w005077) · source lines 21513–22048 | namespace 0 | revision 30902 | 2026-07-24T17:17:24Z
+- [W004891 — Module:Flex columns](corpus/wiki-14.md#w004891) · source lines 11609–11651 | namespace 828 | revision 29135 | 2024-06-22T22:39:18Z
+- [W004890 — Module:Flex columns/styles.css](corpus/wiki-14.md#w004890) · source lines 11546–11595 | namespace 828 | revision 29134 | 2024-06-22T22:38:07Z
 - [W004727 — Mold](corpus/wiki-14.md#w004727) · source lines 7611–7617 | namespace 0 | revision 28090 | 2023-07-09T21:24:24Z
 - [W004501 — Mono Lizzy](corpus/wiki-13.md#w004501) · source lines 10745–10778 | namespace 0 | revision 29884 | 2026-01-12T17:11:27Z
-- [W001410 — Monolithic Kernel](corpus/wiki-01.md#w001410) · source lines 3284–3316 | namespace 0 | revision 30583 | 2026-05-19T15:50:22Z
 - [W003996 — Mouse](corpus/wiki-11.md#w003996) · source lines 12336–12336 | namespace 0 | revision 19976 | 2016-11-29T18:32:26Z
-- [W001909 — Mouse Input](corpus/wiki-03.md#w001909) · source lines 9242–9728 | namespace 0 | revision 29232 | 2024-08-24T14:58:02Z
 - [W003591 — MP Specification](corpus/wiki-10.md#w003591) · source lines 5000–5024 | namespace 0 | revision 29078 | 2024-06-07T13:37:11Z
 - [W003290 — MSR](corpus/wiki-08.md#w003290) · source lines 9582–9582 | namespace 0 | revision 14088 | 2012-11-21T20:17:22Z
-- [W001602 — MTools](corpus/wiki-02.md#w001602) · source lines 5428–5449 | namespace 0 | revision 25359 | 2020-11-14T05:13:24Z
-- [W002784 — MTRR](corpus/wiki-06.md#w002784) · source lines 8016–8438 | namespace 0 | revision 28430 | 2023-11-01T14:09:18Z
 - [W003350 — Multiboot](corpus/wiki-08.md#w003350) · source lines 16470–16577 | namespace 0 | revision 30712 | 2026-06-10T13:13:44Z
 - [W003929 — Multiboot 1 Higher Half x86 Bare Bones](corpus/wiki-11.md#w003929) · source lines 8145–8360 | namespace 0 | revision 30681 | 2026-06-03T11:13:04Z
-- [W004919 — Multikernel](corpus/wiki-14.md#w004919) · source lines 12757–12775 | namespace 0 | revision 29437 | 2025-03-14T19:26:14Z
-- [W002671 — Multiprocessing](corpus/wiki-06.md#w002671) · source lines 3570–3628 | namespace 0 | revision 20657 | 2017-04-06T14:13:17Z
+- [W004919 — Multikernel](corpus/wiki-14.md#w004919) · source lines 12549–12567 | namespace 0 | revision 29437 | 2025-03-14T19:26:14Z
 - [W003858 — Multiprocessing Architecture](corpus/wiki-11.md#w003858) · source lines 4861–4862 | namespace 0 | revision 18786 | 2016-01-07T00:45:11Z
-- [W001474 — Multitasking Systems](corpus/wiki-01.md#w001474) · source lines 8780–8819 | namespace 0 | revision 30762 | 2026-06-16T09:33:34Z
-- [W004907 — Multithreaded Kernel](corpus/wiki-14.md#w004907) · source lines 12134–12147 | namespace 0 | revision 29495 | 2025-04-27T00:25:46Z
-- [W003688 — My Bootloader Does Not Work](corpus/wiki-10.md#w003688) · source lines 13532–13608 | namespace 0 | revision 27998 | 2023-07-09T17:42:22Z
-- [W001956 — MZ](corpus/wiki-04.md#w001956) · source lines 347–552 | namespace 0 | revision 30558 | 2026-05-05T18:04:16Z
-- [W001479 — NASM](corpus/wiki-01.md#w001479) · source lines 9356–9385 | namespace 0 | revision 30122 | 2026-03-03T19:43:57Z
+- [W004907 — Multithreaded Kernel](corpus/wiki-14.md#w004907) · source lines 11926–11939 | namespace 0 | revision 29495 | 2025-04-27T00:25:46Z
+- [W003688 — My Bootloader Does Not Work](corpus/wiki-10.md#w003688) · source lines 13387–13463 | namespace 0 | revision 27998 | 2023-07-09T17:42:22Z
 - [W004026 — Native Intel graphics](corpus/wiki-11.md#w004026) · source lines 14908–15088 | namespace 0 | revision 25649 | 2021-02-08T17:43:25Z
-- [W001957 — NE](corpus/wiki-04.md#w001957) · source lines 566–970 | namespace 0 | revision 29636 | 2025-08-31T18:33:08Z
-- [W001627 — Ne2000](corpus/wiki-02.md#w001627) · source lines 5845–5986 | namespace 0 | revision 27691 | 2023-03-18T08:54:41Z
-- [W002538 — Network Stack](corpus/wiki-05.md#w002538) · source lines 9425–9666 | namespace 0 | revision 23577 | 2019-04-16T19:16:04Z
-- [W001519 — NFS](corpus/wiki-01.md#w001519) · source lines 14561–14576 | namespace 0 | revision 29013 | 2024-06-06T17:31:45Z
-- [W001581 — Nick Stacky](corpus/wiki-02.md#w001581) · source lines 4589–4643 | namespace 0 | revision 19878 | 2016-10-12T17:13:37Z
-- [W001913 — Non Maskable Interrupt](corpus/wiki-03.md#w001913) · source lines 10094–10177 | namespace 0 | revision 29100 | 2024-06-07T13:39:38Z
-- [W001821 — Norton Diskedit](corpus/wiki-03.md#w001821) · source lines 3402–3416 | namespace 0 | revision 14304 | 2013-01-16T05:29:00Z
 - [W003874 — Notable Projects](corpus/wiki-11.md#w003874) · source lines 5270–5443 | namespace 0 | revision 30216 | 2026-03-14T22:03:52Z
-- [W001508 — NTFS](corpus/wiki-01.md#w001508) · source lines 13029–13188 | namespace 0 | revision 30013 | 2026-02-15T17:38:49Z
-- [W003733 — Null Character](corpus/wiki-10.md#w003733) · source lines 16106–16168 | namespace 0 | revision 30226 | 2026-03-16T14:53:30Z
-- [W003764 — Null character](corpus/wiki-10.md#w003764) · source lines 17267–17267 | namespace 0 | revision 17718 | 2015-03-03T19:52:11Z
+- [W003733 — Null Character](corpus/wiki-10.md#w003733) · source lines 15961–16023 | namespace 0 | revision 30226 | 2026-03-16T14:53:30Z
+- [W003764 — Null character](corpus/wiki-10.md#w003764) · source lines 17122–17122 | namespace 0 | revision 17718 | 2015-03-03T19:52:11Z
 - [W004432 — NVMe](corpus/wiki-13.md#w004432) · source lines 6549–6925 | namespace 0 | revision 30943 | 2026-09-07T18:30:41Z
-- [W001981 — Nwcc](corpus/wiki-04.md#w001981) · source lines 2454–2486 | namespace 0 | revision 28073 | 2023-07-09T20:43:58Z
 - [W003825 — Object File](corpus/wiki-11.md#w003825) · source lines 2707–2707 | namespace 0 | revision 18452 | 2015-11-07T02:32:24Z
-- [W002864 — Object Files](corpus/wiki-06.md#w002864) · source lines 14417–14478 | namespace 0 | revision 19508 | 2016-07-22T13:15:53Z
-- [W003680 — Object oriented OS](corpus/wiki-10.md#w003680) · source lines 13301–13329 | namespace 0 | revision 30403 | 2026-03-24T22:07:04Z
+- [W003680 — Object oriented OS](corpus/wiki-10.md#w003680) · source lines 13285–13313 | namespace 0 | revision 30403 | 2026-03-24T22:07:04Z
 - [W004539 — OPAL](corpus/wiki-13.md#w004539) · source lines 12804–12903 | namespace 0 | revision 30246 | 2026-03-16T15:46:40Z
-- [W001862 — Opcode syntax](corpus/wiki-03.md#w001862) · source lines 4375–4485 | namespace 0 | revision 31002 | 2026-10-04T08:29:27Z
 - [W004850 — Open Firmware](corpus/wiki-14.md#w004850) · source lines 10410–10434 | namespace 0 | revision 30971 | 2026-09-25T17:03:30Z
-- [W002911 — Open Host Controller Interface](corpus/wiki-07.md#w002911) · source lines 1117–1276 | namespace 0 | revision 29933 | 2026-01-27T02:39:37Z
 - [W004595 — Open Programmable Interrupt Controller](corpus/wiki-13.md#w004595) · source lines 15260–15290 | namespace 0 | revision 30159 | 2026-03-09T08:43:48Z
-- [W003121 — Open Watcom](corpus/wiki-07.md#w003121) · source lines 12100–12100 | namespace 0 | revision 12868 | 2012-03-01T15:00:36Z
-- [W002549 — OpenBSD's bootloader](corpus/wiki-05.md#w002549) · source lines 9932–9938 | namespace 0 | revision 28000 | 2023-07-09T17:43:41Z
-- [W005046 — OpenGL](corpus/wiki-14.md#w005046) · source lines 20169–20179 | namespace 0 | revision 30702 | 2026-06-09T13:25:09Z
-- [W003047 — Ophiophagus](corpus/wiki-07.md#w003047) · source lines 8757–8757 | namespace 0 | revision 12178 | 2011-11-11T10:58:57Z
+- [W003121 — Open Watcom](corpus/wiki-07.md#w003121) · source lines 7985–7985 | namespace 0 | revision 12868 | 2012-03-01T15:00:36Z
+- [W005046 — OpenGL](corpus/wiki-14.md#w005046) · source lines 19961–19971 | namespace 0 | revision 30702 | 2026-06-09T13:25:09Z
+- [W003047 — Ophiophagus](corpus/wiki-07.md#w003047) · source lines 4642–4642 | namespace 0 | revision 12178 | 2011-11-11T10:58:57Z
 - [W004596 — OPIC](corpus/wiki-13.md#w004596) · source lines 15305–15305 | namespace 0 | revision 25991 | 2021-05-27T21:58:50Z
 - [W003416 — Optical Drive](corpus/wiki-09.md#w003416) · source lines 2292–2456 | namespace 0 | revision 21487 | 2017-09-06T18:02:13Z
-- [W002429 — Optimizing](corpus/wiki-05.md#w002429) · source lines 5794–5890 | namespace 0 | revision 25236 | 2020-10-04T20:52:05Z
 - [W005095 — OS Specific LLVM Toolchain](corpus/wiki-15.md#w005095) · source lines 816–889 | namespace 0 | revision 31038 | 2026-10-23T12:18:59Z
-- [W002164 — OS Specific Toolchain](corpus/wiki-04.md#w002164) · source lines 7370–7726 | namespace 0 | revision 30281 | 2026-03-16T18:01:39Z
 - [W003933 — OS X](corpus/wiki-11.md#w003933) · source lines 8450–8450 | namespace 0 | revision 19416 | 2016-07-09T22:04:23Z
-- [W001422 — OSDev (foreign language)](corpus/wiki-01.md#w001422) · source lines 3983–4002 | namespace 0 | revision 28595 | 2024-02-01T10:45:40Z
 - [W003547 — OSDev Wiki talk:Privacy policy](corpus/wiki-10.md#w003547) · source lines 1544–1548 | namespace 5 | revision 16074 | 2014-04-11T14:44:31Z
-- [W001624 — OSDev Wiki:About](corpus/wiki-02.md#w001624) · source lines 5806–5831 | namespace 4 | revision 29813 | 2025-12-30T01:35:35Z
-- [W003005 — OSDev Wiki:Copyrights](corpus/wiki-07.md#w003005) · source lines 5859–5891 | namespace 4 | revision 11734 | 2011-07-07T21:00:58Z
-- [W001421 — OSDev Wiki:Editing](corpus/wiki-01.md#w001421) · source lines 3936–3969 | namespace 4 | revision 28451 | 2023-11-07T12:38:30Z
-- [W002031 — OSDev Wiki:License](corpus/wiki-04.md#w002031) · source lines 3325–3330 | namespace 4 | revision 11735 | 2011-07-07T21:04:05Z
-- [W001999 — OSDev Wiki:Manual Of Style](corpus/wiki-04.md#w001999) · source lines 2618–2734 | namespace 4 | revision 30262 | 2026-03-16T16:12:52Z
-- [W002029 — OSDev Wiki:Privacy policy](corpus/wiki-04.md#w002029) · source lines 3303–3311 | namespace 4 | revision 16682 | 2014-09-04T02:51:13Z
-- [W001369 — OSDev Wiki:Sandbox](corpus/wiki-01.md#w001369) · source lines 2071–2193 | namespace 4 | revision 28523 | 2023-12-15T19:25:03Z
+- [W003005 — OSDev Wiki:Copyrights](corpus/wiki-07.md#w003005) · source lines 1760–1792 | namespace 4 | revision 11734 | 2011-07-07T21:00:58Z
 - [W003473 — OSDev Wiki:Sandbox/Subpage](corpus/wiki-09.md#w003473) · source lines 10167–10172 | namespace 4 | revision 15809 | 2014-03-27T07:45:42Z
 - [W003475 — OSDev Wiki:Sandbox/Subpage/Subsubpage](corpus/wiki-09.md#w003475) · source lines 10203–10206 | namespace 4 | revision 15807 | 2014-03-27T07:42:49Z
-- [W002625 — OSDev Wiki:Setup](corpus/wiki-06.md#w002625) · source lines 2573–2573 | namespace 4 | revision 29143 | 2024-06-22T23:20:39Z
-- [W001375 — OSDev Wiki:Site support](corpus/wiki-01.md#w001375) · source lines 2207–2211 | namespace 4 | revision 18575 | 2015-11-18T21:10:34Z
 - [W003474 — OSDev Wiki:SubSubPage](corpus/wiki-09.md#w003474) · source lines 10186–10189 | namespace 4 | revision 15806 | 2014-03-27T07:41:49Z
 - [W004562 — OVMF](corpus/wiki-13.md#w004562) · source lines 13787–13806 | namespace 0 | revision 30143 | 2026-03-05T23:16:12Z
-- [W004975 — PA-RISC](corpus/wiki-14.md#w004975) · source lines 14818–14873 | namespace 0 | revision 29961 | 2026-02-10T23:34:36Z
-- [W001461 — Page Frame Allocation](corpus/wiki-01.md#w001461) · source lines 7937–8041 | namespace 0 | revision 30500 | 2026-04-20T16:42:28Z
-- [W005053 — Page Tables](corpus/wiki-14.md#w005053) · source lines 20681–20681 | namespace 0 | revision 30732 | 2026-06-12T15:53:08Z
-- [W005055 — Paging](corpus/wiki-14.md#w005055) · source lines 20720–20720 | namespace 0 | revision 30736 | 2026-06-12T16:50:24Z
+- [W004975 — PA-RISC](corpus/wiki-14.md#w004975) · source lines 14610–14665 | namespace 0 | revision 29961 | 2026-02-10T23:34:36Z
+- [W005053 — Page Tables](corpus/wiki-14.md#w005053) · source lines 20473–20473 | namespace 0 | revision 30732 | 2026-06-12T15:53:08Z
+- [W005055 — Paging](corpus/wiki-14.md#w005055) · source lines 20512–20512 | namespace 0 | revision 30736 | 2026-06-12T16:50:24Z
 - [W003550 — Pancakes:IPC EntryBased](corpus/wiki-10.md#w003550) · source lines 1689–1915 | namespace 0 | revision 16114 | 2014-04-13T23:45:27Z
-- [W002094 — Parallel port](corpus/wiki-04.md#w002094) · source lines 5125–5291 | namespace 0 | revision 30349 | 2026-03-18T04:22:33Z
-- [W001905 — Partition Table](corpus/wiki-03.md#w001905) · source lines 8954–9095 | namespace 0 | revision 30519 | 2026-04-26T04:19:04Z
-- [W001541 — Pascal](corpus/wiki-02.md#w001541) · source lines 1616–1695 | namespace 0 | revision 30257 | 2026-03-16T16:00:38Z
-- [W003055 — Pascal Bare Bones](corpus/wiki-07.md#w003055) · source lines 9048–9696 | namespace 0 | revision 30608 | 2026-05-22T14:06:01Z
+- [W003055 — Pascal Bare Bones](corpus/wiki-07.md#w003055) · source lines 4933–5581 | namespace 0 | revision 30608 | 2026-05-22T14:06:01Z
 - [W003999 — PC Screen Font](corpus/wiki-11.md#w003999) · source lines 12571–12821 | namespace 0 | revision 30385 | 2026-03-23T13:53:25Z
-- [W002248 — PC Speaker](corpus/wiki-05.md#w002248) · source lines 16–94 | namespace 0 | revision 30842 | 2026-07-03T00:11:15Z
-- [W001485 — PCI](corpus/wiki-01.md#w001485) · source lines 9855–11248 | namespace 0 | revision 30693 | 2026-06-05T06:45:16Z
 - [W003794 — Pci](corpus/wiki-11.md#w003794) · source lines 365–365 | namespace 0 | revision 18064 | 2015-05-12T11:28:18Z
-- [W002829 — PCI Express](corpus/wiki-06.md#w002829) · source lines 13146–13584 | namespace 0 | revision 30435 | 2026-03-30T08:31:03Z
-- [W002716 — PCI IDE Controller](corpus/wiki-06.md#w002716) · source lines 5883–6961 | namespace 0 | revision 28314 | 2023-09-21T01:33:51Z
 - [W004427 — PCI Local Bus Commands](corpus/wiki-13.md#w004427) · source lines 6308–6413 | namespace 0 | revision 27901 | 2023-07-09T04:53:58Z
 - [W004400 — PCI Local Bus Signals](corpus/wiki-13.md#w004400) · source lines 4451–4668 | namespace 0 | revision 27883 | 2023-07-09T04:28:11Z
 - [W004814 — PCIE](corpus/wiki-14.md#w004814) · source lines 9602–9602 | namespace 0 | revision 28318 | 2023-09-24T22:37:58Z
-- [W004894 — PCIe](corpus/wiki-14.md#w004894) · source lines 11919–11919 | namespace 0 | revision 29163 | 2024-06-28T08:24:01Z
+- [W004894 — PCIe](corpus/wiki-14.md#w004894) · source lines 11711–11711 | namespace 0 | revision 29163 | 2024-06-28T08:24:01Z
 - [W004658 — PDE](corpus/wiki-14.md#w004658) · source lines 2523–2523 | namespace 0 | revision 26569 | 2021-10-21T16:48:43Z
 - [W004487 — PE+](corpus/wiki-13.md#w004487) · source lines 10288–10288 | namespace 0 | revision 24747 | 2020-06-07T12:18:07Z
 - [W003180 — PearPC](corpus/wiki-08.md#w003180) · source lines 3454–3471 | namespace 0 | revision 28048 | 2023-07-09T19:03:32Z
-- [W002780 — Physical Address Extension](corpus/wiki-06.md#w002780) · source lines 7947–7978 | namespace 0 | revision 28245 | 2023-07-12T16:36:48Z
 - [W005083 — PicoEFI](corpus/wiki-15.md#w005083) · source lines 86–179 | namespace 0 | revision 31034 | 2026-10-22T12:32:01Z
 - [W004717 — PinePhone](corpus/wiki-14.md#w004717) · source lines 6102–6396 | namespace 0 | revision 30203 | 2026-03-12T15:36:14Z
 - [W004718 — PinePhone/DRAM initialization](corpus/wiki-14.md#w004718) · source lines 6410–6690 | namespace 0 | revision 30202 | 2026-03-12T15:34:31Z
@@ -1025,42 +753,30 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003165 — PL050 PS/2 Controller](corpus/wiki-08.md#w003165) · source lines 1210–1372 | namespace 0 | revision 30871 | 2026-07-07T17:41:21Z
 - [W004541 — Plain English Programming](corpus/wiki-13.md#w004541) · source lines 12936–13115 | namespace 0 | revision 28680 | 2024-03-01T18:56:49Z
 - [W004626 — PLIC](corpus/wiki-14.md#w004626) · source lines 710–903 | namespace 0 | revision 30829 | 2026-06-29T19:30:08Z
-- [W002170 — Plug-and-Play](corpus/wiki-04.md#w002170) · source lines 7851–7883 | namespace 0 | revision 30134 | 2026-03-05T02:48:31Z
-- [W003666 — Pmode](corpus/wiki-10.md#w003666) · source lines 11807–11807 | namespace 0 | revision 17006 | 2014-11-09T10:30:48Z
-- [W004997 — PnP](corpus/wiki-14.md#w004997) · source lines 17440–17440 | namespace 0 | revision 30092 | 2026-03-01T16:45:35Z
-- [W002839 — Port IO](corpus/wiki-06.md#w002839) · source lines 13613–13634 | namespace 0 | revision 29780 | 2025-12-03T10:14:58Z
+- [W003666 — Pmode](corpus/wiki-10.md#w003666) · source lines 11791–11791 | namespace 0 | revision 17006 | 2014-11-09T10:30:48Z
+- [W004997 — PnP](corpus/wiki-14.md#w004997) · source lines 17232–17232 | namespace 0 | revision 30092 | 2026-03-01T16:45:35Z
 - [W003402 — Portability](corpus/wiki-09.md#w003402) · source lines 1222–1254 | namespace 0 | revision 29011 | 2024-06-06T17:31:33Z
-- [W003731 — Porting GCC](corpus/wiki-10.md#w003731) · source lines 16077–16077 | namespace 0 | revision 17667 | 2015-03-02T14:12:23Z
-- [W001873 — Porting GCC to your OS](corpus/wiki-03.md#w001873) · source lines 4802–4823 | namespace 0 | revision 28221 | 2023-07-10T20:22:23Z
-- [W002126 — Porting Newlib](corpus/wiki-04.md#w002126) · source lines 6385–6720 | namespace 0 | revision 28218 | 2023-07-10T20:21:11Z
-- [W002547 — Porting Python](corpus/wiki-05.md#w002547) · source lines 9702–9904 | namespace 0 | revision 30384 | 2026-03-23T13:51:48Z
+- [W003731 — Porting GCC](corpus/wiki-10.md#w003731) · source lines 15932–15932 | namespace 0 | revision 17667 | 2015-03-02T14:12:23Z
 - [W004698 — Porting Rust standard library](corpus/wiki-14.md#w004698) · source lines 4524–4931 | namespace 0 | revision 29768 | 2025-11-22T05:27:48Z
 - [W004548 — Porting to UEFI](corpus/wiki-13.md#w004548) · source lines 13330–13388 | namespace 0 | revision 29105 | 2024-06-07T13:40:00Z
 - [W004558 — POSIX-UEFI](corpus/wiki-13.md#w004558) · source lines 13617–13724 | namespace 0 | revision 30907 | 2026-08-09T08:28:35Z
 - [W003417 — Posting Checklist](corpus/wiki-09.md#w003417) · source lines 2470–2492 | namespace 0 | revision 30408 | 2026-03-24T22:15:47Z
 - [W004849 — Power Macintosh](corpus/wiki-14.md#w004849) · source lines 10376–10396 | namespace 0 | revision 28684 | 2024-03-04T07:10:00Z
 - [W004887 — Poweroff](corpus/wiki-14.md#w004887) · source lines 11532–11532 | namespace 0 | revision 29034 | 2024-06-07T00:26:21Z
-- [W003752 — PowerPC](corpus/wiki-10.md#w003752) · source lines 17072–17072 | namespace 0 | revision 17774 | 2015-03-11T15:18:32Z
+- [W003752 — PowerPC](corpus/wiki-10.md#w003752) · source lines 16927–16927 | namespace 0 | revision 17774 | 2015-03-11T15:18:32Z
 - [W004858 — PowerPC Bare Bones](corpus/wiki-14.md#w004858) · source lines 10829–10934 | namespace 0 | revision 30383 | 2026-03-23T13:49:48Z
-- [W001834 — PowerPC Overview](corpus/wiki-03.md#w001834) · source lines 3892–3930 | namespace 0 | revision 29665 | 2025-09-18T21:46:23Z
-- [W005039 — Pre-kernel](corpus/wiki-14.md#w005039) · source lines 19358–19377 | namespace 0 | revision 30633 | 2026-05-26T19:23:45Z
-- [W005040 — Prekernel](corpus/wiki-14.md#w005040) · source lines 19392–19392 | namespace 0 | revision 30635 | 2026-05-26T19:26:19Z
+- [W005039 — Pre-kernel](corpus/wiki-14.md#w005039) · source lines 19150–19169 | namespace 0 | revision 30633 | 2026-05-26T19:23:45Z
+- [W005040 — Prekernel](corpus/wiki-14.md#w005040) · source lines 19184–19184 | namespace 0 | revision 30635 | 2026-05-26T19:26:19Z
 - [W003364 — Preparing GCC Build](corpus/wiki-08.md#w003364) · source lines 17533–17765 | namespace 0 | revision 30954 | 2026-09-17T10:48:55Z
 - [W003974 — Prerequisites](corpus/wiki-11.md#w003974) · source lines 10065–10065 | namespace 0 | revision 19761 | 2016-09-03T08:27:18Z
 - [W004618 — Printer Command Language](corpus/wiki-14.md#w004618) · source lines 392–397 | namespace 0 | revision 28226 | 2023-07-10T20:27:46Z
 - [W004500 — Printing](corpus/wiki-13.md#w004500) · source lines 10714–10731 | namespace 0 | revision 28513 | 2023-12-13T07:22:11Z
 - [W003261 — Printing to Screen](corpus/wiki-08.md#w003261) · source lines 8097–8097 | namespace 0 | revision 13825 | 2012-07-17T22:03:51Z
-- [W005032 — Printing To Screen](corpus/wiki-14.md#w005032) · source lines 19017–19017 | namespace 0 | revision 30593 | 2026-05-21T08:48:12Z
-- [W002379 — Printing to the screen without a db](corpus/wiki-05.md#w002379) · source lines 4656–4710 | namespace 0 | revision 30420 | 2026-03-25T18:48:17Z
+- [W005032 — Printing To Screen](corpus/wiki-14.md#w005032) · source lines 18809–18809 | namespace 0 | revision 30593 | 2026-05-21T08:48:12Z
 - [W004067 — Problems Booting From USB Flash](corpus/wiki-12.md#w004067) · source lines 1780–1845 | namespace 0 | revision 29079 | 2024-06-07T13:37:19Z
-- [W001415 — Processes and Threads](corpus/wiki-01.md#w001415) · source lines 3379–3404 | namespace 0 | revision 26612 | 2021-10-27T21:12:29Z
 - [W004211 — Program Memory Allocation Types](corpus/wiki-12.md#w004211) · source lines 5151–5213 | namespace 0 | revision 29514 | 2025-05-10T13:02:50Z
 - [W004642 — Program Status Word](corpus/wiki-14.md#w004642) · source lines 1528–1901 | namespace 0 | revision 30947 | 2026-09-13T04:20:21Z
-- [W001560 — Programmable Interval Timer](corpus/wiki-02.md#w001560) · source lines 2838–3348 | namespace 0 | revision 30843 | 2026-07-03T00:12:58Z
-- [W001367 — Projects](corpus/wiki-01.md#w001367) · source lines 16–1948 | namespace 0 | revision 31032 | 2026-10-21T13:31:24Z
-- [W001713 — Protected Mode](corpus/wiki-02.md#w001713) · source lines 8964–9007 | namespace 0 | revision 30251 | 2026-03-16T15:51:19Z
 - [W003159 — PS/2](corpus/wiki-08.md#w003159) · source lines 530–583 | namespace 0 | revision 28619 | 2024-02-10T07:14:23Z
-- [W001900 — PS/2 Keyboard](corpus/wiki-03.md#w001900) · source lines 6065–8297 | namespace 0 | revision 30840 | 2026-07-02T19:01:15Z
 - [W003157 — PS/2 Mouse](corpus/wiki-08.md#w003157) · source lines 254–480 | namespace 0 | revision 30841 | 2026-07-02T19:10:32Z
 - [W003955 — Ps2](corpus/wiki-11.md#w003955) · source lines 9083–9083 | namespace 0 | revision 19643 | 2016-08-01T15:07:17Z
 - [W003161 — PS2 Keyboard](corpus/wiki-08.md#w003161) · source lines 1151–1151 | namespace 0 | revision 17654 | 2015-03-01T15:09:38Z
@@ -1069,9 +785,8 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004643 — PSA Mapping](corpus/wiki-14.md#w004643) · source lines 1916–1916 | namespace 0 | revision 31009 | 2026-10-10T08:18:52Z
 - [W004585 — PSF](corpus/wiki-13.md#w004585) · source lines 14736–14736 | namespace 0 | revision 25853 | 2021-05-10T20:23:26Z
 - [W004659 — PTE](corpus/wiki-14.md#w004659) · source lines 2538–2538 | namespace 0 | revision 26570 | 2021-10-21T16:50:06Z
-- [W003013 — PXE](corpus/wiki-07.md#w003013) · source lines 6888–7211 | namespace 0 | revision 30252 | 2026-03-16T15:53:54Z
+- [W003013 — PXE](corpus/wiki-07.md#w003013) · source lines 2789–3112 | namespace 0 | revision 30252 | 2026-03-16T15:53:54Z
 - [W004516 — Python](corpus/wiki-13.md#w004516) · source lines 11294–11302 | namespace 0 | revision 30153 | 2026-03-06T16:52:02Z
-- [W001419 — QEMU](corpus/wiki-01.md#w001419) · source lines 3514–3922 | namespace 0 | revision 30887 | 2026-07-13T04:17:34Z
 - [W004657 — QEMU AArch64 Virt Bare Bones](corpus/wiki-14.md#w004657) · source lines 2427–2508 | namespace 0 | revision 30865 | 2026-07-07T17:30:01Z
 - [W003895 — QEMU and GDB in long mode](corpus/wiki-11.md#w003895) · source lines 6016–6124 | namespace 0 | revision 28041 | 2023-07-09T18:58:52Z
 - [W004276 — QEMU fw cfg](corpus/wiki-12.md#w004276) · source lines 12982–13147 | namespace 0 | revision 30295 | 2026-03-16T20:22:31Z
@@ -1079,325 +794,209 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004786 — Qemu Monitor](corpus/wiki-14.md#w004786) · source lines 8870–8870 | namespace 0 | revision 28056 | 2023-07-09T20:20:06Z
 - [W004332 — QEMU RISC-V Virt Bare Bones](corpus/wiki-12.md#w004332) · source lines 17501–17667 | namespace 0 | revision 30478 | 2026-04-12T16:51:34Z
 - [W004722 — QEMU RISC-V Virt Meaty Skeleton](corpus/wiki-14.md#w004722) · source lines 6895–7515 | namespace 0 | revision 30471 | 2026-04-10T16:14:38Z
-- [W001923 — Ralf Brown's Interrupt List](corpus/wiki-03.md#w001923) · source lines 10484–10548 | namespace 0 | revision 28140 | 2023-07-10T03:01:33Z
 - [W004853 — Ramfb](corpus/wiki-14.md#w004853) · source lines 10477–10627 | namespace 0 | revision 30875 | 2026-07-09T01:06:40Z
-- [W002935 — Random Number Generator](corpus/wiki-07.md#w002935) · source lines 2404–2716 | namespace 0 | revision 27595 | 2023-01-16T02:22:23Z
 - [W003306 — Raspberry Pi](corpus/wiki-08.md#w003306) · source lines 11419–11577 | namespace 0 | revision 30457 | 2026-04-06T15:36:18Z
 - [W004269 — Raspberry Pi 3](corpus/wiki-12.md#w004269) · source lines 11141–11141 | namespace 0 | revision 22372 | 2018-04-28T21:17:51Z
 - [W004268 — Raspberry Pi 3 AArch64](corpus/wiki-12.md#w004268) · source lines 11126–11126 | namespace 0 | revision 26300 | 2021-08-12T22:58:56Z
 - [W004395 — Raspberry Pi 4](corpus/wiki-13.md#w004395) · source lines 4185–4289 | namespace 0 | revision 30869 | 2026-07-07T17:36:24Z
 - [W003316 — Raspberry Pi Bare Bones](corpus/wiki-08.md#w003316) · source lines 13057–13664 | namespace 0 | revision 30867 | 2026-07-07T17:32:10Z
 - [W004002 — Raspberry Pi Bare Bones Rust](corpus/wiki-11.md#w004002) · source lines 13122–13318 | namespace 0 | revision 28447 | 2023-11-07T11:38:20Z
-- [W004953 — Rave Bare Bones](corpus/wiki-14.md#w004953) · source lines 13895–14080 | namespace 0 | revision 30335 | 2026-03-17T20:58:21Z
-- [W001960 — Rawwrite](corpus/wiki-04.md#w001960) · source lines 1011–1029 | namespace 0 | revision 20231 | 2017-01-23T00:58:39Z
+- [W004953 — Rave Bare Bones](corpus/wiki-14.md#w004953) · source lines 13687–13872 | namespace 0 | revision 30335 | 2026-03-17T20:58:21Z
 - [W004550 — Reading sectors under UEFI](corpus/wiki-13.md#w004550) · source lines 13416–13479 | namespace 0 | revision 25441 | 2020-12-15T16:38:07Z
-- [W001712 — Real Mode](corpus/wiki-02.md#w001712) · source lines 8768–8950 | namespace 0 | revision 30882 | 2026-07-11T14:56:49Z
-- [W002612 — Real mode assembly appendix A](corpus/wiki-06.md#w002612) · source lines 2524–2539 | namespace 0 | revision 27912 | 2023-07-09T05:05:57Z
-- [W002493 — Real mode assembly I](corpus/wiki-05.md#w002493) · source lines 7483–7692 | namespace 0 | revision 27894 | 2023-07-09T04:44:18Z
-- [W002451 — Real mode assembly II](corpus/wiki-05.md#w002451) · source lines 6626–6746 | namespace 0 | revision 27867 | 2023-07-09T04:00:30Z
-- [W002485 — Real mode assembly III](corpus/wiki-05.md#w002485) · source lines 7118–7157 | namespace 0 | revision 27979 | 2023-07-09T17:24:16Z
-- [W002487 — Real mode assembly IV](corpus/wiki-05.md#w002487) · source lines 7171–7222 | namespace 0 | revision 27882 | 2023-07-09T04:26:33Z
 - [W004020 — Real Mode OS Warning](corpus/wiki-11.md#w004020) · source lines 14407–14476 | namespace 0 | revision 25148 | 2020-09-10T07:29:58Z
-- [W001476 — Real-Time Systems](corpus/wiki-01.md#w001476) · source lines 8833–8857 | namespace 0 | revision 22704 | 2018-09-10T01:53:31Z
-- [W001844 — Reboot](corpus/wiki-03.md#w001844) · source lines 4049–4139 | namespace 0 | revision 26084 | 2021-06-04T22:16:55Z
 - [W004246 — Reduced State Vector Processor](corpus/wiki-12.md#w004246) · source lines 8720–8720 | namespace 0 | revision 22062 | 2018-01-12T02:23:32Z
 - [W003851 — Register Machine Model of Computation](corpus/wiki-11.md#w003851) · source lines 4423–4469 | namespace 0 | revision 26032 | 2021-05-31T18:06:33Z
-- [W001511 — ReiserFS](corpus/wiki-01.md#w001511) · source lines 13868–13886 | namespace 0 | revision 11686 | 2011-07-02T18:13:32Z
-- [W001763 — Remote Procedure Call](corpus/wiki-03.md#w001763) · source lines 1394–1427 | namespace 0 | revision 13503 | 2012-06-05T09:18:12Z
-- [W003073 — Required Knowledge](corpus/wiki-07.md#w003073) · source lines 10047–10074 | namespace 0 | revision 31039 | 2026-10-23T14:00:30Z
-- [W003074 — Required Knowlege](corpus/wiki-07.md#w003074) · source lines 10089–10089 | namespace 0 | revision 12444 | 2012-01-26T06:03:15Z
-- [W001368 — Resources](corpus/wiki-01.md#w001368) · source lines 1962–2057 | namespace 0 | revision 28287 | 2023-08-20T09:46:01Z
+- [W003073 — Required Knowledge](corpus/wiki-07.md#w003073) · source lines 5932–5959 | namespace 0 | revision 31039 | 2026-10-23T14:00:30Z
+- [W003074 — Required Knowlege](corpus/wiki-07.md#w003074) · source lines 5974–5974 | namespace 0 | revision 12444 | 2012-01-26T06:03:15Z
 - [W003779 — RFLAGS](corpus/wiki-11.md#w003779) · source lines 32–32 | namespace 0 | revision 18013 | 2015-05-02T11:26:18Z
-- [W001521 — RFS](corpus/wiki-02.md#w001521) · source lines 16–21 | namespace 0 | revision 29088 | 2024-06-07T13:38:36Z
 - [W003804 — Richard Theseus](corpus/wiki-11.md#w003804) · source lines 1213–1248 | namespace 0 | revision 25201 | 2020-09-25T15:20:26Z
 - [W004033 — RISC-V](corpus/wiki-11.md#w004033) · source lines 15194–15326 | namespace 0 | revision 28383 | 2023-10-12T17:54:42Z
-- [W005024 — RISC-V Bare Bones](corpus/wiki-14.md#w005024) · source lines 18426–18426 | namespace 0 | revision 30469 | 2026-04-10T16:08:54Z
-- [W005070 — RISC-V IOMMU](corpus/wiki-14.md#w005070) · source lines 21583–21605 | namespace 0 | revision 30806 | 2026-06-21T12:21:36Z
-- [W005025 — RISC-V Meaty Skeleton with QEMU virt board](corpus/wiki-14.md#w005025) · source lines 18441–18441 | namespace 0 | revision 30472 | 2026-04-10T16:14:38Z
+- [W005024 — RISC-V Bare Bones](corpus/wiki-14.md#w005024) · source lines 18218–18218 | namespace 0 | revision 30469 | 2026-04-10T16:08:54Z
+- [W005070 — RISC-V IOMMU](corpus/wiki-14.md#w005070) · source lines 21375–21397 | namespace 0 | revision 30806 | 2026-06-21T12:21:36Z
+- [W005025 — RISC-V Meaty Skeleton with QEMU virt board](corpus/wiki-14.md#w005025) · source lines 18233–18233 | namespace 0 | revision 30472 | 2026-04-10T16:14:38Z
 - [W004036 — Rng](corpus/wiki-11.md#w004036) · source lines 15419–15419 | namespace 0 | revision 20566 | 2017-03-07T01:48:18Z
 - [W004458 — Roll Your Own Bootloader](corpus/wiki-13.md#w004458) · source lines 7479–7479 | namespace 0 | revision 24379 | 2020-02-03T01:45:51Z
 - [W003638 — Roll Your Own Filesystem](corpus/wiki-10.md#w003638) · source lines 11095–11121 | namespace 0 | revision 30846 | 2026-07-04T13:13:54Z
-- [W001878 — Rolling Your Own Bootloader](corpus/wiki-03.md#w001878) · source lines 5183–5352 | namespace 0 | revision 30336 | 2026-03-17T20:59:00Z
-- [W001440 — RSDP](corpus/wiki-01.md#w001440) · source lines 5093–5169 | namespace 0 | revision 30901 | 2026-07-24T07:08:46Z
-- [W002712 — RSDT](corpus/wiki-06.md#w002712) · source lines 5442–5553 | namespace 0 | revision 30509 | 2026-04-22T19:48:54Z
-- [W002503 — RTC](corpus/wiki-05.md#w002503) · source lines 7912–8024 | namespace 0 | revision 30895 | 2026-07-15T08:21:49Z
-- [W002176 — RTL8139](corpus/wiki-04.md#w002176) · source lines 7978–8234 | namespace 0 | revision 30434 | 2026-03-29T22:49:11Z
 - [W004616 — RTL8168](corpus/wiki-14.md#w004616) · source lines 275–275 | namespace 0 | revision 26147 | 2021-06-18T02:41:17Z
-- [W002349 — RTL8169](corpus/wiki-05.md#w002349) · source lines 2791–2998 | namespace 0 | revision 30398 | 2026-03-24T21:48:49Z
 - [W004035 — Rules of OSDev](corpus/wiki-11.md#w004035) · source lines 15377–15404 | namespace 0 | revision 29520 | 2025-05-16T08:38:05Z
-- [W005071 — Rump kernel](corpus/wiki-14.md#w005071) · source lines 21619–21632 | namespace 0 | revision 30816 | 2026-06-23T19:34:41Z
+- [W005071 — Rump kernel](corpus/wiki-14.md#w005071) · source lines 21411–21424 | namespace 0 | revision 30816 | 2026-06-23T19:34:41Z
 - [W003415 — Rust](corpus/wiki-09.md#w003415) · source lines 2193–2278 | namespace 0 | revision 30713 | 2026-06-10T18:12:11Z
 - [W003428 — Rust Bare Bones](corpus/wiki-09.md#w003428) · source lines 2847–2947 | namespace 0 | revision 30342 | 2026-03-17T21:03:52Z
-- [W005038 — Rust Bare Bones (UEFI)](corpus/wiki-14.md#w005038) · source lines 19115–19344 | namespace 0 | revision 30624 | 2026-05-26T04:04:25Z
+- [W005038 — Rust Bare Bones (UEFI)](corpus/wiki-14.md#w005038) · source lines 18907–19136 | namespace 0 | revision 30624 | 2026-05-26T04:04:25Z
 - [W004685 — S390 Barebones](corpus/wiki-14.md#w004685) · source lines 3958–3958 | namespace 0 | revision 26837 | 2022-01-04T00:47:34Z
-- [W005062 — S390 Interrupts](corpus/wiki-14.md#w005062) · source lines 20825–20849 | namespace 0 | revision 30759 | 2026-06-15T16:36:50Z
-- [W002243 — SATA](corpus/wiki-04.md#w002243) · source lines 11287–11323 | namespace 0 | revision 30508 | 2026-04-22T09:38:37Z
+- [W005062 — S390 Interrupts](corpus/wiki-14.md#w005062) · source lines 20617–20641 | namespace 0 | revision 30759 | 2026-06-15T16:36:50Z
 - [W004388 — Scalable Screen Font](corpus/wiki-13.md#w004388) · source lines 3844–3943 | namespace 0 | revision 30325 | 2026-03-17T20:49:30Z
 - [W003909 — Scheduler](corpus/wiki-11.md#w003909) · source lines 7176–7176 | namespace 0 | revision 19220 | 2016-05-13T13:01:13Z
-- [W001477 — Scheduling Algorithms](corpus/wiki-01.md#w001477) · source lines 8871–9060 | namespace 0 | revision 28155 | 2023-07-10T14:36:22Z
 - [W004245 — Schol-R-LEA/Reduced State Vector Processor](corpus/wiki-12.md#w004245) · source lines 8691–8705 | namespace 0 | revision 22061 | 2018-01-12T02:23:32Z
 - [W004521 — SCSI](corpus/wiki-13.md#w004521) · source lines 12091–12132 | namespace 0 | revision 28359 | 2023-10-03T09:56:53Z
 - [W004532 — SD card](corpus/wiki-13.md#w004532) · source lines 12470–12478 | namespace 0 | revision 28082 | 2023-07-09T21:06:13Z
 - [W004832 — SD Card](corpus/wiki-14.md#w004832) · source lines 10047–10047 | namespace 0 | revision 28445 | 2023-11-07T11:34:30Z
-- [W002262 — Security](corpus/wiki-05.md#w002262) · source lines 641–727 | namespace 0 | revision 30747 | 2026-06-13T20:30:30Z
 - [W003548 — Segment Limits](corpus/wiki-10.md#w003548) · source lines 1562–1660 | namespace 0 | revision 24065 | 2019-10-25T13:33:23Z
 - [W004675 — Segment Selector](corpus/wiki-14.md#w004675) · source lines 3167–3196 | namespace 0 | revision 31019 | 2026-10-13T15:25:46Z
 - [W004695 — Segment selector](corpus/wiki-14.md#w004695) · source lines 4481–4481 | namespace 0 | revision 26939 | 2022-02-14T07:23:04Z
-- [W001488 — Segmentation](corpus/wiki-01.md#w001488) · source lines 11262–11410 | namespace 0 | revision 31007 | 2026-10-09T18:17:42Z
-- [W003750 — Select](corpus/wiki-10.md#w003750) · source lines 16997–17032 | namespace 0 | revision 17763 | 2015-03-08T09:18:24Z
-- [W001752 — Semaphore](corpus/wiki-03.md#w001752) · source lines 1034–1098 | namespace 0 | revision 11881 | 2011-08-06T15:34:51Z
-- [W005008 — Serial ATA](corpus/wiki-14.md#w005008) · source lines 17642–17642 | namespace 0 | revision 30170 | 2026-03-09T16:32:14Z
-- [W002844 — Serial Port](corpus/wiki-06.md#w002844) · source lines 13648–13943 | namespace 0 | revision 29101 | 2024-06-07T13:39:51Z
-- [W001662 — Serial Ports](corpus/wiki-02.md#w001662) · source lines 6121–6594 | namespace 0 | revision 30963 | 2026-09-22T18:13:59Z
-- [W002814 — Setting Up Long Mode](corpus/wiki-06.md#w002814) · source lines 12732–13066 | namespace 0 | revision 30260 | 2026-03-16T16:06:39Z
-- [W002264 — Setting Up Paging](corpus/wiki-05.md#w002264) · source lines 741–867 | namespace 0 | revision 27621 | 2023-02-06T17:38:59Z
-- [W002435 — Setting Up Paging With PAE](corpus/wiki-05.md#w002435) · source lines 6196–6253 | namespace 0 | revision 28222 | 2023-07-10T20:25:37Z
-- [W002212 — SFS](corpus/wiki-04.md#w002212) · source lines 9101–9191 | namespace 0 | revision 26882 | 2022-01-24T01:49:00Z
-- [W003749 — Shared library](corpus/wiki-10.md#w003749) · source lines 16972–16983 | namespace 0 | revision 28703 | 2024-03-16T16:41:53Z
-- [W001765 — Shared Memory](corpus/wiki-03.md#w001765) · source lines 1441–1463 | namespace 0 | revision 28212 | 2023-07-10T18:54:12Z
-- [W002478 — Shell](corpus/wiki-05.md#w002478) · source lines 7104–7104 | namespace 0 | revision 19413 | 2016-07-09T21:56:09Z
+- [W003750 — Select](corpus/wiki-10.md#w003750) · source lines 16852–16887 | namespace 0 | revision 17763 | 2015-03-08T09:18:24Z
+- [W005008 — Serial ATA](corpus/wiki-14.md#w005008) · source lines 17434–17434 | namespace 0 | revision 30170 | 2026-03-09T16:32:14Z
+- [W003749 — Shared library](corpus/wiki-10.md#w003749) · source lines 16827–16838 | namespace 0 | revision 28703 | 2024-03-16T16:41:53Z
 - [W004252 — Silcos Kernel](corpus/wiki-12.md#w004252) · source lines 9042–9042 | namespace 0 | revision 22085 | 2018-01-14T14:28:35Z
-- [W002217 — SILO](corpus/wiki-04.md#w002217) · source lines 9246–9280 | namespace 0 | revision 20389 | 2017-02-11T20:51:26Z
-- [W001579 — SimICS](corpus/wiki-02.md#w001579) · source lines 4487–4493 | namespace 0 | revision 29959 | 2026-02-10T23:22:00Z
 - [W003176 — SimNow](corpus/wiki-08.md#w003176) · source lines 2602–2606 | namespace 0 | revision 14207 | 2013-01-07T09:29:55Z
-- [W002439 — Simple Scalable Fonts](corpus/wiki-05.md#w002439) · source lines 6452–6513 | namespace 0 | revision 23980 | 2019-09-25T11:40:24Z
 - [W004671 — Single Kernel Stack](corpus/wiki-14.md#w004671) · source lines 3094–3094 | namespace 0 | revision 26658 | 2021-11-04T00:07:57Z
 - [W004495 — Sir Dunning-Kruger](corpus/wiki-13.md#w004495) · source lines 10520–10542 | namespace 0 | revision 25719 | 2021-02-24T19:28:34Z
 - [W003926 — Smaller C](corpus/wiki-11.md#w003926) · source lines 8058–8080 | namespace 0 | revision 29901 | 2026-01-17T16:52:50Z
 - [W003927 — Smlrl](corpus/wiki-11.md#w003927) · source lines 8094–8117 | namespace 0 | revision 29900 | 2026-01-17T16:50:44Z
 - [W003480 — SMM](corpus/wiki-09.md#w003480) · source lines 10934–10934 | namespace 0 | revision 15827 | 2014-03-30T11:36:46Z
 - [W004248 — SMT](corpus/wiki-12.md#w004248) · source lines 8852–8855 | namespace 0 | revision 27976 | 2023-07-09T17:21:37Z
-- [W003751 — Socket](corpus/wiki-10.md#w003751) · source lines 17046–17057 | namespace 0 | revision 17765 | 2015-03-08T09:27:30Z
+- [W003751 — Socket](corpus/wiki-10.md#w003751) · source lines 16901–16912 | namespace 0 | revision 17765 | 2015-03-08T09:27:30Z
 - [W004801 — Sol asm](corpus/wiki-14.md#w004801) · source lines 9120–9120 | namespace 0 | revision 28204 | 2023-07-10T18:42:59Z
-- [W002670 — Solar Assembler](corpus/wiki-06.md#w002670) · source lines 3371–3556 | namespace 0 | revision 28205 | 2023-07-10T18:44:08Z
-- [W002238 — Sound](corpus/wiki-04.md#w002238) · source lines 10065–10114 | namespace 0 | revision 28960 | 2024-06-06T17:17:53Z
-- [W002237 — Sound Blaster 16](corpus/wiki-04.md#w002237) · source lines 9825–10051 | namespace 0 | revision 30642 | 2026-05-27T15:09:52Z
-- [W003023 — Sparc Barebones](corpus/wiki-07.md#w003023) · source lines 7460–7568 | namespace 0 | revision 30329 | 2026-03-17T20:51:29Z
+- [W003023 — Sparc Barebones](corpus/wiki-07.md#w003023) · source lines 3345–3453 | namespace 0 | revision 30329 | 2026-03-17T20:51:29Z
 - [W004869 — SPARC Barebones](corpus/wiki-14.md#w004869) · source lines 11409–11409 | namespace 0 | revision 28834 | 2024-05-23T15:04:33Z
-- [W003045 — Sparc Hardware Docs](corpus/wiki-07.md#w003045) · source lines 8662–8696 | namespace 0 | revision 29128 | 2024-06-18T14:53:30Z
-- [W001833 — Sparc Overview](corpus/wiki-03.md#w001833) · source lines 3803–3878 | namespace 0 | revision 27547 | 2022-12-25T05:49:21Z
-- [W002494 — Spinlock](corpus/wiki-05.md#w002494) · source lines 7706–7855 | namespace 0 | revision 27583 | 2023-01-13T03:08:34Z
+- [W003045 — Sparc Hardware Docs](corpus/wiki-07.md#w003045) · source lines 4547–4581 | namespace 0 | revision 29128 | 2024-06-18T14:53:30Z
 - [W004203 — SRAT](corpus/wiki-12.md#w004203) · source lines 4850–5013 | namespace 0 | revision 30858 | 2026-07-07T17:21:51Z
-- [W003108 — SSDT](corpus/wiki-07.md#w003108) · source lines 11855–11869 | namespace 0 | revision 28197 | 2023-07-10T17:51:46Z
-- [W002521 — SSE](corpus/wiki-05.md#w002521) · source lines 8642–8787 | namespace 0 | revision 30331 | 2026-03-17T20:52:56Z
-- [W003095 — SSE2](corpus/wiki-07.md#w003095) · source lines 11500–11500 | namespace 0 | revision 12804 | 2012-02-22T20:27:03Z
-- [W003098 — SSE3](corpus/wiki-07.md#w003098) · source lines 11684–11684 | namespace 0 | revision 12805 | 2012-02-22T20:27:44Z
-- [W003099 — SSE4](corpus/wiki-07.md#w003099) · source lines 11699–11699 | namespace 0 | revision 12806 | 2012-02-22T20:28:40Z
+- [W003108 — SSDT](corpus/wiki-07.md#w003108) · source lines 7740–7754 | namespace 0 | revision 28197 | 2023-07-10T17:51:46Z
+- [W003095 — SSE2](corpus/wiki-07.md#w003095) · source lines 7385–7385 | namespace 0 | revision 12804 | 2012-02-22T20:27:03Z
+- [W003098 — SSE3](corpus/wiki-07.md#w003098) · source lines 7569–7569 | namespace 0 | revision 12805 | 2012-02-22T20:27:44Z
+- [W003099 — SSE4](corpus/wiki-07.md#w003099) · source lines 7584–7584 | namespace 0 | revision 12806 | 2012-02-22T20:28:40Z
 - [W003902 — SSL/TLS](corpus/wiki-11.md#w003902) · source lines 6831–7020 | namespace 0 | revision 30455 | 2026-04-06T00:09:49Z
-- [W001704 — Stack](corpus/wiki-02.md#w001704) · source lines 7905–8110 | namespace 0 | revision 26459 | 2021-10-04T21:23:30Z
-- [W002628 — Stack Smashing Protector](corpus/wiki-06.md#w002628) · source lines 2636–2854 | namespace 0 | revision 20864 | 2017-06-05T19:46:40Z
-- [W002513 — Stack Trace](corpus/wiki-05.md#w002513) · source lines 8173–8268 | namespace 0 | revision 27933 | 2023-07-09T15:04:22Z
 - [W003629 — Stan Dard](corpus/wiki-10.md#w003629) · source lines 7646–7687 | namespace 0 | revision 29280 | 2024-10-28T21:29:47Z
 - [W004555 — Stivale](corpus/wiki-13.md#w004555) · source lines 13539–13539 | namespace 0 | revision 27250 | 2022-07-19T14:29:54Z
 - [W004554 — Stivale Bare Bones](corpus/wiki-13.md#w004554) · source lines 13524–13524 | namespace 0 | revision 27249 | 2022-07-19T14:27:54Z
 - [W004669 — Stivale2 CSharp BareBones](corpus/wiki-14.md#w004669) · source lines 2657–3064 | namespace 0 | revision 27028 | 2022-04-03T17:43:07Z
-- [W001457 — Storage](corpus/wiki-01.md#w001457) · source lines 6844–6862 | namespace 0 | revision 30961 | 2026-09-22T13:12:22Z
-- [W003661 — Strings do not work](corpus/wiki-10.md#w003661) · source lines 11731–11732 | namespace 0 | revision 25273 | 2020-10-28T20:10:00Z
 - [W005084 — STSI and ECAG](corpus/wiki-15.md#w005084) · source lines 193–408 | namespace 0 | revision 31026 | 2026-10-18T07:40:28Z
 - [W004037 — Supervisor Memory Protection](corpus/wiki-11.md#w004037) · source lines 15433–15494 | namespace 0 | revision 24076 | 2019-11-04T08:34:00Z
-- [W005006 — SVM](corpus/wiki-14.md#w005006) · source lines 17595–17612 | namespace 0 | revision 30150 | 2026-03-06T10:57:12Z
+- [W005006 — SVM](corpus/wiki-14.md#w005006) · source lines 17387–17404 | namespace 0 | revision 30150 | 2026-03-06T10:57:12Z
 - [W004362 — SWAPGS](corpus/wiki-13.md#w004362) · source lines 2164–2255 | namespace 0 | revision 27990 | 2023-07-09T17:34:54Z
 - [W003875 — Swift Bare Bones](corpus/wiki-11.md#w003875) · source lines 5457–5472 | namespace 0 | revision 26313 | 2021-08-12T23:34:28Z
 - [W004629 — Swift Barebones](corpus/wiki-14.md#w004629) · source lines 984–984 | namespace 0 | revision 26304 | 2021-08-12T23:03:32Z
-- [W003063 — Symbol Table](corpus/wiki-07.md#w003063) · source lines 9910–9941 | namespace 0 | revision 30541 | 2026-05-01T15:30:56Z
-- [W003748 — Symbolic link](corpus/wiki-10.md#w003748) · source lines 16916–16958 | namespace 0 | revision 28100 | 2023-07-09T22:36:58Z
-- [W001910 — Symmetric Multiprocessing](corpus/wiki-03.md#w001910) · source lines 9742–9953 | namespace 0 | revision 30332 | 2026-03-17T20:53:43Z
+- [W003063 — Symbol Table](corpus/wiki-07.md#w003063) · source lines 5795–5826 | namespace 0 | revision 30541 | 2026-05-01T15:30:56Z
+- [W003748 — Symbolic link](corpus/wiki-10.md#w003748) · source lines 16771–16813 | namespace 0 | revision 28100 | 2023-07-09T22:36:58Z
 - [W003324 — SYSCALL](corpus/wiki-08.md#w003324) · source lines 14728–14728 | namespace 0 | revision 14427 | 2013-02-04T18:08:06Z
 - [W003323 — SYSENTER](corpus/wiki-08.md#w003323) · source lines 14627–14713 | namespace 0 | revision 30835 | 2026-07-02T03:22:15Z
 - [W003327 — Sysenter](corpus/wiki-08.md#w003327) · source lines 14773–14773 | namespace 0 | revision 14446 | 2013-02-07T17:46:25Z
 - [W003325 — SYSEXIT](corpus/wiki-08.md#w003325) · source lines 14743–14743 | namespace 0 | revision 14428 | 2013-02-04T18:09:10Z
-- [W003030 — SysLinux](corpus/wiki-07.md#w003030) · source lines 7925–8001 | namespace 0 | revision 12548 | 2012-02-05T20:59:31Z
+- [W003030 — SysLinux](corpus/wiki-07.md#w003030) · source lines 3810–3886 | namespace 0 | revision 12548 | 2012-02-05T20:59:31Z
 - [W003326 — SYSRET](corpus/wiki-08.md#w003326) · source lines 14758–14758 | namespace 0 | revision 14429 | 2013-02-04T18:09:45Z
 - [W004206 — Sysroot](corpus/wiki-12.md#w004206) · source lines 5042–5042 | namespace 0 | revision 21614 | 2017-10-14T16:27:18Z
-- [W001961 — System Calls](corpus/wiki-04.md#w001961) · source lines 1043–1209 | namespace 0 | revision 30333 | 2026-03-17T20:54:10Z
-- [W001911 — System Commander](corpus/wiki-03.md#w001911) · source lines 9967–9982 | namespace 0 | revision 24861 | 2020-06-21T19:00:10Z
-- [W001807 — System Initialization (SGI Mips)](corpus/wiki-03.md#w001807) · source lines 3331–3360 | namespace 0 | revision 29801 | 2025-12-25T05:18:23Z
-- [W001801 — System Initialization (Sparc)](corpus/wiki-03.md#w001801) · source lines 3136–3168 | namespace 0 | revision 28031 | 2023-07-09T18:42:28Z
-- [W001840 — System Initialization (x86)](corpus/wiki-03.md#w001840) · source lines 3944–4035 | namespace 0 | revision 27975 | 2023-07-09T17:20:20Z
-- [W002226 — System Management BIOS](corpus/wiki-04.md#w002226) · source lines 9340–9608 | namespace 0 | revision 30972 | 2026-09-26T18:03:52Z
 - [W003479 — System Management Mode](corpus/wiki-09.md#w003479) · source lines 10891–10919 | namespace 0 | revision 30131 | 2026-03-04T22:15:31Z
 - [W003815 — System Root](corpus/wiki-11.md#w003815) · source lines 2204–2204 | namespace 0 | revision 18333 | 2015-09-06T17:57:56Z
 - [W003507 — System V ABI](corpus/wiki-09.md#w003507) · source lines 14297–14371 | namespace 0 | revision 29723 | 2025-10-20T19:38:00Z
 - [W004346 — Tail Recursion and Tail Call Optimization](corpus/wiki-12.md#w004346) · source lines 17902–17981 | namespace 0 | revision 30315 | 2026-03-17T19:01:34Z
-- [W004930 — Talk:"8042" PS/2 Controller](corpus/wiki-14.md#w004930) · source lines 12875–12875 | namespace 1 | revision 29480 | 2025-04-19T23:56:34Z
+- [W004930 — Talk:"8042" PS/2 Controller](corpus/wiki-14.md#w004930) · source lines 12667–12667 | namespace 1 | revision 29480 | 2025-04-19T23:56:34Z
 - [W004481 — Talk:"zig cc" Cross-Compiler](corpus/wiki-13.md#w004481) · source lines 10120–10124 | namespace 1 | revision 24647 | 2020-05-03T04:45:11Z
-- [W002964 — Talk:8259 PIC](corpus/wiki-07.md#w002964) · source lines 3220–3273 | namespace 1 | revision 27710 | 2023-03-30T18:08:53Z
 - [W004808 — Talk:A.out](corpus/wiki-14.md#w004808) · source lines 9318–9326 | namespace 1 | revision 28268 | 2023-08-11T21:26:13Z
-- [W003015 — Talk:A20](corpus/wiki-07.md#w003015) · source lines 7225–7234 | namespace 1 | revision 11769 | 2011-07-11T12:27:08Z
-- [W001684 — Talk:A20 Line](corpus/wiki-02.md#w001684) · source lines 6805–6832 | namespace 1 | revision 29351 | 2025-01-25T20:41:18Z
+- [W003015 — Talk:A20](corpus/wiki-07.md#w003015) · source lines 3126–3135 | namespace 1 | revision 11769 | 2011-07-11T12:27:08Z
 - [W003245 — Talk:Ada Bare Bones](corpus/wiki-08.md#w003245) · source lines 7576–7583 | namespace 1 | revision 26307 | 2021-08-12T23:08:22Z
 - [W004631 — Talk:Ada Bare bones](corpus/wiki-14.md#w004631) · source lines 1014–1014 | namespace 1 | revision 26308 | 2021-08-12T23:08:22Z
-- [W003706 — Talk:AHCI](corpus/wiki-10.md#w003706) · source lines 14570–14574 | namespace 1 | revision 23562 | 2019-04-08T07:15:38Z
-- [W004993 — Talk:AMD-Vi IOMMU](corpus/wiki-14.md#w004993) · source lines 16884–16955 | namespace 1 | revision 30069 | 2026-02-24T18:14:36Z
+- [W003706 — Talk:AHCI](corpus/wiki-10.md#w003706) · source lines 14425–14429 | namespace 1 | revision 23562 | 2019-04-08T07:15:38Z
+- [W004993 — Talk:AMD-Vi IOMMU](corpus/wiki-14.md#w004993) · source lines 16676–16747 | namespace 1 | revision 30069 | 2026-02-24T18:14:36Z
 - [W003400 — Talk:APIC Timer](corpus/wiki-09.md#w003400) · source lines 1194–1194 | namespace 1 | revision 28148 | 2023-07-10T14:11:19Z
 - [W004794 — Talk:APIC timer](corpus/wiki-14.md#w004794) · source lines 8986–8986 | namespace 1 | revision 28149 | 2023-07-10T14:11:19Z
 - [W004374 — Talk:ARM Generic Timer](corpus/wiki-13.md#w004374) · source lines 3105–3109 | namespace 1 | revision 23522 | 2019-04-01T20:28:23Z
 - [W003152 — Talk:ARM Overview](corpus/wiki-08.md#w003152) · source lines 189–196 | namespace 1 | revision 13075 | 2012-03-24T15:26:06Z
 - [W004663 — Talk:ARM RaspberryPi](corpus/wiki-14.md#w004663) · source lines 2597–2597 | namespace 1 | revision 26589 | 2021-10-24T10:48:56Z
-- [W003682 — Talk:ARM RaspberryPi Tutorial C](corpus/wiki-10.md#w003682) · source lines 13359–13359 | namespace 1 | revision 17156 | 2014-11-30T22:44:50Z
+- [W003682 — Talk:ARM RaspberryPi Tutorial C](corpus/wiki-10.md#w003682) · source lines 13343–13343 | namespace 1 | revision 17156 | 2014-11-30T22:44:50Z
 - [W003948 — Talk:AS86](corpus/wiki-11.md#w003948) · source lines 8959–8967 | namespace 1 | revision 28271 | 2023-08-12T11:39:47Z
 - [W004578 — Talk:ATA PIO Mode](corpus/wiki-13.md#w004578) · source lines 14587–14587 | namespace 1 | revision 25792 | 2021-04-09T03:45:21Z
-- [W002254 — Talk:ATAPI](corpus/wiki-05.md#w002254) · source lines 108–181 | namespace 1 | revision 15313 | 2013-10-19T12:37:24Z
-- [W002939 — Talk:Babystep1](corpus/wiki-07.md#w002939) · source lines 2730–2753 | namespace 1 | revision 14387 | 2013-01-24T19:14:44Z
 - [W004326 — Talk:Babystep5](corpus/wiki-12.md#w004326) · source lines 16953–16957 | namespace 1 | revision 27485 | 2022-11-05T23:55:00Z
-- [W002131 — Talk:Bare Bones](corpus/wiki-04.md#w002131) · source lines 6776–6901 | namespace 1 | revision 30937 | 2026-09-02T14:52:31Z
-- [W002003 — Talk:Beginner Mistakes](corpus/wiki-04.md#w002003) · source lines 2785–2804 | namespace 1 | revision 30981 | 2026-09-28T13:14:56Z
-- [W004972 — Talk:BFS](corpus/wiki-14.md#w004972) · source lines 14744–14748 | namespace 1 | revision 29839 | 2026-01-08T02:57:30Z
+- [W004972 — Talk:BFS](corpus/wiki-14.md#w004972) · source lines 14536–14540 | namespace 1 | revision 29839 | 2026-01-08T02:57:30Z
 - [W004601 — Talk:BGRT](corpus/wiki-13.md#w004601) · source lines 15725–15728 | namespace 1 | revision 26029 | 2021-05-31T12:26:50Z
-- [W003138 — Talk:Binary Notation](corpus/wiki-07.md#w003138) · source lines 12979–12981 | namespace 1 | revision 12957 | 2012-03-09T13:56:18Z
-- [W002754 — Talk:BIOS](corpus/wiki-06.md#w002754) · source lines 7650–7684 | namespace 1 | revision 23688 | 2019-06-12T16:53:47Z
-- [W003054 — Talk:BIOS (PC)](corpus/wiki-07.md#w003054) · source lines 9034–9034 | namespace 1 | revision 12290 | 2011-12-12T14:36:20Z
-- [W002232 — Talk:Bochs VBE Extensions](corpus/wiki-04.md#w002232) · source lines 9797–9811 | namespace 1 | revision 29711 | 2025-10-15T16:57:07Z
-- [W001587 — Talk:Books](corpus/wiki-02.md#w001587) · source lines 4749–4775 | namespace 1 | revision 27429 | 2022-09-23T09:49:16Z
-- [W002108 — Talk:Boot Sequence](corpus/wiki-04.md#w002108) · source lines 5836–5843 | namespace 1 | revision 12257 | 2011-12-12T10:34:25Z
-- [W003051 — Talk:Boot sequence](corpus/wiki-07.md#w003051) · source lines 8989–8989 | namespace 1 | revision 12258 | 2011-12-12T10:34:25Z
-- [W001683 — Talk:Bootloader](corpus/wiki-02.md#w001683) · source lines 6784–6791 | namespace 1 | revision 30967 | 2026-09-23T16:03:30Z
+- [W003138 — Talk:Binary Notation](corpus/wiki-07.md#w003138) · source lines 8864–8866 | namespace 1 | revision 12957 | 2012-03-09T13:56:18Z
+- [W003054 — Talk:BIOS (PC)](corpus/wiki-07.md#w003054) · source lines 4919–4919 | namespace 1 | revision 12290 | 2011-12-12T14:36:20Z
+- [W003051 — Talk:Boot sequence](corpus/wiki-07.md#w003051) · source lines 4874–4874 | namespace 1 | revision 12258 | 2011-12-12T10:34:25Z
 - [W004383 — Talk:Bootloader FAQ](corpus/wiki-13.md#w004383) · source lines 3718–3736 | namespace 1 | revision 23602 | 2019-05-04T09:27:43Z
-- [W002372 — Talk:Bran's Kernel Development Tutorial Known Bugs](corpus/wiki-05.md#w002372) · source lines 4560–4591 | namespace 1 | revision 24788 | 2020-06-18T13:00:27Z
 - [W004489 — Talk:Bran's Known Bugs](corpus/wiki-13.md#w004489) · source lines 10318–10318 | namespace 1 | revision 24789 | 2020-06-18T13:00:27Z
 - [W003814 — Talk:Broken UEFI implementations](corpus/wiki-11.md#w003814) · source lines 2187–2189 | namespace 1 | revision 18308 | 2015-08-22T01:02:20Z
 - [W004604 — Talk:Busy loop](corpus/wiki-13.md#w004604) · source lines 15772–15782 | namespace 1 | revision 26030 | 2021-05-31T12:35:13Z
 - [W003281 — Talk:C Library](corpus/wiki-08.md#w003281) · source lines 8677–8713 | namespace 1 | revision 13984 | 2012-09-13T19:32:42Z
-- [W002256 — Talk:C Sharp](corpus/wiki-05.md#w002256) · source lines 258–267 | namespace 1 | revision 14144 | 2012-12-11T22:13:17Z
 - [W003241 — Talk:C Sharp Bare Bones](corpus/wiki-08.md#w003241) · source lines 7512–7520 | namespace 1 | revision 29216 | 2024-08-12T09:42:23Z
-- [W002377 — Talk:C++ Bare Bones](corpus/wiki-05.md#w002377) · source lines 4605–4642 | namespace 1 | revision 12096 | 2011-10-13T08:31:00Z
-- [W003019 — Talk:C++ Exception Support](corpus/wiki-07.md#w003019) · source lines 7410–7410 | namespace 1 | revision 11786 | 2011-07-12T09:37:56Z
+- [W003019 — Talk:C++ Exception Support](corpus/wiki-07.md#w003019) · source lines 3295–3295 | namespace 1 | revision 11786 | 2011-07-12T09:37:56Z
 - [W003255 — Talk:Calling C++ Constructors From C++](corpus/wiki-08.md#w003255) · source lines 7774–7778 | namespace 1 | revision 14168 | 2012-12-19T16:11:39Z
-- [W003002 — Talk:Calling Conventions](corpus/wiki-07.md#w003002) · source lines 5613–5621 | namespace 1 | revision 19697 | 2016-08-20T23:13:43Z
-- [W003090 — Talk:CFE Bare Bones](corpus/wiki-07.md#w003090) · source lines 10624–10630 | namespace 1 | revision 12589 | 2012-02-10T22:44:51Z
-- [W003145 — Talk:CFS](corpus/wiki-07.md#w003145) · source lines 14077–14077 | namespace 1 | revision 20694 | 2017-04-10T17:47:05Z
-- [W002040 — Talk:Chat](corpus/wiki-04.md#w002040) · source lines 3579–3600 | namespace 1 | revision 30128 | 2026-03-04T19:16:49Z
-- [W001784 — Talk:CMOS](corpus/wiki-03.md#w001784) · source lines 2424–2477 | namespace 1 | revision 12323 | 2011-12-14T09:15:01Z
+- [W003002 — Talk:Calling Conventions](corpus/wiki-07.md#w003002) · source lines 1514–1522 | namespace 1 | revision 19697 | 2016-08-20T23:13:43Z
+- [W003090 — Talk:CFE Bare Bones](corpus/wiki-07.md#w003090) · source lines 6509–6515 | namespace 1 | revision 12589 | 2012-02-10T22:44:51Z
+- [W003145 — Talk:CFS](corpus/wiki-07.md#w003145) · source lines 9962–9962 | namespace 1 | revision 20694 | 2017-04-10T17:47:05Z
 - [W003987 — Talk:CompilerDev/Implementing Conditional Statements And Loops](corpus/wiki-11.md#w003987) · source lines 10666–10678 | namespace 1 | revision 19942 | 2016-10-30T18:50:38Z
 - [W004198 — Talk:Context Switching](corpus/wiki-12.md#w004198) · source lines 4127–4127 | namespace 1 | revision 22558 | 2018-08-07T04:19:54Z
 - [W003877 — Talk:Cooperative Multitasking](corpus/wiki-11.md#w003877) · source lines 5500–5500 | namespace 1 | revision 30765 | 2026-06-16T15:01:06Z
 - [W003868 — Talk:CPU Registers x86-64](corpus/wiki-11.md#w003868) · source lines 5043–5051 | namespace 1 | revision 19600 | 2016-07-25T12:30:31Z
-- [W002588 — Talk:CPUID](corpus/wiki-06.md#w002588) · source lines 647–732 | namespace 1 | revision 30268 | 2026-03-16T17:46:13Z
-- [W002819 — Talk:Creating a 64-bit kernel](corpus/wiki-06.md#w002819) · source lines 13107–13111 | namespace 1 | revision 18653 | 2015-11-26T09:29:20Z
 - [W003300 — Talk:Creating a C Library](corpus/wiki-08.md#w003300) · source lines 10599–10603 | namespace 1 | revision 26204 | 2021-07-25T03:41:08Z
 - [W003932 — Talk:Creating A Shell](corpus/wiki-11.md#w003932) · source lines 8403–8435 | namespace 1 | revision 29732 | 2025-10-25T22:24:10Z
-- [W002857 — Talk:Cross-Compiler Successful Builds](corpus/wiki-06.md#w002857) · source lines 14307–14403 | namespace 1 | revision 24162 | 2019-12-19T11:31:56Z
 - [W003649 — Talk:D Bare Bones](corpus/wiki-10.md#w003649) · source lines 11517–11528 | namespace 1 | revision 20739 | 2017-04-22T14:51:08Z
 - [W004739 — Talk:D Bare Bones With LDC2](corpus/wiki-14.md#w004739) · source lines 7932–7932 | namespace 1 | revision 27607 | 2023-01-30T04:12:46Z
 - [W003379 — Talk:Descriptor](corpus/wiki-09.md#w003379) · source lines 744–760 | namespace 1 | revision 14915 | 2013-07-08T17:40:07Z
 - [W003288 — Talk:Descriptor Cache](corpus/wiki-08.md#w003288) · source lines 9548–9567 | namespace 1 | revision 14095 | 2012-11-25T20:29:33Z
-- [W002116 — Talk:Detecting Colour and Monochrome Monitors](corpus/wiki-04.md#w002116) · source lines 5857–5878 | namespace 1 | revision 15467 | 2013-12-20T00:34:10Z
 - [W003358 — Talk:Detecting CPU Speed](corpus/wiki-08.md#w003358) · source lines 16944–16947 | namespace 1 | revision 14684 | 2013-05-15T18:31:57Z
-- [W002281 — Talk:Detecting Memory (x86)](corpus/wiki-05.md#w002281) · source lines 1525–1553 | namespace 1 | revision 18832 | 2016-01-09T22:02:47Z
 - [W003411 — Talk:Device Driver Interfaces](corpus/wiki-09.md#w003411) · source lines 2034–2034 | namespace 1 | revision 15225 | 2013-10-02T22:07:49Z
-- [W003133 — Talk:Device Management](corpus/wiki-07.md#w003133) · source lines 12808–12814 | namespace 1 | revision 15224 | 2013-10-02T22:07:49Z
-- [W005058 — Talk:Direct Mapping](corpus/wiki-14.md#w005058) · source lines 20764–20766 | namespace 1 | revision 30744 | 2026-06-13T00:05:53Z
-- [W002550 — Talk:Double Buffering](corpus/wiki-05.md#w002550) · source lines 9952–9969 | namespace 1 | revision 28547 | 2024-01-04T21:52:42Z
-- [W003024 — Talk:El-Torito](corpus/wiki-07.md#w003024) · source lines 7582–7714 | namespace 1 | revision 27085 | 2022-05-13T02:46:07Z
-- [W002266 — Talk:ELF](corpus/wiki-05.md#w002266) · source lines 920–926 | namespace 1 | revision 22134 | 2018-02-06T19:03:08Z
-- [W002573 — Talk:Entering Long Mode Directly](corpus/wiki-06.md#w002573) · source lines 16–242 | namespace 1 | revision 13639 | 2012-06-13T15:59:56Z
+- [W003133 — Talk:Device Management](corpus/wiki-07.md#w003133) · source lines 8693–8699 | namespace 1 | revision 15224 | 2013-10-02T22:07:49Z
+- [W005058 — Talk:Direct Mapping](corpus/wiki-14.md#w005058) · source lines 20556–20558 | namespace 1 | revision 30744 | 2026-06-13T00:05:53Z
+- [W003024 — Talk:El-Torito](corpus/wiki-07.md#w003024) · source lines 3467–3599 | namespace 1 | revision 27085 | 2022-05-13T02:46:07Z
 - [W004867 — Talk:EPHERFS](corpus/wiki-14.md#w004867) · source lines 11390–11394 | namespace 1 | revision 28827 | 2024-05-21T10:45:48Z
 - [W003456 — Talk:Exceptions](corpus/wiki-09.md#w003456) · source lines 6553–6577 | namespace 1 | revision 25246 | 2020-10-10T12:32:30Z
-- [W002855 — Talk:Expanded Main Page](corpus/wiki-06.md#w002855) · source lines 14251–14257 | namespace 1 | revision 12711 | 2012-02-19T20:15:39Z
-- [W001510 — Talk:Ext2](corpus/wiki-01.md#w001510) · source lines 13836–13854 | namespace 1 | revision 13918 | 2012-08-19T09:51:57Z
-- [W003060 — Talk:Fasm-TCC BareBones](corpus/wiki-07.md#w003060) · source lines 9852–9852 | namespace 1 | revision 12313 | 2011-12-13T06:07:12Z
-- [W001523 — Talk:FAT](corpus/wiki-02.md#w001523) · source lines 35–114 | namespace 1 | revision 28555 | 2024-01-10T16:33:48Z
+- [W003060 — Talk:Fasm-TCC BareBones](corpus/wiki-07.md#w003060) · source lines 5737–5737 | namespace 1 | revision 12313 | 2011-12-13T06:07:12Z
 - [W004692 — Talk:File Systems](corpus/wiki-14.md#w004692) · source lines 4411–4428 | namespace 1 | revision 27016 | 2022-03-28T00:38:58Z
-- [W003116 — Talk:Floating Point Number](corpus/wiki-07.md#w003116) · source lines 12031–12039 | namespace 1 | revision 27469 | 2022-10-21T22:56:22Z
+- [W003116 — Talk:Floating Point Number](corpus/wiki-07.md#w003116) · source lines 7916–7924 | namespace 1 | revision 27469 | 2022-10-21T22:56:22Z
 - [W004713 — Talk:Game port](corpus/wiki-14.md#w004713) · source lines 6042–6046 | namespace 1 | revision 27212 | 2022-07-07T14:25:10Z
-- [W001967 — Talk:GCC Cross-Compiler](corpus/wiki-04.md#w001967) · source lines 2144–2317 | namespace 1 | revision 23887 | 2019-09-02T12:38:31Z
-- [W003032 — Talk:GCC Cross-Compiler for x86 64](corpus/wiki-07.md#w003032) · source lines 8053–8057 | namespace 1 | revision 11997 | 2011-09-10T21:04:30Z
+- [W003032 — Talk:GCC Cross-Compiler for x86 64](corpus/wiki-07.md#w003032) · source lines 3938–3942 | namespace 1 | revision 11997 | 2011-09-10T21:04:30Z
 - [W003658 — Talk:GCC Stack Smashing Protector](corpus/wiki-10.md#w003658) · source lines 11682–11682 | namespace 1 | revision 16951 | 2014-10-22T23:28:49Z
 - [W003206 — Talk:GDT Tutorial](corpus/wiki-08.md#w003206) · source lines 6154–6164 | namespace 1 | revision 29756 | 2025-11-12T07:29:01Z
 - [W004375 — Talk:Generic Interrupt Controller](corpus/wiki-13.md#w004375) · source lines 3123–3123 | namespace 1 | revision 23524 | 2019-04-01T20:38:34Z
-- [W002019 — Talk:Getting Started](corpus/wiki-04.md#w002019) · source lines 3181–3208 | namespace 1 | revision 13497 | 2012-06-04T10:56:57Z
-- [W002615 — Talk:Getting to Ring 3](corpus/wiki-06.md#w002615) · source lines 2553–2559 | namespace 1 | revision 12832 | 2012-02-26T07:34:25Z
 - [W003835 — Talk:Getting VBE Mode Info](corpus/wiki-11.md#w003835) · source lines 3254–3254 | namespace 1 | revision 18661 | 2015-11-28T17:30:38Z
-- [W002961 — Talk:Global Descriptor Table](corpus/wiki-07.md#w002961) · source lines 3131–3159 | namespace 1 | revision 29532 | 2025-06-05T11:27:42Z
-- [W002804 — Talk:GRUB](corpus/wiki-06.md#w002804) · source lines 10291–10314 | namespace 1 | revision 19453 | 2016-07-14T15:14:48Z
 - [W003940 — Talk:GRUB 2](corpus/wiki-11.md#w003940) · source lines 8872–8872 | namespace 1 | revision 19454 | 2016-07-14T15:14:48Z
-- [W002084 — Talk:GRUB Legacy](corpus/wiki-04.md#w002084) · source lines 4961–4969 | namespace 1 | revision 19450 | 2016-07-14T15:13:01Z
-- [W002592 — Talk:Gujin](corpus/wiki-06.md#w002592) · source lines 746–758 | namespace 1 | revision 29408 | 2025-02-17T09:25:56Z
-- [W002103 — Talk:Higher Half x86 Bare Bones (Backup)](corpus/wiki-04.md#w002103) · source lines 5693–5732 | namespace 1 | revision 23156 | 2018-12-27T22:32:10Z
 - [W004389 — Talk:Historical Notes on CISC and RISC](corpus/wiki-13.md#w004389) · source lines 3957–3959 | namespace 1 | revision 23684 | 2019-06-11T23:25:35Z
 - [W003373 — Talk:How Do I Use A Debugger With My OS](corpus/wiki-09.md#w003373) · source lines 198–198 | namespace 1 | revision 14822 | 2013-06-04T05:11:40Z
-- [W002828 — Talk:I use a Custom Filesystem - What Bootloader Solution is right for me?](corpus/wiki-06.md#w002828) · source lines 13125–13132 | namespace 1 | revision 14817 | 2013-06-04T04:37:46Z
 - [W003287 — Talk:I8042 PS/2 Controller](corpus/wiki-08.md#w003287) · source lines 9509–9534 | namespace 1 | revision 29479 | 2025-04-19T23:56:34Z
-- [W002510 — Talk:IA32 Architecture Family](corpus/wiki-05.md#w002510) · source lines 8132–8159 | namespace 1 | revision 12035 | 2011-09-22T08:29:44Z
 - [W003381 — Talk:IDE](corpus/wiki-09.md#w003381) · source lines 790–790 | namespace 1 | revision 14932 | 2013-07-12T15:14:16Z
-- [W003088 — Talk:IDT problems](corpus/wiki-07.md#w003088) · source lines 10452–10452 | namespace 1 | revision 12585 | 2012-02-09T18:14:54Z
+- [W003088 — Talk:IDT problems](corpus/wiki-07.md#w003088) · source lines 6337–6337 | namespace 1 | revision 12585 | 2012-02-09T18:14:54Z
 - [W003989 — Talk:Implementing Conditional Statements And Loops](corpus/wiki-11.md#w003989) · source lines 10708–10708 | namespace 1 | revision 19917 | 2016-10-27T19:16:50Z
-- [W001863 — Talk:Inline Assembly](corpus/wiki-03.md#w001863) · source lines 4499–4518 | namespace 1 | revision 15583 | 2014-02-13T10:21:21Z
 - [W003951 — Talk:Instruction Set Architecture](corpus/wiki-11.md#w003951) · source lines 9054–9054 | namespace 1 | revision 19574 | 2016-07-23T21:48:29Z
 - [W004845 — Talk:Intel Ethernet i217](corpus/wiki-14.md#w004845) · source lines 10320–10320 | namespace 1 | revision 28602 | 2024-02-03T18:33:21Z
 - [W003342 — Talk:Intel High Definition Audio](corpus/wiki-08.md#w003342) · source lines 15831–15841 | namespace 1 | revision 18528 | 2015-11-11T19:09:14Z
-- [W002025 — Talk:Interrupt Descriptor Table](corpus/wiki-04.md#w002025) · source lines 3250–3289 | namespace 1 | revision 29701 | 2025-09-29T21:52:02Z
-- [W005061 — Talk:Interrupts](corpus/wiki-14.md#w005061) · source lines 20811–20811 | namespace 1 | revision 30758 | 2026-06-15T16:30:27Z
-- [W004909 — Talk:Interrupts Tutorial](corpus/wiki-14.md#w004909) · source lines 12199–12199 | namespace 1 | revision 29342 | 2025-01-21T12:24:41Z
+- [W005061 — Talk:Interrupts](corpus/wiki-14.md#w005061) · source lines 20603–20603 | namespace 1 | revision 30758 | 2026-06-15T16:30:27Z
+- [W004909 — Talk:Interrupts Tutorial](corpus/wiki-14.md#w004909) · source lines 11991–11991 | namespace 1 | revision 29342 | 2025-01-21T12:24:41Z
 - [W003460 — Talk:Introduction](corpus/wiki-09.md#w003460) · source lines 6997–7001 | namespace 1 | revision 15681 | 2014-03-01T18:55:09Z
 - [W003425 — Talk:IPC Data Copying methods](corpus/wiki-09.md#w003425) · source lines 2798–2803 | namespace 1 | revision 26401 | 2021-09-15T17:43:26Z
-- [W001996 — Talk:ISA DMA](corpus/wiki-04.md#w001996) · source lines 2584–2604 | namespace 1 | revision 13333 | 2012-05-07T00:32:29Z
 - [W003412 — Talk:ISO 9660](corpus/wiki-09.md#w003412) · source lines 2048–2124 | namespace 1 | revision 15275 | 2013-10-18T08:55:35Z
 - [W003793 — Talk:ISRs PIC And Multitasking](corpus/wiki-11.md#w003793) · source lines 345–350 | namespace 1 | revision 22158 | 2018-02-21T03:20:42Z
-- [W003696 — Talk:James Molloy's Tutorial Known Bugs](corpus/wiki-10.md#w003696) · source lines 14238–14248 | namespace 1 | revision 21729 | 2017-11-21T06:39:19Z
+- [W003696 — Talk:James Molloy's Tutorial Known Bugs](corpus/wiki-10.md#w003696) · source lines 14093–14103 | namespace 1 | revision 21729 | 2017-11-21T06:39:19Z
 - [W005089 — Talk:JLoc](corpus/wiki-15.md#w005089) · source lines 708–708 | namespace 1 | revision 31015 | 2026-10-12T11:56:53Z
-- [W001979 — Talk:Journey To The Protected Land](corpus/wiki-04.md#w001979) · source lines 2423–2440 | namespace 1 | revision 21645 | 2017-10-22T21:42:34Z
-- [W002105 — Talk:Kernel Debugging](corpus/wiki-04.md#w002105) · source lines 5778–5787 | namespace 1 | revision 14821 | 2013-06-04T05:11:40Z
 - [W004504 — Talk:Kernel Multitasking](corpus/wiki-13.md#w004504) · source lines 10948–10948 | namespace 1 | revision 24924 | 2020-06-24T05:48:28Z
-- [W003759 — Talk:Kernel Stdio Theory](corpus/wiki-10.md#w003759) · source lines 17160–17160 | namespace 1 | revision 17812 | 2015-03-17T08:15:58Z
-- [W002139 — Talk:Keyboard Input](corpus/wiki-04.md#w002139) · source lines 6973–6973 | namespace 1 | revision 17656 | 2015-03-01T15:12:20Z
+- [W003759 — Talk:Kernel Stdio Theory](corpus/wiki-10.md#w003759) · source lines 17015–17015 | namespace 1 | revision 17812 | 2015-03-17T08:15:58Z
 - [W004609 — Talk:LAI](corpus/wiki-13.md#w004609) · source lines 16064–16069 | namespace 1 | revision 26052 | 2021-06-01T14:37:11Z
 - [W004611 — Talk:Lai](corpus/wiki-13.md#w004611) · source lines 16099–16099 | namespace 1 | revision 26046 | 2021-06-01T06:03:41Z
 - [W004676 — Talk:Languages](corpus/wiki-14.md#w004676) · source lines 3210–3211 | namespace 1 | revision 26719 | 2021-11-29T04:49:03Z
 - [W003659 — Talk:Libgcc without red zone](corpus/wiki-10.md#w003659) · source lines 11696–11700 | namespace 1 | revision 16964 | 2014-10-23T19:59:22Z
 - [W003418 — Talk:Libsupcxx](corpus/wiki-09.md#w003418) · source lines 2506–2512 | namespace 1 | revision 15363 | 2013-11-04T15:52:20Z
-- [W004895 — Talk:Limine Bare Bones](corpus/wiki-14.md#w004895) · source lines 11933–11934 | namespace 1 | revision 29169 | 2024-06-29T15:04:05Z
-- [W002730 — Talk:Linker Scripts](corpus/wiki-06.md#w002730) · source lines 7046–7060 | namespace 1 | revision 24202 | 2019-12-26T12:56:03Z
-- [W002969 — Talk:LLVM Cross-Compiler](corpus/wiki-07.md#w002969) · source lines 3493–3519 | namespace 1 | revision 21523 | 2017-09-18T11:53:31Z
+- [W004895 — Talk:Limine Bare Bones](corpus/wiki-14.md#w004895) · source lines 11725–11726 | namespace 1 | revision 29169 | 2024-06-29T15:04:05Z
 - [W004843 — Talk:Loading Icons](corpus/wiki-14.md#w004843) · source lines 10280–10288 | namespace 1 | revision 30000 | 2026-02-14T01:57:38Z
-- [W001629 — Talk:Loopback Device](corpus/wiki-02.md#w001629) · source lines 6000–6017 | namespace 1 | revision 14896 | 2013-07-03T14:19:10Z
 - [W003652 — Talk:MADT](corpus/wiki-10.md#w003652) · source lines 11598–11598 | namespace 1 | revision 16873 | 2014-10-08T21:50:46Z
-- [W001963 — Talk:Makefile](corpus/wiki-04.md#w001963) · source lines 1223–1378 | namespace 1 | revision 19778 | 2016-09-05T11:09:21Z
 - [W003409 — Talk:Making a Compiler](corpus/wiki-09.md#w003409) · source lines 2003–2004 | namespace 1 | revision 15214 | 2013-09-30T19:52:20Z
 - [W003971 — Talk:Meaty Skeleton](corpus/wiki-11.md#w003971) · source lines 10002–10050 | namespace 1 | revision 30810 | 2026-06-22T20:51:37Z
-- [W003027 — Talk:Megalithic Kernel](corpus/wiki-07.md#w003027) · source lines 7832–7863 | namespace 1 | revision 29435 | 2025-03-13T14:09:18Z
+- [W003027 — Talk:Megalithic Kernel](corpus/wiki-07.md#w003027) · source lines 3717–3748 | namespace 1 | revision 29435 | 2025-03-13T14:09:18Z
 - [W003170 — Talk:Memory management](corpus/wiki-08.md#w003170) · source lines 1664–1664 | namespace 1 | revision 13172 | 2012-03-28T04:17:26Z
-- [W002560 — Talk:Memory Map (x86)](corpus/wiki-05.md#w002560) · source lines 9983–9995 | namespace 1 | revision 29314 | 2024-11-30T23:37:22Z
 - [W003199 — Talk:Memory mapped registers in C/C++](corpus/wiki-08.md#w003199) · source lines 6070–6070 | namespace 1 | revision 13531 | 2012-06-12T15:22:01Z
-- [W003686 — Talk:Microsoft C/C++ Optimizing Compiler Build Environment on Linux](corpus/wiki-10.md#w003686) · source lines 13518–13518 | namespace 1 | revision 17178 | 2014-12-01T19:32:25Z
-- [W002963 — Talk:MinGW](corpus/wiki-07.md#w002963) · source lines 3173–3206 | namespace 1 | revision 14206 | 2013-01-07T04:12:08Z
+- [W003686 — Talk:Microsoft C/C++ Optimizing Compiler Build Environment on Linux](corpus/wiki-10.md#w003686) · source lines 13373–13373 | namespace 1 | revision 17178 | 2014-12-01T19:32:25Z
 - [W004010 — Talk:Mister Perfect](corpus/wiki-11.md#w004010) · source lines 13553–13557 | namespace 1 | revision 20100 | 2017-01-03T09:07:30Z
 - [W003414 — Talk:Mkisofs](corpus/wiki-09.md#w003414) · source lines 2168–2179 | namespace 1 | revision 15332 | 2013-10-20T10:07:54Z
-- [W003117 — Talk:MMX](corpus/wiki-07.md#w003117) · source lines 12053–12055 | namespace 1 | revision 12821 | 2012-02-23T15:33:57Z
+- [W003117 — Talk:MMX](corpus/wiki-07.md#w003117) · source lines 7938–7940 | namespace 1 | revision 12821 | 2012-02-23T15:33:57Z
 - [W003952 — Talk:Model Specific Registers](corpus/wiki-11.md#w003952) · source lines 9068–9068 | namespace 1 | revision 19576 | 2016-07-23T22:01:39Z
 - [W004502 — Talk:Mono Lizzy](corpus/wiki-13.md#w004502) · source lines 10792–10794 | namespace 1 | revision 24906 | 2020-06-22T17:39:40Z
-- [W002005 — Talk:Mouse Input](corpus/wiki-04.md#w002005) · source lines 2818–2860 | namespace 1 | revision 19246 | 2016-05-18T17:56:53Z
 - [W004425 — Talk:MZ](corpus/wiki-13.md#w004425) · source lines 6274–6280 | namespace 1 | revision 24165 | 2019-12-19T12:32:58Z
-- [W004952 — Talk:Native Intel graphics](corpus/wiki-14.md#w004952) · source lines 13876–13881 | namespace 1 | revision 29634 | 2025-08-30T19:58:15Z
+- [W004952 — Talk:Native Intel graphics](corpus/wiki-14.md#w004952) · source lines 13668–13673 | namespace 1 | revision 29634 | 2025-08-30T19:58:15Z
 - [W004809 — Talk:NE](corpus/wiki-14.md#w004809) · source lines 9340–9342 | namespace 1 | revision 28269 | 2023-08-11T21:40:51Z
 - [W004474 — Talk:NexArchive](corpus/wiki-13.md#w004474) · source lines 9184–9184 | namespace 1 | revision 24567 | 2020-04-06T18:25:39Z
-- [W001768 — Talk:NTFS](corpus/wiki-03.md#w001768) · source lines 1509–1517 | namespace 1 | revision 12845 | 2012-02-28T08:02:52Z
-- [W002343 — Talk:Opcode syntax](corpus/wiki-05.md#w002343) · source lines 2597–2602 | namespace 1 | revision 22123 | 2018-02-01T01:04:38Z
-- [W002167 — Talk:OS Specific Toolchain](corpus/wiki-04.md#w002167) · source lines 7740–7837 | namespace 1 | revision 27466 | 2022-10-11T19:00:38Z
 - [W005094 — Talk:OSKit](corpus/wiki-15.md#w005094) · source lines 802–802 | namespace 1 | revision 30991 | 2026-09-28T14:57:45Z
-- [W002011 — Talk:OSRC](corpus/wiki-04.md#w002011) · source lines 2895–2900 | namespace 1 | revision 12065 | 2011-10-03T12:27:18Z
-- [W002156 — Talk:Other Compilers](corpus/wiki-04.md#w002156) · source lines 7254–7263 | namespace 1 | revision 24920 | 2020-06-23T10:14:12Z
-- [W003136 — Talk:Page Fault](corpus/wiki-07.md#w003136) · source lines 12859–12861 | namespace 1 | revision 19313 | 2016-06-02T17:47:55Z
+- [W003136 — Talk:Page Fault](corpus/wiki-07.md#w003136) · source lines 8744–8746 | namespace 1 | revision 19313 | 2016-06-02T17:47:55Z
 - [W003921 — Talk:Page fault](corpus/wiki-11.md#w003921) · source lines 7965–7965 | namespace 1 | revision 19314 | 2016-06-02T17:47:55Z
-- [W002021 — Talk:Page Frame Allocation](corpus/wiki-04.md#w002021) · source lines 3222–3236 | namespace 1 | revision 12831 | 2012-02-25T11:58:30Z
-- [W005056 — Talk:Paging](corpus/wiki-14.md#w005056) · source lines 20735–20735 | namespace 1 | revision 30738 | 2026-06-12T16:50:24Z
+- [W005056 — Talk:Paging](corpus/wiki-14.md#w005056) · source lines 20527–20527 | namespace 1 | revision 30738 | 2026-06-12T16:50:24Z
 - [W003252 — Talk:Partition Table](corpus/wiki-08.md#w003252) · source lines 7726–7745 | namespace 1 | revision 27340 | 2022-09-03T18:21:45Z
 - [W004347 — Talk:Pascal Bare Bones](corpus/wiki-12.md#w004347) · source lines 17995–17995 | namespace 1 | revision 23172 | 2019-01-05T10:09:23Z
 - [W004387 — Talk:PC Speaker](corpus/wiki-13.md#w004387) · source lines 3825–3830 | namespace 1 | revision 23755 | 2019-07-11T23:42:26Z
-- [W002722 — Talk:PCI IDE Controller](corpus/wiki-06.md#w002722) · source lines 6975–7032 | namespace 1 | revision 27072 | 2022-05-07T15:10:46Z
 - [W003154 — Talk:PE](corpus/wiki-08.md#w003154) · source lines 210–210 | namespace 1 | revision 13058 | 2012-03-22T09:40:22Z
-- [W002172 — Talk:Porting Newlib](corpus/wiki-04.md#w002172) · source lines 7897–7936 | namespace 1 | revision 25022 | 2020-07-24T20:14:28Z
 - [W004559 — Talk:PowerPC Overview](corpus/wiki-13.md#w004559) · source lines 13738–13743 | namespace 1 | revision 25593 | 2021-02-01T01:27:00Z
-- [W003115 — Talk:Print Functions](corpus/wiki-07.md#w003115) · source lines 12013–12017 | namespace 1 | revision 12814 | 2012-02-23T09:16:48Z
+- [W003115 — Talk:Print Functions](corpus/wiki-07.md#w003115) · source lines 7898–7902 | namespace 1 | revision 12814 | 2012-02-23T09:16:48Z
 - [W003262 — Talk:Printing to Screen](corpus/wiki-08.md#w003262) · source lines 8112–8112 | namespace 1 | revision 13827 | 2012-07-17T22:03:51Z
-- [W005033 — Talk:Printing To Screen](corpus/wiki-14.md#w005033) · source lines 19032–19032 | namespace 1 | revision 30590 | 2026-05-21T06:16:16Z
+- [W005033 — Talk:Printing To Screen](corpus/wiki-14.md#w005033) · source lines 18824–18824 | namespace 1 | revision 30590 | 2026-05-21T06:16:16Z
 - [W003193 — Talk:Programmable Interval Timer](corpus/wiki-08.md#w003193) · source lines 5896–5905 | namespace 1 | revision 13472 | 2012-05-30T09:54:52Z
-- [W001376 — Talk:Projects](corpus/wiki-01.md#w001376) · source lines 2225–2288 | namespace 1 | revision 21932 | 2017-12-17T15:50:31Z
-- [W001977 — Talk:PS/2 Keyboard](corpus/wiki-04.md#w001977) · source lines 2379–2409 | namespace 1 | revision 17517 | 2015-02-02T22:00:23Z
 - [W003158 — Talk:PS/2 Mouse](corpus/wiki-08.md#w003158) · source lines 494–516 | namespace 1 | revision 13121 | 2012-03-25T05:08:37Z
 - [W003162 — Talk:PS2 Keyboard](corpus/wiki-08.md#w003162) · source lines 1166–1166 | namespace 1 | revision 13096 | 2012-03-25T03:40:42Z
 - [W003164 — Talk:PS2 Mouse](corpus/wiki-08.md#w003164) · source lines 1196–1196 | namespace 1 | revision 13100 | 2012-03-25T03:41:35Z
-- [W002683 — Talk:QEMU](corpus/wiki-06.md#w002683) · source lines 4717–4721 | namespace 1 | revision 24092 | 2019-11-07T05:33:15Z
 - [W004750 — Talk:QEMU AArch64 Virt Bare Bones](corpus/wiki-14.md#w004750) · source lines 8375–8375 | namespace 1 | revision 27785 | 2023-06-02T02:50:22Z
 - [W004436 — Talk:QEMU Monitor](corpus/wiki-13.md#w004436) · source lines 7070–7070 | namespace 1 | revision 28057 | 2023-07-09T20:20:06Z
 - [W004787 — Talk:Qemu Monitor](corpus/wiki-14.md#w004787) · source lines 8885–8885 | namespace 1 | revision 28058 | 2023-07-09T20:20:06Z
@@ -1407,239 +1006,144 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003321 — Talk:Raspberry Pi Bare Bones](corpus/wiki-08.md#w003321) · source lines 14585–14599 | namespace 1 | revision 22025 | 2018-01-04T05:27:49Z
 - [W004072 — Talk:Real Mode OS Warning](corpus/wiki-12.md#w004072) · source lines 2283–2283 | namespace 1 | revision 23214 | 2019-01-16T06:59:51Z
 - [W003260 — Talk:Reboot](corpus/wiki-08.md#w003260) · source lines 8080–8082 | namespace 1 | revision 13805 | 2012-07-15T18:14:34Z
-- [W003110 — Talk:Required Knowledge](corpus/wiki-07.md#w003110) · source lines 11883–11885 | namespace 1 | revision 12756 | 2012-02-20T15:31:24Z
-- [W001436 — Talk:Resources](corpus/wiki-01.md#w001436) · source lines 4895–4963 | namespace 1 | revision 30944 | 2026-09-08T12:52:27Z
-- [W002107 — Talk:Rolling Your Own Bootloader](corpus/wiki-04.md#w002107) · source lines 5801–5822 | namespace 1 | revision 28678 | 2024-03-01T07:51:54Z
+- [W003110 — Talk:Required Knowledge](corpus/wiki-07.md#w003110) · source lines 7768–7770 | namespace 1 | revision 12756 | 2012-02-20T15:31:24Z
 - [W003651 — Talk:RSDP](corpus/wiki-10.md#w003651) · source lines 11581–11584 | namespace 1 | revision 30214 | 2026-03-13T15:13:19Z
-- [W002794 — Talk:RTC](corpus/wiki-06.md#w002794) · source lines 9820–9826 | namespace 1 | revision 28424 | 2023-10-24T10:29:46Z
 - [W004547 — Talk:Scalable Screen Font](corpus/wiki-13.md#w004547) · source lines 13312–13316 | namespace 1 | revision 25403 | 2020-12-03T21:07:45Z
-- [W002610 — Talk:Security](corpus/wiki-06.md#w002610) · source lines 2490–2510 | namespace 1 | revision 20432 | 2017-02-15T15:35:22Z
-- [W002356 — Talk:Semaphore](corpus/wiki-05.md#w002356) · source lines 4040–4042 | namespace 1 | revision 20318 | 2017-02-03T11:19:17Z
 - [W004423 — Talk:Serial Port](corpus/wiki-13.md#w004423) · source lines 6260–6260 | namespace 1 | revision 24078 | 2019-11-06T03:38:07Z
-- [W001753 — Talk:Serial Ports](corpus/wiki-03.md#w001753) · source lines 1112–1173 | namespace 1 | revision 24029 | 2019-10-05T03:48:19Z
-- [W002856 — Talk:Setting Up Long Mode](corpus/wiki-06.md#w002856) · source lines 14271–14293 | namespace 1 | revision 29581 | 2025-07-05T15:20:29Z
-- [W002265 — Talk:Setting Up Paging](corpus/wiki-05.md#w002265) · source lines 881–906 | namespace 1 | revision 19640 | 2016-08-01T06:50:43Z
-- [W002908 — Talk:SFS](corpus/wiki-07.md#w002908) · source lines 989–1008 | namespace 1 | revision 12180 | 2011-11-14T00:49:47Z
-- [W004957 — Talk:Shutdown](corpus/wiki-14.md#w004957) · source lines 14302–14324 | namespace 1 | revision 29705 | 2025-10-11T21:27:15Z
-- [W003042 — Talk:Sparc Barebones](corpus/wiki-07.md#w003042) · source lines 8592–8594 | namespace 1 | revision 12137 | 2011-10-25T04:52:28Z
-- [W005022 — Talk:SSL/TLS](corpus/wiki-14.md#w005022) · source lines 18379–18395 | namespace 1 | revision 30464 | 2026-04-08T07:36:59Z
-- [W002452 — Talk:Stack](corpus/wiki-05.md#w002452) · source lines 6760–6770 | namespace 1 | revision 14546 | 2013-03-28T12:12:07Z
-- [W002896 — Talk:Stack Smashing Protector](corpus/wiki-07.md#w002896) · source lines 854–858 | namespace 1 | revision 16950 | 2014-10-22T23:28:49Z
-- [W002514 — Talk:Stack Trace](corpus/wiki-05.md#w002514) · source lines 8282–8288 | namespace 1 | revision 27647 | 2023-03-01T23:46:55Z
+- [W004957 — Talk:Shutdown](corpus/wiki-14.md#w004957) · source lines 14094–14116 | namespace 1 | revision 29705 | 2025-10-11T21:27:15Z
+- [W003042 — Talk:Sparc Barebones](corpus/wiki-07.md#w003042) · source lines 4477–4479 | namespace 1 | revision 12137 | 2011-10-25T04:52:28Z
+- [W005022 — Talk:SSL/TLS](corpus/wiki-14.md#w005022) · source lines 18171–18187 | namespace 1 | revision 30464 | 2026-04-08T07:36:59Z
 - [W004328 — Talk:SUBLEQ](corpus/wiki-12.md#w004328) · source lines 16986–16986 | namespace 1 | revision 22993 | 2018-09-27T06:12:40Z
-- [W002220 — Talk:System Calls](corpus/wiki-04.md#w002220) · source lines 9294–9326 | namespace 1 | revision 29764 | 2025-11-16T13:49:32Z
 - [W004410 — Talk:Tail Recursion and Tail Call Optimization](corpus/wiki-13.md#w004410) · source lines 4959–4962 | namespace 1 | revision 27026 | 2022-04-02T23:31:42Z
 - [W003195 — Talk:Tar](corpus/wiki-08.md#w003195) · source lines 5977–5985 | namespace 1 | revision 23338 | 2019-02-05T13:00:53Z
-- [W003056 — Talk:TCC](corpus/wiki-07.md#w003056) · source lines 9710–9719 | namespace 1 | revision 12428 | 2012-01-16T12:03:59Z
-- [W002008 — Talk:Text Mode Cursor](corpus/wiki-04.md#w002008) · source lines 2874–2881 | namespace 1 | revision 20594 | 2017-03-19T06:24:33Z
-- [W001576 — Talk:Text UI](corpus/wiki-02.md#w001576) · source lines 4281–4297 | namespace 1 | revision 14055 | 2012-10-23T09:58:12Z
+- [W003056 — Talk:TCC](corpus/wiki-07.md#w003056) · source lines 5595–5604 | namespace 1 | revision 12428 | 2012-01-16T12:03:59Z
 - [W003908 — Talk:TFS](corpus/wiki-11.md#w003908) · source lines 7161–7161 | namespace 1 | revision 20693 | 2017-04-10T17:46:58Z
-- [W005066 — Talk:Timer Interrupt Sources](corpus/wiki-14.md#w005066) · source lines 21206–21208 | namespace 1 | revision 30769 | 2026-06-17T09:40:03Z
-- [W001437 — Talk:Tool Comparison](corpus/wiki-01.md#w001437) · source lines 4977–5013 | namespace 1 | revision 14085 | 2012-11-17T16:17:24Z
-- [W002382 — Talk:Tutorials](corpus/wiki-05.md#w002382) · source lines 4724–4738 | namespace 1 | revision 16770 | 2014-09-20T03:25:07Z
+- [W005066 — Talk:Timer Interrupt Sources](corpus/wiki-14.md#w005066) · source lines 20998–21000 | namespace 1 | revision 30769 | 2026-06-17T09:40:03Z
 - [W004256 — Talk:UDI Environment](corpus/wiki-12.md#w004256) · source lines 9327–9336 | namespace 1 | revision 22111 | 2018-01-20T13:29:32Z
-- [W003025 — Talk:UEFI](corpus/wiki-07.md#w003025) · source lines 7728–7797 | namespace 1 | revision 26410 | 2021-09-20T13:41:15Z
+- [W003025 — Talk:UEFI](corpus/wiki-07.md#w003025) · source lines 3613–3682 | namespace 1 | revision 26410 | 2021-09-20T13:41:15Z
 - [W004403 — Talk:UEFI App Bare Bones](corpus/wiki-13.md#w004403) · source lines 4712–4730 | namespace 1 | revision 25171 | 2020-09-17T15:41:39Z
 - [W004527 — Talk:UEFI Bare Bones](corpus/wiki-13.md#w004527) · source lines 12229–12229 | namespace 1 | revision 25172 | 2020-09-17T15:41:39Z
-- [W002149 — Talk:Unit Testing](corpus/wiki-04.md#w002149) · source lines 6987–6996 | namespace 1 | revision 13802 | 2012-07-10T15:08:52Z
 - [W004546 — Talk:Using UEFI Runtime Services in your Kernel](corpus/wiki-13.md#w004546) · source lines 13296–13298 | namespace 1 | revision 25398 | 2020-12-01T04:11:32Z
 - [W003438 — Talk:VESA Video Modes](corpus/wiki-09.md#w003438) · source lines 3676–3682 | namespace 1 | revision 18660 | 2015-11-28T17:30:38Z
 - [W004603 — Talk:VFS](corpus/wiki-13.md#w004603) · source lines 15757–15758 | namespace 1 | revision 26027 | 2021-05-31T00:32:41Z
-- [W001802 — Talk:VGA Hardware](corpus/wiki-03.md#w001802) · source lines 3182–3258 | namespace 1 | revision 12345 | 2011-12-16T08:46:56Z
-- [W002121 — Talk:VGA Text Mode](corpus/wiki-04.md#w002121) · source lines 5892–5907 | namespace 1 | revision 30589 | 2026-05-21T06:16:16Z
 - [W004363 — Talk:Virtio](corpus/wiki-13.md#w004363) · source lines 2269–2271 | namespace 1 | revision 23364 | 2019-02-12T11:07:23Z
-- [W002098 — Talk:VirtualBox](corpus/wiki-04.md#w002098) · source lines 5396–5399 | namespace 1 | revision 13259 | 2012-04-27T22:02:20Z
-- [W002518 — Talk:Visual Studio](corpus/wiki-05.md#w002518) · source lines 8302–8312 | namespace 1 | revision 17865 | 2015-04-07T13:39:08Z
-- [W001974 — Talk:VMware](corpus/wiki-04.md#w001974) · source lines 2345–2365 | namespace 1 | revision 14602 | 2013-04-30T11:22:02Z
 - [W003347 — Talk:VMWare](corpus/wiki-08.md#w003347) · source lines 16440–16440 | namespace 1 | revision 14603 | 2013-04-30T11:22:02Z
 - [W004315 — Talk:What order should I make things in](corpus/wiki-12.md#w004315) · source lines 16523–16523 | namespace 1 | revision 22843 | 2018-09-14T22:53:18Z
-- [W002268 — Talk:What Order Should I Make Things In?](corpus/wiki-05.md#w002268) · source lines 940–977 | namespace 1 | revision 22842 | 2018-09-14T22:53:18Z
-- [W003072 — Talk:What order should I make things in?](corpus/wiki-07.md#w003072) · source lines 10033–10033 | namespace 1 | revision 26302 | 2021-08-12T22:59:59Z
-- [W002976 — Talk:Why do I need a Cross Compiler?](corpus/wiki-07.md#w002976) · source lines 3716–3782 | namespace 1 | revision 15521 | 2014-01-07T16:14:48Z
+- [W003072 — Talk:What order should I make things in?](corpus/wiki-07.md#w003072) · source lines 5918–5918 | namespace 1 | revision 26302 | 2021-08-12T22:59:59Z
 - [W003419 — Talk:Win95 DOS Call](corpus/wiki-09.md#w003419) · source lines 2526–2530 | namespace 1 | revision 15399 | 2013-11-11T07:13:08Z
-- [W003082 — Talk:Windows Virtual PC](corpus/wiki-07.md#w003082) · source lines 10371–10375 | namespace 1 | revision 12550 | 2012-02-06T07:55:29Z
-- [W001944 — Talk:Wish List](corpus/wiki-03.md#w001944) · source lines 10855–10884 | namespace 1 | revision 30277 | 2026-03-16T17:56:50Z
-- [W002506 — Talk:Wish List/Archive](corpus/wiki-05.md#w002506) · source lines 8038–8083 | namespace 1 | revision 16356 | 2014-05-09T12:46:01Z
-- [W005065 — Talk:X86 Cooperative Multitasking Tutorial](corpus/wiki-14.md#w005065) · source lines 21192–21192 | namespace 1 | revision 30766 | 2026-06-16T15:01:23Z
-- [W002002 — Talk:X86 Interrupts](corpus/wiki-04.md#w002002) · source lines 2748–2771 | namespace 1 | revision 30757 | 2026-06-15T16:30:27Z
-- [W005054 — Talk:X86 Page Tables](corpus/wiki-14.md#w005054) · source lines 20695–20705 | namespace 1 | revision 30734 | 2026-06-12T16:24:55Z
-- [W002123 — Talk:X86 Paging](corpus/wiki-04.md#w002123) · source lines 6311–6328 | namespace 1 | revision 30737 | 2026-06-12T16:50:24Z
+- [W003082 — Talk:Windows Virtual PC](corpus/wiki-07.md#w003082) · source lines 6256–6260 | namespace 1 | revision 12550 | 2012-02-06T07:55:29Z
+- [W005065 — Talk:X86 Cooperative Multitasking Tutorial](corpus/wiki-14.md#w005065) · source lines 20984–20984 | namespace 1 | revision 30766 | 2026-06-16T15:01:23Z
+- [W005054 — Talk:X86 Page Tables](corpus/wiki-14.md#w005054) · source lines 20487–20497 | namespace 1 | revision 30734 | 2026-06-12T16:24:55Z
 - [W004811 — Talk:XSDP](corpus/wiki-14.md#w004811) · source lines 9371–9371 | namespace 1 | revision 28280 | 2023-08-16T14:47:18Z
-- [W003057 — Tar](corpus/wiki-07.md#w003057) · source lines 9733–9822 | namespace 0 | revision 28704 | 2024-03-17T18:03:23Z
+- [W003057 — Tar](corpus/wiki-07.md#w003057) · source lines 5618–5707 | namespace 0 | revision 28704 | 2024-03-17T18:03:23Z
 - [W003420 — Target Triplet](corpus/wiki-09.md#w003420) · source lines 2544–2606 | namespace 0 | revision 30316 | 2026-03-17T19:01:58Z
-- [W002018 — Task State Segment](corpus/wiki-04.md#w002018) · source lines 2929–3167 | namespace 0 | revision 28134 | 2023-07-10T02:49:00Z
-- [W002101 — TASM](corpus/wiki-04.md#w002101) · source lines 5629–5652 | namespace 0 | revision 28483 | 2023-11-28T07:05:58Z
-- [W002690 — TCC](corpus/wiki-06.md#w002690) · source lines 4735–5011 | namespace 0 | revision 30317 | 2026-03-17T19:03:16Z
 - [W004681 — Technical Specifications](corpus/wiki-14.md#w004681) · source lines 3666–3915 | namespace 0 | revision 30169 | 2026-03-09T16:31:17Z
-- [W002359 — Template talk:File formats](corpus/wiki-05.md#w002359) · source lines 4056–4057 | namespace 11 | revision 12910 | 2012-03-05T19:35:36Z
 - [W004478 — Template talk:Infobox Project](corpus/wiki-13.md#w004478) · source lines 10050–10050 | namespace 11 | revision 24611 | 2020-04-19T21:58:35Z
 - [W004022 — Template talk:Tone](corpus/wiki-11.md#w004022) · source lines 14506–14506 | namespace 11 | revision 20293 | 2017-01-26T21:02:48Z
 - [W003395 — Template:=](corpus/wiki-09.md#w003395) · source lines 1098–1098 | namespace 10 | revision 15064 | 2013-08-10T05:54:42Z
-- [W004921 — Template:Abbr](corpus/wiki-14.md#w004921) · source lines 12789–12789 | namespace 10 | revision 29449 | 2025-04-01T23:09:27Z
+- [W004921 — Template:Abbr](corpus/wiki-14.md#w004921) · source lines 12581–12581 | namespace 10 | revision 29449 | 2025-04-01T23:09:27Z
 - [W004309 — Template:According to who](corpus/wiki-12.md#w004309) · source lines 16450–16450 | namespace 10 | revision 22783 | 2018-09-10T04:24:20Z
 - [W004800 — Template:ACPI](corpus/wiki-14.md#w004800) · source lines 9071–9105 | namespace 10 | revision 31013 | 2026-10-11T16:58:10Z
-- [W005037 — Template:AdmonitionCaution](corpus/wiki-14.md#w005037) · source lines 19099–19101 | namespace 10 | revision 30619 | 2026-05-24T14:58:49Z
-- [W005036 — Template:AdmonitionNote](corpus/wiki-14.md#w005036) · source lines 19083–19085 | namespace 10 | revision 30617 | 2026-05-24T14:48:26Z
-- [W002548 — Template:Anchor](corpus/wiki-05.md#w002548) · source lines 9918–9918 | namespace 10 | revision 12731 | 2012-02-19T20:31:03Z
+- [W005037 — Template:AdmonitionCaution](corpus/wiki-14.md#w005037) · source lines 18891–18893 | namespace 10 | revision 30619 | 2026-05-24T14:58:49Z
+- [W005036 — Template:AdmonitionNote](corpus/wiki-14.md#w005036) · source lines 18875–18877 | namespace 10 | revision 30617 | 2026-05-24T14:48:26Z
 - [W003640 — Template:BadPractice](corpus/wiki-10.md#w003640) · source lines 11231–11241 | namespace 10 | revision 30609 | 2026-05-22T14:08:40Z
 - [W004306 — Template:BeginnersWarning](corpus/wiki-12.md#w004306) · source lines 16406–16406 | namespace 10 | revision 28953 | 2024-06-06T17:16:16Z
 - [W004296 — Template:Bias](corpus/wiki-12.md#w004296) · source lines 16260–16264 | namespace 10 | revision 22950 | 2018-09-25T20:01:30Z
-- [W001568 — Template:Book](corpus/wiki-02.md#w001568) · source lines 3406–3422 | namespace 10 | revision 24238 | 2020-01-03T03:34:51Z
-- [W001652 — Template:Box](corpus/wiki-02.md#w001652) · source lines 6031–6036 | namespace 10 | revision 12730 | 2012-02-19T20:30:37Z
 - [W004041 — Template:Cat main](corpus/wiki-11.md#w004041) · source lines 15665–15665 | namespace 10 | revision 20582 | 2017-03-14T03:32:00Z
-- [W002077 — Template:CloserInspectionIncomprehensible](corpus/wiki-04.md#w002077) · source lines 4913–4913 | namespace 10 | revision 12735 | 2012-02-19T20:32:46Z
-- [W002073 — Template:CloserInspectionValidity](corpus/wiki-04.md#w002073) · source lines 3763–3763 | namespace 10 | revision 12736 | 2012-02-19T20:33:03Z
 - [W003387 — Template:CloserInspectionValidityNew](corpus/wiki-09.md#w003387) · source lines 893–893 | namespace 10 | revision 14990 | 2013-08-03T22:05:57Z
-- [W001864 — Template:Convert](corpus/wiki-03.md#w001864) · source lines 4532–4557 | namespace 10 | revision 12732 | 2012-02-19T20:31:36Z
 - [W004318 — Template:DiscussThis](corpus/wiki-12.md#w004318) · source lines 16565–16565 | namespace 10 | revision 22868 | 2018-09-14T23:24:23Z
-- [W001794 — Template:Disputed](corpus/wiki-03.md#w001794) · source lines 2777–2784 | namespace 10 | revision 22865 | 2018-09-14T23:21:50Z
-- [W005016 — Template:Distinguish](corpus/wiki-14.md#w005016) · source lines 17797–17797 | namespace 10 | revision 30368 | 2026-03-22T22:57:00Z
+- [W005016 — Template:Distinguish](corpus/wiki-14.md#w005016) · source lines 17589–17589 | namespace 10 | revision 30368 | 2026-03-22T22:57:00Z
 - [W004300 — Template:EditThis](corpus/wiki-12.md#w004300) · source lines 16306–16306 | namespace 10 | revision 22720 | 2018-09-10T02:32:44Z
-- [W003048 — Template:Emulators](corpus/wiki-07.md#w003048) · source lines 8771–8793 | namespace 10 | revision 14612 | 2013-04-30T11:31:40Z
-- [W002085 — Template:Eq](corpus/wiki-04.md#w002085) · source lines 4983–4983 | namespace 10 | revision 28982 | 2024-06-06T17:23:28Z
-- [W002086 — Template:Eq1](corpus/wiki-04.md#w002086) · source lines 4997–4997 | namespace 10 | revision 12737 | 2012-02-19T20:33:37Z
-- [W002336 — Template:File formats](corpus/wiki-05.md#w002336) · source lines 2538–2568 | namespace 10 | revision 28181 | 2023-07-10T16:53:03Z
-- [W002329 — Template:Filesystems](corpus/wiki-05.md#w002329) · source lines 2417–2464 | namespace 10 | revision 28985 | 2024-06-06T17:23:37Z
+- [W003048 — Template:Emulators](corpus/wiki-07.md#w003048) · source lines 4656–4678 | namespace 10 | revision 14612 | 2013-04-30T11:31:40Z
 - [W004293 — Template:FirstPerson](corpus/wiki-12.md#w004293) · source lines 16214–16216 | namespace 10 | revision 28981 | 2024-06-06T17:23:25Z
-- [W004892 — Template:Flex columns](corpus/wiki-14.md#w004892) · source lines 11873–11873 | namespace 10 | revision 29136 | 2024-06-22T22:42:20Z
-- [W003096 — Template:Floats](corpus/wiki-07.md#w003096) · source lines 11514–11528 | namespace 10 | revision 20106 | 2017-01-06T15:48:45Z
-- [W001653 — Template:Help Us](corpus/wiki-02.md#w001653) · source lines 6050–6052 | namespace 10 | revision 29141 | 2024-06-22T23:00:45Z
+- [W004892 — Template:Flex columns](corpus/wiki-14.md#w004892) · source lines 11665–11665 | namespace 10 | revision 29136 | 2024-06-22T22:42:20Z
+- [W003096 — Template:Floats](corpus/wiki-07.md#w003096) · source lines 7399–7413 | namespace 10 | revision 20106 | 2017-01-06T15:48:45Z
 - [W004680 — Template:Historical](corpus/wiki-14.md#w004680) · source lines 3642–3652 | namespace 10 | revision 26762 | 2021-12-19T06:45:36Z
 - [W004298 — Template:How](corpus/wiki-12.md#w004298) · source lines 16292–16292 | namespace 10 | revision 22709 | 2018-09-10T02:08:24Z
 - [W003391 — Template:Humor](corpus/wiki-09.md#w003391) · source lines 950–959 | namespace 10 | revision 28993 | 2024-06-06T17:27:27Z
-- [W001558 — Template:If](corpus/wiki-02.md#w001558) · source lines 2800–2803 | namespace 10 | revision 29029 | 2024-06-06T20:16:17Z
-- [W001408 — Template:In Progress](corpus/wiki-01.md#w001408) · source lines 3195–3204 | namespace 10 | revision 22717 | 2018-09-10T02:23:01Z
 - [W003393 — Template:Infobox Project](corpus/wiki-09.md#w003393) · source lines 1020–1033 | namespace 10 | revision 15085 | 2013-08-10T06:19:03Z
-- [W001559 — Template:Infobox Tool](corpus/wiki-02.md#w001559) · source lines 2817–2824 | namespace 10 | revision 15042 | 2013-08-10T05:44:48Z
-- [W002088 — Template:IntelManualURL](corpus/wiki-04.md#w002088) · source lines 5011–5011 | namespace 10 | revision 30067 | 2026-02-23T22:00:28Z
-- [W002388 — Template:Kernel designs](corpus/wiki-05.md#w002388) · source lines 4752–4775 | namespace 10 | revision 30814 | 2026-06-23T19:26:21Z
-- [W003689 — Template:Lovecraftian](corpus/wiki-10.md#w003689) · source lines 13622–13634 | namespace 10 | revision 17231 | 2014-12-02T22:26:32Z
-- [W001400 — Template:Main](corpus/wiki-01.md#w001400) · source lines 2732–2732 | namespace 10 | revision 28974 | 2024-06-06T17:21:20Z
-- [W002293 — Template:Main2/Design Considerations](corpus/wiki-05.md#w002293) · source lines 1969–2017 | namespace 10 | revision 29988 | 2026-02-13T17:23:57Z
-- [W002289 — Template:Main2/Hardware](corpus/wiki-05.md#w002289) · source lines 1602–1779 | namespace 10 | revision 30852 | 2026-07-06T21:43:13Z
-- [W002291 — Template:Main2/Introduction](corpus/wiki-05.md#w002291) · source lines 1815–1881 | namespace 10 | revision 27394 | 2022-09-11T06:21:11Z
-- [W002288 — Template:Main2/Reference Information](corpus/wiki-05.md#w002288) · source lines 1567–1588 | namespace 10 | revision 26349 | 2021-08-20T00:38:47Z
-- [W002290 — Template:Main2/Resources](corpus/wiki-05.md#w002290) · source lines 1793–1801 | namespace 10 | revision 19163 | 2016-05-08T23:32:47Z
-- [W002292 — Template:Main2/Tools](corpus/wiki-05.md#w002292) · source lines 1895–1955 | namespace 10 | revision 27455 | 2022-10-05T01:04:11Z
+- [W003689 — Template:Lovecraftian](corpus/wiki-10.md#w003689) · source lines 13477–13489 | namespace 10 | revision 17231 | 2014-12-02T22:26:32Z
 - [W004317 — Template:More References](corpus/wiki-12.md#w004317) · source lines 16551–16551 | namespace 10 | revision 22854 | 2018-09-14T23:10:08Z
-- [W004922 — Template:Na](corpus/wiki-14.md#w004922) · source lines 12803–12803 | namespace 10 | revision 29450 | 2025-04-01T23:10:35Z
+- [W004922 — Template:Na](corpus/wiki-14.md#w004922) · source lines 12595–12595 | namespace 10 | revision 29450 | 2025-04-01T23:10:35Z
 - [W003645 — Template:Navigation](corpus/wiki-10.md#w003645) · source lines 11497–11503 | namespace 10 | revision 16843 | 2014-10-03T11:11:50Z
-- [W001404 — Template:No](corpus/wiki-01.md#w001404) · source lines 2774–2774 | namespace 10 | revision 16083 | 2014-04-12T01:44:43Z
 - [W004305 — Template:NoteBox](corpus/wiki-12.md#w004305) · source lines 16387–16392 | namespace 10 | revision 22788 | 2018-09-10T04:40:16Z
 - [W004295 — Template:Opinion](corpus/wiki-12.md#w004295) · source lines 16244–16246 | namespace 10 | revision 22746 | 2018-09-10T03:20:07Z
 - [W003386 — Template:OSProject](corpus/wiki-09.md#w003386) · source lines 860–879 | namespace 10 | revision 28881 | 2024-05-28T08:16:07Z
-- [W002065 — Template:OSProjectEntry](corpus/wiki-04.md#w002065) · source lines 3742–3749 | namespace 10 | revision 21851 | 2017-12-13T15:34:59Z
-- [W002677 — Template:Outdated](corpus/wiki-06.md#w002677) · source lines 4421–4428 | namespace 10 | revision 30749 | 2026-06-14T21:53:09Z
 - [W005093 — Template:ProposedDeletion](corpus/wiki-15.md#w005093) · source lines 786–788 | namespace 10 | revision 30989 | 2026-09-28T14:52:35Z
-- [W001417 — Template:Quotation](corpus/wiki-01.md#w001417) · source lines 3418–3425 | namespace 10 | revision 28987 | 2024-06-06T17:24:22Z
 - [W003349 — Template:Quote](corpus/wiki-08.md#w003349) · source lines 16454–16456 | namespace 10 | revision 14615 | 2013-04-30T11:46:58Z
-- [W002411 — Template:Rating](corpus/wiki-05.md#w002411) · source lines 5394–5411 | namespace 10 | revision 28968 | 2024-06-06T17:18:57Z
-- [W001394 — Template:Resources](corpus/wiki-01.md#w001394) · source lines 2712–2718 | namespace 10 | revision 19157 | 2016-05-08T21:14:44Z
 - [W004302 — Template:Rude](corpus/wiki-12.md#w004302) · source lines 16338–16340 | namespace 10 | revision 22745 | 2018-09-10T03:18:50Z
 - [W004319 — Template:Says who](corpus/wiki-12.md#w004319) · source lines 16579–16579 | namespace 10 | revision 22876 | 2018-09-14T23:32:22Z
-- [W001557 — Template:Show1](corpus/wiki-02.md#w001557) · source lines 2786–2786 | namespace 10 | revision 28994 | 2024-06-06T17:27:30Z
-- [W002325 — Template:SmallNavBox](corpus/wiki-05.md#w002325) · source lines 2367–2403 | namespace 10 | revision 29007 | 2024-06-06T17:30:42Z
 - [W004316 — Template:Sole Editor](corpus/wiki-12.md#w004316) · source lines 16537–16537 | namespace 10 | revision 22852 | 2018-09-14T23:04:57Z
 - [W004312 — Template:Spelling](corpus/wiki-12.md#w004312) · source lines 16493–16493 | namespace 10 | revision 22816 | 2018-09-10T05:32:00Z
-- [W001513 — Template:Stub](corpus/wiki-01.md#w001513) · source lines 14055–14064 | namespace 10 | revision 29006 | 2024-06-06T17:30:33Z
 - [W004021 — Template:Tone](corpus/wiki-11.md#w004021) · source lines 14490–14492 | namespace 10 | revision 22744 | 2018-09-10T03:18:26Z
-- [W003080 — Template:Troubleshooting](corpus/wiki-07.md#w003080) · source lines 10335–10342 | namespace 10 | revision 15665 | 2014-02-26T22:39:00Z
+- [W003080 — Template:Troubleshooting](corpus/wiki-07.md#w003080) · source lines 6220–6227 | namespace 10 | revision 15665 | 2014-02-26T22:39:00Z
 - [W004307 — Template:TutorialExplain](corpus/wiki-12.md#w004307) · source lines 16420–16420 | namespace 10 | revision 22770 | 2018-09-10T03:50:43Z
 - [W004301 — Template:TutorialTone](corpus/wiki-12.md#w004301) · source lines 16320–16324 | namespace 10 | revision 22721 | 2018-09-10T02:33:53Z
-- [W004923 — Template:Unknown](corpus/wiki-14.md#w004923) · source lines 12817–12817 | namespace 10 | revision 29451 | 2025-04-01T23:10:51Z
-- [W003093 — Template:Video warning](corpus/wiki-07.md#w003093) · source lines 11477–11485 | namespace 10 | revision 12610 | 2012-02-16T13:37:18Z
+- [W004923 — Template:Unknown](corpus/wiki-14.md#w004923) · source lines 12609–12609 | namespace 10 | revision 29451 | 2025-04-01T23:10:51Z
+- [W003093 — Template:Video warning](corpus/wiki-07.md#w003093) · source lines 7362–7370 | namespace 10 | revision 12610 | 2012-02-16T13:37:18Z
 - [W004303 — Template:Warning](corpus/wiki-12.md#w004303) · source lines 16354–16359 | namespace 10 | revision 22734 | 2018-09-10T02:57:45Z
-- [W001390 — Template:Welcome](corpus/wiki-01.md#w001390) · source lines 2672–2681 | namespace 10 | revision 29146 | 2024-06-24T04:49:22Z
 - [W004304 — Template:What](corpus/wiki-12.md#w004304) · source lines 16373–16373 | namespace 10 | revision 22736 | 2018-09-10T03:02:45Z
 - [W004297 — Template:Which](corpus/wiki-12.md#w004297) · source lines 16278–16278 | namespace 10 | revision 22708 | 2018-09-10T02:07:17Z
 - [W004294 — Template:Who](corpus/wiki-12.md#w004294) · source lines 16230–16230 | namespace 10 | revision 22694 | 2018-09-10T01:29:27Z
 - [W004311 — Template:Why](corpus/wiki-12.md#w004311) · source lines 16479–16479 | namespace 10 | revision 22811 | 2018-09-10T05:27:39Z
-- [W001402 — Template:Wikitable](corpus/wiki-01.md#w001402) · source lines 2746–2746 | namespace 10 | revision 28972 | 2024-06-06T17:21:14Z
-- [W001403 — Template:Yes](corpus/wiki-01.md#w001403) · source lines 2760–2760 | namespace 10 | revision 28957 | 2024-06-06T17:17:39Z
 - [W004567 — Terminals](corpus/wiki-13.md#w004567) · source lines 14073–14267 | namespace 0 | revision 29384 | 2025-02-08T12:30:48Z
 - [W003907 — TFS](corpus/wiki-11.md#w003907) · source lines 7146–7146 | namespace 0 | revision 19213 | 2016-05-11T12:57:43Z
 - [W005101 — Theia OS](corpus/wiki-15.md#w005101) · source lines 1293–1343 | namespace 0 | revision 31028 | 2026-10-18T22:31:11Z
 - [W004247 — Thread](corpus/wiki-12.md#w004247) · source lines 8734–8838 | namespace 0 | revision 30651 | 2026-05-28T11:09:18Z
-- [W003673 — Thread Local Storage](corpus/wiki-10.md#w003673) · source lines 12149–12266 | namespace 0 | revision 17081 | 2014-11-18T20:50:43Z
+- [W003673 — Thread Local Storage](corpus/wiki-10.md#w003673) · source lines 12133–12250 | namespace 0 | revision 17081 | 2014-11-18T20:50:43Z
 - [W003806 — Time](corpus/wiki-11.md#w003806) · source lines 1887–1887 | namespace 0 | revision 18226 | 2015-07-08T14:18:38Z
-- [W001903 — Time And Date](corpus/wiki-03.md#w001903) · source lines 8426–8600 | namespace 0 | revision 30770 | 2026-06-17T10:09:27Z
 - [W004719 — Timekeeping in virtual machines](corpus/wiki-14.md#w004719) · source lines 6704–6799 | namespace 0 | revision 30321 | 2026-03-17T19:06:47Z
 - [W004069 — Timer Interrupt Sources](corpus/wiki-12.md#w004069) · source lines 1908–2178 | namespace 0 | revision 30009 | 2026-02-15T17:24:53Z
-- [W003043 — TKisem](corpus/wiki-07.md#w003043) · source lines 8608–8632 | namespace 0 | revision 12152 | 2011-11-03T09:43:26Z
-- [W002792 — TLB](corpus/wiki-06.md#w002792) · source lines 9762–9806 | namespace 0 | revision 28002 | 2023-07-09T17:46:29Z
-- [W001498 — TLink](corpus/wiki-01.md#w001498) · source lines 11586–11603 | namespace 0 | revision 22856 | 2018-09-14T23:11:42Z
+- [W003043 — TKisem](corpus/wiki-07.md#w003043) · source lines 4493–4517 | namespace 0 | revision 12152 | 2011-11-03T09:43:26Z
 - [W003813 — TLS](corpus/wiki-11.md#w003813) · source lines 2173–2173 | namespace 0 | revision 18302 | 2015-08-21T12:08:02Z
 - [W003913 — TLS Encryption](corpus/wiki-11.md#w003913) · source lines 7544–7685 | namespace 0 | revision 28485 | 2023-12-02T12:55:11Z
 - [W003912 — TLS Handshake](corpus/wiki-11.md#w003912) · source lines 7190–7530 | namespace 0 | revision 28023 | 2023-07-09T18:08:57Z
-- [W001405 — Tool Comparison](corpus/wiki-01.md#w001405) · source lines 2788–3181 | namespace 0 | revision 24610 | 2020-04-19T17:20:13Z
-- [W001540 — Troubleshooting](corpus/wiki-02.md#w001540) · source lines 1353–1602 | namespace 0 | revision 28507 | 2023-12-13T06:59:56Z
-- [W002909 — TrueType Fonts](corpus/wiki-07.md#w002909) · source lines 1022–1103 | namespace 0 | revision 29690 | 2025-09-23T20:38:56Z
 - [W004249 — TSC](corpus/wiki-12.md#w004249) · source lines 8869–8891 | namespace 0 | revision 29527 | 2025-05-25T23:31:33Z
-- [W002443 — Turbo C](corpus/wiki-05.md#w002443) · source lines 6527–6551 | namespace 0 | revision 29111 | 2024-06-07T13:41:29Z
-- [W004889 — Tutorials](corpus/wiki-14.md#w004889) · source lines 11577–11740 | namespace 0 | revision 29583 | 2025-07-05T08:39:04Z
 - [W004459 — U-Boot](corpus/wiki-13.md#w004459) · source lines 7493–7501 | namespace 0 | revision 30207 | 2026-03-12T15:41:11Z
 - [W004861 — UACPI](corpus/wiki-14.md#w004861) · source lines 10979–11361 | namespace 0 | revision 30834 | 2026-07-01T00:11:53Z
-- [W002091 — UART](corpus/wiki-04.md#w002091) · source lines 5065–5111 | namespace 0 | revision 23885 | 2019-09-02T12:28:59Z
-- [W002876 — UDF](corpus/wiki-07.md#w002876) · source lines 73–281 | namespace 0 | revision 16514 | 2014-07-03T20:56:21Z
 - [W003644 — UDI Call Marshalling and RPC](corpus/wiki-10.md#w003644) · source lines 11313–11483 | namespace 0 | revision 16979 | 2014-10-29T10:23:16Z
-- [W002920 — UDI Channels](corpus/wiki-07.md#w002920) · source lines 1290–1337 | namespace 0 | revision 16809 | 2014-09-24T23:20:30Z
 - [W003359 — UDI Device Enumeration](corpus/wiki-08.md#w003359) · source lines 16961–17076 | namespace 0 | revision 27950 | 2023-07-09T16:04:34Z
 - [W003368 — UDI Driver Loading](corpus/wiki-09.md#w003368) · source lines 16–153 | namespace 0 | revision 24113 | 2019-11-23T04:38:05Z
 - [W004255 — UDI Environment](corpus/wiki-12.md#w004255) · source lines 9115–9313 | namespace 0 | revision 23112 | 2018-12-01T02:42:31Z
 - [W003365 — UDI IRQ Model](corpus/wiki-08.md#w003365) · source lines 17779–17861 | namespace 0 | revision 27997 | 2023-07-09T17:41:37Z
 - [W003374 — UDI Metalanguages](corpus/wiki-09.md#w003374) · source lines 212–289 | namespace 0 | revision 17189 | 2014-12-01T20:57:29Z
 - [W003367 — UDI Regions](corpus/wiki-08.md#w003367) · source lines 17875–17953 | namespace 0 | revision 29082 | 2024-06-07T13:37:35Z
-- [W002924 — UEFI](corpus/wiki-07.md#w002924) · source lines 1543–2227 | namespace 0 | revision 30920 | 2026-08-30T00:37:03Z
 - [W003609 — UEFI App Bare Bones](corpus/wiki-10.md#w003609) · source lines 6013–6185 | namespace 0 | revision 30312 | 2026-03-17T18:58:30Z
 - [W004526 — UEFI Bare Bones](corpus/wiki-13.md#w004526) · source lines 12214–12214 | namespace 0 | revision 25170 | 2020-09-17T15:41:39Z
-- [W004982 — UEFI From Scratch](corpus/wiki-14.md#w004982) · source lines 15004–15273 | namespace 0 | revision 30313 | 2026-03-17T18:59:22Z
+- [W004982 — UEFI From Scratch](corpus/wiki-14.md#w004982) · source lines 14796–15065 | namespace 0 | revision 30313 | 2026-03-17T18:59:22Z
 - [W003449 — UEFI ISO Bare Bones](corpus/wiki-09.md#w003449) · source lines 5545–5545 | namespace 0 | revision 25174 | 2020-09-17T15:46:02Z
 - [W004081 — UEFI NVRAM](corpus/wiki-12.md#w004081) · source lines 2828–2864 | namespace 0 | revision 21070 | 2017-08-10T10:11:08Z
 - [W003317 — Uefi.inc](corpus/wiki-08.md#w003317) · source lines 13678–14425 | namespace 0 | revision 25442 | 2020-12-15T16:46:45Z
-- [W001515 — UFS](corpus/wiki-01.md#w001515) · source lines 14340–14356 | namespace 0 | revision 30372 | 2026-03-22T23:21:00Z
 - [W003308 — UHCI](corpus/wiki-08.md#w003308) · source lines 11606–11606 | namespace 0 | revision 14235 | 2013-01-12T17:51:31Z
-- [W001902 — UltraSPARC](corpus/wiki-03.md#w001902) · source lines 8387–8412 | namespace 0 | revision 30665 | 2026-05-28T15:47:13Z
 - [W004038 — Undefined Behavior Sanitization](corpus/wiki-11.md#w004038) · source lines 15508–15619 | namespace 0 | revision 28093 | 2023-07-09T21:29:07Z
-- [W005044 — Unicode](corpus/wiki-14.md#w005044) · source lines 19833–20139 | namespace 0 | revision 30674 | 2026-05-29T13:53:50Z
-- [W002747 — Uniform Driver Interface](corpus/wiki-06.md#w002747) · source lines 7276–7442 | namespace 0 | revision 19808 | 2016-09-08T22:35:45Z
-- [W001918 — Unit Testing](corpus/wiki-03.md#w001918) · source lines 10295–10315 | namespace 0 | revision 27984 | 2023-07-09T17:27:43Z
+- [W005044 — Unicode](corpus/wiki-14.md#w005044) · source lines 19625–19931 | namespace 0 | revision 30674 | 2026-05-29T13:53:50Z
 - [W003445 — Universal Driver Block Format](corpus/wiki-09.md#w003445) · source lines 4226–4226 | namespace 0 | revision 15540 | 2014-01-17T13:19:12Z
 - [W003305 — Universal Host Controller Interface](corpus/wiki-08.md#w003305) · source lines 10992–11405 | namespace 0 | revision 29856 | 2026-01-11T05:17:33Z
 - [W004364 — Universal Plug-n-Play](corpus/wiki-13.md#w004364) · source lines 2285–2510 | namespace 0 | revision 27957 | 2023-07-09T16:13:51Z
-- [W001725 — Universal Serial Bus](corpus/wiki-02.md#w001725) · source lines 9835–11890 | namespace 0 | revision 29542 | 2025-06-08T17:41:27Z
-- [W001915 — Unix Pipes](corpus/wiki-03.md#w001915) · source lines 10231–10260 | namespace 0 | revision 23425 | 2019-02-27T15:47:23Z
-- [W001715 — Unreal Mode](corpus/wiki-02.md#w001715) · source lines 9021–9153 | namespace 0 | revision 30244 | 2026-03-16T15:45:50Z
-- [W003761 — USB Flash Memory](corpus/wiki-10.md#w003761) · source lines 17188–17237 | namespace 0 | revision 28092 | 2023-07-09T21:27:51Z
+- [W003761 — USB Flash Memory](corpus/wiki-10.md#w003761) · source lines 17043–17092 | namespace 0 | revision 28092 | 2023-07-09T21:27:51Z
 - [W004745 — USB Hubs](corpus/wiki-14.md#w004745) · source lines 7996–8136 | namespace 0 | revision 27884 | 2023-07-09T04:29:59Z
-- [W002646 — USB Human Input Devices](corpus/wiki-06.md#w002646) · source lines 3321–3321 | namespace 0 | revision 20821 | 2017-05-22T15:11:19Z
 - [W004063 — USB Human Interface Devices](corpus/wiki-12.md#w004063) · source lines 1028–1630 | namespace 0 | revision 28137 | 2023-07-10T02:54:56Z
-- [W002645 — USB Mass Storage Class Devices](corpus/wiki-06.md#w002645) · source lines 3228–3306 | namespace 0 | revision 27911 | 2023-07-09T05:04:36Z
-- [W003740 — User Interface](corpus/wiki-10.md#w003740) · source lines 16679–16682 | namespace 0 | revision 22820 | 2018-09-10T05:39:40Z
+- [W003740 — User Interface](corpus/wiki-10.md#w003740) · source lines 16534–16537 | namespace 0 | revision 22820 | 2018-09-10T05:39:40Z
 - [W004420 — User talk:Ajxs/Ada Runtime Library](corpus/wiki-13.md#w004420) · source lines 5563–5634 | namespace 3 | revision 24040 | 2019-10-06T03:38:30Z
-- [W002405 — User talk:Alfaomega08](corpus/wiki-05.md#w002405) · source lines 5302–5310 | namespace 3 | revision 12556 | 2012-02-06T13:23:35Z
-- [W003065 — User talk:Ammubhave](corpus/wiki-07.md#w003065) · source lines 9971–9971 | namespace 3 | revision 12373 | 2011-12-24T16:24:07Z
-- [W003044 — User talk:Anuaimi](corpus/wiki-07.md#w003044) · source lines 8646–8648 | namespace 3 | revision 12163 | 2011-11-08T05:25:55Z
+- [W003065 — User talk:Ammubhave](corpus/wiki-07.md#w003065) · source lines 5856–5856 | namespace 3 | revision 12373 | 2011-12-24T16:24:07Z
+- [W003044 — User talk:Anuaimi](corpus/wiki-07.md#w003044) · source lines 4531–4533 | namespace 3 | revision 12163 | 2011-11-08T05:25:55Z
 - [W004833 — User talk:Arthurcast18](corpus/wiki-14.md#w004833) · source lines 10061–10064 | namespace 3 | revision 28463 | 2023-11-15T14:14:47Z
 - [W004752 — User talk:Auxilus](corpus/wiki-14.md#w004752) · source lines 8403–8403 | namespace 3 | revision 27797 | 2023-06-15T16:25:14Z
-- [W003079 — User talk:Bellezzasolo](corpus/wiki-07.md#w003079) · source lines 10255–10321 | namespace 3 | revision 29496 | 2025-04-27T12:00:49Z
-- [W003141 — User talk:Bellezzasolo/CFS](corpus/wiki-07.md#w003141) · source lines 14033–14047 | namespace 3 | revision 18855 | 2016-01-17T12:29:26Z
-- [W003083 — User talk:Bellezzasolo/IDT problems](corpus/wiki-07.md#w003083) · source lines 10389–10391 | namespace 3 | revision 12586 | 2012-02-09T18:37:12Z
+- [W003079 — User talk:Bellezzasolo](corpus/wiki-07.md#w003079) · source lines 6140–6206 | namespace 3 | revision 29496 | 2025-04-27T12:00:49Z
+- [W003141 — User talk:Bellezzasolo/CFS](corpus/wiki-07.md#w003141) · source lines 9918–9932 | namespace 3 | revision 18855 | 2016-01-17T12:29:26Z
+- [W003083 — User talk:Bellezzasolo/IDT problems](corpus/wiki-07.md#w003083) · source lines 6274–6276 | namespace 3 | revision 12586 | 2012-02-09T18:37:12Z
 - [W003873 — User talk:Bellezzasolo/TFS](corpus/wiki-11.md#w003873) · source lines 5256–5256 | namespace 3 | revision 18848 | 2016-01-17T11:48:31Z
 - [W003441 — User talk:Bellezzasolo/Windows](corpus/wiki-09.md#w003441) · source lines 3831–3833 | namespace 3 | revision 15524 | 2014-01-08T08:52:37Z
 - [W004721 — User talk:Bewing](corpus/wiki-14.md#w004721) · source lines 6828–6881 | namespace 3 | revision 27337 | 2022-09-03T16:14:11Z
 - [W004325 — User talk:Carver](corpus/wiki-12.md#w004325) · source lines 16939–16939 | namespace 3 | revision 22991 | 2018-09-27T06:07:36Z
-- [W002214 — User talk:Chase](corpus/wiki-04.md#w002214) · source lines 9205–9205 | namespace 3 | revision 29165 | 2024-06-28T19:38:52Z
 - [W003608 — User talk:Chosenoreo](corpus/wiki-10.md#w003608) · source lines 5999–5999 | namespace 3 | revision 16493 | 2014-06-21T06:49:03Z
 - [W003606 — User talk:ChosenOreo/Chipsets/Intel X58](corpus/wiki-10.md#w003606) · source lines 5968–5968 | namespace 3 | revision 16489 | 2014-06-21T06:45:00Z
 - [W003151 — User talk:Cognition](corpus/wiki-08.md#w003151) · source lines 16–175 | namespace 3 | revision 13045 | 2012-03-20T05:12:17Z
 - [W003236 — User talk:Combuster](corpus/wiki-08.md#w003236) · source lines 7299–7299 | namespace 3 | revision 13636 | 2012-06-13T15:44:21Z
-- [W003684 — User talk:Combuster/Frankenstein's MSVC](corpus/wiki-10.md#w003684) · source lines 13479–13488 | namespace 3 | revision 17183 | 2014-12-01T20:45:24Z
-- [W003029 — User talk:Combuster/Relicensing](corpus/wiki-07.md#w003029) · source lines 7891–7911 | namespace 3 | revision 12615 | 2012-02-17T05:57:15Z
-- [W002796 — User talk:Combuster/UDI Graphics](corpus/wiki-06.md#w002796) · source lines 9855–9865 | namespace 3 | revision 18919 | 2016-02-09T03:55:13Z
-- [W003004 — User talk:Communistpancake](corpus/wiki-07.md#w003004) · source lines 5842–5845 | namespace 3 | revision 11715 | 2011-07-04T20:09:42Z
+- [W003029 — User talk:Combuster/Relicensing](corpus/wiki-07.md#w003029) · source lines 3776–3796 | namespace 3 | revision 12615 | 2012-02-17T05:57:15Z
+- [W003004 — User talk:Communistpancake](corpus/wiki-07.md#w003004) · source lines 1743–1746 | namespace 3 | revision 11715 | 2011-07-04T20:09:42Z
 - [W004345 — User talk:Electrodeyt](corpus/wiki-12.md#w004345) · source lines 17888–17888 | namespace 3 | revision 23157 | 2018-12-27T22:50:55Z
-- [W002455 — User talk:Erikbomb](corpus/wiki-05.md#w002455) · source lines 6808–6810 | namespace 3 | revision 22445 | 2018-06-09T16:06:48Z
-- [W004971 — User talk:Finxx](corpus/wiki-14.md#w004971) · source lines 14718–14730 | namespace 3 | revision 29822 | 2026-01-02T07:52:24Z
+- [W004971 — User talk:Finxx](corpus/wiki-14.md#w004971) · source lines 14510–14522 | namespace 3 | revision 29822 | 2026-01-02T07:52:24Z
 - [W004341 — User talk:Floppout76](corpus/wiki-12.md#w004341) · source lines 17828–17830 | namespace 3 | revision 23137 | 2018-12-15T14:28:48Z
 - [W003218 — User talk:G4b](corpus/wiki-08.md#w003218) · source lines 6332–6332 | namespace 3 | revision 13635 | 2012-06-13T15:34:46Z
 - [W004460 — User talk:Galaxyx](corpus/wiki-13.md#w004460) · source lines 7515–7515 | namespace 3 | revision 24403 | 2020-02-24T14:36:18Z
@@ -1652,23 +1156,21 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003943 — User talk:Jfjhh](corpus/wiki-11.md#w003943) · source lines 8915–8915 | namespace 3 | revision 19492 | 2016-07-18T22:33:19Z
 - [W004406 — User talk:Jflopezfernandez](corpus/wiki-13.md#w004406) · source lines 4773–4773 | namespace 3 | revision 23823 | 2019-08-15T22:05:08Z
 - [W003572 — User talk:Johnburger/Demo/Overview](corpus/wiki-10.md#w003572) · source lines 3374–3376 | namespace 3 | revision 21151 | 2017-08-28T20:20:32Z
-- [W003769 — User talk:Kemosparc](corpus/wiki-10.md#w003769) · source lines 18093–18093 | namespace 3 | revision 17900 | 2015-04-18T23:26:48Z
+- [W003769 — User talk:Kemosparc](corpus/wiki-10.md#w003769) · source lines 17948–17948 | namespace 3 | revision 17900 | 2015-04-18T23:26:48Z
 - [W004359 — User talk:Khorlane](corpus/wiki-13.md#w004359) · source lines 2120–2122 | namespace 3 | revision 23324 | 2019-01-31T11:00:49Z
-- [W001993 — User talk:Kmcguire/Quick And Dirty Device Management](corpus/wiki-04.md#w001993) · source lines 2500–2513 | namespace 3 | revision 17810 | 2015-03-15T08:32:22Z
 - [W004708 — User talk:Leapofazzam](corpus/wiki-14.md#w004708) · source lines 5844–5849 | namespace 3 | revision 27162 | 2022-06-08T09:34:42Z
 - [W003249 — User talk:Lionel/What kind of kernel should I make?](corpus/wiki-08.md#w003249) · source lines 7687–7697 | namespace 3 | revision 13744 | 2012-06-28T07:00:30Z
-- [W002965 — User talk:Love4boobies](corpus/wiki-07.md#w002965) · source lines 3287–3328 | namespace 3 | revision 20763 | 2017-05-01T00:01:42Z
 - [W003251 — User talk:Love4boobies/Linkers](corpus/wiki-08.md#w003251) · source lines 7712–7712 | namespace 3 | revision 13724 | 2012-06-25T14:34:25Z
 - [W003247 — User talk:Love4boobies/Static Linking](corpus/wiki-08.md#w003247) · source lines 7613–7615 | namespace 3 | revision 13723 | 2012-06-25T14:34:25Z
 - [W003866 — User talk:Lukaandjelkovic](corpus/wiki-11.md#w003866) · source lines 5025–5029 | namespace 3 | revision 19233 | 2016-05-15T14:02:45Z
 - [W004885 — User talk:Lukflug](corpus/wiki-14.md#w004885) · source lines 11497–11503 | namespace 3 | revision 29025 | 2024-06-06T18:06:15Z
 - [W003614 — User talk:Lweb20](corpus/wiki-10.md#w003614) · source lines 6563–6565 | namespace 3 | revision 16591 | 2014-08-04T18:20:32Z
-- [W003022 — User talk:Mariuszp](corpus/wiki-07.md#w003022) · source lines 7442–7446 | namespace 3 | revision 11836 | 2011-07-23T09:11:53Z
+- [W003022 — User talk:Mariuszp](corpus/wiki-07.md#w003022) · source lines 3327–3331 | namespace 3 | revision 11836 | 2011-07-23T09:11:53Z
 - [W003963 — User talk:Max/Preparing Windows as a build environment](corpus/wiki-11.md#w003963) · source lines 9259–9260 | namespace 3 | revision 19684 | 2016-08-13T16:21:56Z
 - [W003189 — User talk:MessiahAndrw/Perception Bytecode](corpus/wiki-08.md#w003189) · source lines 5734–5743 | namespace 3 | revision 13438 | 2012-05-24T06:23:05Z
 - [W004829 — User talk:Minoto](corpus/wiki-14.md#w004829) · source lines 9988–10001 | namespace 3 | revision 28423 | 2023-10-22T23:36:48Z
 - [W004580 — User talk:Mishatheosmaker](corpus/wiki-13.md#w004580) · source lines 14615–14615 | namespace 3 | revision 25825 | 2021-04-30T17:25:06Z
-- [W003716 — User talk:Mrvn](corpus/wiki-10.md#w003716) · source lines 14930–14930 | namespace 3 | revision 17580 | 2015-02-13T09:42:05Z
+- [W003716 — User talk:Mrvn](corpus/wiki-10.md#w003716) · source lines 14785–14785 | namespace 3 | revision 17580 | 2015-02-13T09:42:05Z
 - [W003621 — User talk:Muazzam](corpus/wiki-10.md#w003621) · source lines 7057–7057 | namespace 3 | revision 17493 | 2015-01-26T10:07:17Z
 - [W004015 — User talk:Naxnax](corpus/wiki-11.md#w004015) · source lines 13794–13794 | namespace 3 | revision 20113 | 2017-01-06T20:08:46Z
 - [W004592 — User talk:Neon](corpus/wiki-13.md#w004592) · source lines 15057–15057 | namespace 3 | revision 25914 | 2021-05-24T01:27:07Z
@@ -1678,31 +1180,29 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003183 — User talk:Pancakes/LazyDiskLoading](corpus/wiki-08.md#w003183) · source lines 3547–3548 | namespace 3 | revision 13322 | 2012-05-03T18:39:37Z
 - [W003169 — User talk:Pancakes/Sandbox](corpus/wiki-08.md#w003169) · source lines 1647–1650 | namespace 3 | revision 13169 | 2012-03-27T16:56:11Z
 - [W004682 — User talk:Raidtheweb](corpus/wiki-14.md#w004682) · source lines 3929–3929 | namespace 3 | revision 26804 | 2021-12-27T21:30:08Z
-- [W003041 — User talk:Renagadexx](corpus/wiki-07.md#w003041) · source lines 8578–8578 | namespace 3 | revision 12114 | 2011-10-17T07:20:21Z
+- [W003041 — User talk:Renagadexx](corpus/wiki-07.md#w003041) · source lines 4463–4463 | namespace 3 | revision 12114 | 2011-10-17T07:20:21Z
 - [W004693 — User talk:Revolution](corpus/wiki-14.md#w004693) · source lines 4442–4446 | namespace 3 | revision 26978 | 2022-02-17T09:36:09Z
 - [W004605 — User talk:Rizxt](corpus/wiki-13.md#w004605) · source lines 15796–15800 | namespace 3 | revision 26036 | 2021-05-31T22:01:04Z
-- [W004970 — User talk:Salimanz23](corpus/wiki-14.md#w004970) · source lines 14694–14704 | namespace 3 | revision 29837 | 2026-01-07T09:22:15Z
+- [W004970 — User talk:Salimanz23](corpus/wiki-14.md#w004970) · source lines 14486–14496 | namespace 3 | revision 29837 | 2026-01-07T09:22:15Z
 - [W003846 — User talk:Sortie](corpus/wiki-11.md#w003846) · source lines 3700–3767 | namespace 3 | revision 23169 | 2019-01-05T08:55:26Z
 - [W003362 — User talk:Sortie/Calling Global Constructors](corpus/wiki-08.md#w003362) · source lines 17386–17386 | namespace 3 | revision 14723 | 2013-05-24T11:29:08Z
 - [W003978 — User talk:Sortie/Naively Closed Source](corpus/wiki-11.md#w003978) · source lines 10137–10143 | namespace 3 | revision 19812 | 2016-09-12T08:48:14Z
 - [W003156 — User talk:Sparks88](corpus/wiki-08.md#w003156) · source lines 240–240 | namespace 3 | revision 13069 | 2012-03-24T03:20:03Z
-- [W003665 — User talk:Stephanvanschaik/Setting Up Long Mode](corpus/wiki-10.md#w003665) · source lines 11792–11792 | namespace 3 | revision 16988 | 2014-11-01T18:57:54Z
+- [W003665 — User talk:Stephanvanschaik/Setting Up Long Mode](corpus/wiki-10.md#w003665) · source lines 11776–11776 | namespace 3 | revision 16988 | 2014-11-01T18:57:54Z
 - [W004031 — User talk:Stux](corpus/wiki-11.md#w004031) · source lines 15163–15163 | namespace 3 | revision 20494 | 2017-02-18T21:23:42Z
 - [W004431 — User talk:Superleaf1995/AFPFS](corpus/wiki-13.md#w004431) · source lines 6527–6535 | namespace 3 | revision 24169 | 2019-12-19T18:32:42Z
 - [W004264 — User talk:Tay10r](corpus/wiki-12.md#w004264) · source lines 10875–10875 | namespace 3 | revision 22258 | 2018-04-05T00:25:25Z
 - [W004075 — User talk:Thecool1kevin](corpus/wiki-12.md#w004075) · source lines 2370–2370 | namespace 3 | revision 21035 | 2017-08-02T22:01:08Z
 - [W004076 — User talk:Thecool1kevin/printf](corpus/wiki-12.md#w004076) · source lines 2384–2750 | namespace 3 | revision 21036 | 2017-08-02T22:01:25Z
 - [W003796 — User talk:Themav](corpus/wiki-11.md#w003796) · source lines 473–481 | namespace 3 | revision 18088 | 2015-05-21T18:07:46Z
-- [W003105 — User talk:Turdus](corpus/wiki-07.md#w003105) · source lines 11806–11810 | namespace 3 | revision 13214 | 2012-03-30T20:15:39Z
+- [W003105 — User talk:Turdus](corpus/wiki-07.md#w003105) · source lines 7691–7695 | namespace 3 | revision 13214 | 2012-03-30T20:15:39Z
 - [W003446 — User talk:Turdus/Universal Driver Block Format](corpus/wiki-09.md#w003446) · source lines 4240–4246 | namespace 3 | revision 15541 | 2014-01-17T13:26:44Z
 - [W003839 — User talk:Twrl/Unicode](corpus/wiki-11.md#w003839) · source lines 3461–3461 | namespace 3 | revision 18679 | 2015-12-06T19:26:00Z
 - [W004232 — User talk:Updater3](corpus/wiki-12.md#w004232) · source lines 7616–7620 | namespace 3 | revision 22332 | 2018-04-15T21:52:16Z
 - [W003906 — User talk:Vercas](corpus/wiki-11.md#w003906) · source lines 7127–7131 | namespace 3 | revision 19642 | 2016-08-01T09:50:15Z
 - [W004483 — User talk:Wesleyac/"zig cc" Cross-Compiler](corpus/wiki-13.md#w004483) · source lines 10154–10154 | namespace 3 | revision 24648 | 2020-05-03T04:45:11Z
 - [W004079 — User talk:Zesterer/Bare Bones](corpus/wiki-12.md#w004079) · source lines 2794–2798 | namespace 3 | revision 21060 | 2017-08-09T19:08:18Z
-- [W003021 — User talk:Zhongyijun](corpus/wiki-07.md#w003021) · source lines 7424–7428 | namespace 3 | revision 11835 | 2011-07-23T09:10:47Z
-- [W002412 — User:01000101](corpus/wiki-05.md#w002412) · source lines 5425–5465 | namespace 2 | revision 14294 | 2013-01-14T02:25:44Z
-- [W002519 — User:01000101/optlib/](corpus/wiki-05.md#w002519) · source lines 8326–8628 | namespace 2 | revision 28647 | 2024-02-29T17:37:33Z
+- [W003021 — User talk:Zhongyijun](corpus/wiki-07.md#w003021) · source lines 3309–3313 | namespace 3 | revision 11835 | 2011-07-23T09:10:47Z
 - [W004667 — User:0nera](corpus/wiki-14.md#w004667) · source lines 2640–2643 | namespace 2 | revision 27598 | 2023-01-17T10:24:28Z
 - [W003246 — User:1ottsco](corpus/wiki-08.md#w003246) · source lines 7597–7599 | namespace 2 | revision 13702 | 2012-06-18T20:13:37Z
 - [W004862 — User:8infy](corpus/wiki-14.md#w004862) · source lines 11376–11376 | namespace 2 | revision 28745 | 2024-04-23T18:31:27Z
@@ -1712,10 +1212,8 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004731 — User:Abdhdi](corpus/wiki-14.md#w004731) · source lines 7780–7782 | namespace 2 | revision 27542 | 2022-12-23T18:11:17Z
 - [W004716 — User:Abletheabove](corpus/wiki-14.md#w004716) · source lines 6088–6088 | namespace 2 | revision 27262 | 2022-08-01T09:13:52Z
 - [W004485 — User:Acurioso](corpus/wiki-13.md#w004485) · source lines 10259–10259 | namespace 2 | revision 24667 | 2020-05-13T02:48:29Z
-- [W004901 — User:Adamonair](corpus/wiki-14.md#w004901) · source lines 12045–12045 | namespace 2 | revision 29516 | 2025-05-14T20:16:31Z
-- [W003046 — User:Ahferroin7](corpus/wiki-07.md#w003046) · source lines 8710–8742 | namespace 2 | revision 12190 | 2011-11-16T16:14:06Z
-- [W002700 — User:Aj](corpus/wiki-06.md#w002700) · source lines 5202–5226 | namespace 2 | revision 16620 | 2014-08-20T20:33:42Z
-- [W002807 — User:AJ/GCC Cross-Compiler](corpus/wiki-06.md#w002807) · source lines 12032–12032 | namespace 2 | revision 20691 | 2017-04-10T17:44:37Z
+- [W004901 — User:Adamonair](corpus/wiki-14.md#w004901) · source lines 11837–11837 | namespace 2 | revision 29516 | 2025-05-14T20:16:31Z
+- [W003046 — User:Ahferroin7](corpus/wiki-07.md#w003046) · source lines 4595–4627 | namespace 2 | revision 12190 | 2011-11-16T16:14:06Z
 - [W004253 — User:Aj/Windows Subsystem for Linux](corpus/wiki-12.md#w004253) · source lines 9056–9086 | namespace 2 | revision 22090 | 2018-01-15T12:25:05Z
 - [W004254 — User:Aj/WSL](corpus/wiki-12.md#w004254) · source lines 9101–9101 | namespace 2 | revision 22088 | 2018-01-15T12:04:25Z
 - [W004053 — User:Ajxs](corpus/wiki-12.md#w004053) · source lines 880–897 | namespace 2 | revision 26365 | 2021-09-01T23:03:21Z
@@ -1727,9 +1225,9 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003788 — User:Alexander](corpus/wiki-11.md#w003788) · source lines 279–283 | namespace 2 | revision 18030 | 2015-05-03T09:14:00Z
 - [W003787 — User:Alexander/Combining Bran's Kernel Development and the Barebones Tutorials](corpus/wiki-11.md#w003787) · source lines 189–265 | namespace 2 | revision 19540 | 2016-07-22T22:52:52Z
 - [W003928 — User:Alexfru](corpus/wiki-11.md#w003928) · source lines 8131–8131 | namespace 2 | revision 19358 | 2016-06-12T23:38:51Z
-- [W003718 — User:Alexis211](corpus/wiki-10.md#w003718) · source lines 14989–15036 | namespace 2 | revision 17607 | 2015-02-15T18:49:14Z
-- [W003720 — User:Alexis211/BonaFideArchive/Device Management](corpus/wiki-10.md#w003720) · source lines 15205–15311 | namespace 2 | revision 17605 | 2015-02-15T15:02:07Z
-- [W003719 — User:Alexis211/BonaFideArchive/OS Design](corpus/wiki-10.md#w003719) · source lines 15050–15191 | namespace 2 | revision 17597 | 2015-02-15T14:28:59Z
+- [W003718 — User:Alexis211](corpus/wiki-10.md#w003718) · source lines 14844–14891 | namespace 2 | revision 17607 | 2015-02-15T18:49:14Z
+- [W003720 — User:Alexis211/BonaFideArchive/Device Management](corpus/wiki-10.md#w003720) · source lines 15060–15166 | namespace 2 | revision 17605 | 2015-02-15T15:02:07Z
+- [W003719 — User:Alexis211/BonaFideArchive/OS Design](corpus/wiki-10.md#w003719) · source lines 14905–15046 | namespace 2 | revision 17597 | 2015-02-15T14:28:59Z
 - [W003171 — User:AlfaOmega08/Cygwin toolchain](corpus/wiki-08.md#w003171) · source lines 1678–1756 | namespace 2 | revision 13194 | 2012-03-29T19:29:32Z
 - [W003896 — User:Alyssa](corpus/wiki-11.md#w003896) · source lines 6138–6138 | namespace 2 | revision 19085 | 2016-04-22T13:36:06Z
 - [W003322 — User:Andreasbwagner](corpus/wiki-08.md#w003322) · source lines 14613–14613 | namespace 2 | revision 14401 | 2013-01-26T22:49:05Z
@@ -1741,38 +1239,34 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W005087 — User:Anotheridiot/Threading](corpus/wiki-15.md#w005087) · source lines 622–643 | namespace 2 | revision 30941 | 2026-09-04T15:01:54Z
 - [W004407 — User:Arcun](corpus/wiki-13.md#w004407) · source lines 4787–4787 | namespace 2 | revision 23828 | 2019-08-24T23:55:04Z
 - [W004830 — User:Arongeo](corpus/wiki-14.md#w004830) · source lines 10015–10018 | namespace 2 | revision 28428 | 2023-10-29T12:04:49Z
-- [W005068 — User:Arsenarsen](corpus/wiki-14.md#w005068) · source lines 21236–21236 | namespace 2 | revision 30792 | 2026-06-19T10:08:23Z
-- [W003670 — User:Arto](corpus/wiki-10.md#w003670) · source lines 12065–12076 | namespace 2 | revision 17098 | 2014-11-23T05:25:32Z
+- [W005068 — User:Arsenarsen](corpus/wiki-14.md#w005068) · source lines 21028–21028 | namespace 2 | revision 30792 | 2026-06-19T10:08:23Z
+- [W003670 — User:Arto](corpus/wiki-10.md#w003670) · source lines 12049–12060 | namespace 2 | revision 17098 | 2014-11-23T05:25:32Z
 - [W004390 — User:Ask](corpus/wiki-13.md#w004390) · source lines 3973–3973 | namespace 2 | revision 23669 | 2019-06-09T15:37:01Z
-- [W002216 — User:Assembler](corpus/wiki-04.md#w002216) · source lines 9219–9232 | namespace 2 | revision 24548 | 2020-04-04T04:54:27Z
 - [W004549 — User:Atie](corpus/wiki-13.md#w004549) · source lines 13402–13402 | namespace 2 | revision 27297 | 2022-08-15T11:10:04Z
 - [W004751 — User:Auxilus](corpus/wiki-14.md#w004751) · source lines 8389–8389 | namespace 2 | revision 27796 | 2023-06-15T16:25:00Z
-- [W003724 — User:Bandrami](corpus/wiki-10.md#w003724) · source lines 15353–15353 | namespace 2 | revision 17630 | 2015-02-19T03:16:41Z
-- [W002881 — User:Bastl/Selector](corpus/wiki-07.md#w002881) · source lines 359–373 | namespace 2 | revision 18214 | 2015-07-03T11:06:51Z
+- [W003724 — User:Bandrami](corpus/wiki-10.md#w003724) · source lines 15208–15208 | namespace 2 | revision 17630 | 2015-02-19T03:16:41Z
 - [W004008 — User:Bauen1](corpus/wiki-11.md#w004008) · source lines 13539–13539 | namespace 2 | revision 25082 | 2020-08-23T15:22:15Z
-- [W003078 — User:Bellezzasolo](corpus/wiki-07.md#w003078) · source lines 10140–10241 | namespace 2 | revision 18938 | 2016-02-12T10:54:43Z
+- [W003078 — User:Bellezzasolo](corpus/wiki-07.md#w003078) · source lines 6025–6126 | namespace 2 | revision 18938 | 2016-02-12T10:54:43Z
 - [W003301 — User:Bellezzasolo/BPDI](corpus/wiki-08.md#w003301) · source lines 10617–10621 | namespace 2 | revision 14182 | 2012-12-26T23:54:51Z
 - [W004082 — User:Bellezzasolo/C++ Exceptions](corpus/wiki-12.md#w004082) · source lines 2878–3451 | namespace 2 | revision 21104 | 2017-08-16T20:42:47Z
-- [W003140 — User:Bellezzasolo/CFS](corpus/wiki-07.md#w003140) · source lines 13147–14019 | namespace 2 | revision 20985 | 2017-07-08T00:46:50Z
+- [W003140 — User:Bellezzasolo/CFS](corpus/wiki-07.md#w003140) · source lines 9032–9904 | namespace 2 | revision 20985 | 2017-07-08T00:46:50Z
 - [W003634 — User:Bellezzasolo/He:Home](corpus/wiki-10.md#w003634) · source lines 7757–7759 | namespace 2 | revision 16721 | 2014-09-15T18:31:32Z
-- [W003077 — User:Bellezzasolo/IDT problems](corpus/wiki-07.md#w003077) · source lines 10103–10126 | namespace 2 | revision 12582 | 2012-02-09T18:14:54Z
-- [W004933 — User:Bellezzasolo/Intel Graphics Family](corpus/wiki-14.md#w004933) · source lines 13038–13303 | namespace 2 | revision 29509 | 2025-04-30T15:41:37Z
+- [W003077 — User:Bellezzasolo/IDT problems](corpus/wiki-07.md#w003077) · source lines 5988–6011 | namespace 2 | revision 12582 | 2012-02-09T18:14:54Z
+- [W004933 — User:Bellezzasolo/Intel Graphics Family](corpus/wiki-14.md#w004933) · source lines 12830–13095 | namespace 2 | revision 29509 | 2025-04-30T15:41:37Z
 - [W003172 — User:Bellezzasolo/Memory Management](corpus/wiki-08.md#w003172) · source lines 1770–1810 | namespace 2 | revision 13891 | 2012-08-04T21:04:26Z
-- [W003124 — User:Bellezzasolo/Old talk](corpus/wiki-07.md#w003124) · source lines 12141–12189 | namespace 2 | revision 12899 | 2012-03-05T13:13:13Z
+- [W003124 — User:Bellezzasolo/Old talk](corpus/wiki-07.md#w003124) · source lines 8026–8074 | namespace 2 | revision 12899 | 2012-03-05T13:13:13Z
 - [W003872 — User:Bellezzasolo/TFS](corpus/wiki-11.md#w003872) · source lines 5241–5241 | namespace 2 | revision 18846 | 2016-01-17T11:48:31Z
 - [W003440 — User:Bellezzasolo/Windows](corpus/wiki-09.md#w003440) · source lines 3805–3817 | namespace 2 | revision 15512 | 2014-01-04T17:29:56Z
-- [W003061 — User:Berkus/AffordableDevelopmentPlatforms](corpus/wiki-07.md#w003061) · source lines 9866–9881 | namespace 2 | revision 12319 | 2011-12-13T07:25:32Z
+- [W003061 — User:Berkus/AffordableDevelopmentPlatforms](corpus/wiki-07.md#w003061) · source lines 5751–5766 | namespace 2 | revision 12319 | 2011-12-13T07:25:32Z
 - [W003960 — User:Binox](corpus/wiki-11.md#w003960) · source lines 9185–9197 | namespace 2 | revision 19666 | 2016-08-11T09:21:03Z
 - [W003371 — User:Blacklight](corpus/wiki-09.md#w003371) · source lines 167–167 | namespace 2 | revision 14818 | 2013-06-04T04:38:21Z
 - [W004542 — User:Boringcactus](corpus/wiki-13.md#w004542) · source lines 13129–13140 | namespace 2 | revision 25375 | 2020-11-22T05:05:58Z
-- [W005013 — User:Brain](corpus/wiki-14.md#w005013) · source lines 17748–17752 | namespace 2 | revision 30201 | 2026-03-12T00:06:32Z
+- [W005013 — User:Brain](corpus/wiki-14.md#w005013) · source lines 17540–17544 | namespace 2 | revision 30201 | 2026-03-12T00:06:32Z
 - [W003610 — User:Brynet-inc](corpus/wiki-10.md#w003610) · source lines 6199–6208 | namespace 2 | revision 24781 | 2020-06-17T12:50:40Z
-- [W004927 — User:Callumari](corpus/wiki-14.md#w004927) · source lines 12845–12845 | namespace 2 | revision 29474 | 2025-04-17T12:06:34Z
+- [W004927 — User:Callumari](corpus/wiki-14.md#w004927) · source lines 12637–12637 | namespace 2 | revision 29474 | 2025-04-17T12:06:34Z
 - [W004292 — User:Carver](corpus/wiki-12.md#w004292) · source lines 16192–16200 | namespace 2 | revision 22994 | 2018-09-27T15:53:47Z
 - [W003816 — User:Catnikita255](corpus/wiki-11.md#w003816) · source lines 2218–2220 | namespace 2 | revision 18350 | 2015-09-27T11:54:11Z
-- [W004946 — User:Cerisesky](corpus/wiki-14.md#w004946) · source lines 13684–13751 | namespace 2 | revision 29584 | 2025-07-06T16:47:07Z
-- [W001391 — User:Chase](corpus/wiki-01.md#w001391) · source lines 2695–2698 | namespace 2 | revision 29132 | 2024-06-22T06:57:00Z
-- [W001654 — User:Chase/temp](corpus/wiki-02.md#w001654) · source lines 6066–6107 | namespace 2 | revision 29137 | 2024-06-22T22:43:05Z
+- [W004946 — User:Cerisesky](corpus/wiki-14.md#w004946) · source lines 13476–13543 | namespace 2 | revision 29584 | 2025-07-06T16:47:07Z
 - [W003600 — User:ChosenOreo](corpus/wiki-10.md#w003600) · source lines 5733–5740 | namespace 2 | revision 16492 | 2014-06-21T06:47:59Z
 - [W003601 — User:Chosenoreo](corpus/wiki-10.md#w003601) · source lines 5755–5762 | namespace 2 | revision 19369 | 2016-06-19T14:53:24Z
 - [W003607 — User:ChosenOreo/Chipsets](corpus/wiki-10.md#w003607) · source lines 5982–5985 | namespace 2 | revision 16491 | 2014-06-21T06:47:42Z
@@ -1780,70 +1274,60 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003602 — User:ChosenOreo/CPU Detection](corpus/wiki-10.md#w003602) · source lines 5776–5870 | namespace 2 | revision 16486 | 2014-06-21T06:31:32Z
 - [W003603 — User:ChosenOreo/Templates](corpus/wiki-10.md#w003603) · source lines 5884–5886 | namespace 2 | revision 16494 | 2014-06-21T07:09:12Z
 - [W003604 — User:ChosenOreo/Templates/Infobox Chipset](corpus/wiki-10.md#w003604) · source lines 5900–5918 | namespace 2 | revision 16485 | 2014-06-21T06:08:33Z
-- [W003667 — User:Columbus](corpus/wiki-10.md#w003667) · source lines 11821–11825 | namespace 2 | revision 17077 | 2014-11-18T18:19:59Z
-- [W003674 — User:Columbus/OR1K BareBones](corpus/wiki-10.md#w003674) · source lines 12280–12336 | namespace 2 | revision 17079 | 2014-11-18T18:36:01Z
-- [W003668 — User:Columbus/OR1K Toolchain](corpus/wiki-10.md#w003668) · source lines 11839–11926 | namespace 2 | revision 17076 | 2014-11-18T16:28:48Z
-- [W001529 — User:Combuster](corpus/wiki-02.md#w001529) · source lines 667–705 | namespace 2 | revision 19430 | 2016-07-11T19:53:45Z
-- [W003683 — User:Combuster/Frankenstein's MSVC](corpus/wiki-10.md#w003683) · source lines 13373–13465 | namespace 2 | revision 17335 | 2014-12-07T20:25:45Z
+- [W003667 — User:Columbus](corpus/wiki-10.md#w003667) · source lines 11805–11809 | namespace 2 | revision 17077 | 2014-11-18T18:19:59Z
+- [W003674 — User:Columbus/OR1K BareBones](corpus/wiki-10.md#w003674) · source lines 12264–12320 | namespace 2 | revision 17079 | 2014-11-18T18:36:01Z
+- [W003668 — User:Columbus/OR1K Toolchain](corpus/wiki-10.md#w003668) · source lines 11823–11910 | namespace 2 | revision 17076 | 2014-11-18T16:28:48Z
 - [W003930 — User:Combuster/Java Primer](corpus/wiki-11.md#w003930) · source lines 8375–8375 | namespace 2 | revision 19397 | 2016-07-02T21:17:35Z
-- [W001853 — User:Combuster/Manual Of Style draft](corpus/wiki-03.md#w001853) · source lines 4273–4361 | namespace 2 | revision 21775 | 2017-11-27T02:49:53Z
-- [W001798 — User:Combuster/notepad](corpus/wiki-03.md#w001798) · source lines 2840–3122 | namespace 2 | revision 18280 | 2015-08-12T12:02:26Z
 - [W003338 — User:Combuster/Object File Architecture](corpus/wiki-08.md#w003338) · source lines 15708–15750 | namespace 2 | revision 14521 | 2013-03-07T11:46:17Z
 - [W003173 — User:Combuster/Recovered MBR](corpus/wiki-08.md#w003173) · source lines 1824–2543 | namespace 2 | revision 13225 | 2012-04-02T17:07:05Z
-- [W003009 — User:Combuster/Relicensing](corpus/wiki-07.md#w003009) · source lines 5934–6659 | namespace 2 | revision 27600 | 2023-01-19T19:50:55Z
-- [W002596 — User:Combuster/Trio64 Hardware](corpus/wiki-06.md#w002596) · source lines 1100–1196 | namespace 2 | revision 18268 | 2015-08-04T20:53:44Z
-- [W002732 — User:Combuster/UDI Graphics](corpus/wiki-06.md#w002732) · source lines 7074–7236 | namespace 2 | revision 16320 | 2014-04-27T17:52:38Z
-- [W002999 — User:Communistpancake](corpus/wiki-07.md#w002999) · source lines 4808–4808 | namespace 2 | revision 11677 | 2011-07-02T04:23:52Z
-- [W003006 — User:Communistpancake/SFSBrowser](corpus/wiki-07.md#w003006) · source lines 5905–5905 | namespace 2 | revision 11713 | 2011-07-04T20:03:30Z
-- [W002602 — User:Computafreak](corpus/wiki-06.md#w002602) · source lines 1378–1464 | namespace 2 | revision 23991 | 2019-09-25T12:30:31Z
+- [W003009 — User:Combuster/Relicensing](corpus/wiki-07.md#w003009) · source lines 1835–2560 | namespace 2 | revision 27600 | 2023-01-19T19:50:55Z
+- [W002999 — User:Communistpancake](corpus/wiki-07.md#w002999) · source lines 709–709 | namespace 2 | revision 11677 | 2011-07-02T04:23:52Z
+- [W003006 — User:Communistpancake/SFSBrowser](corpus/wiki-07.md#w003006) · source lines 1806–1806 | namespace 2 | revision 11713 | 2011-07-04T20:03:30Z
 - [W004056 — User:Computerfido](corpus/wiki-12.md#w004056) · source lines 926–926 | namespace 2 | revision 20771 | 2017-05-07T00:57:03Z
-- [W004943 — User:Crumble14](corpus/wiki-14.md#w004943) · source lines 13630–13641 | namespace 2 | revision 29571 | 2025-06-24T17:38:32Z
+- [W004943 — User:Crumble14](corpus/wiki-14.md#w004943) · source lines 13422–13433 | namespace 2 | revision 29571 | 2025-06-24T17:38:32Z
 - [W003340 — User:Cwood](corpus/wiki-08.md#w003340) · source lines 15816–15817 | namespace 2 | revision 15447 | 2013-12-06T14:47:16Z
 - [W003423 — User:CWood/Disk Image Management](corpus/wiki-09.md#w003423) · source lines 2656–2705 | namespace 2 | revision 15448 | 2013-12-07T00:24:56Z
 - [W004738 — User:Cyao](corpus/wiki-14.md#w004738) · source lines 7918–7918 | namespace 2 | revision 27605 | 2023-01-29T10:04:35Z
 - [W003821 — User:D3crypt](corpus/wiki-11.md#w003821) · source lines 2311–2313 | namespace 2 | revision 21025 | 2017-07-30T20:16:43Z
-- [W003726 — User:Dallinac](corpus/wiki-10.md#w003726) · source lines 15408–15411 | namespace 2 | revision 17633 | 2015-02-19T06:30:46Z
-- [W002940 — User:Darwish](corpus/wiki-07.md#w002940) · source lines 2767–2773 | namespace 2 | revision 29189 | 2024-07-19T21:36:22Z
+- [W003726 — User:Dallinac](corpus/wiki-10.md#w003726) · source lines 15263–15266 | namespace 2 | revision 17633 | 2015-02-19T06:30:46Z
 - [W004828 — User:Dbstream/Booting on x86](corpus/wiki-14.md#w004828) · source lines 9784–9974 | namespace 2 | revision 28409 | 2023-10-21T17:50:41Z
 - [W004813 — User:Dbstream/Paging on x86](corpus/wiki-14.md#w004813) · source lines 9400–9587 | namespace 2 | revision 28403 | 2023-10-15T16:50:45Z
-- [W005035 — User:Definedbehavior](corpus/wiki-14.md#w005035) · source lines 19069–19069 | namespace 2 | revision 30611 | 2026-05-23T15:13:09Z
+- [W005035 — User:Definedbehavior](corpus/wiki-14.md#w005035) · source lines 18861–18861 | namespace 2 | revision 30611 | 2026-05-23T15:13:09Z
 - [W004628 — User:Demindiro](corpus/wiki-14.md#w004628) · source lines 932–969 | namespace 2 | revision 27178 | 2022-06-17T17:53:40Z
-- [W004963 — User:Demindiro/Advanced Interrupt Architecture](corpus/wiki-14.md#w004963) · source lines 14592–14592 | namespace 2 | revision 29742 | 2025-11-01T19:33:53Z
-- [W004988 — User:Demindiro/AMD-Vi IOMMU](corpus/wiki-14.md#w004988) · source lines 16052–16052 | namespace 2 | revision 30037 | 2026-02-19T19:39:03Z
-- [W004989 — User:Demindiro/AMD-Vi IOMMU article scratchpad](corpus/wiki-14.md#w004989) · source lines 16066–16210 | namespace 2 | revision 30049 | 2026-02-20T19:57:43Z
+- [W004963 — User:Demindiro/Advanced Interrupt Architecture](corpus/wiki-14.md#w004963) · source lines 14384–14384 | namespace 2 | revision 29742 | 2025-11-01T19:33:53Z
+- [W004988 — User:Demindiro/AMD-Vi IOMMU](corpus/wiki-14.md#w004988) · source lines 15844–15844 | namespace 2 | revision 30037 | 2026-02-19T19:39:03Z
+- [W004989 — User:Demindiro/AMD-Vi IOMMU article scratchpad](corpus/wiki-14.md#w004989) · source lines 15858–16002 | namespace 2 | revision 30049 | 2026-02-20T19:57:43Z
 - [W004710 — User:Demindiro/DisplayPort](corpus/wiki-14.md#w004710) · source lines 5999–5999 | namespace 2 | revision 27181 | 2022-06-17T18:11:41Z
-- [W004964 — User:Demindiro/Doors (IPC)](corpus/wiki-14.md#w004964) · source lines 14607–14607 | namespace 2 | revision 29746 | 2025-11-04T18:01:22Z
-- [W005010 — User:Demindiro/Encryption](corpus/wiki-14.md#w005010) · source lines 17671–17705 | namespace 2 | revision 30180 | 2026-03-09T19:13:56Z
+- [W004964 — User:Demindiro/Doors (IPC)](corpus/wiki-14.md#w004964) · source lines 14399–14399 | namespace 2 | revision 29746 | 2025-11-04T18:01:22Z
+- [W005010 — User:Demindiro/Encryption](corpus/wiki-14.md#w005010) · source lines 17463–17497 | namespace 2 | revision 30180 | 2026-03-09T19:13:56Z
 - [W004627 — User:Demindiro/PLIC](corpus/wiki-14.md#w004627) · source lines 918–918 | namespace 2 | revision 26293 | 2021-08-12T19:19:54Z
 - [W004711 — User:Demindiro/Porting Rust standard library](corpus/wiki-14.md#w004711) · source lines 6014–6014 | namespace 2 | revision 27185 | 2022-06-17T18:29:39Z
 - [W004615 — User:Demindiro/RISC-V Notes](corpus/wiki-14.md#w004615) · source lines 101–260 | namespace 2 | revision 26294 | 2021-08-12T19:28:17Z
 - [W004632 — User:Demindiro/SBI](corpus/wiki-14.md#w004632) · source lines 1028–1095 | namespace 2 | revision 26344 | 2021-08-16T18:45:56Z
-- [W004914 — User:Demindiro/Super Tiny UEFI Hello World](corpus/wiki-14.md#w004914) · source lines 12259–12646 | namespace 2 | revision 30287 | 2026-03-16T18:58:02Z
+- [W004914 — User:Demindiro/Super Tiny UEFI Hello World](corpus/wiki-14.md#w004914) · source lines 12051–12438 | namespace 2 | revision 30287 | 2026-03-16T18:58:02Z
 - [W004720 — User:Demindiro/Timekeeping in virtual machines](corpus/wiki-14.md#w004720) · source lines 6814–6814 | namespace 2 | revision 27315 | 2022-08-29T20:00:40Z
-- [W003039 — User:Doublebeta](corpus/wiki-07.md#w003039) · source lines 8544–8548 | namespace 2 | revision 12060 | 2011-10-01T11:21:33Z
+- [W003039 — User:Doublebeta](corpus/wiki-07.md#w003039) · source lines 4429–4433 | namespace 2 | revision 12060 | 2011-10-01T11:21:33Z
 - [W003396 — User:Dozniak](corpus/wiki-09.md#w003396) · source lines 1112–1112 | namespace 2 | revision 15089 | 2013-08-10T09:12:21Z
 - [W003397 — User:Dozniak/Metta](corpus/wiki-09.md#w003397) · source lines 1126–1151 | namespace 2 | revision 15091 | 2013-08-10T09:24:50Z
 - [W004619 — User:Drakeor](corpus/wiki-14.md#w004619) · source lines 411–411 | namespace 2 | revision 26197 | 2021-07-22T09:56:36Z
 - [W004356 — User:Eekee](corpus/wiki-13.md#w004356) · source lines 735–854 | namespace 2 | revision 29202 | 2024-07-30T15:00:04Z
 - [W004622 — User:Egoros7](corpus/wiki-14.md#w004622) · source lines 453–457 | namespace 2 | revision 26206 | 2021-07-25T19:12:35Z
-- [W002454 — User:Erikbomb](corpus/wiki-05.md#w002454) · source lines 6784–6794 | namespace 2 | revision 22444 | 2018-06-09T16:05:53Z
-- [W003148 — User:Essial](corpus/wiki-07.md#w003148) · source lines 14091–14100 | namespace 2 | revision 13021 | 2012-03-18T01:00:59Z
-- [W005076 — User:Eviessh](corpus/wiki-14.md#w005076) · source lines 21707–21707 | namespace 2 | revision 30872 | 2026-07-08T03:03:45Z
-- [W003755 — User:Exetwezz](corpus/wiki-10.md#w003755) · source lines 17116–17116 | namespace 2 | revision 30612 | 2026-05-23T11:39:58Z
-- [W004973 — User:Exoosdev/ExoOs](corpus/wiki-14.md#w004973) · source lines 14762–14789 | namespace 2 | revision 30808 | 2026-06-22T05:02:46Z
+- [W003148 — User:Essial](corpus/wiki-07.md#w003148) · source lines 9976–9985 | namespace 2 | revision 13021 | 2012-03-18T01:00:59Z
+- [W005076 — User:Eviessh](corpus/wiki-14.md#w005076) · source lines 21499–21499 | namespace 2 | revision 30872 | 2026-07-08T03:03:45Z
+- [W003755 — User:Exetwezz](corpus/wiki-10.md#w003755) · source lines 16971–16971 | namespace 2 | revision 30612 | 2026-05-23T11:39:58Z
+- [W004973 — User:Exoosdev/ExoOs](corpus/wiki-14.md#w004973) · source lines 14554–14581 | namespace 2 | revision 30808 | 2026-06-22T05:02:46Z
 - [W004354 — User:Fallenavatar](corpus/wiki-13.md#w004354) · source lines 620–625 | namespace 2 | revision 23212 | 2019-01-16T06:58:49Z
 - [W004355 — User:FallenAvatar/WSL Notes](corpus/wiki-13.md#w004355) · source lines 639–721 | namespace 2 | revision 23213 | 2019-01-16T06:59:08Z
 - [W004855 — User:Finxx](corpus/wiki-14.md#w004855) · source lines 10695–10705 | namespace 2 | revision 30542 | 2026-05-02T03:40:13Z
-- [W005029 — User:Finxx/AArch64 Exceptions](corpus/wiki-14.md#w005029) · source lines 18659–18659 | namespace 2 | revision 30531 | 2026-04-29T21:32:32Z
-- [W004896 — User:Finxx/Device Tree Blob](corpus/wiki-14.md#w004896) · source lines 11948–11988 | namespace 2 | revision 30227 | 2026-03-16T14:55:04Z
+- [W005029 — User:Finxx/AArch64 Exceptions](corpus/wiki-14.md#w005029) · source lines 18451–18451 | namespace 2 | revision 30531 | 2026-04-29T21:32:32Z
+- [W004896 — User:Finxx/Device Tree Blob](corpus/wiki-14.md#w004896) · source lines 11740–11780 | namespace 2 | revision 30227 | 2026-03-16T14:55:04Z
 - [W004856 — User:Finxx/HFS+](corpus/wiki-14.md#w004856) · source lines 10719–10801 | namespace 2 | revision 30543 | 2026-05-02T03:41:44Z
-- [W004900 — User:Finxx/PowerPC Bare Bones](corpus/wiki-14.md#w004900) · source lines 12031–12031 | namespace 2 | revision 29267 | 2024-10-06T18:50:04Z
+- [W004900 — User:Finxx/PowerPC Bare Bones](corpus/wiki-14.md#w004900) · source lines 11823–11823 | namespace 2 | revision 29267 | 2024-10-06T18:50:04Z
 - [W004565 — User:Foliagecanine](corpus/wiki-13.md#w004565) · source lines 13841–13847 | namespace 2 | revision 25682 | 2021-02-14T22:59:45Z
 - [W004566 — User:Foliagecanine/Paging in Long Mode](corpus/wiki-13.md#w004566) · source lines 13861–14059 | namespace 2 | revision 25810 | 2021-04-15T17:47:06Z
 - [W004279 — User:Frabert](corpus/wiki-12.md#w004279) · source lines 14060–14060 | namespace 2 | revision 22540 | 2018-08-03T10:59:43Z
 - [W003320 — User:Franciozzy](corpus/wiki-08.md#w003320) · source lines 14571–14571 | namespace 2 | revision 14374 | 2013-01-22T14:15:58Z
-- [W002104 — User:Frank](corpus/wiki-04.md#w002104) · source lines 5746–5764 | namespace 2 | revision 19535 | 2016-07-22T21:00:32Z
-- [W005023 — User:Freezo](corpus/wiki-14.md#w005023) · source lines 18409–18411 | namespace 2 | revision 30461 | 2026-04-07T03:29:12Z
+- [W005023 — User:Freezo](corpus/wiki-14.md#w005023) · source lines 18201–18203 | namespace 2 | revision 30461 | 2026-04-07T03:29:12Z
 - [W004061 — User:Geri/Dawn](corpus/wiki-12.md#w004061) · source lines 1007–1014 | namespace 2 | revision 20805 | 2017-05-14T15:32:11Z
 - [W003800 — User:Glauxosdev/Tutorials/Bootloader](corpus/wiki-11.md#w003800) · source lines 947–1089 | namespace 2 | revision 18173 | 2015-05-30T11:24:23Z
 - [W004327 — User:Glauxosdever/Bootloader FAQ](corpus/wiki-12.md#w004327) · source lines 16972–16972 | namespace 2 | revision 22987 | 2018-09-26T13:18:48Z
@@ -1853,9 +1337,9 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003984 — User:Glauxosdever/Mister Perfect](corpus/wiki-11.md#w003984) · source lines 10214–10214 | namespace 2 | revision 19894 | 2016-10-14T15:58:54Z
 - [W003924 — User:Glauxosdever/TODO](corpus/wiki-11.md#w003924) · source lines 8017–8029 | namespace 2 | revision 19804 | 2016-09-08T10:09:56Z
 - [W004351 — User:Glauxosdever/Version Control Software](corpus/wiki-13.md#w004351) · source lines 16–448 | namespace 2 | revision 23202 | 2019-01-13T15:01:39Z
-- [W004936 — User:Goldside543](corpus/wiki-14.md#w004936) · source lines 13537–13539 | namespace 2 | revision 29537 | 2025-06-06T22:25:41Z
-- [W004937 — User:Goldside543/goldspace](corpus/wiki-14.md#w004937) · source lines 13553–13560 | namespace 2 | revision 29543 | 2025-06-08T21:42:57Z
-- [W003011 — User:Gravaera](corpus/wiki-07.md#w003011) · source lines 6872–6874 | namespace 2 | revision 11746 | 2011-07-09T18:28:26Z
+- [W004936 — User:Goldside543](corpus/wiki-14.md#w004936) · source lines 13329–13331 | namespace 2 | revision 29537 | 2025-06-06T22:25:41Z
+- [W004937 — User:Goldside543/goldspace](corpus/wiki-14.md#w004937) · source lines 13345–13352 | namespace 2 | revision 29543 | 2025-06-08T21:42:57Z
+- [W003011 — User:Gravaera](corpus/wiki-07.md#w003011) · source lines 2773–2775 | namespace 2 | revision 11746 | 2011-07-09T18:28:26Z
 - [W004073 — User:Gravaera/ARM AMBA Advanced Peripheral Bus](corpus/wiki-12.md#w004073) · source lines 2297–2342 | namespace 2 | revision 21029 | 2017-08-01T05:38:11Z
 - [W004018 — User:Gravaera/ARM Common Memory System Architecture](corpus/wiki-11.md#w004018) · source lines 14122–14122 | namespace 2 | revision 20141 | 2017-01-11T11:36:15Z
 - [W004402 — User:Gravaera/ARM Generic Timers](corpus/wiki-13.md#w004402) · source lines 4698–4698 | namespace 2 | revision 23791 | 2019-08-08T03:51:58Z
@@ -1863,7 +1347,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004077 — User:Gravaera/ARMv7 Common Memory System Architecture,](corpus/wiki-12.md#w004077) · source lines 2765–2765 | namespace 2 | revision 21039 | 2017-08-03T02:16:15Z
 - [W004027 — User:Gravaera/ARMv7 Virtual Memory System Architecture,](corpus/wiki-11.md#w004027) · source lines 15102–15102 | namespace 2 | revision 20479 | 2017-02-16T04:02:24Z
 - [W004289 — User:Gravaera/ARMv8 Overview](corpus/wiki-12.md#w004289) · source lines 15705–15755 | namespace 2 | revision 22572 | 2018-08-16T12:38:39Z
-- [W004908 — User:Gravaera/Building cross compiler with freestanding libsupc++ and libcpp](corpus/wiki-14.md#w004908) · source lines 12161–12185 | namespace 2 | revision 29337 | 2025-01-02T19:57:47Z
+- [W004908 — User:Gravaera/Building cross compiler with freestanding libsupc++ and libcpp](corpus/wiki-14.md#w004908) · source lines 11953–11977 | namespace 2 | revision 29337 | 2025-01-02T19:57:47Z
 - [W003994 — User:Gravaera/Freestanding GNU LibstdC++ v3](corpus/wiki-11.md#w003994) · source lines 10801–12321 | namespace 2 | revision 22492 | 2018-07-01T08:35:54Z
 - [W004029 — User:Gravaera/Generic Interrrupt Controller](corpus/wiki-11.md#w004029) · source lines 15132–15132 | namespace 2 | revision 20483 | 2017-02-16T04:06:31Z
 - [W004028 — User:Gravaera/Generic Interrrupt Controller versions 3 and 4](corpus/wiki-11.md#w004028) · source lines 15117–15117 | namespace 2 | revision 20481 | 2017-02-16T04:04:04Z
@@ -1880,7 +1364,7 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003434 — User:Gravaera/UDI Driver Loading](corpus/wiki-09.md#w003434) · source lines 3617–3617 | namespace 2 | revision 15492 | 2013-12-26T21:48:29Z
 - [W003650 — User:Gravaera/UDI Environment Implementation Guide](corpus/wiki-10.md#w003650) · source lines 11542–11567 | namespace 2 | revision 16864 | 2014-10-06T21:10:13Z
 - [W003435 — User:Gravaera/UDI IRQ Model](corpus/wiki-09.md#w003435) · source lines 3632–3632 | namespace 2 | revision 15494 | 2013-12-26T21:48:43Z
-- [W003663 — User:Gravaera/UDI Marshalling Layouts and Inline Control Block Elements](corpus/wiki-10.md#w003663) · source lines 11762–11762 | namespace 2 | revision 16976 | 2014-10-29T04:54:11Z
+- [W003663 — User:Gravaera/UDI Marshalling Layouts and Inline Control Block Elements](corpus/wiki-10.md#w003663) · source lines 11746–11746 | namespace 2 | revision 16976 | 2014-10-29T04:54:11Z
 - [W003436 — User:Gravaera/UDI Metalanguages](corpus/wiki-09.md#w003436) · source lines 3647–3647 | namespace 2 | revision 15496 | 2013-12-26T21:49:19Z
 - [W003430 — User:Gravaera/UDI Regions](corpus/wiki-09.md#w003430) · source lines 3572–3572 | namespace 2 | revision 15484 | 2013-12-26T21:46:57Z
 - [W004340 — User:Gravaera/VMSAv8-64 Overview](corpus/wiki-12.md#w004340) · source lines 17754–17814 | namespace 2 | revision 23095 | 2018-11-26T05:00:44Z
@@ -1896,7 +1380,6 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004613 — User:Hakivvi](corpus/wiki-13.md#w004613) · source lines 16310–16311 | namespace 2 | revision 26100 | 2021-06-06T22:43:13Z
 - [W003175 — User:Hakonmagnus](corpus/wiki-08.md#w003175) · source lines 2583–2588 | namespace 2 | revision 17859 | 2015-04-06T10:29:17Z
 - [W003962 — User:Halofreak1990/Cromwell](corpus/wiki-11.md#w003962) · source lines 9225–9245 | namespace 2 | revision 19678 | 2016-08-12T12:54:11Z
-- [W002906 — User:Hangin10/OS Kernel](corpus/wiki-07.md#w002906) · source lines 975–975 | namespace 2 | revision 21919 | 2017-12-17T10:55:03Z
 - [W003291 — User:Henriavelabarbe](corpus/wiki-08.md#w003291) · source lines 9596–9596 | namespace 2 | revision 14112 | 2012-11-27T19:27:14Z
 - [W004379 — User:Hextakatt](corpus/wiki-13.md#w004379) · source lines 3359–3360 | namespace 2 | revision 23556 | 2019-04-06T01:43:47Z
 - [W004816 — User:Hhubsinfo/hhuOS](corpus/wiki-14.md#w004816) · source lines 9630–9684 | namespace 2 | revision 29329 | 2024-12-23T19:52:05Z
@@ -1907,22 +1390,19 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004277 — User:Iaz3/Personal Stuff](corpus/wiki-12.md#w004277) · source lines 13161–13686 | namespace 2 | revision 30390 | 2026-03-23T14:00:30Z
 - [W004519 — User:Iguessthislldo](corpus/wiki-13.md#w004519) · source lines 11360–11365 | namespace 2 | revision 25835 | 2021-05-05T18:01:56Z
 - [W004583 — User:Iguessthislldo/libx86emu](corpus/wiki-13.md#w004583) · source lines 14657–14721 | namespace 2 | revision 25845 | 2021-05-06T19:53:19Z
-- [W002567 — User:Imate900/32-bit assembler bare bones](corpus/wiki-05.md#w002567) · source lines 10048–10125 | namespace 2 | revision 19527 | 2016-07-22T20:18:42Z
 - [W004588 — User:Imdabigboss](corpus/wiki-13.md#w004588) · source lines 14778–14783 | namespace 2 | revision 25875 | 2021-05-19T18:39:14Z
 - [W004589 — User:ImDaBigBoss/FoxOS](corpus/wiki-13.md#w004589) · source lines 14797–14803 | namespace 2 | revision 25878 | 2021-05-19T18:43:02Z
 - [W004617 — User:Immibis/PinePhone Blinky](corpus/wiki-14.md#w004617) · source lines 289–378 | namespace 2 | revision 26179 | 2021-07-11T09:42:45Z
 - [W003328 — User:Intx13](corpus/wiki-08.md#w003328) · source lines 14787–15284 | namespace 2 | revision 18482 | 2015-11-09T18:30:37Z
 - [W004732 — User:Isaccbarker](corpus/wiki-14.md#w004732) · source lines 7796–7798 | namespace 2 | revision 27682 | 2023-03-14T22:34:28Z
-- [W004925 — User:Israfiela](corpus/wiki-14.md#w004925) · source lines 12831–12831 | namespace 2 | revision 29720 | 2025-10-19T18:08:20Z
-- [W002136 — User:Jackscott](corpus/wiki-04.md#w002136) · source lines 6915–6959 | namespace 2 | revision 29416 | 2025-02-19T05:24:58Z
-- [W004893 — User:Jamix](corpus/wiki-14.md#w004893) · source lines 11887–11904 | namespace 2 | revision 30007 | 2026-02-14T22:55:54Z
+- [W004925 — User:Israfiela](corpus/wiki-14.md#w004925) · source lines 12623–12623 | namespace 2 | revision 29720 | 2025-10-19T18:08:20Z
+- [W004893 — User:Jamix](corpus/wiki-14.md#w004893) · source lines 11679–11696 | namespace 2 | revision 30007 | 2026-02-14T22:55:54Z
 - [W004322 — User:Janworks](corpus/wiki-12.md#w004322) · source lines 16911–16911 | namespace 2 | revision 22942 | 2018-09-25T15:44:54Z
 - [W003817 — User:Jarno](corpus/wiki-11.md#w003817) · source lines 2234–2238 | namespace 2 | revision 18353 | 2015-09-30T09:48:37Z
-- [W003064 — User:Jezze](corpus/wiki-07.md#w003064) · source lines 9955–9957 | namespace 2 | revision 12359 | 2011-12-18T23:39:03Z
+- [W003064 — User:Jezze](corpus/wiki-07.md#w003064) · source lines 5840–5842 | namespace 2 | revision 12359 | 2011-12-18T23:39:03Z
 - [W003942 — User:Jfjhh](corpus/wiki-11.md#w003942) · source lines 8901–8901 | namespace 2 | revision 19491 | 2016-07-18T22:09:23Z
 - [W004405 — User:Jflopezfernandez](corpus/wiki-13.md#w004405) · source lines 4759–4759 | namespace 2 | revision 23822 | 2019-08-15T22:03:05Z
-- [W002080 — User:Jhawthorn/TLB](corpus/wiki-04.md#w002080) · source lines 4927–4947 | namespace 2 | revision 30213 | 2026-03-13T12:01:52Z
-- [W003711 — User:Jnc100/UEFI Bare Bones](corpus/wiki-10.md#w003711) · source lines 14888–14888 | namespace 2 | revision 25175 | 2020-09-17T15:46:50Z
+- [W003711 — User:Jnc100/UEFI Bare Bones](corpus/wiki-10.md#w003711) · source lines 14743–14743 | namespace 2 | revision 25175 | 2020-09-17T15:46:50Z
 - [W003897 — User:Joeeagar](corpus/wiki-11.md#w003897) · source lines 6152–6168 | namespace 2 | revision 19143 | 2016-05-07T21:00:36Z
 - [W003899 — User:Joeeagar/CoherentPosix](corpus/wiki-11.md#w003899) · source lines 6229–6229 | namespace 2 | revision 19093 | 2016-04-25T05:45:37Z
 - [W003898 — User:Joeeagar/CoherentUnix](corpus/wiki-11.md#w003898) · source lines 6182–6214 | namespace 2 | revision 19095 | 2016-04-25T05:48:13Z
@@ -2034,20 +1514,19 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003465 — User:Johnburger/Tutorials](corpus/wiki-09.md#w003465) · source lines 7233–7274 | namespace 2 | revision 21350 | 2017-08-28T21:03:17Z
 - [W004225 — User:Johnwilson](corpus/wiki-12.md#w004225) · source lines 7511–7518 | namespace 2 | revision 21828 | 2017-12-05T20:23:13Z
 - [W004204 — User:Joshw](corpus/wiki-12.md#w004204) · source lines 5027–5027 | namespace 2 | revision 21574 | 2017-09-27T16:28:22Z
-- [W003677 — User:Kazinsal](corpus/wiki-10.md#w003677) · source lines 13180–13182 | namespace 2 | revision 22193 | 2018-03-09T07:24:06Z
-- [W003679 — User:Kazinsal/BlacklightEVO](corpus/wiki-10.md#w003679) · source lines 13245–13287 | namespace 2 | revision 18673 | 2015-12-05T23:01:15Z
-- [W003678 — User:Kazinsal/VirtualBox Video Adapter](corpus/wiki-10.md#w003678) · source lines 13196–13231 | namespace 2 | revision 17254 | 2014-12-03T06:37:31Z
-- [W003691 — User:Kazinsal/VirtualBox Video Adapter/Notes](corpus/wiki-10.md#w003691) · source lines 13663–13669 | namespace 2 | revision 17255 | 2014-12-03T06:46:00Z
-- [W003699 — User:Kazinsal/VMWare SVGA](corpus/wiki-10.md#w003699) · source lines 14434–14448 | namespace 2 | revision 17365 | 2014-12-11T20:24:45Z
-- [W003700 — User:Kazinsal/VMWare SVGA/Notes](corpus/wiki-10.md#w003700) · source lines 14462–14464 | namespace 2 | revision 17364 | 2014-12-11T20:24:19Z
+- [W003677 — User:Kazinsal](corpus/wiki-10.md#w003677) · source lines 13164–13166 | namespace 2 | revision 22193 | 2018-03-09T07:24:06Z
+- [W003679 — User:Kazinsal/BlacklightEVO](corpus/wiki-10.md#w003679) · source lines 13229–13271 | namespace 2 | revision 18673 | 2015-12-05T23:01:15Z
+- [W003678 — User:Kazinsal/VirtualBox Video Adapter](corpus/wiki-10.md#w003678) · source lines 13180–13215 | namespace 2 | revision 17254 | 2014-12-03T06:37:31Z
+- [W003691 — User:Kazinsal/VirtualBox Video Adapter/Notes](corpus/wiki-10.md#w003691) · source lines 13518–13524 | namespace 2 | revision 17255 | 2014-12-03T06:46:00Z
+- [W003699 — User:Kazinsal/VMWare SVGA](corpus/wiki-10.md#w003699) · source lines 14289–14303 | namespace 2 | revision 17365 | 2014-12-11T20:24:45Z
+- [W003700 — User:Kazinsal/VMWare SVGA/Notes](corpus/wiki-10.md#w003700) · source lines 14317–14319 | namespace 2 | revision 17364 | 2014-12-11T20:24:19Z
 - [W004540 — User:Kb](corpus/wiki-13.md#w004540) · source lines 12917–12922 | namespace 2 | revision 27535 | 2022-12-19T10:56:36Z
-- [W003767 — User:KemyLand](corpus/wiki-10.md#w003767) · source lines 17296–17328 | namespace 2 | revision 17879 | 2015-04-12T22:11:39Z
-- [W002949 — User:Kenny](corpus/wiki-07.md#w002949) · source lines 2815–2894 | namespace 2 | revision 14523 | 2013-03-10T12:07:03Z
+- [W003767 — User:KemyLand](corpus/wiki-10.md#w003767) · source lines 17151–17183 | namespace 2 | revision 17879 | 2015-04-12T22:11:39Z
 - [W003339 — User:Kenny/Test](corpus/wiki-08.md#w003339) · source lines 15764–15802 | namespace 2 | revision 14525 | 2013-03-11T11:10:13Z
-- [W004959 — User:Kerneldestroyer](corpus/wiki-14.md#w004959) · source lines 14352–14352 | namespace 2 | revision 29726 | 2025-10-23T20:52:56Z
+- [W004959 — User:Kerneldestroyer](corpus/wiki-14.md#w004959) · source lines 14144–14144 | namespace 2 | revision 29726 | 2025-10-23T20:52:56Z
 - [W004358 — User:Khorlane](corpus/wiki-13.md#w004358) · source lines 883–2106 | namespace 2 | revision 23332 | 2019-01-31T16:14:28Z
 - [W003887 — User:Kjam](corpus/wiki-11.md#w003887) · source lines 5928–5930 | namespace 2 | revision 19014 | 2016-03-23T23:35:35Z
-- [W004949 — User:Klakap](corpus/wiki-14.md#w004949) · source lines 13794–13794 | namespace 2 | revision 29623 | 2025-08-17T10:37:57Z
+- [W004949 — User:Klakap](corpus/wiki-14.md#w004949) · source lines 13586–13586 | namespace 2 | revision 29623 | 2025-08-17T10:37:57Z
 - [W004594 — User:Klange](corpus/wiki-13.md#w004594) · source lines 15246–15246 | namespace 2 | revision 25955 | 2021-05-27T01:26:54Z
 - [W004733 — User:Klange/Kuroko](corpus/wiki-14.md#w004733) · source lines 7812–7842 | namespace 2 | revision 27577 | 2023-01-10T03:51:22Z
 - [W004689 — User:Klange/QEMU virt](corpus/wiki-14.md#w004689) · source lines 4083–4181 | namespace 2 | revision 26906 | 2022-02-01T00:31:46Z
@@ -2056,13 +1535,8 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003394 — User:Klange/ToaruOS](corpus/wiki-09.md#w003394) · source lines 1047–1084 | namespace 2 | revision 26673 | 2021-11-13T00:02:40Z
 - [W003969 — User:Klange/VirtualBox/Guest Additions](corpus/wiki-11.md#w003969) · source lines 9973–9973 | namespace 2 | revision 20685 | 2017-04-10T17:41:38Z
 - [W004330 — User:Klange/VMware tools](corpus/wiki-12.md#w004330) · source lines 17472–17472 | namespace 2 | revision 23018 | 2018-09-29T02:04:33Z
-- [W002075 — User:Kmcguire](corpus/wiki-04.md#w002075) · source lines 3777–4899 | namespace 2 | revision 15602 | 2014-02-21T07:44:46Z
 - [W003185 — User:Kmcguire/JavaClassLoadAndExecute](corpus/wiki-08.md#w003185) · source lines 3972–5451 | namespace 2 | revision 13363 | 2012-05-14T01:04:35Z
-- [W001952 — User:Kmcguire/Quick And Dirty Heap Algorithm](corpus/wiki-04.md#w001952) · source lines 113–116 | namespace 2 | revision 15831 | 2014-03-30T17:29:58Z
-- [W001964 — User:Kmcguire/Quick And Dirty Virtual Address Space Scheme](corpus/wiki-04.md#w001964) · source lines 1392–2130 | namespace 2 | revision 15635 | 2014-02-25T03:32:21Z
-- [W002640 — User:Kmtdk](corpus/wiki-06.md#w002640) · source lines 2868–3214 | namespace 2 | revision 14636 | 2013-05-07T06:29:02Z
-- [W002735 — User:Kotuxguy](corpus/wiki-06.md#w002735) · source lines 7250–7262 | namespace 2 | revision 19475 | 2016-07-14T21:23:20Z
-- [W004958 — User:Kouosi](corpus/wiki-14.md#w004958) · source lines 14338–14338 | namespace 2 | revision 29712 | 2025-10-17T07:31:17Z
+- [W004958 — User:Kouosi](corpus/wiki-14.md#w004958) · source lines 14130–14130 | namespace 2 | revision 29712 | 2025-10-17T07:31:17Z
 - [W004747 — User:Kraskaska](corpus/wiki-14.md#w004747) · source lines 8331–8333 | namespace 2 | revision 27755 | 2023-04-27T09:54:05Z
 - [W004621 — User:Leapofazzam](corpus/wiki-14.md#w004621) · source lines 439–439 | namespace 2 | revision 26203 | 2021-07-24T14:45:44Z
 - [W004678 — User:Leapofazzam/Zig Bare Bones](corpus/wiki-14.md#w004678) · source lines 3614–3614 | namespace 2 | revision 26726 | 2021-12-01T11:28:43Z
@@ -2074,12 +1548,11 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003797 — User:Lionel/MSR Draft](corpus/wiki-11.md#w003797) · source lines 495–574 | namespace 2 | revision 18854 | 2016-01-17T12:11:25Z
 - [W003439 — User:Lionel/OSX](corpus/wiki-09.md#w003439) · source lines 3696–3791 | namespace 2 | revision 15848 | 2014-04-06T05:34:13Z
 - [W003248 — User:Lionel/What kind of kernel should I make?](corpus/wiki-08.md#w003248) · source lines 7629–7673 | namespace 2 | revision 16768 | 2014-09-20T03:22:45Z
-- [W003662 — User:Lisovy](corpus/wiki-10.md#w003662) · source lines 11746–11747 | namespace 2 | revision 16968 | 2014-10-27T11:12:21Z
+- [W003662 — User:Lisovy](corpus/wiki-10.md#w003662) · source lines 11730–11731 | namespace 2 | revision 16968 | 2014-10-27T11:12:21Z
 - [W004195 — User:Lkurusa](corpus/wiki-12.md#w004195) · source lines 3891–3898 | namespace 2 | revision 23036 | 2018-10-13T09:03:04Z
 - [W004331 — User:Lkurusa/HiFive1 Bare Bones](corpus/wiki-12.md#w004331) · source lines 17487–17487 | namespace 2 | revision 23039 | 2018-10-19T11:49:55Z
 - [W004840 — User:Lolguy91](corpus/wiki-14.md#w004840) · source lines 10228–10236 | namespace 2 | revision 28567 | 2024-01-17T18:29:26Z
-- [W002798 — User:Love4boobies](corpus/wiki-06.md#w002798) · source lines 9879–9897 | namespace 2 | revision 14042 | 2012-10-17T12:17:14Z
-- [W002995 — User:Love4Boobies/C style guide](corpus/wiki-07.md#w002995) · source lines 4556–4643 | namespace 2 | revision 11816 | 2011-07-21T14:12:58Z
+- [W002995 — User:Love4Boobies/C style guide](corpus/wiki-07.md#w002995) · source lines 457–544 | namespace 2 | revision 11816 | 2011-07-21T14:12:58Z
 - [W003403 — User:Love4boobies/Cygwin as UNIX](corpus/wiki-09.md#w003403) · source lines 1268–1333 | namespace 2 | revision 19905 | 2016-10-24T01:59:32Z
 - [W003979 — User:Lucasaiu](corpus/wiki-11.md#w003979) · source lines 10157–10157 | namespace 2 | revision 19836 | 2016-09-22T07:30:39Z
 - [W003229 — User:Lucretia](corpus/wiki-08.md#w003229) · source lines 6486–6486 | namespace 2 | revision 13590 | 2012-06-13T12:09:34Z
@@ -2095,31 +1568,29 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003890 — User:Malloc19](corpus/wiki-11.md#w003890) · source lines 5959–5959 | namespace 2 | revision 19032 | 2016-04-01T21:02:29Z
 - [W004271 — User:Manwar/AquilaOS](corpus/wiki-12.md#w004271) · source lines 11169–11201 | namespace 2 | revision 22382 | 2018-05-07T19:16:06Z
 - [W004836 — User:Marceldarcel](corpus/wiki-14.md#w004836) · source lines 10130–10159 | namespace 2 | revision 28538 | 2023-12-26T19:41:33Z
-- [W002931 — User:Mariuszp](corpus/wiki-07.md#w002931) · source lines 2388–2390 | namespace 2 | revision 23267 | 2019-01-30T22:16:56Z
-- [W002994 — User:Mariuszp/Scheduler Tutorial](corpus/wiki-07.md#w002994) · source lines 4439–4542 | namespace 2 | revision 18648 | 2015-11-26T09:17:01Z
+- [W002994 — User:Mariuszp/Scheduler Tutorial](corpus/wiki-07.md#w002994) · source lines 340–443 | namespace 2 | revision 18648 | 2015-11-26T09:17:01Z
 - [W003422 — User:Max](corpus/wiki-09.md#w003422) · source lines 2635–2642 | namespace 2 | revision 27467 | 2022-10-11T19:02:11Z
 - [W003592 — User:Max/Building a GCC 4.9 cross compiler on OS X Mavericks](corpus/wiki-10.md#w003592) · source lines 5038–5128 | namespace 2 | revision 18219 | 2015-07-06T10:54:38Z
-- [W003771 — User:Max/Ghost Kernel](corpus/wiki-10.md#w003771) · source lines 18164–18184 | namespace 2 | revision 27463 | 2022-10-10T15:18:51Z
+- [W003771 — User:Max/Ghost Kernel](corpus/wiki-10.md#w003771) · source lines 18019–18039 | namespace 2 | revision 27463 | 2022-10-10T15:18:51Z
 - [W003795 — User:Max/Preparing Windows as a build environment](corpus/wiki-11.md#w003795) · source lines 379–459 | namespace 2 | revision 27464 | 2022-10-10T15:30:57Z
-- [W005019 — User:Maxvolts](corpus/wiki-14.md#w005019) · source lines 17842–18327 | namespace 2 | revision 30551 | 2026-05-05T05:03:04Z
-- [W004912 — User:Meownium](corpus/wiki-14.md#w004912) · source lines 12227–12228 | namespace 2 | revision 29354 | 2025-01-29T14:20:29Z
-- [W004913 — User:Meownium/Ada Bare Bones](corpus/wiki-14.md#w004913) · source lines 12242–12245 | namespace 2 | revision 29355 | 2025-01-29T14:35:03Z
+- [W005019 — User:Maxvolts](corpus/wiki-14.md#w005019) · source lines 17634–18119 | namespace 2 | revision 30551 | 2026-05-05T05:03:04Z
+- [W004912 — User:Meownium](corpus/wiki-14.md#w004912) · source lines 12019–12020 | namespace 2 | revision 29354 | 2025-01-29T14:20:29Z
+- [W004913 — User:Meownium/Ada Bare Bones](corpus/wiki-14.md#w004913) · source lines 12034–12037 | namespace 2 | revision 29355 | 2025-01-29T14:35:03Z
 - [W004417 — User:Mercury0x000d](corpus/wiki-13.md#w004417) · source lines 5253–5437 | namespace 2 | revision 23935 | 2019-09-16T18:24:48Z
-- [W002173 — User:MessiahAndrw](corpus/wiki-04.md#w002173) · source lines 7950–7950 | namespace 2 | revision 25669 | 2021-02-13T02:48:19Z
-- [W003694 — User:MessiahAndrw/LLVM OS Specific Toolchain](corpus/wiki-10.md#w003694) · source lines 13720–14209 | namespace 2 | revision 25731 | 2021-03-04T19:52:17Z
-- [W005018 — User:Michaelsermir](corpus/wiki-14.md#w005018) · source lines 17826–17828 | namespace 2 | revision 30444 | 2026-04-03T23:57:43Z
-- [W004915 — User:Mid/USB mobile modems](corpus/wiki-14.md#w004915) · source lines 12660–12708 | namespace 2 | revision 29396 | 2025-02-11T08:14:00Z
+- [W003694 — User:MessiahAndrw/LLVM OS Specific Toolchain](corpus/wiki-10.md#w003694) · source lines 13575–14064 | namespace 2 | revision 25731 | 2021-03-04T19:52:17Z
+- [W005018 — User:Michaelsermir](corpus/wiki-14.md#w005018) · source lines 17618–17620 | namespace 2 | revision 30444 | 2026-04-03T23:57:43Z
+- [W004915 — User:Mid/USB mobile modems](corpus/wiki-14.md#w004915) · source lines 12452–12500 | namespace 2 | revision 29396 | 2025-02-11T08:14:00Z
 - [W003622 — User:Minoto](corpus/wiki-10.md#w003622) · source lines 7071–7095 | namespace 2 | revision 16624 | 2014-08-24T02:34:03Z
-- [W005052 — User:Mishakov](corpus/wiki-14.md#w005052) · source lines 20666–20666 | namespace 2 | revision 30728 | 2026-06-11T09:33:51Z
+- [W005052 — User:Mishakov](corpus/wiki-14.md#w005052) · source lines 20458–20458 | namespace 2 | revision 30728 | 2026-06-11T09:33:51Z
 - [W004581 — User:Mishatheosmaker](corpus/wiki-13.md#w004581) · source lines 14629–14629 | namespace 2 | revision 26268 | 2021-08-06T10:47:10Z
-- [W004950 — User:Mohammedisam](corpus/wiki-14.md#w004950) · source lines 13808–13812 | namespace 2 | revision 29632 | 2025-08-28T23:08:26Z
-- [W004951 — User:Mohammedisam/laylaos](corpus/wiki-14.md#w004951) · source lines 13826–13862 | namespace 2 | revision 29631 | 2025-08-28T23:06:49Z
+- [W004950 — User:Mohammedisam](corpus/wiki-14.md#w004950) · source lines 13600–13604 | namespace 2 | revision 29632 | 2025-08-28T23:08:26Z
+- [W004951 — User:Mohammedisam/laylaos](corpus/wiki-14.md#w004951) · source lines 13618–13654 | namespace 2 | revision 29631 | 2025-08-28T23:06:49Z
 - [W003808 — User:Moloch](corpus/wiki-11.md#w003808) · source lines 2024–2024 | namespace 2 | revision 18263 | 2015-07-28T05:25:46Z
 - [W004859 — User:Moltony112](corpus/wiki-14.md#w004859) · source lines 10948–10951 | namespace 2 | revision 28772 | 2024-04-27T05:06:41Z
 - [W004004 — User:Moondeck](corpus/wiki-11.md#w004004) · source lines 13346–13348 | namespace 2 | revision 20036 | 2016-12-19T08:36:30Z
-- [W005047 — User:MrOlsen7905/uBixOS](corpus/wiki-14.md#w005047) · source lines 20193–20270 | namespace 2 | revision 30700 | 2026-06-08T16:29:29Z
+- [W005047 — User:MrOlsen7905/uBixOS](corpus/wiki-14.md#w005047) · source lines 19985–20062 | namespace 2 | revision 30700 | 2026-06-08T16:29:29Z
 - [W003593 — User:Mrvn/LinkedListBucketHeapImplementation](corpus/wiki-10.md#w003593) · source lines 5142–5491 | namespace 2 | revision 16346 | 2014-05-06T20:12:37Z
-- [W003717 — User:Mrvn/Raspberry Pi 2](corpus/wiki-10.md#w003717) · source lines 14944–14975 | namespace 2 | revision 17586 | 2015-02-13T12:54:48Z
+- [W003717 — User:Mrvn/Raspberry Pi 2](corpus/wiki-10.md#w003717) · source lines 14799–14830 | namespace 2 | revision 17586 | 2015-02-13T12:54:48Z
 - [W004396 — User:Mrwoggle](corpus/wiki-13.md#w004396) · source lines 4303–4332 | namespace 2 | revision 24103 | 2019-11-15T16:10:27Z
 - [W004673 — User:Mrwoggle123](corpus/wiki-14.md#w004673) · source lines 3123–3153 | namespace 2 | revision 26676 | 2021-11-13T23:32:46Z
 - [W003620 — User:Muazzam](corpus/wiki-10.md#w003620) · source lines 7037–7043 | namespace 2 | revision 18183 | 2015-06-02T09:56:24Z
@@ -2135,17 +1606,16 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004528 — User:Nexos/UEFI Bare Bones](corpus/wiki-13.md#w004528) · source lines 12243–12260 | namespace 2 | revision 25179 | 2020-09-17T16:00:21Z
 - [W003595 — User:No92](corpus/wiki-10.md#w003595) · source lines 5596–5601 | namespace 2 | revision 20773 | 2017-05-07T09:57:16Z
 - [W004380 — User:No92/ACPICA](corpus/wiki-13.md#w004380) · source lines 3374–3662 | namespace 2 | revision 23579 | 2019-04-17T14:13:08Z
-- [W003709 — User:No92/ARM Instruction Encoding](corpus/wiki-10.md#w003709) · source lines 14737–14847 | namespace 2 | revision 25611 | 2021-02-05T21:14:53Z
+- [W003709 — User:No92/ARM Instruction Encoding](corpus/wiki-10.md#w003709) · source lines 14592–14702 | namespace 2 | revision 25611 | 2021-02-05T21:14:53Z
 - [W004050 — User:No92/Random Bits](corpus/wiki-12.md#w004050) · source lines 551–812 | namespace 2 | revision 20860 | 2017-06-04T23:26:41Z
 - [W004284 — User:No92/UEFI Bare Bones](corpus/wiki-12.md#w004284) · source lines 14305–14421 | namespace 2 | revision 23761 | 2019-07-17T20:15:04Z
-- [W004935 — User:Notnekodev](corpus/wiki-14.md#w004935) · source lines 13520–13523 | namespace 2 | revision 29530 | 2025-05-29T09:04:54Z
+- [W004935 — User:Notnekodev](corpus/wiki-14.md#w004935) · source lines 13312–13315 | namespace 2 | revision 29530 | 2025-05-29T09:04:54Z
 - [W004591 — User:Nullplan/Random Number Generator](corpus/wiki-13.md#w004591) · source lines 14831–15043 | namespace 2 | revision 26174 | 2021-07-03T09:47:18Z
 - [W003991 — User:NunoLava1998](corpus/wiki-11.md#w003991) · source lines 10737–10738 | namespace 2 | revision 19936 | 2016-10-29T06:32:24Z
 - [W003992 — User:Nunolava1998](corpus/wiki-11.md#w003992) · source lines 10752–10752 | namespace 2 | revision 19937 | 2016-10-29T06:33:07Z
 - [W004065 — User:Obiwac/AQUA](corpus/wiki-12.md#w004065) · source lines 1686–1689 | namespace 2 | revision 20883 | 2017-06-07T21:56:34Z
 - [W003938 — User:Omarrx024/VESA Tutorial](corpus/wiki-11.md#w003938) · source lines 8483–8842 | namespace 2 | revision 27508 | 2022-12-02T14:40:54Z
-- [W002605 — User:Oros/SFS](corpus/wiki-06.md#w002605) · source lines 1939–2476 | namespace 2 | revision 17855 | 2015-04-03T09:51:29Z
-- [W003149 — User:Pancakes](corpus/wiki-07.md#w003149) · source lines 14114–14217 | namespace 2 | revision 15830 | 2014-03-30T17:19:05Z
+- [W003149 — User:Pancakes](corpus/wiki-07.md#w003149) · source lines 9999–10102 | namespace 2 | revision 15830 | 2014-03-30T17:19:05Z
 - [W003472 — User:Pancakes/ARM Integrator-CP IRQTimerPICTasksAndMM](corpus/wiki-09.md#w003472) · source lines 9028–10153 | namespace 2 | revision 16198 | 2014-04-15T17:49:08Z
 - [W003482 — User:Pancakes/ARM Integrator-CP VMM2](corpus/wiki-09.md#w003482) · source lines 10964–11145 | namespace 2 | revision 16276 | 2014-04-24T14:16:15Z
 - [W003588 — User:Pancakes/arm qemu realview-pb-a](corpus/wiki-10.md#w003588) · source lines 4664–4955 | namespace 2 | revision 16327 | 2014-05-01T00:04:19Z
@@ -2159,15 +1629,13 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003451 — User:Pancakes/SimpleHeapImplementation](corpus/wiki-09.md#w003451) · source lines 5621–5776 | namespace 2 | revision 16351 | 2014-05-07T18:54:02Z
 - [W003453 — User:Pancakes/SimpleKernelModuleAttachment](corpus/wiki-09.md#w003453) · source lines 5827–6040 | namespace 2 | revision 15622 | 2014-02-22T21:34:11Z
 - [W003463 — User:Pancakes/StackBasedHeapImplementation](corpus/wiki-09.md#w003463) · source lines 7077–7178 | namespace 2 | revision 15713 | 2014-03-13T21:05:11Z
-- [W004906 — User:Partisani](corpus/wiki-14.md#w004906) · source lines 12120–12120 | namespace 2 | revision 29298 | 2024-11-18T17:13:17Z
-- [W002127 — User:Pcmattman](corpus/wiki-04.md#w002127) · source lines 6734–6762 | namespace 2 | revision 19309 | 2016-06-02T10:35:34Z
+- [W004906 — User:Partisani](corpus/wiki-14.md#w004906) · source lines 11912–11912 | namespace 2 | revision 29298 | 2024-11-18T17:13:17Z
 - [W004492 — User:PeterX](corpus/wiki-13.md#w004492) · source lines 10412–10412 | namespace 2 | revision 25765 | 2021-03-18T13:13:05Z
 - [W004433 — User:Peyty](corpus/wiki-13.md#w004433) · source lines 6939–6949 | namespace 2 | revision 29446 | 2025-03-25T14:21:08Z
 - [W004435 — User:Peyty/GreenteaOS](corpus/wiki-13.md#w004435) · source lines 6977–7056 | namespace 2 | revision 29611 | 2025-07-31T12:36:40Z
-- [W003676 — User:Phillid](corpus/wiki-10.md#w003676) · source lines 12350–13166 | namespace 2 | revision 17088 | 2014-11-22T00:03:29Z
+- [W003676 — User:Phillid](corpus/wiki-10.md#w003676) · source lines 12334–13150 | namespace 2 | revision 17088 | 2014-11-22T00:03:29Z
 - [W003178 — User:Pinged](corpus/wiki-08.md#w003178) · source lines 3088–3089 | namespace 2 | revision 13275 | 2012-04-29T01:34:36Z
-- [W004941 — User:Pinkcomputer](corpus/wiki-14.md#w004941) · source lines 13602–13602 | namespace 2 | revision 29567 | 2025-06-22T03:31:17Z
-- [W002904 — User:Primis](corpus/wiki-07.md#w002904) · source lines 872–876 | namespace 2 | revision 29241 | 2024-09-09T15:22:56Z
+- [W004941 — User:Pinkcomputer](corpus/wiki-14.md#w004941) · source lines 13394–13394 | namespace 2 | revision 29567 | 2025-06-22T03:31:17Z
 - [W004839 — User:Puffer](corpus/wiki-14.md#w004839) · source lines 10203–10214 | namespace 2 | revision 28626 | 2024-02-15T18:57:16Z
 - [W004582 — User:Qoob](corpus/wiki-13.md#w004582) · source lines 14643–14643 | namespace 2 | revision 25832 | 2021-05-05T00:02:48Z
 - [W004754 — User:Quadrantal/difficulty icon test template](corpus/wiki-14.md#w004754) · source lines 8431–8444 | namespace 2 | revision 27828 | 2023-06-24T18:32:19Z
@@ -2175,9 +1643,9 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003298 — User:Ranok](corpus/wiki-08.md#w003298) · source lines 10381–10392 | namespace 2 | revision 14131 | 2012-12-08T01:10:12Z
 - [W004848 — User:Ravenlee](corpus/wiki-14.md#w004848) · source lines 10362–10362 | namespace 2 | revision 28679 | 2024-03-01T08:44:25Z
 - [W004697 — User:Rdrpenguin](corpus/wiki-14.md#w004697) · source lines 4510–4510 | namespace 2 | revision 26976 | 2022-02-17T04:21:56Z
-- [W003040 — User:Renagadexx](corpus/wiki-07.md#w003040) · source lines 8562–8564 | namespace 2 | revision 12106 | 2011-10-14T17:34:34Z
+- [W003040 — User:Renagadexx](corpus/wiki-07.md#w003040) · source lines 4447–4449 | namespace 2 | revision 12106 | 2011-10-14T17:34:34Z
 - [W003627 — User:Requimrar/FAT32](corpus/wiki-10.md#w003627) · source lines 7247–7455 | namespace 2 | revision 16660 | 2014-08-30T05:30:40Z
-- [W004904 — User:Restingwitchface](corpus/wiki-14.md#w004904) · source lines 12106–12106 | namespace 2 | revision 29296 | 2024-11-17T18:56:22Z
+- [W004904 — User:Restingwitchface](corpus/wiki-14.md#w004904) · source lines 11898–11898 | namespace 2 | revision 29296 | 2024-11-17T18:56:22Z
 - [W004694 — User:Revolution](corpus/wiki-14.md#w004694) · source lines 4460–4466 | namespace 2 | revision 26972 | 2022-02-16T17:37:20Z
 - [W004507 — User:Rhodez](corpus/wiki-13.md#w004507) · source lines 11000–11006 | namespace 2 | revision 24982 | 2020-07-02T08:49:56Z
 - [W004506 — User:Rhodez/QuasiOS](corpus/wiki-13.md#w004506) · source lines 10976–10986 | namespace 2 | revision 24978 | 2020-07-02T08:16:42Z
@@ -2185,11 +1653,11 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003781 — User:Robschia](corpus/wiki-11.md#w003781) · source lines 46–46 | namespace 2 | revision 18001 | 2015-05-01T13:02:13Z
 - [W003789 — User:Roman](corpus/wiki-11.md#w003789) · source lines 297–297 | namespace 2 | revision 18028 | 2015-05-02T17:53:57Z
 - [W004734 — User:Rose932](corpus/wiki-14.md#w004734) · source lines 7856–7858 | namespace 2 | revision 27584 | 2023-01-13T22:51:57Z
-- [W002991 — User:Sanmukh](corpus/wiki-07.md#w002991) · source lines 4257–4257 | namespace 2 | revision 11605 | 2011-06-09T16:35:56Z
+- [W002991 — User:Sanmukh](corpus/wiki-07.md#w002991) · source lines 158–158 | namespace 2 | revision 11605 | 2011-06-09T16:35:56Z
 - [W004748 — User:Saper](corpus/wiki-14.md#w004748) · source lines 8347–8347 | namespace 2 | revision 27757 | 2023-04-29T17:45:14Z
 - [W003413 — User:Scdbackup](corpus/wiki-09.md#w003413) · source lines 2138–2154 | namespace 2 | revision 26675 | 2021-11-13T19:24:01Z
 - [W004209 — User:Schizius](corpus/wiki-12.md#w004209) · source lines 5122–5122 | namespace 2 | revision 21663 | 2017-10-31T05:52:59Z
-- [W003692 — User:Schol-r-lea](corpus/wiki-10.md#w003692) · source lines 13683–13691 | namespace 2 | revision 21075 | 2017-08-10T13:15:18Z
+- [W003692 — User:Schol-r-lea](corpus/wiki-10.md#w003692) · source lines 13538–13546 | namespace 2 | revision 21075 | 2017-08-10T13:15:18Z
 - [W004218 — User:Schol-r-lea/Brief Tutorial On Data Strctures In Assembly Language](corpus/wiki-12.md#w004218) · source lines 6407–6407 | namespace 2 | revision 21750 | 2017-11-25T22:01:17Z
 - [W004217 — User:Schol-r-lea/Brief Tutorial On Data Structures In Assembly Language](corpus/wiki-12.md#w004217) · source lines 5860–6392 | namespace 2 | revision 22221 | 2018-03-16T22:44:04Z
 - [W004092 — User:Schol-r-lea/CPU Implementation](corpus/wiki-12.md#w004092) · source lines 3797–3852 | namespace 2 | revision 22060 | 2018-01-12T02:23:13Z
@@ -2210,30 +1678,28 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004686 — User:Sham1](corpus/wiki-14.md#w004686) · source lines 3972–3972 | namespace 2 | revision 26839 | 2022-01-04T19:17:51Z
 - [W004860 — User:Shifty](corpus/wiki-14.md#w004860) · source lines 10965–10965 | namespace 2 | revision 28741 | 2024-04-17T19:45:41Z
 - [W003276 — User:Shikhin](corpus/wiki-08.md#w003276) · source lines 8657–8663 | namespace 2 | revision 14006 | 2012-09-22T07:05:14Z
-- [W003036 — User:Shikhin/Tutorial SMP](corpus/wiki-07.md#w003036) · source lines 8101–8214 | namespace 2 | revision 12017 | 2011-09-18T15:57:39Z
+- [W003036 — User:Shikhin/Tutorial SMP](corpus/wiki-07.md#w003036) · source lines 3986–4099 | namespace 2 | revision 12017 | 2011-09-18T15:57:39Z
 - [W004250 — User:Shukantpal](corpus/wiki-12.md#w004250) · source lines 8905–8905 | namespace 2 | revision 22078 | 2018-01-14T07:32:06Z
 - [W004251 — User:Shukantpal/Silcos Kernel](corpus/wiki-12.md#w004251) · source lines 8919–9027 | namespace 2 | revision 22493 | 2018-07-01T09:39:30Z
-- [W002997 — User:Sidewaysmilk](corpus/wiki-07.md#w002997) · source lines 4657–4657 | namespace 2 | revision 20587 | 2017-03-14T03:44:31Z
+- [W002997 — User:Sidewaysmilk](corpus/wiki-07.md#w002997) · source lines 558–558 | namespace 2 | revision 20587 | 2017-03-14T03:44:31Z
 - [W004522 — User:Silverfox1955](corpus/wiki-13.md#w004522) · source lines 12146–12148 | namespace 2 | revision 25124 | 2020-09-05T15:22:23Z
 - [W005100 — User:Skeletonz33](corpus/wiki-15.md#w005100) · source lines 1275–1279 | namespace 2 | revision 31027 | 2026-10-18T21:08:31Z
 - [W003923 — User:Snasim2002](corpus/wiki-11.md#w003923) · source lines 7994–8003 | namespace 2 | revision 19337 | 2016-06-05T12:24:01Z
 - [W005092 — User:Softwarewrighter](corpus/wiki-15.md#w005092) · source lines 772–772 | namespace 2 | revision 30973 | 2026-09-26T22:00:25Z
-- [W002175 — User:Solar](corpus/wiki-04.md#w002175) · source lines 7964–7964 | namespace 2 | revision 13888 | 2012-07-30T07:09:53Z
-- [W003049 — User:Solar/Makefile](corpus/wiki-07.md#w003049) · source lines 8807–8959 | namespace 2 | revision 12959 | 2012-03-10T07:38:32Z
+- [W003049 — User:Solar/Makefile](corpus/wiki-07.md#w003049) · source lines 4692–4844 | namespace 2 | revision 12959 | 2012-03-10T07:38:32Z
 - [W003860 — User:Songziming](corpus/wiki-11.md#w003860) · source lines 4876–4885 | namespace 2 | revision 18809 | 2016-01-09T11:43:32Z
 - [W003863 — User:Songziming/ACPICA](corpus/wiki-11.md#w003863) · source lines 4941–4973 | namespace 2 | revision 18806 | 2016-01-07T20:36:43Z
 - [W003862 — User:Songziming/Junk](corpus/wiki-11.md#w003862) · source lines 4913–4927 | namespace 2 | revision 18831 | 2016-01-09T17:00:35Z
 - [W003861 — User:Songziming/OO](corpus/wiki-11.md#w003861) · source lines 4899–4899 | namespace 2 | revision 23534 | 2019-04-02T15:18:41Z
 - [W003864 — User:Songziming/OSDev](corpus/wiki-11.md#w003864) · source lines 4987–4995 | namespace 2 | revision 18812 | 2016-01-09T13:07:54Z
 - [W003166 — User:Sortie](corpus/wiki-08.md#w003166) · source lines 1386–1496 | namespace 2 | revision 22222 | 2018-03-17T14:21:48Z
-- [W003693 — User:Sortie/Creating an Operating System](corpus/wiki-10.md#w003693) · source lines 13706–13706 | namespace 2 | revision 17272 | 2014-12-03T20:54:04Z
+- [W003693 — User:Sortie/Creating an Operating System](corpus/wiki-10.md#w003693) · source lines 13561–13561 | namespace 2 | revision 17272 | 2014-12-03T20:54:04Z
 - [W003636 — User:Sortie/Meaty Skeleton](corpus/wiki-10.md#w003636) · source lines 7953–10951 | namespace 2 | revision 30812 | 2026-06-23T12:39:26Z
-- [W003708 — User:Sortie/Naively Closed Source](corpus/wiki-10.md#w003708) · source lines 14588–14723 | namespace 2 | revision 18328 | 2015-08-30T12:09:20Z
+- [W003708 — User:Sortie/Naively Closed Source](corpus/wiki-10.md#w003708) · source lines 14443–14578 | namespace 2 | revision 18328 | 2015-08-30T12:09:20Z
 - [W003389 — User:Sortie/OS Specific Toolchain](corpus/wiki-09.md#w003389) · source lines 922–922 | namespace 2 | revision 16781 | 2014-09-21T14:31:33Z
-- [W003672 — User:Sortie/Sortix Thread Local Storage](corpus/wiki-10.md#w003672) · source lines 12111–12135 | namespace 2 | revision 19057 | 2016-04-08T23:34:19Z
-- [W003770 — User:Sortie/Yes Another Unix Clone](corpus/wiki-10.md#w003770) · source lines 18107–18150 | namespace 2 | revision 19029 | 2016-03-30T12:00:32Z
-- [W002813 — User:Stephanvanschaik](corpus/wiki-06.md#w002813) · source lines 12709–12718 | namespace 2 | revision 17705 | 2015-03-03T14:17:45Z
-- [W003664 — User:Stephanvanschaik/Setting Up Long Mode](corpus/wiki-10.md#w003664) · source lines 11777–11777 | namespace 2 | revision 16986 | 2014-11-01T18:57:53Z
+- [W003672 — User:Sortie/Sortix Thread Local Storage](corpus/wiki-10.md#w003672) · source lines 12095–12119 | namespace 2 | revision 19057 | 2016-04-08T23:34:19Z
+- [W003770 — User:Sortie/Yes Another Unix Clone](corpus/wiki-10.md#w003770) · source lines 17962–18005 | namespace 2 | revision 19029 | 2016-03-30T12:00:32Z
+- [W003664 — User:Stephanvanschaik/Setting Up Long Mode](corpus/wiki-10.md#w003664) · source lines 11761–11761 | namespace 2 | revision 16986 | 2014-11-01T18:57:53Z
 - [W004030 — User:Stux](corpus/wiki-11.md#w004030) · source lines 15146–15149 | namespace 2 | revision 20493 | 2017-02-18T21:22:54Z
 - [W004414 — User:Superleaf1995](corpus/wiki-13.md#w004414) · source lines 5052–5123 | namespace 2 | revision 26879 | 2022-01-23T20:04:47Z
 - [W004430 — User:Superleaf1995/AFPFS](corpus/wiki-13.md#w004430) · source lines 6465–6513 | namespace 2 | revision 24189 | 2019-12-24T21:59:00Z
@@ -2247,31 +1713,29 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004497 — User:Superleaf1995/uniFS](corpus/wiki-13.md#w004497) · source lines 10686–10686 | namespace 2 | revision 24886 | 2020-06-22T12:26:53Z
 - [W004742 — User:Techflash](corpus/wiki-14.md#w004742) · source lines 7966–7968 | namespace 2 | revision 27649 | 2023-03-01T23:51:03Z
 - [W004280 — User:TheCool1Kevin/VSCode Debug](corpus/wiki-12.md#w004280) · source lines 14074–14249 | namespace 2 | revision 30319 | 2026-03-17T19:05:04Z
-- [W004934 — User:Thedabbingduck/OStrichFS](corpus/wiki-14.md#w004934) · source lines 13317–13506 | namespace 2 | revision 30320 | 2026-03-17T19:05:56Z
+- [W004934 — User:Thedabbingduck/OStrichFS](corpus/wiki-14.md#w004934) · source lines 13109–13298 | namespace 2 | revision 30320 | 2026-03-17T19:05:56Z
 - [W003883 — User:Thefarmingbunny](corpus/wiki-11.md#w003883) · source lines 5855–5855 | namespace 2 | revision 18968 | 2016-03-05T11:33:09Z
 - [W003791 — User:Themav](corpus/wiki-11.md#w003791) · source lines 311–331 | namespace 2 | revision 18090 | 2015-05-21T18:14:01Z
-- [W003031 — User:Thepowersgang/ARM Notes](corpus/wiki-07.md#w003031) · source lines 8015–8039 | namespace 2 | revision 11969 | 2011-08-30T14:50:58Z
+- [W003031 — User:Thepowersgang/ARM Notes](corpus/wiki-07.md#w003031) · source lines 3900–3924 | namespace 2 | revision 11969 | 2011-08-30T14:50:58Z
 - [W004834 — User:Thewindboi](corpus/wiki-14.md#w004834) · source lines 10078–10102 | namespace 2 | revision 28482 | 2023-11-26T18:17:14Z
 - [W003934 — User:Tjmonk15](corpus/wiki-11.md#w003934) · source lines 8464–8469 | namespace 2 | revision 19729 | 2016-08-30T00:49:48Z
 - [W003967 — User:Tjmonk15/WSL Notes](corpus/wiki-11.md#w003967) · source lines 9335–9417 | namespace 2 | revision 21661 | 2017-10-28T02:14:33Z
-- [W004976 — User:Tocariimaa/PA-RISC](corpus/wiki-14.md#w004976) · source lines 14888–14888 | namespace 2 | revision 29889 | 2026-01-12T21:13:59Z
+- [W004976 — User:Tocariimaa/PA-RISC](corpus/wiki-14.md#w004976) · source lines 14680–14680 | namespace 2 | revision 29889 | 2026-01-12T21:13:59Z
 - [W004842 — User:Tokyo](corpus/wiki-14.md#w004842) · source lines 10264–10266 | namespace 2 | revision 28580 | 2024-01-26T16:34:47Z
 - [W004735 — User:Trinka](corpus/wiki-14.md#w004735) · source lines 7872–7872 | namespace 2 | revision 27599 | 2023-01-19T19:44:58Z
-- [W002448 — User:Troy martin/Real mode assembly bare bones](corpus/wiki-05.md#w002448) · source lines 6566–6566 | namespace 2 | revision 20686 | 2017-04-10T17:42:15Z
 - [W003268 — User:Tudoros1](corpus/wiki-08.md#w003268) · source lines 8516–8559 | namespace 2 | revision 14007 | 2012-09-22T08:33:12Z
 - [W003286 — User:Tudoros1/FileSystems/NTFS](corpus/wiki-08.md#w003286) · source lines 8993–9495 | namespace 2 | revision 14146 | 2012-12-12T08:31:11Z
 - [W003285 — User:Tudoros1/OSes/Auckland](corpus/wiki-08.md#w003285) · source lines 8768–8979 | namespace 2 | revision 14014 | 2012-09-23T09:38:21Z
 - [W003444 — User:Turdus/Universal Driver Block Format](corpus/wiki-09.md#w003444) · source lines 3889–4211 | namespace 2 | revision 15546 | 2014-01-20T21:25:48Z
 - [W004003 — User:Turnage](corpus/wiki-11.md#w004003) · source lines 13332–13332 | namespace 2 | revision 20001 | 2016-12-17T22:01:30Z
 - [W003838 — User:Twrl/Unicode](corpus/wiki-11.md#w003838) · source lines 3298–3447 | namespace 2 | revision 19242 | 2016-05-18T11:59:49Z
-- [W005074 — User:Ultraslayyy](corpus/wiki-14.md#w005074) · source lines 21676–21677 | namespace 2 | revision 30837 | 2026-07-02T10:20:16Z
+- [W005074 — User:Ultraslayyy](corpus/wiki-14.md#w005074) · source lines 21468–21469 | namespace 2 | revision 30837 | 2026-07-02T10:20:16Z
 - [W004524 — User:Unprotectedmode](corpus/wiki-13.md#w004524) · source lines 12180–12182 | namespace 2 | revision 25137 | 2020-09-08T01:32:10Z
 - [W004231 — User:Updater3](corpus/wiki-12.md#w004231) · source lines 7602–7602 | namespace 2 | revision 21865 | 2017-12-14T09:34:38Z
 - [W004258 — User:Valou3433](corpus/wiki-12.md#w004258) · source lines 10148–10159 | namespace 2 | revision 26672 | 2021-11-12T08:01:30Z
-- [W004984 — User:Veganaize](corpus/wiki-14.md#w004984) · source lines 15301–15301 | namespace 2 | revision 29981 | 2026-02-11T19:27:57Z
+- [W004984 — User:Veganaize](corpus/wiki-14.md#w004984) · source lines 15093–15093 | namespace 2 | revision 29981 | 2026-02-11T19:27:57Z
 - [W003631 — User:Veltas](corpus/wiki-10.md#w003631) · source lines 7701–7701 | namespace 2 | revision 16691 | 2014-09-09T15:20:15Z
 - [W004703 — User:Verticalegg/How To U-Boot](corpus/wiki-14.md#w004703) · source lines 5581–5636 | namespace 2 | revision 27030 | 2022-04-07T00:56:23Z
-- [W002345 — User:Virtlink](corpus/wiki-05.md#w002345) · source lines 2616–2631 | namespace 2 | revision 13854 | 2012-07-25T19:24:17Z
 - [W003343 — User:Virtlink/common.css](corpus/wiki-08.md#w003343) · source lines 15855–15888 | namespace 2 | revision 14583 | 2013-04-25T21:57:26Z
 - [W003263 — User:Virtlink/My dream CPU](corpus/wiki-08.md#w003263) · source lines 8126–8152 | namespace 2 | revision 13856 | 2012-07-26T12:31:25Z
 - [W003264 — User:Virtlink/My dream CPU/ISA](corpus/wiki-08.md#w003264) · source lines 8166–8460 | namespace 2 | revision 13870 | 2012-07-27T13:11:41Z
@@ -2283,11 +1747,11 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004687 — User:Wxwisiasdf/Compile GCCMVS under MVS3.8j](corpus/wiki-14.md#w004687) · source lines 3986–4054 | namespace 2 | revision 27086 | 2022-05-13T02:47:28Z
 - [W004736 — User:Xenobino](corpus/wiki-14.md#w004736) · source lines 7886–7890 | namespace 2 | revision 27602 | 2023-01-21T12:09:25Z
 - [W004476 — User:Xenos/UEFI Bare Bones](corpus/wiki-13.md#w004476) · source lines 9281–9808 | namespace 2 | revision 26635 | 2021-10-31T01:52:27Z
-- [W005030 — User:Xingji1919810](corpus/wiki-14.md#w005030) · source lines 18673–18683 | namespace 2 | revision 30535 | 2026-04-30T09:20:13Z
+- [W005030 — User:Xingji1919810](corpus/wiki-14.md#w005030) · source lines 18465–18475 | namespace 2 | revision 30535 | 2026-04-30T09:20:13Z
 - [W004886 — User:Xtex](corpus/wiki-14.md#w004886) · source lines 11517–11517 | namespace 2 | revision 29030 | 2024-06-07T00:15:50Z
-- [W003028 — User:Xvedejas](corpus/wiki-07.md#w003028) · source lines 7877–7877 | namespace 2 | revision 11866 | 2011-08-01T14:24:31Z
+- [W003028 — User:Xvedejas](corpus/wiki-07.md#w003028) · source lines 3762–3762 | namespace 2 | revision 11866 | 2011-08-01T14:24:31Z
 - [W003616 — User:Xyh](corpus/wiki-10.md#w003616) · source lines 6682–6695 | namespace 2 | revision 16724 | 2014-09-16T21:23:37Z
-- [W002989 — User:Yargh](corpus/wiki-07.md#w002989) · source lines 4115–4115 | namespace 2 | revision 11939 | 2011-08-21T02:22:07Z
+- [W002989 — User:Yargh](corpus/wiki-07.md#w002989) · source lines 16–16 | namespace 2 | revision 11939 | 2011-08-21T02:22:07Z
 - [W004007 — User:Zenzizenzicube](corpus/wiki-11.md#w004007) · source lines 13521–13525 | namespace 2 | revision 20061 | 2016-12-28T11:44:43Z
 - [W004045 — User:Zesterer/Bare Bones](corpus/wiki-12.md#w004045) · source lines 16–451 | namespace 2 | revision 30275 | 2026-03-16T17:53:07Z
 - [W004046 — User:Zesterer/BareBones](corpus/wiki-12.md#w004046) · source lines 466–466 | namespace 2 | revision 20610 | 2017-03-29T03:55:34Z
@@ -2295,78 +1759,48 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W004545 — Using UEFI Runtime Services in your Kernel](corpus/wiki-13.md#w004545) · source lines 13183–13282 | namespace 0 | revision 25396 | 2020-12-01T00:08:34Z
 - [W004201 — USTAR](corpus/wiki-12.md#w004201) · source lines 4675–4836 | namespace 0 | revision 30314 | 2026-03-17T18:59:46Z
 - [W003829 — Vagrant](corpus/wiki-11.md#w003829) · source lines 2763–2808 | namespace 0 | revision 27971 | 2023-07-09T16:31:44Z
-- [W001502 — VAL](corpus/wiki-01.md#w001502) · source lines 11717–11738 | namespace 0 | revision 28562 | 2024-01-17T00:50:51Z
-- [W002795 — VBE](corpus/wiki-06.md#w002795) · source lines 9841–9841 | namespace 0 | revision 20684 | 2017-04-10T17:40:58Z
 - [W003836 — Vesa](corpus/wiki-11.md#w003836) · source lines 3269–3269 | namespace 0 | revision 18662 | 2015-11-28T17:32:40Z
 - [W003837 — VESA](corpus/wiki-11.md#w003837) · source lines 3284–3284 | namespace 0 | revision 18663 | 2015-11-28T17:38:28Z
-- [W003101 — VESA BIOS Extension/Accelerator Functions](corpus/wiki-07.md#w003101) · source lines 11741–11747 | namespace 0 | revision 28042 | 2023-07-09T18:59:21Z
-- [W001904 — VESA Video Modes](corpus/wiki-03.md#w001904) · source lines 8614–8940 | namespace 0 | revision 30513 | 2026-04-26T04:10:17Z
-- [W002778 — VFAT](corpus/wiki-06.md#w002778) · source lines 7933–7933 | namespace 0 | revision 28335 | 2023-09-28T15:08:31Z
-- [W002258 — VFS](corpus/wiki-05.md#w002258) · source lines 548–627 | namespace 0 | revision 29334 | 2024-12-30T14:15:40Z
-- [W003092 — VGA Fonts](corpus/wiki-07.md#w003092) · source lines 10706–11463 | namespace 0 | revision 30306 | 2026-03-17T18:50:19Z
-- [W001697 — VGA Hardware](corpus/wiki-02.md#w001697) · source lines 6846–7824 | namespace 0 | revision 30577 | 2026-05-17T09:47:51Z
-- [W001443 — VGA Resources](corpus/wiki-01.md#w001443) · source lines 5355–5381 | namespace 0 | revision 25369 | 2020-11-19T20:15:07Z
-- [W001925 — VGA Text Mode](corpus/wiki-03.md#w001925) · source lines 10562–10841 | namespace 0 | revision 30595 | 2026-05-21T17:49:20Z
-- [W003737 — Video RAM](corpus/wiki-10.md#w003737) · source lines 16265–16274 | namespace 0 | revision 22819 | 2018-09-10T05:37:55Z
-- [W002533 — Video Signals And Timing](corpus/wiki-05.md#w002533) · source lines 8986–9411 | namespace 0 | revision 18071 | 2015-05-14T06:26:30Z
+- [W003101 — VESA BIOS Extension/Accelerator Functions](corpus/wiki-07.md#w003101) · source lines 7626–7632 | namespace 0 | revision 28042 | 2023-07-09T18:59:21Z
+- [W003092 — VGA Fonts](corpus/wiki-07.md#w003092) · source lines 6591–7348 | namespace 0 | revision 30306 | 2026-03-17T18:50:19Z
+- [W003737 — Video RAM](corpus/wiki-10.md#w003737) · source lines 16120–16129 | namespace 0 | revision 22819 | 2018-09-10T05:37:55Z
 - [W003311 — Virtio](corpus/wiki-08.md#w003311) · source lines 11798–12031 | namespace 0 | revision 30307 | 2026-03-17T18:50:51Z
 - [W003632 — VirtIO](corpus/wiki-10.md#w003632) · source lines 7716–7716 | namespace 0 | revision 16692 | 2014-09-09T16:01:50Z
-- [W001731 — Virtual 8086 Mode](corpus/wiki-02.md#w001731) · source lines 11904–11966 | namespace 0 | revision 30836 | 2026-07-02T03:27:33Z
-- [W001605 — Virtual Floppy Drive](corpus/wiki-02.md#w001605) · source lines 5502–5524 | namespace 0 | revision 30109 | 2026-03-03T15:05:08Z
 - [W004806 — Virtual Monitor](corpus/wiki-14.md#w004806) · source lines 9191–9191 | namespace 0 | revision 28247 | 2023-07-12T16:51:26Z
-- [W001732 — Virtual-8086 Monitor](corpus/wiki-02.md#w001732) · source lines 11980–12048 | namespace 0 | revision 30962 | 2026-09-22T13:17:40Z
-- [W002097 — VirtualBox](corpus/wiki-04.md#w002097) · source lines 5320–5382 | namespace 0 | revision 23255 | 2019-01-23T18:58:56Z
 - [W003968 — VirtualBox Guest Additions](corpus/wiki-11.md#w003968) · source lines 9431–9958 | namespace 0 | revision 28067 | 2023-07-09T20:39:42Z
 - [W003970 — VirtualBox/Guest Additions](corpus/wiki-11.md#w003970) · source lines 9988–9988 | namespace 0 | revision 19747 | 2016-08-30T06:58:53Z
-- [W002992 — Visual C++ Runtime](corpus/wiki-07.md#w002992) · source lines 4271–4407 | namespace 0 | revision 28135 | 2023-07-10T02:51:55Z
-- [W001454 — Visual Studio](corpus/wiki-01.md#w001454) · source lines 6347–6725 | namespace 0 | revision 25386 | 2020-11-28T04:21:26Z
-- [W001555 — VMware](corpus/wiki-02.md#w001555) · source lines 2500–2559 | namespace 0 | revision 29214 | 2024-08-11T22:01:38Z
+- [W002992 — Visual C++ Runtime](corpus/wiki-07.md#w002992) · source lines 172–308 | namespace 0 | revision 28135 | 2023-07-10T02:51:55Z
 - [W003346 — VMWare](corpus/wiki-08.md#w003346) · source lines 16425–16425 | namespace 0 | revision 14601 | 2013-04-30T11:22:02Z
 - [W004730 — VMWare SVGA-II](corpus/wiki-14.md#w004730) · source lines 7659–7766 | namespace 0 | revision 27868 | 2023-07-09T04:02:56Z
 - [W004329 — VMware tools](corpus/wiki-12.md#w004329) · source lines 17000–17457 | namespace 0 | revision 28102 | 2023-07-09T22:37:51Z
-- [W002598 — VMX](corpus/wiki-06.md#w002598) · source lines 1210–1364 | namespace 0 | revision 30309 | 2026-03-17T18:52:08Z
-- [W002034 — Volatile (keyword)](corpus/wiki-04.md#w002034) · source lines 3358–3482 | namespace 0 | revision 15381 | 2013-11-04T19:05:12Z
-- [W003122 — Volume Boot Record](corpus/wiki-07.md#w003122) · source lines 12114–12127 | namespace 0 | revision 18540 | 2015-11-13T12:17:44Z
+- [W003122 — Volume Boot Record](corpus/wiki-07.md#w003122) · source lines 7999–8012 | namespace 0 | revision 18540 | 2015-11-13T12:17:44Z
 - [W004568 — VT100](corpus/wiki-13.md#w004568) · source lines 14282–14282 | namespace 0 | revision 25701 | 2021-02-19T11:56:26Z
-- [W004931 — Vulkan](corpus/wiki-14.md#w004931) · source lines 12889–13009 | namespace 0 | revision 30692 | 2026-06-04T13:52:46Z
+- [W004931 — Vulkan](corpus/wiki-14.md#w004931) · source lines 12681–12801 | namespace 0 | revision 30692 | 2026-06-04T13:52:46Z
 - [W004807 — WAET](corpus/wiki-14.md#w004807) · source lines 9205–9304 | namespace 0 | revision 30066 | 2026-02-23T17:00:05Z
 - [W004419 — WebAssembly](corpus/wiki-13.md#w004419) · source lines 5451–5549 | namespace 0 | revision 28777 | 2024-04-30T10:23:13Z
 - [W003481 — What do I need to know about SMM](corpus/wiki-09.md#w003481) · source lines 10949–10950 | namespace 0 | revision 15828 | 2014-03-30T11:37:33Z
 - [W004314 — What order should I make things in](corpus/wiki-12.md#w004314) · source lines 16508–16508 | namespace 0 | revision 22841 | 2018-09-14T22:53:18Z
-- [W001577 — What Order Should I Make Things In?](corpus/wiki-02.md#w001577) · source lines 4311–4388 | namespace 0 | revision 29273 | 2024-10-09T17:06:17Z
-- [W002363 — Where Can I Find Information About Ports](corpus/wiki-05.md#w002363) · source lines 4109–4162 | namespace 0 | revision 26316 | 2021-08-12T23:52:57Z
 - [W003993 — Which assembler should I use?(x86)](corpus/wiki-11.md#w003993) · source lines 10766–10787 | namespace 0 | revision 28524 | 2023-12-15T19:31:16Z
 - [W003355 — Why do I need a Cross Compiler](corpus/wiki-08.md#w003355) · source lines 16895–16895 | namespace 0 | revision 14683 | 2013-05-15T06:22:27Z
-- [W002923 — Why do I need a Cross Compiler?](corpus/wiki-07.md#w002923) · source lines 1351–1529 | namespace 0 | revision 30777 | 2026-06-18T20:49:41Z
 - [W004048 — Why function implementations shouldn't be put in header files](corpus/wiki-12.md#w004048) · source lines 494–518 | namespace 0 | revision 29754 | 2025-11-11T16:08:06Z
-- [W004967 — Why function implementations shouldn't be put In header files](corpus/wiki-14.md#w004967) · source lines 14650–14650 | namespace 0 | revision 29755 | 2025-11-11T16:08:06Z
+- [W004967 — Why function implementations shouldn't be put In header files](corpus/wiki-14.md#w004967) · source lines 14442–14442 | namespace 0 | revision 29755 | 2025-11-11T16:08:06Z
 - [W003976 — WhyNeverToPlaceFunctionsInIncludeHeaders](corpus/wiki-11.md#w003976) · source lines 10095–10095 | namespace 0 | revision 20655 | 2017-04-02T14:44:42Z
 - [W003880 — Wiki/PAE](corpus/wiki-11.md#w003880) · source lines 5811–5811 | namespace 0 | revision 18958 | 2016-02-27T16:20:45Z
 - [W003881 — Wiki/udi](corpus/wiki-11.md#w003881) · source lines 5826–5826 | namespace 0 | revision 18959 | 2016-02-27T20:37:39Z
-- [W001820 — Win95 DOS Call](corpus/wiki-03.md#w001820) · source lines 3374–3388 | namespace 0 | revision 28471 | 2023-11-16T15:49:20Z
-- [W003091 — Windows Loopback Alternative](corpus/wiki-07.md#w003091) · source lines 10644–10692 | namespace 0 | revision 28215 | 2023-07-10T19:05:00Z
+- [W003091 — Windows Loopback Alternative](corpus/wiki-07.md#w003091) · source lines 6529–6577 | namespace 0 | revision 28215 | 2023-07-10T19:05:00Z
 - [W004066 — Windows Subsystem for Linux](corpus/wiki-12.md#w004066) · source lines 1703–1766 | namespace 0 | revision 30177 | 2026-03-09T16:45:58Z
-- [W002990 — Windows Tools](corpus/wiki-07.md#w002990) · source lines 4129–4243 | namespace 0 | revision 22685 | 2018-09-10T01:09:53Z
-- [W003081 — Windows Virtual PC](corpus/wiki-07.md#w003081) · source lines 10357–10357 | namespace 0 | revision 12551 | 2012-02-06T11:42:20Z
-- [W001603 — WinImage](corpus/wiki-02.md#w001603) · source lines 5463–5470 | namespace 0 | revision 28076 | 2023-07-09T20:48:31Z
-- [W001503 — WLink](corpus/wiki-01.md#w001503) · source lines 11752–11766 | namespace 0 | revision 12870 | 2012-03-01T15:13:06Z
-- [W002064 — Writing a memory manager](corpus/wiki-04.md#w002064) · source lines 3653–3728 | namespace 0 | revision 20837 | 2017-06-03T09:33:27Z
-- [W002586 — Writing A Page Frame Allocator](corpus/wiki-06.md#w002586) · source lines 503–633 | namespace 0 | revision 30274 | 2026-03-16T17:52:28Z
+- [W002990 — Windows Tools](corpus/wiki-07.md#w002990) · source lines 30–144 | namespace 0 | revision 22685 | 2018-09-10T01:09:53Z
+- [W003081 — Windows Virtual PC](corpus/wiki-07.md#w003081) · source lines 6242–6242 | namespace 0 | revision 12551 | 2012-02-06T11:42:20Z
 - [W003639 — Writing GRUB Modules](corpus/wiki-10.md#w003639) · source lines 11135–11217 | namespace 0 | revision 28139 | 2023-07-10T02:59:29Z
 - [W003941 — Writing GRUB2 Modules](corpus/wiki-11.md#w003941) · source lines 8887–8887 | namespace 0 | revision 19471 | 2016-07-14T21:09:58Z
 - [W004337 — WSL](corpus/wiki-12.md#w004337) · source lines 17711–17711 | namespace 0 | revision 23069 | 2018-11-04T16:00:03Z
-- [W005064 — X86 Cooperative Multitasking Tutorial](corpus/wiki-14.md#w005064) · source lines 21016–21178 | namespace 0 | revision 30764 | 2026-06-16T15:00:50Z
-- [W003033 — X86 Instruction Encoding](corpus/wiki-07.md#w003033) · source lines 8072–8072 | namespace 0 | revision 12000 | 2011-09-12T16:37:44Z
-- [W001874 — X86 Interrupts](corpus/wiki-03.md#w001874) · source lines 4837–4996 | namespace 0 | revision 30830 | 2026-06-29T19:40:14Z
+- [W005064 — X86 Cooperative Multitasking Tutorial](corpus/wiki-14.md#w005064) · source lines 20808–20970 | namespace 0 | revision 30764 | 2026-06-16T15:00:50Z
+- [W003033 — X86 Instruction Encoding](corpus/wiki-07.md#w003033) · source lines 3957–3957 | namespace 0 | revision 12000 | 2011-09-12T16:37:44Z
 - [W003344 — X86 Page Tables](corpus/wiki-08.md#w003344) · source lines 15902–16410 | namespace 0 | revision 30733 | 2026-06-12T16:13:00Z
-- [W002122 — X86 Paging](corpus/wiki-04.md#w002122) · source lines 5921–6297 | namespace 0 | revision 30739 | 2026-06-12T16:52:38Z
-- [W001447 — X86-64](corpus/wiki-01.md#w001447) · source lines 5639–5857 | namespace 0 | revision 30486 | 2026-04-15T15:10:11Z
-- [W002350 — X86-64 Instruction Encoding](corpus/wiki-05.md#w002350) · source lines 3012–3749 | namespace 0 | revision 30896 | 2026-07-17T12:50:16Z
 - [W005096 — X86-64 Registers](corpus/wiki-15.md#w005096) · source lines 904–904 | namespace 0 | revision 31001 | 2026-10-02T17:05:06Z
 - [W004705 — X87](corpus/wiki-14.md#w004705) · source lines 5665–5665 | namespace 0 | revision 27036 | 2022-04-11T15:49:10Z
 - [W003957 — Xbox](corpus/wiki-11.md#w003957) · source lines 9111–9157 | namespace 0 | revision 23829 | 2019-08-25T00:01:01Z
 - [W004656 — Xcr0](corpus/wiki-14.md#w004656) · source lines 2413–2413 | namespace 0 | revision 26558 | 2021-10-20T06:09:10Z
-- [W001516 — XFS](corpus/wiki-01.md#w001516) · source lines 14370–14524 | namespace 0 | revision 29834 | 2026-01-07T05:54:31Z
 - [W003310 — XHCI](corpus/wiki-08.md#w003310) · source lines 11784–11784 | namespace 0 | revision 14241 | 2013-01-12T19:50:45Z
 - [W004386 — Xilinx Ultrascale+ MPSoC](corpus/wiki-13.md#w004386) · source lines 3811–3811 | namespace 0 | revision 23624 | 2019-05-17T05:40:40Z
 - [W003786 — XNU](corpus/wiki-11.md#w003786) · source lines 175–175 | namespace 0 | revision 20690 | 2017-04-10T17:43:31Z
@@ -2374,14 +1808,12 @@ All 3,099 source IDs with local locations. Source navigation only; no execution 
 - [W003319 — XSDT](corpus/wiki-08.md#w003319) · source lines 14439–14557 | namespace 0 | revision 30273 | 2026-03-16T17:51:03Z
 - [W004392 — Xv6](corpus/wiki-13.md#w004392) · source lines 4001–4031 | namespace 0 | revision 29896 | 2026-01-17T08:16:24Z
 - [W003181 — YAFFS](corpus/wiki-08.md#w003181) · source lines 3485–3511 | namespace 0 | revision 29106 | 2024-06-07T13:40:03Z
-- [W002102 — YASM](corpus/wiki-04.md#w002102) · source lines 5666–5679 | namespace 0 | revision 29992 | 2026-02-13T17:50:50Z
 - [W003889 — Yes Another Unix Clone](corpus/wiki-11.md#w003889) · source lines 5945–5945 | namespace 0 | revision 19030 | 2016-03-30T12:00:32Z
 - [W003392 — You Know Your OS Is Advanced When](corpus/wiki-09.md#w003392) · source lines 973–1006 | namespace 0 | revision 29644 | 2025-09-09T13:26:09Z
 - [W003882 — You know your OS is advanced when](corpus/wiki-11.md#w003882) · source lines 5841–5841 | namespace 0 | revision 18966 | 2016-03-03T19:48:07Z
 - [W004638 — ZDSFS](corpus/wiki-14.md#w004638) · source lines 1201–1339 | namespace 0 | revision 28011 | 2023-07-09T17:58:21Z
-- [W002783 — ZFS](corpus/wiki-06.md#w002783) · source lines 7992–8002 | namespace 0 | revision 27220 | 2022-07-09T07:36:38Z
 - [W004677 — Zig Bare Bones](corpus/wiki-14.md#w004677) · source lines 3225–3599 | namespace 0 | revision 30276 | 2026-03-16T17:53:53Z
-- [W005031 — ZXFL Barebones](corpus/wiki-14.md#w005031) · source lines 18697–19002 | namespace 0 | revision 31011 | 2026-10-11T10:46:49Z
+- [W005031 — ZXFL Barebones](corpus/wiki-14.md#w005031) · source lines 18489–18794 | namespace 0 | revision 31011 | 2026-10-11T10:46:49Z
 
 ## Book
 

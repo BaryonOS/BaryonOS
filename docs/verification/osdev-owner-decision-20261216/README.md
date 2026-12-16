@@ -23,6 +23,16 @@ The project owner decided on 16 December 2026:
    kept here and in the exclusion register.
 4. The individual review of the class B records continues; independently
    written explanations are preferred over retained text.
+5. Class B, second decision of the same day: the unresolved class B records
+   are excluded from distributed documentation, production knowledge resources
+   and active AI retrieval or training corpora until their reuse rights are
+   established. They are not rewritten wholesale. Where Baryon OS needs specific
+   technical knowledge, the engineering requirement is identified first and an
+   independent explanation or implementation is written from primary sources
+   (hardware specifications, official standards), with the source licence,
+   attribution and review recorded. A record returns only once its reuse rights
+   are established. The unavailable full-history export does not block other
+   work, and the wiki's access controls are not bypassed.
 
 ## Applied in this change
 
@@ -31,10 +41,10 @@ The project owner decided on 16 December 2026:
 | Upstream obligations | 5: W004323, W004744, W002279, W001545, W004920 | [FLAGGED-REVIEW.md](../osdev-corpus-rights-20261119/FLAGGED-REVIEW.md) category 2; evidence in [osdev-licence-obligations-20261119](../osdev-licence-obligations-20261119/README.md) | Excluded with `scripts/exclude_sources.py` |
 | Pre-CC0 only (class C) | 637 | `C-pre-cc0-only` in [classification.json](../osdev-corpus-rights-20261119/classification.json) | Excluded with `scripts/exclude_sources.py` |
 | Quotations | 12: W001852, W002246, W002603, W002803, W003231, W003378, W004215, W004362, W004461, W004520, W004615, W004993 | FLAGGED-REVIEW.md category 3 | Reviewed below: 11 retained, W002246 excluded |
-| Class B (mixed history) | 569 still active | `B-mixed-history` in classification.json | Unchanged; review continues |
+| Class B (mixed history) | 568 still active before item 5 (574 in total; 5 excluded earlier as explicit imports, W002246 above) | `B-mixed-history` in classification.json | Excluded with `scripts/exclude_sources.py` under item 5 |
 
-After this change the active corpus holds 2378 wiki records; the exclusion
-register holds 676 records. The skill validator and its tests now count
+After this change the active corpus holds 1810 wiki records; the exclusion
+register holds 1244 records. The skill validator and its tests now count
 excluded records toward the original corpus size, so only an unexplained loss
 of records fails.
 
@@ -61,11 +71,24 @@ recorded revision.
 | W004615 User:Demindiro/RISC-V Notes | Devicetree Specification v0.3 | 452 (7%) | Retained |
 | W004993 Talk:AMD-Vi IOMMU | AMD IOMMU specification | 350 (11%) | Retained |
 
-The retained records keep their class status from the rights assessment
-(class B records remain under review); this table covers only the quotations.
+The retained records keep their class status from the rights assessment;
+this table covers only the quotations. Three retained records, W001852,
+W002603 and W002803, are class B and are therefore excluded under item 5. Their
+quotation outcome stands and applies again if they return.
 
 ## Open items
 
 - **Upstream obligations.** The five excluded records return only with a
   verified licence and notice, or as independent replacements.
-- **Class B.** Individual review of the remaining class B records.
+- **Class B.** A class B record returns only when its reuse rights are
+  established: either the full revision history shows that no pre-CC0 text
+  survives in the recorded revision, or the surviving text is cleared by its
+  authors. Restoring a record means removing its entry from the exclusion
+  register and re-running the corpus build, with the evidence recorded in a new
+  verification directory.
+- **Development impact.** The excluded records were reference material for AI
+  sessions; no OS build or shipped file reads the skill corpus (only the
+  skill's own validator and tests do). Design
+  documents that cite an OSDev page by revision (for example the CMOS page in
+  `docs/implementation/RTC-WALLTIME.md`) keep the citation; a citation copies no
+  text.

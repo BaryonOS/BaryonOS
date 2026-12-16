@@ -4,10 +4,6 @@ The sources cover interrupt tables, handlers, processor exceptions, interrupt co
 
 ## Selected entry points
 
-- [Interrupt Service Routines](../corpus/wiki-02.md#w001719) [W001719] · revision 30979 · 2026-09-27T19:56:54Z
-- [Exceptions](../corpus/wiki-05.md#w002400) [W002400] · revision 29749 · 2025-11-08T00:40:46Z
-- [8259 PIC](../corpus/wiki-01.md#w001478) [W001478] · revision 30849 · 2026-07-04T18:16:11Z
-- [IOAPIC](../corpus/wiki-05.md#w002434) [W002434] · revision 30694 · 2026-06-07T16:19:01Z
 - [HPET](../corpus/wiki-09.md#w003378) [W003378] · revision 30935 · 2026-09-01T14:51:09Z
 
 ## Related PDF book pages
@@ -19,10 +15,8 @@ The sources cover interrupt tables, handlers, processor exceptions, interrupt co
 
 The selection below was generated automatically from page titles and categories; it is not a substantive assessment of each article.
 
-- [8259 PIC](../corpus/wiki-01.md#w001478) [W001478]
 - [AArch64 Exceptions](../corpus/wiki-14.md#w005028) [W005028]
 - [ACPI Timer](../corpus/wiki-13.md#w004598) [W004598]
-- [ACPICA](../corpus/wiki-06.md#w002593) [W002593]
 - [Advanced Interrupt Architecture](../corpus/wiki-14.md#w004962) [W004962]
 - [APIC Timer](../corpus/wiki-07.md#w003127) [W003127]
 - [ARM Integrator-CP IRQTimerAndPIC](../corpus/wiki-09.md#w003468) [W003468]
@@ -32,30 +26,17 @@ The selection below was generated automatically from page titles and categories;
 - [ARMv7 Generic Timers](../corpus/wiki-12.md#w004196) [W004196]
 - [BCM System Timer](../corpus/wiki-13.md#w004369) [W004369]
 - [C++ Exception Support](../corpus/wiki-07.md#w003018) [W003018]
-- [Chat](../corpus/wiki-04.md#w002039) [W002039]
-- [CMOS](../corpus/wiki-02.md#w001717) [W001717]
 - [Debugging UEFI applications with GDB](../corpus/wiki-11.md#w003833) [W003833]
-- [Exceptions](../corpus/wiki-05.md#w002400) [W002400]
 - [Generic Interrupt Controller](../corpus/wiki-11.md#w004006) [W004006]
 - [Generic Interrupt Controller versions 3 and 4](../corpus/wiki-11.md#w004011) [W004011]
 - [HPET](../corpus/wiki-09.md#w003378) [W003378]
 - [Implications of writing a freestanding C project](../corpus/wiki-10.md#w003725) [W003725]
 - [Intel 82599](../corpus/wiki-14.md#w004994) [W004994]
-- [Interrupt Service Routines](../corpus/wiki-02.md#w001719) [W001719]
 - [Interrupt Translation Service](../corpus/wiki-14.md#w005050) [W005050]
-- [Interrupt Vector Table](../corpus/wiki-02.md#w001550) [W001550]
 - [Interrupts Tutorial](../corpus/wiki-12.md#w004320) [W004320]
-- [IOAPIC](../corpus/wiki-05.md#w002434) [W002434]
-- [Logical Block Addressing](../corpus/wiki-07.md#w002970) [W002970]
-- [MagicISO](../corpus/wiki-06.md#w002756) [W002756]
-- [Non Maskable Interrupt](../corpus/wiki-03.md#w001913) [W001913]
 - [Open Programmable Interrupt Controller](../corpus/wiki-13.md#w004595) [W004595]
 - [PicoEFI](../corpus/wiki-15.md#w005083) [W005083]
 - [PLIC](../corpus/wiki-14.md#w004626) [W004626]
-- [Programmable Interval Timer](../corpus/wiki-02.md#w001560) [W001560]
-- [Ralf Brown's Interrupt List](../corpus/wiki-03.md#w001923) [W001923]
-- [RTC](../corpus/wiki-05.md#w002503) [W002503]
 - [S390 Interrupts](../corpus/wiki-14.md#w005062) [W005062]
 - [Timer Interrupt Sources](../corpus/wiki-12.md#w004069) [W004069]
 - [UDI IRQ Model](../corpus/wiki-08.md#w003365) [W003365]
-- [X86 Interrupts](../corpus/wiki-03.md#w001874) [W001874]
