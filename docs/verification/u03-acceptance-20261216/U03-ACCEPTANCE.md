@@ -105,3 +105,9 @@ The former PR guard role is not staffed. Under AGENTS.md the lead keeps the scor
 register, so the Builder, as lead integrator, writes this change. CI verifies the
 raw run artifacts independently, and this change is not queued before that check is
 recorded on its pull request. Rubric, weights and acceptance text are unchanged.
+
+CI verified the raw artifacts independently on #1249
+([comment 7785801468](https://github.com/BaryonOS/BaryonOS/pull/1249#issuecomment-7785801468)):
+artifact digest, the seven stored files byte-identical to the artifact, report and serial
+hashes, raw exit 33 for all four legs, every phase recorded only after its oracle matched,
+the counters and the shared disk hash.
