@@ -16,8 +16,16 @@ from common import BUILD, save_json, source_hash
 from run import run_guest
 
 FEATURE = "test-session-principal"
-CASES = {"normal": FEATURE}
+# U04 S3b: "assist" adds one ASSIST_READ grant and checks 0xD5 assist_of; in
+# "normal" the probe requires 0xD5 to answer ENOSYS.
+CASES = {"normal": FEATURE, "assist": "test-session-assist"}
 MARKERS = ("SESSION:MANIFEST:PASS", "SESSION:RETIRE:KILLED=1", "SESSION:PRINCIPAL:PASS")
+ASSIST = "SESSION:ASSIST:PASS"
+
+
+def case_markers(case: str) -> tuple[str, ...]:
+    """The ordered markers one case must print exactly once."""
+    return MARKERS[:2] + (ASSIST,) + MARKERS[2:] if case == "assist" else MARKERS
 FAIL = "SESSION:FAIL:"
 FORBIDDEN = (FAIL, "PANIC", "M3:FAIL:")
 EXPECTED_EXIT = 33
@@ -31,7 +39,7 @@ def session_lines(stdout: object) -> list[str]:
     return [line for line in stdout.splitlines() if line.startswith("SESSION:")]
 
 
-def evaluate(stdout: object, raw_exit: object) -> list[str]:
+def evaluate(stdout: object, raw_exit: object, case: str = "normal") -> list[str]:
     """Pure verdict on one guest transcript; raises ValueError on refusal."""
     if not isinstance(stdout, str):
         raise ValueError("malformed native serial output")
@@ -42,7 +50,10 @@ def evaluate(stdout: object, raw_exit: object) -> list[str]:
             raise ValueError(f"forbidden serial marker {marker}")
     lines = stdout.splitlines()
     positions = []
-    for marker in MARKERS:
+    markers = case_markers(case)
+    if case != "assist" and ASSIST in lines:
+        raise ValueError(f"unexpected {ASSIST} outside the assist case")
+    for marker in markers:
         count = lines.count(marker)
         if count != 1:
             raise ValueError(f"expected exactly one {marker}, found {count}")
@@ -83,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
             f"session-principal-{args.case}",
             esp=BUILD / "esp",
             timeout=60,
-            required_markers=("M2:PASS",) + MARKERS,
+            required_markers=("M2:PASS",) + case_markers(args.case),
             expected_exit=EXPECTED_EXIT,
             forbidden_markers=FORBIDDEN,
             expected_kernel_sha256=manifest["kernel"]["sha256"],
@@ -91,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         report["guest"] = guest
         report["session_lines"] = session_lines(guest.get("stdout"))
-        evaluate(guest.get("stdout"), guest.get("raw_qemu_exit"))
+        evaluate(guest.get("stdout"), guest.get("raw_qemu_exit"), args.case)
         if guest.get("passed") is not True:
             raise ValueError("guest expectation failed; inspect retained serial/stderr")
         if source_hash() != frozen:

@@ -6,6 +6,11 @@
 //!
 //! FIXTURE: kernel bootstrap opens session K for user 7 on S's behalf. This
 //! stands in for sign-in after authentication; no user is authenticated.
+//!
+//! `test-session-assist` (U04 S3b) also grants A a manifest-only
+//! `ASSIST_READ` and lets O query it with `0xD5 assist_of`; DATA word 120 of
+//! O and A carries the expected mask (0 in the plain profile, where `0xD5`
+//! must answer `NoSys`), and word 128 of A its own ASSIST handle.
 use super::*;
 use capability_core::{RECV, SEND};
 
@@ -125,6 +130,31 @@ pub fn manifest(state: &mut State) {
     engine
         .register(helper)
         .unwrap_or_else(|_| fail(b"REGISTER"));
+    // U04 S3b: A's ASSIST_READ, as a product bootstrap would grant the broker.
+    #[cfg(feature = "test-session-assist")]
+    let assist_handle = {
+        use capability_core::{Error, ASSIST_ACT, ASSIST_READ};
+        let handle = engine
+            .create_assist(app, ASSIST_READ)
+            .unwrap_or_else(|_| fail(b"ASSIST_GRANT"));
+        if engine
+            .assist_of(observer, observe, app)
+            .map(|(mask, r)| (mask, r.key))
+            != Ok((ASSIST_READ, key))
+            || engine.assist_of(observer, observe, helper).err() != Some(Error::Type)
+            || engine.create_assist(helper, ASSIST_ACT).err() != Some(Error::Type)
+        {
+            fail(b"ASSIST_BINDINGS");
+        }
+        handle
+    };
+    #[cfg(not(feature = "test-session-assist"))]
+    let assist_handle = 0;
+    let assist_mask = if cfg!(feature = "test-session-assist") {
+        capability_core::ASSIST_READ
+    } else {
+        0
+    };
     // Bindings as the kernel recorded them, before any probe runs.
     if engine.session_of(observer, observe, app).map(|r| r.key) != Ok(key)
         || engine.session_of(observer, observe, helper) != Err(capability_core::Error::Type)
@@ -165,6 +195,9 @@ pub fn manifest(state: &mut State) {
 
     // O releases H after its step-3 checks (no exit race on H's binding).
     put(state, OBSERVER, 112, o_to_h);
+    put(state, OBSERVER, 120, assist_mask);
+    put(state, APP, 120, assist_mask);
+    put(state, APP, 128, assist_handle);
 
     state.free_baseline = state
         .free_count()
@@ -240,6 +273,10 @@ pub fn poll(state: &mut State) -> Option<*const u64> {
     {
         fail(b"CLEANUP");
     }
+    // Every role passed, so O's 0xD5 checks held; A's ASSIST object ended
+    // with A (nodes == 0 above).
+    #[cfg(feature = "test-session-assist")]
+    serial::write(b"SESSION:ASSIST:PASS\n");
     serial::write(b"SESSION:CLEANUP:PASS\nSESSION:PRINCIPAL:PASS\nM1:PASS\n");
     serial::exit(0x10)
 }

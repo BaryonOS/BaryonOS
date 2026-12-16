@@ -256,6 +256,8 @@ test-task-grant-denied = ["native-task-grant"]
 # a labelled session-service probe; all five syscalls 0xD0-0xD4 exist only
 # here (native-task-grant-volume has 0xD0/0xD1 only).
 test-session-principal = ["native-sdk-app", "ipc-wait"]
+# U04 S3b: the session fixture plus one ASSIST_READ grant and 0xD5 assist_of.
+test-session-assist = ["test-session-principal"]
 # A03-T2c-3: the owner ends by a ring-3 #UD; its grants must still be retired.
 test-task-grant-fault = ["native-task-grant"]
 # A03-T2c-2: the task-grant broker as sole client of a read-only volume domain 0.

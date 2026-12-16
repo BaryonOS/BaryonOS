@@ -31,6 +31,10 @@ pub const WORD_OBSERVER_PID: u64 = 96;
 /// O: SEND to H's endpoint; O releases H only after its step-3 checks.
 pub const WORD_HELPER_SEND: u64 = 112;
 /// Probe results: last step reached, and 1 only when every check passed.
+/// U04 S3b: the expected ASSIST mask of A (0: `0xD5` must answer ENOSYS).
+pub const WORD_ASSIST: u64 = 120;
+/// U04 S3b: A's own `ASSIST_READ` handle (A only).
+pub const WORD_ASSIST_HANDLE: u64 = 128;
 pub const WORD_STEP: u64 = 240;
 pub const WORD_PASSED: u64 = 248;
 
@@ -55,6 +59,7 @@ pub const ABSENT_PID: u64 = 0xFFFF;
 
 /// `capability_core::Error` codes the fixture expects.
 pub const INVALID: i64 = -1;
+pub const NO_SYS: i64 = -2;
 pub const FAULT: i64 = -3;
 pub const BAD_HANDLE: i64 = -4;
 pub const TYPE: i64 = -6;
@@ -66,6 +71,13 @@ pub const REVOKED: i64 = -10;
 /// `switch_epoch` is 0 in every step.
 pub const fn record(key: u64, state: u64, unlock_epoch: u64) -> [u64; 5] {
     [key, USER, state, unlock_epoch, 0]
+}
+
+/// The `0xD5` record `[assist_mask, key, state, unlock_epoch, switch_epoch]`:
+/// the `0xD0` record with the mask in place of the user ID, key first moved
+/// to second. `switch_epoch` is 0 as in `record`.
+pub const fn assist_record(mask: u64, key: u64, state: u64, unlock_epoch: u64) -> [u64; 5] {
+    [mask, key, state, unlock_epoch, 0]
 }
 
 /// Keys the observer presents as stale or forged after reading K.

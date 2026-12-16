@@ -230,6 +230,20 @@ fn observer() -> ! {
     refused(raw(0xD0, [observe, app, pointer, 1, 0, 0]), INVALID);
     check(out == [u64::MAX; 5]);
     refused(raw(0xD0, [observe, app, 0, 0, 0, 0]), FAULT);
+    // U04 S3b: 0xD5 exists only where the fixture granted an ASSIST right;
+    // its refusals are exactly those of 0xD0 for the same inputs.
+    let assist = support::word(WORD_ASSIST);
+    if assist == 0 {
+        refused(native::assist_of(observe, app), NO_SYS);
+    } else {
+        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_ACTIVE, 0));
+        refused(native::assist_of(observe, helper), TYPE);
+        refused(native::assist_of(observe, own), TYPE);
+        refused(native::assist_of(observe, ABSENT_PID), CLOSED);
+        refused(raw(0xD5, [observe, app, pointer, 0, 1, 0]), INVALID);
+        check(out == [u64::MAX; 5]);
+        refused(raw(0xD5, [observe, app, 0, 0, 0, 0]), FAULT);
+    }
     // H stays live (blocked on its endpoint) until this release, so its
     // unbound check above can only answer Type.
     send(
@@ -250,14 +264,25 @@ fn observer() -> ! {
         pid: service,
     };
     check(must(native::session_of(observe, app)) == record(key, STATE_LOCKED, 0));
+    // LOCK is visible on every use; the mask itself does not change.
+    if assist != 0 {
+        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_LOCKED, 0));
+    }
     send(s.to, ACK, None);
     check(expect(s.from, s.pid, UNLOCKED).is_none());
     check(must(native::session_of(observe, app)) == record(key, STATE_ACTIVE, 1));
+    // UNLOCK starts a new epoch, so anything read before the lock is stale.
+    if assist != 0 {
+        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_ACTIVE, 1));
+    }
     send(s.to, ACK, None);
 
     enter(6);
     check(expect(s.from, s.pid, RETIRED).is_none());
     refused(native::session_of(observe, app), CLOSED);
+    if assist != 0 {
+        refused(native::assist_of(observe, app), CLOSED);
+    }
     refused(native::session_query(observe, key), REVOKED);
     send(s.to, ACK, None);
 
@@ -281,6 +306,14 @@ fn app() -> ! {
     // The fixture gives A no own-PID word (104 is zero for A); the forged
     // handle is refused before the PID is examined.
     forged_refused(native::session_of(forged, support::word(WORD_OWN_PID)));
+    // The ASSIST holder cannot query anyone: a forged observe handle is
+    // refused, and its own ASSIST handle is not SESSION_OBSERVE.
+    if support::word(WORD_ASSIST) == 0 {
+        refused(native::assist_of(forged, 0), NO_SYS);
+    } else {
+        forged_refused(native::assist_of(forged, 0));
+        refused(native::assist_of(handle(WORD_ASSIST_HANDLE).raw(), 0), TYPE);
+    }
     send(to, A_READY, None);
     loop {
         match native::receive(from) {
