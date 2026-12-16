@@ -8,6 +8,7 @@ A change to deny.toml or to this tool checks every gated workspace. Vendored and
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -73,6 +74,9 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="commit the change is compared against")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args()
+    # Every path below is repository-relative (ls-tree, --manifest-path, --config): run from the top level.
+    os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True,
+                            text=True).stdout.strip())
     # --no-renames lists a renamed lockfile under its old path too, so a lockfile moved away counts as removed.
     changed = git_lines("diff", "--name-only", "--no-renames", args.base, args.head)
     # The tracked files of the revision being diffed, not of whatever checkout runs the gate.
@@ -109,4 +113,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A workspace path that is not valid UTF-8 is printed escaped instead of crashing the gate.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

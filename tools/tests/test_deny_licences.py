@@ -111,6 +111,39 @@ class GitRepositoryTests(unittest.TestCase):
         self.commit("non-UTF-8 name")
         self.assertIn(name, deny_licences.git_lines("ls-files"))
 
+    def cargo_stub(self):
+        """A `cargo` on PATH that passes, so the gate's selection can be tested without cargo-deny."""
+        stub = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, stub)
+        (stub / "cargo").write_text("#!/bin/sh\nexit 0\n")
+        (stub / "cargo").chmod(0o755)
+        return {**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"}
+
+    def test_running_from_a_subfolder_still_checks_the_changed_workspace(self):
+        (self.repo / "crates/app").mkdir(parents=True)
+        (self.repo / "crates/app/Cargo.toml").write_text("[workspace]\n")
+        (self.repo / "crates/app/Cargo.lock").write_text("version = 4\n")
+        self.base = self.commit("nested workspace")
+        (self.repo / "crates/app/Cargo.lock").write_text("version = 4\n# changed\n")
+        self.commit("change the nested lockfile")
+        os.chdir(self.repo / "crates")
+        with unittest.mock.patch.dict(os.environ, self.cargo_stub()):
+            status, out = self.run_gate()
+        self.assertEqual(status, 0)
+        self.assertIn("1/1 workspaces passed", out)
+
+    def test_a_non_utf8_workspace_name_is_printed_not_a_crash(self):
+        workspace = self.repo / os.fsdecode(b"ws-\xff")
+        workspace.mkdir()
+        (workspace / "Cargo.toml").write_text("[workspace]\n")
+        (workspace / "Cargo.lock").write_text("version = 4\n")
+        self.commit("non-UTF-8 workspace")
+        env = {**self.cargo_stub(), "PYTHONIOENCODING": "utf-8", "LC_ALL": "C.UTF-8"}
+        result = subprocess.run([sys.executable, "-B", deny_licences.__file__, "--base", self.base],
+                                capture_output=True, text=True, errors="replace", env=env, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ws-\\udcff", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
