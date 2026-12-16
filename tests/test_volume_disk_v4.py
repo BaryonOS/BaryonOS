@@ -226,7 +226,7 @@ class TornExtension(unittest.TestCase):
         self.assertEqual(oracle["slots"][0], [4] * vd.TABLE_SECTORS)
 
 
-def v3_then_v4(v4_generation=3):
+def v3_then_v4():
     """A v3 copy (generation 2, an INSTALLed object 1) and the v4 upgrade
     copy that keeps its provenance and adds object 16."""
     legacy = [vd.empty_entry() for _ in range(vd.OBJECTS)]
