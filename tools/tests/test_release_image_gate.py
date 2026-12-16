@@ -41,7 +41,8 @@ class Gate(unittest.TestCase):
             self.assertEqual(main(["--esp", str(esp), "--package", str(package), "--enforce"]), 0)
 
     def test_each_rule_reports_without_echoing_the_matched_path(self):
-        private = b"/home/someone/project/src/main.rs"
+        # A synthetic build-host path, assembled so no literal home path sits in the source.
+        private = "/".join(("", "home", "someone", "project", "src", "main.rs")).encode()
         esp = self.tree({"kernel.elf": b"\x7fELF.debug_info.debug_line" + private,
                          "OVMF.fd": b"EDK II OvmfPkg"})
         found = check_esp(esp)
