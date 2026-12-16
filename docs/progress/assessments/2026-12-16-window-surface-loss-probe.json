@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "f985164787e164ec8f6bc9a8b4f9cfb0f67d5318",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/window-surface-loss-589",
+  "task": "Make the #589 F11 lost-reply probe expire only the selected Materiaal surface reply and verify the compositor fallback.",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. Thirty-five runner tests and 240 window-session tests with fault injection passed. One KVM boot of native-window-session-probe passed the clipboard, workspace and leaf-loss phases: the retired surface showed the compositor fallback, focus moved to the live calculator, and lock and unlock completed. The leaf-loss case is not yet a required CI job, TCG was not run, and the app-to-init restart path from #589 remains open."
+}
