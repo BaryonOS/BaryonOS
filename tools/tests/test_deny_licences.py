@@ -6,9 +6,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deny_licences  # noqa: E402
@@ -88,7 +87,7 @@ class GitRepositoryTests(unittest.TestCase):
 
     def run_gate(self):
         argv = ["deny_licences.py", "--base", self.base, "--head", "HEAD"]
-        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
+        with unittest.mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
             return deny_licences.main(), out.getvalue()
 
     def test_a_lockfile_renamed_away_fails_the_gate(self):
