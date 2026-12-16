@@ -95,6 +95,10 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: S08 native resilience gate
         run: python3 -B -u tools/test_storage_resilience.py
+      # S07 accepted evidence (docs/verification/M6D-ACCEPTANCE.md) also stores the normal M6b
+      # regression; the gate above now covers all eight M6c fault cases.
+      - name: S07 M6b regression gate
+        run: python3 -B -u tools/test_m6b.py
       - name: Require mandatory gate report
         if: ${{ always() }}
         shell: bash
@@ -113,4 +117,6 @@ jobs:
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: s08-storage-resilience-report
           required-paths: build/ci-s08/s08-storage-resilience.json
-          path: build/ci-s08/s08-storage-resilience.json
+          path: |
+            build/ci-s08/s08-storage-resilience.json
+            build/ci-s08/m6b-test-results.json
