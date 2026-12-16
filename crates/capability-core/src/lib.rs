@@ -1103,25 +1103,32 @@ impl Engine {
         self.create_console_source(owner, AUDIO)
     }
     /// U04 S3 manifest-only `ASSIST_READ` or `ASSIST_ACT` for the broker. The
-    /// owner must already be bound to a session: that immutable binding is
-    /// the object's scope (ADR item 3). A session has at most one live object
-    /// of each kind, so a second broker for the same session is refused.
+    /// owner must already be bound to a session that is not retiring: that
+    /// immutable binding is the object's scope (ADR item 3). A session has at
+    /// most one live object of each kind, and one broker holds both, so a
+    /// second broker for the same session is refused.
     pub fn create_assist(&mut self, owner: u64, right: u64) -> Result<u64, Error> {
-        let objects = match right {
-            ASSIST_READ => self.assist_read.as_slice(),
-            ASSIST_ACT => self.assist_act.as_slice(),
+        let (same, other) = match right {
+            ASSIST_READ => (self.assist_read.as_slice(), self.assist_act.as_slice()),
+            ASSIST_ACT => (self.assist_act.as_slice(), self.assist_read.as_slice()),
             _ => return Err(Error::Invalid),
         };
         let binding = self.processes[self.process(owner)?].session;
         if binding == Id::NONE {
             return Err(Error::Type);
         }
-        if objects.iter().any(|e| {
+        if self.sessions[binding.index as usize].state == SESSION_RETIRING {
+            return Err(Error::Revoked);
+        }
+        let in_session = |e: &&EntropyObject| {
             e.live
                 && self
                     .process(e.owner)
                     .is_ok_and(|p| self.processes[p].session == binding)
-        }) {
+        };
+        if same.iter().any(|e| in_session(&e))
+            || other.iter().any(|e| in_session(&e) && e.owner != owner)
+        {
             return Err(Error::Access);
         }
         self.create_console_source(owner, right)
@@ -1269,11 +1276,15 @@ impl Engine {
     pub fn check_audio(&self, pid: u64, handle: u64) -> Result<u64, Error> {
         self.check_console_source(pid, handle, AUDIO_BASE..ASSIST_READ_BASE, AUDIO)
     }
-    /// Returns the object key of the broker's `ASSIST_READ` right.
+    /// Returns the object key of the broker's `ASSIST_READ` right. Not a
+    /// sufficient gate on its own: it ignores session state, so a locked or
+    /// retiring session still passes. Every use must also check `assist_of`
+    /// and its epochs (ADR item 4).
     pub fn check_assist_read(&self, pid: u64, handle: u64) -> Result<u64, Error> {
         self.check_console_source(pid, handle, ASSIST_READ_BASE..ASSIST_ACT_BASE, ASSIST_READ)
     }
-    /// Returns the object key of the broker's `ASSIST_ACT` right.
+    /// Returns the object key of the broker's `ASSIST_ACT` right; not a
+    /// sufficient gate on its own, as for `check_assist_read`.
     pub fn check_assist_act(&self, pid: u64, handle: u64) -> Result<u64, Error> {
         self.check_console_source(pid, handle, ASSIST_ACT_BASE..OBJECT_COUNT, ASSIST_ACT)
     }

@@ -2834,6 +2834,35 @@ fn assist_grant_is_session_bound_one_per_session_and_typed() {
     });
 }
 
+// Review findings F1, F2 and F5: one broker holds both kinds, a retiring
+// session gets no new object, and the limit is per session, not global.
+#[test]
+fn assist_grant_has_one_holder_per_session_and_none_while_retiring() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        e.create_assist(3, ASSIST_READ).unwrap();
+        e.register_in_session(5, 1, issue, key).unwrap();
+        assert_atomic(e, Error::Access, |e| e.create_assist(5, ASSIST_ACT));
+        // Close then re-create: a new generation for the same holder.
+        let act = e.create_assist(3, ASSIST_ACT).unwrap();
+        e.close(3, act).unwrap();
+        e.maintain();
+        let again = e.create_assist(3, ASSIST_ACT).unwrap();
+        assert!(e.check_assist_act(3, again).is_ok());
+        // A second session gets its own pair.
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        let other = e.session_open(1, issue, 8).unwrap();
+        e.register_in_session(6, 1, issue, other).unwrap();
+        e.create_assist(6, ASSIST_READ).unwrap();
+        e.create_assist(6, ASSIST_ACT).unwrap();
+        // A retiring session cannot gain authority.
+        e.register_in_session(7, 1, issue, other).unwrap();
+        e.session_retire(1, issue, other).unwrap();
+        assert_atomic(e, Error::Revoked, |e| e.create_assist(7, ASSIST_READ));
+        assert!(e.check_invariants());
+    });
+}
+
 #[test]
 fn assist_of_discloses_only_the_assist_mask_and_session_record() {
     run(|e| {
@@ -2906,6 +2935,9 @@ fn assist_use_follows_lock_unlock_retire_and_exit() {
         e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
         let (mask, locked) = e.assist_of(2, observe, 3).unwrap();
         assert_eq!((mask, locked.state), (ASSIST_READ, SESSION_LOCKED));
+        // The handle check ignores session state by design; only assist_of
+        // carries it (F3).
+        assert!(e.check_assist_read(3, read).is_ok());
         e.session_set_state(1, issue, key, SESSION_ACTIVE).unwrap();
         let (_, after) = e.assist_of(2, observe, 3).unwrap();
         assert_eq!(after.state, SESSION_ACTIVE);
