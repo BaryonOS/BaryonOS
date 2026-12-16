@@ -64,7 +64,15 @@ jobs:
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/compositor/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
       - name: Packager and preview verifier host tests
-        run: python3 -B -m unittest tools.tests.test_materiaal_preview tools.tests.test_package_windows_qemu
+        run: python3 -B -m unittest tools.tests.test_materiaal_preview tools.tests.test_package_windows_qemu tools.tests.test_crate_notices
+      # The package ships licenses/THIRD-PARTY-CRATES.txt; fail before packaging when a linked
+      # third-party crate is missing from docs/legal/j20-crate-notices.json or its text.
+      - name: Crate notices cover every linked third-party crate
+        run: |
+          for package in $(python3 -B -c 'import sys; sys.path.insert(0, "tools"); import crate_notices; print(*crate_notices.sdk_packages())'); do
+            cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"
+          done
+          python3 -B tools/crate_notices.py
       - name: Build and boot the actual native Materiaal profile
         run: |
           python3 -B -u tools/build.py --kernel-feature native-system-materiaal
