@@ -88,6 +88,7 @@ cargo +1.100.0 clippy --locked --manifest-path sdk/examples/settings-volume/Carg
 cargo +1.100.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
 python3 -B sdk/examples/settings-volume/build.py            # x86_64-unknown-none ELF
 python3 -B sdk/examples/settings-volume/build.py clippy
+python3 -B sdk/examples/settings-volume/build.py --bin settings-service   # resident service ELF
 NOS_BUILD_DIR=build/s python3 -B tools/build.py --kernel-feature test-volume-settings
 NOS_BUILD_DIR=build/r python3 -B tools/build.py --kernel-feature test-volume-settings-recover
 python3 -B tools/run_settings.py --settings-build build/s --recover-build build/r
@@ -106,3 +107,35 @@ are new. Slot B's words 488/496 are printed only for cases 23/24.
 `tools/build.py` adds `VOLUME_SETTINGS_CASES` and the settings-app ELF
 override. `run_settings.py` refuses to run and names the missing edit when any
 part is absent.
+
+## Resident service protocol (SET1)
+
+`settings-service` (`src/service.rs`) is the resident counterpart of
+`settings-app`; `proto` holds its host-tested wire protocol and handler. It is
+built but not yet launched by the native session: wiring it as a fixed process
+that serves the compositor, and the native evidence for it, is issue #1198
+part D. Only host tests have run for it.
+
+Messages are 96 bytes (INP1 layout), tag `0x4e4f535345540001`: magic `SET1`,
+version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
+value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
+encoding (theme bits 0-7, reduced motion 8-15, text scale 16-31, contrast bit 32);
+decoding refuses unknown values and any set unused bit.
+
+| Op | Request | Reply |
+|---|---|---|
+| 1 GET | value 0 | status + current value |
+| 2 SET | encoded `Settings` | status + value |
+
+| Status | Meaning |
+|---|---|
+| 0 COMMITTED | `value` is the committed record (SET: confirmed durable) |
+| 1 DEFAULTED | blank or corrupt store; `value` is the defaults (shell shows a notice) |
+| 2 UNAVAILABLE | media read error; `value` 0 |
+| 3 REJECTED | SET value invalid; nothing written |
+| 4 FAILED | SET not confirmed; `value` is the record still reported |
+
+Requests from any sender other than the configured compositor PID, with
+capabilities, or failing any exact check get no reply and change no state; they
+are only counted. A SET on a blank store initializes it; a corrupt store is
+never reformatted.
