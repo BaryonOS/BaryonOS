@@ -114,7 +114,7 @@ NONNATIVE_PATHS_IGNORE = METADATA_PATHS_IGNORE + [
     "MPL-2.0-FILES.txt",
 ]
 NONNATIVE_WORKFLOWS = {
-    "entropy-keys", "nas-core", "native-display-input", "native-foundation",
+    "entropy-keys", "milestone-acceptance", "nas-core", "native-display-input", "native-foundation",
     "native-hw-inventory", "native-power", "native-rtc", "native-smp", "native-system",
     "native-window-session", "net-broker-quality", "process-management", "signed-updates",
 }
@@ -2002,7 +2002,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         for job in workflow.get("job", []))]
         # #494: exact, so adding or removing a gated workflow is a deliberate edit; no other
         # workflow runs on the queue commit.
-        self.assertEqual(len(gated), 25)
+        self.assertEqual(len(gated), 26)
         self.assertEqual({path for path, workflow in self.workflows.items()
                           if isinstance(workflow.get("on"), dict) and "merge_group" in workflow["on"]},
                          set(gated))
@@ -4381,7 +4381,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     and any(job["class"] == "rwa" for job in entry["job"])
                     and {"paths", "paths_ignore"} & set(entry.get("trigger", {}).get("pull_request", {}))}
         self.assertEqual(self.gated, leavable)
-        self.assertEqual(len(self.gated), 19)
+        self.assertEqual(len(self.gated), 20)
         for path in (".github/workflows/ci.yml", ".github/workflows/merge-hold.yml", ".github/workflows/codeql.yml",
                      ".github/workflows/component-leaves.yml", ".github/workflows/app-management-quality.yml",
                      ".github/workflows/net-tls-quality.yml"):
@@ -4402,7 +4402,7 @@ class MergeGroupGateTests(unittest.TestCase):
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
-        self.assertEqual(len(below_any), 36)
+        self.assertEqual(len(below_any), 37)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -4658,7 +4658,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                           ("kernel", "kernel/src/lib.rs"), ("selector", "tools/ci_impact.py"))}
         self.assertEqual(left_out["docs"], self.gated)
         self.assertEqual(left_out["licence"], self.gated - self.STARTED_BY_LICENSE)
-        self.assertEqual(len(left_out["licence"]), 16)
+        self.assertEqual(len(left_out["licence"]), 17)
         self.assertNotIn(".github/workflows/native-foundation.yml", left_out["kernel"])
         self.assertEqual(left_out["selector"], set())  # always_full
         plain = tomllib.loads(self.catalogue_text)
@@ -4679,7 +4679,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     gated = self.plan(tomllib.loads(self.catalogue_text), event, [changed])
                     ungated = self.plan(plain, event, [changed])
                     gate_rows = [row for row in gated["excluded"] if row["job"] == GATE_JOB]
-                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 19))
+                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 20))
                     gated["excluded"] = [row for row in gated["excluded"] if row not in gate_rows]
                     for plan in (gated, ungated):
                         plan.pop("plan_id")
