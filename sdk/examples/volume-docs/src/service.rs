@@ -90,7 +90,7 @@ use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
     WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
-use volume_core::{service::Service, upload, wire, Status};
+use volume_core::{service::Service, table::Table, upload, wire, Status};
 
 fn evidence(service: &Service) {
     let c = service.counters;
@@ -117,8 +117,15 @@ fn evidence(service: &Service) {
 // they stay on the private stack under every request, and with the S09 L2
 // install session linked in the deepest commit path then overflows it.
 #[inline(never)]
-fn recover(epoch: u64, read_only: bool, disk: &mut NativeDisk) -> Result<Service, Status> {
-    Service::recover(epoch, read_only, disk)
+fn recover(service: &mut Service, disk: &mut NativeDisk) -> Result<(), Status> {
+    service.mount(disk)
+}
+
+// Out of line for the same reason: the empty table argument stays in this
+// short-lived frame instead of the serving frame.
+#[inline(never)]
+fn fresh(epoch: u64, read_only: bool) -> Service {
+    Service::new(epoch, Table::EMPTY, read_only)
 }
 
 fn startup_error(code: Status) -> ! {
@@ -183,13 +190,13 @@ pub extern "C" fn _start() -> ! {
     }
     let fault = fault::Arm::read();
     let mut disk = NativeDisk { device };
-    // Borrow the service inside the Result: moving it out keeps a second
-    // ~20 KiB copy in this frame for the whole life of the process.
-    let mut recovered = recover(epoch, read_only, &mut disk);
-    let service = match &mut recovered {
-        Ok(service) => service,
-        Err(error) => startup_error(*error),
-    };
+    // Recover in place: a returned `Service` would cost a second copy of it
+    // on the 64 KiB stack, under every request the process serves.
+    let mut service = fresh(epoch, read_only);
+    if let Err(error) = recover(&mut service, &mut disk) {
+        startup_error(error);
+    }
+    let service = &mut service;
     serve(
         service,
         &mut disk,

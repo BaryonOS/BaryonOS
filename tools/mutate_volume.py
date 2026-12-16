@@ -60,8 +60,8 @@ MUTANTS = [
      "                || entry.revision > clock.saturating_add(entry.excess())\n", "rust"),
     ("restore-keeps-history", SERVICE, "let restored = entry.take_history(slot);",
      "let restored = entry.history[slot];", "rust"),
-    ("flush-after-recovery", SERVICE, "            disk.flush()?;\n            service.counters.flushes += 1;",
-     "            service.counters.flushes += 1;", "rust"),
+    ("flush-after-recovery", SERVICE, "                disk.flush()?;\n                self.counters.flushes += 1;\n            }\n            Ok(initialized)",
+     "                self.counters.flushes += 1;\n            }\n            Ok(initialized)", "rust"),
     ("stat-version-nonzero", CLIENT, "                && version != 0\n", "", "rust"),
     ("stat-history-nonzero", CLIENT, "revision != 0 && revision < newer", "revision < newer", "rust"),
     ("list-cursor-gate", CLIENT, "let entries = if ok { count } else { 0 };",
@@ -182,9 +182,10 @@ MUTANTS = [
     # Table v3 decode and validate checks (section 2.1). The v2 history
     # reserved range and the `decode_head` excess are equivalent (section 11).
     *[(f"table-unknown-version-as-{name}", TABLE,
-       "                    VERSION_V3 => COLLECTION_ORIGINS_END,\n                    _ => return Err(Status::Corrupt),\n",
-       f"                    VERSION_V3 => COLLECTION_ORIGINS_END,\n                    _ => {end},\n", "rust")
-      for name, end in (("v2", "COLLECTION_ORIGINS"), ("v3", "COLLECTION_ORIGINS_END"))],
+       "                    VERSION_V4 => SYSTEM_CLOCK_END,\n                    _ => return Err(Status::Corrupt),\n",
+       f"                    VERSION_V4 => SYSTEM_CLOCK_END,\n                    _ => {end},\n", "rust")
+      for name, end in (("v2", "COLLECTION_ORIGINS"), ("v3", "COLLECTION_ORIGINS_END"),
+                        ("v4", "SYSTEM_CLOCK_END"))],
     ("table-v2-header-reserved", TABLE, "                    VERSION => COLLECTION_ORIGINS,\n",
      "                    VERSION => COLLECTION_ORIGINS_END,\n", "rust"),
     ("table-v3-header-reserved", TABLE, "VERSION_V3 => COLLECTION_ORIGINS_END,", "VERSION_V3 => TRAILER,", "rust"),

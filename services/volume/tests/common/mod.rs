@@ -6,6 +6,7 @@
 //! leave one torn sector.
 use volume_core::{
     client::Transport, service::Service, table, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
+    VOLUME_SECTORS_V4,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +28,9 @@ pub struct SimDisk {
     /// Fail exactly the n-th mutating operation, then keep working.
     pub fail_once_at: Option<usize>,
     pub fail_reads_from: Option<u64>,
+    /// A smaller block scope: reads and writes at or beyond it fail with
+    /// `Io` instead of reaching the image (no panic, nothing logged).
+    pub scope: Option<u64>,
     pub log: Vec<(Op, u64)>,
 }
 
@@ -34,8 +38,14 @@ impl SimDisk {
     pub fn new() -> Self {
         Self::from_image(vec![[0; SECTOR]; VOLUME_SECTORS as usize])
     }
+    /// A volume with room for the table v4 extension and domain 2's pool.
+    pub fn v4() -> Self {
+        Self::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize])
+    }
     pub fn from_image(durable: Vec<[u8; SECTOR]>) -> Self {
-        assert_eq!(durable.len(), VOLUME_SECTORS as usize);
+        assert!(
+            durable.len() == VOLUME_SECTORS as usize || durable.len() == VOLUME_SECTORS_V4 as usize
+        );
         Self {
             durable,
             pending: Vec::new(),
@@ -45,6 +55,7 @@ impl SimDisk {
             crashed: false,
             fail_once_at: None,
             fail_reads_from: None,
+            scope: None,
             log: Vec::new(),
         }
     }
@@ -103,7 +114,10 @@ impl SimDisk {
 
 impl Disk for SimDisk {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
-        assert!(sector < VOLUME_SECTORS, "read outside scope");
+        if self.scope.is_some_and(|scope| sector >= scope) {
+            return Err(Status::Io);
+        }
+        assert!(sector < self.durable.len() as u64, "read outside scope");
         if self.crashed {
             return Err(Status::Io);
         }
@@ -116,7 +130,10 @@ impl Disk for SimDisk {
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
-        assert!(sector < VOLUME_SECTORS, "write outside scope");
+        if self.scope.is_some_and(|scope| sector >= scope) {
+            return Err(Status::Io);
+        }
+        assert!(sector < self.durable.len() as u64, "write outside scope");
         self.mutating()?;
         self.ops += 1;
         self.log.push((Op::Write, sector));

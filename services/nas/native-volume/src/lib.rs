@@ -8,7 +8,7 @@ use nieuw_os_nas_core::{validate_snapshot, Error, Storage, SNAPSHOT_BYTES};
 use volume_core::{
     checksum_update,
     client::{Client, Stat, Transport},
-    Status, FNV_OFFSET, OBJECTS,
+    Status, FNV_OFFSET, LEGACY_OBJECTS,
 };
 
 const NAME: &[u8] = b"nas-authority-v1";
@@ -23,7 +23,7 @@ impl<T: Transport> VolumeStorage<T> {
     /// The caller must exclusively own this designated object and transport.
     /// This does not grant volume access; the volume service checks its ingress.
     pub fn new(client: Client<T>, object: u64) -> Result<Self, Error> {
-        if object >= OBJECTS as u64 {
+        if object >= LEGACY_OBJECTS as u64 {
             return Err(Error::Invalid);
         }
         Ok(Self {
