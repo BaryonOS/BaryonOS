@@ -332,7 +332,7 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             if r.offline != 0 {
                 return Err(r.offline);
             }
-            // Before any publication, bounce-page (DMA) write or doorbell.
+            // After the user copy, before publication, bounce-page (DMA) write or doorbell.
             #[cfg(feature = "native-net-link")]
             if !link::usable(r) {
                 return Err(link::refuse(r, false));
@@ -808,11 +808,8 @@ pub(super) mod link {
     /// (-14, device unusable) and not Again (-8, retry without a state
     /// change); -12..-22 are taken by device, storage, service and clock codes.
     pub(super) const LINK_DOWN: i64 = -23;
-    /// Transitions after the first sample per device lifetime, never refilled.
-    /// The test profiles keep the H04-T3 storm budget of 8. The product link
-    /// watch must survive FR-R02's 24 h QMP cycle (one down/up every 30 min,
-    /// 96 transitions); 1024 covers about ten days of that schedule, and at
-    /// most two events per PIT tick still bound a storm before the latch.
+    /// H04-T3 keeps its fixed lifetime limit. The product allows the same
+    /// 1024-edge burst as before and restores one edge per ten PIT ticks.
     const BUDGET: u32 = if cfg!(feature = "test-system-net-link") {
         8
     } else {
@@ -1098,7 +1095,7 @@ pub(super) mod link {
                 epoch,
             );
         }
-        // epoch <= BUDGET + 1: the shift cannot lose bits.
+        // At most 1 + BUDGET + elapsed PIT ticks / 10, below 2^63 even at u64::MAX.
         Ok(epoch << 1 | u64::from(up))
     }
 
@@ -1252,6 +1249,9 @@ pub(super) mod link {
         let sample = r.device.as_ref().unwrap().link_status();
         let monitor = r.link.monitor.as_mut().unwrap();
         let result = match sample {
+            Ok((generation, up)) if !cfg!(feature = "test-system-net-link") => {
+                monitor.observe_at(now, generation, up)
+            }
             Ok((generation, up)) => monitor.observe(generation, up),
             Err(virtio_core::Error::Busy) => {
                 r.link.counters.busy += 1;

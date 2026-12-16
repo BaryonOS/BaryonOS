@@ -269,7 +269,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             } else {
                 None
             };
-            let reply = if let Some(refusal) = refused {
+            let mut reply = if let Some(refusal) = refused {
                 service.counters.rejected += 1;
                 let error = wire::error_reply(&wire::header(&body), epoch, refusal, 0);
                 if token_bound {
@@ -287,20 +287,25 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 service.handle(domain, &body, disk)
             };
             evidence(service);
+            let done = wire::header(&reply);
+            if done.operation == wire::SHUTDOWN && done.status == Status::Ok as i32 {
+                // Init can request power as soon as it receives Ok. Close the
+                // sole block handle and publish the closed state before waking
+                // it, even if this service is preempted immediately after close.
+                if native::close(handle(support::word(48))).is_ok() {
+                    support::put(192, 2);
+                } else {
+                    reply = wire::error_reply(&done, epoch, Status::Unknown, 0);
+                    if token_bound {
+                        reply = upload::wrap(reply, upload::token(&body));
+                    }
+                }
+            }
             send(
                 replies[domain],
                 if token_bound { upload::TAG } else { wire::TAG },
                 &reply,
             );
-            let done = wire::header(&reply);
-            if done.operation == wire::SHUTDOWN
-                && done.status == Status::Ok as i32
-                && native::close(handle(support::word(48))).is_ok()
-            {
-                // Flushed and read-only; closing the only block capability lets
-                // the kernel itself see that nothing can write any more.
-                support::put(192, 2);
-            }
         }
         if idle_wait && !received_any {
             // All disk operations and replies above completed synchronously.

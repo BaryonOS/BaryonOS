@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "923636fd5c282fadd412bedc27c37f58e2a8c5b0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-path-remap-1215",
+  "task": "Remove Rustup source roots from native build outputs",
+  "previous_score": 46,
+  "summary": "B04 remains open. Both Rustup path cases and the existing build path checks passed. The five-application package contained 23 expected entries with matching hashes. The rebuilt kernel replaced all six local toolchain paths. Two disposable QEMU boots saved and reopened the document across generations one and two. This sample establishes neither release-wide path absence nor hardware acceptance."
+}

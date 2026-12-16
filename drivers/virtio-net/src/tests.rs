@@ -946,6 +946,62 @@ fn generation_change_without_bit_change_is_one_synthetic_pair_never_a_count() {
 }
 
 #[test]
+fn product_link_refills_across_generation_wraps_without_resetting_epoch() {
+    let mut m = LinkMonitor::new(FEATURE_STATUS, 1024).unwrap();
+    for edge in 0..=2050u64 {
+        let up = edge % 2 == 0;
+        m.observe_at(edge * 11, edge as u8, up).unwrap();
+        assert_eq!(m.state(), Ok(Some((edge + 1, up))));
+    }
+    assert_eq!(m.observations(), 2051);
+}
+
+#[test]
+fn product_link_survives_half_hour_cycles_on_the_guest_clock() {
+    let mut m = LinkMonitor::new(FEATURE_STATUS, 1024).unwrap();
+    m.observe_at(0, 0, true).unwrap();
+    for cycle in 1..=513u64 {
+        let tick = cycle * 30 * 60 * 100;
+        let edge = cycle * 2;
+        m.observe_at(tick, (edge - 1) as u8, false).unwrap();
+        assert_eq!(m.state(), Ok(Some((edge, false))));
+        m.observe_at(tick + 1, edge as u8, true).unwrap();
+        assert_eq!(m.state(), Ok(Some((edge + 1, true))));
+    }
+}
+
+#[test]
+fn product_link_refill_uses_only_elapsed_ticks_and_never_revives_a_fault() {
+    for tick in [108, 109] {
+        let mut m = LinkMonitor::new(FEATURE_STATUS, 1).unwrap();
+        m.observe_at(0, 0, true).unwrap();
+        m.observe_at(99, 1, false).unwrap(); // Idle time at capacity earns no credit.
+        assert_eq!(m.observe_at(104, 1, false), Ok([None, None]));
+        assert_eq!(m.observe_at(103, 2, true), Err(Error::StaleEpoch));
+        assert_eq!(m.observations(), 3);
+        if tick == 108 {
+            assert_eq!(m.observe_at(tick, 2, true), Err(Error::Exhausted));
+            assert_eq!(m.observe_at(u64::MAX, 3, false), Err(Error::Exhausted));
+        } else {
+            assert_eq!(m.observe_at(tick, 2, true), Ok([up(3), None]));
+            m.latch_reset();
+            assert_eq!(m.observe_at(u64::MAX, 3, false), Err(Error::Io));
+        }
+    }
+}
+
+#[test]
+fn product_link_caps_long_idle_credit_and_charges_both_hidden_edges() {
+    let mut m = LinkMonitor::new(FEATURE_STATUS, 2).unwrap();
+    m.observe_at(0, 0, true).unwrap();
+    m.observe_at(1, 1, true).unwrap();
+    m.observe_at(u64::MAX - 1, 2, true).unwrap();
+    assert_eq!(m.state(), Ok(Some((5, true))));
+    assert_eq!(m.observe_at(u64::MAX, 3, false), Err(Error::Exhausted));
+    assert_eq!(m.state(), Err(Error::Exhausted));
+}
+
+#[test]
 fn link_monitor_budget_exhaustion_latches_and_hides_every_state() {
     let mut monitor = LinkMonitor::new(FEATURE_STATUS, 8).unwrap();
     assert_eq!(monitor.observe(0, true), Ok([up(1), None]));
