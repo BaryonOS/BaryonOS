@@ -94,6 +94,9 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
         put(s, SLOT, at, value);
     }
     state().0 = [from, to];
+    // Each compositor's report is printed at least once, even when it
+    // equals its predecessor's (relink evidence after a group restart).
+    state().2 = u64::MAX;
     least_privilege(e, settings, &[from, to]);
 }
 
