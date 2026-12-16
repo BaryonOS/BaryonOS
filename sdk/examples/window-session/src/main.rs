@@ -292,7 +292,7 @@ fn run() -> ! {
     // SAFETY: Sole access for this process lifetime; no other reference to the
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
-    backing.fill(0xf2f1ec);
+    scene.initialize_backing(backing);
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene.shell.set_clock(wall_clock());
