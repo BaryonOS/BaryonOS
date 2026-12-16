@@ -69,7 +69,7 @@ No component test or native test case was removed for this change.
 | PyYAML for host tests | [6.0.5](https://pypi.org/project/PyYAML/6.0.5/), hashed CPython 3.15/Linux x64 wheel | `setup-python/requirements.txt` |
 | Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
 | Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
-| Node | 24.22.1 for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
+| Node | [26.15.0 LTS](https://nodejs.org/en/blog/release/v26.15.0) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU x86/common/data | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
 | OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
@@ -168,11 +168,12 @@ upload errors.
 
 ## Evidence and test packages
 
-All sixteen evidence workflows, including `ci.yml`, use
-`preserve-evidence`: first source-bound reports in the run log/summary, then
-a bounded compact artifact with three days of retention. Full selections
-can be requested manually with one day of retention. Windows test ZIPs
-remain available separately when both the package check and upload pass.
+The evidence workflows, including `ci.yml`, use `preserve-evidence` to
+record source-bound reports in the run log and summary, then upload a
+bounded compact artifact with three days of retention. Under the
+[D1 distribution pause](CI-EVIDENCE.md#full-archive-for-revalidation-during-the-distribution-pause),
+manual full selections are scanned on the runner. Full archives and
+Windows test ZIPs remain unavailable for download from these runs.
 
 The additional `qemu-smoke` selection contains only the known reports and
 text logs; its manual full selection also excludes raw disk images and

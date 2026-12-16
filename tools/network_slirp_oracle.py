@@ -340,6 +340,9 @@ def _dns_answered(server, wait):
         return answered, "answered" if answered else "unrelated reply"
 
 
+POSITIVE_DNS_ATTEMPTS = 3
+
+
 def egress_probes(wait=2.0) -> dict:
     """Positive and negative egress results inside the default-deny namespace.
 
@@ -347,7 +350,13 @@ def egress_probes(wait=2.0) -> dict:
     destination receives nothing but the guest's single request.
     """
     results = []
-    ok, detail = _dns_answered(INTERNET_PEER, wait)
+    # A lost UDP datagram on the hosted runner is not a policy result: only a timeout
+    # is retried, a bounded number of times; any other outcome is final at once.
+    for attempt in range(1, POSITIVE_DNS_ATTEMPTS + 1):
+        ok, detail = _dns_answered(INTERNET_PEER, wait)
+        if ok or detail != "TimeoutError":
+            break
+    detail = f"{detail} (attempt {attempt} of {POSITIVE_DNS_ATTEMPTS})"
     results.append(dict(kind="positive", target=f"{INTERNET_PEER}:53/udp", ok=ok,
                         detail=detail if ok else detail + " (host forward blocked or resolver unreachable)"))
     for address, port in NEGATIVE_TCP:

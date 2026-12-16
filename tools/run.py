@@ -475,6 +475,12 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             report["passed"] = report["passed"] and disk_result["passed"]
             report["profile"] += "; readonly synthetic virtio-blk00:05.0" if m5_case != "no-device" else "; M5 target absent"
         save_json(run_dir / "result.json", report)
+        # Keep raw stream digests out of reports that may be redacted for publication.
+        save_json(run_dir / "stream-hashes.json", {
+            "result_sha256": sha256(run_dir / "result.json"),
+            "serial_sha256": hashlib.sha256(out).hexdigest(),
+            "stderr_sha256": hashlib.sha256(err).hexdigest(),
+        })
         print(stdout, end="")
         print(stderr, end="")
         print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {run_dir}")

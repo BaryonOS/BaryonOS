@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       full_evidence:
-        description: 'Also retain the complete diagnostic selection for 1 day'
+        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
         type: boolean
         default: false
   pull_request:
@@ -107,10 +107,10 @@ jobs:
         run: |
           python3 -B tools/ci_impact.py validate .github/ci-impact.toml
           python3 -B tools/ci_impact.py coverage --strict
-      - name: Node 24.22.1
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Node 26.15.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.1
+          node-version: 26.15.0
           package-manager-cache: false
       - name: Rust 1.100.0 and targets
         shell: bash

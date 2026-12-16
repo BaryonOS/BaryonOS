@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "af9938557abe0f7744d9ca4b69dd8853d493a204",
+  "assessment_basis": "parent_commit",
+  "branch": "dependabot/cargo/drivers/tpm-crb/cargo-8b8155a6bb",
+  "task": "Fetch the locked standalone TPM and input service manifests before the offline native system tests.",
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The TPM test dependency and its preparation do not change native acceptance criteria or establish hardware evidence."
+}

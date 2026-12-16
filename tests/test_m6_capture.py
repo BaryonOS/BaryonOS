@@ -74,11 +74,43 @@ class HostLogRouting(unittest.TestCase):
                                   source_sha256="fixture", stdout="", stderr="", raw_qemu_exit=33,
                                   timed_out=False, artifact_sha256={name: tool.sha256(directory / name)
                                                                    for name in tool.M1_ARTIFACTS})
+                    self.write_stream_hashes(directory, report)
                     if root == build:
                         tool.check_m1_run(directory, report, "fixture")
                     else:
-                        with self.assertRaises(ValueError):
+                        with self.assertRaisesRegex(ValueError, "is not in the subpath of"):
                             tool.check_m1_run(directory, report, "fixture")
+
+    def write_stream_hashes(self, directory, report):
+        (directory / "result.json").write_text(json.dumps(report))
+        hashes = {p.stem + "_sha256": capture.sha256(p)
+                  for p in (directory / "serial.txt", directory / "stderr.txt", directory / "result.json")}
+        (directory / "stream-hashes.json").write_text(json.dumps(hashes))
+        return hashes
+
+    def test_m1_raw_streams_require_both_hashes_even_when_decoded_text_matches(self):
+        directory = self.build / "run" / "m1"
+        directory.mkdir(parents=True)
+        report = dict(passed=True, run_directory=str(directory), source_fingerprint_version=3,
+                      source_sha256="fixture", stdout="\ufffd", stderr="\ufffd", artifact_sha256={})
+        for stream in ("serial", "stderr"):
+            path = directory / (stream + ".txt")
+            path.write_bytes(b"\xff")
+        hashes = self.write_stream_hashes(directory, report)
+        capture.raw_checks(directory, report, "fixture", self.build)
+        for stream in ("serial", "stderr"):
+            with self.subTest(stream=stream):
+                incomplete = hashes.copy()
+                del incomplete[stream + "_sha256"]
+                (directory / "stream-hashes.json").write_text(json.dumps(incomplete))
+                with self.assertRaisesRegex(ValueError, "Changed raw byte hash"):
+                    capture.raw_checks(directory, report, "fixture", self.build)
+                (directory / "stream-hashes.json").write_text(json.dumps(hashes))
+                path = directory / (stream + ".txt")
+                path.write_bytes(b"\xfe")
+                with self.assertRaisesRegex(ValueError, "Changed raw byte hash"):
+                    capture.raw_checks(directory, report, "fixture", self.build)
+                path.write_bytes(b"\xff")
 
     def test_sibling_capture_suites_reject_links_in_their_own_build_roots(self):
         import capture_m6b

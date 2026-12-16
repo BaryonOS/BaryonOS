@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       full_evidence:
-        description: 'Also retain raw images, frames and builds for 1 day'
+        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
         type: boolean
         default: false
   pull_request:
@@ -86,6 +86,8 @@ jobs:
           cargo +1.100.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
       - name: Native IPC queue waits, revocation and resumable PIT idle
         env:

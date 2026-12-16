@@ -803,8 +803,28 @@ class WorkflowContractTests(unittest.TestCase):
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_d1_allows_only_compact_evidence_and_download_contract_fixtures(self):
+        """Check every upload route, including dispatch with full evidence requested."""
+        active = []
+        for path, _, step in self.steps():
+            if not step.get("uses", "").startswith("actions/upload-artifact@"):
+                continue
+            if path == EVIDENCE_ACTION and step["id"] in {"package", "full"}:
+                # The pause must be unconditional even on a successful manual run.
+                self.assertTrue(step["if"].startswith("${{ false && "))
+                self.assertNotIn("||", step["if"])
+                continue
+            active.append((path, step["with"]["path"]))
+        contract = ".github/actions/artifact-download-contract/action.yml"
+        self.assertCountEqual(active, [
+            (EVIDENCE_ACTION, "${{ steps.collect.outputs.path }}"),
+            (contract, "build/action-contract-input/a/"),
+            (contract, "build/action-contract-input/b/"),
+            (contract, "build/action-contract-input/unrelated/"),
+        ])
+
     def test_package_retention_covers_manual_test_versions_only(self):
-        """Dispatched test-version ZIPs stay 14 days; PR and push ZIPs stay one day."""
+        """Retain the configured periods even while D1 pauses distribution."""
         by_id = {step.get("id"): step for step in self.actions[EVIDENCE_ACTION]["runs"]["steps"]}
         self.assertEqual({name: by_id[name]["with"]["retention-days"]
                           for name in ("reports", "full", "package")},
@@ -1268,6 +1288,19 @@ dnsmasq() { :; }
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
 
+    def test_native_system_fetches_independent_manifests_before_offline_tests(self):
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        for manifest in ("drivers/tpm-crb/Cargo.toml", "sdk/examples/input-service/Cargo.toml"):
+            with self.subTest(manifest=manifest):
+                fetch = f"cargo +1.100.0 fetch --locked --manifest-path {manifest}"
+                test = f"cargo +1.100.0 test --offline --locked --manifest-path {manifest}"
+                prepare, = [i for i, step in enumerate(steps) if fetch in step.get("run", "").splitlines()]
+                verify, = [i for i, step in enumerate(steps) if test in step.get("run", "").splitlines()]
+                self.assertLess(prepare, verify)
+                for i in (prepare, verify):
+                    self.assertNotIn("if", steps[i])
+                    self.assertNotIn("continue-on-error", steps[i])
+
     def test_native_system_joins_independent_network_suites_before_capture(self):
         # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -1392,6 +1425,25 @@ python3() {
         for step in init:
             self.assertEqual(step["with"]["build-mode"], "none")
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
+
+    def test_node_consumers_share_one_exact_runtime(self):
+        """Keep UI, NAS, TLS peer and hosted development on the same release."""
+        setups = [(path, step) for path, _, step in self.steps()
+                  if step.get("uses", "").startswith("actions/setup-node@")]
+        self.assertTrue({
+            ".github/workflows/ci.yml",
+            ".github/workflows/copilot-setup-steps.yml",
+            ".github/workflows/net-tls-quality.yml",
+        }.issubset({path for path, _ in setups}))
+        versions = set()
+        for path, step in setups:
+            with self.subTest(path=path):
+                inputs = step["with"]
+                self.assertEqual(inputs["package-manager-cache"], "false")
+                version = inputs["node-version"]
+                self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
+                versions.add(version)
+        self.assertEqual(versions, {"26.15.0"})
 
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""

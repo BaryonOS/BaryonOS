@@ -5,7 +5,7 @@ import shutil
 import uuid
 import json
 from datetime import datetime, timezone
-from common import BUILD, run_logged, save_json, sha256
+from common import BUILD, ROOT, run_logged, save_json, sha256
 from build import build
 from run import run_guest, is_success
 
@@ -40,7 +40,8 @@ def main():
     normal = build()
     normal_esp = snapshot_build(normal, "normal")
     run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "boot-protocol", "-p", "elf-loader-core"], "host-tests")
-    record("host-protocol-elf-tests", True, "build/logs/host-tests.stdout.txt")
+    host_log = BUILD / "logs/host-tests.stdout.txt"
+    record("host-protocol-elf-tests", True, str(host_log.relative_to(ROOT) if host_log.is_relative_to(ROOT) else host_log))
     # These are harness-only checks; genuine VM evidence is collected below.
     expected = "\n".join(("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M1:PASS"))
     record("harness-rejects-wrong-exit-markers-timeout", all((not is_success(0, expected), not is_success(33, "M1:PASS"), not is_success(33, expected, True), not is_success(33, expected + "M1:FAIL:x"), not is_success(33, "\n".join(reversed(expected.splitlines()))), not is_success(33, "\n".join(line + "-bogus" for line in expected.splitlines())), not is_success(33, "\n".join("bogus-" + line for line in expected.splitlines())))))

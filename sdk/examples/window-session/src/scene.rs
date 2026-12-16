@@ -332,6 +332,14 @@ impl Scene {
         })
     }
 
+    /// Seed the surface pixels visible before the first app tiles arrive.
+    pub fn initialize_backing(&self, backing: &mut [u32; MAX_PIXELS]) {
+        // Files and Calculator precede the optional apps, even when slot 2 is empty.
+        let (desktop, extra) = backing.split_at_mut(self.windows[2].offset);
+        desktop.fill(theme::ORBITAAL_DARK.background);
+        extra.fill(theme::MATERIAAL.background);
+    }
+
     pub fn active_count(&self) -> usize {
         self.active_count
     }

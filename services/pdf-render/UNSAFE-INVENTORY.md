@@ -1,13 +1,14 @@
 # Transitive `unsafe` and build-script inventory (FR-A04, B condition C3)
 
 The linked graph was checked against `Cargo.lock` SHA-256 prefix
-`10313b919e898ab3` on `98a336280` with
+`3f70108875722896` on `cf9ffca31` with
 `cargo +1.100.0 tree --locked -e normal,no-proc-macro --target x86_64-unknown-none`
 from this directory. The [original inventory](https://github.com/BaryonOS/BaryonOS/pull/1064#issuecomment-7584855680)
 covers unchanged sources. The table omits the Cargo feature label `default`.
 Recheck the graph after every change to locked versions or features.
 
 Notes for the inventory:
+- **`phf_shared` 0.14.0** adds one unsafe expression in `single_byte_impl!`. It reads a shared slice of `u8`, `i8` or `bool` as bytes for hashing. The element count is unchanged and each element occupies one initialised byte. The borrow stays read-only for the call to `Hasher::write`. See the Rust Reference on [primitive layouts](https://doc.rust-lang.org/reference/type-layout.html#primitive-data-layout) and [Boolean representation](https://doc.rust-lang.org/reference/types/boolean.html#representation). Recheck the element types on update.
 - **`etagere`** has nine unsafe declarations in `src/ffi.rs`. Its `ffi` feature is disabled in this graph. Both Vello crates still forbid unsafe code at the crate root. None of these three crates has a build script.
 - **`hayro-syntax`** (PDF parser, untrusted input): the 12 tokens are mostly `cfg(feature = "unsafe")` text. With `unsafe` off there is **one** `unsafe` block: `page.rs` `CachedPages::new` transmutes the `XRef` borrow to `'static`. It is a self-referential cache. `Pages<'static>` borrows from an `Arc<XRef>` (`std::sync::Arc` with `std`; without `std`, `alloc::rc::Rc` aliased as `Arc`) owned by the same struct; field order drops `pages` before `_xref`; the struct's strong count makes `get_mut` impossible; `get()` narrows to the self lifetime. B judges it sound. A fork change that reorders those fields or exposes `Pages<'static>` breaks it, so the inventory records it as a fork invariant.
   Forked in 3dda49d60: only `src/filter/*` changed, no `unsafe` added (B, #1064 c7587697961). `page.rs` changed in 906bd7cff (Codex P2, page content fails closed per page): only the `Page::page_streams` field type and `page_stream`/`contents_refused`/`page_streams`; the `CachedPages` struct and impl are byte-identical to upstream, with the one `unsafe`, the field order unchanged and `Pages<'static>` not exposed (B, #1064 c7593129496). For Codex P2 r4875835815 (B decision c7593450930), only the `convert_single` closure in `Page::page_streams` changed again: it refuses data longer than `MAX_OUTPUT` before `into_owned`; `CachedPages` is still byte-identical to upstream (B, #1064 c7593737265). A further fork change to `page.rs` needs a new B check.
@@ -49,8 +50,8 @@ Notes for the inventory:
 | `num-traits` | 0.2.19 | crates.io | no | 1 | yes | – |
 | `once_cell` | 1.21.4 | crates.io | no | 47 | no | alloc, race |
 | `peniko` | 0.6.1 | crates.io | no | 37 | no | bytemuck, libm |
-| `phf` | 0.13.1 | crates.io | no | 0 | no | macros, phf_macros |
-| `phf_shared` | 0.13.1 | crates.io | no | 0 | no | – |
+| `phf` | 0.14.0 | crates.io | no | 0 | no | macros, phf_macros |
+| `phf_shared` | 0.14.0 | crates.io | no | 1 | no | – |
 | `polycool` | 0.4.0 | crates.io | no | 0 | no | libm |
 | `read-fonts` | 0.47.0 | crates.io | yes | 0 | no | agl, libm, type1 |
 | `rustc-hash` | 2.1.4 | crates.io | no | 0 | no | – |

@@ -1151,10 +1151,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-## phf_shared 0.13.1
+## phf_shared 0.14.0
 
-Source: https://static.crates.io/crates/phf_shared/phf_shared-0.13.1.crate
-SHA-256: `e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266`
+Source: https://static.crates.io/crates/phf_shared/phf_shared-0.14.0.crate
+SHA-256: `c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89`
 Selected licence: MIT (upstream file `LICENSE`).
 
 The MIT License (MIT)
@@ -1179,10 +1179,10 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-## phf 0.13.1
+## phf 0.14.0
 
-Source: https://static.crates.io/crates/phf/phf-0.13.1.crate
-SHA-256: `c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf`
+Source: https://static.crates.io/crates/phf/phf-0.14.0.crate
+SHA-256: `010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6`
 Selected licence: MIT (upstream file `LICENSE`).
 
 The MIT License (MIT)
