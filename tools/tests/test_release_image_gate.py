@@ -185,6 +185,22 @@ class Gate(unittest.TestCase):
                                    ("R-2", "1 match(es) of build-host pattern '/home/'"),
                                    ("R-4", "SeaBIOS bytes in the package")})
 
+    def test_home_path_ending_at_the_user_name_is_found(self):
+        home = "/".join(("", "home", "someone")).encode()
+        for ending in (b"", b"\0", b"\"", b" "):  # end of file, C string, quoted, word end
+            for chunk in (8 << 20, 8):
+                package = self.package({"app.elf": b"\x7fELF\0" + home + ending,
+                                        "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+                with unittest.mock.patch.object(release_image_gate, "CHUNK_BYTES", chunk):
+                    details = [f["detail"] for f in check_package(package)]
+                self.assertEqual(details, ["1 match(es) of build-host pattern '/home/'"], (ending, chunk))
+
+    def test_compressed_debug_sections_are_found(self):
+        package = self.package({"app.elf": b"\x7fELF\0.zdebug_info.zdebug_line",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual([(f["rule"], f["detail"]) for f in check_package(package)],
+                         [("R-1", "2 debug section name(s)")])
+
     def test_model_weights_are_scanned(self):
         private = "/".join(("", "home", "someone", "model")).encode()
         package = self.package({"models/m.gguf": b"GGUF\x03\0\0\0" + private + b"SeaBIOS",

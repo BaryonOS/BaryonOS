@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import itertools
 import json
 import re
 import sys
@@ -26,13 +27,15 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 
-DEBUG_MARKER = re.compile(rb"\.debug_")
+DEBUG_MARKER = re.compile(rb"\.z?debug_")  # .zdebug_*: GNU compressed debug sections
 # Generic build-host markers only: this file is public (owner rule, no local paths).
 # Every pattern has a bounded match length (255 = the usual path-component limit),
 # so OVERLAP below can carry any match across a chunk boundary.
 HOST_PATTERNS = {
-    "/home/": re.compile(rb"/home/[A-Za-z0-9._-]{1,255}/"),
-    "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]{1,255}/"),
+    # The user name ends at any non-name byte ("/", NUL, quote, ...). The byte is part of the
+    # match, so a name cut by a chunk boundary is never counted early; see the end sentinel.
+    "/home/": re.compile(rb"/home/[A-Za-z0-9._-]{1,255}[^A-Za-z0-9._-]"),
+    "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]{1,255}[^A-Za-z0-9._-]"),
     # Ends at one backslash, so a match cannot grow across a chunk boundary and be counted twice.
     "C:\\Users\\": re.compile(rb"[A-Za-z]:\\\\?Users\\"),
     "/workspace/": re.compile(rb"/workspace/"),
@@ -75,7 +78,8 @@ def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[st
     counts = dict.fromkeys(patterns, 0)
     seen: set[bytes] = set()
     head = tail = b""
-    while block := stream.read(CHUNK_BYTES):
+    # The final b"\n" lets a pattern that must end on a non-name byte match at end of file.
+    for block in itertools.chain(iter(lambda: stream.read(CHUNK_BYTES), b""), [b"\n"]):
         buffer = tail + block
         head = head or buffer[:4]
         for label, pattern in patterns.items():
