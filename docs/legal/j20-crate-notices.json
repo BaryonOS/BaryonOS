@@ -1,7 +1,7 @@
 {
   "schema": "baryonos.j20-crate-notices.v1",
   "source_commit": "34de89f2880a5a4f908d4731d4b15dd8627c1e4e",
-  "method": "cargo tree --locked -e normal per target for the loader, the kernel and the 11 embedded user ELFs, as reported by CI; build and dev dependencies and proc-macros excluded",
+  "method": "cargo tree --locked -e normal per target for the loader, the kernel and the 11 embedded user ELFs with the features tools/build.py passes (including native for the SDK apps), as reported by CI; build and dev dependencies and proc-macros excluded",
   "profiles": {
     "A": "A: Windows QEMU preview package profile (loader without features, kernel with native-system-materiaal, 11 embedded user ELFs)",
     "B": "B: added when the loader is built with the signed-boot feature"
@@ -393,6 +393,21 @@
       },
       "copyright": [
         "Copyright (c) 2018-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "linked_list_allocator",
+      "version": "0.10.6",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "4d10fe5f3aa176b05b229a248866bad70b834c173f1252a814ff4748d8a13837",
+        "LICENSE-MIT": "9b34cf73fe71998b241ae7084adce6a84f3a65e01e1b9c52696b5e34b763b108"
+      },
+      "copyright": [
+        "Copyright (c) 2016 Philipp Oppermann"
       ]
     },
     {
