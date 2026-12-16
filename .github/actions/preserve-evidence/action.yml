@@ -120,9 +120,11 @@ runs:
         if-no-files-found: error
         retention-days: 3
         compression-level: 9
-    - name: Upload requested full evidence (best effort)
+    # D1 (#849) pauses both distribution routes. Raw selections can also
+    # contain firmware and disk images outside the two package jobs.
+    - name: Upload requested full evidence (paused under D1)
       id: full
-      if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' && steps.privacy-scan.outcome == 'success' }}
+      if: ${{ false && always() && github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true' && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -134,9 +136,9 @@ runs:
         if-no-files-found: error
         retention-days: 1
         compression-level: 6
-    - name: Upload downloadable package (best effort)
+    - name: Upload downloadable package (paused under D1)
       id: package
-      if: ${{ always() && steps.package-check.outputs.present == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true') && steps.privacy-scan.outcome == 'success' }}
+      if: ${{ false && always() && steps.package-check.outputs.present == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.full-evidence == 'true') && steps.privacy-scan.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -196,6 +198,8 @@ runs:
                       'Reports and hashes do not replace raw images for independent revalidation. '
                       'The run log contains bounded reports and explicitly labelled excerpts; '
                       'it is not a complete archive.'])
+        if os.environ.get('HAS_PACKAGE') == 'true' or os.environ.get('FULL_REQUESTED') == 'true':
+            lines.extend(['', 'D1 pauses package and full archive uploads. Compact reports remain enabled.'])
         if outcome('SCAN_OUTCOME') == 'failure':
             print('::error::Artifact upload refused: the evidence holds a home path, user name or private key.')
         if outcome('REPORTS_OUTCOME') != 'success':

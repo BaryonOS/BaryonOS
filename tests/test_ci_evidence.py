@@ -400,6 +400,20 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(evidence.PCAP_GUEST_MAC, oracle.GUEST_MAC)
         self.assertEqual({str(a) for a in evidence.PCAP_EXTERNAL}, {oracle.INTERNET_PEER})
 
+    def test_d1_compact_directory_excludes_bundles_firmware_and_disks(self):
+        marker = b"private-fixture-bytes"
+        for name in ("bundle.zip", "bios.bin", "VGA.rom", "OVMF_CODE.fd", "disk.img", "boot.iso"):
+            self.write("build/" + name, marker)
+        self.write("build/disguised.log", b"PK\x03\x04" + marker)
+        self.write("build/preview-result.json", b'{"ok":true}')
+        receipt = self.collect(status="success", required_paths="build/preview-result.json")
+        self.assertEqual([entry["path"] for entry in receipt["retained"]], ["build/preview-result.json"])
+        files = {p.relative_to(self.output).as_posix(): p.read_bytes()
+                 for p in self.output.rglob("*") if p.is_file()}
+        self.assertEqual(set(files), {"_meta/receipt.json", "build/preview-result.json"})
+        self.assertFalse(any(marker in data for data in files.values()))
+        self.assertNotIn(marker.decode(), self.console.getvalue())
+
     def test_large_binary_is_never_opened_or_hashed(self):
         """Skip raw binary inputs before opening or hashing their contents."""
         binary = self.write("build/volume.img", b"")

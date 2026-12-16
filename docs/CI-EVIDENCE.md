@@ -18,10 +18,9 @@ explicitly selected existing evidence and performs the following steps:
    paths and SHA-256. JSON results are not rewritten. Binary builds, disk
    images, raw frames and ZIP files fall outside this selection. Missing,
    oversized and excluded files remain visible in the receipt.
-3. Attempt to upload the compact package as `<old-artifact-name>-reports`:
-   three-day retention, compression level 9. The compact upload, full upload
-   and separate Windows package upload all have `continue-on-error: true`
-   and are therefore best effort.
+3. Attempt to upload compact reports as `<old-artifact-name>-reports` with
+   three-day retention and compression level 9. Only the upload tolerates
+   storage errors. D1 pauses the full archive and separate package uploads.
 4. Show the actual upload outcome through `steps.<id>.outcome`, with a download
    URL only on success. When a quota error occurs, the run evidence already
    written remains available.
@@ -48,8 +47,8 @@ same leg), `switcher-scale1` and `switcher-scale2`. Each leg preserves its own
 proof pair; the `library` leg preserves the write and cold pairs separately.
 Required proof cannot be silently omitted for a missing file, individual-file
 limit or aggregate-budget limit. Each leg's final collection,
-`native-window-session-<leg>-evidence`, holds that leg's logs and manifests and
-offers its optional full archive. Host checks, the read-only compile and the
+`native-window-session-<leg>-evidence`, holds that leg's logs and manifests.
+Host checks, the read-only compile and the
 normal build with the Windows package keep their own collections. Phase
 collections add no duplicate raw archive or package upload.
 
@@ -72,40 +71,36 @@ workflow must select only non-sensitive evidence files intended for CI.
 GitHub does not count run logs and job summaries towards the artefact storage
 quota. Their normal retention still applies; this policy does not shorten it.
 
-## Full archive for revalidation
+## Full archive for revalidation during the distribution pause
 
-Open the relevant workflow under **Actions → Run workflow** and enable
-`full_evidence`. Tests run again on the selected branch. The action then also
-attempts to preserve the original full path selection under the original
-artefact name, with **one-day** retention. The compact record is retained
-for this run as well.
+[D1](https://github.com/BaryonOS/BaryonOS/issues/849#issuecomment-7391161885)
+pauses Windows QEMU package distribution. A full archive can include the
+same ZIP, firmware or disk images. The shared evidence action therefore
+also pauses all optional full uploads. A manual `full_evidence` request
+still runs the tests and scans the full selection. Only the compact reports
+can be uploaded. A request cannot override the pause.
 
-Use this route when raw disk images, pixels or build bytes are needed for
-independent revalidation. In `native-window-session.yml`, `full_evidence`
-still enables the full archive, but each native leg now uploads its own archive
-as `native-window-session-<leg>-evidence`, containing only that leg's build
-directory `build/window-session-ci/<leg>/`. Download the archive of every leg
-the revalidation requires, all from the same run, so that every archive is
-bound to the same source commit. The library write and cold runs are both in
+Retain raw disk images, pixels and build bytes privately for independent
+revalidation. In `native-window-session.yml`, retain each required leg's
+`build/window-session-ci/<leg>/` directory from the same run and source
+commit. The library write and cold runs are both in
 the `library` leg; the switcher profiles are in `switcher-scale1` and
 `switcher-scale2`.
 `docs/verification/materiaal-library-20261102/verify-ci-artifact.py` is a
 historical example: it expects the earlier fixed `build/library-ci-640/data`
 layout, its source fingerprint and the former shared `probe/` directory, and
 does not apply to the per-leg layout unchanged.
-Download the required archive before it expires. Compact reports and hashes
-do not replace raw bytes. A failed full upload means that archive is
-unavailable; a green test job does not demonstrate otherwise. Acceptance
+Compact reports and hashes cannot replace raw bytes. Acceptance
 requiring raw bytes remains open without that evidence.
 
 ## Downloadable Windows test packages
 
-After successful build and test steps, `windows-qemu-test-version.yml` and
-`native-window-session.yml` continue to offer their ZIP separately as
-`<old-artifact-name>-bundle`, with one-day retention (14 days for a manual
-`workflow_dispatch` run, so a requested test version covers a feedback period)
-and no extra compression of the already compressed ZIP. During a full manual evidence run, the package
-is included in the full archive and is not uploaded twice.
+`windows-qemu-test-version.yml` and `native-window-session.yml` still build
+and check the ZIP. Both the separate download and the copy in the full
+archive remain paused for every event. Existing artefacts retain their
+original expiry. Resumption requires review of the exact distribution under
+the [D2 specification](legal/j20-d2-distribution-repair.md) and explicit
+project owner approval.
 
 The job summary states separately whether a **verified download** is available.
 If an upload fails, an earlier test fails or a package step is skipped, no
