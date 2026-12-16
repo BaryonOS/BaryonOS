@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "9ec02868fbd97c512ed89e015e34d1ede7c6cfab",
+  "source_commit": "dd8b66c391dbfa307081c06b875baeeb513e6543",
   "assessment_basis": "parent_commit",
   "branch": "claude/settings-contrast-1198",
   "task": "Add a separate contrast accessibility setting to the settings schema with an explicit version-1 migration (#1198 part A).",
