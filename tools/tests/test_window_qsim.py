@@ -146,7 +146,7 @@ class DesktopQuantum(unittest.TestCase):
                 runner.serial(path, live=True)
 
     def test_setup_failure_replaces_stale_success_and_never_starts_a_guest(self):
-        for stage in ("source", "build", "firmware", "rom", "launch"):
+        for stage in ("source", "build", "qemu", "firmware", "rom", "launch"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder).resolve()
                 (root / "esp").mkdir()
@@ -159,7 +159,7 @@ class DesktopQuantum(unittest.TestCase):
                 firmware = unittest.mock.Mock(return_value=(rom, rom))
                 if stage == "launch":
                     rom.write_bytes(b"fixture")
-                elif stage != "rom":
+                elif stage not in ("rom", "qemu"):
                     step = {"source": digest, "build": validate, "firmware": firmware}[stage]
                     step.side_effect = ValueError("private detail")
                 output = io.StringIO()
@@ -171,6 +171,7 @@ class DesktopQuantum(unittest.TestCase):
                                                      firmware=firmware, environment=lambda: {"PATH": ""},
                                                      check_esp=lambda *args: None, check_image=lambda path: None,
                                                      qemu_accel=lambda: "tcg", qemu_machine=lambda: "fixture"), \
+                        unittest.mock.patch.object(runner.shutil, "which", return_value=None if stage == "qemu" else "qemu"), \
                         unittest.mock.patch.object(runner.volume_disk, "create_image"), \
                         unittest.mock.patch.object(runner.subprocess, "Popen", side_effect=OSError("private detail")) as start, \
                         unittest.mock.patch.object(sys, "argv", ["runner", "--bios-rom", str(rom), "--vga-rom", str(rom)]), \
@@ -180,6 +181,10 @@ class DesktopQuantum(unittest.TestCase):
                 report = json.loads(latest.read_text())
                 self.assertIs(report["passed"], False)
                 self.assertEqual(report["error_stage"], stage)
+                if stage == "qemu":
+                    self.assertIn("qemu-system-x86_64", report["error"])
+                if stage == "build":
+                    self.assertIn(runner.FEATURE, report["error"])
                 self.assertEqual(report["seconds"], 7 if stage == "launch" else 4)
                 self.assertNotIn("raw_qemu_exit", report)
                 self.assertNotIn("private detail", output.getvalue() + latest.read_text())

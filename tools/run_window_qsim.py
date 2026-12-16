@@ -23,6 +23,20 @@ import run_window_session as window
 import volume_disk
 
 FEATURE = "native-window-session-qsim"
+# Setup exceptions can contain private paths. Only expose fixed guidance.
+SETUP_HINTS = {
+    "directory": "Check the writable run directory",
+    "source": "Check the source tree and its fingerprint inputs",
+    "build": f"Rebuild the unchanged {FEATURE} profile",
+    "environment": "Check the QEMU environment",
+    "qemu": "Check that qemu-system-x86_64 is on PATH",
+    "firmware": "Check the OVMF code and variable template",
+    "esp": "Check the staged EFI system partition against the build",
+    "rom": "Check the BIOS and VGA ROM inputs",
+    "volume": "Check creation of the disposable volume",
+    "command": "Check the selected machine and accelerator",
+    "launch": "Check QEMU execution permissions and launch prerequisites",
+}
 SERVICES_READY = "WINDOW:INITMASK:00000000000000000255"
 FORBIDDEN = ("FAIL", "PANIC", "WINDOW:FAULT_SLOT:", "WINDOW:RESTART_GENERATION:")
 SERIAL_LIMIT = 4 * 1024 * 1024
@@ -133,7 +147,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         manifest = validate_build(frozen)
         stage = "environment"
         env = environment()
-        qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+        stage = "qemu"
+        qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
+        if qemu is None:
+            raise FileNotFoundError("qemu-system-x86_64")
         stage = "firmware"
         code, variables = firmware()
         stage = "esp"
@@ -221,7 +238,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         report["passed"] = True
     except Exception as error:
         report["error_stage"] = stage
-        report["error"] = type(error).__name__ if stage != "guest" else f"{type(error).__name__}: {error}"
+        detail = error if stage == "guest" else SETUP_HINTS.get(stage, "Check the setup prerequisites")
+        report["error"] = f"{type(error).__name__}: {detail}"
     finally:
         if control is not None:
             control.close()

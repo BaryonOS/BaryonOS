@@ -63,6 +63,30 @@ fn partial_foreign_overflow_and_expired_results_never_become_counts() {
 }
 
 #[test]
+fn idle_retirement_cannot_be_undone_by_an_availability_notice() {
+    use nieuw_os_window_session::{
+        quantum::AVAILABLE,
+        shell::{Page, Shell},
+    };
+    for advertised in [false, true] {
+        let mut shell = Shell::new(false);
+        assert!(shell.configure_apps(5));
+        if advertised {
+            assert!(shell.quantum_update(&[AVAILABLE]));
+        }
+        assert!(shell.quantum_update(&[RETIRED]));
+        assert!(!shell.quantum_update(&[AVAILABLE]));
+        assert!(!shell.quantum_update(&[RETIRED]));
+        shell.open(Page::Launcher);
+        assert_eq!(shell.controls(1280, 720, 1).iter().flatten().count(), 6);
+        assert_eq!(
+            shell.detail(),
+            nieuw_os_graphics::text::labels::UI.quantum_failed
+        );
+    }
+}
+
+#[test]
 fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
     use nieuw_os_window_session::{
         quantum::{AVAILABLE, FAILED},

@@ -450,7 +450,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.quantum_retired {
             return false;
         }
-        if payload == [RETIRED] && self.quantum_pending {
+        if payload == [RETIRED] && self.app_count == 5 {
             self.quantum_pending = false;
             self.quantum_retired = true;
             self.quantum = None;
