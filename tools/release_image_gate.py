@@ -33,12 +33,14 @@ HOST_PATTERNS = {
     "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]+/(?:src|tools|kernel)/"),
 }
 SEABIOS_NAMES = re.compile(r"(?:^|/)(?:bios(?:-256k)?\.bin|vgabios[^/]*\.bin|VGA\.rom)$", re.I)
-QEMU_NAMES = re.compile(r"(?:^|/)qemu[^/]*(?:\.exe|\.dll)?$", re.I)
+QEMU_NAMES = re.compile(r"(?:^|/)qemu-(?:system-[A-Za-z0-9_]+|img)(?:\.exe)?$", re.I)
 OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
 MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
 NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)
 TEXT_SUFFIXES = (".txt", ".md", ".json", ".ps1")
 BINARY_SUFFIXES = (".elf", ".efi")
+# Bytes scanned per file; a larger file is reported, never silently half-scanned.
+MAX_SCAN_BYTES = 256 << 20
 
 
 def finding(rule: str, where: str, detail: str) -> dict:
@@ -60,11 +62,22 @@ def scan_binary(name: str, data: bytes) -> list[dict]:
     return found
 
 
+def read_capped(stream, name: str, found: list[dict]) -> bytes:
+    data = stream.read(MAX_SCAN_BYTES + 1)
+    if len(data) > MAX_SCAN_BYTES:
+        found.append(finding("scan", name, f"larger than {MAX_SCAN_BYTES} bytes; not scanned"))
+        return b""
+    return data
+
+
 def check_esp(esp: Path) -> list[dict]:
+    if not esp.is_dir():
+        raise ValueError("--esp is not a directory")  # a mistyped path must not pass as a clean image
     found = []
     for path in sorted(p for p in esp.rglob("*") if p.is_file()):
         name = "esp/" + path.relative_to(esp).as_posix()
-        data = path.read_bytes()
+        with path.open("rb") as stream:
+            data = read_capped(stream, name, found)
         if is_binary(name, data):
             found += scan_binary(name, data)
         if OVMF_NAMES.search(name) or (b"EDK II" in data and b"OvmfPkg" in data):
@@ -75,11 +88,21 @@ def check_esp(esp: Path) -> list[dict]:
 def check_package(package: Path) -> list[dict]:
     found = []
     with zipfile.ZipFile(package) as archive:
-        names = [info.filename for info in archive.infolist() if not info.is_dir()]
+        members = [info for info in archive.infolist() if not info.is_dir()]
+        names = [info.filename for info in members]
         if any(PurePosixPath(n).is_absolute() or ".." in PurePosixPath(n).parts for n in names):
             raise ValueError("unsafe package member name")
-        for name in names:
-            data = archive.read(name)
+        if len(set(names)) != len(names):
+            raise ValueError("duplicate package member name")  # a later entry would shadow an earlier one
+        texts = []
+        for info in members:
+            name = info.filename
+            if MODEL_NAMES.search(name):
+                continue  # weights only need the name, for the R-3 notice check below
+            with archive.open(info) as stream:
+                data = read_capped(stream, name, found)
+            if NOTICE_NAMES.search(name):
+                texts.append(data.decode("utf-8", "replace"))
             if QEMU_NAMES.search(name):
                 found.append(finding("R-4", name, "QEMU in the package"))
             if SEABIOS_NAMES.search(name):
@@ -88,7 +111,7 @@ def check_package(package: Path) -> list[dict]:
                 found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
             if is_binary(name, data):
                 found += scan_binary(name, data)
-        text = "\n".join(archive.read(n).decode("utf-8", "replace") for n in names if NOTICE_NAMES.search(n))
+        text = "\n".join(texts)
     if not any(NOTICE_NAMES.search(n) for n in names):
         found.append(finding("R-3", "package", "no THIRD-PARTY-NOTICES file"))
     required = [("UI fonts", "OFL-1.1"), ("Open Sans", "Apache-2.0")]

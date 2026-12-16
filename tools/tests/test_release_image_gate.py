@@ -6,12 +6,15 @@ import io
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 from contextlib import redirect_stdout
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import release_image_gate  # noqa: E402
 from release_image_gate import check_esp, check_package, main  # noqa: E402
 
 CLEAN_NOTICES = "Fonts: OFL-1.1. Open Sans: Apache-2.0. edk2: BSD-2-Clause-Patent. OpenSSL licence.\n"
@@ -66,6 +69,34 @@ class Gate(unittest.TestCase):
     def test_unsafe_member_names_are_rejected(self):
         with self.assertRaises(ValueError):
             check_package(self.package({"../escape.txt": b"x"}))
+
+    def test_duplicate_member_names_are_rejected(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns on the duplicate it is asked to write
+            package = self.package({})
+            with zipfile.ZipFile(package, "a") as archive:
+                archive.writestr("app.efi", b"MZ.debug_info")
+                archive.writestr("app.efi", b"MZ")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            check_package(package)
+
+    def test_missing_esp_fails_closed(self):
+        missing = Path(self.enterContext(tempfile.TemporaryDirectory())) / "no-such-esp"
+        with self.assertRaisesRegex(ValueError, "not a directory"):
+            check_esp(missing)
+        with self.assertRaises(ValueError), redirect_stdout(io.StringIO()):
+            main(["--esp", str(missing)])
+
+    def test_qemu_rule_names_binaries_only(self):
+        package = self.package({"docs/qemu-setup-notes.md": b"x", "qemu-img": b"x", "bin/qemu-system-aarch64": b"x",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(sorted(f["where"] for f in check_package(package)), ["bin/qemu-system-aarch64", "qemu-img"])
+
+    def test_oversized_member_is_reported_not_loaded(self):
+        package = self.package({"big.bin": b"x" * 200, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        with mock.patch.object(release_image_gate, "MAX_SCAN_BYTES", 128):
+            found = check_package(package)
+        self.assertEqual([(f["rule"], f["where"]) for f in found], [("scan", "big.bin")])
 
 
 if __name__ == "__main__":
