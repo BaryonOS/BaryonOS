@@ -323,12 +323,9 @@ fn construct_group(s: &State) {
     let (lowlevel_reply_rx, lowlevel_reply_tx) = channel(e, comp, policy);
     let display = e.create_display(comp).unwrap();
     let input = e.create_input(source).unwrap();
-    let scale = if cfg!(feature = "native-window-session-hidpi") {
-        2
-    } else {
-        1
-    };
     let geometry = crate::framebuffer::descriptor();
+    // The loader's GOP mode decides the scale; no profile hard-codes it.
+    let scale = kernel_core::display::display_scale(geometry.width, geometry.height);
     for (index, slot) in APPS.into_iter().enumerate() {
         let handles = [
             app_sends[index][0],
