@@ -242,13 +242,14 @@ impl Layout {
     fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
         let (x, y, width, height) = match target {
             Target::Search => (12, BAR + 8, self.nav - 24, 36),
-            Target::Category(_) => (
+            // Pin About below the full list. Filtered rows follow their tab order.
+            Target::About if row == CATEGORIES.len() => (12, self.height - 60, self.nav - 24, 28),
+            Target::Category(_) | Target::About => (
                 12,
                 96 + row as u32 * self.nav_step,
                 self.nav - 24,
                 self.nav_step,
             ),
-            Target::About => (12, self.height - 60, self.nav - 24, 28),
             Target::Back => (self.width - 130, 6, 118, 32),
             _ => {
                 let gap = (self.height.saturating_sub(172) / rows.max(1) as u32).clamp(32, 56);
@@ -275,20 +276,23 @@ fn category_matches(index: usize, query: &str) -> bool {
     // Match either language by stable category index. Display only the active locale.
     const EN: [(&str, Icon); 11] = categories(&ENGLISH);
     const NL: [(&str, Icon); 11] = categories(&DUTCH);
-    matches(EN[index].0, query)
-        || matches(NL[index].0, query)
-        // Preserve existing navigation: "Over" also occurs in "Recovery".
-        || (index == PRIVACY
-            && !about_matches(query)
-            && !EN.iter().chain(&NL).any(|(label, _)| matches(label, query))
-            && [
-                ENGLISH.permissions,
-                DUTCH.permissions,
-                ENGLISH.recovery,
-                DUTCH.recovery,
-            ]
-            .into_iter()
-            .any(|label| matches(label, query)))
+    matches(EN[index].0, query) || matches(NL[index].0, query)
+}
+/// Direct titles, including Dutch "Over", precede indirect action matches.
+fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_privacy = !category_matches(PRIVACY, query)
+        && [
+            ENGLISH.permissions,
+            DUTCH.permissions,
+            ENGLISH.recovery,
+            DUTCH.recovery,
+        ]
+        .into_iter()
+        .any(|label| matches(label, query));
+    (0..CATEGORIES.len())
+        .filter(move |&i| category_matches(i, query))
+        .chain(about_matches(query).then_some(CATEGORIES.len()))
+        .chain(extra_privacy.then_some(PRIVACY))
 }
 fn about_matches(query: &str) -> bool {
     [
@@ -378,9 +382,7 @@ impl Settings {
         }
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
-        (0..CATEGORIES.len())
-            .find(|&index| category_matches(index, query))
-            .or_else(|| about_matches(query).then_some(CATEGORIES.len()))
+        navigation_matches(query).next()
     }
     fn content(&self, app_count: usize) -> [Option<Target>; 8] {
         let mut out = [None; 8];
@@ -432,15 +434,13 @@ impl Settings {
             at += 1;
         };
         add(Target::Search, 0, 0);
-        let mut row = 0;
-        for index in 0..CATEGORIES.len() {
-            if category_matches(index, view.query) {
-                add(Target::Category(index), row, 0);
-                row += 1;
-            }
-        }
-        if about_matches(view.query) {
-            add(Target::About, 0, 0);
+        for (row, index) in navigation_matches(view.query).enumerate() {
+            let target = if index == CATEGORIES.len() {
+                Target::About
+            } else {
+                Target::Category(index)
+            };
+            add(target, row, 0);
         }
         if view.query.is_empty() {
             let content = self.content(view.app_count);

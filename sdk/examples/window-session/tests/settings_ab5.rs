@@ -440,3 +440,45 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         );
     }
 }
+
+#[test]
+fn action_aliases_follow_existing_matches_without_duplicate_categories() {
+    let state = Settings::new();
+    for (query, first) in [
+        ("ss", Target::Category(8)), // Accessibility, permissions
+        ("over", Target::About),     // Over Baryon OS, recovery
+        ("rechten", Target::Category(9)),
+        ("i", Target::Category(1)), // Both privacy and its actions
+    ] {
+        let entries = state.controls(
+            Rect::new(0, 0, 960, 690),
+            1,
+            View {
+                query,
+                focus: 0,
+                reduced_motion: true,
+                app_count: 5,
+                network_detail: "",
+            },
+        );
+        let rows: Vec<_> = entries.iter().flatten().map(|e| e.target).collect();
+        assert_eq!(rows[1], first, "{query}");
+        let first_index = state.first_match(query).unwrap();
+        assert_eq!(first.action(), 65 + first_index as u8);
+        let mut bottom = 0;
+        for entry in entries
+            .iter()
+            .flatten()
+            .filter(|e| e.target != Target::Back)
+        {
+            assert!(entry.bounds.y >= bottom, "{query} {:?}", entry.target);
+            bottom = entry.bounds.y + entry.bounds.height as i32;
+        }
+        assert_eq!(
+            rows.iter().filter(|&&t| t == Target::Category(9)).count(),
+            1,
+            "{query}"
+        );
+        assert_eq!(rows.last(), Some(&Target::Back));
+    }
+}
