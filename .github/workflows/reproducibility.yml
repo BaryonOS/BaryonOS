@@ -1,0 +1,144 @@
+name: reproducibility
+
+# R03/B04 item (4): rebuild the default profile twice on each of two GitHub-hosted
+# runners with different OS images, then compare all builds across runners.
+# Evidence limit: ESP payload manifest (not a FAT disk image), one checkout path,
+# default profile only; not release-image or path-independent reproduction.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/reproducibility.yml
+      - tools/repro_check.py
+      - tools/repro_compare.py
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/DISCUSSION_TEMPLATE/**'
+      - '.github/workflows/project-classification.yml'
+      - 'tools/project_classification.py'
+      - 'tests/test_project_classification.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
+  group: reproducibility-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-ubuntu-24-04:
+    name: reproducibility build (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Rust 1.100.0 and targets
+        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Two isolated default-profile builds
+        run: |
+          mkdir -p build/reproducibility-ubuntu-24-04
+          {
+            echo "runner=ubuntu-24.04"
+            . /etc/os-release && echo "os=$ID $VERSION_ID"
+            rustc +1.100.0 -vV
+            python3 --version
+          } > build/reproducibility-ubuntu-24-04/environment.txt
+          cat build/reproducibility-ubuntu-24-04/environment.txt
+          python3 -B tools/repro_check.py > build/reproducibility-ubuntu-24-04/report.json
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: reproducibility-ubuntu-24-04
+          path: build/reproducibility-ubuntu-24-04/
+          required-paths: |
+            build/reproducibility-ubuntu-24-04/report.json
+            build/reproducibility-ubuntu-24-04/environment.txt
+
+  build-ubuntu-26-04:
+    name: reproducibility build (ubuntu-26.04)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+        with:
+          system-python: 'true'
+      - name: Rust 1.100.0 and targets
+        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Two isolated default-profile builds
+        run: |
+          mkdir -p build/reproducibility-ubuntu-26-04
+          {
+            echo "runner=ubuntu-26.04"
+            . /etc/os-release && echo "os=$ID $VERSION_ID"
+            rustc +1.100.0 -vV
+            python3 --version
+          } > build/reproducibility-ubuntu-26-04/environment.txt
+          cat build/reproducibility-ubuntu-26-04/environment.txt
+          python3 -B tools/repro_check.py > build/reproducibility-ubuntu-26-04/report.json
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: reproducibility-ubuntu-26-04
+          path: build/reproducibility-ubuntu-26-04/
+          required-paths: |
+            build/reproducibility-ubuntu-26-04/report.json
+            build/reproducibility-ubuntu-26-04/environment.txt
+
+  compare:
+    name: reproducibility compare
+    needs: [build-ubuntu-24-04, build-ubuntu-26-04]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Download ubuntu-24.04 report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reproducibility-ubuntu-24-04-reports
+      - name: Download ubuntu-26.04 report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reproducibility-ubuntu-26-04-reports
+      - name: Compare builds across runners
+        run: |
+          mkdir -p build/reproducibility-comparison
+          python3 -B tools/repro_compare.py --expected-commit "$GITHUB_SHA" \
+            ubuntu-24.04=build/reproducibility-ubuntu-24-04/report.json \
+            ubuntu-26.04=build/reproducibility-ubuntu-26-04/report.json \
+            > build/reproducibility-comparison/comparison.json
+      - name: Show comparison
+        if: ${{ always() }}
+        run: cat build/reproducibility-comparison/comparison.json
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: reproducibility-comparison
+          path: build/reproducibility-comparison/
+          required-paths: build/reproducibility-comparison/comparison.json
