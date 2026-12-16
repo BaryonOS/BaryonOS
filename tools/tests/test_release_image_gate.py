@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Host tests for tools/release_image_gate.py on synthetic ESP trees and package ZIPs; no build or QEMU."""
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest.mock
+import warnings
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import release_image_gate  # noqa: E402
+from release_image_gate import check_esp, check_package, main  # noqa: E402
+
+CLEAN_NOTICES = "Fonts: OFL-1.1. Open Sans: Apache-2.0. edk2: BSD-2-Clause-Patent. OpenSSL licence.\n"
+
+
+class Gate(unittest.TestCase):
+    def tree(self, files: dict[str, bytes]) -> Path:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name, data in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(data)
+        return root
+
+    def package(self, members: dict[str, bytes]) -> Path:
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "package.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in members.items():
+                archive.writestr(name, data)
+        return path
+
+    def test_clean_image_and_package_have_no_findings(self):
+        esp = self.tree({"kernel.elf": b"\x7fELF" + b"\0" * 64, "EFI/BOOT/BOOTX64.EFI": b"MZ" + b"\0" * 64})
+        package = self.package({"disk/kernel.elf": b"\x7fELF", "OVMF_CODE.fd": b"fw",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(check_esp(esp) + check_package(package), [])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--esp", str(esp), "--package", str(package), "--enforce"]), 0)
+
+    def test_each_rule_reports_without_echoing_the_matched_path(self):
+        # A synthetic build-host path, assembled so no literal home path sits in the source.
+        private = "/".join(("", "home", "someone", "project", "src", "main.rs")).encode()
+        esp = self.tree({"kernel.elf": b"\x7fELF.debug_info.debug_line" + private,
+                         "OVMF.fd": b"EDK II OvmfPkg"})
+        found = check_esp(esp)
+        self.assertEqual(sorted(f["rule"] for f in found), ["R-1", "R-2", "R-4"])
+        self.assertIn("2 debug section name(s)", next(f["detail"] for f in found if f["rule"] == "R-1"))
+        self.assertNotIn("someone", repr(found))
+        package = self.package({"bios-256k.bin": b"x", "qemu-system-x86_64.exe": b"MZ",
+                                "model.gguf": b"w", "OVMF_CODE.fd": b"fw", "VGA.rom": b"SeaBIOS"})
+        details = {(f["rule"], f["where"], f["detail"]) for f in check_package(package)}
+        self.assertIn(("R-4", "bios-256k.bin", "SeaBIOS in the package"), details)
+        self.assertIn(("R-4", "VGA.rom", "SeaBIOS in the package"), details)
+        self.assertIn(("R-4", "qemu-system-x86_64.exe", "QEMU in the package"), details)
+        self.assertIn(("R-3", "package", "no THIRD-PARTY-NOTICES file"), details)
+        notices = {d for r, _, d in details if r == "R-3"}
+        for marker in ("OFL-1.1", "Apache-2.0", "BSD-2-Clause-Patent", "OpenSSL", "model licence"):
+            self.assertTrue(any(marker in d for d in notices), marker)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--package", str(package)]), 0)  # report-only
+            self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_unsafe_member_names_are_findings(self):
+        package = self.package({"../escape.txt": b"x", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(check_package(package), [{"rule": "scan", "where": "../escape.txt",
+                                                    "detail": "unsafe package member name"}])
+
+    def test_duplicate_member_names_are_rejected(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns on the duplicate it is asked to write
+            package = self.package({})
+            with zipfile.ZipFile(package, "a") as archive:
+                archive.writestr("app.efi", b"MZ.debug_info")
+                archive.writestr("app.efi", b"MZ")
+        found = check_package(package)
+        self.assertIn({"rule": "scan", "where": "app.efi", "detail": "duplicate package member name"}, found)
+        self.assertIn(("R-1", "app.efi"), {(f["rule"], f["where"]) for f in found})  # both entries are still scanned
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--package", str(package)]), 0)  # report-only: a report, not a traceback
+            self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_unreadable_package_is_a_finding(self):
+        package = Path(self.enterContext(tempfile.TemporaryDirectory())) / "package.zip"
+        package.write_bytes(b"not a zip")
+        self.assertEqual(check_package(package), [{"rule": "scan", "where": "package",
+                                                   "detail": "could not be read (BadZipFile)"}])
+
+    def test_renamed_ovmf_bytes_still_need_ovmf_notices(self):
+        notices = "Fonts: OFL-1.1. Open Sans: Apache-2.0.\n"
+        package = self.package({"firmware/code.bin": b"EDK II ... OvmfPkg", "THIRD-PARTY-NOTICES.txt": notices.encode()})
+        found = {f["detail"] for f in check_package(package)}
+        self.assertEqual(found, {"OVMF beside the image: no BSD-2-Clause-Patent text", "OVMF OpenSSL: no OpenSSL text"})
+
+    def test_host_paths_in_text_files_are_reported(self):
+        private = "/".join(("", "home", "someone", "x")).encode()
+        windows = "\\".join(("C:", "Users", "x")).encode()  # assembled at run time, like `private`
+        package = self.package({"README.md": b"see " + private, "launch.ps1": windows,
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual({(f["rule"], f["where"]) for f in check_package(package)},
+                         {("R-2", "README.md"), ("R-2", "launch.ps1")})
+
+    def test_model_notice_accepts_both_spellings(self):
+        for spelling in ("model licence", "Model License"):
+            with self.subTest(spelling=spelling):
+                package = self.package({"models/m.onnx": b"w",
+                                        "THIRD-PARTY-NOTICES.txt": (CLEAN_NOTICES + spelling + "\n").encode()})
+                self.assertEqual(check_package(package), [])
+
+    def test_missing_esp_fails_closed(self):
+        missing = Path(self.enterContext(tempfile.TemporaryDirectory())) / "no-such-esp"
+        with self.assertRaisesRegex(ValueError, "not a directory"):
+            check_esp(missing)
+        with self.assertRaises(ValueError), redirect_stdout(io.StringIO()):
+            main(["--esp", str(missing)])
+
+    def test_qemu_rule_names_binaries_only(self):
+        package = self.package({"docs/qemu-setup-notes.md": b"x", "qemu-img": b"x", "bin/qemu-system-aarch64": b"x",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(sorted(f["where"] for f in check_package(package)), ["bin/qemu-system-aarch64", "qemu-img"])
+
+    def test_patterns_split_across_chunk_boundaries_are_found_once(self):
+        private = "/".join(("", "home", "someone", "x")).encode()
+        # With 8-byte chunks every marker below spans at least one boundary.
+        data = b"\x7fELF" + b".debug_info" + b"pad" + private + b"..debug_line" + b"SeaB" + b"IOS"
+        package = self.package({"app.elf": data, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        with unittest.mock.patch.object(release_image_gate, "CHUNK_BYTES", 8):
+            details = {(f["rule"], f["detail"]) for f in check_package(package)}
+        self.assertEqual(details, {("R-1", "2 debug section name(s)"),
+                                   ("R-2", "1 match(es) of build-host pattern '/home/'"),
+                                   ("R-4", "SeaBIOS bytes in the package")})
+
+    def test_model_weights_are_scanned(self):
+        private = "/".join(("", "home", "someone", "model")).encode()
+        package = self.package({"models/m.gguf": b"GGUF" + private + b"SeaBIOS",
+                                "THIRD-PARTY-NOTICES.txt": (CLEAN_NOTICES + "model licence\n").encode()})
+        found = {(f["rule"], f["where"]) for f in check_package(package)}
+        self.assertEqual(found, {("R-2", "models/m.gguf"), ("R-4", "models/m.gguf")})
+
+    def test_unreadable_member_is_a_finding(self):
+        package = self.package({"app.efi": b"MZ payload", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        raw = package.read_bytes()
+        package.write_bytes(raw.replace(b"MZ payload", b"MZ paylo4d", 1))  # stored member, CRC now wrong
+        found = check_package(package)
+        self.assertEqual([(f["rule"], f["where"]) for f in found], [("scan", "app.efi")])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
+
+    def test_markdown_counts_include_scan(self):
+        self.assertIn("scan: 1", release_image_gate.markdown([{"rule": "scan", "where": "x", "detail": "y"}]))
+
+
+if __name__ == "__main__":
+    unittest.main()
