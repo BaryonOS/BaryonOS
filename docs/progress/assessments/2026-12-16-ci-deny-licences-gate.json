@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "fd731bcfe4ef708fa77246cdc40be041cfaa81cc",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-deny-licences",
+  "task": "Gate changed Rust lockfiles on the approved licence set: deny.toml (Specialist J base set) checked by pinned cargo-deny 0.22.3 in host-quality via tools/deny_licences.py.",
+  "previous_score": 46,
+  "summary": "CI licence-compliance gate only: all 79 gated workspaces pass today; a disallowed or missing licence fails host-quality. No criterion is accepted or changed by this change; the score stays 46."
+}
