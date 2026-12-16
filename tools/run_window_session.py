@@ -476,16 +476,24 @@ def snapshots(raw: bytes, role: str) -> list[dict]:
 
 
 
-def capture_synced(raw: bytes) -> bool:
-    """Option A1 (#825): each app's last presented SUR1 frame (GEN) equals the
-    compositor's completed frame for that surface (MATERIAL/CALCULATOR).
-    Read-only: it sends no input and changes no guest state."""
+def capture_synced(raw: bytes, *, material_retired: bool = False) -> bool:
+    """Match each live app's latest SUR1 frame to the compositor (#825).
+
+    Only the post-fault captures in #589 expect a compositor-owned fallback.
+    The retired surface has no completed frame after its reply is lost.
+    """
     compositor = snapshots(raw, "COMPOSITOR")
     if not compositor:
         return False
+    latest = compositor[-1]
+    if material_retired and (latest["RETIRED"] != 1 or latest["SHELL_READY"] != 1):
+        return False
     for role in ("MATERIAL", "CALCULATOR"):
         app = snapshots(raw, role)
-        if not app or compositor[-1][role] != app[-1]["GEN"]:
+        if not app or (material_retired and app[-1]["SERVICE_GENERATION"] != latest["GENERATION"]):
+            return False
+        expected = 0 if material_retired and role == "MATERIAL" else app[-1]["GEN"]
+        if latest[role] != expected:
             return False
     return True
 
@@ -695,6 +703,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     report = dict(schema_version=1, av_devices=av, passed=False, native_gate=False, smoke_only=diagnostic and not library and not readonly,
                   recovery_handshake_only=recovery_handshake, clipboard_requested=clipboard, clipboard_gate=False, source_sha256=frozen,
                   workspace_requested=workspace, workspace_gate=False,
+                  leaf_loss_requested=leaf_loss, leaf_loss_gate=False,
                   document_tools_gate=False, document_menu_gate=False, pointer_leave_gate=False,
                   app_high_contrast_gate=False,
                   keyboard_window_move_gate=False,
@@ -768,11 +777,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raise TimeoutError("Native input acknowledgement missing: " + label)
                     time.sleep(0.02)
 
-            def wait(name, predicate, oracle=None, image_check=None):
+            def wait(name, predicate, oracle=None, image_check=None, *, material_retired=False):
                 while True:
                     raw = observed_serial()
                     state = {role: snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR")}
-                    if predicate(raw, state) and not capture_synced(raw):
+                    if predicate(raw, state) and not capture_synced(raw, material_retired=material_retired):
                         # A1: a pure, phase-deadline-bounded wait; a timeout fails the phase.
                         if process.poll() is not None or time.monotonic() >= deadline:
                             raise TimeoutError("Native capture sync missing: " + name)
@@ -1674,14 +1683,27 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         if comp(observed_serial()).get("FOCUSED") != 0:
                             key("f6")
                         shell_key("f11")
-                        shell_key("down")
+                        armed = comp(observed_serial())
+                        if armed.get("FOCUSED") != 0 or armed.get("RETIRED") != 0:
+                            raise ValueError("Materiaal unavailable before the surface redraw")
+                        # Opening the document menu repaints even on a single-line document.
+                        shell_key("shift", "f10")
                         wait("leaf-retired", lambda raw, s:
-                             comp(raw).get("RETIRED") == 1 and comp(raw).get("SHELL_READY") == 1)
-                        key("f6")
+                             comp(raw).get("SHELL") == 4 and s["MATERIAL"] and
+                             s["MATERIAL"][-1]["DIRTY"] == 0 and
+                             s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM and
+                             s["MATERIAL"][-1]["SAVE_ACKS"] == 1, material_retired=True)
+                        # Retirement already focuses a visible peer. F6 restores a hidden one.
+                        if comp(observed_serial()).get("FOCUSED") == 0:
+                            key("f6")
+                        observe("live calculator after leaf loss", lambda raw:
+                                comp(raw).get("GENERATION") == group_generation[0] and
+                                comp(raw).get("FOCUSED") == 1 and comp(raw).get("SHELL_READY") == 1 and
+                                capture_synced(raw, material_retired=True))
                         key("1")
                         shell_key("meta_l", "l")
                         wait("leaf-loss-locked", lambda raw, s:
-                             comp(raw).get("SHELL") == 0 and comp(raw).get("SHELL_READY") == 1)
+                             comp(raw).get("SHELL") == 0, material_retired=True)
                         # Enter on Lock opens Users (1); the guest is the
                         # focused first control there, a second Enter opens Auth.
                         shell_key("ret")
@@ -1689,8 +1711,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("ret")
                         observe("leaf-loss guest auth", lambda raw: comp(raw).get("SHELL") == 2)
                         shell_key("ret")
-                        wait("leaf-loss-unlocked", lambda raw, s: comp(raw).get("SHELL") == 4
-                             and comp(raw).get("SHELL_READY") == 1 and comp(raw).get("RETIRED") == 1)
+                        wait("leaf-loss-unlocked", lambda raw, s:
+                             comp(raw).get("SHELL") == 4, material_retired=True)
                         report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))

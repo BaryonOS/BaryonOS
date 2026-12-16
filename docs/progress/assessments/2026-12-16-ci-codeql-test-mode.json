@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "c56e3b70e56fe93e2e5a932cb0fff8758ec33940",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-codeql-test-mode-1216",
+  "task": "Resolve the CodeQL overly-permissive-file alert in the evidence path mode test",
+  "previous_score": 46,
+  "summary": "The scrub_tree mode-preservation test now uses owner-only 0o600 instead of group-readable 0o640. It still differs from the default creation mode, so preservation remains tested. The 38 evidence path tests passed locally. Test-only change; no criterion, gate or score change."
+}

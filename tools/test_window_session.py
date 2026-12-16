@@ -334,10 +334,11 @@ class WindowRunnerTests(unittest.TestCase):
             self.assertEqual(window.changed_outside(raw,bytes(changed),window.BODY),expected)
 
     def test_capture_sync_waits_for_every_app_frame_and_reads_only_the_latest(self):
-        def comp(material, calculator):
+        def comp(material, calculator, *, retired=0, ready=1, generation=1):
             prefix="WINDOW:COMPOSITOR:"
             fields={name:0 for name in window.SNAPSHOT_FIELDS["COMPOSITOR"]}
-            fields.update(GENERATION=1,PID=5,MATERIAL=material,CALCULATOR=calculator)
+            fields.update(GENERATION=generation,PID=5,MATERIAL=material,CALCULATOR=calculator,
+                          RETIRED=retired,SHELL_READY=ready)
             return (prefix+"SNAPSHOT:BEGIN\n"+"".join(prefix+n+f":{v:020}\n" for n,v in fields.items())+prefix+"SNAPSHOT:END\n").encode()
         apps=block("MATERIAL",GEN=7)+block("CALCULATOR",GEN=3)
         self.assertTrue(window.capture_synced(apps+comp(7,3)))
@@ -348,6 +349,20 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertTrue(window.capture_synced(apps+comp(6,3)+comp(7,3)))
         for missing in (apps, comp(7,3)+block("MATERIAL",GEN=7), comp(7,3)+block("CALCULATOR",GEN=3)):
             self.assertFalse(window.capture_synced(missing))
+
+        fallback = comp(0, 3, retired=1)
+        self.assertFalse(window.capture_synced(apps + fallback))
+        self.assertTrue(window.capture_synced(apps + fallback, material_retired=True))
+        for invalid in (
+            comp(0, 3), comp(0, 3, retired=2), comp(0, 3, retired=3),
+            comp(7, 3, retired=1), comp(0, 3, retired=1, ready=0),
+            comp(0, 3, retired=1, generation=2), comp(0, 2, retired=1),
+            fallback + block("CALCULATOR", GEN=4),
+            fallback + block("MATERIAL", SERVICE_GENERATION=2),
+        ):
+            self.assertFalse(window.capture_synced(apps + invalid, material_retired=True))
+        for role in ("MATERIAL", "CALCULATOR"):
+            self.assertFalse(window.capture_synced(block(role, GEN=3) + fallback, material_retired=True))
 
     def test_repeated_numeric_records_keep_order_and_require_canonical_width(self):
         raw=b"WINDOW:RESTARTS:00000000000000000001\nother\nWINDOW:RESTARTS:00000000000000000002\n"

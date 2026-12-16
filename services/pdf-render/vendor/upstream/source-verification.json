@@ -341,7 +341,7 @@
     },
     "Cargo.toml": {
      "upstream_sha256": "8e831a2717e2d0047fb723da6b0a86c85439ce4800f773ca3ed25319eea44522",
-     "local_sha256": "17d057167dcbaaa29da090bc4b19b94376c9ddb8067542a87f9da4d44585b63d"
+     "local_sha256": "e514ec4fba5faa08900624146974b0135215585d09db6ad8ddeb1232ba4ee4a1"
     },
     "Cargo.toml.orig": {
      "upstream_sha256": "fd9bc6598511f5749b2f52a2225269d83b358f29df4ca53fd7b5a3874604cf96",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "627ab2641f3ae3c5c33b55476ab224440b4dccbd0c68cace4107ce923ffd6d39"
+ "fork_patch_sha256": "05549c9c25b8d5bd68c70289b1a3877e608a8a3f229a453e646e657748990a3f"
 }
