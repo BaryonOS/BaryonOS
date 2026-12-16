@@ -5,3 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+
+[dev-dependencies]
+# Pins MIN_TARGET_SECTORS to the volume geometry in a test only.
+volume-core = { path = "../../services/volume" }

@@ -386,6 +386,9 @@ dependencies = [
 [[package]]
 name = "install-plan"
 version = "0.1.0"
+dependencies = [
+ "volume-core",
+]
 
 [[package]]
 name = "kdf"

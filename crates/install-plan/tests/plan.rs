@@ -146,3 +146,9 @@ fn identity_is_compared_exactly() {
     let inventory = [disk("bus10", 4096, Classification::Blank)];
     assert!(plan(&inventory, &id("bus1")).is_none());
 }
+
+#[test]
+fn minimum_target_follows_the_volume_geometry() {
+    // Four reserved sectors before the volume grant, then the v4 volume.
+    assert_eq!(MIN_TARGET_SECTORS, 4 + volume_core::VOLUME_SECTORS_V4);
+}
