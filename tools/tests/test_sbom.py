@@ -50,6 +50,7 @@ class Fixture(unittest.TestCase):
         vendor = "svc/vendor/hmac-0.13.0/"
         root = self.repo({
             "Cargo.lock": lock(reg("cc", "1.0.0", A), 'name = "kernel"\nversion = "0.1.0"\n'),
+            "kernel/Cargo.toml": '[package]\nname = "kernel"\nversion = "0.1.0"\n',
             "svc/Cargo.lock": lock(reg("cc", "1.0.0", A), reg("zz", "2.0.0", B)),
             vendor + "Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT OR Apache-2.0"\n',
             vendor + "Cargo.lock": lock(reg("upstream-only", "9.9.9", A)),
@@ -58,7 +59,8 @@ class Fixture(unittest.TestCase):
         })
         sbom = build(root)
         refs = [c["bom-ref"] for c in sbom["components"]]
-        self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0"])
+        self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0",
+                                "first-party:kernel@0.1.0"])
         cc = sbom["components"][0]
         self.assertEqual(cc["hashes"], [{"alg": "SHA-256", "content": A}])
         self.assertEqual([p["value"] for p in cc["properties"] if p["name"] == "baryon:lockfile"],
@@ -85,11 +87,32 @@ class Fixture(unittest.TestCase):
         self.assertNotEqual(moved["components"][2]["hashes"][0]["content"], before)
         self.assertEqual(build(root, source_commit=head), sbom)
 
+    def test_first_party_crates_carry_the_project_licence_and_registered_mpl(self):
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "core"\nversion = "0.2.0"\n'),
+            "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
+            "app/src/main.rs": "fn main() {}\n",
+            "crates/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+            "crates/core/src/lib.rs": "\n",
+            "MPL-2.0-FILES.txt": "crates/core/src/lib.rs\n",
+        })
+        parts = {c["name"]: c for c in build(root)["components"] if c["bom-ref"].startswith("first-party:")}
+        self.assertEqual(parts["app"]["licenses"], [{"expression": "LicenseRef-BaryonOS-Proprietary"}])
+        self.assertEqual(parts["core"]["licenses"],
+                         [{"expression": "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"}])
+        self.assertNotIn("purl", parts["app"])
+
+    def test_first_party_crate_without_manifest_is_rejected(self):
+        root = self.repo({"Cargo.lock": lock('name = "ghost"\nversion = "0.1.0"\n')})
+        with self.assertRaisesRegex(SbomError, "ghost"):
+            build(root)
+
     def test_vendored_path_package_is_not_first_party(self):
         root = self.repo({
             "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
             "v/vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
             "v/vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
         })
         props = {p["name"]: p["value"] for p in build(root)["metadata"]["properties"]}
         self.assertEqual(props["baryon:first-party-crates"], "1")
@@ -121,6 +144,9 @@ class Checkout(unittest.TestCase):
         self.assertTrue(all(c.get("licenses") and c["pedigree"]["ancestors"] and "purl" not in c for c in vendored))
         registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
         self.assertGreater(len(registry), 100)
+        own = [c for c in first["components"] if c["bom-ref"].startswith("first-party:")]
+        self.assertTrue(own and all(c["licenses"][0]["expression"].startswith("LicenseRef-BaryonOS-Proprietary")
+                                    for c in own))
 
 
 if __name__ == "__main__":

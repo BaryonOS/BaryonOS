@@ -2,8 +2,9 @@
 """Generate a CycloneDX 1.5 SBOM from the repository's own records (R03, R-owned item 1).
 
 Scope: the crates.io packages of every git-tracked Cargo.lock and every vendored
-(patched) crate under a `vendor/` directory. Path packages are first-party and are
-only counted. A lockfile inside a vendored crate is that upstream's own lock, not
+(patched) crate under a `vendor/` directory. Path packages are first-party: they carry
+the project licence (ADR-LICENSING-TRANSITION-20261216), plus MPL-2.0 when the frozen
+MPL-2.0-FILES.txt register lists a file whose nearest package manifest is theirs. A lockfile inside a vendored crate is that upstream's own lock, not
 one any project build resolves, so it is skipped.
 
 shortcut: a lockfile lists a superset of what an image links (dev and unused
@@ -32,6 +33,8 @@ from common import ROOT  # noqa: E402
 
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 HEX64 = re.compile(r"[0-9a-f]{64}")
+PROJECT_LICENCE = "LicenseRef-BaryonOS-Proprietary"
+MPL_REGISTER = "MPL-2.0-FILES.txt"
 
 
 class SbomError(ValueError):
@@ -145,6 +148,40 @@ def vendored(tree: Tree) -> list[dict]:
     return components
 
 
+def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]:
+    """First-party path crates; the licence comes from the project ADR and the MPL register."""
+    owners: dict[str, str] = {}  # package directory -> package name
+    for manifest in tree.named("Cargo.toml"):
+        if in_vendor(manifest):
+            continue
+        name = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {}).get("name")
+        if isinstance(name, str):
+            owners[Path(manifest).parent.as_posix()] = name
+    register = (tree.read(MPL_REGISTER).decode("utf-8").split() if MPL_REGISTER in tree.files else [])
+    mpl: set[str] = set()
+    for path in register:
+        for parent in Path(path).parents:
+            if parent.as_posix() in owners:
+                mpl.add(owners[parent.as_posix()])
+                break
+    known = set(owners.values())
+    components = []
+    for name, version in sorted(keys):
+        if name not in known:
+            raise SbomError(f"first-party crate {name} {version}: no package manifest in the tree")
+        expression = f"{PROJECT_LICENCE} AND MPL-2.0" if name in mpl else PROJECT_LICENCE
+        components.append({
+            "type": "library",
+            "bom-ref": f"first-party:{name}@{version}",
+            "name": name,
+            "version": version,
+            "licenses": [{"expression": expression}],
+            "properties": [{"name": "baryon:licence-record",
+                            "value": f"ADR-LICENSING-TRANSITION-20261216; {MPL_REGISTER}"}],
+        })
+    return components
+
+
 def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
     locks = [lock for lock in tree.named("Cargo.lock") if not in_vendor(lock)]
@@ -168,7 +205,7 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                  "source (e.g. experiments/quantum/third-party/, vendor/upstream/ archives)"},
             ],
         },
-        "components": registry + patched,
+        "components": registry + patched + first_party_components(tree, first_party),
     }
 
 
