@@ -125,6 +125,35 @@ specific release and issue #849. Each supported release image receives a
 current dossier; a prior image's verdict never transfers without a checked
 delta.
 
+### J-70 — Proprietary licensing and commercial readiness
+
+Owner decision of 2026-12-16: Baryon OS becomes a paid proprietary operating
+system; designated test, evaluation and Public Preview releases may be free.
+J prepares the legal framework as drafts; the owner approves every licence
+change, publication, filing, payment and commercial commitment.
+
+Order of delivery, each step a separate reviewable PR:
+
+1. [MPL transition and relicensing-authority assessment](../../legal/j70-mpl-transition-assessment.md),
+   [owner decisions](../../legal/j70-owner-decisions.md),
+   [legal requirements register](../../legal/j70-legal-requirements-register.md)
+   and [Public Preview licence draft](../../legal/j70-public-preview-licence-draft.md).
+2. Commercial licensing model comparison and commercial EULA draft.
+3. Trademark policy, contributor terms (and CLA if justified), copyright and
+   attribution notice templates.
+4. Privacy notice, vulnerability disclosure policy, update and support policy,
+   consumer information.
+5. After owner approval of D-1: the transition PR for `LICENSE`,
+   `LICENSING.md`, `MPL-2.0-FILES.txt`, `CONTRIBUTING.md`, SPDX lines and
+   package metadata, made by the lead or path owner.
+
+**Exit:** The section 13 release gate of the J-70 mandate holds for the first
+official Public Preview: verified licensing inventory, established relicensing
+authority, preserved third-party obligations, consistent licence metadata, an
+approved preview licence and evaluation EULA, accurate attribution, privacy
+and consumer information, and explicit owner approval. The commercial release
+additionally needs an approved paid licensing framework.
+
 ## Definition of done for the first delivery
 
 J-50 for one selected image is complete only when all eleven conditions are
