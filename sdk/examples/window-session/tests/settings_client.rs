@@ -125,10 +125,16 @@ fn get_committed_applies_theme_and_motion_without_a_notice() {
 }
 
 #[test]
+fn the_builtin_motion_default_matches_the_service_default() {
+    assert!(proto::defaults().reduced_motion());
+    assert_eq!(enter().reduced_motion, proto::defaults().reduced_motion());
+}
+
+#[test]
 fn get_defaulted_applies_defaults_and_explains_it() {
     let shell = connected(DEFAULTED, encode(proto::defaults()));
     assert_eq!(shell.settings().theme(), Theme::Dark);
-    assert!(!shell.reduced_motion);
+    assert!(shell.reduced_motion);
     assert_eq!(shell.notice(), UI.settings_defaulted);
 }
 
