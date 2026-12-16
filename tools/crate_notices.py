@@ -5,7 +5,10 @@ Profile A is every build the packager accepts: the loader with the feature it
 requires, each accepted kernel profile, and every SDK user ELF that
 tools/build_materiaal.py can embed. Profile B adds the loader's signed-boot
 feature. Both link sets come from `cargo tree -e normal` per target, so build and
-dev dependencies and proc-macros, which are not in the image, stay out.
+dev dependencies stay out; proc-macro lines do not match and are skipped (their own
+dependencies may still be counted, which over-reports, the safe direction). Each SDK
+ELF is scanned with every feature its build.py can pass, so optional dependencies that
+only the image build enables are counted.
 Third-party means a registry crate or a path crate under a vendor/ directory.
 
 A crate in a link set that docs/legal/j20-crate-notices.json does not list for
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import tomllib
 import subprocess
 import sys
 from pathlib import Path
@@ -44,6 +48,15 @@ def sdk_packages(root: Path = ROOT) -> list[str]:
     """Every SDK example build_materiaal.py names in a ("package", "elf", "NOS_..._ELF") specification."""
     text = (root / "tools/build_materiaal.py").read_text(encoding="utf-8")
     return sorted(set(re.findall(r'\(\s*"([a-z0-9-]+)",\s*"[a-z0-9-]+",\s*"NOS_[A-Z0-9_]+_ELF"\s*\)', text)))
+
+
+def build_features(package: str, root: Path = ROOT) -> str:
+    """Every feature of the example's Cargo.toml that its build.py names as a string (over-approximate)."""
+    example = root / "sdk/examples" / package
+    declared = set(tomllib.loads((example / "Cargo.toml").read_text(encoding="utf-8")).get("features", {}))
+    named = {feature for literal in re.findall(r'"([a-z0-9,-]+)"', (example / "build.py").read_text(encoding="utf-8"))
+             for feature in literal.split(",")}
+    return ",".join(sorted(declared & named))
 
 
 def third_party(output: str) -> set[tuple[str, str]]:
@@ -70,8 +83,13 @@ def link_sets(root: Path = ROOT) -> dict[str, set[tuple[str, str]]]:
         a |= tree(["-p", "os-loader", "--target", LOADER_TARGET, "--features", feature], root)
     for profile in (packager.PROFILE, packager.SESSION_PROFILE, *packager.WINDOW_PROFILES):
         a |= tree(["-p", "os-kernel", "--target", KERNEL_TARGET, "--features", profile], root)
-    for package in sdk_packages(root):
-        a |= tree(["--manifest-path", f"sdk/examples/{package}/Cargo.toml", "--target", KERNEL_TARGET], root)
+    packages = sdk_packages(root)
+    if not packages:
+        raise SystemExit("no SDK packages found in tools/build_materiaal.py; the scan would be incomplete")
+    for package in packages:
+        features = build_features(package, root)
+        a |= tree(["--manifest-path", f"sdk/examples/{package}/Cargo.toml", "--target", KERNEL_TARGET,
+                   *(["--features", features] if features else [])], root)
     b: set[tuple[str, str]] = set()
     for feature in LOADER_FEATURES:
         b |= tree(["-p", "os-loader", "--target", LOADER_TARGET, "--features", f"{feature},{SIGNED_FEATURE}"], root)

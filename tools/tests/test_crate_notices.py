@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -55,6 +56,24 @@ class CrateNoticeTests(unittest.TestCase):
             self.assertIn(package, packages)
         for package in packages:
             self.assertTrue((crate_notices.ROOT / "sdk/examples" / package / "Cargo.toml").is_file(), package)
+
+    def test_sdk_elves_are_scanned_with_the_features_their_build_passes(self):
+        # image-viewer links its heap allocator only under `native`; without it a crate escapes the check.
+        self.assertEqual(crate_notices.build_features("image-viewer"), "native")
+        self.assertIn("auth-principal", crate_notices.build_features("window-session").split(","))
+        calls = []
+        with mock.patch.object(crate_notices, "tree", lambda args, root: calls.append(args) or set()):
+            crate_notices.link_sets()
+        sdk = [args for args in calls if "--manifest-path" in args]
+        self.assertEqual(len(sdk), len(crate_notices.sdk_packages()))
+        for args in sdk:
+            self.assertIn("native", args[args.index("--features") + 1].split(","), args)
+
+    def test_an_empty_sdk_list_stops_the_scan(self):
+        with mock.patch.object(crate_notices, "sdk_packages", lambda root: []), \
+                mock.patch.object(crate_notices, "tree", lambda args, root: set()), \
+                self.assertRaises(SystemExit):
+            crate_notices.link_sets()
 
     def test_the_shipped_text_must_name_every_crate_and_copyright_line(self):
         listed = {"crates": [{"name": "subtle", "version": "2.6.1", "copyright": ["Copyright (c) 2016-2017 A"]},
