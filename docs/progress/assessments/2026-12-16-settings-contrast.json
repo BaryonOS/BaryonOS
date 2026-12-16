@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "9ec02868fbd97c512ed89e015e34d1ede7c6cfab",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/settings-contrast-1198",
+  "task": "Add a separate contrast accessibility setting to the settings schema with an explicit version-1 migration (#1198 part A).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. settings-core gains a separate Contrast setting under schema version 2; version-1 records decode with standard contrast and an invalid contrast byte fails closed. Nineteen settings-core tests, seven settings-volume tests and ten oracle tests passed, and the six-step native settings sequence (test-volume-settings and test-volume-settings-recover, KVM) passed with raw exit 33 per step. The desktop shell does not yet read or persist these settings, no settings service runs in the window-session profile, and per-user scope is still open."
+}
