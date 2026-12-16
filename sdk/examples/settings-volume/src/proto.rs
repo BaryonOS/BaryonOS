@@ -36,8 +36,10 @@ pub const FAILED: u64 = 4;
 
 const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32;
 
+/// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
+/// the shell's built-in fallback must match (pinned in window-session tests).
 pub fn defaults() -> Settings {
-    Settings::new(Theme::System, 100, false).unwrap_or_else(|_| unreachable!())
+    Settings::new(Theme::System, 100, true).unwrap_or_else(|_| unreachable!())
 }
 
 /// Strict inverse of `encode`: unknown enum values, an out-of-range scale or
@@ -170,6 +172,12 @@ impl<M: SettingsMedia> Service<M> {
         };
         service.refresh();
         service
+    }
+
+    /// Rebinds the one accepted sender after the kernel replaced the
+    /// compositor; requests still queued from the old one are then dropped.
+    pub fn set_compositor(&mut self, compositor: u64) {
+        self.compositor = compositor;
     }
 
     pub fn generation(&self) -> Result<u64, Error> {

@@ -3335,7 +3335,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         compile(cls.driver, "native-window-session product cold driver", "exec")
         sys.path.insert(0, str(ROOT / "tools"))
         import volume_disk
-        cls.empty = volume_disk.empty_image_bytes()
+        cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
         (ROOT / "build").mkdir(exist_ok=True)

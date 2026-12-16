@@ -295,5 +295,35 @@ class DomainRules(unittest.TestCase):
         self.assert_refused(copy(3, {0: DOC, 8: OTHER, 16: early}), "domain clock")
 
 
+class GrantScope(unittest.TestCase):
+    """Disposable images follow the kernel grant: a 676-sector grant gets zeros, not canaries, up to 676."""
+
+    def test_settings_profiles_get_a_zeroed_v4_scope(self):
+        self.assertEqual(vd.scope_for("native-window-session-net"), vd.VOLUME_SECTORS_V4)
+        self.assertEqual(vd.scope_for("native-window-session"), vd.VOLUME_SECTORS)
+        image = vd.empty_image_bytes(vd.VOLUME_SECTORS_V4)
+        volume = image[vd.FIRST * vd.SECTOR:(vd.FIRST + vd.VOLUME_SECTORS_V4) * vd.SECTOR]
+        self.assertFalse(any(volume))
+        end = vd.FIRST + vd.VOLUME_SECTORS_V4
+        self.assertEqual(image[end * vd.SECTOR:(end + 1) * vd.SECTOR], vd.canary(end))
+        self.assertEqual(vd.empty_image_bytes(), vd.empty_image_bytes(vd.VOLUME_SECTORS))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class SettingsFeatureList(unittest.TestCase):
+    def test_settings_features_match_the_kernel_manifest(self):
+        """Every kernel feature that enables the settings service gets the 676-sector grant."""
+        import tomllib
+        features = tomllib.loads((Path(__file__).resolve().parents[1] / "kernel/Cargo.toml")
+                                 .read_text())["features"]
+
+        def enables(name, seen=()):
+            return name == "native-window-session-settings" or any(
+                enables(dep, seen + (name,)) for dep in features.get(name, ()) if dep not in seen)
+
+        expected = {name for name in features
+                    if name != "native-window-session-settings" and enables(name)}
+        self.assertEqual(set(vd.SETTINGS_FEATURES), expected)

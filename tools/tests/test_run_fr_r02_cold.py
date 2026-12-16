@@ -248,7 +248,7 @@ class ColdStartRunner(unittest.TestCase):
             for name, value in fakes.items():
                 stack.enter_context(unittest.mock.patch.object(cold, name, value))
             spawn = stack.enter_context(unittest.mock.patch.object(cold.subprocess, "Popen", return_value=Process()))
-            stack.enter_context(unittest.mock.patch.object(cold.volume_disk, "analyse", lambda data: None))
+            stack.enter_context(unittest.mock.patch.object(cold.volume_disk, "analyse", lambda data, scope=None: None))
             if clock:
                 stack.enter_context(unittest.mock.patch.object(cold.time, "monotonic", side_effect=clock))
             script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
