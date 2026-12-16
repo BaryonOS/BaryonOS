@@ -11,10 +11,6 @@ ROOT = coverage.ROOT
 FEATURES = {"base": [], "product": ["base"], "apps": ["product"], "probe": ["base"], "default": []}
 PRODUCT = {"kernel_feature": "product", "loader_feature": "desktop-mode"}
 VM_FR = {"machine": "pc-q35-8.2", "cpu": "Nehalem-v1", "smp": 1, "memory_mib": 8192}
-# Rows whose declared gate fields disagree with the sources; delete an entry once its row is corrected.
-# K03 declares native-smp-m3 at 1-8 vCPUs (run_smp.py in job native-smp), but job, runner and
-# feature_source name experimental-m3-m4-smp / test_smp.py, which never builds that feature.
-KNOWN_MISMATCH = {"K03": {"feature", "smp"}}
 
 
 def has_feature(name: str, text: str) -> bool:
@@ -141,8 +137,7 @@ class DeclaredTableTests(unittest.TestCase):
                     "smp": launched("-smp", machine, caller, parts) == item["smp"],
                     "memory": launched("-m", machine, unit="M") == item["memory_mib"],
                 }
-                self.assertEqual({name for name, ok in checks.items() if not ok},
-                                 KNOWN_MISMATCH.get(item["criterion"], set()))
+                self.assertEqual({name for name, ok in checks.items() if not ok}, set())
 
 
 if __name__ == "__main__":
