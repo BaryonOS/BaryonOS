@@ -1,0 +1,122 @@
+//! #1198 part D: the resident desktop settings service in the window
+//! session's last slot. Its only storage authority is the volume service's
+//! system-domain ingress (domain 2); its only client is the current
+//! compositor, through a link rebuilt with every group construction. It holds
+//! no display, input, network, entropy, block, launch or power grant, and no
+//! endpoint of domains 0 or 1. Its exit or fault stays critical (as VOLUME).
+use super::*;
+
+/// After every role, app, AUTH and qsim slot, so no existing slot moves.
+pub(super) const SLOT: usize = SLOTS - 1;
+pub(super) const ELF: &[u8] = include_bytes!(env!("NOS_SETTINGS_SERVICE_ELF"));
+/// settings-service word 0: volume slot 3 is volume-core's SYSTEM_DOMAIN 2.
+const VOLUME_SLOT: u64 = 3;
+/// Compositor word 696: the non-zero request epoch the service echoes.
+const LINK_EPOCH: u64 = 1;
+
+/// The settings principal's compositor-link handles (72 receive, 80 reply
+/// send), closed before the next construction; and the last reported
+/// (serving, served, dropped) words.
+static mut STATE: ([u64; 2], [u64; 3]) = ([0; 2], [u64::MAX; 3]);
+fn state() -> &'static mut ([u64; 2], [u64; 3]) {
+    // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/poll callbacks;
+    // no borrow survives scheduling and no user pointer is retained.
+    unsafe { &mut *ptr::addr_of_mut!(STATE) }
+}
+
+fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
+    for &handle in handles {
+        require(
+            e.check_display(pid, handle).is_err()
+                && e.check_input(pid, handle).is_err()
+                && e.check_entropy(pid, handle).is_err()
+                && e.check_network(pid, handle).is_err()
+                && e.check_block(pid, handle, BLOCK_READ).is_err()
+                && e.check_launch(pid, handle).is_err(),
+            b"SETTINGS_AUTHORITY",
+        );
+    }
+}
+
+/// The volume link; call after the VOLUME words and before `link`.
+pub(super) fn manifest(s: &State) {
+    let [volume, settings] = [VOLUME, SLOT].map(|slot| s.processes[slot].pid);
+    let e = m4::engine();
+    let (ingress, request) = channel(e, volume, settings);
+    let (receive, reply) = channel(e, settings, volume);
+    // Volume words 144/152/184: the third ingress, its reply and its only client.
+    for (at, value) in [(144, ingress), (152, reply), (184, settings)] {
+        put(s, VOLUME, at, value);
+    }
+    for (at, value) in [
+        (0, VOLUME_SLOT),
+        (32, word(s, VOLUME, 32)),
+        (56, receive),
+        (64, request),
+        (176, volume),
+    ] {
+        put(s, SLOT, at, value);
+    }
+    least_privilege(e, settings, &[receive, request]);
+}
+
+/// A fresh compositor gets a fresh link; the service re-reads words 72, 80
+/// and 184 when word 192 (the group generation) changes.
+pub(super) fn link(s: &State, comp: u64, generation: u64) {
+    let settings = s.processes[SLOT].pid;
+    let e = m4::engine();
+    let (from, request) = channel(e, settings, comp);
+    let (answer, to) = channel(e, comp, settings);
+    for (at, value) in [
+        (672, request),
+        (680, answer),
+        (688, settings),
+        (696, LINK_EPOCH),
+    ] {
+        put(s, COMP, at, value);
+    }
+    for (at, value) in [(72, from), (80, to), (184, comp), (192, generation)] {
+        put(s, SLOT, at, value);
+    }
+    state().0 = [from, to];
+    least_privilege(e, settings, &[from, to]);
+}
+
+/// Restart preflight: room for the new link beside the outgoing one.
+pub(super) fn can_relink(s: &State, exiting: &[u64]) -> bool {
+    let pid = s.processes[SLOT].pid;
+    let e = m4::engine();
+    e.available_slots(pid) >= 2
+        && e.can_create_owned_endpoints_after_closing(pid, &state().0, 1, exiting)
+}
+
+/// Restart commit: the service outlives the group; drop its old link.
+pub(super) fn unlink(s: &State) {
+    let pid = s.processes[SLOT].pid;
+    for handle in state().0 {
+        close_recorded(m4::engine(), pid, handle);
+    }
+}
+
+/// Prints the service's report words when they change: 40 = 1 once serving,
+/// 480 requests answered, 488 requests dropped.
+pub(super) fn poll(s: &State) {
+    let now = [40, 480, 488].map(|at| word(s, SLOT, at));
+    if now != state().1 {
+        state().1 = now;
+        print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
+        print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
+        print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
+    }
+}
+
+/// Session teardown, as for the other window-session services.
+pub(super) fn finish(s: &mut State) {
+    poll(s);
+    print_number(b"WINDOW:SETTINGS:FINAL_STEP:", word(s, SLOT, 240));
+    if s.processes[SLOT].status != Status::Dead {
+        m4::engine().process_died(s.processes[SLOT].pid, PROCESS_KILLED, 0);
+        s.processes[SLOT].status = Status::Dying;
+        s.cleanup(SLOT);
+    }
+}

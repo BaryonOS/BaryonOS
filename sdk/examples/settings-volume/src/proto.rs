@@ -174,6 +174,12 @@ impl<M: SettingsMedia> Service<M> {
         service
     }
 
+    /// Rebinds the one accepted sender after the kernel replaced the
+    /// compositor; requests still queued from the old one are then dropped.
+    pub fn set_compositor(&mut self, compositor: u64) {
+        self.compositor = compositor;
+    }
+
     pub fn generation(&self) -> Result<u64, Error> {
         self.store.generation()
     }

@@ -3,14 +3,16 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Resident settings service: serves SET1 GET/SET requests from exactly one
 //! compositor process (see `proto`), persisting through the same volume-backed
-//! A/B store as `settings-app`. Not yet launched by the native session; that
-//! wiring (issue #1198 part D) must set these startup words:
+//! A/B store as `settings-app`. The native window session launches it on the
+//! system domain (slot 3, issue #1198 part D) with these startup words:
 //!
-//! - 0: volume domain slot (1 or 2), as for `settings-app`
+//! - 0: volume domain slot (1, 2 or 3), as for `settings-app`
 //! - 32, 56, 64, 176: volume epoch, receive endpoint, send endpoint and
 //!   volume service PID, exactly as for `settings-app`
 //! - 72, 80: receive and send endpoint handles of the compositor channel
 //! - 184: compositor PID, the only accepted sender
+//! - 192: compositor link generation; when it changes (the kernel replaced
+//!   the compositor), words 72, 80 and 184 are read again
 //!
 //! Report words: 8 tick counter, 40 = 1 once serving (0x100 + step on
 //! failure), 240 failing step, 480 requests answered, 488 requests dropped.
@@ -124,7 +126,7 @@ fn run() -> ! {
     }
     let slot = support::word(0);
     let compositor = support::word(184);
-    if !(1..=2).contains(&slot) || compositor == 0 {
+    if !(1..=3).contains(&slot) || compositor == 0 {
         fail(2);
     }
     let transport = Native {
@@ -135,11 +137,22 @@ fn run() -> ! {
     let domain = (slot - 1) as usize;
     let client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
     let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
-    let from = ReceiveEndpoint::from_handle(endpoint(72, 5));
-    let to = SendEndpoint::from_handle(endpoint(80, 6));
+    let mut link = support::word(192);
+    let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
+    let mut to = SendEndpoint::from_handle(endpoint(80, 6));
     support::put(40, 1);
     loop {
         tick();
+        if support::word(192) != link {
+            link = support::word(192);
+            from = ReceiveEndpoint::from_handle(endpoint(72, 5));
+            to = SendEndpoint::from_handle(endpoint(80, 6));
+            let compositor = support::word(184);
+            if compositor == 0 {
+                fail(2);
+            }
+            service.set_compositor(compositor);
+        }
         match native::receive(from) {
             Ok(message) => {
                 let answer = service.handle(
@@ -160,6 +173,8 @@ fn run() -> ! {
             Err(error) if error.is_again() => {
                 let _ = native::yield_now();
             }
+            // The old channel was closed by a rebind after the check above.
+            Err(_) if support::word(192) != link => {}
             Err(_) => fail(7),
         }
     }

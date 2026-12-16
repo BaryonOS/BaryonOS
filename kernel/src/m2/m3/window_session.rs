@@ -13,6 +13,14 @@ mod net;
 #[cfg(feature = "native-window-session-qsim")]
 #[path = "window_qsim.rs"]
 mod qsim;
+#[cfg(feature = "native-window-session-settings")]
+#[path = "window_settings.rs"]
+mod settings;
+#[cfg(all(
+    feature = "native-window-session-settings",
+    feature = "native-hid-input-probe"
+))]
+compile_error!("the settings service runs only in the product window session");
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -56,7 +64,8 @@ compile_error!("AUTH requires its dedicated window session");
 pub(super) const SLOTS: usize = BASE
     + EXTRA_APPS
     + cfg!(feature = "native-auth-signal") as usize
-    + 2 * cfg!(feature = "native-window-session-qsim") as usize;
+    + 2 * cfg!(feature = "native-window-session-qsim") as usize
+    + cfg!(feature = "native-window-session-settings") as usize;
 const APP_COUNT: usize = 2 + EXTRA_APPS;
 const APPS: [usize; APP_COUNT] = {
     let mut apps = [MATERIAL; APP_COUNT];
@@ -97,9 +106,11 @@ const SURFACE_EPOCH: u64 = 0x5355_5200_0000_0001;
 const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
-// channels (two endpoints) and at most eight nodes.
-const GROUP_NODES: usize = 48 + 8 * EXTRA_APPS;
-const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS;
+// channels (two endpoints) and at most eight nodes; the settings link adds two
+// channels (window_settings.rs).
+const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
+const GROUP_NODES: usize = 48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK;
+const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
 /// app self-exit path). 256 + 8 * j and 304 + 8 * j: extra app j's control
@@ -286,6 +297,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
         #[cfg(feature = "native-window-session-qsim")]
         qsim::SERVICE | qsim::CALLER => include_bytes!(env!("NOS_QSIM_JOB_ELF")),
+        #[cfg(feature = "native-window-session-settings")]
+        settings::SLOT => settings::ELF,
         _ => panic!("window manifest image outside fixed roles"),
     }
 }
@@ -382,7 +395,8 @@ pub(super) fn manifest(s: &mut State) {
             BlockScope {
                 device: 0,
                 first_sector: 4,
-                sector_count: 580,
+                // Volume table v4 adds the system-domain extension (#1198).
+                sector_count: if SETTINGS_LINK == 1 { 676 } else { 580 },
             },
             if readonly {
                 BLOCK_READ
@@ -547,6 +561,8 @@ pub(super) fn manifest(s: &mut State) {
     }
     #[cfg(feature = "native-window-session-qsim")]
     qsim::manifest(s, registry_root);
+    #[cfg(feature = "native-window-session-settings")]
+    settings::manifest(s);
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
     net::manifest(s);
@@ -720,6 +736,8 @@ fn construct_group(s: &State) {
     if EXTRA_APPS > 0 {
         put(s, COMP, 144, APP_COUNT as u64);
     }
+    #[cfg(feature = "native-window-session-settings")]
+    settings::link(s, comp, r.generation);
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NOSISRC1")),
         (40, r.generation),
@@ -858,6 +876,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             e.available_slots(pid) < 4
                 || !e.can_create_owned_endpoints_after_closing(pid, &r.app_graphics[i], 2, &r.pids)
         })
+        || !relink_ready(s, &r.pids)
     {
         return Err(-7);
     }
@@ -879,6 +898,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             close_recorded(e, s.processes[role].pid, handle);
         }
     }
+    #[cfg(feature = "native-window-session-settings")]
+    settings::unlink(s);
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {
@@ -997,6 +1018,13 @@ fn survivable_fault(slot: usize) -> bool {
         return APP_ENDS_SURVIVABLE;
     }
     slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
+}
+#[inline(always)]
+fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
+    #[cfg(feature = "native-window-session-settings")]
+    return settings::can_relink(_s, _exiting);
+    #[cfg(not(feature = "native-window-session-settings"))]
+    true
 }
 /// Kernel return-layout validation rejected saved user registers before iret.
 /// Classify this as a general-protection failure (13) for the typed process
@@ -1208,6 +1236,8 @@ pub(super) fn poll(s: &mut State) {
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "native-window-session-settings")]
+    settings::poll(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
@@ -1362,6 +1392,8 @@ pub(super) fn poll(s: &mut State) {
     net::finish(s);
     #[cfg(feature = "native-window-session-qsim")]
     qsim::finish(s);
+    #[cfg(feature = "native-window-session-settings")]
+    settings::finish(s);
     for role in [
         COMP,
         SOURCE,
