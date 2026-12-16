@@ -593,13 +593,28 @@ fn a_newer_v2_or_v3_copy_after_a_v4_copy_is_corrupt() {
     t.clocks = [t.clocks[0] + t.clocks[2], t.clocks[1], 0];
     let image = disk.settled();
     assert_eq!(recover(with_copies(image.clone(), &[t])), Ok(t));
-    for format in [VERSION, table::VERSION_V3] {
+    // Control: the same newer copy in v4 mounts, so only the format fails below.
+    let mut newer_v4 = t;
+    newer_v4.generation += 1;
+    newer_v4.clocks[0] += 1;
+    assert_eq!(
+        recover(with_copies(image.clone(), &[newer_v4])),
+        Ok(newer_v4)
+    );
+    // Same generation (replaces the v4 copy in its slot) and one newer
+    // generation (lands in the other slot, next to the v4 copy).
+    for (format, newer) in [VERSION, table::VERSION_V3]
+        .into_iter()
+        .flat_map(|format| [(format, 0), (format, 1)])
+    {
         let mut older = t;
         older.format = format;
+        older.generation += newer;
+        older.clocks[0] += newer;
         assert_eq!(
             recover(with_copies(image.clone(), &[older])),
             Err(Status::Corrupt),
-            "format {format}"
+            "format {format}, generation +{newer}"
         );
     }
 }
