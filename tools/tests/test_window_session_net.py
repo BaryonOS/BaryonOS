@@ -659,19 +659,27 @@ class MachineShape(unittest.TestCase):
         import run_tpm
         from contextlib import contextmanager
 
-        @contextmanager
-        def failing_backend(record, tpm2):
-            yield Path("ctrl.sock")
-            raise RuntimeError("swtpm failed with exit 1")
+        # Any exception type at teardown fails the report; a guest error already set stays first.
+        for failure, guest_error in ((RuntimeError("swtpm failed with exit 1"), None),
+                                     (OSError("control socket gone"), None),
+                                     (OSError("control socket gone"), "guest marker missing")):
+            with self.subTest(failure=type(failure).__name__, guest_error=guest_error):
+                @contextmanager
+                def failing_backend(record, tpm2, failure=failure):
+                    yield Path("ctrl.sock")
+                    raise failure
 
-        with mock.patch.object(run_tpm, "backend", failing_backend), \
-                mock.patch.object(runner, "require_isolation"), \
-                mock.patch.object(runner, "publish_json") as published, \
-                mock.patch.object(runner, "run_shaped", return_value={"passed": True, "error": None}):
-            report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
-        self.assertFalse(report["passed"])
-        self.assertIn("swtpm teardown", report["error"])
-        self.assertFalse(published.call_args.args[1]["passed"])
+                guest = {"passed": guest_error is None, "error": guest_error}
+                with mock.patch.object(run_tpm, "backend", failing_backend), \
+                        mock.patch.object(runner, "require_isolation"), \
+                        mock.patch.object(runner, "publish_json") as published, \
+                        mock.patch.object(runner, "run_shaped", return_value=guest):
+                    report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
+                self.assertFalse(report["passed"])
+                self.assertIn(f"swtpm teardown: {type(failure).__name__}", report["error"])
+                if guest_error:
+                    self.assertTrue(report["error"].startswith(guest_error + "; "), report["error"])
+                self.assertFalse(published.call_args.args[1]["passed"])
 
     def test_wrapper_passes_only_non_default_options(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:

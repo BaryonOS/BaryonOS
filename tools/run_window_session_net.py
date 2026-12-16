@@ -341,11 +341,12 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     try:
         with backend(record, tpm2=tpm == "swtpm-crb") as control:
             report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
-    except RuntimeError as error:
+    except Exception as error:  # any teardown failure, not only RuntimeError
         if report is None:
             raise
-        # The guest passed but swtpm failed at teardown: never leave a passing report behind.
-        report.update(passed=False, error=f"swtpm teardown: {error}")
+        # swtpm failed at teardown: never leave a passing report behind, and keep the guest's own error first.
+        teardown = f"swtpm teardown: {type(error).__name__}: {error}"
+        report.update(passed=False, error=f"{report['error']}; {teardown}" if report.get("error") else teardown)
     # Republish once swtpm has stopped, so the report carries its exit status and log hash.
     publish_json(BUILD / report_name(case, shape, tpm), report)
     return report
