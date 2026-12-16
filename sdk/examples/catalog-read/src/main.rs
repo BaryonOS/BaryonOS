@@ -5,7 +5,7 @@
 //! The existing M6c bootstrap must provide explicitly granted client endpoints.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("catalog-read is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("catalog-read is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 use nieuw_os_catalog_client::{NativeTransport, Operation, Reply, Session};

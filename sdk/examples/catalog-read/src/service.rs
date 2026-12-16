@@ -9,7 +9,7 @@ use catalog_core::wire::{self, Catalog, CatalogEntry, Status};
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 
 const NAME: &[u8] = b"Voorbeeld";
-const VALUE: &[u8] = b"Nieuw OS SDK";
+const VALUE: &[u8] = b"Baryon OS SDK";
 
 fn tick() {
     support::put(8, support::word(8).wrapping_add(1));

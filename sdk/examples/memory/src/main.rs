@@ -169,9 +169,9 @@ fn collections(block: memory::OwnedHeapPages) {
         let mut text = String::new();
         text.try_reserve(4096).unwrap_or_else(|_| fail(35));
         for _ in 0..128 {
-            text.push_str("Nieuw OS eigen geheugen. ");
+            text.push_str("Baryon OS own memory.... ");
         }
-        check(text.len() == 3200 && text.starts_with("Nieuw OS"), 36);
+        check(text.len() == 3200 && text.starts_with("Baryon OS"), 36);
         // Ordinary allocations must actually inhabit the newly grown extent.
         for address in [
             numbers.as_ptr() as u64,

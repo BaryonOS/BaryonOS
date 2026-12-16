@@ -9,7 +9,7 @@
 //! process right of any kind.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("k05-worker is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("k05-worker is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 
