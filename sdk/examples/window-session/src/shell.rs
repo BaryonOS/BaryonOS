@@ -262,6 +262,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
+    /// The value of the last SET, until a reply or resync settles it.
+    wanted: Option<(settings::Theme, bool)>,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -311,6 +313,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service: None,
             service_out: None,
             service_now: 0,
+            wanted: None,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -404,13 +407,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                let unsaved = self
+                    .wanted
+                    .take()
+                    .is_some_and(|w| w != (theme, reduced_motion));
                 if defaulted {
                     self.set_settings_notice(UI.settings_defaulted);
+                } else if unsaved {
+                    self.set_settings_notice(UI.settings_not_saved);
                 } else if !self.countdown {
                     self.notice.clear();
                 }
             }
-            Outcome::Failed(Kind::Set) => self.set_settings_notice(UI.settings_not_saved),
+            Outcome::Failed(Kind::Set) => {
+                self.set_settings_notice(UI.settings_not_saved);
+                // A timed-out SET may still have committed: resync from the service.
+                if let Some(client) = self.service.as_mut() {
+                    self.service_out = client.get(self.service_now);
+                }
+            }
+            Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
+                self.set_settings_notice(UI.settings_not_saved);
+            }
             Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
         }
         true
@@ -430,7 +448,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return;
         };
         match client.set(self.service_now, theme, reduced_motion) {
-            Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            Some((Kind::Set, frame)) => {
+                self.service_out = Some(frame);
+                self.wanted = Some((theme, reduced_motion));
+            }
             Some((Kind::Get, frame)) => {
                 self.service_out = Some(frame);
                 self.notice.set(UI.settings_not_saved);

@@ -209,6 +209,41 @@ fn failed_rejected_unavailable_or_silent_writes_are_never_shown_as_saved() {
 }
 
 #[test]
+fn a_failed_write_resyncs_from_the_service() {
+    // The service committed the SET but its reply was lost: the resync GET shows it.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (set, _) = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id), (proto::OP_GET, 3));
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.notice(), "", "it was saved after all");
+
+    // The write really failed: the resync confirms the old value and the notice stays.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+
+    // The resync itself is lost: the write is still reported as not saved.
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(1_000_000));
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(2_000_000));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
 fn a_corrupt_committed_value_is_not_applied() {
     let mut shell = connected(COMMITTED, committed_light());
     click_theme(&mut shell);
