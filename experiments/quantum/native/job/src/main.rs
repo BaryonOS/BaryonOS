@@ -98,6 +98,18 @@ fn send_payload(endpoint: SendEndpoint, tag: u64, payload: &[u8]) {
     }
 }
 
+// Only the desktop profile provides IPC_WAIT. Its two persistent actors
+// sleep between jobs without turning a timeout into a request.
+fn await_message(endpoint: ReceiveEndpoint) {
+    if !matches!(read(0), 3 | 4) {
+        yield_now();
+        return;
+    }
+    let now = native::monotonic_ticks().unwrap_or_else(|_| fail(34));
+    let wait = nieuw_os_sdk_runtime::WaitCondition::receive(endpoint);
+    native::ipc_wait(&[wait], now.saturating_add(100)).unwrap_or_else(|_| fail(35));
+}
+
 fn receive_message(endpoint: ReceiveEndpoint, peer: u64, tag: u64) -> Received {
     loop {
         bump();
@@ -110,7 +122,7 @@ fn receive_message(endpoint: ReceiveEndpoint, peer: u64, tag: u64) -> Received {
                 if message.sender() != peer || message.tag() != tag { fail(6); }
                 return message;
             }
-            Err(error) if error.is_again() => yield_now(),
+            Err(error) if error.is_again() => await_message(endpoint),
             Err(_) => fail(7),
         }
     }
@@ -274,7 +286,7 @@ fn convert_gates(submit: &Submit) -> ([Gate; MAX_GATES], usize) {
 #[derive(Clone, Copy)]
 struct Stored { job_id: u64, result: QResult }
 
-fn service() -> ! {
+fn service() {
     let peer = expected_peer();
     let receive = request_recv();
     let mut stored: Option<Stored> = None;
@@ -283,6 +295,8 @@ fn service() -> ! {
     let (mut max_work, mut peak_arena) = (0u64, 0usize);
     loop {
         let request = receive_request();
+        // Keep completion visible while idle, then clear it on the next suite.
+        if requests == 0 { write(48, 0); }
         requests += 1;
         match request {
             Request::Submit(submit) => {
@@ -344,7 +358,7 @@ fn service() -> ! {
             if requests != 7 || replies != 7 || scenarios != 15 || peak_arena == 0 || peak_arena > HEAP_BYTES { fail(25); }
             write(56, scenarios); write(64, replies); write(72, requests); write(80, max_work);
             write(88, cancellations); write(96, deadlines); write(104, completed); write(112, peak_arena as u64);
-            write(48, 1); worker();
+            write(48, 1); return;
         }
     }
 }
@@ -359,7 +373,7 @@ fn expect_status(ids: Identifiers, state: ReplyState, bins: u8, shots: u32) -> R
     reply
 }
 
-fn client() -> ! {
+fn client() -> [u32; 2] {
     let (mut requests, mut replies, mut scenarios) = (0u64, 0u64, 0u64);
     let bell_ids = Identifiers::new(1, 1).unwrap();
     let bell = [WireGate::H { target: 0 }, WireGate::Cx { target: 1, control: 0 }];
@@ -371,6 +385,7 @@ fn client() -> ! {
     let page = receive_reply(); replies += 1;
     if page.kind != 2 || page.ids != bell_page_ids || page.bins != 4 || page.page != 0
         || page.count != 4 || page.counts[..4] != [2082, 0, 0, 2014] { fail(29); }
+    let bell_counts = [page.counts[0], page.counts[3]];
     scenarios |= 1;
 
     let six_ids = Identifiers::new(2, 1).unwrap();
@@ -399,7 +414,34 @@ fn client() -> ! {
 
     if requests != 7 || replies != 7 || scenarios != 15 { fail(31); }
     write(56, scenarios); write(64, replies); write(72, requests); write(80, 0);
-    write(88, 1); write(96, 1); write(104, 2); write(112, 0); write(48, 1); worker()
+    write(88, 1); write(96, 1); write(104, 2); write(112, 0); write(48, 1);
+    bell_counts
+}
+
+// Only init can request the fixed, bounded local reference suite. Echo
+// generation and sequence so a replacement desktop cannot consume old work.
+fn interactive() -> ! {
+    const CONTROL: u64 = 0x5359_5354_454d_0001;
+    let init = read(120);
+    let incoming = ReceiveEndpoint::from_handle(handle(128));
+    let outgoing = SendEndpoint::from_handle(handle(136));
+    let mut previous = (0, 0);
+    loop {
+        let request = receive_message(incoming, init, CONTROL);
+        let bytes = request.payload();
+        if bytes.len() != 17 || bytes[0] != 13 { fail(36); }
+        let id = (get_u64(bytes, 1), get_u64(bytes, 9));
+        if id.0 == 0 || id.1 == 0 || id <= previous { fail(37); }
+        previous = id;
+        write(48, 0);
+        let [zero, one] = client();
+        let mut result = [0; 25];
+        result[0] = 14;
+        result[1..17].copy_from_slice(&bytes[1..]);
+        put_u32(&mut result, 17, zero);
+        put_u32(&mut result, 21, one);
+        send_payload(outgoing, CONTROL, &result);
+    }
 }
 
 #[no_mangle]
@@ -407,7 +449,13 @@ fn client() -> ! {
 pub extern "C" fn _start() -> ! {
     if native::check_abi().is_err() || read(16) == 0 || expected_peer() == 0 { fail(32); }
     for offset in (48..120).step_by(8) { write(offset, 0); }
-    match read(0) { 1 => service(), 2 => client(), _ => fail(33) }
+    match read(0) {
+        1 => { service(); worker() }
+        2 => { client(); worker() }
+        3 => interactive(),
+        4 => loop { service(); },
+        _ => fail(33),
+    }
 }
 
 #[panic_handler]

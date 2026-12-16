@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "6103add9537fa2bc7f119cd581c09b99b5d817b7",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "Integrate two simulator jobs after the desktop squash and repair inherited profile input and timeout handling",
+  "previous_score": 46,
+  "summary": "The full 23-path change compares byte for byte against the verified desktop content after integrating main. Both locales passed the shell and editor suites, including timeout retry and key translation. The standalone job returned 33. Two live desktop jobs took 93 and 86 ticks. Three injected job failures were rejected by the normal gate and reached clean session teardown. The profile tests use a host broker and establish no native login, physical QPU, hardware or formal acceptance."
+}

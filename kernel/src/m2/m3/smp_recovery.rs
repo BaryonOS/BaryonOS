@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
 //! M3 recovery after a failed kernel-half shootdown. Saved contexts migrate;
 //! contexts that did not finish entry are retired with their frames retained.
 //! INIT requires the SeqCst admission barrier plus zero entering/lockdep on

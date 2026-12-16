@@ -45,6 +45,7 @@ pub const PANEL: u32 = 30;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
+pub const QUANTUM_STATUS: u32 = 51;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
@@ -205,6 +206,9 @@ impl Scene {
         } else {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
+            let detail = shell.detail();
+            let quantum_status =
+                shell.page() == Page::Launcher && !detail.is_empty() && detail != UI.launcher_hint;
             out.push(Node {
                 id: PANEL,
                 parent: ROOT,
@@ -215,11 +219,22 @@ impl Scene {
                     (true, false) => UI.lock_welcome,
                     (false, _) => shell.heading(),
                 },
-                description: Some(shell.detail()).filter(|d| !lock && !d.is_empty()),
+                description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
                 bounds: rect(panel)?,
                 ..Node::default()
             })?;
             let body = Font::new(Size::Body, Weight::Regular, s == 2);
+            if quantum_status {
+                out.push(Node {
+                    id: QUANTUM_STATUS,
+                    parent: PANEL,
+                    role: Role::Status,
+                    label: detail,
+                    bounds: rect(shell.menu_detail_bounds(panel, s))?,
+                    live: Live::Polite,
+                    ..Node::default()
+                })?;
+            }
             for (line, label) in shell.lines().into_iter().enumerate() {
                 if !label.is_empty() {
                     out.push(Node {

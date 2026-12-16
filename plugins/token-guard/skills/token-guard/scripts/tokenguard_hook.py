@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Optional bounded-read guidance for Claude's native tools; not access control."""
 from __future__ import annotations
 

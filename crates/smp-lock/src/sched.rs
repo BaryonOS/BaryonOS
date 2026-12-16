@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
 //! K06 run queue and thread state word (spec §6; step 5d-1, audit F16/F17, ADR-078).
 //!
 //! The kernel keeps one [`RunQueue`] per CPU behind a RUNQ-level lock, one

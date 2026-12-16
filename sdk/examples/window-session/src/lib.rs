@@ -13,6 +13,7 @@ pub mod network;
 pub mod orbit;
 #[cfg(any(test, feature = "test-window-session-issue"))]
 pub mod principal;
+pub mod quantum;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;

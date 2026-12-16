@@ -11,7 +11,8 @@ mod routing;
 pub mod semantics;
 pub use input::{EditResult, KeyCode, KeyEvent, Keyboard, Modifiers, TextLine};
 pub use keyboard::{
-    KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers, PhysicalKey, Set1Keyboard,
+    us_character, KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers, PhysicalKey,
+    Set1Keyboard,
 };
 pub use mouse::{Cursor, MouseButtons, MouseError, MouseEvent, Ps2Mouse};
 pub use routing::{FocusError, FocusOwner, FocusToken, InputRouter, Routed};
