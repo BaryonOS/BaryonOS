@@ -1069,12 +1069,8 @@ jobs:
             --output "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" \
             --ovmf-code "$OS_OVMF_CODE" \
             --ovmf-vars "$OS_OVMF_VARS" \
-            --seabios-bios /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             --ovmf-license /usr/share/doc/ovmf/copyright \
-            --seabios-license /usr/share/doc/seabios/copyright \
             --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" \
-            --seabios-version "$(dpkg-query -W -f='${Version}' seabios)" \
             2>&1 | tee "$CI_EVIDENCE_DIR/package.json"
           sha256sum "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" > "$CI_EVIDENCE_DIR/package.sha256"
       - name: Cold reopen the packaged product through its ordinary UI

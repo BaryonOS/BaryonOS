@@ -3351,8 +3351,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "esp/EFI/BOOT/BOOTX64.EFI": b"host-only loader fixture; never executed",
             "OVMF_CODE.fd": b"host firmware fixture",
             "OVMF_VARS.template.fd": b"host variables fixture",
-            "bios-256k.bin": b"host ROM fixture",
-            "VGA.rom": b"host VGA fixture",
+            "licenses/OVMF-edk2-License.txt": b"host edk2 licence fixture",
+            "licenses/OVMF-OpenSSL-LICENSE.txt": b"host OpenSSL licence fixture",
             "volume.empty.img": self.empty,
         }
         self.manifest = {
