@@ -359,9 +359,11 @@ def main(argv=None) -> int:
                 with tempfile.TemporaryDirectory(dir=evidence.parent, prefix=".secure-boot-") as pending:
                     ready = Path(pending) / "archive"
                     shutil.copytree(staged, ready)
+                    destination = evidence
                     if os.name == "nt":  # Windows cannot rename over an empty directory.
                         evidence.rmdir()
-                    ready.rename(evidence)
+                        evidence = None  # Any new reservation belongs to another capture.
+                    ready.rename(destination)
     finally:
         if evidence is not None:
             try:

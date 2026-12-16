@@ -435,6 +435,24 @@ class EvidenceDestinationTests(unittest.TestCase):
         self.assertEqual(list(target.iterdir()), [other])
         self.assertEqual(other.read_bytes(), b"keep")
 
+    def test_windows_rename_failure_preserves_a_new_reservation(self):
+        target = self.root / "busy"
+
+        def reserve_again(destination):
+            self.assertEqual(destination, target)
+            destination.mkdir()
+            raise FileExistsError("reserved again")
+
+        with unittest.mock.patch.object(sb, "prepare", return_value=({}, Path("loader"), "f")), \
+                unittest.mock.patch.object(sb, "run_case", side_effect=RuntimeError("interrupted")), \
+                unittest.mock.patch.object(sb, "os", name="windows") as windows, \
+                unittest.mock.patch.object(Path, "rename", side_effect=reserve_again):
+            windows.name = "nt"
+            with self.assertRaisesRegex(FileExistsError, "reserved again"):
+                sb.main(["--case", "signed", "--evidence", str(target)])
+        self.assertEqual(list(self.root.iterdir()), [target])
+        self.assertEqual(list(target.iterdir()), [])
+
     def test_crashed_case_keeps_other_reports_and_fails(self):
         target = self.root / "partial-capture"
         runs = self.root.parent / "runs"
