@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "8c511cef45754a6f36366b164e88aa6a55a08d33",
+  "assessment_basis": "parent_commit",
+  "branch": "dependabot/cargo/services/pdf-render/cargo-e96e393ce5",
+  "task": "FR-A04 update the font lookup dependency and its fork verification record.",
+  "previous_score": 46,
+  "summary": "The PDF renderer remains under evaluation. The four registry archives matched their lockfile digests. The upstream fork archives stayed unchanged. Verification now covers the font manifest, two linked notices and one additional unsafe expression in phf_shared. The renderer passed 32 host tests, 12 vendor tests and the freestanding build. The existing future-compatibility warnings remain. No new native rendering or hardware acceptance."
+}
