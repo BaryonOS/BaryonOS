@@ -1,5 +1,13 @@
 # J-70 device licence design (D-13) — joint draft
 
+> **Update of 16 December 2026 (late):** the owner decided O-1 to O-4 (section
+> 4). A licence bound to the motherboard is now required to complete a
+> production installation; the notice-only model is rejected. Section 3 below
+> is superseded by
+> [ADR-DEVICE-LICENCE-20261216](../decisions/ADR-DEVICE-LICENCE-20261216.md),
+> which holds the new design, the EU legal constraints (E-1 to E-9) and the
+> counsel questions. Sections 1, 2 and 5 remain as background.
+>
 > Status: **draft for owner review.** Nothing in this document is implemented
 > or approved for implementation. J owns sections 1, 2, 4 and 5; Builder owns
 > section 3. Prices are out of scope (owner decision D-13). Status labels:
@@ -20,8 +28,9 @@ user's own files):
 3. No subscription, mandatory account, telemetry or continuous online
    activation (D-9).
 4. Verification is offline and privacy-preserving.
-5. Ordinary repairs and component changes need no new licence; fair recovery
-   after motherboard replacement; transfer as consumer law requires.
+5. Ordinary repairs and component changes need no new licence; the
+   motherboard is the device boundary (O-3); transfer with the device and as
+   consumer law requires (O-4).
 6. A licensing failure never destroys data, blocks recovery or withholds
    required security updates (D-8, D-13).
 
@@ -34,16 +43,16 @@ user's own files):
 | L-3 | For a one-off supply, the trader supplies updates needed for conformity for the period the consumer may reasonably expect. | Dir. (EU) 2019/770 Art. 8(2)(b) | `checked` 16 Dec 2026 | Same as L-1 for conformity updates, not only security updates. |
 | L-4 | Processing is limited to what is necessary; privacy by design and by default. | Reg. (EU) 2016/679 Art. 5(1)(c), Art. 25 | `checked` (GDPR text held locally) | Nothing leaves the device for verification. The licence record holds no name, e-mail or payment data. A value that ties a licence to a buyer or a device can be personal data: keep it on the device and out of logs. |
 | L-5 | No telemetry and no mandatory account. | Owner decision D-9; [privacy contract](../LOCAL-PRIVACY-CONTRACT.md) | decided | Verification runs fully offline; no "phone home", including on failure. |
-| L-6 | A buyer may resell a downloaded copy licensed for unlimited time; the seller's own copy must become unusable. | CJEU C-128/11 *UsedSoft* | *to verify* (judgment text could not be retrieved on 16 Dec 2026) | Transfer must work without the licensor's ongoing cooperation, or with a procedure that does not depend on the licensor staying in business (Q-16). |
+| L-6 | A buyer may resell a downloaded copy licensed for unlimited time; the seller's own copy must become unusable. | CJEU C-128/11 *UsedSoft* | `checked` 16 Dec 2026 (paragraphs 78–88 and operative part; see ADR E-1) | Transfer must work without the licensor's ongoing cooperation, or with a procedure that does not depend on the licensor staying in business (Q-16). |
 | L-7 | The manufacturer's name and postal or e-mail contact are supplied with the product. | Reg. (EU) 2024/2847 Annex II point 1 | `checked` 16 Dec 2026 | Shown in the licence and recovery screens. |
 | L-8 | Operating systems for consumer computers must meet the accessibility requirements. | Dir. (EU) 2019/882; Warenwetbesluit toegankelijkheidsvoorschriften 2024 art. 2(1)(a) | `checked` (register C-9) | Activation, transfer and recovery flows are keyboard- and screen-reader-accessible. |
 | L-9 | For paid digital content not on a tangible medium, the withdrawal right is lost only once performance has begun, with the consumer's prior express consent, acknowledgement of the loss, and the trader's confirmation on a durable medium. | Dir. 2011/83/EU Art. 16(m), with Art. 7(2) and 8(7) | `checked` 16 Dec 2026 (consolidated text of 27 Sep 2026) | Consent and acknowledgement are collected in the purchase flow, and the seller sends the confirmation at purchase (for example by e-mail). That is a sales-channel duty; the OS itself still needs no account (Q-6). |
 
-**Consequence for failure modes (`judgement`).** Under L-1, L-3, D-8 and D-13,
-an invalid, missing or unverifiable licence may at most cause a visible notice.
-It must not lock files, block export or recovery, stop security or conformity
-updates, or degrade the system after a delay. Whether anything beyond a notice
-is acceptable is owner decision O-1.
+**Consequence for failure modes (`judgement`, revised after O-1).** The
+installer refuses to complete without a valid licence, before any irreversible
+step. On an installed system an invalid or unverifiable licence must still not
+lock files, block export or recovery, stop security or conformity updates, or
+degrade the system after a delay.
 
 **Continuity if the licensor stops (`judgement`).** Recovery after a
 motherboard change and transfer both need someone to issue a new licence
@@ -52,7 +61,14 @@ licensor stops trading. Option to consider: the EULA commits that, if
 licence issuance ends, an update is published that removes the licence check.
 Owner decision O-2; counsel to review.
 
-## 3. Technical design (Builder)
+## 3. Technical design (Builder) — superseded
+
+> **Superseded on 16 December 2026** by owner decisions O-1 to O-4 and
+> [ADR-DEVICE-LICENCE-20261216](../decisions/ADR-DEVICE-LICENCE-20261216.md).
+> The bearer record without device binding below no longer meets O-1 and O-3.
+> It is kept for reference: the key separation (3.1), the structural isolation
+> of the licence state from data and update paths (3.5) and the absence of
+> network traffic (3.6) carry over.
 
 Status: design proposal for owner review. Nothing here is implemented, and no
 licence code is written before the owner approves (D-13). Each answer names
@@ -196,14 +212,14 @@ the owner:
 - **Q-16 remains.** Honour-based deletion on transfer is the open *UsedSoft*
   point for counsel.
 
-## 4. Owner decisions needed
+## 4. Owner decisions (decided 16 December 2026)
 
-| ID | Question | J note |
+| ID | Question | Owner decision |
 |---|---|---|
-| O-1 | What may an unlicensed or unverifiable installation do: full function with a notice only, or less? | Anything beyond a notice needs counsel review against L-1, L-3 and consumer law. |
-| O-2 | What happens to recovery and transfer if licence issuance ever ends? | See "Continuity" above. |
-| O-3 | Which repairs keep "the same device" (disk, motherboard, TPM, full board)? | D-13 already covers ordinary repairs and component changes. |
-| O-4 | Transfer procedure: offline only, or with a licensor step? | L-6 favours a procedure that survives the licensor. |
+| O-1 | What may an unlicensed or unverifiable installation do? | The production installer does not complete without a valid, verifiable, device-bound licence; notice-only is rejected. Compatibility check, licence acquisition and import, installation preparation, recovery and data access stay available. Preview, development and test builds are licensed separately. |
+| O-2 | What happens if licence issuance ends? | Signed perpetual licences verified offline; existing licences stay valid if issuance or the licensor ends. New devices after that are a future owner decision. |
+| O-3 | Which repairs keep "the same device"? | The motherboard is the boundary. CPU, GPU, RAM, storage, power supply, cooling, peripherals, enclosure and firmware updates need no new licence; a TPM reset does not end the licence. Only narrow legal exceptions. |
+| O-4 | Transfer procedure? | TPM-backed identity plus motherboard evidence. The licence follows the device to a new owner; no migration to another computer; controlled reissue only where the law requires it. |
 
 ## 5. Related counsel questions
 

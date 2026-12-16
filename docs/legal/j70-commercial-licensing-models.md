@@ -87,8 +87,10 @@ implements none.
 
 > **Superseded on 16 December 2026 by owner decision D-13:** a one-time
 > licence per device with all compatible upgrades included (S-5) and
-> device-lifetime support (S-4). Item 1 below is kept as history; items 2–4
-> still apply.
+> device-lifetime support (S-4), refined the same day by owner decisions O-1 to
+> O-4: the licence is bound to the motherboard and required to install the
+> production edition (ADR-DEVICE-LICENCE-20261216). Item 1 below is kept as
+> history; items 2–4 still apply.
 
 1. Base model: **major-version licence with paid upgrades**, with a
    published support calendar per major version. It ties the statutory

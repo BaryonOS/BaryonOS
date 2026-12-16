@@ -54,7 +54,8 @@ licence of unlimited duration to install and use the Software on the
 Licensed Device [and in virtual machines on it — counsel], for the use
 permitted by your Licence Type. Repairs and ordinary component changes (for
 example memory, storage, graphics, cooling or power supply) do not require a
-new Licence.
+new Licence. Nor do processor upgrades or firmware updates. A new
+motherboard is a new device (clause 8.3).
 
 3.2 **Personal**: private, non-commercial use by you and members of your
 household. **Professional**: use by you in your trade or profession.
@@ -112,32 +113,44 @@ functions and your access to, export and recovery of your data remain.
 
 ### 8. Transfer
 
-8.1 You may transfer a Personal or Professional Licence to another person,
-with or without the Licensed Device, or move it to a replacement device (for
-example after a motherboard repair), provided that the earlier installation
-is removed or made unusable and, on transfer, the recipient accepts this
-agreement.
-[Counsel to confirm the scope of the *UsedSoft* exhaustion rule, C-128/11.]
+8.1 You may transfer a Personal or Professional Licence to another person
+together with the Licensed Device; the recipient accepts this agreement.
 
-8.2 Business Licences may be transferred only with our written consent, which
+8.2 You may also resell a Personal or Professional Licence on its own. On
+request we then reissue it for the buyer's device, and the Licence on your
+device stops working (one device in, one device out). [Counsel to confirm the
+scope of the *UsedSoft* exhaustion rule, C-128/11 (ADR-DEVICE-LICENCE-20261216,
+CQ-1).]
+
+8.3 A new motherboard is a new device and needs a new Licence, except that we
+reissue the Licence free of charge where the motherboard was replaced under
+the hardware seller's warranty, or where our licence verification wrongly
+refuses the Licensed Device. Moving the Licence to another computer you own is
+not otherwise permitted. [Counsel: CQ-2 and CQ-4.]
+
+8.4 Business Licences may be transferred only with our written consent, which
 we will not withhold unreasonably.
 
 ### 9. Licence verification
 
-9.1 [Owner decision D-13; mechanism to follow the
-[device licence design](j70-device-licence-design.md): the Software verifies a
-licence file signed by us locally on your device. It does not contact us to
-verify the Licence, sends no usage data and keeps working without a network
-connection.] Any change to this mechanism requires a new version of this
-agreement.
+9.1 [Owner decisions D-13 and O-1 to O-4; mechanism to follow
+ADR-DEVICE-LICENCE-20261216: the Software can be installed only with a
+Licence signed by us and bound to the Licensed Device, verified locally on your
+device. After the Licence is first issued, verification needs no network
+connection, does not contact us and sends no usage data.] Any change to this
+mechanism requires a new version of this agreement.
 
-9.2 If verification fails, the Software informs you, continues to give you
-access to your own data and to recovery, and keeps receiving security
-Updates. It never deletes or locks your data.
+9.2 Without a valid Licence you can still check hardware compatibility,
+obtain or import a Licence, prepare the installation, use recovery and access
+your own data. A failed verification never deletes or locks your data.
 
-9.3 [Depends on owner decision O-2 in the device licence design: if we stop
-issuing licence records for recovery or transfer, we will publish an Update
-that removes the licence check.]
+9.3 If verification fails on an installed Licensed Device (for example after a
+security chip is reset or replaced), the Software keeps giving you access to
+your own data and to recovery and keeps receiving security Updates while the
+Licence is re-bound.
+
+9.4 Existing Licences stay valid if we stop issuing new Licences. [Counsel:
+reissue under clauses 8.2 and 8.3 after issuance ends, CQ-3.]
 
 ### 10. Withdrawal and refunds (consumers)
 
@@ -193,8 +206,13 @@ clause 16.3.]
   D-13, 16 December 2026; no paid upgrades, S-5).
 - Clause 7.2 follows the consumer's failure-to-install rule (Dir. (EU)
   2019/770 Art. 8(3); BW 7:50ae).
-- Clause 8 attempts to respect exhaustion for perpetual licences; a total
-  resale ban would likely be unenforceable for consumers in the EU.
-- Clause 9 must match the implemented mechanism exactly; it is a security and
-  privacy boundary owned by B and Builder.
+- Clause 8 follows owner decisions O-3 and O-4 (the motherboard is the device
+  boundary; the licence follows the device) and keeps the narrowest
+  alternatives the law may require: resale reissue for *UsedSoft* and
+  conformity reissue for Dir. (EU) 2019/770 (ADR-DEVICE-LICENCE-20261216, E-1
+  and E-4). A total resale ban would likely be unenforceable for consumers in
+  the EU.
+- Clause 9 must match the implemented mechanism exactly. Builder owns the
+  mechanism; the device binding and installer gate are stated before purchase
+  (Dir. 2011/83/EU Art. 6(1)(r), (s)).
 - Clause 11.2 and 12.1 business terms need commercial review.
