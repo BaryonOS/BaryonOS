@@ -211,6 +211,26 @@ mod service {
     }
 
     #[test]
+    fn rebind_serves_only_the_replacement_compositor() {
+        let mut service = ready();
+        let request = Request {
+            op: OP_GET,
+            id: 2,
+            epoch: 9,
+            value: 0,
+        };
+        service.rebind(PEER + 1);
+        let get = request.encode();
+        assert_eq!(service.handle(PEER, 0, TAG, &get), None, "the old PID");
+        let reply = service.handle(PEER + 1, 0, TAG, &get).unwrap();
+        // The committed value survives the replacement.
+        assert_eq!(
+            parse_reply(&reply, request),
+            Some((COMMITTED, encode(first(0))))
+        );
+    }
+
+    #[test]
     fn decode_round_trips_and_is_strict() {
         for settings in [first(0), first(1), second(0), second(1), defaults()] {
             assert_eq!(decode(encode(settings)), Some(settings));

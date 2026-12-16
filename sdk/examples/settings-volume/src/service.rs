@@ -12,6 +12,10 @@
 //! - 72, 80: receive and send endpoint handles of the compositor channel
 //! - 184: compositor PID, the only accepted sender
 //!
+//! The service outlives a compositor replacement: the kernel keeps word 72 and
+//! rewrites words 80 and 184 for the new compositor, so both are re-read for
+//! every request. A stale reply endpoint only makes that reply fail.
+//!
 //! Report words: 8 tick counter, 40 = 1 once serving (0x100 + step on
 //! failure), 240 failing step, 480 requests answered, 488 requests dropped.
 
@@ -136,12 +140,12 @@ fn run() -> ! {
     let client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
     let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
     let from = ReceiveEndpoint::from_handle(endpoint(72, 5));
-    let to = SendEndpoint::from_handle(endpoint(80, 6));
     support::put(40, 1);
     loop {
         tick();
         match native::receive(from) {
             Ok(message) => {
+                service.rebind(support::word(184));
                 let answer = service.handle(
                     message.sender(),
                     message.cap_count(),
@@ -152,7 +156,7 @@ fn run() -> ! {
                     let _ = native::close_received_caps(&message);
                 }
                 if let Some(body) = answer {
-                    reply(to, &body);
+                    reply(SendEndpoint::from_handle(endpoint(80, 6)), &body);
                 }
                 support::put(480, service.served());
                 support::put(488, service.dropped());

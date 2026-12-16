@@ -172,6 +172,11 @@ impl<M: SettingsMedia> Service<M> {
         service
     }
 
+    /// A replacement compositor has a new PID: from now on only it is served.
+    pub fn rebind(&mut self, compositor: u64) {
+        self.compositor = compositor;
+    }
+
     pub fn generation(&self) -> Result<u64, Error> {
         self.store.generation()
     }
