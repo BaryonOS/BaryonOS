@@ -12,9 +12,12 @@ No shared SDK manifest, lockfile or UI code is modified.
 
 ## Typed values and acknowledgement
 
-Schema 1 contains `Theme::{System, Light, Dark}`, integer text scale from 75 to
-300 percent inclusive, and a reduced-motion boolean. `Settings::new` validates
-the scale; all fields are private. No implicit/default settings are loaded.
+Schema 2 contains `Theme::{System, Light, Dark}`, integer text scale from 75 to
+300 percent inclusive, a reduced-motion boolean and a separate
+`Contrast::{Standard, High}` setting (not a theme). `Settings::new` validates
+the scale and yields `Standard` contrast; `with_contrast` sets it. Schema 1
+records still decode, with `Standard` contrast, and the next commit writes
+schema 2; all fields are private. No implicit/default settings are loaded.
 This is a bounded storage profile, not a UI/accessibility acceptance decision.
 
 `SettingsStore::new` has no usable current state. Explicit `initialize(media,
@@ -80,7 +83,8 @@ Each slot has the following fixed little-endian encoding:
 | 64–95 | SHA-256 of bytes 0–63 |
 
 An eight-byte settings encoding is: theme byte (0/1/2), reduced-motion byte
-(0/1 only), `u16` text scale, then four zero reserved bytes. Unknown flags,
+(0/1 only), `u16` text scale, a contrast byte (0 = Standard, 1 = High; schema 1
+requires zero) and three zero reserved bytes. Unknown flags,
 invalid values, zero generation and nonzero reserved bytes are invalid even
 with a matching checksum. Each operation uses bounded fixed buffers; no allocator,
 parsing of arbitrary collections, network or real-disk action is involved.

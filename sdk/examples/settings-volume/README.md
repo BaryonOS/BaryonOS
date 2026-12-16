@@ -31,7 +31,7 @@ words, never from the app.
   never claims a commit that is not acknowledged.
 
 Report words written by the app: 480 = generation, 488 = canonical 8-byte
-settings encoding as a little-endian `u64`, 496 = status, then 40 = 1 and exit 0.
+settings encoding as a little-endian `u64` (bit 32 = high contrast), 496 = status, then 40 = 1 and exit 0.
 
 | Status (word 496) | `settings_core::Error` |
 |---|---|
@@ -63,9 +63,9 @@ word 112 selects the case.
   reported in word 496 and is not an app failure. The kernel mounts the image
   read-only and fails on any broker write or flush.
 
-Per-domain values: domain 0 uses S1 = Light/100 %/motion and
-S2 = Dark/150 %/reduced motion. Domain 1 uses S1 = System/125 %/motion and
-S2 = Light/200 %/reduced motion.
+Per-domain values: domain 0 uses S1 = Light/100 %/motion/standard contrast and
+S2 = Dark/150 %/reduced motion/high contrast. Domain 1 uses S1 = System/125 %/
+motion/high contrast and S2 = Light/200 %/reduced motion/standard contrast.
 
 ## Runner and oracle
 

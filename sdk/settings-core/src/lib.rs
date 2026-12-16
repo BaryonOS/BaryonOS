@@ -6,7 +6,9 @@
 
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
+/// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
+const SCHEMA_V1: u32 = 1;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -20,15 +22,24 @@ pub enum Theme {
     Dark,
 }
 
+/// A user setting on top of the theme, not a separate accessibility theme.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Contrast {
+    #[default]
+    Standard,
+    High,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     theme: Theme,
     text_scale_percent: u16,
     reduced_motion: bool,
+    contrast: Contrast,
 }
 
 impl Settings {
-    /// This first schema deliberately contains only appearance/accessibility.
+    /// Appearance/accessibility values; contrast defaults to `Standard`.
     pub const fn new(
         theme: Theme,
         text_scale_percent: u16,
@@ -43,7 +54,16 @@ impl Settings {
             theme,
             text_scale_percent,
             reduced_motion,
+            contrast: Contrast::Standard,
         })
+    }
+
+    pub const fn with_contrast(self, contrast: Contrast) -> Self {
+        Self { contrast, ..self }
+    }
+
+    pub const fn contrast(self) -> Contrast {
+        self.contrast
     }
 
     pub const fn theme(self) -> Theme {
@@ -251,17 +271,27 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
     };
     bytes[1] = u8::from(settings.reduced_motion);
     bytes[2..4].copy_from_slice(&settings.text_scale_percent.to_le_bytes());
+    bytes[4] = match settings.contrast {
+        Contrast::Standard => 0,
+        Contrast::High => 1,
+    };
     bytes
 }
 
-fn decode_settings(bytes: &[u8]) -> Option<Settings> {
+fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     let theme = match bytes[0] {
         0 => Theme::System,
         1 => Theme::Light,
         2 => Theme::Dark,
         _ => return None,
     };
-    if bytes[1] > 1 || bytes[4..].iter().any(|byte| *byte != 0) {
+    // Schema 1 reserved byte 4, so it must be zero there and means Standard.
+    let contrast = match (version, bytes[4]) {
+        (_, 0) => Contrast::Standard,
+        (SCHEMA_VERSION, 1) => Contrast::High,
+        _ => return None,
+    };
+    if bytes[1] > 1 || bytes[5..].iter().any(|byte| *byte != 0) {
         return None;
     }
     Settings::new(
@@ -270,6 +300,7 @@ fn decode_settings(bytes: &[u8]) -> Option<Settings> {
         bytes[1] != 0,
     )
     .ok()
+    .map(|settings| settings.with_contrast(contrast))
 }
 
 fn encode(record: Record) -> [u8; SLOT_LEN] {
@@ -295,7 +326,7 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         return Ok(Probe::Bad);
     }
     let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| Error::Corrupt)?);
-    if version != SCHEMA_VERSION {
+    if version != SCHEMA_VERSION && version != SCHEMA_V1 {
         return Err(Error::UnsupportedVersion);
     }
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);
@@ -308,11 +339,11 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
     {
         return Ok(Probe::Bad);
     }
-    let Some(current) = decode_settings(&bytes[24..32]) else {
+    let Some(current) = decode_settings(&bytes[24..32], version) else {
         return Ok(Probe::Bad);
     };
     let previous = if bytes[12] == 1 {
-        let Some(previous) = decode_settings(&bytes[32..40]) else {
+        let Some(previous) = decode_settings(&bytes[32..40], version) else {
             return Ok(Probe::Bad);
         };
         Some(previous)
