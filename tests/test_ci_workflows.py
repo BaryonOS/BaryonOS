@@ -1203,7 +1203,6 @@ class WorkflowContractTests(unittest.TestCase):
         step, = [s for s in job["steps"] if "dnsmasq-base" in s.get("run", "")]
         self.assertNotIn("continue-on-error", step)
         self.assertNotIn("if", step)
-        self.assertNotIn("if", step)
         version = step["env"]["DNSMASQ_VERSION"]
         self.assertRegex(version, r"^[0-9][0-9a-z.+~-]+$")
         # Exercise only this step with a private temporary directory and fake package commands.
@@ -1252,7 +1251,6 @@ dnsmasq() { :; }
             if "tools/run_network_dhcp.py" in tokens:
                 self.assertNotIn("if", step)
                 self.assertNotIn("continue-on-error", step)
-        self.assertNotIn("if", step)
                 self.assertEqual(step["env"], {"CARGO_NET_OFFLINE": "true"})
                 case = tokens[tokens.index("--case") + 1]
                 self.assertEqual(tokens[0], f'NOS_BUILD_DIR=$GITHUB_WORKSPACE/build/n02-ci-{case}')
@@ -2539,7 +2537,6 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertNotIn("continue-on-error", job)
         for step in job["steps"]:
             self.assertNotIn("continue-on-error", step)
-        self.assertNotIn("if", step)
         native, = [step for step in job["steps"]
                    if step.get("name") == "Actual QMP keys, mouse and exact pixels for the Materiaal chain"]
         self.assertNotIn("if", native)
@@ -2738,7 +2735,6 @@ class SessionPrincipalGateTests(unittest.TestCase):
         self.assertLess(step["run"].index("tools/build.py --kernel-feature test-session-principal\n"),
                         step["run"].index("tools/run_session_principal.py --case normal\n"))
         self.assertNotIn("continue-on-error", step)
-        self.assertNotIn("if", step)
         self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
 
 
@@ -3903,7 +3899,6 @@ class CiImpactShadowTests(unittest.TestCase):
         })
         self.assertNotIn("continue-on-error", step)
         self.assertNotIn("if", step)
-        self.assertNotIn("if", step)
         run = step["run"].splitlines()
         order = [
             "--test oracle_images",
@@ -3941,7 +3936,6 @@ class CiImpactShadowTests(unittest.TestCase):
         step, = [s for s in steps if "tools/privacy_diff_scan.py" in s.get("run", "")]
         self.assertEqual(step["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
         self.assertNotIn("continue-on-error", step)
-        self.assertNotIn("if", step)
         self.assertNotIn("|| true", step["run"])
         self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
@@ -4084,7 +4078,6 @@ class CiImpactShadowTests(unittest.TestCase):
             with self.subTest(step=step.get("name")):
                 self.assertNotIn("${{", step.get("run", ""))
                 self.assertNotIn("continue-on-error", step)
-        self.assertNotIn("if", step)
                 for value in step.get("env", {}).values():
                     self.assertRegex(value, r"^\$\{\{ inputs\.[a-z-]+ \}\}$")
         run = steps[0]["run"]
