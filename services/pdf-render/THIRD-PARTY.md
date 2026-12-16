@@ -1,6 +1,6 @@
 # PDF render third-party notices
 
-This register covers the crates compiled into the `no_std` `pdf-render` build (FR-A04) for target `x86_64-unknown-none`, with the default features of `services/pdf-render/Cargo.toml`. Exact `Cargo.lock` checksums bind the reviewed crates. Build-time-only procedural macros and their dependencies are not part of the binary and are not listed. `Cargo.lock` also pins glifo 0.5.0, skrifa 0.49.0 and read-fonts 0.46.0; these are not built.
+This register covers the crates compiled into the `no_std` `pdf-render` build (FR-A04) for target `x86_64-unknown-none`, with the default features of `services/pdf-render/Cargo.toml`. Exact `Cargo.lock` checksums bind the reviewed crates. Build-time-only procedural macros and their dependencies are not part of the binary and are not listed. `Cargo.lock` also pins the optional glifo 0.6.0 dependency, which is absent from the compiled graph.
 
 ## Forked Hayro crates
 
@@ -371,6 +371,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## etagere 0.3.1
+
+Source: https://static.crates.io/crates/etagere/etagere-0.3.1.crate
+SHA-256: `482e9b9608874cd691324c61fcc7cc796cf3f7d309b4a6ba4291e240e158fc6f`
+Selected licence: MIT (upstream file `LICENSE-MIT`).
+
+The MIT License (MIT)
+
+Copyright (c) 2020 Nicolas Silva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ## euclid 0.22.14
@@ -1431,10 +1459,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-## vello_common 0.4.0
+## vello_common 0.5.0
 
-Source: https://static.crates.io/crates/vello_common/vello_common-0.4.0.crate
-SHA-256: `6d9447018538224861c1bd825471dcc67ffa973c97de666bf6296b72dbb2f166`
+Source: https://static.crates.io/crates/vello_common/vello_common-0.5.0.crate
+SHA-256: `174bb29766b3db7ed643b6355331752d1efc22c196f809120a963dd9d4ec0764`
 Selected licence: MIT (upstream file `LICENSE-MIT`).
 
 Copyright 2020 the Vello Authors
@@ -1464,10 +1492,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-## vello_cpu 0.4.0
+## vello_cpu 0.5.0
 
-Source: https://static.crates.io/crates/vello_cpu/vello_cpu-0.4.0.crate
-SHA-256: `5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf`
+Source: https://static.crates.io/crates/vello_cpu/vello_cpu-0.5.0.crate
+SHA-256: `4ae9fbd409e3130cedb84ba0ffbd473e41d2031698520faa053bcafd2bfe4fe5`
 Selected licence: MIT (upstream file `LICENSE-MIT`).
 
 Copyright 2020 the Vello Authors

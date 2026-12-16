@@ -1234,14 +1234,14 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
 Record: #667 issuecomment-7342147227, part 2. Public workflows never reach the project owner's private
 infrastructure. `tests/test_ci_workflows.py::PublicInfrastructureIsolationTests` (host-quality) enforces it:
 
-- every job runs on a GitHub-hosted label (`ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-slim`) or on the single
-  guarded expression for the GitHub-hosted larger runner `baryon-heavy-16` (`HeavyRunnerRoutingTests`);
-  label lists, runner groups and `self-hosted` are rejected; a job may call only a local reusable workflow
-  (`./.github/workflows/`), which is checked by the same tests;
-- only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN` and the variable `BARYON_HEAVY_ENABLED` may be
-  referenced (case-insensitive); `secrets: inherit` and any other use of `secrets` or `vars` inside an expression
-  (`${{ }}` or a bare `if:`, read from the raw text and after YAML escapes are decoded) than `<context>.<NAME>`
-  are rejected, so serialising, filtering, indexing or passing the whole context fails;
+- every job uses a literal standard GitHub-hosted label (`ubuntu-24.04`, `ubuntu-26.04` or `ubuntu-slim`).
+  The project owner restricts CI to free standard runners. This also applies to
+  manual runs. The native window-session matrix uses `ubuntu-24.04` for every leg. The tests reject
+  runner expressions, label lists, groups and self-hosted runners. Reusable workflows must be local
+  (`./.github/workflows/`) and pass the same checks.
+- workflows may reference only the secrets `GITHUB_TOKEN` and `BARYON_PROJECTS_TOKEN`. They may not
+  reference configuration variables. The tests check expressions and bare conditions in both raw text
+  and decoded YAML. They reject secret inheritance, whole contexts and indirect references.
 - no inline `run` script or action reference uses SSH, tunnel, relay or listening-socket tooling (scripts
   called from a step are reviewed like any other code, not by this test);
 - workflow triggers come from an allowlist (`pull_request`, `merge_group`, `push`, `schedule`, `workflow_dispatch`,
