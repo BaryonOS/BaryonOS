@@ -25,7 +25,7 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::Queue,
-    network, retirement,
+    network, quantum, retirement,
     scene::{Damage, Scene, MAX_PIXELS},
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
@@ -376,6 +376,7 @@ fn run() -> ! {
     let mut app_pointer_capture: Option<usize> = None;
     let mut app_pointer_hover: Option<usize> = None;
     let mut input_backlog = false;
+    let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     loop {
         // One clock read for this turn's shell clock and input polling; a
@@ -534,6 +535,14 @@ fn run() -> ! {
                 match effect.command {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
+                    }
+                    ShellCommand::RunQuantum => {
+                        if Outgoing::new(CONTROL, &[quantum::RUN])
+                            .and_then(|message| native::send(boot.registry, &message))
+                            .is_err()
+                        {
+                            scene.shell.quantum_update(&[quantum::FAILED]);
+                        }
                     }
                     ShellCommand::Shutdown => send(
                         boot.registry,
@@ -839,6 +848,20 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if scene.shell.quantum_update(message.payload()) {
+                    if message.payload()[0] == quantum::RESULT {
+                        quantum_results = quantum_results.saturating_add(1);
+                        support::put(920, quantum_results);
+                    }
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
+                if message.payload().first() == Some(&quantum::RESULT) {
+                    // Repaint the failure notice without counting a completion.
+                    rejected += 1;
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
                 if let &[11, slot, kind @ (0 | 1)] = message.payload() {
                     let index = usize::from(slot);
                     if index < boot.app_count {

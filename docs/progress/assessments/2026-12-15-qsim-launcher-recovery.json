@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "0b39ba627dc37a479b9ea3d12f97b80c8e83a1b2",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 preserve launcher announcements, bounded results and retirement",
+  "previous_score": 46,
+  "summary": "The launcher retains focus and reports busy status in English and Dutch. Invalid results allow retry. Native jobs completed in 91 and 83 ticks. The normal gate rejected each isolated early exit, failure and timeout, with the session alive after retirement. The five-surface 2x scene exceeds the current pixel budget. No default desktop, QPU or physical acceptance."
+}

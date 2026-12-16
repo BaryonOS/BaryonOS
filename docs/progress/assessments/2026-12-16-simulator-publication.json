@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "a60ce2d99769188c23ed1a6f71ffde388bb104a1",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "Retire interrupted work and wait for both local simulator reports",
+  "previous_score": 46,
+  "summary": "FR-L04 remains open. Init retries availability at most once per tick and retires unfinished work after compositor loss. The reference guest passed with exit 33. Two desktop jobs passed with guest exit 0. Delaying the second report by 250 ticks reproduced premature sampling before the fix. Both runs now show all reference cases. Separate exit, failure and expiry probes preserved shutdown and failed the normal gate. No physical QPU, unrestricted input or hardware claim."
+}

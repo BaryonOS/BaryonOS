@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "1a2c48812901a5d91037ced1f708e1cee8af6984",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/quantum-desk-1215",
+  "task": "Launch bounded local quantum simulations from the desktop",
+  "previous_score": 46,
+  "summary": "The standalone L02 run native-qsim-job-19590fb14e exited 33. In the opt-in QEMU profile, window-qsim-7e653626fbd4426195358f9a169935d1 ran two requests from the launcher and shut down via guest S5 with raw exit 0. Host regressions cover cancelled shutdown, result retry, compositor replacement and order relative to key erasure. This is a fixed local simulator workload, without arbitrary circuit entry or hardware validation. No criterion or score change."
+}
