@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "d7a822a84b15db0492b860168598ab29407b558c",
+  "source_commit": "242f08b6e892d27f72b759091cf230e262b6a06a",
   "assessment_basis": "tested_branch_commit",
   "branch": "claude/volume-domain2-1198",
   "task": "Add volume domain 2 for desktop settings as table format v4 with a private chunk pool, and keep the native volume service within its 64 KiB stack (#1198 part D, slice 1).",
