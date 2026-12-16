@@ -407,6 +407,10 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
         );
         assert_eq!(disk.settled(), image, "{stray}");
     }
+    // A clean unmarked v4 volume still mounts empty under the full scope.
+    let mut clean = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(service.mount_scoped(&mut clean, VOLUME_SECTORS_V4), Ok(()));
 }
 
 // ------------------------------------------------------------ required test 6
