@@ -1288,6 +1288,19 @@ dnsmasq() { :; }
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
 
+    def test_native_system_fetches_independent_manifests_before_offline_tests(self):
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        for manifest in ("drivers/tpm-crb/Cargo.toml", "sdk/examples/input-service/Cargo.toml"):
+            with self.subTest(manifest=manifest):
+                fetch = f"cargo +1.100.0 fetch --locked --manifest-path {manifest}"
+                test = f"cargo +1.100.0 test --offline --locked --manifest-path {manifest}"
+                prepare, = [i for i, step in enumerate(steps) if fetch in step.get("run", "").splitlines()]
+                verify, = [i for i, step in enumerate(steps) if test in step.get("run", "").splitlines()]
+                self.assertLess(prepare, verify)
+                for i in (prepare, verify):
+                    self.assertNotIn("if", steps[i])
+                    self.assertNotIn("continue-on-error", steps[i])
+
     def test_native_system_joins_independent_network_suites_before_capture(self):
         # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
