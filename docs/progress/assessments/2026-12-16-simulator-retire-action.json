@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "83e30f20f3d850b0e4478aee15f794c0f9f3103b",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 remove the unavailable simulator action after the execution deadline.",
+  "previous_score": 46,
+  "summary": "L02 is unchanged. The five-app desktop completed two jobs in 88 and 83 ticks. In a separate no-reply QEMU fixture the normal gate refused the job, 102 frames were reclaimed and the unavailable action stayed absent on reopening the menu. Retry after an unaccepted submission remained possible. Both locales passed the window-session tests. This is local simulator evidence only. Hosted review and native integration remain open."
+}
