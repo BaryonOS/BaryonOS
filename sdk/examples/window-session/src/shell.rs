@@ -461,6 +461,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return true;
         }
         if payload == [AVAILABLE] && self.app_count == 5 && self.quantum.is_none() {
+            // The new row sits before Back: keep Back focused and drop a
+            // press whose target row moves.
+            if self.page == Page::Launcher {
+                if self.focus == self.app_count {
+                    self.focus += 1;
+                }
+                self.cancel_pointer();
+            }
             let mut line = TextBuf::new();
             line.set(UI.launcher_hint);
             self.quantum = Some(line);

@@ -444,3 +444,66 @@ fn unsent_work_fails_once_without_retiring_the_execution_pair() {
         jobs.dispatch(213, |_| panic!("stale compositor"));
     }
 }
+
+#[test]
+fn closed_execution_pair_retires_instead_of_failing() {
+    use nieuw_os_sdk_runtime::Error;
+    for error in [Error::Kernel(-9), Error::Kernel(-10)] {
+        let mut jobs = Jobs::default();
+        jobs.advertise(3, 1, |_| true);
+        jobs.queue(3, 10).unwrap();
+        assert!(jobs.dispatch(10, |_| Err(error)));
+        assert!(!jobs.advertised_to(3));
+        let mut delivered = 0;
+        jobs.deliver(3, true, |bytes| {
+            assert_eq!(bytes, [RETIRED]);
+            delivered += 1;
+            true
+        });
+        assert_eq!(delivered, 1);
+        assert!(!jobs.pending());
+    }
+    // An ordinary refusal keeps the pair and reports FAILED.
+    let mut jobs = Jobs::default();
+    jobs.queue(3, 10).unwrap();
+    assert!(!jobs.dispatch(10, |_| Err(Error::Kernel(-1))));
+}
+
+#[test]
+fn late_availability_keeps_back_focused() {
+    use nieuw_os_window_session::{
+        quantum::AVAILABLE,
+        shell::{Command, Page, Shell},
+    };
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let (w, h, scale) = (1280, 720, 1);
+    let mut shell = Shell::new(false);
+    assert!(shell.configure_apps(5));
+    shell.open(Page::Launcher);
+    let key = |shell: &mut Shell, key| {
+        shell
+            .key(
+                KeyboardEvent {
+                    action: KeyAction::Press,
+                    key,
+                    modifiers: KeyboardModifiers::default(),
+                },
+                w,
+                h,
+                scale,
+            )
+            .command
+    };
+    for _ in 0..5 {
+        key(&mut shell, PhysicalKey::Down);
+    }
+    assert_eq!(shell.focus(), 5);
+    assert!(shell.quantum_update(&[AVAILABLE]));
+    let controls = shell.controls(w, h, scale);
+    assert_eq!(
+        controls[shell.focus()].unwrap().label,
+        nieuw_os_graphics::text::labels::UI.back_desktop
+    );
+    assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::None);
+    assert_eq!(shell.page(), Page::Desktop);
+}
