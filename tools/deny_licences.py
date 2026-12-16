@@ -60,9 +60,10 @@ def selected(changed: list[str], roots: list[str]) -> list[str]:
     return [root for root in roots if root in hits]
 
 
-def git_lines(*args: str) -> list[str]:
+def git_lines(command: str, *args: str) -> list[str]:
     # -z keeps paths with special characters unquoted; surrogateescape keeps non-UTF-8 path bytes round-trippable.
-    output = subprocess.run(["git", *args, "-z"], check=True, capture_output=True, text=True,
+    # It goes right after the subcommand, so it is never read as a path after a revision.
+    output = subprocess.run(["git", command, "-z", *args], check=True, capture_output=True, text=True,
                             encoding="utf-8", errors="surrogateescape").stdout
     return [path for path in output.split("\0") if path]
 
@@ -74,7 +75,8 @@ def main() -> int:
     args = parser.parse_args()
     # --no-renames lists a renamed lockfile under its old path too, so a lockfile moved away counts as removed.
     changed = git_lines("diff", "--name-only", "--no-renames", args.base, args.head)
-    tracked = git_lines("ls-files")
+    # The tracked files of the revision being diffed, not of whatever checkout runs the gate.
+    tracked = git_lines("ls-tree", "-r", "--name-only", args.head)
     removed = removed_lockfiles(changed, tracked)
     for path in removed:
         print(f"::error title=Licence gate::{path} was removed while its Cargo.toml remains; "

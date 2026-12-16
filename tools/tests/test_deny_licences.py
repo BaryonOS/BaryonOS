@@ -85,8 +85,8 @@ class GitRepositoryTests(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def run_gate(self):
-        argv = ["deny_licences.py", "--base", self.base, "--head", "HEAD"]
+    def run_gate(self, head="HEAD"):
+        argv = ["deny_licences.py", "--base", self.base, "--head", head]
         with unittest.mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
             return deny_licences.main(), out.getvalue()
 
@@ -94,6 +94,14 @@ class GitRepositoryTests(unittest.TestCase):
         self.git("mv", "Cargo.lock", "Cargo.lock.old")
         self.commit("move the lockfile away")
         status, out = self.run_gate()
+        self.assertEqual(status, 1)
+        self.assertIn("Cargo.lock was removed", out)
+
+    def test_tracked_files_come_from_the_head_revision_not_the_checkout(self):
+        (self.repo / "Cargo.lock").unlink()
+        head = self.commit("remove the lockfile")
+        self.git("checkout", "-q", self.base)  # this checkout still tracks Cargo.lock
+        status, out = self.run_gate(head)
         self.assertEqual(status, 1)
         self.assertIn("Cargo.lock was removed", out)
 
