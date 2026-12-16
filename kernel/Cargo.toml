@@ -138,7 +138,7 @@ native-window-session-probe = ["native-window-session"]
 # the kernel only reads its lease report into a read-only status record.
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
-native-window-session-net = ["native-window-session", "native-system-tcp", "native-net-link"]
+native-window-session-net = ["native-window-session", "native-system-tcp", "native-net-link", "tpm-crb-core"]
 # C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
 # N02 client profile (word 176 = 1) and slots 9 and 10 hold two IPC-only
 # clients. App A resolves through libslirp DNS under its UDP/53 grant and gets
@@ -185,7 +185,9 @@ monotonic-clock = ["milestone-m3"]
 # Optional bounded IPC waits; no legacy profile changes its ABI or idle path.
 ipc-wait = ["milestone-m4", "monotonic-clock"]
 native-ipc-wait = ["native-sdk-app", "ipc-wait"]
-native-tpm-crb = ["native-ipc-wait", "dep:nieuw-os-tpm-crb"]
+# The CRB transport alone; the product window session uses it without the TEST manifest.
+tpm-crb-core = ["dep:nieuw-os-tpm-crb"]
+native-tpm-crb = ["native-ipc-wait", "tpm-crb-core"]
 test-tpm-crb-absent = ["native-tpm-crb"]
 # B02 box 2 slice 1: the `0xB0` anchor_read arm over the CRB fixture (REL-05 S7, domain 0).
 native-tpm-s7-anchor = ["native-tpm-crb"]
