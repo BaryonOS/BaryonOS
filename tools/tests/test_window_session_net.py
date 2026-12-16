@@ -638,6 +638,22 @@ class MachineShape(unittest.TestCase):
         self.assertEqual(runner.report_name("no-nic"), "window-session-net-no-nic-report.json")
         self.assertEqual(runner.report_name("default", "vm-fr", "swtpm-crb"),
                          "window-session-net-vm-fr-swtpm-crb-report.json")
+        self.assertEqual(runner.report_name("default", "vm-fr", "swtpm12-crb"),
+                         "window-session-net-vm-fr-swtpm12-crb-report.json")
+
+    def test_tpm_option_selects_the_swtpm_family(self):
+        import run_tpm
+        for option, tpm2 in (("swtpm-crb", True), ("swtpm12-crb", False)):
+            with self.subTest(option=option), \
+                    mock.patch.object(run_tpm, "backend") as backend, \
+                    mock.patch.object(runner, "require_isolation") as isolated, \
+                    mock.patch.object(runner, "publish_json") as published, \
+                    mock.patch.object(runner, "run_shaped", return_value={"passed": True}):
+                runner.run(1, Path("b"), Path("v"), [], tpm=option)
+                self.assertEqual(backend.call_args.kwargs, {"tpm2": tpm2})
+                isolated.assert_called_once_with([])
+                # Republished after swtpm stopped, under the shape-specific name.
+                self.assertEqual(published.call_args.args[0].name, f"window-session-net-{option}-report.json")
 
     def test_wrapper_passes_only_non_default_options(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:

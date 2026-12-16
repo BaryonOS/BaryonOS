@@ -89,7 +89,7 @@ SETTLE_S = 5.0
 # "vm-fr" is the VM-FR CPU and machine (docs/FULL-TEST-RELEASE.md) at 2 GiB, which fits a
 # standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
 SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
-TPMS = ("none", "swtpm-crb")
+TPMS = ("none", "swtpm-crb", "swtpm12-crb")  # swtpm12-crb: TPM 1.2 behind CRB, a negative case
 
 
 def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
@@ -332,17 +332,20 @@ def require_isolation(parent_namespaces: list[str]) -> None:
 
 def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default",
         shape: str = "default", tpm: str = "none") -> dict:
+    require_isolation(parent_namespaces)  # before swtpm starts
     if tpm == "none":
         return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, None, tpm)
     from run_tpm import backend  # only the TPM path needs swtpm
     record: dict = {}
-    with backend(record) as control:
-        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
+    with backend(record, tpm2=tpm == "swtpm-crb") as control:
+        report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
+    # Republish once swtpm has stopped, so the report carries its exit status and log hash.
+    publish_json(BUILD / report_name(case, shape, tpm), report)
+    return report
 
 
 def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
                shape: str, tpm, tpm_option: str) -> dict:
-    require_isolation(parent_namespaces)
     private_path(BUILD)
     frozen = source_hash()
     feature = validate_build(frozen, case)["kernel_feature"]
@@ -581,7 +584,8 @@ def main(argv: list[str] | None = None) -> int:
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
-    parser.add_argument("--tpm", choices=TPMS, default="none", help="swtpm-crb: attach a fresh swtpm as a CRB TPM")
+    parser.add_argument("--tpm", choices=TPMS, default="none",
+                        help="swtpm-crb: attach a fresh TPM 2.0 swtpm as a CRB TPM; swtpm12-crb: a TPM 1.2 one")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.inside:
