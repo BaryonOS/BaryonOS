@@ -6,6 +6,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from common import ROOT, BUILD, save_json, sha256, source_hash
+from capture_gate import local_stream_hashes
 from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from m6_disk import Volume, synthetic_initial, verify_volume
 from run_m6 import (BOOT, FAILURES, UNKNOWN, WINDOWS_CRASH_EXIT, normal_success,
@@ -80,11 +81,12 @@ def raw_checks(directory, report, frozen, build_root):
     if (inside_run(report["run_directory"], build_root) != directory or report.get("passed") is not True
             or report["source_fingerprint_version"] != 3 or report["source_sha256"] != frozen):
         raise ValueError(f"M6a run/source binding failed: {directory}")
+    hashes = report if "volume_path" in report else local_stream_hashes(directory, report)
     for name, key in (("serial.txt", "stdout"), ("stderr.txt", "stderr")):
         raw = capture_source(directory/name, directory).read_bytes()
         if raw.decode("utf-8", "replace") != report[key]:
             raise ValueError(f"Changed raw output: {directory/name}")
-        if hashlib.sha256(raw).hexdigest() != report.get(name.split('.')[0] + "_sha256"):
+        if hashlib.sha256(raw).hexdigest() != hashes.get(name.split('.')[0] + "_sha256"):
             raise ValueError(f"Changed raw byte hash: {directory/name}")
     for name, expected in report["artifact_sha256"].items():
         artifact = capture_source(directory/name, directory)

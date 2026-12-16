@@ -6,6 +6,7 @@ copy/hash/start ordering without depending on any existing build or VM files.
 from contextlib import redirect_stdout
 import hashlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -106,8 +107,13 @@ class SnapshotArtifactBinding(unittest.TestCase):
             report = runner.run_guest('matching-snapshot', **self.expected)
         self.assertEqual(child.call_count, 2)
         self.assertEqual(child.call_args_list[0].args[0][0], self.qemu)
-        self.assertEqual(report['serial_sha256'], digest(b'\xff\r\n'))
-        self.assertEqual(report['stderr_sha256'], digest(b'\xfe'))
+        directory = Path(report['run_directory'])
+        self.assertEqual(json.loads((directory/'stream-hashes.json').read_bytes()), {
+            'serial_sha256': digest(b'\xff\r\n'), 'stderr_sha256': digest(b'\xfe'),
+            'result_sha256': digest((directory/'result.json').read_bytes()),
+        })
+        self.assertNotIn('serial_sha256', report)
+        self.assertNotIn('stderr_sha256', report)
         self.assertEqual(report['expected_artifact_sha256'], {
             'esp/kernel.elf': digest(self.kernel),
             'esp/EFI/BOOT/BOOTX64.EFI': digest(self.loader),
@@ -216,6 +222,8 @@ class SnapshotArtifactBinding(unittest.TestCase):
             m1_gate.main()
         self.assertEqual(calls, ['cold-1', 'cold-2', 'cold-3', 'missing', 'corrupt', 'ebs-retry', 'panic', 'hang'])
         self.assertEqual(compiler.call_count, 5)  # Four candidates, then normal restoration.
+        suite = json.loads((self.build/'test-results.json').read_bytes())
+        self.assertEqual(Path(suite['results'][0]['evidence']), self.build/'logs/host-tests.stdout.txt')
         self.assertEqual(len(set(candidates.values())), 4)
 
 
