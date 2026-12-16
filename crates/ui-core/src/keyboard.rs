@@ -489,6 +489,26 @@ fn physical(extended: bool, scan: u8) -> Option<PhysicalKey> {
 mod tests {
     use super::*;
     #[test]
+    fn us_character_applies_shift_and_caps() {
+        use PhysicalKey::*;
+        let cases = [
+            (A, false, false, b'a'),
+            (A, true, false, b'A'),
+            (Z, false, true, b'Z'),
+            (Z, true, true, b'z'),
+            (Digit1, false, false, b'1'),
+            (Digit1, true, false, b'!'),
+            (Digit1, false, true, b'1'),
+            (Quote, true, false, b'"'),
+            (Backslash, false, false, b'\\'),
+            (Space, true, false, b' '),
+        ];
+        for (key, shift, caps, byte) in cases {
+            assert_eq!(us_character(key, shift, caps), Some(byte), "{key:?}");
+        }
+        assert_eq!(us_character(Backspace, false, false), None);
+    }
+    #[test]
     fn make_repeat_break_and_distinct_extended_keys() {
         let mut k = Set1Keyboard::new();
         for (byte, action) in [

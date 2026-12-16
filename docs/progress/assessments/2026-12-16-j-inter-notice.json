@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "438d293360a676529ab455f2cdf90d34acd3a6e4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/j-inter-notice-1216",
+  "task": "Index the Inter font attribution and optional atlas in the root third-party register",
+  "previous_score": 46,
+  "summary": "The existing Inter attribution, OFL text and provenance are now linked from the root register. This documentation change supplies no new image or distribution evidence. R03 remains unchanged. The project score stays at 46/100."
+}

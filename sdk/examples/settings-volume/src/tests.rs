@@ -31,11 +31,15 @@ struct Local {
     disk: Memory,
     domain: usize,
     fail_commit: bool,
+    fail_read: bool,
 }
 
 impl Transport for Local {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
         if self.fail_commit && wire::header(request).operation == wire::COMMIT {
+            return Err(Status::Io);
+        }
+        if self.fail_read && wire::header(request).operation == wire::STAT {
             return Err(Status::Io);
         }
         Ok(self.service.handle(self.domain, request, &mut self.disk))
@@ -48,6 +52,7 @@ fn media(domain: usize) -> VolumeMedia<Local> {
         disk: Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]),
         domain,
         fail_commit: false,
+        fail_read: false,
     };
     VolumeMedia::new(Client::new(local, EPOCH, 1), domain)
 }
@@ -177,4 +182,171 @@ fn report_encodings_are_fixed() {
     assert_eq!(code(Error::Corrupt), 5);
     assert_eq!(code(Error::UnsupportedVersion), 6);
     assert_eq!(code(Error::ReadbackMismatch), 11);
+}
+
+mod service {
+    use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};
+    use super::{vec, Vec};
+    use crate::proto::{Service as Svc, *};
+
+    const PEER: u64 = 42;
+
+    fn call(service: &mut Svc<VolumeMedia<Local>>, op: u16, id: u64, value: u64) -> (u64, u64) {
+        let request = Request {
+            op,
+            id,
+            epoch: 9,
+            value,
+        };
+        let bytes = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+        // Exact echo of op, id and epoch is checked by parse_reply.
+        parse_reply(&bytes, request).unwrap()
+    }
+
+    fn ready() -> Svc<VolumeMedia<Local>> {
+        let mut service = Svc::new(media(0), PEER);
+        let value = encode(first(0));
+        assert_eq!(call(&mut service, OP_SET, 1, value), (COMMITTED, value));
+        service
+    }
+
+    #[test]
+    fn decode_round_trips_and_is_strict() {
+        for settings in [first(0), first(1), second(0), second(1), defaults()] {
+            assert_eq!(decode(encode(settings)), Some(settings));
+        }
+        let good = encode(first(0));
+        for bad in [
+            good | 3,               // theme
+            good | 2 << 8,          // motion
+            good & !(0xffff << 16), // scale 0
+            good & !(0xffff << 16) | 301 << 16,
+            good | 1 << 33, // unused high bit
+            good | 1 << 40,
+        ] {
+            assert_eq!(decode(bad), None, "{bad:#x}");
+        }
+    }
+
+    #[test]
+    fn malformed_requests_get_no_reply_and_change_nothing() {
+        let mut service = ready();
+        let good = Request {
+            op: OP_SET,
+            id: 5,
+            epoch: 9,
+            value: encode(second(0)),
+        }
+        .encode();
+        let mut variants: Vec<(u64, usize, u64, Vec<u8>)> = vec![
+            (PEER + 1, 0, TAG, good.to_vec()),
+            (PEER, 1, TAG, good.to_vec()),
+            (PEER, 0, TAG ^ 1, good.to_vec()),
+            (PEER, 0, TAG, good[..SIZE - 1].to_vec()),
+        ];
+        for (offset, byte) in [(0, b'X'), (4, 2), (6, 9), (24, 1), (40, 1), (SIZE - 1, 1)] {
+            let mut bytes = good;
+            bytes[offset] ^= byte;
+            variants.push((PEER, 0, TAG, bytes.to_vec()));
+        }
+        let mut get = Request {
+            op: OP_GET,
+            id: 6,
+            epoch: 9,
+            value: 0,
+        }
+        .encode();
+        get[32] = 1;
+        variants.push((PEER, 0, TAG, get.to_vec()));
+        let mut reply_op = good;
+        reply_op[6..8].copy_from_slice(&(OP_SET | REPLY).to_le_bytes());
+        variants.push((PEER, 0, TAG, reply_op.to_vec()));
+        for (count, (sender, caps, tag, bytes)) in variants.iter().enumerate() {
+            assert_eq!(service.handle(*sender, *caps, *tag, bytes), None, "{count}");
+        }
+        assert_eq!(service.dropped(), variants.len() as u64);
+        assert_eq!(
+            call(&mut service, OP_GET, 7, 0),
+            (COMMITTED, encode(first(0)))
+        );
+    }
+
+    #[test]
+    fn invalid_set_is_rejected_without_writing() {
+        let mut service = ready();
+        let generation = service.generation();
+        assert_eq!(
+            call(&mut service, OP_SET, 2, 3),
+            (REJECTED, encode(first(0)))
+        );
+        assert_eq!(service.generation(), generation);
+        assert_eq!(
+            call(&mut service, OP_GET, 3, 0),
+            (COMMITTED, encode(first(0)))
+        );
+    }
+
+    #[test]
+    fn set_commits_and_get_returns_it() {
+        let mut service = ready();
+        let value = encode(second(0));
+        assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
+        assert_eq!(call(&mut service, OP_GET, 3, 0), (COMMITTED, value));
+        // A new service over the same medium sees the committed record.
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(call(&mut again, OP_GET, 4, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn failed_write_replies_failed_and_keeps_previous() {
+        let mut service = ready();
+        service.media_mut().client.transport.fail_commit = true;
+        let value = encode(second(0));
+        assert_eq!(
+            call(&mut service, OP_SET, 2, value),
+            (FAILED, encode(first(0)))
+        );
+        assert_eq!(
+            call(&mut service, OP_GET, 3, 0),
+            (COMMITTED, encode(first(0)))
+        );
+    }
+
+    #[test]
+    fn blank_store_defaults_then_first_set_initializes() {
+        let mut service = Svc::new(media(0), PEER);
+        assert_eq!(
+            call(&mut service, OP_GET, 1, 0),
+            (DEFAULTED, encode(defaults()))
+        );
+        let value = encode(second(0));
+        assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
+        assert_eq!(call(&mut service, OP_GET, 3, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn corrupt_store_defaults_and_is_never_reformatted() {
+        let mut m = media(0);
+        m.client
+            .write(0, 0, NAMES[0], SLOT_LEN, |_, b| b.fill(0xa5))
+            .unwrap();
+        let mut service = Svc::new(m, PEER);
+        assert_eq!(
+            call(&mut service, OP_GET, 1, 0),
+            (DEFAULTED, encode(defaults()))
+        );
+        let value = encode(second(0));
+        assert_eq!(
+            call(&mut service, OP_SET, 2, value),
+            (FAILED, encode(defaults()))
+        );
+    }
+
+    #[test]
+    fn media_read_error_is_unavailable() {
+        let mut m = media(0);
+        m.client.transport.fail_read = true;
+        let mut service = Svc::new(m, PEER);
+        assert_eq!(call(&mut service, OP_GET, 1, 0), (UNAVAILABLE, 0));
+    }
 }
