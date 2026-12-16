@@ -10,13 +10,14 @@ use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
-use crate::settings::{self, Settings, Target as SettingTarget};
+use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
 use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
@@ -257,6 +258,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<160>,
     pub reduced_motion: bool,
+    /// Present only when the boot manifest names a settings service.
+    service: Option<settings::Client>,
+    service_out: Option<[u8; proto::SIZE]>,
+    service_now: u64,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -303,6 +308,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
+            service: None,
+            service_out: None,
+            service_now: 0,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -344,6 +352,91 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub const fn settings(&self) -> &Settings {
         &self.settings
+    }
+    /// Connects the resident settings service and queues the start-up GET.
+    pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
+        let mut client = settings::Client::new(pid, epoch, timeout);
+        self.service_now = now;
+        self.service_out = client.get(now);
+        self.service = Some(client);
+    }
+    /// The frame to send to the service, at most once per request.
+    pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
+        self.service_out.take()
+    }
+    /// Feeds one message from the reply endpoint; true if the view changed.
+    pub fn settings_reply(
+        &mut self,
+        sender: u64,
+        cap_count: usize,
+        tag: u64,
+        payload: &[u8],
+    ) -> bool {
+        let outcome = self
+            .service
+            .as_mut()
+            .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.settings_outcome(outcome)
+    }
+    /// Advances the request deadline clock; true if the view changed.
+    pub fn settings_tick(&mut self, now: u64) -> bool {
+        self.service_now = self.service_now.max(now);
+        let outcome = self
+            .service
+            .as_mut()
+            .and_then(|client| client.expire(self.service_now));
+        self.settings_outcome(outcome)
+    }
+    /// The service endpoint refused the request.
+    pub fn settings_send_failed(&mut self) -> bool {
+        let outcome = self.service.as_mut().and_then(settings::Client::abort);
+        self.settings_outcome(outcome)
+    }
+    fn settings_outcome(&mut self, outcome: Option<Outcome>) -> bool {
+        let Some(outcome) = outcome else {
+            return false;
+        };
+        match outcome {
+            Outcome::Applied {
+                theme,
+                reduced_motion,
+                defaulted,
+            } => {
+                self.settings.set_theme(theme);
+                self.reduced_motion = reduced_motion;
+                if defaulted {
+                    self.set_settings_notice(UI.settings_defaulted);
+                } else if !self.countdown {
+                    self.notice.clear();
+                }
+            }
+            Outcome::Failed(Kind::Set) => self.set_settings_notice(UI.settings_not_saved),
+            Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
+        }
+        true
+    }
+    fn set_settings_notice(&mut self, text: &str) {
+        // The lockout countdown owns the notice while it runs.
+        if !self.countdown {
+            self.notice.set(text);
+        }
+    }
+    /// Local mode applies at once; service mode only sends and waits.
+    fn change_setting(&mut self, theme: settings::Theme, reduced_motion: bool, notice: &str) {
+        let Some(client) = self.service.as_mut() else {
+            self.settings.set_theme(theme);
+            self.reduced_motion = reduced_motion;
+            self.notice.set(notice);
+            return;
+        };
+        match client.set(self.service_now, theme, reduced_motion) {
+            Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            Some((Kind::Get, frame)) => {
+                self.service_out = Some(frame);
+                self.notice.set(UI.settings_not_saved);
+            }
+            None => {}
+        }
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -1174,8 +1267,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.set(UI.method_unavailable);
             }
             9 => {
-                self.reduced_motion = true;
-                self.notice.set(UI.animations_off);
+                let on = !self.reduced_motion;
+                let notice = if on {
+                    UI.animations_off
+                } else {
+                    UI.theme_changed
+                };
+                self.change_setting(self.settings.theme(), on, notice);
             }
             10 => self.notice.set(UI.service_missing),
             11 => self.open(Page::Settings),
@@ -1239,8 +1337,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.clear();
             }
             SettingTarget::Theme => {
-                self.settings.cycle_theme();
-                self.notice.set(UI.theme_changed);
+                self.change_setting(
+                    self.settings.theme().next(),
+                    self.reduced_motion,
+                    UI.theme_changed,
+                );
             }
             SettingTarget::Motion => return self.activate(9),
             SettingTarget::Access => self.notice.set(UI.rights_error),

@@ -19,6 +19,21 @@ pub struct App {
     pub input_epoch: u64,
     pub client: u64,
 }
+/// Settings-service link, boot-page bytes 672..704 (right after the eight app
+/// records, so independent of the app count). For the kernel (part D): either
+/// all four words are zero (no service; local-only settings) or all are set.
+///  - 672: send handle to the settings service (SET1 requests, tag `proto::TAG`)
+///  - 680: receive handle for its replies (a separate endpoint, like `input_reply`)
+///  - 688: settings-service PID; only its replies are accepted
+///  - 696: request epoch, non-zero, echoed in every reply
+#[derive(Clone, Copy)]
+pub struct SettingsLink {
+    pub send: SendEndpoint,
+    pub reply: ReceiveEndpoint,
+    pub pid: u64,
+    pub epoch: u64,
+}
+const SETTINGS_AT: usize = 160 + MAX_APPS * 64;
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
     pub generation: u64,
@@ -37,6 +52,7 @@ pub struct Bootstrap {
     /// Only the first `app_count` records belong to this boot manifest.
     pub apps: [App; MAX_APPS],
     pub app_count: usize,
+    pub settings: Option<SettingsLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -76,7 +92,10 @@ impl Bootstrap {
             || !matches!(w(136), 1 | 2)
             || w(152) != 0
             || (0..app_count).any(|i| w(160 + i * 64 + 56) != 0)
-            || words[(160 + app_count * 64) / 8..].iter().any(|v| *v != 0)
+            || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
+                .iter()
+                .any(|v| *v != 0)
+            || words[SETTINGS_AT / 8 + 4..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -113,6 +132,21 @@ impl Bootstrap {
         for (index, record) in apps[..app_count].iter_mut().enumerate() {
             *record = app(160 + index * 64)?;
         }
+        let settings = match [
+            w(SETTINGS_AT),
+            w(SETTINGS_AT + 8),
+            w(SETTINGS_AT + 16),
+            w(SETTINGS_AT + 24),
+        ] {
+            [0, 0, 0, 0] => None,
+            [send, reply, pid, epoch] if pid != 0 && epoch != 0 => Some(SettingsLink {
+                send: SendEndpoint::from_handle(handle(send)?),
+                reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                pid,
+                epoch,
+            }),
+            _ => return Err(Invalid),
+        };
         let b = Self {
             generation: w(40),
             display: DisplaySource::from_handle(handle(w(48))?),
@@ -129,13 +163,15 @@ impl Bootstrap {
             scale: w(136) as u32,
             apps,
             app_count,
+            settings,
         };
-        let mut pids = [0; 3 + MAX_APPS];
+        let mut pids = [0; 4 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
         for (index, app) in b.active_apps().iter().enumerate() {
             pids[index + 3] = app.pid;
         }
-        let pids = &pids[..3 + app_count];
+        pids[3 + app_count] = b.settings.map_or(0, |link| link.pid);
+        let pids = &pids[..3 + app_count + usize::from(b.settings.is_some())];
         if pids.contains(&0)
             || pids.iter().enumerate().any(|(i, p)| pids[..i].contains(p))
             || b.active_apps()
@@ -149,13 +185,23 @@ impl Bootstrap {
         {
             return Err(Invalid);
         }
-        let mut handles = [0; 7 + 2 * MAX_APPS];
-        handles[..7].copy_from_slice(&[w(48), w(56), w(64), w(72), w(96), w(104), w(112)]);
+        let mut handles = [0; 9 + 2 * MAX_APPS];
+        handles[..9].copy_from_slice(&[
+            w(48),
+            w(56),
+            w(64),
+            w(72),
+            w(96),
+            w(104),
+            w(112),
+            w(SETTINGS_AT),
+            w(SETTINGS_AT + 8),
+        ]);
         for index in 0..app_count {
-            handles[7 + 2 * index] = w(168 + index * 64);
-            handles[8 + 2 * index] = w(176 + index * 64);
+            handles[9 + 2 * index] = w(168 + index * 64);
+            handles[10 + 2 * index] = w(176 + index * 64);
         }
-        let handles = &handles[..7 + 2 * app_count];
+        let handles = &handles[..9 + 2 * app_count];
         if handles
             .iter()
             .enumerate()
