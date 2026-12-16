@@ -183,8 +183,8 @@ apps exercise those five cases independently and sequentially; their
 processes run concurrently. HTTP requests are exactly
 `GET /app-a HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n`
 or `/app-b`. Reply exactly
-`HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nBaryon OS service A\n`
-or B. UDP9000/9001 echoes exactly `Baryon OS UDP app A` or B to 45000/45001.
+`HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\nBaryon OS server A\n`
+or B. UDP9000/9001 echoes exactly `Baryon OS UDP to A` or B to 45000/45001.
 ARP must actually resolve the peer MAC; no fixed MAC in the service.
 After each actually received guest UDP packet, the peer sends four bounded
 frames: invalid checksum, wrong source port, valid echo and a second valid
