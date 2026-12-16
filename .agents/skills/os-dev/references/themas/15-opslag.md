@@ -24,7 +24,6 @@ The selection below was generated automatically from page titles and categories;
 - [ATA read/write sectors](../corpus/wiki-07.md#w002984) [W002984]
 - [ATA/ATAPI Power Management](../corpus/wiki-04.md#w002242) [W002242]
 - [ATA/ATAPI using DMA](../corpus/wiki-04.md#w002241) [W002241]
-- [ATAPI](../corpus/wiki-05.md#w002246) [W002246]
 - [BFI](../corpus/wiki-02.md#w001604) [W001604]
 - [Bootable CD](../corpus/wiki-03.md#w001754) [W001754]
 - [Bootable Disk](../corpus/wiki-13.md#w004471) [W004471]

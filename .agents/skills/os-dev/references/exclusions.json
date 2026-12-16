@@ -8773,5 +8773,18 @@
     "revision_url": "https://wiki.osdev.org/index.php?title=Talk%3AGCC_Cross-Compiler_on_Gentoo_Linux&oldid=7705",
     "reason": "Every revision predates the OSDev CC0 start date (6 June 2011) and no reuse grant is established; removed from the active corpus as obsolete (owner decision of 16 December 2026, issue #283).",
     "record": "docs/verification/osdev-owner-decision-20261216/README.md"
+  },
+  {
+    "source_id": "W002246",
+    "page_id": 2246,
+    "title": "ATAPI",
+    "revision_id": 30235,
+    "timestamp": "2026-03-16T15:04:33Z",
+    "text_sha256": "9d4226858a8aca4a84f9ef3700818aecf1412181abca3f6e1d9f8e0a98d64f51",
+    "length_bytes": 17138,
+    "source_url": "https://wiki.osdev.org/ATAPI",
+    "revision_url": "https://wiki.osdev.org/index.php?title=ATAPI&oldid=30235",
+    "reason": "Its 'Operating Theory' section consists only of an 833-character quotation from a third-party web guide, without own explanatory text; the quotation exception is not established (owner decision of 16 December 2026, issue #283).",
+    "record": "docs/verification/osdev-owner-decision-20261216/README.md"
   }
 ]
