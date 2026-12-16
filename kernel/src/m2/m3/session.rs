@@ -176,7 +176,7 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     (rax, rdx)
 }
 
-/// `record` receives the five record words of a successful `0xD0`/`0xD1`.
+/// `record` receives the five record words of a successful `0xD0`/`0xD1`/`0xD5`.
 fn call(
     state: &mut State,
     slot: usize,
@@ -229,13 +229,15 @@ fn call(
                     ([found.key, found.user], found)
                 }
                 _ => {
-                    // Native census (ADR item 5, B): fail closed unless exactly
-                    // one SESSION_OBSERVE holder with one node exists.
+                    // The engine refuses first, so only a valid observer
+                    // learns the census result. Native census (ADR item 5,
+                    // B): fail closed unless exactly one SESSION_OBSERVE
+                    // holder with one node exists.
+                    let (mask, found) = engine.assist_of(pid, args[0], args[1])?;
                     let mut holders = [0u64; MAX_PROCESSES];
                     if engine.right_holders(SESSION_OBSERVE, &mut holders) != (1, 1) {
                         return Err(Error::Access);
                     }
-                    let (mask, found) = engine.assist_of(pid, args[0], args[1])?;
                     ([mask, found.key], found)
                 }
             };

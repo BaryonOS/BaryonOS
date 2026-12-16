@@ -74,6 +74,11 @@ class SessionVerdictTests(unittest.TestCase):
         # The plain profile must never claim the assist evidence.
         with self.assertRaises(ValueError):
             runner.evaluate(assist, 33)
+        census = assist.replace("SESSION:ASSIST:PASS", "SESSION:CENSUS:PASS")
+        self.assertIn("SESSION:CENSUS:PASS", runner.evaluate(census, 33, "census"))
+        for case, bad in (("census", assist), ("assist", census), ("normal", census)):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                runner.evaluate(bad, 33, case)
 
     def test_wrong_or_malformed_exit_is_refused(self):
         for raw_exit in (35, 0, 1, None, True, "33", 33.0):

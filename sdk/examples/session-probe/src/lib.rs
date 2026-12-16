@@ -30,11 +30,14 @@ pub const WORD_OWN_PID: u64 = 104;
 pub const WORD_OBSERVER_PID: u64 = 96;
 /// O: SEND to H's endpoint; O releases H only after its step-3 checks.
 pub const WORD_HELPER_SEND: u64 = 112;
-/// Probe results: last step reached, and 1 only when every check passed.
 /// U04 S3b: the expected ASSIST mask of A (0: `0xD5` must answer ENOSYS).
 pub const WORD_ASSIST: u64 = 120;
 /// U04 S3b: A's own `ASSIST_READ` handle (A only).
 pub const WORD_ASSIST_HANDLE: u64 = 128;
+/// U04 S3b (O only): 1 when a second `SESSION_OBSERVE` holder exists, so the
+/// census refuses every otherwise valid `0xD5` query with ACCESS.
+pub const WORD_CENSUS: u64 = 136;
+/// Probe results: last step reached, and 1 only when every check passed.
 pub const WORD_STEP: u64 = 240;
 pub const WORD_PASSED: u64 = 248;
 
@@ -62,6 +65,7 @@ pub const INVALID: i64 = -1;
 pub const NO_SYS: i64 = -2;
 pub const FAULT: i64 = -3;
 pub const BAD_HANDLE: i64 = -4;
+pub const ACCESS: i64 = -5;
 pub const TYPE: i64 = -6;
 pub const CLOSED: i64 = -9;
 pub const REVOKED: i64 = -10;

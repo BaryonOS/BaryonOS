@@ -196,7 +196,7 @@ KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
 KERNEL_FEATURES += ["test-session-principal"]
 # U04 S3b: the same fixture with one ASSIST_READ grant and 0xD5.
-KERNEL_FEATURES += ["test-session-assist"]
+KERNEL_FEATURES += ["test-session-assist", "test-session-assist-census"]
 # H03 row 2 is a separate TEST manifest on the native-sdk-app base.
 KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # H03 row 3: the same manifest plus scripted ring-3 IPC (own line, same reason).
@@ -520,7 +520,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
-    elif kernel_feature in ("test-session-principal", "test-session-assist"):
+    elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
         # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
         from build_users import inspect_user
         app_target = TARGET / "session-probe"
@@ -779,7 +779,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
-        elif kernel_feature in ("test-session-principal", "test-session-assist"):
+        elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
             manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:
             manifest["volume_docs"] = qsim_report

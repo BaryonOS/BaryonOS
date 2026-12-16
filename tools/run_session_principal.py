@@ -18,14 +18,19 @@ from run import run_guest
 FEATURE = "test-session-principal"
 # U04 S3b: "assist" adds one ASSIST_READ grant and checks 0xD5 assist_of; in
 # "normal" the probe requires 0xD5 to answer ENOSYS.
-CASES = {"normal": FEATURE, "assist": "test-session-assist"}
+# "census" adds a second SESSION_OBSERVE holder: every valid 0xD5 query must
+# then answer Access.
+CASES = {"normal": FEATURE, "assist": "test-session-assist", "census": "test-session-assist-census"}
 MARKERS = ("SESSION:MANIFEST:PASS", "SESSION:RETIRE:KILLED=1", "SESSION:PRINCIPAL:PASS")
 ASSIST = "SESSION:ASSIST:PASS"
+CENSUS = "SESSION:CENSUS:PASS"
+CASE_MARKER = {"assist": ASSIST, "census": CENSUS}
 
 
 def case_markers(case: str) -> tuple[str, ...]:
     """The ordered markers one case must print exactly once."""
-    return MARKERS[:2] + (ASSIST,) + MARKERS[2:] if case == "assist" else MARKERS
+    extra = CASE_MARKER.get(case)
+    return MARKERS[:2] + (extra,) + MARKERS[2:] if extra else MARKERS
 FAIL = "SESSION:FAIL:"
 FORBIDDEN = (FAIL, "PANIC", "M3:FAIL:")
 EXPECTED_EXIT = 33
@@ -51,8 +56,9 @@ def evaluate(stdout: object, raw_exit: object, case: str = "normal") -> list[str
     lines = stdout.splitlines()
     positions = []
     markers = case_markers(case)
-    if case != "assist" and ASSIST in lines:
-        raise ValueError(f"unexpected {ASSIST} outside the assist case")
+    for other, marker in CASE_MARKER.items():
+        if case != other and marker in lines:
+            raise ValueError(f"unexpected {marker} outside the {other} case")
     for marker in markers:
         count = lines.count(marker)
         if count != 1:
@@ -86,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest = json.loads((BUILD / "manifest.json").read_text(encoding="utf-8"))
         if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
-            raise ValueError("build the current test-session-principal profile first")
+            raise ValueError(f"build the current {feature} profile first")
         probe = manifest.get("session_principal")
         if not isinstance(probe, dict) or not SHA256.fullmatch(str(probe.get("app_sha256"))):
             raise ValueError("manifest lacks the session-probe artifact")

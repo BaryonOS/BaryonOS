@@ -50,14 +50,19 @@ Older profiles return `NoSys` -2.
 ADR-U04-ASSIST-RIGHTS-20261209. It writes five words, `[assist_mask, key,
 state, unlock_epoch, switch_epoch]`. The mask holds only `ASSIST_READ` and
 `ASSIST_ACT`, and the record never carries the user ID. Argument rules and
-refusals are those of `0xD0`. In addition, the kernel answers `Access` -5
-unless exactly one `SESSION_OBSERVE` holder with one node exists (the native
-census of item 5). The `test-session-assist` manifest grants A one
+refusals are those of `0xD0`. After the engine has accepted the handle and
+PID, the kernel also answers `Access` -5 unless exactly one `SESSION_OBSERVE`
+holder with one node exists. This is the native census of item 5, and only a
+valid observer learns its result. The `test-session-assist` manifest grants A one
 `ASSIST_READ`, and O checks the record in steps 3, 5 and 6 (Active, Locked,
 the new epoch after unlock, and `Closed` after retire). A checks that neither
 a forged handle nor its own ASSIST handle is accepted as `SESSION_OBSERVE`.
-Every other profile answers `NoSys` -2 before argument validation, and the
-plain `test-session-principal` probe asserts that answer. Runtime wrapper:
+Every other profile routes `0xD5` to the reserved range, which answers `NoSys`
+-2 before argument validation. The plain `test-session-principal` probe
+asserts that answer, for malformed calls as well. `test-session-assist-census`
+also gives S a second `SESSION_OBSERVE`. There O expects `Access`, with
+nothing written, for every otherwise valid query, and the runner case
+`census` requires `SESSION:CENSUS:PASS`. Runtime wrapper:
 `assist_of(observe: u64, pid: u64) -> Result<[u64; 5], Error>`. Runner:
 `tools/run_session_principal.py --case assist`, which also requires
 `SESSION:ASSIST:PASS`.

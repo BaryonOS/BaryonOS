@@ -11,6 +11,8 @@
 //! `ASSIST_READ` and lets O query it with `0xD5 assist_of`; DATA word 120 of
 //! O and A carries the expected mask (0 in the plain profile, where `0xD5`
 //! must answer `NoSys`), and word 128 of A its own ASSIST handle.
+//! `test-session-assist-census` also gives S a second `SESSION_OBSERVE`;
+//! O's word 136 is then 1 and every valid `0xD5` query must answer `Access`.
 use super::*;
 use capability_core::{RECV, SEND};
 
@@ -150,6 +152,7 @@ pub fn manifest(state: &mut State) {
     };
     #[cfg(not(feature = "test-session-assist"))]
     let assist_handle = 0;
+    let census = u64::from(cfg!(feature = "test-session-assist-census"));
     let assist_mask = if cfg!(feature = "test-session-assist") {
         capability_core::ASSIST_READ
     } else {
@@ -168,6 +171,14 @@ pub fn manifest(state: &mut State) {
     let (o_recv, [s_to_o, _]) = channel(engine, observer, &[service]);
     let (a_recv, _) = channel(engine, app, &[]);
     let (h_recv, [o_to_h, _]) = channel(engine, helper, &[observer]);
+    // U04 S3b census case: S holds a second SESSION_OBSERVE, so 0xD5 must
+    // refuse every otherwise valid query (ADR item 5, B). S stays live through
+    // all of O's 0xD5 checks (H may exit first); granted after the channels so
+    // no existing handle slot moves. S never uses it.
+    #[cfg(feature = "test-session-assist-census")]
+    engine
+        .create_session_observe(service)
+        .unwrap_or_else(|_| fail(b"CENSUS_OBSERVE"));
     if !engine.check_invariants() || engine.stats().queued_messages != 0 {
         fail(b"MANIFEST_ENGINE");
     }
@@ -196,6 +207,7 @@ pub fn manifest(state: &mut State) {
     // O releases H after its step-3 checks (no exit race on H's binding).
     put(state, OBSERVER, 112, o_to_h);
     put(state, OBSERVER, 120, assist_mask);
+    put(state, OBSERVER, 136, census);
     put(state, APP, 120, assist_mask);
     put(state, APP, 128, assist_handle);
 
@@ -275,8 +287,13 @@ pub fn poll(state: &mut State) -> Option<*const u64> {
     }
     // Every role passed, so O's 0xD5 checks held; A's ASSIST object ended
     // with A (nodes == 0 above).
-    #[cfg(feature = "test-session-assist")]
+    #[cfg(all(
+        feature = "test-session-assist",
+        not(feature = "test-session-assist-census")
+    ))]
     serial::write(b"SESSION:ASSIST:PASS\n");
+    #[cfg(feature = "test-session-assist-census")]
+    serial::write(b"SESSION:CENSUS:PASS\n");
     serial::write(b"SESSION:CLEANUP:PASS\nSESSION:PRINCIPAL:PASS\nM1:PASS\n");
     serial::exit(0x10)
 }

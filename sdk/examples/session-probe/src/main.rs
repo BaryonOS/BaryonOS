@@ -66,6 +66,21 @@ fn forged_refused<T>(value: Result<T, Error>) {
     check(matches!(value, Err(Error::Kernel(actual)) if actual == BAD_HANDLE || actual == TYPE));
 }
 
+/// U04 S3b: the `0xD5` record of `pid`, or, with a second `SESSION_OBSERVE`
+/// holder, the census refusal (ACCESS) with nothing written.
+fn assist_seen(observe: u64, pid: u64, expected: [u64; 5]) {
+    if support::word(WORD_CENSUS) == 0 {
+        check(must(native::assist_of(observe, pid)) == expected);
+        return;
+    }
+    let mut out = [u64::MAX; 5];
+    refused(
+        raw(0xD5, [observe, pid, out.as_mut_ptr() as u64, 0, 0, 0]),
+        ACCESS,
+    );
+    check(out == [u64::MAX; 5]);
+}
+
 fn pass() -> ! {
     support::put(WORD_PASSED, 1);
     native::exit(0)
@@ -234,13 +249,28 @@ fn observer() -> ! {
     // its refusals are exactly those of 0xD0 for the same inputs.
     let assist = support::word(WORD_ASSIST);
     if assist == 0 {
+        // NoSys before argument validation, for malformed calls too.
         refused(native::assist_of(observe, app), NO_SYS);
+        refused(raw(0xD5, [observe, app, pointer, 0, 1, 0]), NO_SYS);
+        refused(raw(0xD5, [observe, app, 0, 0, 0, 0]), NO_SYS);
+        check(out == [u64::MAX; 5]);
     } else {
-        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_ACTIVE, 0));
+        assist_seen(observe, app, assist_record(assist, key, STATE_ACTIVE, 0));
         refused(native::assist_of(observe, helper), TYPE);
         refused(native::assist_of(observe, own), TYPE);
         refused(native::assist_of(observe, ABSENT_PID), CLOSED);
-        refused(raw(0xD5, [observe, app, pointer, 0, 1, 0]), INVALID);
+        // Engine refusals also write nothing.
+        refused(raw(0xD5, [observe, helper, pointer, 0, 0, 0]), TYPE);
+        check(out == [u64::MAX; 5]);
+        for unused in [[1, 0, 0], [0, 1, 0], [0, 0, 1]] {
+            refused(
+                raw(
+                    0xD5,
+                    [observe, app, pointer, unused[0], unused[1], unused[2]],
+                ),
+                INVALID,
+            );
+        }
         check(out == [u64::MAX; 5]);
         refused(raw(0xD5, [observe, app, 0, 0, 0, 0]), FAULT);
     }
@@ -266,14 +296,14 @@ fn observer() -> ! {
     check(must(native::session_of(observe, app)) == record(key, STATE_LOCKED, 0));
     // LOCK is visible on every use; the mask itself does not change.
     if assist != 0 {
-        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_LOCKED, 0));
+        assist_seen(observe, app, assist_record(assist, key, STATE_LOCKED, 0));
     }
     send(s.to, ACK, None);
     check(expect(s.from, s.pid, UNLOCKED).is_none());
     check(must(native::session_of(observe, app)) == record(key, STATE_ACTIVE, 1));
     // UNLOCK starts a new epoch, so anything read before the lock is stale.
     if assist != 0 {
-        check(must(native::assist_of(observe, app)) == assist_record(assist, key, STATE_ACTIVE, 1));
+        assist_seen(observe, app, assist_record(assist, key, STATE_ACTIVE, 1));
     }
     send(s.to, ACK, None);
 

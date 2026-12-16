@@ -2802,13 +2802,16 @@ fn event(source: *const u64) -> *const u64 {
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe"
         ))]
-        let supervisor_call = supervisor_call || matches!(number, 0xd0..=0xd5);
+        let supervisor_call = supervisor_call
+            || matches!(number, 0xd0..=0xd4)
+            || cfg!(feature = "test-session-assist") && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe"
         ))]
-        if matches!(number, 0xd0..=0xd5) {
+        if matches!(number, 0xd0..=0xd4) || cfg!(feature = "test-session-assist") && number == 0xd5
+        {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
