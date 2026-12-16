@@ -15,6 +15,13 @@ from gate_contract import guest_expectation
 from m5_evidence import two_image_evidence, validate_two_image_evidence
 
 
+def write_stream_hashes(directory):
+    hashes = {p.stem + "_sha256": hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in (directory / "serial.txt", directory / "stderr.txt", directory / "result.json")}
+    (directory / "stream-hashes.json").write_text(json.dumps(hashes))
+    return hashes
+
+
 class CaptureGateArchive(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -62,6 +69,7 @@ class CaptureGateArchive(unittest.TestCase):
             "artifact_sha256": {"artifact.bin": digest},
         }
         (guest / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        write_stream_hashes(guest)
         suite = {
             "status": "completed",
             "passed": True,
@@ -108,6 +116,37 @@ class CaptureGateArchive(unittest.TestCase):
 
         self.assertEqual(self._snapshot(), before)
 
+    def test_capture_requires_both_raw_hashes_before_installing_archive(self):
+        for stream in ("serial", "stderr", "result"):
+            with self.subTest(stream=stream):
+                self._write_suite(valid_hash=True)
+                before = self._snapshot()
+                path = self.build / "run/guest-1/stream-hashes.json"
+                report = json.loads(path.read_bytes())
+                del report[stream + "_sha256"]
+                path.write_text(json.dumps(report), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Changed raw byte hash"):
+                    capture_gate.capture("m2")
+                self.assertEqual(self._snapshot(), before)
+
+    def test_missing_stream_manifest_requires_a_new_run_without_exposing_its_path(self):
+        self._write_suite(valid_hash=True)
+        (self.build / "run/guest-1/stream-hashes.json").unlink()
+        before = self._snapshot()
+        with self.assertRaisesRegex(ValueError, r"^Missing stream-hashes\.json.*rerun") as caught:
+            capture_gate.capture("m2")
+        self.assertNotIn(str(self.build), str(caught.exception))
+        self.assertEqual(self._snapshot(), before)
+
+    def test_private_stream_hashes_are_bound_to_the_exact_run_report(self):
+        self._write_suite(valid_hash=True)
+        path = self.build / "run/guest-1/result.json"
+        path.write_bytes(path.read_bytes() + b"\n")
+        before = self._snapshot()
+        with self.assertRaisesRegex(ValueError, "Changed raw byte hash"):
+            capture_gate.capture("m2")
+        self.assertEqual(self._snapshot(), before)
+
     def test_matching_crlf_serial_and_stderr_are_preserved_exactly(self):
         self._write_suite(valid_hash=True)
         guest = self.build / "run/guest-1"
@@ -118,12 +157,28 @@ class CaptureGateArchive(unittest.TestCase):
         (guest / "serial.txt").write_bytes(result["stdout"].encode("utf-8"))
         (guest / "stderr.txt").write_bytes(result["stderr"].encode("utf-8"))
         result_path.write_text(json.dumps(result), encoding="utf-8")
+        write_stream_hashes(guest)
 
         capture_gate.capture("m2")
 
         saved = json.loads((self.destination / "guest-runs.json").read_text(encoding="utf-8"))[0]
         self.assertEqual(saved["stdout"], result["stdout"])
         self.assertEqual(saved["stderr"], result["stderr"])
+
+    def test_redacted_output_does_not_publish_raw_guest_hashes(self):
+        self._write_suite(valid_hash=True)
+        guest = self.build / "run/guest-1"
+        result = json.loads((guest / "result.json").read_bytes())
+        result["stderr"] = str(Path.home() / "synthetic-guest-diagnostic")
+        (guest / "stderr.txt").write_bytes(result["stderr"].encode())
+        (guest / "result.json").write_text(json.dumps(result))
+        hashes = write_stream_hashes(guest)
+        capture_gate.capture("m2")
+        published = b"".join(self._snapshot().values())
+        self.assertNotIn(result["stderr"].encode(), published)
+        self.assertNotIn(hashes["stderr_sha256"].encode(), published)
+        self.assertNotIn(hashes["result_sha256"].encode(), published)
+        self.assertNotIn("stream-hashes.json", self._snapshot())
 
     def test_guest_output_cannot_be_captured_as_a_host_log(self):
         guest_log = self.build / "run/guest.stdout.txt"
@@ -275,6 +330,7 @@ class CaptureGateArchive(unittest.TestCase):
                      "artifact_sha256": artifacts,
                      "disk_oracle": m5_disk.verify_disk(disk, oracle, stdout, data_required=True)}
             (directory / "result.json").write_text(json.dumps(guest))
+            write_stream_hashes(directory)
             guests.append(guest)
         comparison = two_image_evidence(guests)
         evidence = self.build / "logs/m5-two-image-check.json"

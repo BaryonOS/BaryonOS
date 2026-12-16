@@ -84,9 +84,10 @@ def test_m6c():
         comparison=dict(checks=checks,passed=all(checks.values()),
                         scope='Canary seed variation; document bytes are explicitly deterministic.',
                         run_directories=[a['run_directory'],b['run_directory']])
-        save_json(BUILD/'logs/m6c-two-image-check.json',comparison)
-        record('same-binary-two-canary-images',comparison['passed'],BUILD/'logs/m6c-two-image-check.json',
-               ['M6C-EXTERNAL-DISK-ORACLE'])
+        comparison_path = BUILD/'logs/m6c-two-image-check.json'
+        save_json(comparison_path, comparison)
+        record('same-binary-two-canary-images', comparison['passed'], comparison_path,
+               ['M6C-EXTERNAL-DISK-ORACLE'], log_sha256={comparison_path.name: sha256(comparison_path)})
         for case in ('errors','full','corrupt','legacy','vm-cut-before-rename','vm-cut-after-rename') + M6C_FAULT_CASES:
             build(kernel_feature='test-m6c-'+case,label='m6c-'+case)
             result,volume=guest(case,case)

@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
-from common import ROOT, BUILD, save_json, sha256
-from evidence_paths import report as scrub_report, scrub_tree
+from common import ROOT, BUILD, save_json, sha256, sha256_bytes
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from run import is_success, MARKERS, FAIL_MARKERS, MILESTONE_MARKERS
 from gate_contract import M1_MARKERS, guest_expectation
 
@@ -117,6 +117,18 @@ def guest_matches(phase, group, result):
     return False
 
 
+def local_stream_hashes(directory: Path, report: dict) -> dict:
+    raw = capture_source(directory / "result.json", directory).read_bytes()
+    try:
+        hashes = json.loads(capture_source(directory / "stream-hashes.json", directory).read_bytes())
+    except FileNotFoundError:
+        raise ValueError("Missing stream-hashes.json. Please rerun the guest suite before capture.") from None
+    if (not isinstance(hashes, dict) or set(hashes) != {"result_sha256", "serial_sha256", "stderr_sha256"}
+            or hashes["result_sha256"] != sha256_bytes(raw) or json.loads(raw) != report):
+        raise ValueError("Changed raw byte hash or guest report")
+    return hashes
+
+
 def capture(phase: str, destination: str | None = None):
     if phase == "m6a":
         if destination is not None:
@@ -169,10 +181,13 @@ def capture(phase: str, destination: str | None = None):
                 result = json.loads((evidence / "result.json").read_text(encoding="utf-8"))
                 if not guest_matches(phase, group["name"], result):
                     raise ValueError(f"Guest evidence failed: {evidence}")
-                if (evidence / "serial.txt").read_bytes().decode("utf-8") != result["stdout"]:
-                    raise ValueError(f"Serial evidence changed: {evidence}")
-                if (evidence / "stderr.txt").read_bytes().decode("utf-8") != result["stderr"]:
-                    raise ValueError(f"Stderr evidence changed: {evidence}")
+                hashes = local_stream_hashes(evidence, result)
+                for stream, key in (("serial", "stdout"), ("stderr", "stderr")):
+                    raw = capture_source(evidence / f"{stream}.txt", evidence).read_bytes()
+                    if raw.decode("utf-8") != result[key]:
+                        raise ValueError(f"{stream.capitalize()} evidence changed: {evidence}")
+                    if sha256_bytes(raw) != hashes[f"{stream}_sha256"]:
+                        raise ValueError(f"Changed raw byte hash: {stream}")
                 for name, expected in result["artifact_sha256"].items():
                     artifact = evidence / name
                     artifact.resolve().relative_to(evidence.resolve())
