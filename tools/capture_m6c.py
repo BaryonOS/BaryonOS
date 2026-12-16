@@ -3,14 +3,15 @@
 from __future__ import annotations
 from pathlib import Path
 import argparse
+import json
 import re
 import shutil
 import sys
 import tempfile
-from common import ROOT, BUILD, environment, save_json, sha256, source_hash
+from common import ROOT, BUILD, environment, save_json, sha256, sha256_bytes, source_hash
 from capture_m6 import inside_run, read_json, raw_checks
 from capture_gate import _replace_archive
-from evidence_paths import report as scrub_report, scrub_tree
+from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from m6c_disk import Volume, synthetic_initial, verify_volume
 from run_m6c import BOOT, CUTS, FAILURES, WINDOWS_CRASH_EXIT, normal_success, unique_markers, outcome_valid
 from build import M6C_FAULT_CASES
@@ -200,8 +201,16 @@ def capture(destination=None):
             by_name[name]=report; runs.append(report)
         else:
             if name=='same-binary-two-canary-images':
-                evidence=evidence.resolve(strict=True); evidence.relative_to((BUILD/'logs').resolve())
-                saved=read_json(evidence, BUILD); a,b=by_name['normal-a'],by_name['normal-b']
+                if evidence != BUILD/'logs/m6c-two-image-check.json':
+                    raise ValueError('Two-image check requires its fixed log path')
+                raw = capture_source(evidence, BUILD).read_bytes()
+                hashes = {evidence.name: sha256_bytes(raw)}
+                if group.get('log_sha256') != hashes:
+                    raise ValueError('Two-image check requires the exact gate-time digest')
+                saved = json.loads(raw.decode('utf-8'))
+                a,b=by_name['normal-a'],by_name['normal-b']
+                if saved.get('run_directories') != [a['run_directory'], b['run_directory']]:
+                    raise ValueError('Two-image check refers to different runs')
                 checks=dict(same_kernel=a['artifact_sha256']['esp/kernel.elf']==b['artifact_sha256']['esp/kernel.elf'],
                     same_loader=a['artifact_sha256']['esp/EFI/BOOT/BOOTX64.EFI']==b['artifact_sha256']['esp/EFI/BOOT/BOOTX64.EFI'],
                     different_canary_images=a['disk_oracle']['sha256_initial']!=b['disk_oracle']['sha256_initial'],
@@ -209,6 +218,7 @@ def capture(destination=None):
                 if not all(checks.values()) or saved['checks']!=checks or saved['passed'] is not True:
                     raise ValueError('Two-image check does not match actual runs')
                 host_files.append(evidence)
+                host_hashes.update(hashes)
             else:
                 expected_hashes=group.get('log_sha256')
                 host_files.extend(check_host_group(name,evidence,expected_hashes,host_seen))

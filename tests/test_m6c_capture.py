@@ -94,10 +94,12 @@ class HostEvidenceBinding(unittest.TestCase):
                 group['evidence'] = str(directory)
             else:
                 evidence = self.logs/'m6c-two-image-check.json'
-                evidence.write_text(json.dumps({'passed': True, 'checks': {
+                pair = [str(self.build/'run'/label) for label in ('normal-a', 'normal-b')]
+                evidence.write_text(json.dumps({'passed': True, 'run_directories': pair, 'checks': {
                     'same_kernel': True, 'same_loader': True,
                     'different_canary_images': True, 'same_explicit_fixture_state': True}}))
                 group['evidence'] = str(evidence)
+                group['log_sha256'] = {evidence.name: hashlib.sha256(evidence.read_bytes()).hexdigest()}
             groups.append(group)
         return {'status': 'completed', 'passed': True, 'source_sha256': 'synthetic-source',
                 'host_test_sha256': {}, 'results': groups}
@@ -117,6 +119,32 @@ class HostEvidenceBinding(unittest.TestCase):
         for name in HOST_CONTRACTS:
             for filename, expected in self.hashes(name).items():
                 self.assertEqual(hashlib.sha256((destination/filename).read_bytes()).hexdigest(), expected)
+
+    def test_capture_binds_two_image_comparison_to_exact_bytes_path_and_runs(self):
+        for defect in ('unhashed', 'extra', 'changed', 'renamed', 'swapped'):
+            with self.subTest(defect=defect):
+                suite = self.completed_synthetic_suite()
+                group = next(g for g in suite['results'] if g['name'] == 'same-binary-two-canary-images')
+                path = Path(group['evidence'])
+                if defect == 'unhashed':
+                    del group['log_sha256']
+                elif defect == 'extra':
+                    group['log_sha256']['other.json'] = '0'*64
+                elif defect == 'changed':
+                    path.write_bytes(path.read_bytes() + b'\n')
+                elif defect == 'renamed':
+                    path = path.rename(self.logs/'other.json')
+                    group['evidence'] = str(path)
+                    group['log_sha256'] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()}
+                else:
+                    saved = json.loads(path.read_bytes())
+                    saved['run_directories'].reverse()
+                    path.write_text(json.dumps(saved))
+                    group['log_sha256'] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()}
+                with patch.object(capture, '_replace_archive') as replace, \
+                        self.assertRaisesRegex(ValueError, 'Two-image'):
+                    self.capture_synthetic_suite(suite)
+                replace.assert_not_called()
 
     def test_capture_rejects_each_host_log_changed_after_gate(self):
         name = 'catalog-core-and-wire-host-tests'
@@ -163,11 +191,10 @@ class HostEvidenceBinding(unittest.TestCase):
         destination.mkdir(parents=True)
         preserved = destination/'preserved.txt'
         preserved.write_bytes(b'existing archive remains unchanged')
-        for index in range(3):
-            with self.subTest(member=index):
+        for changed in (*self.files(name), self.logs/'m6c-two-image-check.json'):
+            with self.subTest(member=changed.name):
                 self.write_host(name)
                 suite = self.completed_synthetic_suite()
-                changed = self.files(name)[index]
 
                 def change_during_copy(source, target):
                     if source == changed:
