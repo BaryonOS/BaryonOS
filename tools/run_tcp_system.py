@@ -26,7 +26,7 @@ PEER_EXACT = {"first_syn_dropped": 1, "corrupt_data_sent": 1, "valid_data_sent":
               "valid_data_acks": 2, "fins_sent": 2, "client_fins_acked": 2,
               "http_requests": 3, "resets_after_get": 1, "refusals": 1}
 SCENARIOS = ("baseline", "loss-backpressure")
-RESPONSE_SHA256 = "d128fa1924be70f9e1f42e2a466e1e94123182b23b11110d273ced90cefda90b"
+RESPONSE_SHA256 = "9839fad17dd62d74d7144f420bf24e17c2d4d9874825a3854961726a634a73d9"
 CORRUPT_SHA256 = hashlib.sha256(peer_module.CORRUPT_RESPONSE).hexdigest()
 REQUEST_SHA256 = hashlib.sha256(peer_module.REQUEST).hexdigest()
 
