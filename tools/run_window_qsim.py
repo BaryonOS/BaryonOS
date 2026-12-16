@@ -189,12 +189,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
 
             def wait_for(marker: str):
                 while True:
+                    # Sample exit before reading: a marker written just before exit is still seen.
+                    done = process.poll() is not None or time.monotonic() >= deadline
                     text = serial(directory / "serial.txt", live=True)
                     if any(word in text for word in FORBIDDEN):
                         raise ValueError("Guest reported a failure")
                     if marker in text.splitlines():
                         return text
-                    if process.poll() is not None or time.monotonic() >= deadline:
+                    if done:
                         raise TimeoutError(f"Missing {marker}")
                     time.sleep(0.1)
 
