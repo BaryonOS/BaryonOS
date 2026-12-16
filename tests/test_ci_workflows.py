@@ -803,8 +803,28 @@ class WorkflowContractTests(unittest.TestCase):
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_d1_allows_only_compact_evidence_and_download_contract_fixtures(self):
+        """Check every upload route, including dispatch with full evidence requested."""
+        active = []
+        for path, _, step in self.steps():
+            if not step.get("uses", "").startswith("actions/upload-artifact@"):
+                continue
+            if path == EVIDENCE_ACTION and step["id"] in {"package", "full"}:
+                # The pause must be unconditional even on a successful manual run.
+                self.assertTrue(step["if"].startswith("${{ false && "))
+                self.assertNotIn("||", step["if"])
+                continue
+            active.append((path, step["with"]["path"]))
+        contract = ".github/actions/artifact-download-contract/action.yml"
+        self.assertCountEqual(active, [
+            (EVIDENCE_ACTION, "${{ steps.collect.outputs.path }}"),
+            (contract, "build/action-contract-input/a/"),
+            (contract, "build/action-contract-input/b/"),
+            (contract, "build/action-contract-input/unrelated/"),
+        ])
+
     def test_package_retention_covers_manual_test_versions_only(self):
-        """Dispatched test-version ZIPs stay 14 days; PR and push ZIPs stay one day."""
+        """Retain the configured periods even while D1 pauses distribution."""
         by_id = {step.get("id"): step for step in self.actions[EVIDENCE_ACTION]["runs"]["steps"]}
         self.assertEqual({name: by_id[name]["with"]["retention-days"]
                           for name in ("reports", "full", "package")},
