@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "da217b14ddb632439329f36f6b00de0d04d939ab",
+  "source_commit": "3324e9a6c84bb45640875b6d66e50c564443c198",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-vmfr-product-leg",
   "task": "CI-PCOV slice 2: opt-in VM-FR machine shape and swTPM CRB for the product network runner, plus a hosted boot of the same product image on that shape.",
