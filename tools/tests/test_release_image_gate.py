@@ -119,8 +119,9 @@ class Gate(unittest.TestCase):
                                                    "detail": "could not be read (UnicodeDecodeError)"}])
 
     def test_text_naming_firmware_needs_no_firmware_notices(self):
+        fonts_only = b"Fonts: OFL-1.1. Open Sans: Apache-2.0.\n"  # no OVMF notices, so a wrong OVMF requirement shows
         package = self.package({"README.md": b"Built without EDK II OvmfPkg.", "README.rst": b"SeaBIOS is not shipped.",
-                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+                                "THIRD-PARTY-NOTICES.txt": fonts_only})
         self.assertEqual(check_package(package), [])
 
     def test_windows_host_path_across_a_chunk_boundary_is_counted_once(self):
