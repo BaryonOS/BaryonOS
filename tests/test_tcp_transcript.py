@@ -312,7 +312,7 @@ class TranscriptTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.changed(lambda p: p.__setitem__(field, "a" * 64))
         with self.assertRaises(ValueError):
-            validate_transcript(self.peer, request_length=True, response_length=78)
+            validate_transcript(self.peer, request_length=True, response_length=len(fixtures.peer.RESPONSE))
         self.changed(lambda p: p.__setitem__("events", []))
 
 

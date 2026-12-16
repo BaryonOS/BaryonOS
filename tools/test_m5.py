@@ -35,7 +35,7 @@ def test_m5():
         record("external-disk-oracle-negative-tests", True, "build/logs/m5-disk-oracle-tests.stdout.txt", ["M5-ORACLE"])
         build(kernel_feature="milestone-m5", label="m5")
         run_logged([sys.executable, "-B", "-X", "utf8", "userspace/tests/test_m5_probe.py",
-                    "--elf", "build/users/m5_probe.elf"], "m5-user-artifact-tests")
+                    "--elf", str(BUILD / "users" / "m5_probe.elf")], "m5-user-artifact-tests")
         record("m5-user-artifact-tests", True, "build/logs/m5-user-artifact-tests.stdout.txt", ["M5-USER-ELF"])
         normal = []
         for name in ("m5-read-a", "m5-read-b"):

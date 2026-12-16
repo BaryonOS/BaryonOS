@@ -151,10 +151,10 @@ before that timeout. This prevents a LastAck timeout following a lost final
 ACK from counting as successful FIN/ACK closure. Retransmission requires
 at least 100 elapsed PIT ticks **and** a real repeated SYN in the transcript.
 
-The HTTP body is twenty bytes `Nieuw OS native TCP\n`, SHA-256
+The HTTP body is twenty bytes `Baryon OS TCP reply\n`, SHA-256
 `239cdc415a27dd042c4b1388a29bcbb1aa6cd8fa724359706373263092640692`.
 The complete reply is 78 bytes, SHA-256
-`d128fa1924be70f9e1f42e2a466e1e94123182b23b11110d273ced90cefda90b`.
+`9839fad17dd62d74d7144f420bf24e17c2d4d9874825a3854961726a634a73d9`.
 Two checked responses provide 40 body bytes in total. The 8084 timeout is
 300 guest ticks; the guest deadline is 500 ticks for this case and 900 for
 the other cases. Host wall time does not replace this clock evidence.

@@ -6,7 +6,7 @@
 //! endpoint a request arrives on is its only domain authority. All volume policy lives in `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("volume-service is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("volume-service is only for the Baryon OS x86_64-unknown-none target");
 
 mod disk;
 mod support;

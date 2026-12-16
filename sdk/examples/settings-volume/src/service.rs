@@ -18,7 +18,7 @@
 //! failure), 240 failing step, 480 requests answered, 488 requests dropped.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("settings-service is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 

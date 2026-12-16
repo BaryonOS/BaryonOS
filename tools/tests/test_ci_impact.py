@@ -1376,7 +1376,7 @@ class CatalogueValidationTests(TestCase):
         self.assertEqual(allowlists, {".github/workflows/storage-resilience.yml",
                                       ".github/workflows/volume-acceptance.yml"})
         self.assertEqual(len({x["workflow"]["path"] for x in native
-                              if x["workflow"]["trigger"]["pull_request"].get("paths_ignore") == "@nonnative"}), 13)
+                              if x["workflow"]["trigger"]["pull_request"].get("paths_ignore") == "@nonnative"}), 14)
         for path in (".github/ci-impact.toml", "tools/ci_impact.py", "tools/merge_hold.py",
                      ".github/ci-impact.candidate.toml", ".github/workflows/native-rtc.yml", ".gitignore"):
             with self.subTest(path=path):

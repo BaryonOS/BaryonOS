@@ -76,12 +76,8 @@ jobs:
           python3 -B -u tools/package_windows_qemu.py \
             --ovmf-code "$OS_OVMF_CODE" \
             --ovmf-vars "$OS_OVMF_VARS" \
-            --seabios-bios /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             --ovmf-license /usr/share/doc/ovmf/copyright \
-            --seabios-license /usr/share/doc/seabios/copyright \
-            --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" \
-            --seabios-version "$(dpkg-query -W -f='${Version}' seabios)"
+            --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)"
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence

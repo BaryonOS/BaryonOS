@@ -78,8 +78,13 @@ class HostLogRouting(unittest.TestCase):
                     if root == build:
                         tool.check_m1_run(directory, report, "fixture")
                     else:
-                        with self.assertRaisesRegex(ValueError, "is not in the subpath of"):
+                        with self.assertRaises(ValueError) as rejected:
                             tool.check_m1_run(directory, report, "fixture")
+                        # Only inside_run compares the run directory with the calling suite's own run root.
+                        message = str(rejected.exception)
+                        self.assertIn("is not in the subpath of", message)
+                        self.assertIn(str(directory), message)
+                        self.assertIn(str(build / "run"), message)
 
     def write_stream_hashes(self, directory, report):
         (directory / "result.json").write_text(json.dumps(report))

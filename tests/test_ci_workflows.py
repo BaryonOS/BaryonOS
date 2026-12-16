@@ -114,7 +114,7 @@ NONNATIVE_PATHS_IGNORE = METADATA_PATHS_IGNORE + [
     "MPL-2.0-FILES.txt",
 ]
 NONNATIVE_WORKFLOWS = {
-    "entropy-keys", "nas-core", "native-display-input", "native-foundation",
+    "entropy-keys", "milestone-acceptance", "nas-core", "native-display-input", "native-foundation",
     "native-hw-inventory", "native-power", "native-rtc", "native-smp", "native-system",
     "native-window-session", "net-broker-quality", "process-management", "signed-updates",
 }
@@ -736,7 +736,8 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"]}[combination["mode"]]
+        fingerprint = "b" * 64
         expected = {}
         reports = {}
         serial_line = b"Synthetic archive-size fixture; not QEMU evidence.\n"
@@ -745,7 +746,9 @@ class WorkflowContractTests(unittest.TestCase):
         for number, role in enumerate(roles, 1):
             # The read-only profile runs in its own build directory next to the leg's.
             directory = leg + "-" + role.removeprefix("library-") if role.startswith("library-readonly") else leg
-            run = workspace / f"build/window-session-ci/{directory}/run/window-{number:032x}"
+            # run_window_qsim.py names its attempts window-qsim-<uuid hex>.
+            prefix = "window-qsim-" if role == "qsim" else "window-"
+            run = workspace / f"build/window-session-ci/{directory}/run/{prefix}{number:032x}"
             run.mkdir(parents=True)
             report = dict(source_commit=source, run_directory=str(run), scale=scale,
                           workspace_requested=role in ("native", "leaf-loss"),
@@ -755,6 +758,8 @@ class WorkflowContractTests(unittest.TestCase):
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
                           switcher_requested=role == "switcher", passed=True,
+                          source_sha256=fingerprint,
+                          **({"kernel_feature": "native-window-session-qsim"} if role == "qsim" else {}),
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
                           qmp_trace=[{"synthetic_archive_fixture": role}])
             data = json.dumps(report).encode()
@@ -767,7 +772,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role not in ("native", "leaf-loss"):
+            if role not in ("native", "leaf-loss", "qsim"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -775,7 +780,8 @@ class WorkflowContractTests(unittest.TestCase):
         for relative in ("evidence/source.json", leg + "/manifest.json"):
             path = workspace / "build/window-session-ci" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            data = b'{"synthetic_archive_metadata": true}\n'
+            data = b'{"synthetic_archive_metadata": true, "source_commit": "%s", "source_sha256": "%s"}\n' % (
+                source.encode(), fingerprint.encode())
             path.write_bytes(data)
             expected[path.relative_to(workspace).as_posix()] = data
         return workspace, env, reports, expected, combination
@@ -1030,6 +1036,26 @@ class WorkflowContractTests(unittest.TestCase):
                 expected = {"stale": "source or run directory differs", "ambiguous": "Ambiguous native proof",
                             "missing": "Missing native proof"}[cause]
                 self.assertIn(expected, result.stderr)
+
+    def test_qsim_proof_index_rejects_a_report_from_other_source(self):
+        """The qsim report has no commit: a foreign report, manifest or source record cannot supply proof."""
+        for target in ("report", "manifest", "source-commit", "source-hash"):
+            with self.subTest(target=target):
+                workspace, env, reports, _, _ = self.window_evidence_fixture("qsim")
+                self.assertEqual(self.window_index(workspace, env).returncode, 0)
+                path, key, value = {
+                    "report": (reports["qsim"], "source_sha256", "c" * 64),
+                    "manifest": (workspace / "build/window-session-ci/qsim/manifest.json", "source_sha256", "c" * 64),
+                    "source-commit": (workspace / "build/window-session-ci/evidence/source.json",
+                                      "source_commit", "d" * 40),
+                    "source-hash": (workspace / "build/window-session-ci/evidence/source.json",
+                                    "source_sha256", "c" * 64)}[target]
+                data = json.loads(path.read_text())
+                data[key] = value
+                path.write_text(json.dumps(data))
+                result = self.window_index(workspace, env)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("source or run directory differs", result.stderr)
 
     def steps(self):
         """Include nested local-action steps in supply-chain and error checks."""
@@ -2004,7 +2030,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         for job in workflow.get("job", []))]
         # #494: exact, so adding or removing a gated workflow is a deliberate edit; no other
         # workflow runs on the queue commit.
-        self.assertEqual(len(gated), 25)
+        self.assertEqual(len(gated), 26)
         self.assertEqual({path for path, workflow in self.workflows.items()
                           if isinstance(workflow.get("on"), dict) and "merge_group" in workflow["on"]},
                          set(gated))
@@ -2788,10 +2814,13 @@ WINDOW_STEP_ASSERTS = {
 WINDOW_STEP_RULES = {
     "Unsafe or oversized native proof path": (
         "path.is_symlink() or path.parent.is_symlink()",
-        'not re.fullmatch(r"window-[0-9a-f]{32}", path.parent.name)',
+        'not re.fullmatch(r"window-(qsim-)?[0-9a-f]{32}", path.parent.name)',
         "not path.resolve().is_relative_to(root)",
         "path.stat().st_size > 4 * 1024 * 1024",
-        'report.get("source_commit") != os.environ["GITHUB_SHA"]',
+        'bound = report.get("source_commit") == os.environ["GITHUB_SHA"]',
+        'bound = (source["source_commit"] == os.environ["GITHUB_SHA"]',
+        'and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
+        "if not bound or",
         'Path(report["run_directory"]).resolve() != path.parent.resolve()',
         "if len(matches) > 1:",
         'if missing and os.environ["CI_JOB_STATUS"] == "success":',
@@ -2800,6 +2829,7 @@ WINDOW_STEP_RULES = {
         'if report.get("readonly_mode_requested") is True:',
         'if report.get("leaf_loss_requested") is True:',
         '"leaf-loss": {"primary": (1, "leaf-loss")}',
+        '"qsim": {"primary": (1, "qsim")}',
     ),
     "gate_timeout=1800": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
@@ -2829,7 +2859,7 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-write-proof", "native-window-library-cold-proof",
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
-    "native-window-leaf-loss-proof",
+    "native-window-leaf-loss-proof", "native-window-qsim-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
@@ -2850,6 +2880,7 @@ WINDOW_LEGS = {
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
+    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
@@ -2881,7 +2912,8 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-PACKAGING_NEEDS = ["host-checks", "native-window-session", "readonly-compile"]
+# Packaging runs beside the native legs (owner decision 16 Dec 2026); it needs no leg output.
+PACKAGING_NEEDS = ["host-checks", "readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -2890,13 +2922,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging may start only after every gate passed: full needs, no other job-level override.
+    """Packaging starts after the host and read-only gates: exact needs, no other job-level override.
 
     Its one `if` names the success of each need: below the merge-group gate, implicit success()
     would skip it whenever the gate is skipped, and anything else (always()) could package after
     a failed gate."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) - set(job.get("needs", [])))
+    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
     if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
         problems.append(f"job-level if: {job.get('if')}")
     return problems
@@ -2911,6 +2943,11 @@ FETCH_MANIFESTS = {
     "sdk/examples/system/Cargo.toml", "sdk/examples/keyring/Cargo.toml",
     "sdk/examples/volume-docs/Cargo.toml", "services/network-service/protocol/Cargo.toml",
     "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
+    # The FR-L04 job user (build_qsim_job_user) builds offline from its own lockfile.
+    "experiments/quantum/native/job/Cargo.toml",
+    # The app profiles (build_materiaal image_viewer=True) add these three apps.
+    "sdk/examples/image-viewer/Cargo.toml", "sdk/examples/table-editor/Cargo.toml",
+    "sdk/examples/diagnostics-help/Cargo.toml",
 }
 
 
@@ -3113,6 +3150,24 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertLess(locator.index('report.get("leaf_loss_requested") is True'),
                         locator.index('report.get("workspace_requested") is True'))
 
+    def test_qsim_leg_runs_the_launcher_harness_and_binds_its_own_report(self):
+        """FR-L04 (#1197): own mode, 900 s harness, S5 exit 0, located by kernel feature first."""
+        qsim = self.step("native-window-session", "tools/run_window_qsim.py")
+        self.assertEqual(qsim["id"], "qsim-gate")
+        self.assertEqual(qsim["if"], "${{ matrix.mode == 'qsim' }}")
+        self.assertIn("--timeout 900", qsim["run"])
+        self.assertIn('report["raw_qemu_exit"] == 0', qsim["run"])
+        locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
+        self.assertLess(locator.index('report.get("kernel_feature") == "native-window-session-qsim"'),
+                        locator.index('report.get("leaf_loss_requested") is True'))
+        # Every other leg still binds its report to the exact commit.
+        self.assertIn('bound = report.get("source_commit") == os.environ["GITHUB_SHA"]', locator)
+        self.assertIn('and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
+                      locator)
+        for item in ('assert report["passed"] is True and report["raw_qemu_exit"] == 0',
+                     'assert len(report["observed"]) == 2'):
+            self.assertIn(item, {line.strip() for line in qsim["run"].splitlines()})
+
     def test_library_cold_reopens_the_parent_written_in_the_same_leg(self):
         steps = self.jobs["native-window-session"]["steps"]
         write = self.step("native-window-session", "library-write.txt")
@@ -3158,7 +3213,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR"):
             self.assertNotIn(mode["env"][key], {refusal["env"][key], self.jobs["native-window-session"]["env"][key]})
 
-    def test_packaging_waits_for_every_gate_and_uses_only_the_normal_build(self):
+    def test_packaging_waits_for_its_gates_and_uses_only_the_normal_build(self):
         job = self.jobs["normal-and-package"]
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
@@ -3213,10 +3268,10 @@ python3() {
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
     def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed native leg."""
+        """An `always()` job condition would package after a failed host or read-only gate."""
         line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
         self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:2])
+        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
                                      (f"    if: {dropped}\n", f"job-level if: {dropped}"),
                                      ("", "job-level if: None")):
@@ -3296,8 +3351,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "esp/EFI/BOOT/BOOTX64.EFI": b"host-only loader fixture; never executed",
             "OVMF_CODE.fd": b"host firmware fixture",
             "OVMF_VARS.template.fd": b"host variables fixture",
-            "bios-256k.bin": b"host ROM fixture",
-            "VGA.rom": b"host VGA fixture",
+            "licenses/OVMF-edk2-License.txt": b"host edk2 licence fixture",
+            "licenses/OVMF-OpenSSL-LICENSE.txt": b"host OpenSSL licence fixture",
             "volume.empty.img": self.empty,
         }
         self.manifest = {
@@ -4386,7 +4441,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     and any(job["class"] == "rwa" for job in entry["job"])
                     and {"paths", "paths_ignore"} & set(entry.get("trigger", {}).get("pull_request", {}))}
         self.assertEqual(self.gated, leavable)
-        self.assertEqual(len(self.gated), 19)
+        self.assertEqual(len(self.gated), 20)
         for path in (".github/workflows/ci.yml", ".github/workflows/merge-hold.yml", ".github/workflows/codeql.yml",
                      ".github/workflows/component-leaves.yml", ".github/workflows/app-management-quality.yml",
                      ".github/workflows/net-tls-quality.yml"):
@@ -4407,7 +4462,7 @@ class MergeGroupGateTests(unittest.TestCase):
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
-        self.assertEqual(len(below_any), 36)
+        self.assertEqual(len(below_any), 37)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -4663,7 +4718,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                           ("kernel", "kernel/src/lib.rs"), ("selector", "tools/ci_impact.py"))}
         self.assertEqual(left_out["docs"], self.gated)
         self.assertEqual(left_out["licence"], self.gated - self.STARTED_BY_LICENSE)
-        self.assertEqual(len(left_out["licence"]), 16)
+        self.assertEqual(len(left_out["licence"]), 17)
         self.assertNotIn(".github/workflows/native-foundation.yml", left_out["kernel"])
         self.assertEqual(left_out["selector"], set())  # always_full
         plain = tomllib.loads(self.catalogue_text)
@@ -4684,7 +4739,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     gated = self.plan(tomllib.loads(self.catalogue_text), event, [changed])
                     ungated = self.plan(plain, event, [changed])
                     gate_rows = [row for row in gated["excluded"] if row["job"] == GATE_JOB]
-                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 19))
+                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 20))
                     gated["excluded"] = [row for row in gated["excluded"] if row not in gate_rows]
                     for plan in (gated, ungated):
                         plan.pop("plan_id")

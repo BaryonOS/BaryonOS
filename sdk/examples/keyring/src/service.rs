@@ -13,7 +13,7 @@
 //! supervisor/recovery principal named by the kernel manifest.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("keyring-service is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("keyring-service is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 

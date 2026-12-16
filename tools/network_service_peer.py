@@ -33,10 +33,10 @@ FIN, SYN, RST, PSH, ACK, MASK = 1, 2, 4, 8, 16, 0xffffffff
 MAX_FRAME, MAX_FRAMES, MAX_EVENTS = 1514, 256, 1024
 PORTS = tuple(range(8080, 8085)) + tuple(range(8090, 8095))
 REQUESTS = tuple(b"GET /app-" + s + b" HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n" for s in (b"a", b"b"))
-BODIES = (b"Nieuw OS service A\n", b"Nieuw OS service B\n")
+BODIES = (b"Baryon OS server A\n", b"Baryon OS server B\n")
 # Existing native fixture deliberately checks this exact wire representation.
-RESPONSES = tuple(b"HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\n" + b for b in BODIES)
-UDP_PAYLOADS = (b"Nieuw OS UDP app A", b"Nieuw OS UDP app B")
+RESPONSES = tuple(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(b) + b for b in BODIES)
+UDP_PAYLOADS = (b"Baryon OS UDP to A", b"Baryon OS UDP to B")
 CORRUPT_DELAY = 0.25
 CASES = ("normal", "client-exit", "revoke", "device-reset", "exhaustion", "helper", "port-sweep", "subgrant")
 RESET_PROBE = b"reset-probe"

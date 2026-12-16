@@ -13,7 +13,7 @@
 //! results are app-reported evidence; the host disk oracle checks the image.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("volume-app is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("volume-app is only for the Baryon OS x86_64-unknown-none target");
 #[cfg(all(feature = "archive-portal", feature = "l2-portal"))]
 compile_error!("archive-portal and l2-portal are separate portal builds");
 
