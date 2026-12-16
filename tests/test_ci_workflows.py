@@ -2742,6 +2742,27 @@ class SessionPrincipalGateTests(unittest.TestCase):
         self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
 
 
+class MilestoneAcceptanceLegTests(unittest.TestCase):
+    """CI-PCOV (#494, #1209): each accepted criterion's original gate driver keeps its own leg."""
+
+    def test_each_leg_runs_its_unchanged_driver(self):
+        job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
+            encoding="utf-8"))["jobs"]["milestone-acceptance"]
+        self.assertEqual(job["strategy"]["matrix"]["gate"],
+                         ["kernel", "device", "journal", "catalog", "isolation"])
+        self.assertFalse(job["strategy"]["fail-fast"])
+        driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
+        for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py")):
+            self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
+        self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
+        # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.
+        self.assertEqual(args, "${{ matrix.gate == 'isolation' && '--through=m4' || '' }}")
+        step, = [step for step in job["steps"] if '"$GATE_DRIVER"' in step.get("run", "")]
+        self.assertIn('"$GATE_DRIVER" ${GATE_ARGS:+"$GATE_ARGS"} 2>&1 | tee', step["run"])
+        self.assertNotIn("continue-on-error", step)
+
+
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
 KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
