@@ -1047,6 +1047,7 @@ fn table_sector_layout_is_canonical() {
     // generation, only one field exceeds its domain's clock (2).
     let mut modified = table;
     modified.clocks = [2, 1, 0];
+    modified.entries[0].created = 2;
     let mut revision = table;
     revision.clocks = [2, 1, 0];
     revision.entries[0].revision = 3;
