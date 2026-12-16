@@ -74,6 +74,7 @@ core_only = [
   ".c8rc.json",
   ".coveragerc",
   ".coderabbit.yaml",
+  "deny.toml",
   "LICENSE",
   "MPL-2.0-FILES.txt",
 ]

@@ -567,7 +567,7 @@ pub(super) fn manifest(s: &mut State) {
     #[cfg(feature = "native-window-session-net")]
     net::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
-    if EXTRA_APPS > 0 {
+    if EXTRA_APPS + SETTINGS_LINK > 0 {
         // Measured capacity after the full manifest (#614 c7582210881): the
         // group restart reserve must still be free beside the live group.
         let e = m4::engine();
@@ -1022,7 +1022,7 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
 fn survivable_fault(slot: usize) -> bool {
     #[cfg(feature = "native-window-session-settings")]
     if slot == settings::SLOT {
-        return true;
+        return APP_ENDS_SURVIVABLE;
     }
     #[cfg(feature = "native-window-session-qsim")]
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {

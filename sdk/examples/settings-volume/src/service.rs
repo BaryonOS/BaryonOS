@@ -125,6 +125,9 @@ fn run() -> ! {
         fail(1);
     }
     let slot = support::word(0);
+    // The kernel writes word 192 after 72, 80 and 184: read it first, so a
+    // rebind during startup shows up as a later generation change.
+    let mut link = support::word(192);
     let compositor = support::word(184);
     if !(1..=3).contains(&slot) || compositor == 0 {
         fail(2);
@@ -137,7 +140,6 @@ fn run() -> ! {
     let domain = (slot - 1) as usize;
     let client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
     let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
-    let mut link = support::word(192);
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
     support::put(40, 1);

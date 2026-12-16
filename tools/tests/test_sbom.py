@@ -8,12 +8,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
-from sbom import SbomError, build  # noqa: E402
+import sbom  # noqa: E402
+from sbom import MPL_CUT_OFF, SbomError, build  # noqa: E402
 
 A = "a" * 64
 B = "b" * 64
@@ -29,12 +31,19 @@ def reg(name: str, version: str, digest: str) -> str:
 
 
 class Fixture(unittest.TestCase):
-    def repo(self, files: dict[str, str]) -> Path:
+    def repo(self, files: dict[str, str], cut_off_register: str | None = None) -> Path:
+        """A fixture repository whose first commit plays the licensing cut-off: it holds only the
+        MPL register (by default the fixture's own register), and the second commit holds the files."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        register = files.get(sbom.MPL_REGISTER) if cut_off_register is None else cut_off_register
+        if register is not None:
+            (root / sbom.MPL_REGISTER).write_text(register, encoding="utf-8")
+        self.cut_off = self.commit(root)
+        self.enterContext(mock.patch.object(sbom, "MPL_CUT_OFF", self.cut_off))
         for path, text in files.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text, encoding="utf-8")
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
         self.commit(root)
         return root
 
@@ -50,6 +59,7 @@ class Fixture(unittest.TestCase):
         vendor = "svc/vendor/hmac-0.13.0/"
         root = self.repo({
             "Cargo.lock": lock(reg("cc", "1.0.0", A), 'name = "kernel"\nversion = "0.1.0"\n'),
+            "kernel/Cargo.toml": '[package]\nname = "kernel"\nversion = "0.1.0"\n',
             "svc/Cargo.lock": lock(reg("cc", "1.0.0", A), reg("zz", "2.0.0", B)),
             vendor + "Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT OR Apache-2.0"\n',
             vendor + "Cargo.lock": lock(reg("upstream-only", "9.9.9", A)),
@@ -58,7 +68,8 @@ class Fixture(unittest.TestCase):
         })
         sbom = build(root)
         refs = [c["bom-ref"] for c in sbom["components"]]
-        self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0"])
+        self.assertEqual(refs, ["pkg:cargo/cc@1.0.0", "pkg:cargo/zz@2.0.0", "vendored:svc/vendor/hmac-0.13.0",
+                                "first-party:kernel@0.1.0"])
         cc = sbom["components"][0]
         self.assertEqual(cc["hashes"], [{"alg": "SHA-256", "content": A}])
         self.assertEqual([p["value"] for p in cc["properties"] if p["name"] == "baryon:lockfile"],
@@ -85,11 +96,83 @@ class Fixture(unittest.TestCase):
         self.assertNotEqual(moved["components"][2]["hashes"][0]["content"], before)
         self.assertEqual(build(root, source_commit=head), sbom)
 
+    def test_first_party_crates_carry_the_project_licence_and_mpl_history_only(self):
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "core"\nversion = "0.2.0"\n'),
+            "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
+            "app/src/main.rs": "fn main() {}\n",
+            "crates/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+            "crates/core/src/lib.rs": "\n",
+            "MPL-2.0-FILES.txt": "crates/core/src/lib.rs\n",
+        })
+        parts = {c["name"]: c for c in build(root)["components"] if c["bom-ref"].startswith("first-party:")}
+        # J, 16 Dec: the current version is offered under the project licence only; the earlier MPL grant is history.
+        for name in ("app", "core"):
+            self.assertEqual(parts[name]["licenses"], [{"expression": "LicenseRef-BaryonOS-Proprietary"}])
+        history = {c: [p["value"] for p in parts[c]["properties"] if p["name"] == "baryonos:historical-mpl-2.0-grant"]
+                   for c in parts}
+        self.assertEqual(history["app"], [])
+        self.assertEqual(history["core"], [f"cut-off {self.cut_off}; crates/core/src/lib.rs"])
+        self.assertNotIn("purl", parts["app"])
+
+    def test_mpl_register_marks_only_the_deepest_existing_owner(self):
+        vendor = "vendor/hmac-0.13.0/"
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "core"\nversion = "0.1.0"\n',
+                               'name = "old"\nversion = "0.1.0"\n', 'name = "ws-member"\nversion = "0.3.0"\n'),
+            "b/Cargo.lock": lock('name = "core"\nversion = "0.2.0"\n'),
+            "Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
+            vendor + "Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
+            vendor + "src/lib.rs": "\n",
+            "vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "a/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.1.0"\n',
+            "a/core/src/lib.rs": "\n",
+            "b/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+            "old/Cargo.toml": '[package]\nname = "old"\nversion = "0.1.0"\n',
+            "ws/Cargo.toml": '[workspace]\nmembers = ["m"]\n[workspace.package]\nversion = "0.3.0"\n',
+            "ws/m/Cargo.toml": '[package]\nname = "ws-member"\nversion.workspace = true\n',
+            # A vendored file, a same-named crate's file and a file that no longer exists.
+            "MPL-2.0-FILES.txt": f"{vendor}src/lib.rs\na/core/src/lib.rs\nold/src/removed.rs\n",
+        })
+        parts = [c for c in build(root)["components"] if c["bom-ref"].startswith("first-party:")]
+        self.assertEqual({c["licenses"][0]["expression"] for c in parts}, {"LicenseRef-BaryonOS-Proprietary"})
+        marked = {c["bom-ref"]: p["value"] for c in parts for p in c["properties"]
+                  if p["name"] == "baryonos:historical-mpl-2.0-grant"}
+        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {self.cut_off}; a/core/src/lib.rs"})
+
+    def test_only_the_cut_off_register_counts_and_paths_may_hold_spaces(self):
+        files = {
+            "Cargo.lock": lock('name = "core"\nversion = "0.1.0"\n', 'name = "later"\nversion = "0.1.0"\n'),
+            "my core/Cargo.toml": '[package]\nname = "core"\nversion = "0.1.0"\n',
+            "my core/src/lib.rs": "\n",
+            "later/Cargo.toml": '[package]\nname = "later"\nversion = "0.1.0"\n',
+            "later/src/lib.rs": "\n",
+            # A line added after the cut-off grants nothing (LICENSING.md).
+            "MPL-2.0-FILES.txt": "my core/src/lib.rs\nlater/src/lib.rs\n",
+        }
+        root = self.repo(files, cut_off_register="my core/src/lib.rs\n")
+        marked = {c["bom-ref"]: p["value"] for c in build(root)["components"] for p in c.get("properties", [])
+                  if p["name"] == "baryonos:historical-mpl-2.0-grant"}
+        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {self.cut_off}; my core/src/lib.rs"})
+
+    def test_revisions_up_to_the_cut_off_and_clones_without_it_are_refused(self):
+        root = self.repo({"Cargo.lock": lock()})
+        with self.assertRaisesRegex(SbomError, "at or before the licensing cut-off"):
+            build(root, source_commit=self.cut_off)
+        with mock.patch.object(sbom, "MPL_CUT_OFF", "f" * 40), self.assertRaisesRegex(SbomError, "not in this clone"):
+            build(root)
+
+    def test_first_party_crate_without_manifest_is_rejected(self):
+        root = self.repo({"Cargo.lock": lock('name = "ghost"\nversion = "0.1.0"\n')})
+        with self.assertRaisesRegex(SbomError, "ghost"):
+            build(root)
+
     def test_vendored_path_package_is_not_first_party(self):
         root = self.repo({
             "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
             "v/vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
             "v/vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
         })
         props = {p["name"]: p["value"] for p in build(root)["metadata"]["properties"]}
         self.assertEqual(props["baryon:first-party-crates"], "1")
@@ -114,6 +197,8 @@ class Fixture(unittest.TestCase):
 
 class Checkout(unittest.TestCase):
     def test_this_checkout_is_complete_and_deterministic(self):
+        if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{MPL_CUT_OFF}^{{commit}}"]).returncode:
+            self.skipTest("shallow clone without the licensing cut-off commit")
         first = build(ROOT)
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(build(ROOT), sort_keys=True))
         vendored = [c for c in first["components"] if c["bom-ref"].startswith("vendored:")]
@@ -121,6 +206,9 @@ class Checkout(unittest.TestCase):
         self.assertTrue(all(c.get("licenses") and c["pedigree"]["ancestors"] and "purl" not in c for c in vendored))
         registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
         self.assertGreater(len(registry), 100)
+        own = [c for c in first["components"] if c["bom-ref"].startswith("first-party:")]
+        self.assertTrue(own)
+        self.assertEqual({c["licenses"][0]["expression"] for c in own}, {"LicenseRef-BaryonOS-Proprietary"})
 
 
 if __name__ == "__main__":
