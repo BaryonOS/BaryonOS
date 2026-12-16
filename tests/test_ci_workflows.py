@@ -1148,6 +1148,50 @@ class WorkflowContractTests(unittest.TestCase):
         catalogue = (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8")
         self.assertIn('id = "native-network-internet"\nclass = "advisory"', catalogue)
 
+    def test_resolver_install_uses_only_signed_ubuntu_indexes(self):
+        job = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-slirp-faults"]
+        step, = [s for s in job["steps"] if "dnsmasq-base" in s.get("run", "")]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        version = step["env"]["DNSMASQ_VERSION"]
+        self.assertRegex(version, r"^[0-9][0-9a-z.+~-]+$")
+        # Exercise only this step with a private temporary directory and fake package commands.
+        shell = r"""
+umask 077
+sudo() {
+    echo "$*"
+    if [[ "$1" == -u ]]; then return "$ACCESS_STATUS"; fi
+    [[ "$*" != *" update" ]] || return "$UPDATE_STATUS"
+}
+dpkg-query() { echo "$INSTALLED"; }
+dnsmasq() { :; }
+"""
+        for access, status, installed, expected in ((0, 0, version, 0), (1, 0, version, 1),
+                                                     (0, 100, version, 100), (0, 0, "wrong", 1)):
+            with self.subTest(access=access, status=status, installed=installed), tempfile.TemporaryDirectory() as temp:
+                result = subprocess.run(["bash", "-c", shell + step["run"]], capture_output=True, text=True,
+                                        env={"PATH": os.defpath, "TMPDIR": temp, "RUNNER_TEMP": temp,
+                                             "ACCESS_STATUS": str(access), "UPDATE_STATUS": str(status),
+                                             "INSTALLED": installed, "DNSMASQ_VERSION": version}, check=False)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                source, = Path(temp).glob("*/ubuntu.sources")
+                self.assertEqual(source.parent.stat().st_mode & 0o777, 0o711)
+                self.assertEqual((source.parent / "lists").stat().st_mode & 0o777, 0o755)
+                self.assertEqual(source.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(source.read_text().splitlines(), [
+                    "Types: deb", "Targets: Packages", "URIs: https://archive.ubuntu.com/ubuntu",
+                    "Suites: noble noble-updates noble-security", "Components: main", "Architectures: amd64",
+                    "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg",
+                ])
+                apt = (f"apt-get -o Dir::Etc::sourcelist={source} -o Dir::Etc::sourceparts=- "
+                       f"-o Dir::State::lists={source.parent}/lists -o APT::Update::Error-Mode=any -o Acquire::Retries=5")
+                calls = [f"-u _apt test -x {source.parent}/lists"]
+                if not access:
+                    calls.append(apt + " update")
+                if not access and not status:
+                    calls.append(apt + " install -y --no-install-recommends --no-remove dnsmasq-base=" + version)
+                self.assertEqual(result.stdout.splitlines(), calls)
+
     def test_native_network_slirp_fault_modes_run_with_separate_build_dirs(self):
         """N02 modes 8-10 and the mode-12 link down/up case run in order, each in its own build dir."""
         job = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-slirp-faults"]
