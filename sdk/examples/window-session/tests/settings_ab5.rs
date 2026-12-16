@@ -305,6 +305,10 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
         (7, ["language", "taal"]),
         (8, [ENGLISH.accessibility, DUTCH.accessibility]),
         (9, ["security", "beveiliging"]),
+        (9, [ENGLISH.permissions, DUTCH.permissions]),
+        (9, [ENGLISH.recovery, DUTCH.recovery]),
+        (9, ["PERMISSIONS", "rechten"]),
+        (9, ["recovery", "HERSTEL"]),
         (10, ["Updates", "updates"]),
     ] {
         for query in aliases {
@@ -354,6 +358,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
         "Over Baryon OS",
         "about",
         "OVER BARYON",
+        "over",
     ] {
         let result = state.controls(
             Rect::new(0, 0, 960, 690),
@@ -398,4 +403,82 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
     assert_eq!(shell.page(), Page::Settings);
     assert_eq!(shell.heading(), UI.about);
     assert!(shell.query().is_empty());
+}
+
+#[test]
+fn privacy_search_opens_the_category_without_activating_a_control() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::{Command, Page, Shell};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
+
+    for query in [[R, E, C, O], [R, E, C, H], [P, E, R, M], [H, E, R, S]] {
+        let mut shell = Shell::new(false);
+        shell.open(Page::Settings);
+        for key in query.into_iter().chain([Enter]) {
+            let effect = shell.key(
+                KeyboardEvent {
+                    key,
+                    action: KeyAction::Press,
+                    modifiers: Default::default(),
+                },
+                1280,
+                720,
+                1,
+            );
+            assert_eq!(effect.command, Command::None);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert!(shell.query().is_empty());
+        assert_eq!(shell.heading(), UI.privacy);
+        assert!(shell.notice().is_empty());
+        let controls = shell.controls(1280, 720, 1);
+        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy);
+        let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
+        assert_eq!(
+            &labels[1 + settings::CATEGORIES.len()..],
+            &[UI.about, UI.permissions, UI.lock, UI.recovery, UI.close]
+        );
+    }
+}
+
+#[test]
+fn action_aliases_follow_existing_matches_without_duplicate_categories() {
+    let state = Settings::new();
+    for (query, first) in [
+        ("ss", Target::Category(8)), // Accessibility, permissions
+        ("over", Target::About),     // Over Baryon OS, recovery
+        ("rechten", Target::Category(9)),
+        ("i", Target::Category(1)), // Both privacy and its actions
+    ] {
+        let entries = state.controls(
+            Rect::new(0, 0, 960, 690),
+            1,
+            View {
+                query,
+                focus: 0,
+                reduced_motion: true,
+                app_count: 5,
+                network_detail: "",
+            },
+        );
+        let rows: Vec<_> = entries.iter().flatten().map(|e| e.target).collect();
+        assert_eq!(rows[1], first, "{query}");
+        let first_index = state.first_match(query).unwrap();
+        assert_eq!(first.action(), 65 + first_index as u8);
+        let mut bottom = 0;
+        for entry in entries
+            .iter()
+            .flatten()
+            .filter(|e| e.target != Target::Back)
+        {
+            assert!(entry.bounds.y >= bottom, "{query} {:?}", entry.target);
+            bottom = entry.bounds.y + entry.bounds.height as i32;
+        }
+        assert_eq!(
+            rows.iter().filter(|&&t| t == Target::Category(9)).count(),
+            1,
+            "{query}"
+        );
+        assert_eq!(rows.last(), Some(&Target::Back));
+    }
 }
