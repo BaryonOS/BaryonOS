@@ -85,6 +85,31 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
+# Opt-in machine shapes. "default" is the existing gate shape and must stay byte-identical;
+# "vm-fr" is the VM-FR CPU and machine (docs/FULL-TEST-RELEASE.md) at 2 GiB, which fits a
+# standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
+SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
+TPMS = ("none", "swtpm-crb")
+
+
+def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
+    """Default options keep today's names; other shapes never overwrite the gate's report."""
+    parts = [part for part in (case, shape, tpm) if part not in ("default", "none")]
+    return "window-session-net" + "".join(f"-{part}" for part in parts) + "-report.json"
+
+
+def machine_args(shape: str) -> list[str]:
+    machine, cpu, memory = SHAPES[shape] or (qemu_machine(), "qemu64", "256M")
+    return ["-machine", machine, "-accel", qemu_accel(), "-cpu", cpu, "-smp", "1", "-m", memory]
+
+
+def tpm_args(control: Path, directory: Path) -> list[str]:
+    """A CRB TPM on the swtpm control socket; QEMU runs in `directory`, so the path is relative."""
+    socket_path = os.path.relpath(control, directory)
+    if len(os.fsencode(socket_path)) > 107:
+        raise ValueError("TPM control socket path exceeds the Unix socket limit")
+    return ["-chardev", f"socket,id=tpmsock,path={socket_path}",
+            "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
 # no-nic: the degraded service must keep the session alive this long after the NIC=0 record.
 NO_NIC_SETTLE_S = 10.0
 # product-link: the first lease, its withdrawal at the down edge, the re-lease after the up edge.
@@ -305,7 +330,18 @@ def require_isolation(parent_namespaces: list[str]) -> None:
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
 
-def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default") -> dict:
+def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default",
+        shape: str = "default", tpm: str = "none") -> dict:
+    if tpm == "none":
+        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, None, tpm)
+    from run_tpm import backend  # only the TPM path needs swtpm
+    record: dict = {}
+    with backend(record) as control:
+        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
+
+
+def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
+               shape: str, tpm, tpm_option: str) -> dict:
     require_isolation(parent_namespaces)
     private_path(BUILD)
     frozen = source_hash()
@@ -324,8 +360,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         publish(directory / name, original.read_bytes())
     volume_disk.create_image(directory / "volume.img", "empty")
     check_image(directory / "volume.img")
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1",
-               "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
+    command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
@@ -344,13 +379,17 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         command += slirp.arguments("slirp.pcap")
     if case in ("link", "product-link"):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if tpm is not None:
+        command += tpm_args(tpm[0], directory)
     if case not in PRODUCT:
         return run_case(case, command, directory, env, timeout, parent_namespaces,
                         dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                             source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
+                             machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
+                  source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
                              run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
                              error=None, records=[], raw_qemu_exit=None))
     report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
+                  machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC}[case],
                   scope=PRODUCT_SCOPES[case], error=None, records=[], raw_qemu_exit=None)
@@ -425,8 +464,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
                   link_control=link_control)
-    name = "window-session-net-report.json" if case == "default" else f"window-session-net-{case}-report.json"
-    publish_json(BUILD / name, report)
+    publish_json(BUILD / report_name(case, shape, tpm_option), report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "alive_at_stop", "raw_qemu_exit", "run_directory",
                                              "duration_s")}), flush=True)
     return report
@@ -526,7 +564,8 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     report.update(passed=passed, error=error, records=records(serial), raw_qemu_exit=process.returncode,
                   duration_s=round(time.monotonic() - start, 3), peer=evidence, wire=wire,
                   link_control=link_control, kernel_fields=fields(serial) if passed else None)
-    publish_json(BUILD / f"window-session-net-{case}-report.json", report)
+    publish_json(BUILD / report_name(case, report.get("machine_shape", "default"), report.get("tpm_option", "none")),
+                 report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "raw_qemu_exit", "run_directory", "duration_s")}),
           flush=True)
     return report
@@ -540,16 +579,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
+    parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
+                        help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
+    parser.add_argument("--tpm", choices=TPMS, default="none", help="swtpm-crb: attach a fresh swtpm as a CRB TPM")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.inside:
-        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1
+        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case,
+                        args.machine_shape, args.tpm)["passed"] else 1
     require_user_namespace()
     # The child is PID 1 of the new namespaces; killing it removes QEMU too.
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case]
+    # Only non-default options are passed on, so the default command stays unchanged.
+    if args.machine_shape != "default":
+        command += ["--machine-shape", args.machine_shape]
+    if args.tpm != "none":
+        command += ["--tpm", args.tpm]
+    command += ["--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                               check=False).returncode
@@ -559,9 +608,8 @@ def main(argv: list[str] | None = None) -> int:
         report = dict(schema_version=1, passed=False, native_gate=False, case=args.case,
                       error=f"namespace wrapper timed out after {args.timeout + 60}s",
                       command=command, run_directory=None, records=[], raw_qemu_exit=None)
-        suffix = "" if args.case == "default" else f"-{args.case}"
         private_path(BUILD).mkdir(parents=True, exist_ok=True)
-        publish_json(BUILD / f"window-session-net{suffix}-report.json", report)
+        publish_json(BUILD / report_name(args.case, args.machine_shape, args.tpm), report)
         print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
         return 1
 

@@ -933,6 +933,9 @@ jobs:
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          # swTPM backs the VM-FR product boot below.
+          swtpm: 'true'
       - name: Ubuntu emulator package diagnostics
         if: ${{ runner.os == 'Linux' }}
         shell: bash
@@ -993,6 +996,17 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
           wait "$resolve_pid"
           exit "$smoke_status"
+      - name: Boot the same product image on the VM-FR machine shape with a swTPM
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 8
+        # CI-PCOV slice 2: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB and a CRB TPM on a
+        # fresh swtpm. Emulated, not hardware; 8 GiB waits for measured runner headroom.
+        run: |
+          python3 -B -u tools/run_window_session_net.py --timeout 300 \
+            --machine-shape vm-fr --tpm swtpm-crb \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke-vm-fr.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1142,6 +1156,7 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
@@ -1151,6 +1166,7 @@ jobs:
             build/window-session-ci/evidence/
             build/window-session-ci/normal/manifest.json
             build/window-session-ci/normal/window-session-net-report.json
+            build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/net-resolve/manifest.json

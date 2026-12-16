@@ -969,6 +969,7 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
+            prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
