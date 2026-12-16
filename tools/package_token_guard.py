@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Validate and deterministically package the tracked Token Guard components."""
 from __future__ import annotations
 

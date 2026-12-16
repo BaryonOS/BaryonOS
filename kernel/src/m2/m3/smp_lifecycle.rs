@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
 //! L0 step 5f: retire a real ring-3 process on CPU 3 from the BSP.
 //! KERNEL serializes this observer. No frame is freed by the fixture; the
 //! ordinary remote-retirement entry and K05 cleanup paths remain the oracle.

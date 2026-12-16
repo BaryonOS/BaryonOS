@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MPL-2.0
 # L0 K06 section 9 regressions. These gates run sequentially after the matrix.
 set -euo pipefail
 

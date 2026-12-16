@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MPL-2.0
 # tools/gate.sh — Uniforme Kwaliteitspoort voor nieuw-os
 set -uo pipefail
 

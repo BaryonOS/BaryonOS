@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MPL-2.0
 """Bound agent context while retaining command exit status and raw local evidence.
 
 This is a presentation helper, not a sandbox, test oracle or token accounting API.
