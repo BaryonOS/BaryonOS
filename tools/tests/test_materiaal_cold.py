@@ -683,9 +683,12 @@ class ProductBundleTests(unittest.TestCase):
         """Host harness counterexamples, explicitly not native execution evidence.
 
         `settings` selects the 676-sector settings profile: a dict with the SHOWN word of
-        boot 2's read-back ("boot2") and whether boot 1 persists the record ("persist")."""
+        boot 2's read-back ("boot2"), whether boot 1 persists the record ("persist"), what
+        boot 1 reports after the settings keys ("confirm": "served", "unserved" without a
+        SERVED increase, or "none") and whether it shows the saved record before them ("early")."""
         if settings is not None:
-            settings = {"boot2": runner.SETTINGS_BOOT_2[0], "persist": True, **settings}
+            settings = {"boot2": runner.SETTINGS_BOOT_2[0], "persist": True, "confirm": "served",
+                        "early": False, **settings}
             self.use_profile("native-window-session-net")
             self.write_manifest()
         build = self.root / "build"
@@ -743,6 +746,8 @@ class ProductBundleTests(unittest.TestCase):
             serial = ProductSaveEvidenceTests.ready
             if settings is not None:
                 serial += shown(runner.SETTINGS_BOOT_1[0] if number == 1 else settings["boot2"])
+                if number == 1 and settings["early"]:
+                    serial += shown(runner.SETTINGS_BOOT_1[1])
             (boot / "serial.txt").write_bytes(serial)
             self.assertEqual((boot / "OVMF_VARS.fd").read_bytes(), b"OVMF_VARS.template.fd")
             self.assertEqual(command[command.index("-qmp") + 1], "stdio")
@@ -781,11 +786,12 @@ class ProductBundleTests(unittest.TestCase):
                         path.write_bytes(frame)
                 if name == "send-key":
                     sent.append(arguments["keys"][0]["data"] if len(arguments["keys"]) == 1 else None)
-                    if (settings is not None and number == 1
+                    if (settings is not None and number == 1 and settings["confirm"] != "none"
                             and tuple(sent[-len(runner.SETTINGS_KEYS):]) == runner.SETTINGS_KEYS):
+                        served = b"1" if settings["confirm"] == "unserved" else b"2"
                         transcript = process.boot / "serial.txt"
                         transcript.write_bytes(transcript.read_bytes() + shown(runner.SETTINGS_BOOT_1[1])
-                                               .replace(b"SERVED:" + b"0" * 19 + b"1", b"SERVED:" + b"0" * 19 + b"2"))
+                                               .replace(b"SERVED:" + b"0" * 19 + b"1", b"SERVED:" + b"0" * 19 + served))
                 if name == "send-key" and [key["data"] for key in arguments["keys"]] == ["ctrl", "s"]:
                     transcript = process.boot / "serial.txt"
                     transcript.write_bytes(transcript.read_bytes() + ProductSaveEvidenceTests.ack.replace(
@@ -829,7 +835,7 @@ class ProductBundleTests(unittest.TestCase):
             failure = None
             try:
                 runner.run_product_cold(build_directory=build, bundle=self.bundle, **self.pins)
-            except ValueError as error:
+            except (ValueError, TimeoutError) as error:
                 failure = error
         report = json.loads((build / "product-cold-result.json").read_text())
         return report, failure, oracle, controls, processes
@@ -897,6 +903,25 @@ class ProductBundleTests(unittest.TestCase):
         self.assertIn("settings record differs", str(failure))
         self.assertFalse(report["passed"])
         self.assertEqual(len(processes), 1)
+
+    def test_an_unconfirmed_or_unserved_settings_change_never_passes(self):
+        for confirm in ("none", "unserved"):
+            with self.subTest(confirm=confirm):
+                shutil.rmtree(self.root / "build", ignore_errors=True)
+                shutil.rmtree(self.root / "tools", ignore_errors=True)
+                report, failure, oracle, _, processes = self.product_lifecycle(settings={"confirm": confirm})
+                self.assertIsInstance(failure, TimeoutError)
+                self.assertFalse(report["passed"])
+                self.assertEqual(len(processes), 1)
+                oracle.assert_not_called()
+
+    def test_a_saved_record_before_the_settings_input_is_not_ui_evidence(self):
+        report, failure, oracle, controls, _ = self.product_lifecycle(settings={"early": True})
+        self.assertIn("before the settings input", str(failure))
+        self.assertFalse(report["passed"])
+        keys = [item for item in controls[0].trace if item["request"]["execute"] == "send-key"]
+        self.assertNotIn("f3", [key["data"] for item in keys for key in item["request"]["arguments"]["keys"]])
+        oracle.assert_not_called()
 
     def test_each_firmware_format_boots_with_its_own_vga_device_and_no_bios_option(self):
         devices = {"ovmf-only": "VGA,vgamem_mb=16,romfile=", "legacy-seabios": "VGA,vgamem_mb=16,romfile=VGA.rom"}
