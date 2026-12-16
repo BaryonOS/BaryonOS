@@ -401,12 +401,17 @@ jobs:
         run: |
           set -euo pipefail
           export LC_ALL=C
-          apt_root=$(mktemp -d "$RUNNER_TEMP/n02-apt.XXXXXXXX")
+          apt_root=$(mktemp -d --tmpdir n02-apt.XXXXXXXX)
           sources="$apt_root/ubuntu.sources"
           mkdir -p "$apt_root/lists/partial"
           printf '%s\n' 'Types: deb' 'Targets: Packages' 'URIs: https://archive.ubuntu.com/ubuntu' \
             'Suites: noble noble-updates noble-security' 'Components: main' \
             'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+          # APT drops privileges for downloads and manages ownership of lists/partial.
+          chmod 0711 "$apt_root"
+          chmod 0755 "$apt_root/lists"
+          chmod 0644 "$sources"
+          sudo -u _apt test -x "$apt_root/lists"
           apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
             -o "Dir::State::lists=$apt_root/lists" -o APT::Update::Error-Mode=any -o Acquire::Retries=5)
           # Use the same isolated indexes for both commands. The binary package starts no service.

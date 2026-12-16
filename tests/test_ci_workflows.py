@@ -1135,17 +1135,27 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertRegex(version, r"^[0-9][0-9a-z.+~-]+$")
         # Exercise only this step with a private temporary directory and fake package commands.
         shell = r"""
-sudo() { echo "$*"; [[ "$*" != *" update" ]] || return "$UPDATE_STATUS"; }
+umask 077
+sudo() {
+    echo "$*"
+    if [[ "$1" == -u ]]; then return "$ACCESS_STATUS"; fi
+    [[ "$*" != *" update" ]] || return "$UPDATE_STATUS"
+}
 dpkg-query() { echo "$INSTALLED"; }
 dnsmasq() { :; }
 """
-        for status, installed, expected in ((0, version, 0), (100, version, 100), (0, "wrong", 1)):
-            with self.subTest(status=status, installed=installed), tempfile.TemporaryDirectory() as temp:
+        for access, status, installed, expected in ((0, 0, version, 0), (1, 0, version, 1),
+                                                     (0, 100, version, 100), (0, 0, "wrong", 1)):
+            with self.subTest(access=access, status=status, installed=installed), tempfile.TemporaryDirectory() as temp:
                 result = subprocess.run(["bash", "-c", shell + step["run"]], capture_output=True, text=True,
-                                        env={"PATH": os.defpath, "RUNNER_TEMP": temp, "UPDATE_STATUS": str(status),
+                                        env={"PATH": os.defpath, "TMPDIR": temp, "RUNNER_TEMP": temp,
+                                             "ACCESS_STATUS": str(access), "UPDATE_STATUS": str(status),
                                              "INSTALLED": installed, "DNSMASQ_VERSION": version}, check=False)
                 self.assertEqual(result.returncode, expected, result.stderr)
                 source, = Path(temp).glob("*/ubuntu.sources")
+                self.assertEqual(source.parent.stat().st_mode & 0o777, 0o711)
+                self.assertEqual((source.parent / "lists").stat().st_mode & 0o777, 0o755)
+                self.assertEqual(source.stat().st_mode & 0o777, 0o644)
                 self.assertEqual(source.read_text().splitlines(), [
                     "Types: deb", "Targets: Packages", "URIs: https://archive.ubuntu.com/ubuntu",
                     "Suites: noble noble-updates noble-security", "Components: main", "Architectures: amd64",
@@ -1153,8 +1163,10 @@ dnsmasq() { :; }
                 ])
                 apt = (f"apt-get -o Dir::Etc::sourcelist={source} -o Dir::Etc::sourceparts=- "
                        f"-o Dir::State::lists={source.parent}/lists -o APT::Update::Error-Mode=any -o Acquire::Retries=5")
-                calls = [apt + " update"]
-                if not status:
+                calls = [f"-u _apt test -x {source.parent}/lists"]
+                if not access:
+                    calls.append(apt + " update")
+                if not access and not status:
                     calls.append(apt + " install -y --no-install-recommends --no-remove dnsmasq-base=" + version)
                 self.assertEqual(result.stdout.splitlines(), calls)
 
