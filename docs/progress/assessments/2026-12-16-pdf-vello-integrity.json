@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "8440d0d2c6c9e3218f0887eefd0abaf142e9a71c",
+  "assessment_basis": "parent_commit",
+  "branch": "dependabot/cargo/services/pdf-render/cargo-becc3d40fa",
+  "task": "Reconcile the PDF renderer fork with Vello 0.5.0",
+  "previous_score": 46,
+  "summary": "FR-A04 remains open. The local manifest and patch digests match the preserved vendor archives. All 47 linked dependencies were checked against the inventory. The initial root build missed the required crate-local scalar configuration. The locked no_std release build from services/pdf-render passed with the existing future compatibility warning, alongside 32 host and 12 vendor tests. Native viewer acceptance remains separate."
+}

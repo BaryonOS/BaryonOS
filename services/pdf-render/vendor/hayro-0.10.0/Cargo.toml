@@ -95,7 +95,7 @@ version = "2"
 default-features = false
 
 [dependencies.vello_cpu]
-version = "0.4"
+version = "0.5"
 features = [
     "libm",
     "u8_pipeline",

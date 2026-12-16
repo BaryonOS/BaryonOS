@@ -69,9 +69,8 @@ source (B condition C2). `.cargo/config.toml` sets the `fearless_simd`
 `disable_dispatch_*` cfgs for `x86_64-unknown-none` (C3); Cargo reads that file
 only when it runs from this directory, so build from here:
 `cargo +1.100.0 check --locked --target x86_64-unknown-none`.
-The lock also lists `glifo` 0.5.0 with `skrifa` 0.49.0 and `read-fonts`
-0.46.0: Cargo locks the optional `glifo` dependency of `vello_cpu` (named by
-its `glifo?/libm` feature) without building it. The built font crates are
+Cargo locks the optional `glifo` 0.6.0 dependency of `vello_cpu` through
+`glifo?/libm` without building it. The built font crates are
 `skrifa` 0.50.0 and `read-fonts` 0.47.0, through `hayro-interpret`.
 
 ## Planned fork changes (separate commits, each in `fork.patch`)
@@ -165,7 +164,7 @@ its `glifo?/libm` feature) without building it. The built font crates are
    No fork change and no dependency update may reorder those fields or expose
    `Pages<'static>`; a version bump of `hayro-syntax` needs this re-checked.
    On `x86_64-unknown-none` (soft float), `fearless_simd` 1.3.0 and
-   `vello_common`/`vello_cpu` 0.4.0 raise the future-incompatibility lint
+   `vello_common`/`vello_cpu` 0.5.0 raise the future-incompatibility lint
    for enabling the `sse` target feature (rust-lang/rust#117938). The
    consumer's `disable_dispatch_*` flags remove every SSE dispatch path, so
    only the scalar fallback is reachable; those flags and the 1.100.0
