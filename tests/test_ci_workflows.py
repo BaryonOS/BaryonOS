@@ -2845,7 +2845,7 @@ def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
     for needle, required in list(WINDOW_STEP_ASSERTS.items()) + list(WINDOW_STEP_RULES.items()):
-        # The advisory KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
+        # The required KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
         # stays owned by exactly one step of the acceptance jobs.
         found = [step for job_id, job in jobs.items() if job_id != KVM_TWIN_JOB
                  for step in job["steps"] if needle in step.get("run", "")]
