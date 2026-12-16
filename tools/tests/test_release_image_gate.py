@@ -70,6 +70,21 @@ class Gate(unittest.TestCase):
         self.assertEqual(check_package(package), [{"rule": "scan", "where": "../escape.txt",
                                                     "detail": "unsafe package member name"}])
 
+    def test_windows_style_member_names_are_unsafe(self):
+        package = self.package({"..\\escape.txt": b"x", "C:/x.txt": b"x", "ok/file.txt": b"x",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(sorted(f["where"] for f in check_package(package)), ["..\\escape.txt", "C:/x.txt"])
+
+    def test_seabios_bytes_under_a_text_name_are_found_when_binary(self):
+        package = self.package({"bios.txt": b"\0\0SeaBIOS\0", "README.md": b"Runs on SeaBIOS or OVMF.",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(check_package(package), [{"rule": "R-4", "where": "bios.txt",
+                                                    "detail": "SeaBIOS bytes in the package"}])
+
+    def test_markdown_keeps_one_row_per_finding(self):
+        rows = release_image_gate.markdown([{"rule": "scan", "where": "a|b\nc`d", "detail": "x"}]).splitlines()
+        self.assertEqual(rows[2], "| scan | `a\\|b c'd` | x |")
+
     def test_duplicate_member_names_are_rejected(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # zipfile warns on the duplicate it is asked to write

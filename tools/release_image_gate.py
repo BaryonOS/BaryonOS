@@ -7,6 +7,8 @@ R-2  No build-host path prefixes in shipped bytes (generic patterns only; the
 R-3  The package carries third-party notices covering what it ships: OVMF
      (edk2 BSD-2-Clause-Patent and the OpenSSL notice) when OVMF is beside the
      image, the UI fonts (OFL-1.1, Apache-2.0 for Open Sans) and model weights.
+     shortcut: checks each licence's identifier in the notices file, not its full
+     terms; the notice text itself is reviewed by Specialist J.
 R-4  No QEMU or SeaBIOS anywhere in the package; no OVMF inside the OS image.
 
 Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding.
@@ -16,6 +18,7 @@ is worth it once R-1 blocks a release (it would also catch stripped name tables)
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import re
 import sys
@@ -75,6 +78,8 @@ def scan_stream(stream, markers: tuple[bytes, ...] = ()) -> tuple[bytes, dict[st
         for label, pattern in patterns.items():
             counts[label] += sum(1 for m in pattern.finditer(buffer) if m.end() > len(tail))
         seen.update(m for m in BYTE_MARKERS if m in buffer)
+        if b"\0" in buffer:
+            seen.add(b"\0")  # binary content, whatever the file name says
         lower = buffer.lower()
         seen.update(m for m in markers if m in lower)
         tail = buffer[-OVERLAP:]
@@ -123,9 +128,11 @@ def check_package(package: Path) -> list[dict]:
             members = [info for info in archive.infolist() if not info.is_dir()]
             names = [info.filename for info in members]
             for name in names:
-                if PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts:
+                # ZIP names use "/" only; a backslash or drive letter is a Windows path that extractors may honour.
+                if ("\\" in name or re.match(r"[A-Za-z]:", name) or PurePosixPath(name).is_absolute()
+                        or ".." in PurePosixPath(name).parts):
                     found.append(finding("scan", name, "unsafe package member name"))
-            for name in sorted({n for n in names if names.count(n) > 1}):
+            for name in sorted(n for n, count in collections.Counter(names).items() if count > 1):
                 found.append(finding("scan", name, "duplicate package member name"))  # a later entry shadows an earlier one
             has_ovmf = any(OVMF_NAMES.search(n) for n in names)
             noticed: set[bytes] = set()
@@ -141,7 +148,7 @@ def check_package(package: Path) -> list[dict]:
                     found.append(finding("R-4", name, "QEMU in the package"))
                 if SEABIOS_NAMES.search(name):
                     found.append(finding("R-4", name, "SeaBIOS in the package"))
-                elif b"SeaBIOS" in seen and not name.lower().endswith(TEXT_SUFFIXES):
+                elif b"SeaBIOS" in seen and (b"\0" in seen or not name.lower().endswith(TEXT_SUFFIXES)):
                     found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
     except READ_ERRORS as error:
         return found + [finding("scan", "package", f"could not be read ({type(error).__name__})")]
@@ -155,9 +162,14 @@ def check_package(package: Path) -> list[dict]:
     return found
 
 
+def cell(text: str) -> str:
+    """One table cell: a member name may hold |, ` or line breaks."""
+    return text.replace("|", "\\|").replace("`", "'").replace("\r", " ").replace("\n", " ")
+
+
 def markdown(findings: list[dict]) -> str:
     rows = ["| Rule | Where | Finding |", "|---|---|---|"]
-    rows += [f"| {f['rule']} | `{f['where']}` | {f['detail']} |" for f in findings]
+    rows += [f"| {f['rule']} | `{cell(f['where'])}` | {cell(f['detail'])} |" for f in findings]
     counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4", "scan"))
     return "\n".join(rows) + "\n\n" + counts + "\n"
 
