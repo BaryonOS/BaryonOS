@@ -38,8 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
-  group: materiaal-probe-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
+  group: materiaal-probe-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
