@@ -13,7 +13,7 @@ use smoltcp::{
 const REQUEST: &[u8] =
     b"GET /nieuw-os-tcp HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n";
 const RESPONSE: &[u8] =
-    b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nNieuw OS native TCP\n";
+    b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nBaryon OS TCP reply\n";
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Case {
     Normal,

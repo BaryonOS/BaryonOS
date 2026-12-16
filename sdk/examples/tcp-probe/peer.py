@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded Ethernet TCP/HTTP TEST SERVER for the actual Nieuw OS client.
+"""Bounded Ethernet TCP/HTTP TEST SERVER for the actual Baryon OS client.
 
 The server receives real guest ARP/TCP packets over localhost QEMU socketnetdev.
 It never runs an OS client, supplies guest markers, or proves native acceptance
@@ -21,8 +21,8 @@ CLIENT_IP = bytes((192, 0, 2, 2))
 PEER_IP = bytes((192, 0, 2, 1))
 PORTS = (8080, 8081, 8082, 8083, 8084, 8085)
 REQUEST = b"GET /nieuw-os-tcp HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n"
-BODY = b"Nieuw OS native TCP\n"
-RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n" + BODY
+BODY = b"Baryon OS TCP reply\n"
+RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(BODY) + BODY
 BACKPRESSURE_HEADER = (
     b"POST /nieuw-os-backpressure HTTP/1.1\r\nHost: fixture.invalid\r\n"
     b"Content-Length: 8088\r\nConnection: close\r\n\r\n"

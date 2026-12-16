@@ -15,6 +15,7 @@ use nieuw_os_input_core::{
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, APP_CLOSE_REQUEST},
@@ -51,6 +52,8 @@ struct ReplyContext<'a> {
     focused: usize,
 }
 const INPUT_POLL_TICKS: u64 = 2;
+/// Unanswered settings requests count as failed after this many ticks.
+const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
 /// The RTC reading for the status clock. Pixel-oracle gate builds keep
 /// `--:--`: their host oracle frames carry no wall clock.
@@ -300,6 +303,11 @@ fn run() -> ! {
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene.shell.set_clock(wall_clock());
+    if let Some(link) = boot.settings {
+        scene
+            .shell
+            .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
+    }
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     let mut surface_slots: [Receiver; MAX_APPS] = core::array::from_fn(|i| {
@@ -778,6 +786,32 @@ fn run() -> ! {
                 {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
+            }
+        }
+        if let Some(link) = boot.settings {
+            let mut changed = scene.shell.settings_tick(turn_now);
+            if let Some(frame) = scene.shell.take_settings_request() {
+                let message = Outgoing::new(proto::TAG, &frame).unwrap_or_else(|_| fail(42));
+                if native::send(link.send, &message).is_err() {
+                    changed |= scene.shell.settings_send_failed();
+                }
+            }
+            for _ in 0..4 {
+                let Ok(reply) = native::receive(link.reply) else {
+                    break;
+                };
+                if reply.cap_count() != 0 {
+                    let _ = native::close_received_caps(&reply);
+                }
+                changed |= scene.shell.settings_reply(
+                    reply.sender(),
+                    reply.cap_count(),
+                    reply.tag(),
+                    reply.payload(),
+                );
+            }
+            if changed {
+                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
             }
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));

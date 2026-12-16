@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "5b2ffb77a3744d3967772be4dd7c00aca67eee7c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-s06-s07-coverage",
+  "task": "Make the hosted gates reproduce the accepted S06 and S07 evidence paths: m6e-native-volume also runs mutate_volume.py and capture_volume.py; s08-native-resilience also runs the bad-descriptor, used-write and used-flush fault cases with cold recovery and the M6b regression gate.",
+  "previous_score": 46,
+  "summary": "CI coverage change only: the existing m6e-native-volume and s08-native-resilience checks now cover the full accepted S06 and S07 evidence paths, with no new job, check name or matrix leg. No criterion is accepted or changed by this change; the score stays 46."
+}

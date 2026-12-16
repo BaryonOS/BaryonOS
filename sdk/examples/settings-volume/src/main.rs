@@ -7,7 +7,7 @@
 //! results are app-reported; tools/run_settings.py checks the raw image.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("settings-app is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("settings-app is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 

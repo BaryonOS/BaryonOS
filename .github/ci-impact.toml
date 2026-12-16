@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 39
+revision = 40
 
 [policy]
 mode = "select"
@@ -689,6 +689,41 @@ timeout_minutes = 5
 evidence = []
 
 [[workflow]]
+path = ".github/workflows/milestone-acceptance.yml"
+owner = "ci-owner"
+granularity = "workflow"
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
+obligation = [{ cite = "AGENTS.md:131", anchor = "For M1 use `python3 -B tools/test.py`" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+trigger.merge_group = { types = ["checks_requested"] }
+
+[[workflow.job]]
+id = "merge-group-gate"
+name = "milestone-acceptance merge-group gate"
+class = "operational"
+activation = "automatic"
+condition = "${{ github.event_name == 'merge_group' }}"
+timeout_minutes = 20
+evidence = []
+
+[[workflow.job]]
+id = "milestone-acceptance"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = []
+variant = [
+  { id = "kernel", check_name = "milestone-acceptance (kernel)", matrix = { gate = "kernel" }, evidence = ["milestone-kernel-evidence"] },
+  { id = "device", check_name = "milestone-acceptance (device)", matrix = { gate = "device" }, evidence = ["milestone-device-evidence"] },
+  { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
+  { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
+]
+
+[[workflow]]
 path = ".github/workflows/nas-core.yml"
 owner = "ci-owner"
 granularity = "workflow"
@@ -1242,7 +1277,7 @@ activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = "${{ matrix.timeout }}"
-max_parallel = 6
+max_parallel = 7
 input_sets = ["native"]
 evidence = []
 variant = [
@@ -1252,6 +1287,7 @@ variant = [
   { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
   { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
   { id = "leaf-loss", check_name = "native-window-session (leaf-loss)", matrix = { leg = "leaf-loss", mode = "leaf-loss", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-leaf-loss-proof", timeout = 45 }, evidence = ["native-window-leaf-loss-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-leaf-loss-evidence"] },
+  { id = "qsim", check_name = "native-window-session (qsim)", matrix = { leg = "qsim", mode = "qsim", scale = 1, probe_feature = "native-window-session-qsim", proof = "native-window-qsim-proof", timeout = 30 }, evidence = ["native-window-qsim-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-qsim-evidence"] },
 ]
 
 [[workflow.job]]
@@ -1280,8 +1316,8 @@ evidence = ["native-window-session-readonly-compile-evidence"]
 id = "normal-and-package"
 class = "rwa"
 activation = "automatic"
-needs = ["host-checks", "native-window-session", "readonly-compile"]
-condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}"
+needs = ["host-checks", "readonly-compile"]
+condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}"
 timeout_minutes = 30
 input_sets = ["native"]
 evidence = []

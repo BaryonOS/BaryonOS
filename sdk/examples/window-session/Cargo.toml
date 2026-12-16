@@ -25,6 +25,9 @@ nieuw-os-display-client = { path = "../../display-client" }
 nieuw-os-input-client = { path = "../../input-client" }
 nieuw-os-input-core = { path = "../../../services/input-core" }
 nieuw-os-native-input-service = { path = "../input-service" }
+# Library only: the shell reuses the SET1 frame codec; the service binary stays separate.
+nieuw-os-settings-volume-example = { path = "../settings-volume" }
+nieuw-os-settings-core = { path = "../../settings-core" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"] }
 ui-core = { path = "../../../crates/ui-core" }
 zeroize = { version = "=1.9.2", default-features = false }

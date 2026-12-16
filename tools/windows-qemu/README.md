@@ -128,7 +128,20 @@ Bundles with Photos include the original image decoder notices in
 the bundle manifest before creating VM state.
 
 The firmware files are supplied with their corresponding copyright notices
-under `licenses\`. The Open Sans Regular/Semibold 1.10 atlas is embedded in
+under `licenses\`. The only firmware is OVMF, loaded as pflash; the bundle
+contains no SeaBIOS image and no VGA option ROM, and the launcher passes
+neither `-bios` nor a VGA `romfile`. `licenses\OVMF-edk2-License.txt`
+(BSD-2-Clause-Patent) and `licenses\OVMF-OpenSSL-LICENSE.txt` (Apache-2.0,
+for the OpenSSL code linked into OVMF) are checked by the packager against
+the hashes in `docs/legal/j20-d2-notice-set.json`. Windows runtime evidence
+for this firmware configuration is still open.
+
+OVMF-COPYRIGHT is the Debian copyright file, kept for completeness; the OpenSSL part is under Apache-2.0, see OVMF-OpenSSL-LICENSE.txt
+
+The source of the project code is the public repository https://github.com/BaryonOS/BaryonOS at the
+commit recorded as `source_commit` in `manifest.json`.
+
+The Open Sans Regular/Semibold 1.10 atlas is embedded in
 the native code. `licenses\OpenSans-NOTICE.md`,
 `OpenSans-Apache-2.0.txt`, `Native-graphics-README.md` and
 `OpenSans-font-provenance.json` contain the copyright/licence text, atlas

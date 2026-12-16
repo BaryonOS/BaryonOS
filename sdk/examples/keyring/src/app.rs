@@ -8,7 +8,7 @@
 //! bytes. Both roles report evidence words checked by the kernel.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("keyring-app is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("keyring-app is only for the Baryon OS x86_64-unknown-none target");
 
 mod support;
 

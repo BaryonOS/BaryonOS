@@ -16,7 +16,8 @@ PORTS = (8080, 8081, 8082, 8083, 8084, 8085)
 FIN, SYN, RST, PSH, ACK = 1, 2, 4, 8, 16
 MASK = (1 << 32) - 1
 REQUEST = b"GET /nieuw-os-tcp HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n"
-RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nNieuw OS native TCP\n"
+BODY = b"Baryon OS TCP reply\n"
+RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(BODY) + BODY
 BACKPRESSURE_HEADER = (
     b"POST /nieuw-os-backpressure HTTP/1.1\r\nHost: fixture.invalid\r\n"
     b"Content-Length: 8088\r\nConnection: close\r\n\r\n"
@@ -379,7 +380,7 @@ def validate_transcript(
         _require(case.get("request_sha256") == expected_hash, "Different HTTP request fixture")
     _require(peer.get("response_sha256") == hashlib.sha256(RESPONSE).hexdigest()
              and peer.get("corrupt_response_sha256") == hashlib.sha256(b"X" + RESPONSE[1:]).hexdigest()
-             and type(peer.get("response_body_bytes")) is int and peer["response_body_bytes"] == 20,
+             and type(peer.get("response_body_bytes")) is int and peer["response_body_bytes"] == len(BODY),
              "Different valid/corrupt response fixture")
     _require(peer.get("backpressure_request_bytes") == len(BACKPRESSURE_REQUEST),
              "Different bounded backpressure request length")

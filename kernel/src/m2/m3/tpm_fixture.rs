@@ -1,4 +1,10 @@
-//! Fixed QEMU CRB bootstrap experiment, not a product TPM grant or key policy.
+//! Fixed QEMU CRB bootstrap: the native-tpm-crb TEST fixture, and the product
+//! window session's TPM presence path (tpm-crb-core without native-tpm-crb).
+//! Not a product TPM grant or key policy: no process holds a TPM capability.
+//!
+//! Product faults degrade safely (ADR-OWNER-BUILDER-20261216 item 6): a fault
+//! quarantines the adapter, so every later TPM access fails closed, and the OS
+//! keeps running. TEST profiles keep their fail-stop exit.
 use super::{print_number, serial, Frames, Paging, State, FRAME_COUNT};
 #[cfg(feature = "native-tpm-s7-anchor")]
 use capability_core::anchor_completion::{
@@ -63,6 +69,8 @@ const SERVE_TICK_CAP: u64 = 1_500;
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
 const TPM_RC_NV_RATE: u32 = 0x920;
 const LIMIT: u64 = 50;
+/// The product window session, as opposed to the native-tpm-crb TEST fixture.
+const PRODUCT: bool = !cfg!(feature = "native-tpm-crb");
 static CLAIMED: AtomicBool = AtomicBool::new(false);
 static QUARANTINED: AtomicBool = AtomicBool::new(false);
 static WRITES: AtomicU64 = AtomicU64::new(0);
@@ -164,6 +172,10 @@ enum Step {
     Release(Ticket),
     Complete,
     Absent,
+    /// Product only: family verified, locality released, adapter kept for later use.
+    Ready,
+    /// Product only: quarantined after a fault; all access fails closed.
+    Unavailable,
     /// Locality held and Ready between anchor operations.
     #[cfg(feature = "native-tpm-s7-anchor")]
     Serve,
@@ -231,6 +243,32 @@ fn failure(error: Failure) -> ! {
     fail(reason)
 }
 
+/// Product: quarantine and report instead of ending the VM. No caller can
+/// obtain TPM service afterwards, so a fault never widens access.
+fn refuse(reason: &[u8]) -> Step {
+    if !PRODUCT {
+        fail(reason)
+    }
+    QUARANTINED.store(true, Ordering::Release);
+    serial::write(b"TPMCRB:UNAVAILABLE:");
+    serial::write(reason);
+    serial::write(b"\n");
+    Step::Unavailable
+}
+
+fn fault(error: Failure) -> Step {
+    if !PRODUCT {
+        failure(error)
+    }
+    print_number(b"TPMCRB:EFFECT:", error.effect as u64);
+    refuse(match error.fault {
+        Fault::Unsupported => b"UNSUPPORTED",
+        Fault::Timeout | Fault::CancelTimeout => b"TIMEOUT",
+        Fault::Tpm(_) => b"TPM_RESPONSE",
+        _ => b"FAULT",
+    })
+}
+
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     if CLAIMED.swap(true, Ordering::AcqRel) {
         fail(b"ALREADY_CLAIMED");
@@ -273,10 +311,12 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
 }
 
 pub fn manifest(state: &State) {
-    for process in &state.processes[..state.amount] {
-        if process.paging.as_ref().unwrap().permissions(WINDOW)
-            != Some((transport::BASE, true, false, false))
-        {
+    // A retired process has no address space left to map the window into.
+    for paging in state.processes[..state.amount]
+        .iter()
+        .filter_map(|process| process.paging.as_ref())
+    {
+        if paging.permissions(WINDOW) != Some((transport::BASE, true, false, false)) {
             fail(b"USER_MAPPING");
         }
     }
@@ -292,12 +332,15 @@ pub fn poll(now: u64) {
         Step::Fresh => match r.transport.acquire(now, deadline) {
             Ok(ticket) => Ok(Step::Acquire(ticket)),
             Err(error)
-                if cfg!(feature = "test-tpm-crb-absent")
+                if (cfg!(feature = "test-tpm-crb-absent") || PRODUCT)
                     && error.fault == Fault::Unsupported
                     && error.effect == Effect::NotStarted
                     && r.transport.is_quarantined()
                     && WRITES.load(Ordering::Relaxed) == 0 =>
             {
+                if PRODUCT {
+                    serial::write(b"TPMCRB:ABSENT\n");
+                }
                 Ok(Step::Absent)
             }
             Err(error) => Err(error),
@@ -313,11 +356,10 @@ pub fn poll(now: u64) {
                     &mut bytes,
                 )
                 .unwrap_or_else(|_| fail(b"ENCODE"));
-                Step::Execute(
-                    r.transport
-                        .execute(&command, now, deadline, 10)
-                        .unwrap_or_else(|error| failure(error)),
-                )
+                match r.transport.execute(&command, now, deadline, 10) {
+                    Ok(ticket) => Step::Execute(ticket),
+                    Err(error) => fault(error),
+                }
             } else {
                 Step::Acquire(ticket)
             }
@@ -331,24 +373,26 @@ pub fn poll(now: u64) {
                 #[cfg(feature = "native-tpm-s7-anchor")]
                 let next = Step::Serve;
                 #[cfg(not(feature = "native-tpm-s7-anchor"))]
-                let next = Step::Release(
-                    r.transport
-                        .release(now, deadline)
-                        .unwrap_or_else(|error| failure(error)),
-                );
+                let next = match r.transport.release(now, deadline) {
+                    Ok(ticket) => Step::Release(ticket),
+                    Err(error) => fault(error),
+                };
                 next
             }
-            Poll::Complete(_) => fail(b"FAMILY_RESPONSE"),
+            Poll::Complete(_) => refuse(b"FAMILY_RESPONSE"),
         }),
         Step::Release(ticket) => r.transport.poll_released(ticket, now).map(|released| {
-            if released {
+            if released && PRODUCT {
+                serial::write(b"TPMCRB:READY\n");
+                Step::Ready
+            } else if released {
                 let _io = r.transport.detach().unwrap_or_else(|error| failure(error));
                 Step::Complete
             } else {
                 Step::Release(ticket)
             }
         }),
-        Step::Complete | Step::Absent => return,
+        Step::Complete | Step::Absent | Step::Ready | Step::Unavailable => return,
         #[cfg(feature = "native-tpm-s7-anchor")]
         Step::Serve => Ok(serve(r, now, deadline)),
         #[cfg(feature = "native-tpm-s7-anchor")]
@@ -360,7 +404,7 @@ pub fn poll(now: u64) {
         #[cfg(feature = "test-tpm-s7-anchor-extend")]
         Step::AnchorReadback(ticket, work) => Ok(anchor_readback(r, ticket, work, now)),
     };
-    r.step = outcome.unwrap_or_else(|error| failure(error));
+    r.step = outcome.unwrap_or_else(fault);
 }
 
 #[cfg(feature = "native-tpm-s7-anchor")]
@@ -749,6 +793,7 @@ fn settle(r: &mut Runtime, work: Work, now: u64, completion: Completion) -> Step
     Step::Serve
 }
 
+#[cfg(feature = "native-tpm-crb")]
 pub fn finish() {
     print_number(b"TPMCRB:WRITES:", WRITES.load(Ordering::Relaxed));
     print_number(b"TPMCRB:BOUNDS_REJECTED:", 7);
