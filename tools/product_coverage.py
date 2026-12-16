@@ -90,7 +90,9 @@ def problems(table: dict, accepted: list[str], features: dict) -> list[str]:
         found += [f"{name}: missing {key}" for key in ROW_FIELDS if key not in row]
         found += [f"{name}: unknown kernel feature {part}"
                   for part in str(row.get("kernel_feature", "")).split(",") if part not in features]
-    covered = {row.get("criterion") for row in rows}
+    names = [row.get("criterion") for row in rows]
+    covered = set(names)
+    found += [f"{criterion}: duplicate row" for criterion in sorted(covered, key=str) if names.count(criterion) > 1]
     found += [f"{criterion}: no row" for criterion in accepted if criterion not in covered]
     found += [f"{criterion}: row for a criterion that is not accepted"
               for criterion in sorted(covered - set(accepted), key=str)]
