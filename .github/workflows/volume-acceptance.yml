@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: volume-acceptance-${{ github.ref }}
+  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
+  group: volume-acceptance-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 jobs:

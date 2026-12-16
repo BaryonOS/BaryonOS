@@ -1434,6 +1434,24 @@ python3() {
         # One pending run per group: a shared main group would still drop queued main scans.
         self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
 
+    def test_a_later_merge_never_cancels_a_main_push_run(self):
+        """Every cancelling workflow that runs on push gives each pushed commit its own group (#494)."""
+        checked = []
+        for path, workflow in self.workflows.items():
+            concurrency = workflow.get("concurrency")
+            if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
+                continue
+            if concurrency.get("cancel-in-progress") in (False, "false"):
+                continue
+            group = concurrency["group"]
+            with self.subTest(path=path):
+                self.assertTrue("github.sha" in group
+                                or concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}",
+                                group)
+            checked.append(path)
+        self.assertIn(".github/workflows/native-window-session.yml", checked)
+        self.assertGreaterEqual(len(checked), 23)
+
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
         job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]
