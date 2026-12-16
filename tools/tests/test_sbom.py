@@ -102,6 +102,32 @@ class Fixture(unittest.TestCase):
                          [{"expression": "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"}])
         self.assertNotIn("purl", parts["app"])
 
+    def test_mpl_register_marks_only_the_deepest_existing_owner(self):
+        vendor = "vendor/hmac-0.13.0/"
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "core"\nversion = "0.1.0"\n',
+                               'name = "old"\nversion = "0.1.0"\n', 'name = "ws-member"\nversion = "0.3.0"\n'),
+            "b/Cargo.lock": lock('name = "core"\nversion = "0.2.0"\n'),
+            "Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
+            vendor + "Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
+            vendor + "src/lib.rs": "\n",
+            "vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "a/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.1.0"\n',
+            "a/core/src/lib.rs": "\n",
+            "b/core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+            "old/Cargo.toml": '[package]\nname = "old"\nversion = "0.1.0"\n',
+            "ws/Cargo.toml": '[workspace]\nmembers = ["m"]\n[workspace.package]\nversion = "0.3.0"\n',
+            "ws/m/Cargo.toml": '[package]\nname = "ws-member"\nversion.workspace = true\n',
+            # A vendored file, a same-named crate's file and a file that no longer exists.
+            "MPL-2.0-FILES.txt": f"{vendor}src/lib.rs\na/core/src/lib.rs\nold/src/removed.rs\n",
+        })
+        licences = {c["bom-ref"]: c["licenses"][0]["expression"] for c in build(root)["components"]
+                    if c["bom-ref"].startswith("first-party:")}
+        own, both = "LicenseRef-BaryonOS-Proprietary", "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"
+        self.assertEqual(licences, {"first-party:app@0.1.0": own, "first-party:core@0.1.0": both,
+                                    "first-party:core@0.2.0": own, "first-party:old@0.1.0": own,
+                                    "first-party:ws-member@0.3.0": own})
+
     def test_first_party_crate_without_manifest_is_rejected(self):
         root = self.repo({"Cargo.lock": lock('name = "ghost"\nversion = "0.1.0"\n')})
         with self.assertRaisesRegex(SbomError, "ghost"):

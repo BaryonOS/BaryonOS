@@ -4,7 +4,7 @@
 Scope: the crates.io packages of every git-tracked Cargo.lock and every vendored
 (patched) crate under a `vendor/` directory. Path packages are first-party: they carry
 the project licence (ADR-LICENSING-TRANSITION-20261216), plus MPL-2.0 when the frozen
-MPL-2.0-FILES.txt register lists a file whose nearest package manifest is theirs. A lockfile inside a vendored crate is that upstream's own lock, not
+MPL-2.0-FILES.txt register lists a file, still in the tree, whose nearest package manifest is theirs. A lockfile inside a vendored crate is that upstream's own lock, not
 one any project build resolves, so it is skipped.
 
 shortcut: a lockfile lists a superset of what an image links (dev and unused
@@ -148,28 +148,42 @@ def vendored(tree: Tree) -> list[dict]:
     return components
 
 
+def manifest_version(tree: Tree, manifest: str, package: dict) -> str | None:
+    """The package version, resolving `version.workspace = true` from the nearest workspace root."""
+    version = package.get("version", "0.0.0")  # Cargo's default when the field is omitted
+    if isinstance(version, dict) and version.get("workspace") is True:
+        for parent in Path(manifest).parents:
+            root = (parent / "Cargo.toml").as_posix()
+            workspace = (tomllib.loads(tree.read(root).decode("utf-8")).get("workspace")
+                         if root in tree.files else None)
+            if workspace is not None:
+                version = workspace.get("package", {}).get("version")
+                break
+    return version if isinstance(version, str) else None
+
+
 def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]:
     """First-party path crates; the licence comes from the project ADR and the MPL register."""
-    owners: dict[str, str] = {}  # package directory -> package name
+    owners: dict[str, tuple[str, str | None]] = {}  # package directory -> (name, version), vendored too
     for manifest in tree.named("Cargo.toml"):
-        if in_vendor(manifest):
-            continue
-        name = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {}).get("name")
-        if isinstance(name, str):
-            owners[Path(manifest).parent.as_posix()] = name
+        package = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {})
+        if isinstance(package.get("name"), str):
+            owners[Path(manifest).parent.as_posix()] = (package["name"], manifest_version(tree, manifest, package))
     register = (tree.read(MPL_REGISTER).decode("utf-8").split() if MPL_REGISTER in tree.files else [])
-    mpl: set[str] = set()
+    mpl: set[str] = set()  # package directories, so same-named crates elsewhere stay unaffected
     for path in register:
-        for parent in Path(path).parents:
-            if parent.as_posix() in owners:
-                mpl.add(owners[parent.as_posix()])
-                break
-    known = set(owners.values())
+        if path not in tree.files:  # removed or moved files keep their register line; they mark nothing
+            continue
+        # The deepest package root owns the file; a vendored crate's file never marks its first-party parent.
+        owner = next((p.as_posix() for p in Path(path).parents if p.as_posix() in owners), None)
+        if owner is not None:
+            mpl.add(owner)
     components = []
     for name, version in sorted(keys):
-        if name not in known:
+        dirs = [d for d, key in owners.items() if key == (name, version) and not in_vendor(f"{d}/Cargo.toml")]
+        if not dirs:
             raise SbomError(f"first-party crate {name} {version}: no package manifest in the tree")
-        expression = f"{PROJECT_LICENCE} AND MPL-2.0" if name in mpl else PROJECT_LICENCE
+        expression = f"{PROJECT_LICENCE} AND MPL-2.0" if mpl.intersection(dirs) else PROJECT_LICENCE
         components.append({
             "type": "library",
             "bom-ref": f"first-party:{name}@{version}",
