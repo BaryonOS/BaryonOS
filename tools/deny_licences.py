@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the cargo-deny licence gate on the Rust workspaces a change touches.
 
-A workspace is gated when its Cargo.lock changed. A change to deny.toml or to this
-tool gates every workspace. Vendored and third-party trees keep their own notices
+A workspace is checked when its Cargo.lock or a Cargo.toml inside it changed.
+A change to deny.toml or to this tool checks every gated workspace. Vendored and third-party trees keep their own notices
 (THIRD-PARTY.md) and are not gated, nor is a lockfile without a sibling Cargo.toml.
 """
 from __future__ import annotations
@@ -16,13 +16,18 @@ CONFIG = "deny.toml"
 GATE_INPUTS = {CONFIG, "tools/deny_licences.py"}
 
 
+def excluded(path: PurePosixPath) -> bool:
+    """Vendored and third-party trees keep their own notices and are not gated."""
+    return "vendor" in path.parts or "third-party" in path.parts
+
+
 def gated_roots(tracked: list[str]) -> list[str]:
     """Workspace directories whose Cargo.lock is gated, from `git ls-files` output."""
     files = set(tracked)
     roots = []
     for path in tracked:
         p = PurePosixPath(path)
-        if p.name != "Cargo.lock" or "vendor" in p.parts or "third-party" in p.parts:
+        if p.name != "Cargo.lock" or excluded(p):
             continue
         root = str(p.parent)
         if str(PurePosixPath(root, "Cargo.toml")) in files:
@@ -30,12 +35,21 @@ def gated_roots(tracked: list[str]) -> list[str]:
     return sorted(roots)
 
 
+def owner(path: PurePosixPath, roots: list[str]) -> str | None:
+    """The nearest gated root at or above path's directory."""
+    for parent in (path.parent, *path.parent.parents):
+        if str(parent) in roots:
+            return str(parent)
+    return None
+
+
 def selected(changed: list[str], roots: list[str]) -> list[str]:
-    """The gated roots this change must check."""
+    """The gated roots this change must check: a changed Cargo.lock or Cargo.toml selects its workspace."""
     if GATE_INPUTS.intersection(changed):
         return roots
-    locks = {str(PurePosixPath(p).parent) for p in changed if PurePosixPath(p).name == "Cargo.lock"}
-    return [root for root in roots if root in locks]
+    hits = {owner(PurePosixPath(p), roots) for p in changed
+            if PurePosixPath(p).name in ("Cargo.lock", "Cargo.toml") and not excluded(PurePosixPath(p))}
+    return [root for root in roots if root in hits]
 
 
 def git_lines(*args: str) -> list[str]:

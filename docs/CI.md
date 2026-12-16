@@ -152,7 +152,7 @@ tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.
 
 On pull requests and merge groups, `host-quality` also checks the licences of
-every Rust workspace whose `Cargo.lock` changed against the approved set in
+every Rust workspace whose `Cargo.lock` or a `Cargo.toml` inside it changed against the approved set in
 `deny.toml` (`tools/deny_licences.py`). A change to `deny.toml` or to that tool
 checks all gated workspaces. Vendored and third-party trees are not gated. A
 licence outside the set fails the check; Specialist J reviews it, and an

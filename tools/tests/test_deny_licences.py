@@ -29,15 +29,22 @@ class SelectionTests(unittest.TestCase):
                          ["crates/a"])
         self.assertEqual(deny_licences.selected(["Cargo.lock"], self.roots), ["."])
 
-    def test_a_manifest_change_without_a_lockfile_change_checks_nothing(self):
-        self.assertEqual(deny_licences.selected(["crates/a/Cargo.toml"], self.roots), [])
+    def test_a_manifest_change_checks_the_nearest_enclosing_workspace(self):
+        self.assertEqual(deny_licences.selected(["crates/a/Cargo.toml"], self.roots), ["crates/a"])
+        self.assertEqual(deny_licences.selected(["crates/a/member/Cargo.toml"], self.roots), ["crates/a"])
+        self.assertEqual(deny_licences.selected(["kernel/Cargo.toml"], self.roots), ["."])
+
+    def test_source_changes_check_nothing(self):
+        self.assertEqual(deny_licences.selected(["crates/a/src/lib.rs", "README.md"], self.roots), [])
 
     def test_a_policy_or_tool_change_checks_every_workspace(self):
         for path in ("deny.toml", "tools/deny_licences.py"):
             self.assertEqual(deny_licences.selected([path], self.roots), self.roots)
 
     def test_a_vendored_lockfile_change_checks_nothing(self):
-        self.assertEqual(deny_licences.selected(["services/x/vendor/y/Cargo.lock"], self.roots), [])
+        for path in ("services/x/vendor/y/Cargo.lock", "services/x/vendor/y/Cargo.toml",
+                     "experiments/quantum/third-party/q/Cargo.toml"):
+            self.assertEqual(deny_licences.selected([path], self.roots), [])
 
 
 if __name__ == "__main__":
