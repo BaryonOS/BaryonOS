@@ -1,7 +1,8 @@
 # ADR-LICENSING-TRANSITION-20261216 — Baryon OS becomes proprietary and source-available
 
-**Status:** proposed. Takes effect only when the project owner approves and
-merges the pull request that introduces it. It records the project owner's
+**Status:** accepted. The project owner approved #1200 on 16 December 2026
+("Approve #1200", given to Specialist J in its session). It takes effect with
+the merge of that pull request, which is the transition commit. It records the project owner's
 decisions of 16 December 2026, given to Specialist J in its session: Baryon OS
 becomes a paid proprietary product with free designated test releases. The
 public repository, free GitHub-hosted runners and the existing CI, merge queue
