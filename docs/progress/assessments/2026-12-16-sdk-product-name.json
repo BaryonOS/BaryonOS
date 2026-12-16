@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "d4d1612dadc81fb9b553982bf382a985c547afdf",
+  "source_commit": "e50e9fe45e55544fd8993afa0587380e4e5490b9",
   "assessment_basis": "source_commit",
   "branch": "claude/sdk-product-name",
   "task": "Use the product name Baryon OS in developer-visible SDK example strings (J name audit).",
