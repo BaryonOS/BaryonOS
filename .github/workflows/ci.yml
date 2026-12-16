@@ -368,6 +368,29 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$SCAN_BASE"
           python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
+      - name: Licences of changed Rust lockfiles stay in the approved set
+        # deny.toml holds the approved base set (Specialist J, 16 December 2026); a new licence fails here and
+        # goes to J. Only workspaces whose Cargo.lock changed are checked; a policy or tool change checks all.
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          CARGO_DENY_VERSION: 0.22.3
+          CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+          RUSTUP_TOOLCHAIN: 1.100.0
+        run: |
+          set -euo pipefail
+          deny_archive="${RUNNER_TEMP}/cargo-deny-${CARGO_DENY_VERSION}.tar.gz"
+          curl --fail --location --proto '=https' --tlsv1.2 \
+            --output "${deny_archive}" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          printf '%s  %s\n' "${CARGO_DENY_SHA256}" "${deny_archive}" | sha256sum --check --strict
+          mkdir --parents "${HOME}/.cargo/bin"
+          tar --extract --gzip --file "${deny_archive}" --strip-components=1 \
+            --directory "${HOME}/.cargo/bin" "cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl/cargo-deny"
+          chmod 0755 "${HOME}/.cargo/bin/cargo-deny"
+          cargo deny --version | grep -F "${CARGO_DENY_VERSION}"
+          git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          python3 -B -I tools/deny_licences.py --base "$SCAN_BASE" --head HEAD
       - name: Commit identities use the noreply or a bot form
         # Owner decision of 2 December 2026 (#667): no personal e-mail address in any author or committer field.
         # No real address is embedded: only the noreply and bot forms pass, and a failure names the commit, never
