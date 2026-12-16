@@ -86,6 +86,8 @@ jobs:
           cargo +1.100.0 fetch --locked --manifest-path services/net-stack/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/memory/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/examples/ipc-wait-probe/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path drivers/tpm-crb/Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path experiments/ai/native-job/Cargo.toml
       - name: Native IPC queue waits, revocation and resumable PIT idle
         env:
