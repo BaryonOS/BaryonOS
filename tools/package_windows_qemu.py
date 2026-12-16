@@ -279,7 +279,7 @@ def package_bundle(
 
     with tempfile.TemporaryDirectory(prefix="nieuw-os-qemu-package-") as temporary:
         image = Path(temporary) / "volume.empty.img"
-        volume_disk.create_image(image, "empty")
+        volume_disk.create_image(image, "empty", volume_disk.scope_for(manifest["kernel_feature"]))
         data, record = file_record(image, "generated synthetic volume", volume_disk.IMAGE_SECTORS * volume_disk.SECTOR)
         payload["volume.empty.img"] = data
         hashes["volume.empty.img"] = record

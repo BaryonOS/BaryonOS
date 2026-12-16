@@ -130,7 +130,8 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     if (files["esp/kernel.elf"]["sha256"] != kernel_sha256
             or files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"] != loader_sha256):
         raise ValueError("Product executable differs from its explicit pin")
-    if (directory / "volume.empty.img").read_bytes() != volume_disk.empty_image_bytes():
+    if ((directory / "volume.empty.img").read_bytes()
+            != volume_disk.empty_image_bytes(volume_disk.scope_for(manifest["kernel_feature"]))):
         raise ValueError("Product volume is not the canonical empty disposable image")
     return manifest
 

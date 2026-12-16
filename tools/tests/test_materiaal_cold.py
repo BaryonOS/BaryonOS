@@ -469,6 +469,13 @@ class ProductBundleTests(unittest.TestCase):
                      "loader_sha256": files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"]}
         self.write_manifest()
 
+    def use_profile(self, profile):
+        # The packaged empty image follows the profile's kernel volume grant (#1198 part D).
+        self.manifest["kernel_feature"] = profile
+        raw = runner.volume_disk.empty_image_bytes(runner.volume_disk.scope_for(profile))
+        (self.bundle / "volume.empty.img").write_bytes(raw)
+        self.manifest["files"]["volume.empty.img"]["sha256"] = hashlib.sha256(raw).hexdigest()
+
     def write_manifest(self):
         raw = json.dumps(self.manifest).encode()
         (self.bundle / "manifest.json").write_bytes(raw)
@@ -487,7 +494,7 @@ class ProductBundleTests(unittest.TestCase):
 
     def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
         for profile in runner.PRODUCT_FEATURES:
-            self.manifest["kernel_feature"] = profile
+            self.use_profile(profile)
             if profile == "native-window-session-apps":
                 self.add_codec_notice()
                 self.manifest["session"].update(classification="public-workspace-research",
@@ -496,7 +503,7 @@ class ProductBundleTests(unittest.TestCase):
             self.assertEqual(self.validate(), self.manifest)
 
     def test_apps_bundle_binds_five_apps_and_twelve_processes(self):
-        self.manifest["kernel_feature"] = "native-window-session-apps"
+        self.use_profile("native-window-session-apps")
         session = self.manifest["session"]
         session.update(classification="public-workspace-research", authentication_integrated=False,
                        app_count=5, initial_processes=12)

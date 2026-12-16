@@ -306,7 +306,7 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
         after = volume.read_bytes()
         if after != before:
             raise RuntimeError("volume changed across a cold boot without user input")
-        volume_disk.analyse(after)
+        volume_disk.analyse(after, scope=volume_disk.scope_for(feature))
         if record["foreign_load"] > cold["isolation"]["foreign_load_max"]:
             raise RuntimeError("isolation limit exceeded: series invalid, rerun without the parallel run")
         record["passed"] = True

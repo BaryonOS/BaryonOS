@@ -286,5 +286,19 @@ class DomainRules(unittest.TestCase):
         self.assert_refused(copy(3, {0: DOC, 8: OTHER, 16: early}), "domain clock")
 
 
+class GrantScope(unittest.TestCase):
+    """Disposable images follow the kernel grant: a 676-sector grant gets zeros, not canaries, up to 676."""
+
+    def test_settings_profiles_get_a_zeroed_v4_scope(self):
+        self.assertEqual(vd.scope_for("native-window-session-net"), vd.VOLUME_SECTORS_V4)
+        self.assertEqual(vd.scope_for("native-window-session"), vd.VOLUME_SECTORS)
+        image = vd.empty_image_bytes(vd.VOLUME_SECTORS_V4)
+        volume = image[vd.FIRST * vd.SECTOR:(vd.FIRST + vd.VOLUME_SECTORS_V4) * vd.SECTOR]
+        self.assertFalse(any(volume))
+        end = vd.FIRST + vd.VOLUME_SECTORS_V4
+        self.assertEqual(image[end * vd.SECTOR:(end + 1) * vd.SECTOR], vd.canary(end))
+        self.assertEqual(vd.empty_image_bytes(), vd.empty_image_bytes(vd.VOLUME_SECTORS))
+
+
 if __name__ == "__main__":
     unittest.main()

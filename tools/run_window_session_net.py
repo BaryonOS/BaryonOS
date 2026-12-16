@@ -369,7 +369,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
+    volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",

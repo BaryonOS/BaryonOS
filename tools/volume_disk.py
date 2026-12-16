@@ -631,6 +631,17 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
     return [bytes(s) for s in sectors]
 
 
+# Kernel features whose window session grants VOLUME_SECTORS_V4: every one that
+# enables native-window-session-settings (kernel/Cargo.toml, #1198 part D).
+SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-qsim",
+                     "test-window-session-net-resolve", "test-window-session-net-link")
+
+
+def scope_for(kernel_feature: str) -> int:
+    """The kernel's volume `sector_count` grant for a build's kernel feature."""
+    return VOLUME_SECTORS_V4 if kernel_feature in SETTINGS_FEATURES else VOLUME_SECTORS
+
+
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:
     """Canonical disposable image with a zeroed volume and outside canaries."""
     return b"".join(
@@ -668,7 +679,7 @@ def seed_read(image: bytearray) -> None:
         image[start:start + SECTOR] = sector
 
 
-def create_image(path: Path, variant: str = "empty") -> dict:
+def create_image(path: Path, variant: str = "empty", scope: int = VOLUME_SECTORS) -> dict:
     """Create a fresh 1 MiB image: canaries outside the scope, zero volume.
 
     `corrupt` writes a fully sealed generation-1 table whose current version
@@ -678,7 +689,7 @@ def create_image(path: Path, variant: str = "empty") -> dict:
     """
     if path.exists():
         raise FileExistsError(path)
-    image = bytearray(empty_image_bytes())
+    image = bytearray(empty_image_bytes(scope))
     if variant == "corrupt":
         entries = [empty_entry() for _ in range(OBJECTS)]
         current = dict(empty_version(), revision=1, name=b"bad/name", content_sum=FNV_OFFSET)
