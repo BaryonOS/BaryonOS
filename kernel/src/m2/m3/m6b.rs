@@ -1134,6 +1134,12 @@ fn diagnostic(s: &State, slot: usize) {
     if (-19..=0).contains(&error) {
         number(b"M6B:USER_ERRNO:", (-error) as u64);
     }
+    // Mutating failures all reply -16, so name which path produced it: an
+    // expired deadline, a device I/O error, or a reset.
+    let r = runtime();
+    number(b"M6B:TIMEOUTS:", r.timeouts);
+    number(b"M6B:IO_ERRORS:", r.io_errors.iter().sum());
+    number(b"M6B:RESET_REQUESTS:", r.reset_requests);
 }
 pub fn observe_exit(s: &mut State, slot: usize) {
     diagnostic(s, slot);
