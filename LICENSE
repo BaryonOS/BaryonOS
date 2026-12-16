@@ -1,11 +1,11 @@
-Baryon OS — licence notice
+Baryon OS — source-available licence notice
 
 The project owner reserves all rights it holds in the contents of this
 repository, except as stated below. See LICENSING.md for the full terms.
 
-1. No open-source licence. Changes made from the transition commit named in
-   LICENSING.md onward, and files that were not covered by the Mozilla Public
-   License 2.0 before that commit, are not licensed under any open-source
+1. Source-available, not open source. From the transition commit named in
+   LICENSING.md onward, project-owned files and changes to them are not
+   licensed under the Mozilla Public License 2.0 or any other open-source
    licence. Viewing and forking on GitHub are governed by the GitHub Terms of
    Service. Any other use requires a written licence from the project owner,
    such as a published Baryon OS preview or commercial licence.

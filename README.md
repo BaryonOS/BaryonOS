@@ -111,7 +111,7 @@ Do **not** disclose exploitable vulnerability details in a public issue. See [SE
 
 ## License
 
-Baryon OS is proprietary software; see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md). Versions of the project-owned files listed in [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) that were published under the **Mozilla Public License 2.0** before the transition described in LICENSING.md remain available under that licence. Third-party code, fonts, and other components retain their own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
+Baryon OS is proprietary, source-available software; see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md). Versions of the project-owned files listed in [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) that were published under the **Mozilla Public License 2.0** before the transition described in LICENSING.md remain available under that licence. Third-party code, fonts, and other components retain their own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
 The **Baryon OS** name, project identity, and any trademark rights are not granted by the software license.
 

@@ -1,46 +1,44 @@
 # Licensing and scope
 
-Baryon OS is proprietary software. The project owner reserves all rights it
-holds in the contents of this repository, except as stated in this file.
+Baryon OS is proprietary, source-available software. The source code is
+publicly visible, but it is not open source. The project owner reserves all
+rights it holds in the contents of this repository, except as stated in this
+file.
 
 ## Transition commit
 
-The **transition commit** is the commit that introduced this version of
-`LICENSING.md` on the default branch. The **cut-off commit** is the last commit
-on the default branch before the transition commit. Both can be identified from
-the Git history of this file.
+The **transition commit** is the commit on the default branch that first adds
+[`docs/decisions/ADR-LICENSING-TRANSITION-20261216.md`](docs/decisions/ADR-LICENSING-TRANSITION-20261216.md).
+The **cut-off commit** is its first parent. Both can be identified from the Git
+history of that file.
 
 ## Current terms
 
 From the transition commit onward:
 
-- changes to project-owned files, and project-owned files that were not covered
-  by the Mozilla Public License 2.0 (MPL-2.0) before the transition commit, are
-  not licensed under MPL-2.0 or any other open-source licence;
+- project-owned files, and every change to them, are not licensed under the
+  Mozilla Public License 2.0 (MPL-2.0) or any other open-source licence;
 - viewing and forking on GitHub are governed by the GitHub Terms of Service;
-- any other use requires a written licence from the project owner, such as a
-  published Baryon OS preview or commercial licence.
+- any other use, including building, running, modifying or redistributing
+  Baryon OS, requires a written licence from the project owner, such as a
+  published Baryon OS preview licence for a designated test release or a
+  commercial licence.
 
 ## Earlier MPL-2.0 grant (unchanged)
 
 Before the transition commit, project-owned files listed in
-[MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) were made available under MPL-2.0. The
-licence text is in [docs/legal/MPL-2.0.txt](docs/legal/MPL-2.0.txt).
+[MPL-2.0-FILES.txt](MPL-2.0-FILES.txt), and files that carried an MPL-2.0
+notice, were made available under MPL-2.0. The licence text is in
+[docs/legal/MPL-2.0.txt](docs/legal/MPL-2.0.txt).
 
-- Every version of a listed file that was published in this repository up to
-  and including the cut-off commit remains available under MPL-2.0 on its own
+- Every version of such a file that was published in this repository up to and
+  including the cut-off commit remains available under MPL-2.0 on its own
   terms. Nothing in this file revokes, narrows or replaces that grant.
 - `MPL-2.0-FILES.txt` is a closed historical record. Its content at the cut-off
   commit defines the earlier scope. Lines added after the cut-off commit grant
   nothing.
-- A file version that itself carries an MPL-2.0 notice, such as
-  `SPDX-License-Identifier: MPL-2.0`, is available under MPL-2.0 in that
-  version. These notices are removed from project-owned files separately; new
-  files must not carry them.
-- The Token Guard developer tool in [`plugins/token-guard/`](plugins/token-guard/)
-  is not part of Baryon OS. It remains available under its own MPL-2.0
-  [licence file](plugins/token-guard/LICENSE) until the project owner decides
-  otherwise.
+- From the transition commit onward, project-owned files carry no MPL-2.0 or
+  other open-licence notice.
 
 ## Third-party material
 

@@ -160,7 +160,8 @@ CodeRabbit and other automated review systems are additional review layers. They
 
 ## Licensing contributions
 
-Baryon OS is proprietary; the terms are in [LICENSING.md](LICENSING.md). New contributions are made for the project owner and are not licensed under MPL-2.0. Do not add lines to [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt), which is a closed historical record, and do not add `SPDX-License-Identifier: MPL-2.0` or other open-licence notices to project-owned files. Contributions from persons other than the project owner are not accepted until contributor terms are published. Third-party code or assets may only be added when their provenance and terms are documented explicitly.
+Baryon OS is proprietary and source-available; the terms are in
+[LICENSING.md](LICENSING.md). New contributions are made for the project owner and are not licensed under MPL-2.0. Do not add lines to [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt), which is a closed historical record, and do not add `SPDX-License-Identifier: MPL-2.0` or other open-licence notices to project-owned files. Contributions from persons other than the project owner are not accepted until contributor terms are published. Third-party code or assets may only be added when their provenance and terms are documented explicitly.
 
 ## Security issues
 
