@@ -16,6 +16,8 @@ use volume_core::{
     Status, FNV_OFFSET, PER_DOMAIN,
 };
 
+pub mod proto;
+
 /// Volume object names of the two A/B slots.
 pub const NAMES: [&[u8]; 2] = [b"settings-a", b"settings-b"];
 
