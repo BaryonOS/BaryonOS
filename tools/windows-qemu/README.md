@@ -138,6 +138,9 @@ for this firmware configuration is still open.
 
 OVMF-COPYRIGHT is the Debian copyright file, kept for completeness; the OpenSSL part is under Apache-2.0, see OVMF-OpenSSL-LICENSE.txt
 
+The source of the project code is the public repository https://github.com/BaryonOS/BaryonOS at the
+commit recorded as `source_commit` in `manifest.json`.
+
 The Open Sans Regular/Semibold 1.10 atlas is embedded in
 the native code. `licenses\OpenSans-NOTICE.md`,
 `OpenSans-Apache-2.0.txt`, `Native-graphics-README.md` and
