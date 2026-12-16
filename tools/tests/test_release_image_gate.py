@@ -112,9 +112,28 @@ class Gate(unittest.TestCase):
         self.assertEqual(check_package(package), [{"rule": "scan", "where": "package",
                                                    "detail": "could not be read (BadZipFile)"}])
 
+    def test_malformed_utf8_member_name_is_a_finding(self):
+        package = self.package({"\u00e9.txt": b"x"})  # zipfile sets the UTF-8 flag for this name
+        package.write_bytes(package.read_bytes().replace("\u00e9".encode(), b"\xff\xa9"))
+        self.assertEqual(check_package(package), [{"rule": "scan", "where": "package",
+                                                   "detail": "could not be read (UnicodeDecodeError)"}])
+
+    def test_text_naming_firmware_needs_no_firmware_notices(self):
+        package = self.package({"README.md": b"Built without EDK II OvmfPkg.", "README.rst": b"SeaBIOS is not shipped.",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        self.assertEqual(check_package(package), [])
+
+    def test_windows_host_path_across_a_chunk_boundary_is_counted_once(self):
+        drive = b"C:" + b"\\" + b"Users" + b"\\" + b"\\" + b"x"  # escaped form, second backslash past the cut
+        for pad in range(12):
+            package = self.package({"a.txt": b"p" * pad + drive, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+            with unittest.mock.patch.object(release_image_gate, "CHUNK_BYTES", 8):
+                self.assertEqual([f["detail"] for f in check_package(package)],
+                                 ["1 match(es) of build-host pattern 'C:\\\\Users\\\\'"], pad)
+
     def test_renamed_ovmf_bytes_still_need_ovmf_notices(self):
         notices = "Fonts: OFL-1.1. Open Sans: Apache-2.0.\n"
-        package = self.package({"firmware/code.bin": b"EDK II ... OvmfPkg", "THIRD-PARTY-NOTICES.txt": notices.encode()})
+        package = self.package({"firmware/code.bin": b"EDK II\0...\0OvmfPkg", "THIRD-PARTY-NOTICES.txt": notices.encode()})
         found = {f["detail"] for f in check_package(package)}
         self.assertEqual(found, {"OVMF beside the image: no BSD-2-Clause-Patent text", "OVMF OpenSSL: no OpenSSL text"})
 
@@ -150,7 +169,7 @@ class Gate(unittest.TestCase):
     def test_patterns_split_across_chunk_boundaries_are_found_once(self):
         private = "/".join(("", "home", "someone", "x")).encode()
         # With 8-byte chunks every marker below spans at least one boundary.
-        data = b"\x7fELF" + b".debug_info" + b"pad" + private + b"..debug_line" + b"SeaB" + b"IOS"
+        data = b"\x7fELF\0" + b".debug_info" + b"pad" + private + b"..debug_line" + b"SeaB" + b"IOS"
         package = self.package({"app.elf": data, "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
         with unittest.mock.patch.object(release_image_gate, "CHUNK_BYTES", 8):
             details = {(f["rule"], f["detail"]) for f in check_package(package)}
@@ -160,7 +179,7 @@ class Gate(unittest.TestCase):
 
     def test_model_weights_are_scanned(self):
         private = "/".join(("", "home", "someone", "model")).encode()
-        package = self.package({"models/m.gguf": b"GGUF" + private + b"SeaBIOS",
+        package = self.package({"models/m.gguf": b"GGUF\x03\0\0\0" + private + b"SeaBIOS",
                                 "THIRD-PARTY-NOTICES.txt": (CLEAN_NOTICES + "model licence\n").encode()})
         found = {(f["rule"], f["where"]) for f in check_package(package)}
         self.assertEqual(found, {("R-2", "models/m.gguf"), ("R-4", "models/m.gguf")})

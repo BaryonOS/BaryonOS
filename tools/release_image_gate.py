@@ -33,7 +33,8 @@ DEBUG_MARKER = re.compile(rb"\.debug_")
 HOST_PATTERNS = {
     "/home/": re.compile(rb"/home/[A-Za-z0-9._-]{1,255}/"),
     "/Users/": re.compile(rb"/Users/[A-Za-z0-9._-]{1,255}/"),
-    "C:\\Users\\": re.compile(rb"[A-Za-z]:\\\\?Users\\\\?"),
+    # Ends at one backslash, so a match cannot grow across a chunk boundary and be counted twice.
+    "C:\\Users\\": re.compile(rb"[A-Za-z]:\\\\?Users\\"),
     "/workspace/": re.compile(rb"/workspace/"),
     "/tmp/": re.compile(rb"/tmp/[A-Za-z0-9._-]"),
     "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]{1,255}/(?:src|tools|kernel)/"),
@@ -44,12 +45,12 @@ QEMU_NAMES = re.compile(r"(?:^|/)qemu-[A-Za-z0-9_-]+(?:\.exe)?$", re.I)
 OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
 MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
 NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)
-TEXT_SUFFIXES = (".txt", ".md", ".json", ".ps1")
 BINARY_SUFFIXES = (".elf", ".efi")
 BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg")
 CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
-READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error)
+# UnicodeDecodeError: a ZIP name flagged UTF-8 that is not valid UTF-8.
+READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error)
 
 
 def finding(rule: str, where: str, detail: str) -> dict:
@@ -143,13 +144,13 @@ def check_package(package: Path) -> list[dict]:
                 seen = scan(name, lambda info=info: archive.open(info), found, wanted if notice else ()) or set()
                 if notice:
                     noticed |= seen
-                elif {b"EDK II", b"OvmfPkg"} <= seen:
+                elif b"\0" in seen and {b"EDK II", b"OvmfPkg"} <= seen:
                     has_ovmf = True  # OVMF bytes under another name still need the OVMF notices
                 if QEMU_NAMES.search(name):
                     found.append(finding("R-4", name, "QEMU in the package"))
                 if SEABIOS_NAMES.search(name):
                     found.append(finding("R-4", name, "SeaBIOS in the package"))
-                elif b"SeaBIOS" in seen and (b"\0" in seen or not (notice or name.lower().endswith(TEXT_SUFFIXES))):
+                elif b"\0" in seen and b"SeaBIOS" in seen:
                     found.append(finding("R-4", name, "SeaBIOS bytes in the package"))
     except READ_ERRORS as error:
         return found + [finding("scan", "package", f"could not be read ({type(error).__name__})")]
