@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Bounded stdio MCP adapter; command execution is authorized by the MCP host."""
 from __future__ import annotations
 
