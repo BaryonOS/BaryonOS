@@ -419,6 +419,63 @@ class EvidenceDestinationTests(unittest.TestCase):
                         self.assertIsNone(saved["secure_boot_proof"])
                         self.assertIn("unproven", saved["problems"][0])
 
+    def test_final_copy_failure_publishes_nothing_and_keeps_unrelated_evidence(self):
+        # Unrelated files are earlier captures beside the new reservation; the reservation itself starts empty.
+        earlier = self.root / "earlier-capture" / "signed"
+        earlier.mkdir(parents=True)
+        (earlier / "result.json").write_bytes(b'{"passed": true}\n')
+        (self.root / "index.txt").write_bytes(b"kept\r\n\x00\xff")
+        unrelated = {p.relative_to(self.root).as_posix(): p.read_bytes()
+                     for p in self.root.rglob("*") if p.is_file()}
+        real_copytree, real_copy2 = sb.shutil.copytree, sb.shutil.copy2
+
+        for fail_at in (3, None):
+            with self.subTest(fail_at=fail_at):
+                name = f"final-copy-{fail_at}"
+                target = self.root / name
+                runs = self.root.parent / "runs" / name
+                copied = []
+
+                def complete(case, *_):
+                    run = runs / case
+                    run.mkdir(parents=True)
+                    (run / "serial.txt").write_text(case)
+                    expected = sb.CASES[case][3]
+                    return dict(report(case, expected, True), run_directory=str(run),
+                                raw_qemu_exit=33 if expected == "boot" else -9,
+                                timed_out=expected != "boot", duration_s=1.0)
+
+                def nth_copy_fails(source, destination, **kwargs):
+                    copied.append(destination)
+                    if len(copied) == fail_at:  # earlier scrubbed files already exist in the pending copy
+                        raise OSError("final copy failed")
+                    return real_copy2(source, destination, **kwargs)
+
+                def final_copy(source, destination, *args, **kwargs):
+                    if args or kwargs:  # copytree recursing into a case directory keeps its copy function
+                        return real_copytree(source, destination, *args, **kwargs)
+                    return real_copytree(source, destination, copy_function=nth_copy_fails)
+
+                with unittest.mock.patch.object(sb, "prepare", return_value=({}, Path("loader"), "f")), \
+                        unittest.mock.patch.object(sb, "run_case", side_effect=complete), \
+                        unittest.mock.patch.object(sb.shutil, "copytree", side_effect=final_copy):
+                    if fail_at is None:
+                        self.assertEqual(sb.main(["--case", "all", "--evidence", str(target)]), 0)
+                        self.assertEqual(sorted(p.name for p in target.iterdir()), sorted(sb.ORDER))
+                    else:
+                        with self.assertRaisesRegex(OSError, "final copy failed"):
+                            sb.main(["--case", "all", "--evidence", str(target)])
+                        self.assertGreater(len(copied), fail_at)
+                        # A partial set is never acceptance: nothing is published, no pending copy remains.
+                        self.assertFalse(target.exists())
+                        self.assertEqual(sorted(p.name for p in self.root.iterdir()),
+                                         ["earlier-capture", "index.txt"])
+                for case in sb.ORDER:
+                    self.assertTrue(json.loads((runs / case / "result.json").read_text())["passed"], case)
+                self.assertEqual({p.relative_to(self.root).as_posix(): p.read_bytes()
+                                  for p in self.root.rglob("*") if p.is_file()
+                                  and p.relative_to(self.root).parts[0] != "final-copy-None"}, unrelated)
+
     def test_publish_refuses_a_reservation_filled_during_capture(self):
         target = self.root / "busy"
         other = target / "other"
