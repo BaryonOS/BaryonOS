@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "da217b14ddb632439329f36f6b00de0d04d939ab",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-mpl-freeze",
+  "task": "Add the MPL-2.0 register freeze test agreed with Specialist J after the licensing transition (#1200): pinned register hash, no new MPL-2.0 headers outside exempt roots, the 19 headers removed at the transition stay removed.",
+  "previous_score": 46,
+  "summary": "Host test only, run by host-quality through tools/tests discovery. No criterion is accepted or changed; the score stays 46."
+}
