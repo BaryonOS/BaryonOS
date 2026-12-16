@@ -2579,8 +2579,10 @@ scores are unchanged.
 **Pointer, 16 December 2026:** for the product loader, the owner's amendment to
 [ADR-OWNER-BUILDER-20261216](decisions/ADR-OWNER-BUILDER-20261216.md) item 6
 replaces this ADR's halt on an absent or faulty TPM: the product boot continues
-and TPM-dependent operations fail closed. C665's identity cases are not decided
-for the product. This ADR is unchanged for its TEST profile.
+and TPM-dependent operations fail closed. The evening amendment there (item C)
+revises C665's identity cases for the product: never silently trusted, fail
+closed, restricted verified recovery preferred over a halt. This ADR's text
+changes before the code does. It is unchanged for its TEST profile.
 
 ## ADR-SPECIALIST-TEAM-20261125 — Permanent specialists A, P, L and R; handoffs, naming and context rotation
 

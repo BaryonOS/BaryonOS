@@ -53,7 +53,69 @@
 **Amendment of 16 December 2026 (owner, direct, in answer to a Builder question): item 6 and the product loader.**
 - ADR-B03-REL05-TPM-20261125 (docs/DECISIONS.md) and REL-05 (docs/implementation/B03-REL05-TRIAL-BOOT-TPM.md §7.8, §7.9 and §10.2) halt the loader on an absent or faulty TPM and remove DEGRADED mode. The owner approved them for the TEST/QEMU/swtpm profile only, and their loader TPM path is built only by TEST features today.
 - When that path reaches the product loader, item 6 prevails there for an absent or faulty TPM. Such a TPM does not halt the product boot. Every operation that needs the TPM, such as an anchor read or extend, a sealed unwrap or an update anchor check, fails closed for that operation, with no fallback.
-- Out of scope: the identity cases of owner decision C665 (an unknown, replaced, reset or unverifiable TPM). This amendment does not decide them for the product. They go back to the owner before the product loader adopts REL-05.
+- Out of scope: the identity cases of owner decision C665 (an unknown, replaced, reset or unverifiable TPM). The later amendment below, item C, decides them.
 - REL-05's halt and C665 remain the rule for their TEST profiles.
 - Owner's choice, verbatim: "Keep running, no bypass".
 - Emulated evidence for the kernel half (QEMU with swtpm on the VM-FR shape, not hardware): the product runner (tools/run_window_session_net.py) accepts a TPM outcome only where the attached device explains it. The outcome is ABSENT without a TPM, READY with a TPM 2.0, and UNAVAILABLE with a TPM 1.2, in which case the desktop still runs.
+
+**Amendment of 16 December 2026, evening (owner, direct): open product questions.** The owner answered the Builder's list of open questions. Each item below is a design rule. None is evidence that the behaviour exists.
+- **A. Display scale: one adaptive product image.**
+  - The product image selects the display mode at runtime. No separate production image is made only for a resolution or interface scale.
+  - The fallback modes 1920×1080, 1280×720 and 800×600 are approved for the current implementation. They are not permanent product limits.
+  - Physical resolution and logical interface scale stay independent: 1080p does not by itself mean 200%.
+  - Prefer a reliably detected native mode, and keep a safe fallback.
+  - The design leaves room for 1440p, 4K, ultrawide displays, several monitors and different pixel densities. The user's scaling and accessibility preferences are kept.
+  - The cost on the VM-FR shape is measured and optimised together with CI.
+- **B. 200% acceptance.**
+  - A shorter 200% check of the product image runs within the VM-FR time budget. It covers:
+    - the scale marker;
+    - the logical scale actually applied;
+    - header and dock rendering;
+    - no critical clipping and no unreachable control;
+    - desktop start.
+  - It adds to the complete 200% route in the dedicated workflow and does not replace it. Both bind to the product source and configuration they test.
+  - Accessibility requirements are not reduced to save CI time.
+- **C. Changed or unverifiable TPM identity (revises C665 for the product).**
+  - The product distinguishes these TPM states:
+    - missing;
+    - malfunctioning;
+    - unknown identity;
+    - replaced;
+    - reset;
+    - unverifiable identity;
+    - verified and trusted.
+  - An unknown, replaced, reset or unverifiable TPM never silently becomes trusted. Every security-sensitive operation that depends on the previously established TPM identity fails closed.
+  - A restricted, independently verified recovery environment is preferred over a system-wide halt, provided that entering it breaks no existing security invariant. If no such environment can be established, the system fails closed instead of continuing insecurely.
+  - Never permitted:
+    - automatic trust enrolment or silent identity replacement;
+    - unauthorised access to sealed keys;
+    - bypassing rollback protection;
+    - automatic destruction of encrypted data;
+    - normal trusted operation on an unverifiable identity.
+  - Recovery or re-enrolment needs explicit authorisation and suitable evidence. Legitimate recovery and data access are kept wherever cryptographically possible.
+  - The revised C665 behaviour is written into ADR-B03-REL05-TPM-20261125 before that contract changes in code.
+- **D. TPM internal invariants.**
+  - ADAPTER_BOUNDS, ENCODE and CLOCK_OVERFLOW stay fail-closed.
+  - For each invariant, the design records whether continuing the kernel is unsafe, whether the failure can be contained in the TPM subsystem, and whether a controlled recovery transition is possible.
+  - A full stop remains right when kernel integrity cannot be guaranteed. A containable subsystem failure does not halt the OS.
+  - Invariant failures are never ignored, never silently continued and never given an unchecked fallback. Fault-injection coverage and diagnostics are added.
+- **E. First production TPM consumer: B03, the update trust anchor.**
+  - It gets a dedicated ADR and a real integrated function, not a synthetic demonstration. The design covers rollback protection, trusted update state and authenticated recovery.
+  - Requirements:
+    - update authenticity is still verified independently;
+    - TPM-backed state cannot be silently bypassed;
+    - an interrupted update does not needlessly brick the device;
+    - TPM endurance and resource limits are respected;
+    - authorised recovery remains possible;
+    - missing TPM functionality is reported explicitly.
+  - There is one native TPM architecture, with no competing abstraction. N04 and O2 follow as consumers of it.
+  - This slice adds no licence enforcement.
+- **F. Independent review for U04/S3.**
+  - A fresh-context AI review is the current technical review mechanism. It is recorded as AI review, not as a human audit or a professional security certification.
+  - It covers the ADR, the diff, the capability boundaries, the negative cases and the acceptance evidence. All security and merge gates stay in force.
+  - The full U04/S3 rights chain is not claimed complete until the syscall, manifest, broker, session enforcement and native product integration are implemented and verified.
+- **G. Licensing (D-13).**
+  - Production licence enforcement waits for explicit owner approval of the final design. That wait does not block independently useful TPM, installer, cryptographic or recovery infrastructure.
+- **H. Physical installation.**
+  - Installation and destructive storage tests run only in authorised disposable virtual environments. A physical disk or partition table needs separate explicit authorisation for that device.
+  - Unperformed physical acceptance is never marked as passed.
