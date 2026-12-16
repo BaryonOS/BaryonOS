@@ -17,6 +17,40 @@ import run_materiaal_preview as preview
 import run_fpu
 from tools.tests.test_materiaal_preview import reference_frames
 from tools.tests.test_soak_check import image as volume_image
+import run_settings
+
+
+def settings_image(*commits):
+    """v4 product image after `commits`, each (object, bytes) committing one object in its
+    own domain: domain 0 documents, domain-2 settings slots on the private chunks."""
+    v = runner.volume_disk
+    raw = bytearray(v.empty_image_bytes(v.VOLUME_SECTORS_V4))
+    entries = [v.empty_entry() for _ in range(v.ALL_OBJECTS)]
+    clocks, chunks = [0] * (v.DOMAINS + 1), {0: 0, v.SYSTEM_DOMAIN: v.CHUNKS}
+    for generation, (obj, data) in enumerate(commits, 1):
+        domain = obj // v.PER_DOMAIN
+        clocks[domain] += 1
+        chunk = chunks[domain]
+        chunks[domain] += 1
+        at = (v.FIRST + v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR
+        raw[at:at + len(data)] = data
+        slot = obj % v.PER_DOMAIN
+        name = run_settings.SLOT_NAMES[slot].encode() if domain and slot < 2 else b"Doc"
+        current = dict(v.empty_version(), revision=clocks[domain], length=len(data), name=name,
+                       content_sum=v.fnv(data), chunks=[chunk], sums=[v.fnv(data)])
+        entries[obj] = dict(v.empty_entry(), revision=clocks[domain], request_id=generation, created=1,
+                            modified=clocks[domain], present=True, current=current)
+        for index, sector in enumerate(v.encode_table(generation, generation, entries, clocks=clocks, fmt=v.V4)):
+            start = (v.FIRST + v.address(generation % 2, index)) * v.SECTOR
+            raw[start:start + v.SECTOR] = sector
+    return bytes(raw)
+
+
+SETTINGS_RECORD = run_settings.encode_record(1, runner.SETTINGS_MOTION_OFF, None)
+
+
+def shown(word):
+    return f"WINDOW:SETTINGS:SERVED:{1:020d}\nWINDOW:SETTINGS:SHOWN:{word:020d}\n".encode()
 
 
 def parent_trace(directory):
@@ -645,14 +679,22 @@ class ProductBundleTests(unittest.TestCase):
         self.assertEqual(json.loads((Path(latest["run_directory"]) / "result.json").read_text()), latest)
 
     def product_lifecycle(self, *, exit_code=0, persist=True, late_failure=False,
-                          unfiltered_search=False, missing_search_match=False):
-        """Host harness counterexamples, explicitly not native execution evidence."""
+                          unfiltered_search=False, missing_search_match=False, settings=None):
+        """Host harness counterexamples, explicitly not native execution evidence.
+
+        `settings` selects the 676-sector settings profile: a dict with the SHOWN word of
+        boot 2's read-back ("boot2") and whether boot 1 persists the record ("persist")."""
+        if settings is not None:
+            settings = {"boot2": runner.SETTINGS_BOOT_2[0], "persist": True, **settings}
+            self.use_profile("native-window-session-net")
+            self.write_manifest()
         build = self.root / "build"
         emulator = self.root / "qemu"
         emulator.write_bytes(b"host lifecycle fixture, never executed")
         (self.root / "tools").mkdir()
         for name in ("run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
-                     "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py"):
+                     "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
+                     "run_settings.py", "run_volume.py"):
             (self.root / "tools" / name).write_bytes(name.encode())
         width, height = 1280, 720
         row = b"".join(bytes((x % 256, 90, 50)) for x in range(width))
@@ -698,7 +740,10 @@ class ProductBundleTests(unittest.TestCase):
             number = len(processes) + 1
             cwd = kwargs["cwd"]
             boot = cwd / f"boot-{number}"
-            (boot / "serial.txt").write_bytes(ProductSaveEvidenceTests.ready)
+            serial = ProductSaveEvidenceTests.ready
+            if settings is not None:
+                serial += shown(runner.SETTINGS_BOOT_1[0] if number == 1 else settings["boot2"])
+            (boot / "serial.txt").write_bytes(serial)
             self.assertEqual((boot / "OVMF_VARS.fd").read_bytes(), b"OVMF_VARS.template.fd")
             self.assertEqual(command[command.index("-qmp") + 1], "stdio")
             self.assertEqual(command[command.index("-nic") + 1], "none")
@@ -719,6 +764,7 @@ class ProductBundleTests(unittest.TestCase):
             control = Mock()
             control.trace = [{"request": {"execute": "qmp_capabilities", "id": 1},
                               "response": {"return": {}, "id": 1}}]
+            sent = []
 
             def command(name, arguments=None):
                 index = len(control.trace) + 1
@@ -733,12 +779,26 @@ class ProductBundleTests(unittest.TestCase):
                         path.write_bytes(search_frame(not missing_search_match))
                     else:
                         path.write_bytes(frame)
+                if name == "send-key":
+                    sent.append(arguments["keys"][0]["data"] if len(arguments["keys"]) == 1 else None)
+                    if (settings is not None and number == 1
+                            and tuple(sent[-len(runner.SETTINGS_KEYS):]) == runner.SETTINGS_KEYS):
+                        transcript = process.boot / "serial.txt"
+                        transcript.write_bytes(transcript.read_bytes() + shown(runner.SETTINGS_BOOT_1[1])
+                                               .replace(b"SERVED:" + b"0" * 19 + b"1", b"SERVED:" + b"0" * 19 + b"2"))
                 if name == "send-key" and [key["data"] for key in arguments["keys"]] == ["ctrl", "s"]:
                     transcript = process.boot / "serial.txt"
                     transcript.write_bytes(transcript.read_bytes() + ProductSaveEvidenceTests.ack.replace(
                         b"LENGTH:00000000000000000011", f"LENGTH:{len(runner.PRODUCT_TEXT) + number - 1:020d}".encode()))
                 if name == "quit":
-                    if persist:
+                    if persist and settings is not None:
+                        commits = [(0, runner.PRODUCT_TEXT)]
+                        if settings["persist"]:
+                            commits.append((16, SETTINGS_RECORD))
+                        if number == 2:
+                            commits.append((0, runner.PRODUCT_TEXT + b"x"))
+                        (process.directory / "volume.img").write_bytes(settings_image(*commits))
+                    elif persist:
                         tables = [(1, {0: runner.PRODUCT_TEXT})]
                         if number == 2:
                             tables.append((2, {0: runner.PRODUCT_TEXT + b"x"}))
@@ -806,6 +866,38 @@ class ProductBundleTests(unittest.TestCase):
                        and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
         self.assertLess(observed[2]["qmp_index"], open_at + 1)
 
+    def test_settings_profile_saves_motion_through_the_ui_and_reads_it_back_after_cold_boot(self):
+        report, failure, oracle, controls, processes = self.product_lifecycle(settings={})
+        self.assertIsNone(failure)
+        self.assertTrue(report["passed"])
+        self.assertIs(report["settings_domain2_verified"], True)
+        first, second = report["boots"]
+        keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
+                for item in controls[0].trace if item["request"]["execute"] == "send-key"]
+        self.assertEqual(keys[-len(runner.SETTINGS_KEYS):], [[code] for code in runner.SETTINGS_KEYS])
+        # The settings change follows the confirmed document save.
+        self.assertEqual(keys[-len(runner.SETTINGS_KEYS) - 1], ["ctrl", "s"])
+        second_keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
+                       for item in controls[1].trace if item["request"]["execute"] == "send-key"]
+        self.assertNotIn(["f3"], second_keys, "boot 2 changes no setting")
+        for entry in (first, second):
+            self.assertEqual(entry["settings_disk"]["value"], runner.SETTINGS_MOTION_OFF)
+            self.assertEqual(entry["settings_disk"]["objects"], [16, 17])
+        self.assertEqual(second["settings_shown"], [runner.SETTINGS_MOTION_OFF | runner.SETTINGS_SHOWN])
+
+    def test_settings_defaults_after_cold_boot_are_not_a_read_back(self):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={"boot2": runner.SETTINGS_BOOT_1[0]})
+        self.assertIn("unexpected settings record", str(failure))
+        self.assertFalse(report["passed"])
+        second_keys = [item for item in controls[1].trace if item["request"]["execute"] == "send-key"]
+        self.assertEqual(second_keys, [], "no input after a failed read-back")
+
+    def test_a_shown_but_unpersisted_setting_fails_the_disk_check(self):
+        report, failure, oracle, _, processes = self.product_lifecycle(settings={"persist": False})
+        self.assertIn("settings record differs", str(failure))
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(processes), 1)
+
     def test_each_firmware_format_boots_with_its_own_vga_device_and_no_bios_option(self):
         devices = {"ovmf-only": "VGA,vgamem_mb=16,romfile=", "legacy-seabios": "VGA,vgamem_mb=16,romfile=VGA.rom"}
         for firmware in ("ovmf-only", "legacy-seabios"):
@@ -865,6 +957,66 @@ class ProductBundleTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(len(processes), 1)
         oracle.assert_not_called()
+
+
+class ProductSettingsEvidenceTests(unittest.TestCase):
+    """Settings-profile verdicts on synthetic serial and v4 images (host only)."""
+    default, saved = runner.SETTINGS_BOOT_1
+
+    @staticmethod
+    def serial(*words, served=1):
+        return b"".join(f"WINDOW:SETTINGS:SHOWN:{word:020d}\n".encode() for word in words) + \
+            f"WINDOW:SETTINGS:SERVED:{served:020d}\n".encode()
+
+    def test_shown_records_must_follow_the_expected_order(self):
+        boot1, boot2 = runner.SETTINGS_BOOT_1, runner.SETTINGS_BOOT_2
+        for words, expected, progress in (((), boot1, 0), ((0,), boot1, 0), ((self.default,), boot1, 1),
+                                          ((0, self.default, 0, self.default, self.saved), boot1, 2),
+                                          ((0, self.saved, 0, self.saved), boot2, 1)):
+            with self.subTest(words=words):
+                self.assertEqual(runner.settings_progress(self.serial(*words), expected), progress)
+        for words, expected in (((self.saved,), boot1), ((self.default, self.saved, self.default), boot1),
+                                ((self.default,), boot2), ((self.saved | runner.SETTINGS_DEFAULTED,), boot2),
+                                ((runner.SETTINGS_DEFAULT,), boot1), ((self.saved, 1), boot2)):
+            with self.subTest(words=words), self.assertRaisesRegex(ValueError, "unexpected settings record"):
+                runner.settings_progress(self.serial(*words), expected)
+
+    def test_only_complete_lines_count_and_crlf_is_accepted(self):
+        raw = self.serial(self.default, served=3).replace(b"\n", b"\r\n")
+        self.assertEqual(runner.settings_markers(raw), ([self.default], 3))
+        partial = self.serial(self.default) + f"WINDOW:SETTINGS:SHOWN:{self.saved:020d}".encode()
+        self.assertEqual(runner.settings_progress(partial, runner.SETTINGS_BOOT_1), 1)
+        self.assertEqual(runner.settings_markers(b"x" + self.serial(self.saved)), ([], 1))
+
+    @staticmethod
+    def state(image, previous=None):
+        return runner.soak_check(image, previous, [], runner.volume_disk.VOLUME_SECTORS_V4)
+
+    def test_domain_two_must_hold_exactly_the_confirmed_record(self):
+        text = runner.PRODUCT_TEXT
+        first = self.state(settings_image((0, text), (16, SETTINGS_RECORD)))
+        result = runner.verify_settings_disk(first, runner.SETTINGS_MOTION_OFF)
+        self.assertEqual((result["value"], result["record_generation"], result["slots"]),
+                         (runner.SETTINGS_MOTION_OFF, 1, ["good", "blank"]))
+        second = self.state(settings_image((0, text), (16, SETTINGS_RECORD), (0, text + b"x")))
+        self.assertEqual(runner.verify_settings_disk(second, runner.SETTINGS_MOTION_OFF, first), result)
+        other = run_settings.encode_record(1, run_settings.settings_value(2, True, 100), None)
+        for name, image, message in (
+                ("v2 table", volume_image((1, {0: text})), "no v4 table"),
+                ("v4 without a record", settings_image((0, text)), "settings record differs"),
+                ("other value", settings_image((0, text), (16, other)), "settings record differs"),
+                ("damaged record", settings_image((0, text), (16, run_settings.damaged(SETTINGS_RECORD))),
+                 "settings record differs"),
+                ("extra domain-2 object", settings_image((0, text), (16, SETTINGS_RECORD), (18, b"x")),
+                 "other than the settings slots")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, message):
+                if name == "v2 table":
+                    runner.verify_settings_disk(runner.soak_check(image, None, []), runner.SETTINGS_MOTION_OFF)
+                else:
+                    runner.verify_settings_disk(self.state(image), runner.SETTINGS_MOTION_OFF)
+        rewritten = self.state(settings_image((0, text), (16, SETTINGS_RECORD), (16, SETTINGS_RECORD)))
+        with self.assertRaisesRegex(ValueError, "changed without a settings change"):
+            runner.verify_settings_disk(rewritten, runner.SETTINGS_MOTION_OFF, first)
 
 
 class ProductSaveEvidenceTests(unittest.TestCase):
