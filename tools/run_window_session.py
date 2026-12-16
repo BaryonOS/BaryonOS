@@ -490,8 +490,8 @@ def capture_synced(raw: bytes) -> bool:
     return True
 
 def numbers(raw: bytes, name: str) -> list[int]:
-    # A leading newline lets the regex scan for a literal prefix even at byte zero.
-    return [int(m[1]) for m in re.finditer(b"\n" + re.escape(name.encode()) + rb":([0-9]{20})\n", b"\n" + raw)]
+    # Prefix byte zero and leave the terminator available to the next record.
+    return [int(m[1]) for m in re.finditer(b"\n" + re.escape(name.encode()) + rb":([0-9]{20})(?=\n)", b"\n" + raw)]
 
 
 def app_input_progress(raw: bytes) -> dict:

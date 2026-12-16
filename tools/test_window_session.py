@@ -354,6 +354,17 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertEqual(window.numbers(raw,"WINDOW:RESTARTS"),[1,2])
         self.assertEqual(window.numbers(b"WINDOW:RESTARTS:1\n","WINDOW:RESTARTS"),[])
 
+    def test_adjacent_counter_lines_preserve_latest_complete_progress(self):
+        serial = b"".join(f"WINDOW:{role}:{field}:{value:020d}\n".encode()
+                          for role in ("MATERIAL", "CALCULATOR")
+                          for field in ("KEYS", "INPUT_ACKS") for value in (1, 2))
+        serial += b"WINDOW:CALCULATOR:INPUT_ACKS:00000000000000000003"
+        self.assertEqual(window.numbers(serial, "WINDOW:MATERIAL:KEYS"), [1, 2])
+        self.assertEqual(window.app_input_progress(serial), {
+            "MATERIAL": {"KEYS": 2, "INPUT_ACKS": 2},
+            "CALCULATOR": {"KEYS": 2, "INPUT_ACKS": 2},
+        })
+
     def test_numeric_records_require_exact_names_and_complete_line_boundaries(self):
         name = "WINDOW:A.B"
         record = b"WINDOW:A.B:00000000000000000017\n"
