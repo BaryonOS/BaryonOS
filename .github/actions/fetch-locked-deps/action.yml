@@ -22,7 +22,10 @@ runs:
           services/network-service/protocol/Cargo.toml \
           sdk/net-client/Cargo.toml \
           sdk/examples/network-service/Cargo.toml \
-          experiments/quantum/native/job/Cargo.toml
+          experiments/quantum/native/job/Cargo.toml \
+          sdk/examples/image-viewer/Cargo.toml \
+          sdk/examples/table-editor/Cargo.toml \
+          sdk/examples/diagnostics-help/Cargo.toml
         do
           cargo +1.100.0 fetch --locked --manifest-path "$manifest"
         done

@@ -1039,7 +1039,7 @@ class WorkflowContractTests(unittest.TestCase):
 
     def test_qsim_proof_index_rejects_a_report_from_other_source(self):
         """The qsim report has no commit: a foreign report, manifest or source record cannot supply proof."""
-        for target in ("report", "manifest", "source-commit"):
+        for target in ("report", "manifest", "source-commit", "source-hash"):
             with self.subTest(target=target):
                 workspace, env, reports, _, _ = self.window_evidence_fixture("qsim")
                 self.assertEqual(self.window_index(workspace, env).returncode, 0)
@@ -1047,7 +1047,9 @@ class WorkflowContractTests(unittest.TestCase):
                     "report": (reports["qsim"], "source_sha256", "c" * 64),
                     "manifest": (workspace / "build/window-session-ci/qsim/manifest.json", "source_sha256", "c" * 64),
                     "source-commit": (workspace / "build/window-session-ci/evidence/source.json",
-                                      "source_commit", "d" * 40)}[target]
+                                      "source_commit", "d" * 40),
+                    "source-hash": (workspace / "build/window-session-ci/evidence/source.json",
+                                    "source_sha256", "c" * 64)}[target]
                 data = json.loads(path.read_text())
                 data[key] = value
                 path.write_text(json.dumps(data))
@@ -2937,6 +2939,9 @@ FETCH_MANIFESTS = {
     "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
     # The FR-L04 job user (build_qsim_job_user) builds offline from its own lockfile.
     "experiments/quantum/native/job/Cargo.toml",
+    # The app profiles (build_materiaal image_viewer=True) add these three apps.
+    "sdk/examples/image-viewer/Cargo.toml", "sdk/examples/table-editor/Cargo.toml",
+    "sdk/examples/diagnostics-help/Cargo.toml",
 }
 
 
