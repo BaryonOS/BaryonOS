@@ -387,17 +387,39 @@ jobs:
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
-      - name: Namespace and resolver prerequisites (ephemeral GitHub-hosted runner only)
+      - name: Namespace prerequisites (ephemeral GitHub-hosted runner only)
         run: |
           # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; the cases need one.
           if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-          # Binary only: no system service binds port 53; the runner execs it inside the namespace.
-          sudo apt-get update -o Acquire::Retries=5
-          sudo apt-get install -y --no-install-recommends dnsmasq-base
-          dnsmasq --version | head -1
           unshare --user --map-root-user --net --mount true
+      - name: Install the pinned resolver from signed Ubuntu indexes
+        shell: bash
+        env:
+          DNSMASQ_VERSION: '2.91-0ubuntu0.24.04.2'
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          apt_root=$(mktemp -d --tmpdir n02-apt.XXXXXXXX)
+          sources="$apt_root/ubuntu.sources"
+          mkdir -p "$apt_root/lists/partial"
+          printf '%s\n' 'Types: deb' 'Targets: Packages' 'URIs: https://archive.ubuntu.com/ubuntu' \
+            'Suites: noble noble-updates noble-security' 'Components: main' \
+            'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+          # APT drops privileges for downloads and manages ownership of lists/partial.
+          chmod 0711 "$apt_root"
+          chmod 0755 "$apt_root/lists"
+          chmod 0644 "$sources"
+          sudo -u _apt test -x "$apt_root/lists"
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
+            -o "Dir::State::lists=$apt_root/lists" -o APT::Update::Error-Mode=any -o Acquire::Retries=5)
+          # Use the same isolated indexes for both commands. The binary package starts no service.
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-remove "dnsmasq-base=$DNSMASQ_VERSION"
+          actual="$(dpkg-query -W -f='${Version}' dnsmasq-base)"
+          test "$actual" = "$DNSMASQ_VERSION"
+          dnsmasq --version
       - name: Fetch locked inputs before offline native builders
         run: |
           cargo +1.100.0 fetch --locked

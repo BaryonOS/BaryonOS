@@ -31,6 +31,16 @@ updates:
       - maintenance
     commit-message:
       prefix: "chore(pip)"
+  - package-ecosystem: npm
+    directory: /.github/tools/coverage
+    schedule:
+      interval: weekly
+      day: thursday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 1
+    labels:
+      - maintenance
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:

@@ -382,6 +382,26 @@ class DependabotContractTests(unittest.TestCase):
             Loader=UniqueKeyLoader,
         )
 
+    def test_javascript_coverage_has_a_locked_weekly_update_path(self):
+        """Keep host tooling out of product workspaces and verify every registry pin."""
+        directory = ".github/tools/coverage"
+        entry, = [update for update in self.config["updates"]
+                  if update["package-ecosystem"] == "npm" and update.get("directory") == "/" + directory]
+        self.assertEqual(entry["schedule"]["interval"], "weekly")
+        self.assertEqual(entry["open-pull-requests-limit"], "1")
+        manifest = json.loads((ROOT / directory / "package.json").read_text(encoding="utf-8"))
+        self.assertIs(manifest["private"], True)
+        version = manifest["dependencies"]["c8"]
+        self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
+        packages = json.loads((ROOT / directory / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+        self.assertEqual(packages[""]["dependencies"], manifest["dependencies"])
+        self.assertEqual(packages["node_modules/c8"]["version"], version)
+        for path, package in packages.items():
+            if path:
+                with self.subTest(path=path):
+                    self.assertTrue(package["resolved"].startswith("https://registry.npmjs.org/"))
+                    self.assertRegex(package["integrity"], r"^sha512-[A-Za-z0-9+/]{86}==$")
+
     def test_every_update_uses_the_repository_maintenance_label(self):
         """Unrecognised labels leave dependency PRs unclassified (#494)."""
         for update in self.config["updates"]:
@@ -1034,7 +1054,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertTrue(self.workflows)
         for path, job_id, job in self.jobs():
             with self.subTest(path=path, job=job_id):
-                self.assertTrue(job.get("runs-on") in ("ubuntu-24.04", "ubuntu-26.04") or "baryon-heavy-16" in str(job.get("runs-on")) or (job.get("runs-on") == "ubuntu-slim" and int(job.get("timeout-minutes", 360)) <= 15), job.get("runs-on"))
+                self.assertIn(job.get("runs-on"), HOSTED_RUNNER_LABELS)
+                if job["runs-on"] == "ubuntu-slim":
+                    self.assertLessEqual(int(job.get("timeout-minutes", 360)), 15)
 
     def test_volume_gate_stage_counts_match_plan(self):
         """Pin the volume report count and step label to the real gate PLAN."""
@@ -1125,6 +1147,50 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("--case slirp-internet", calls["run"]["run"])
         catalogue = (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8")
         self.assertIn('id = "native-network-internet"\nclass = "advisory"', catalogue)
+
+    def test_resolver_install_uses_only_signed_ubuntu_indexes(self):
+        job = self.workflows[".github/workflows/net-broker-quality.yml"]["jobs"]["native-network-slirp-faults"]
+        step, = [s for s in job["steps"] if "dnsmasq-base" in s.get("run", "")]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        version = step["env"]["DNSMASQ_VERSION"]
+        self.assertRegex(version, r"^[0-9][0-9a-z.+~-]+$")
+        # Exercise only this step with a private temporary directory and fake package commands.
+        shell = r"""
+umask 077
+sudo() {
+    echo "$*"
+    if [[ "$1" == -u ]]; then return "$ACCESS_STATUS"; fi
+    [[ "$*" != *" update" ]] || return "$UPDATE_STATUS"
+}
+dpkg-query() { echo "$INSTALLED"; }
+dnsmasq() { :; }
+"""
+        for access, status, installed, expected in ((0, 0, version, 0), (1, 0, version, 1),
+                                                     (0, 100, version, 100), (0, 0, "wrong", 1)):
+            with self.subTest(access=access, status=status, installed=installed), tempfile.TemporaryDirectory() as temp:
+                result = subprocess.run(["bash", "-c", shell + step["run"]], capture_output=True, text=True,
+                                        env={"PATH": os.defpath, "TMPDIR": temp, "RUNNER_TEMP": temp,
+                                             "ACCESS_STATUS": str(access), "UPDATE_STATUS": str(status),
+                                             "INSTALLED": installed, "DNSMASQ_VERSION": version}, check=False)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                source, = Path(temp).glob("*/ubuntu.sources")
+                self.assertEqual(source.parent.stat().st_mode & 0o777, 0o711)
+                self.assertEqual((source.parent / "lists").stat().st_mode & 0o777, 0o755)
+                self.assertEqual(source.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(source.read_text().splitlines(), [
+                    "Types: deb", "Targets: Packages", "URIs: https://archive.ubuntu.com/ubuntu",
+                    "Suites: noble noble-updates noble-security", "Components: main", "Architectures: amd64",
+                    "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg",
+                ])
+                apt = (f"apt-get -o Dir::Etc::sourcelist={source} -o Dir::Etc::sourceparts=- "
+                       f"-o Dir::State::lists={source.parent}/lists -o APT::Update::Error-Mode=any -o Acquire::Retries=5")
+                calls = [f"-u _apt test -x {source.parent}/lists"]
+                if not access:
+                    calls.append(apt + " update")
+                if not access and not status:
+                    calls.append(apt + " install -y --no-install-recommends --no-remove dnsmasq-base=" + version)
+                self.assertEqual(result.stdout.splitlines(), calls)
 
     def test_native_network_slirp_fault_modes_run_with_separate_build_dirs(self):
         """N02 modes 8-10 and the mode-12 link down/up case run in order, each in its own build dir."""
@@ -1371,6 +1437,17 @@ python3() {
                 if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(len(pins), 1)
         self.assertRegex(pins[0], r"^coverage==\d+\.\d+\.\d+ --hash=sha256:[0-9a-f]{64}$")
+
+    def test_coverage_uses_the_local_locked_reporter(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        lines = [line.strip() for step in steps for line in step.get("run", "").splitlines()]
+        self.assertEqual([line for line in lines if line.startswith("npm ")], [
+            'npm ci --prefix "${RUNNER_TEMP}/ci-coverage" --ignore-scripts --no-audit --no-fund',
+        ])
+        self.assertEqual([line for line in lines if "--temp-directory build/coverage-raw/node/raw" in line], [
+            '"${RUNNER_TEMP}/ci-coverage/node_modules/.bin/c8" report --temp-directory build/coverage-raw/node/raw '
+            '--reporter cobertura --report-dir build/coverage-raw/node/report',
+        ])
 
     def test_cargo_llvm_cov_is_a_checksum_pinned_release_binary(self):
         """#494 B3: the required host gate verifies the upstream archive before extracting it."""
@@ -3996,43 +4073,29 @@ class CiImpactShadowTests(unittest.TestCase):
             self.assertEqual(outputs["mode"], "full")
 
 
-HEAVY_RUNNER = "baryon-heavy-16"
-HEAVY_RUNNER_EXPRESSION = (
-    "${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' "
-    "&& matrix.leg == 'native-scale2' && vars.BARYON_HEAVY_ENABLED == 'true' "
-    "&& 'baryon-heavy-16' || 'ubuntu-24.04' }}")
-
-
 class HeavyRunnerRoutingTests(unittest.TestCase):
-    """The larger runner is reachable only from one guarded, default-off expression."""
+    """Manual and automatic window-session runs use the same standard runner."""
 
-    def test_only_the_guarded_window_session_leg_names_the_larger_runner(self):
-        users = []
+    def test_no_workflow_retains_the_larger_runner_route(self):
         for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
-            text = path.read_text(encoding="utf-8")
-            jobs = (yaml.safe_load(text) or {}).get("jobs") or {}
-            users += [(path.name, job_id, job.get("runs-on")) for job_id, job in jobs.items()
-                      if HEAVY_RUNNER in str(job.get("runs-on"))]
-            # Any other mention (a label list, a group, an env value) would bypass this pin.
-            self.assertEqual(text.count(HEAVY_RUNNER), 1 if path.name == "native-window-session.yml" else 0,
-                             path.name)
-        self.assertEqual(users, [("native-window-session.yml", "native-window-session", HEAVY_RUNNER_EXPRESSION)])
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8").lower()
+                self.assertNotIn("baryon-heavy-16", text)
+                self.assertNotIn("baryon_heavy_enabled", text)
 
-    def test_the_expression_falls_back_to_the_standard_runner(self):
-        # Missing, empty or any value other than 'true' selects ubuntu-24.04 before scheduling;
-        # pull_request, merge_group and push never reach the larger runner.
-        self.assertTrue(HEAVY_RUNNER_EXPRESSION.endswith("|| 'ubuntu-24.04' }}"))
-        for guard in ("github.event_name == 'workflow_dispatch'", "github.ref == 'refs/heads/main'",
-                      "vars.BARYON_HEAVY_ENABLED == 'true'"):
-            self.assertIn(guard, HEAVY_RUNNER_EXPRESSION)
-        self.assertNotIn("inputs.", HEAVY_RUNNER_EXPRESSION)
+    def test_manual_scale2_uses_the_same_standard_runner(self):
+        workflow = yaml.safe_load((ROOT / WINDOW_WORKFLOW).read_text(encoding="utf-8"))
+        self.assertIn("workflow_dispatch", workflow.get("on", workflow.get(True)))
+        job = workflow["jobs"]["native-window-session"]
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        legs = job["strategy"]["matrix"]["include"]
+        self.assertEqual(sum(leg["leg"] == "native-scale2" for leg in legs), 1)
 
 
 # Owner decision of 2 December 2026 (#667 issuecomment-7342147227, part 2): public CI never
 # reaches private infrastructure. These contracts make that decision enforceable in review.
 HOSTED_RUNNER_LABELS = ("ubuntu-24.04", "ubuntu-26.04", "ubuntu-slim")
 ALLOWED_SECRETS = {"GITHUB_TOKEN", "BARYON_PROJECTS_TOKEN"}
-ALLOWED_VARIABLES = {"BARYON_HEAVY_ENABLED"}
 REMOTE_ACCESS_TOOLS = re.compile(
     r"\b(?:ssh|scp|sftp|sshpass|rsync|ngrok|cloudflared|tailscale|zerotier(?:-cli)?|wg-quick|frpc|"
     r"localtunnel|tmate|upterm|bore|chisel)\b|\bn(?:c|cat) [^\n]*-l|\bsocat\b[^\n]*LISTEN",
@@ -4109,8 +4172,7 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                 with self.subTest(path=path, job=job_id):
                     runs_on = job.get("runs-on")
                     self.assertIsInstance(runs_on, str, "label lists and runner groups are not allowed")
-                    # The only expression is the guarded GitHub-hosted larger runner (HeavyRunnerRoutingTests).
-                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS + (HEAVY_RUNNER_EXPRESSION,))
+                    self.assertIn(runs_on, HOSTED_RUNNER_LABELS)
                     self.assertNotIn("self-hosted", runs_on)
         lint = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text(encoding="utf-8"))
         self.assertEqual(lint["self-hosted-runner"]["labels"], ["ubuntu-26.04"])
@@ -4125,7 +4187,7 @@ class PublicInfrastructureIsolationTests(unittest.TestCase):
                 secrets = {name.upper() for name in re.findall(r"(?i)\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
                 variables = {name.upper() for name in re.findall(r"(?i)\bvars\.([A-Za-z_][A-Za-z0-9_]*)", searched)}
                 self.assertLessEqual(secrets, ALLOWED_SECRETS)
-                self.assertLessEqual(variables, ALLOWED_VARIABLES)
+                self.assertEqual(variables, set())
                 self.assertNotRegex(searched, r"(?i)secrets:\s*inherit")
                 self.assertFalse([job for job in (document.get("jobs") or {}).values()
                                   if isinstance(job, dict) and str(job.get("secrets", "")).lower() == "inherit"])

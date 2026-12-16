@@ -1,13 +1,14 @@
 # Transitive `unsafe` and build-script inventory (FR-A04, B condition C3)
 
-Computed by B at `Cargo.lock` sha256 prefix `2462366373d371da` (head
-`c1665d8d7`), for the linked `no_std` graph
-(`cargo tree -e normal,no-proc-macro --target x86_64-unknown-none`, run from
-this directory). Source: https://github.com/BaryonOS/BaryonOS/pull/1064#issuecomment-7584855680.
-The text below is copied verbatim. A lockfile or feature change invalidates it;
-B recomputes it before the next lock is committed.
+The linked graph was checked against `Cargo.lock` SHA-256 prefix
+`10313b919e898ab3` on `98a336280` with
+`cargo +1.100.0 tree --locked -e normal,no-proc-macro --target x86_64-unknown-none`
+from this directory. The [original inventory](https://github.com/BaryonOS/BaryonOS/pull/1064#issuecomment-7584855680)
+covers unchanged sources. The table omits the Cargo feature label `default`.
+Recheck the graph after every change to locked versions or features.
 
 Notes for the inventory:
+- **`etagere`** has nine unsafe declarations in `src/ffi.rs`. Its `ffi` feature is disabled in this graph. Both Vello crates still forbid unsafe code at the crate root. None of these three crates has a build script.
 - **`hayro-syntax`** (PDF parser, untrusted input): the 12 tokens are mostly `cfg(feature = "unsafe")` text. With `unsafe` off there is **one** `unsafe` block: `page.rs` `CachedPages::new` transmutes the `XRef` borrow to `'static`. It is a self-referential cache. `Pages<'static>` borrows from an `Arc<XRef>` (`std::sync::Arc` with `std`; without `std`, `alloc::rc::Rc` aliased as `Arc`) owned by the same struct; field order drops `pages` before `_xref`; the struct's strong count makes `get_mut` impossible; `get()` narrows to the self lifetime. B judges it sound. A fork change that reorders those fields or exposes `Pages<'static>` breaks it, so the inventory records it as a fork invariant.
   Forked in 3dda49d60: only `src/filter/*` changed, no `unsafe` added (B, #1064 c7587697961). `page.rs` changed in 906bd7cff (Codex P2, page content fails closed per page): only the `Page::page_streams` field type and `page_stream`/`contents_refused`/`page_streams`; the `CachedPages` struct and impl are byte-identical to upstream, with the one `unsafe`, the field order unchanged and `Pages<'static>` not exposed (B, #1064 c7593129496). For Codex P2 r4875835815 (B decision c7593450930), only the `convert_single` closure in `Page::page_streams` changed again: it refuses data longer than `MAX_OUTPUT` before `into_owned`; `CachedPages` is still byte-identical to upstream (B, #1064 c7593737265). A further fork change to `page.rs` needs a new B check.
 - **Test-only `unsafe` in this crate**: `tests/image_limits.rs` installs a counting `#[global_allocator]` that forwards every call to `System` (SAFETY comments on each block); it is compiled only into that integration test, and the library keeps `#![forbid(unsafe_code)]` (B, #1064 c7588261069).
@@ -24,6 +25,7 @@ Notes for the inventory:
 | `bytemuck` | 1.25.2 | crates.io | no | 332 | no | bytemuck_derive, derive, extern_crate_alloc, min_const_generics |
 | `color` | 0.3.3 | crates.io | no | 26 | no | bytemuck, libm |
 | `core_maths` | 0.1.1 | crates.io | no | 0 | no | – |
+| `etagere` | 0.3.1 | crates.io | no | 9 | no | – |
 | `euclid` | 0.22.14 | crates.io | no | 44 | no | – |
 | `fearless_simd` | 1.3.0 | crates.io | no | 112 | no | libm |
 | `foldhash` | 0.2.0 | crates.io | no | 10 | no | – |
@@ -57,8 +59,8 @@ Notes for the inventory:
 | `smallvec` | 1.16.6 | crates.io | no | 80 | no | const_generics, const_new, union |
 | `stable_deref_trait` | 1.2.1 | crates.io | no | 28 | no | alloc |
 | `thiserror` | 2.0.21 | crates.io | no | 0 | yes | – |
-| `vello_common` | 0.4.0 | crates.io | yes | 0 | no | libm |
-| `vello_cpu` | 0.4.0 | crates.io | yes | 0 | no | libm, u8_pipeline |
+| `vello_common` | 0.5.0 | crates.io | yes | 0 | no | libm |
+| `vello_cpu` | 0.5.0 | crates.io | yes | 0 | no | libm, u8_pipeline |
 | `yoke` | 0.8.4 | crates.io | no | 90 | no | alloc, derive, zerofrom |
 | `zerofrom` | 0.1.8 | crates.io | no | 0 | no | alloc, derive |
 | `zune-core` | 0.5.4 | crates.io | no | 0 | no | – |

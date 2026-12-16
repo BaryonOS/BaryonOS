@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "12187921acc732e75376cf04fdda338aac89525b",
+  "assessment_basis": "parent_commit",
+  "branch": "p/u-orbitaal-s7-settings",
+  "task": "Integrate the S7 privacy navigation with the native settings surface and preserve existing bilingual search results.",
+  "previous_score": 46,
+  "summary": "U05 remains open. S08 is unchanged. Eighteen focused tests per locale and the packaged QEMU workflow verified permission and recovery search, category focus, refusal and reopening. The disposable volume stayed unchanged. The inherited illustrative grants are excluded. Trusted per-app permission data, recovery and user-scoped persistence remain outstanding. No new acceptance is claimed."
+}
