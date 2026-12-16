@@ -14,6 +14,12 @@
      - isolation between domains;
      - crash-safe A/B persistence;
      - recovery from an unreadable or invalid store without reformatting user data.
+   - Format design, decided by the Builder within this decision:
+     - Domain 2 is added as table version 4 (v3 plus domain 2). Every sector of a v2 or v3 volume keeps its position and meaning: both table copies, the collections sector and the 64-chunk data area of domains 0 and 1 are unchanged.
+     - Domain 2 gets new space behind the existing data area. It has its own small chunk pool, which domains 0 and 1 cannot allocate and which domain 2 cannot leave. One table extension per A/B slot holds domain 2's objects. Domain 2 has no collections. The settings records need none, and the collections sector has no room for a third domain.
+     - The extension sectors belong to the copy of their slot: the same generation, the same write attempt and one digest over the whole copy. A torn upgrade therefore leaves the previous copy as the newest valid one.
+     - A volume is upgraded only by its first domain-2 commit, which is an ordinary A/B table commit. A volume that never stores settings stays v2 or v3 and readable by older code. Older code refuses a v4 volume because of the unknown version and the digest, and does not misread it.
+     - A volume scope too small for the extension makes domain-2 commits fail. Domains 0 and 1 are not affected, and the shell reports that the settings were not saved.
 2. **Reduced motion is on by default, with one default everywhere.**
    - The settings service, the shell's built-in fallback and any blank or defaulted store use the same value.
    - The Orbital v2 identity keeps subtle, functional transitions.
