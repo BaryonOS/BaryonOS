@@ -208,7 +208,7 @@ jobs:
           else:
               # A stage that raised out of run_system (S3 wake/QMP control) is never recorded;
               # its partial serial.txt sits in the newest unrecorded run directory.
-              candidates = sorted((run for run in runs.glob("system-*") if str(run) not in recorded),
+              candidates = sorted((run for run in runs.glob("system-*") if str(run) not in recorded and not run.is_symlink()),
                                   key=lambda run: run.stat().st_mtime)[-1:] if runs.is_dir() else []
           serial = ""
           for run in candidates:
