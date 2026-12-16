@@ -1685,7 +1685,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("down")
                         wait("leaf-retired", lambda raw, s:
                              comp(raw).get("SHELL") == 4, material_retired=True)
-                        key("f6")
+                        # Retirement already focuses a visible peer. F6 restores a hidden one.
+                        if comp(observed_serial()).get("FOCUSED") == 0:
+                            key("f6")
+                        observe("live calculator after leaf loss", lambda raw:
+                                comp(raw).get("GENERATION") == group_generation[0] and
+                                comp(raw).get("FOCUSED") == 1 and comp(raw).get("SHELL_READY") == 1 and
+                                capture_synced(raw, material_retired=True))
                         key("1")
                         shell_key("meta_l", "l")
                         wait("leaf-loss-locked", lambda raw, s:
