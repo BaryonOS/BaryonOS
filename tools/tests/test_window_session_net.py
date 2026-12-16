@@ -655,6 +655,24 @@ class MachineShape(unittest.TestCase):
                 # Republished after swtpm stopped, under the shape-specific name.
                 self.assertEqual(published.call_args.args[0].name, f"window-session-net-{option}-report.json")
 
+    def test_swtpm_teardown_failure_republishes_a_failed_report(self):
+        import run_tpm
+        from contextlib import contextmanager
+
+        @contextmanager
+        def failing_backend(record, tpm2):
+            yield Path("ctrl.sock")
+            raise RuntimeError("swtpm failed with exit 1")
+
+        with mock.patch.object(run_tpm, "backend", failing_backend), \
+                mock.patch.object(runner, "require_isolation"), \
+                mock.patch.object(runner, "publish_json") as published, \
+                mock.patch.object(runner, "run_shaped", return_value={"passed": True, "error": None}):
+            report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
+        self.assertFalse(report["passed"])
+        self.assertIn("swtpm teardown", report["error"])
+        self.assertFalse(published.call_args.args[1]["passed"])
+
     def test_wrapper_passes_only_non_default_options(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             build = Path(temporary)
