@@ -4683,5 +4683,63 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
 })
 
 
+class PowerFailedSerialTests(unittest.TestCase):
+    """CI-EVIDENCE: a failed POWER-system gate keeps the failed stage's guest serial log."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Load the locator and preservation steps of the actual workflow."""
+        workflow = yaml.load((ROOT / ".github/workflows/native-power.yml").read_text(encoding="utf-8"),
+                             Loader=UniqueKeyLoader)
+        steps = workflow["jobs"]["power-system-gate"]["steps"]
+        cls.locator, = [step for step in steps if step.get("id") == "power-failed-serial"]
+        cls.preserve, = [step for step in steps if step.get("name") == "Preserve POWER-system gate report"]
+        cls.steps = steps
+
+    def locate(self, stages, *, link=False):
+        """Run the actual locator script on a synthetic workspace, never on QEMU output."""
+        temporary = tempfile.TemporaryDirectory(prefix="power-serial-")
+        self.addCleanup(temporary.cleanup)
+        workspace = Path(temporary.name)
+        build = workspace / "build/power-system-gate"
+        run = build / "run" / ("system-power-s3-reinit-" + "a" * 32)
+        run.mkdir(parents=True)
+        (run / "serial.txt").write_text("SYSTEM:ERROR:SLOT:3\n")
+        if link:
+            outside = workspace / "outside"
+            outside.mkdir()
+            (outside / "serial.txt").write_text("not a run\n")
+            run = build / "run" / ("system-power-" + "b" * 32)
+            run.symlink_to(outside, target_is_directory=True)
+        report = [dict(stage, run_directory=str(run)) for stage in stages]
+        (build / "power-system-gate.json").write_text(json.dumps({"stages": report}))
+        output = workspace / "github-output"
+        script = self.locator["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0]
+        env = dict(os.environ, GITHUB_WORKSPACE=str(workspace), NOS_BUILD_DIR=str(build),
+                   GITHUB_OUTPUT=str(output))
+        result = subprocess.run([sys.executable, "-B", "-"], input=script, text=True, env=env,
+                                capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return output.read_text()
+
+    def test_only_a_failure_runs_the_locator_before_preservation(self):
+        self.assertEqual(self.locator["if"], "${{ failure() }}")
+        self.assertLess(self.steps.index(self.locator), self.steps.index(self.preserve))
+        self.assertEqual(self.preserve["if"], "${{ always() }}")
+        self.assertEqual(self.preserve["with"]["path"].splitlines(),
+                         ["build/power-system-gate/power-system-gate.json",
+                          "${{ steps.power-failed-serial.outputs.serial }}"])
+        self.assertEqual(self.preserve["with"]["if-no-files-found"], "error")
+
+    def test_failed_stage_serial_is_named_relative_to_the_checkout(self):
+        output = self.locate([{"case": "power", "passed": True}, {"case": "power-s3-reinit", "passed": False}])
+        self.assertEqual(output, "serial=build/power-system-gate/run/system-power-s3-reinit-"
+                                 + "a" * 32 + "/serial.txt\n")
+
+    def test_no_failed_stage_or_a_linked_run_directory_names_nothing(self):
+        self.assertEqual(self.locate([{"case": "power", "passed": True}]), "serial=\n")
+        self.assertEqual(self.locate([{"case": "power", "passed": False}], link=True), "serial=\n")
+
+
 if __name__ == "__main__":
     unittest.main()

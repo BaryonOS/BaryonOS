@@ -185,6 +185,36 @@ jobs:
           python3 -B tools/preflight.py --strict
           python3 -B -m unittest discover -s tests -p test_system_harness.py
           python3 -B -u tools/test_power_system.py
+      # The JSON summary alone loses the cause of an intermittent stage failure; the failed
+      # stage's guest serial log carries SYSTEM:ERROR:SLOT/STEP just before SYSTEM:FAIL.
+      - name: Locate the failed stage's guest serial log
+        id: power-failed-serial
+        if: ${{ failure() }}
+        run: |
+          python3 -B - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          runs = (root / "build/power-system-gate/run").resolve()
+          report = Path(os.environ["NOS_BUILD_DIR"]) / "power-system-gate.json"
+          stages = json.loads(report.read_text()).get("stages", []) if report.is_file() else []
+          failed = [stage for stage in stages if stage.get("passed") is not True]
+          serial = ""
+          if failed:
+              run = Path(str(failed[-1].get("run_directory", "")))
+              log = run / "serial.txt"
+              # Only a generated run directory of this checkout; never a link or another path.
+              if (re.fullmatch(r"system-[a-z0-9-]+-[0-9a-f]{32}", run.name)
+                      and not run.is_symlink() and not log.is_symlink() and log.is_file()
+                      and log.resolve().parent.parent == runs):
+                  serial = log.resolve().relative_to(root).as_posix()
+          print("failed stage serial log: " + (serial or "none"))
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a") as target:
+              target.write("serial=" + serial + "\n")
+          PY
       - name: Preserve POWER-system gate report
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -192,5 +222,7 @@ jobs:
           job-status: ${{ job.status }}
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: power-system-gate-report
-          path: build/power-system-gate/power-system-gate.json
+          path: |
+            build/power-system-gate/power-system-gate.json
+            ${{ steps.power-failed-serial.outputs.serial }}
           if-no-files-found: error

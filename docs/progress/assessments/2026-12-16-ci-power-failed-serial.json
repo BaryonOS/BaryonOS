@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "9ec02868f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-power-gate-serial",
+  "task": "Preserve the failed stage's guest serial log in the native-power POWER-system gate report",
+  "previous_score": 46,
+  "summary": "Diagnostics-only CI change for the intermittent power-system-gate marker-5 failure: on failure the compact report also keeps the failed stage's serial.txt. No gate, check identity or criterion changes; the score stays 46."
+}
