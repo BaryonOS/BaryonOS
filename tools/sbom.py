@@ -168,14 +168,28 @@ def manifest_version(tree: Tree, manifest: str, package: dict) -> str | None:
     return version if isinstance(version, str) else None
 
 
-def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]:
+def cut_off_register(tree: Tree) -> list[str]:
+    """The MPL register as it stood at the cut-off commit; lines added later grant nothing (LICENSING.md)."""
+    try:
+        history = Tree(tree.root, MPL_CUT_OFF)
+    except SbomError:
+        raise SbomError(f"licensing cut-off commit {MPL_CUT_OFF} is not in this clone; fetch the full history") from None
+    if subprocess.run(["git", "-C", str(tree.root), "merge-base", "--is-ancestor", tree.commit,
+                       history.commit]).returncode == 0:
+        raise SbomError(f"{tree.commit} is at or before the licensing cut-off; LICENSING.md defines its terms")
+    if MPL_REGISTER not in history.files:
+        return []
+    # One path per line; a path may contain spaces.
+    return [line.strip() for line in history.read(MPL_REGISTER).decode("utf-8").splitlines() if line.strip()]
+
+
+def first_party_components(tree: Tree, keys: set[tuple[str, str]], register: list[str]) -> list[dict]:
     """First-party path crates: the project licence, plus the MPL register as history only."""
     owners: dict[str, tuple[str, str | None]] = {}  # package directory -> (name, version), vendored too
     for manifest in tree.named("Cargo.toml"):
         package = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {})
         if isinstance(package.get("name"), str):
             owners[Path(manifest).parent.as_posix()] = (package["name"], manifest_version(tree, manifest, package))
-    register = (tree.read(MPL_REGISTER).decode("utf-8").split() if MPL_REGISTER in tree.files else [])
     mpl: dict[str, list[str]] = {}  # package directory -> registered paths; same-named crates elsewhere stay unaffected
     for path in register:
         if path not in tree.files:  # removed or moved files keep their register line; they mark nothing
@@ -194,7 +208,7 @@ def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]
         registered = sorted(p for d in dirs for p in mpl.get(d, []))
         if registered:
             properties.append({"name": "baryonos:historical-mpl-2.0-grant",
-                               "value": f"cut-off {MPL_CUT_OFF}; " + " ".join(registered)})
+                               "value": f"cut-off {MPL_CUT_OFF}; " + "\n".join(registered)})
         components.append({
             "type": "library",
             "bom-ref": f"first-party:{name}@{version}",
@@ -208,6 +222,7 @@ def first_party_components(tree: Tree, keys: set[tuple[str, str]]) -> list[dict]
 
 def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
     tree = Tree(root, source_commit or "HEAD")
+    register = cut_off_register(tree)  # first: refuses pre-cut-off revisions and clones without the cut-off
     locks = [lock for lock in tree.named("Cargo.lock") if not in_vendor(lock)]
     if not locks:
         raise SbomError("no tracked Cargo.lock")
@@ -229,7 +244,7 @@ def build(root: Path = ROOT, source_commit: str | None = None) -> dict:
                  "source (e.g. experiments/quantum/third-party/, vendor/upstream/ archives)"},
             ],
         },
-        "components": registry + patched + first_party_components(tree, first_party),
+        "components": registry + patched + first_party_components(tree, first_party, register),
     }
 
 

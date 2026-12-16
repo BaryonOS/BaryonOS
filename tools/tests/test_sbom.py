@@ -8,11 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import ROOT  # noqa: E402
+import sbom  # noqa: E402
 from sbom import MPL_CUT_OFF, SbomError, build  # noqa: E402
 
 A = "a" * 64
@@ -29,12 +31,19 @@ def reg(name: str, version: str, digest: str) -> str:
 
 
 class Fixture(unittest.TestCase):
-    def repo(self, files: dict[str, str]) -> Path:
+    def repo(self, files: dict[str, str], cut_off_register: str | None = None) -> Path:
+        """A fixture repository whose first commit plays the licensing cut-off: it holds only the
+        MPL register (by default the fixture's own register), and the second commit holds the files."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        register = files.get(sbom.MPL_REGISTER) if cut_off_register is None else cut_off_register
+        if register is not None:
+            (root / sbom.MPL_REGISTER).write_text(register, encoding="utf-8")
+        self.cut_off = self.commit(root)
+        self.enterContext(mock.patch.object(sbom, "MPL_CUT_OFF", self.cut_off))
         for path, text in files.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text, encoding="utf-8")
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
         self.commit(root)
         return root
 
@@ -103,7 +112,7 @@ class Fixture(unittest.TestCase):
         history = {c: [p["value"] for p in parts[c]["properties"] if p["name"] == "baryonos:historical-mpl-2.0-grant"]
                    for c in parts}
         self.assertEqual(history["app"], [])
-        self.assertEqual(history["core"], [f"cut-off {MPL_CUT_OFF}; crates/core/src/lib.rs"])
+        self.assertEqual(history["core"], [f"cut-off {self.cut_off}; crates/core/src/lib.rs"])
         self.assertNotIn("purl", parts["app"])
 
     def test_mpl_register_marks_only_the_deepest_existing_owner(self):
@@ -129,7 +138,29 @@ class Fixture(unittest.TestCase):
         self.assertEqual({c["licenses"][0]["expression"] for c in parts}, {"LicenseRef-BaryonOS-Proprietary"})
         marked = {c["bom-ref"]: p["value"] for c in parts for p in c["properties"]
                   if p["name"] == "baryonos:historical-mpl-2.0-grant"}
-        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {MPL_CUT_OFF}; a/core/src/lib.rs"})
+        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {self.cut_off}; a/core/src/lib.rs"})
+
+    def test_only_the_cut_off_register_counts_and_paths_may_hold_spaces(self):
+        files = {
+            "Cargo.lock": lock('name = "core"\nversion = "0.1.0"\n', 'name = "later"\nversion = "0.1.0"\n'),
+            "my core/Cargo.toml": '[package]\nname = "core"\nversion = "0.1.0"\n',
+            "my core/src/lib.rs": "\n",
+            "later/Cargo.toml": '[package]\nname = "later"\nversion = "0.1.0"\n',
+            "later/src/lib.rs": "\n",
+            # A line added after the cut-off grants nothing (LICENSING.md).
+            "MPL-2.0-FILES.txt": "my core/src/lib.rs\nlater/src/lib.rs\n",
+        }
+        root = self.repo(files, cut_off_register="my core/src/lib.rs\n")
+        marked = {c["bom-ref"]: p["value"] for c in build(root)["components"] for p in c.get("properties", [])
+                  if p["name"] == "baryonos:historical-mpl-2.0-grant"}
+        self.assertEqual(marked, {"first-party:core@0.1.0": f"cut-off {self.cut_off}; my core/src/lib.rs"})
+
+    def test_revisions_up_to_the_cut_off_and_clones_without_it_are_refused(self):
+        root = self.repo({"Cargo.lock": lock()})
+        with self.assertRaisesRegex(SbomError, "at or before the licensing cut-off"):
+            build(root, source_commit=self.cut_off)
+        with mock.patch.object(sbom, "MPL_CUT_OFF", "f" * 40), self.assertRaisesRegex(SbomError, "not in this clone"):
+            build(root)
 
     def test_first_party_crate_without_manifest_is_rejected(self):
         root = self.repo({"Cargo.lock": lock('name = "ghost"\nversion = "0.1.0"\n')})
@@ -166,6 +197,8 @@ class Fixture(unittest.TestCase):
 
 class Checkout(unittest.TestCase):
     def test_this_checkout_is_complete_and_deterministic(self):
+        if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{MPL_CUT_OFF}^{{commit}}"]).returncode:
+            self.skipTest("shallow clone without the licensing cut-off commit")
         first = build(ROOT)
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(build(ROOT), sort_keys=True))
         vendored = [c for c in first["components"] if c["bom-ref"].startswith("vendored:")]
@@ -174,8 +207,8 @@ class Checkout(unittest.TestCase):
         registry = [c for c in first["components"] if c["bom-ref"].startswith("pkg:cargo/")]
         self.assertGreater(len(registry), 100)
         own = [c for c in first["components"] if c["bom-ref"].startswith("first-party:")]
-        self.assertTrue(own and all(c["licenses"][0]["expression"].startswith("LicenseRef-BaryonOS-Proprietary")
-                                    for c in own))
+        self.assertTrue(own)
+        self.assertEqual({c["licenses"][0]["expression"] for c in own}, {"LicenseRef-BaryonOS-Proprietary"})
 
 
 if __name__ == "__main__":
