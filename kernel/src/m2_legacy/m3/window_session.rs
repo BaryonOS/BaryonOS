@@ -324,8 +324,14 @@ fn construct_group(s: &State) {
     let display = e.create_display(comp).unwrap();
     let input = e.create_input(source).unwrap();
     let geometry = crate::framebuffer::descriptor();
-    // The loader's GOP mode decides the scale; no profile hard-codes it.
-    let scale = kernel_core::display::display_scale(geometry.width, geometry.height);
+    // shortcut: the 200% preference comes from the hidpi profile; it moves to
+    // the user's display setting once Settings stores one.
+    let preferred = if cfg!(feature = "native-window-session-hidpi") {
+        2
+    } else {
+        1
+    };
+    let scale = kernel_core::display::display_scale(geometry.width, geometry.height, preferred);
     for (index, slot) in APPS.into_iter().enumerate() {
         let handles = [
             app_sends[index][0],
