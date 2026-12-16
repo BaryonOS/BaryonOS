@@ -36,7 +36,8 @@ HOST_PATTERNS = {
     "worktree marker": re.compile(rb"/\.git/worktrees/|/worktrees?/[A-Za-z0-9._-]{1,255}/(?:src|tools|kernel)/"),
 }
 SEABIOS_NAMES = re.compile(r"(?:^|/)(?:bios(?:-256k)?\.bin|vgabios[^/]*\.bin|VGA\.rom)$", re.I)
-QEMU_NAMES = re.compile(r"(?:^|/)qemu-(?:system-[A-Za-z0-9_]+|img)(?:\.exe)?$", re.I)
+# Any QEMU program (qemu-system-*, qemu-img, qemu-nbd, qemu-io, ...): no dot in the name, so docs never match.
+QEMU_NAMES = re.compile(r"(?:^|/)qemu-[A-Za-z0-9_-]+(?:\.exe)?$", re.I)
 OVMF_NAMES = re.compile(r"(?:^|/)OVMF[^/]*\.fd$", re.I)
 MODEL_NAMES = re.compile(r"\.(?:gguf|onnx|safetensors|tflite)$", re.I)
 NOTICE_NAMES = re.compile(r"(?:^|/)THIRD-PARTY-NOTICES(?:\.txt|\.md)?$", re.I)

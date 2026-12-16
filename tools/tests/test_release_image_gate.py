@@ -120,8 +120,10 @@ class Gate(unittest.TestCase):
 
     def test_qemu_rule_names_binaries_only(self):
         package = self.package({"docs/qemu-setup-notes.md": b"x", "qemu-img": b"x", "bin/qemu-system-aarch64": b"x",
+                                "bin/qemu-nbd.exe": b"x", "qemu-storage-daemon": b"x", "qemu-windows/": b"",
                                 "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
-        self.assertEqual(sorted(f["where"] for f in check_package(package)), ["bin/qemu-system-aarch64", "qemu-img"])
+        self.assertEqual(sorted(f["where"] for f in check_package(package)),
+                         ["bin/qemu-nbd.exe", "bin/qemu-system-aarch64", "qemu-img", "qemu-storage-daemon"])
 
     def test_patterns_split_across_chunk_boundaries_are_found_once(self):
         private = "/".join(("", "home", "someone", "x")).encode()
