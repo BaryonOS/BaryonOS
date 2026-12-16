@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "75354881e6070aa7cdacabb354714f0043f8d8a2",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 preserve terminal idle status and diagnose simulator setup failures.",
+  "previous_score": 46,
+  "summary": "The five-app launcher retains the unavailable status after an idle retirement. A missing QEMU program and a missing build returned distinct fixed guidance and exit 1 without guest launch. The reference guest returned 33. Two desktop jobs completed in 88 and 83 ticks with clean shutdown. A separate no-reply fixture failed the ordinary gate, reclaimed 102 frames and kept Run absent after reopening. This is native TCG simulator evidence. Integration and hosted verification remain open."
+}

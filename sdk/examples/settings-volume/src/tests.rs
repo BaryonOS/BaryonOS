@@ -171,8 +171,8 @@ fn read_only_service_recovers_without_writing() {
 #[test]
 fn report_encodings_are_fixed() {
     assert_eq!(encode(first(0)), 1 | 100 << 16);
-    assert_eq!(encode(second(0)), 2 | 1 << 8 | 150 << 16);
-    assert_eq!(encode(first(1)), 125 << 16);
+    assert_eq!(encode(second(0)), 2 | 1 << 8 | 150 << 16 | 1 << 32);
+    assert_eq!(encode(first(1)), 125 << 16 | 1 << 32);
     assert_eq!(encode(second(1)), 1 | 1 << 8 | 200 << 16);
     assert_eq!(code(Error::Corrupt), 5);
     assert_eq!(code(Error::UnsupportedVersion), 6);

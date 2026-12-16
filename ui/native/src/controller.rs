@@ -23,6 +23,7 @@ use nieuw_os_document_session::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
+pub(crate) use ui_core::us_character;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use volume_core::PER_DOMAIN;
 
@@ -2954,70 +2955,4 @@ impl<'a, T: Transport> Controller<'a, T> {
             Event::Cancel(_) => Ok(()),
         }
     }
-}
-
-pub(crate) fn us_character(key: PhysicalKey, shift: bool, caps: bool) -> Option<u8> {
-    use PhysicalKey::*;
-    let letter = match key {
-        A => b'a',
-        B => b'b',
-        C => b'c',
-        D => b'd',
-        E => b'e',
-        F => b'f',
-        G => b'g',
-        H => b'h',
-        I => b'i',
-        J => b'j',
-        K => b'k',
-        L => b'l',
-        M => b'm',
-        N => b'n',
-        O => b'o',
-        P => b'p',
-        Q => b'q',
-        R => b'r',
-        S => b's',
-        T => b't',
-        U => b'u',
-        V => b'v',
-        W => b'w',
-        X => b'x',
-        Y => b'y',
-        Z => b'z',
-        _ => 0,
-    };
-    if letter != 0 {
-        return Some(if shift ^ caps {
-            letter.to_ascii_uppercase()
-        } else {
-            letter
-        });
-    }
-    let (plain, shifted) = match key {
-        Digit1 => (b'1', b'!'),
-        Digit2 => (b'2', b'@'),
-        Digit3 => (b'3', b'#'),
-        Digit4 => (b'4', b'$'),
-        Digit5 => (b'5', b'%'),
-        Digit6 => (b'6', b'^'),
-        Digit7 => (b'7', b'&'),
-        Digit8 => (b'8', b'*'),
-        Digit9 => (b'9', b'('),
-        Digit0 => (b'0', b')'),
-        Minus => (b'-', b'_'),
-        Equal => (b'=', b'+'),
-        LeftBracket => (b'[', b'{'),
-        RightBracket => (b']', b'}'),
-        Backslash => (b'\\', b'|'),
-        Semicolon => (b';', b':'),
-        Quote => (b'\'', b'"'),
-        Backquote => (b'`', b'~'),
-        Comma => (b',', b'<'),
-        Period => (b'.', b'>'),
-        Slash => (b'/', b'?'),
-        Space => (b' ', b' '),
-        _ => return None,
-    };
-    Some(if shift { shifted } else { plain })
 }

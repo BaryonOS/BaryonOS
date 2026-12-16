@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "2e0a535b7ab682d1548c32913e674d270caec539",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/quantum-desk-1215",
+  "task": "Verify simulator pair retirement and live desktop isolation",
+  "previous_score": 46,
+  "summary": "Score unchanged at 46. Two QEMU desktop requests completed in 85 and 84 ticks with 102 frames reclaimed. Separate disposable guest fixtures exercised caller exit, reported failure and expiry. Each caused early pair cleanup before user shutdown, zero final handles and processes, and refusal by the ordinary success validator. These are native local simulator exercises, not a physical QPU or complete desktop acceptance."
+}

@@ -1,6 +1,6 @@
 use nieuw_os_settings_core::{
-    Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme, MAX_TEXT_SCALE_PERCENT,
-    MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
+    Contrast, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+    MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -401,7 +401,7 @@ fn checksum_valid_unknown_versions_abort_even_with_another_good_slot() {
         }
     }
     let (mut media, mut store) = updated();
-    media.slots[1][8] = 2; // Without a valid checksum this remains a corrupt slot, not a trusted future schema.
+    media.slots[1][8] = 3; // Without a valid checksum this remains a corrupt slot, not a trusted future schema.
     assert_eq!(store.recover(&mut media), Ok(1));
 }
 
@@ -415,7 +415,8 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         (24, 3),
         (25, 2),
         (26, 74),
-        (28, 1),
+        (28, 2),
+        (29, 1),
         (32, 1),
         (40, 1),
         (63, 1),
@@ -546,4 +547,78 @@ fn recovery_requires_a_durability_barrier_before_publishing_a_cached_record() {
     let mut after = SettingsStore::new();
     assert_eq!(after.recover(&mut media), Ok(2));
     assert_eq!(after.get(), Ok(changed()));
+}
+
+fn high_contrast() -> Settings {
+    changed().with_contrast(Contrast::High)
+}
+
+#[test]
+fn contrast_defaults_to_standard_and_round_trips_through_commit_and_reload() {
+    assert_eq!(original().contrast(), Contrast::Standard);
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, high_contrast()), Ok(2));
+    assert_eq!(media.slots[1][28], 1);
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(2));
+    assert_eq!(reloaded.get(), Ok(high_contrast()));
+    assert_eq!(reloaded.get().unwrap().contrast(), Contrast::High);
+}
+
+#[test]
+fn previous_schema_records_decode_with_standard_contrast_and_migrate_on_commit() {
+    let (baseline, _) = updated();
+    let mut media = baseline.clone();
+    for slot in &mut media.slots {
+        slot[8..12].copy_from_slice(&1u32.to_le_bytes());
+        rechecksum(slot);
+    }
+    let mut store = SettingsStore::new();
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.get(), Ok(changed()));
+    assert_eq!(store.get().unwrap().contrast(), Contrast::Standard);
+    // The next commit rewrites the other slot in the current schema.
+    assert_eq!(store.set(&mut media, high_contrast()), Ok(3));
+    assert_eq!(&media.slots[0][8..12], &SCHEMA_VERSION.to_le_bytes());
+    // A schema 1 record cannot carry a contrast value; its byte 4 is reserved.
+    let mut bad = media.clone();
+    bad.slots[0][8..12].copy_from_slice(&1u32.to_le_bytes());
+    rechecksum(&mut bad.slots[0]);
+    bad.slots[1] = [0; SLOT_LEN];
+    assert_eq!(bad.slots[0][28], 1);
+    assert_eq!(SettingsStore::new().recover(&mut bad), Err(Error::Corrupt));
+}
+
+#[test]
+fn invalid_contrast_bytes_are_rejected() {
+    for value in [2u8, 255] {
+        let (mut media, _) = updated();
+        media.slots[1][28] = value;
+        rechecksum(&mut media.slots[1]);
+        media.slots[0] = [0; SLOT_LEN];
+        assert_eq!(
+            SettingsStore::new().recover(&mut media),
+            Err(Error::Corrupt)
+        );
+    }
+    // Same check for the previous value of a present record.
+    let (mut media, _) = updated();
+    media.slots[1][36] = 2;
+    rechecksum(&mut media.slots[1]);
+    media.slots[0] = [0; SLOT_LEN];
+    assert_eq!(
+        SettingsStore::new().recover(&mut media),
+        Err(Error::Corrupt)
+    );
+}
+
+#[test]
+fn revert_restores_the_previous_contrast() {
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, high_contrast()), Ok(2));
+    assert_eq!(store.revert(&mut media), Ok(3));
+    assert_eq!(store.get(), Ok(original()));
+    assert_eq!(store.get().unwrap().contrast(), Contrast::Standard);
+    assert_eq!(store.revert(&mut media), Ok(4));
+    assert_eq!(store.get().unwrap().contrast(), Contrast::High);
 }
