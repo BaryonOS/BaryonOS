@@ -33,10 +33,10 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           host-dependencies: 'true'
-      - name: Node 24.22.1
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Node 26.15.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.1
+          node-version: 26.15.0
           package-manager-cache: false
       - name: Rust toolchain and freestanding targets
         shell: bash

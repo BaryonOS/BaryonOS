@@ -1393,6 +1393,25 @@ python3() {
             self.assertEqual(step["with"]["build-mode"], "none")
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
 
+    def test_node_consumers_share_one_exact_runtime(self):
+        """Keep UI, NAS, TLS peer and hosted development on the same release."""
+        setups = [(path, step) for path, _, step in self.steps()
+                  if step.get("uses", "").startswith("actions/setup-node@")]
+        self.assertTrue({
+            ".github/workflows/ci.yml",
+            ".github/workflows/copilot-setup-steps.yml",
+            ".github/workflows/net-tls-quality.yml",
+        }.issubset({path for path, _ in setups}))
+        versions = set()
+        for path, step in setups:
+            with self.subTest(path=path):
+                inputs = step["with"]
+                self.assertEqual(inputs["package-manager-cache"], "false")
+                version = inputs["node-version"]
+                self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
+                versions.add(version)
+        self.assertEqual(versions, {"26.15.0"})
+
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""
         references = list(self.uses_references())
