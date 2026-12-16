@@ -224,7 +224,7 @@ jobs:
             scale: 1
             probe_feature: native-window-session-probe
             proof: native-window-leaf-loss-proof
-            timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback, ~96 s on TCG)
+            timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback; 96.4 s on local TCG, #1195)
     env:
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}

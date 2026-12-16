@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "fbac44041",
+  "source_commit": "fbac440419965dc92972813944ec17713b0f9de7",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-window-leaf-loss-leg",
   "task": "Add a hosted native-window-session leg for the #589 lost-reply fallback probe (run_window_session.py --leaf-loss)",
