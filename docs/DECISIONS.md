@@ -2576,6 +2576,12 @@ extension, kernel profile and health service; the characterization of PR #514
 must fail under the trial profile. Issue #41, B03 and REL-05 remain open;
 scores are unchanged.
 
+**Pointer, 16 December 2026:** for the product loader, the owner's amendment to
+[ADR-OWNER-BUILDER-20261216](decisions/ADR-OWNER-BUILDER-20261216.md) item 6
+replaces this ADR's halt on an absent or faulty TPM: the product boot continues
+and TPM-dependent operations fail closed. C665's identity cases are not decided
+for the product. This ADR is unchanged for its TEST profile.
+
 ## ADR-SPECIALIST-TEAM-20261125 — Permanent specialists A, P, L and R; handoffs, naming and context rotation
 
 **Status:** decided by the project owner on 25 November 2026. The owner gave the

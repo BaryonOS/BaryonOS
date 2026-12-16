@@ -285,7 +285,7 @@ class ProductCases(unittest.TestCase):
     def test_tpm_outcome_must_match_the_attached_device(self):
         family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
         ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
-        unusable = TPM_CHECKS + b"TPMCRB:UNAVAILABLE:FAMILY_RESPONSE\nTPMCRB:EFFECT:00000000000000000001\n"
+        unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
         boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n%s" + SERVED + NO_NIC
 
         def verdict(tpm, option):
@@ -295,6 +295,8 @@ class ProductCases(unittest.TestCase):
         self.assertTrue(verdict(TPM_ABSENT, "none"))
         self.assertTrue(verdict(ready, "swtpm-crb"))
         self.assertTrue(verdict(unusable, "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_CHECKS + b"TPMCRB:UNAVAILABLE:TPM12\n", "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_ABSENT + b"TPMCRB:MAPPING:PASS\n", "none"))  # restart check
         for tpm, option in (
                 (ready, "none"),                                     # a TPM where none is attached
                 (TPM_CHECKS + family + b"TPMCRB:ABSENT\n", "none"),  # a family without a TPM
@@ -308,7 +310,11 @@ class ProductCases(unittest.TestCase):
                 (TPM_ABSENT + b"TPMCRB:READY\n", "none"),            # two outcomes
                 (b"TPMCRB:MAPPING:PASS\nTPMCRB:ABSENT\n", "none"),   # no bounds check
                 (b"TPMCRB:BOUNDS:PASS\nTPMCRB:ABSENT\n", "none"),    # no mapping check
-                (TPM_CHECKS + b"TPMCRB:FAIL:USER_MAPPING\n", "none")):
+                (TPM_ABSENT + b"TPMCRB:FAIL:USER_MAPPING\n", "none"),
+                (TPM_CHECKS + family + unusable[len(TPM_CHECKS):], "swtpm12-crb"),  # a refused TPM 2.0
+                (TPM_CHECKS + family + family + b"TPMCRB:READY\n", "swtpm-crb"),
+                (TPM_CHECKS + b"TPMCRB:FAMILY:00000000000000000001\nTPMCRB:READY\n", "swtpm-crb"),
+                (TPM_ABSENT, "swtpm-tis")):                         # an option this gate does not know
             self.assertFalse(verdict(tpm, option), (tpm, option))
 
     def test_no_nic_rejects_leases_links_and_failures(self):

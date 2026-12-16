@@ -93,7 +93,8 @@ SETTLE_S = 5.0
 # standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
 SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
 TPMS = ("none", "swtpm-crb", "swtpm12-crb")  # swtpm12-crb: TPM 1.2 behind CRB, a negative case
-TPM_OUTCOME = re.compile(rb"^TPMCRB:(ABSENT|READY|UNAVAILABLE:[A-Z_]+)$", re.M)
+TPM_OUTCOME = re.compile(rb"^TPMCRB:(ABSENT|READY|UNAVAILABLE:[A-Z0-9_]+)$", re.M)
+TPM_FAMILY = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000  # "2.0"
 
 
 def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
@@ -220,15 +221,21 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
     if len(outcomes) != 1:
         raise ValueError(f"expected one TPM outcome, got {outcomes}")
     outcome = outcomes[0]
-    if tpm_option == "none":
-        if outcome != b"ABSENT" or b"TPMCRB:FAMILY:" in serial:
-            raise ValueError(f"no TPM attached, but the probe reported {outcome!r}")
-    elif tpm_option == "swtpm-crb":
-        family = serial.find(b"TPMCRB:FAMILY:")
-        if outcome != b"READY" or family < 0 or family > serial.find(b"TPMCRB:READY\n"):
+    # The kernel reports a family only for TPM 2.0, exactly once.
+    family = serial.count(TPM_FAMILY)
+    if tpm_option == "swtpm-crb":
+        if outcome != b"READY" or family != 1 or serial.find(TPM_FAMILY) > serial.find(b"TPMCRB:READY\n"):
             raise ValueError(f"a TPM 2.0 is attached, but the probe reported {outcome!r}")
-    elif not outcome.startswith(b"UNAVAILABLE:"):
-        raise ValueError(f"a TPM 1.2 is attached, but the probe reported {outcome!r}")
+    elif b"TPMCRB:FAMILY:" in serial:
+        raise ValueError(f"a TPM 2.0 family reported with --tpm {tpm_option}")
+    elif tpm_option == "none":
+        if outcome != b"ABSENT":
+            raise ValueError(f"no TPM attached, but the probe reported {outcome!r}")
+    elif tpm_option == "swtpm12-crb":
+        if not outcome.startswith(b"UNAVAILABLE:"):
+            raise ValueError(f"a TPM 1.2 is attached, but the probe reported {outcome!r}")
+    else:
+        raise ValueError(f"unknown TPM option {tpm_option!r}")
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,

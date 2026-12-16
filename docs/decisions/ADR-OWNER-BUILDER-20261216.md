@@ -51,8 +51,9 @@
 **Rollback:** revert the commit that adds this file. Items 1, 2 and 6 are then re-decided by the owner before their implementation lands; no code depends on this record.
 
 **Amendment of 16 December 2026 (owner, direct, in answer to a Builder question): item 6 and the product loader.**
-- REL-05 (docs/implementation/B03-REL05-TRIAL-BOOT-TPM.md §7.8, §7.9 and §10.2) halts the loader on an absent, faulty or cleared TPM and removes DEGRADED mode. That path is built only by TEST features today.
-- When the REL-05 TPM path reaches the product loader, item 6 prevails there. An absent, faulty or cleared TPM does not halt the product boot. Every operation that needs the TPM, such as an anchor read or extend, a sealed unwrap or an update anchor check, fails closed for that operation, with no fallback.
-- REL-05's halt remains the rule for its TEST profiles.
+- ADR-B03-REL05-TPM-20261125 (docs/DECISIONS.md) and REL-05 (docs/implementation/B03-REL05-TRIAL-BOOT-TPM.md §7.8, §7.9 and §10.2) halt the loader on an absent or faulty TPM and remove DEGRADED mode. The owner approved them for the TEST/QEMU/swtpm profile only, and their loader TPM path is built only by TEST features today.
+- When that path reaches the product loader, item 6 prevails there for an absent or faulty TPM. Such a TPM does not halt the product boot. Every operation that needs the TPM, such as an anchor read or extend, a sealed unwrap or an update anchor check, fails closed for that operation, with no fallback.
+- Out of scope: the identity cases of owner decision C665 (an unknown, replaced, reset or unverifiable TPM). This amendment does not decide them for the product. They go back to the owner before the product loader adopts REL-05.
+- REL-05's halt and C665 remain the rule for their TEST profiles.
 - Owner's choice, verbatim: "Keep running, no bypass".
-- Evidence for the kernel half: the product runner (tools/run_window_session_net.py) accepts a TPM outcome only where the attached device explains it. The outcome is ABSENT without a TPM, READY with a TPM 2.0, and UNAVAILABLE with a TPM 1.2, in which case the desktop still runs.
+- Emulated evidence for the kernel half (QEMU with swtpm on the VM-FR shape, not hardware): the product runner (tools/run_window_session_net.py) accepts a TPM outcome only where the attached device explains it. The outcome is ABSENT without a TPM, READY with a TPM 2.0, and UNAVAILABLE with a TPM 1.2, in which case the desktop still runs.
