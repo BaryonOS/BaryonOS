@@ -50,6 +50,15 @@ fn empty_volume_recovers_as_generation_zero() {
 }
 
 #[test]
+fn a_failed_in_place_mount_leaves_the_instance_uncertain() {
+    let mut disk = SimDisk::new();
+    disk.durable[VOLUME_SECTORS as usize - 1][0] = 0xb5;
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(service.mount(&mut disk), Err(Status::Corrupt));
+    assert!(service.uncertain());
+}
+
+#[test]
 fn nonzero_unrecognized_data_is_not_admitted_as_an_empty_volume() {
     let mut disk = SimDisk::new();
     disk.durable[VOLUME_SECTORS as usize - 1][0] = 0xb5;
@@ -436,8 +445,13 @@ fn domains_are_isolated_and_listing_is_paged() {
         assert_eq!(reply.status, Status::Access as i32);
     }
     assert_eq!(c.write(2, 0, b"x", 10, fill(2, 1)), Err(Status::Access));
+    // Object 16 belongs to domain 2 since table v4; beyond OBJECTS is Range.
     let (reply, _) = c
         .exchange(&Header::new(wire::STAT, 9, EPOCH, 16), &[])
+        .unwrap();
+    assert_eq!(reply.status, Status::Access as i32);
+    let (reply, _) = c
+        .exchange(&Header::new(wire::STAT, 10, EPOCH, OBJECTS as u64), &[])
         .unwrap();
     assert_eq!(reply.status, Status::Range as i32);
     let mut a = client(&mut service, &mut disk, 0);
@@ -1000,7 +1014,7 @@ fn table_sector_layout_is_canonical() {
     let mut table = Table::EMPTY;
     table.generation = 3;
     table.request_id = 9;
-    table.clocks = [3, 0];
+    table.clocks = [3, 0, 0];
     table.entries[0].revision = 1;
     table.entries[0].request_id = 9;
     table.entries[0].created = 3;
@@ -1022,7 +1036,7 @@ fn table_sector_layout_is_canonical() {
     assert_eq!(decode(1, &swapped), Err(Status::Corrupt));
     // Domain clocks add up to the generation and bound every stamp of the
     // domain's objects.
-    for clocks in [[2, 0], [3, 1], [0, 3]] {
+    for clocks in [[2, 0, 0], [3, 1, 0], [0, 3, 0]] {
         let mut wrong = table;
         wrong.clocks = clocks;
         let sectors: [[u8; SECTOR]; TABLE_SECTORS as usize] =
@@ -1032,9 +1046,10 @@ fn table_sector_layout_is_canonical() {
     // Each bound on its own: the clocks add up and every value fits the
     // generation, only one field exceeds its domain's clock (2).
     let mut modified = table;
-    modified.clocks = [2, 1];
+    modified.clocks = [2, 1, 0];
+    modified.entries[0].created = 2;
     let mut revision = table;
-    revision.clocks = [2, 1];
+    revision.clocks = [2, 1, 0];
     revision.entries[0].revision = 3;
     revision.entries[0].created = 2;
     revision.entries[0].modified = 2;
@@ -1191,7 +1206,7 @@ fn domain_stat_reveals_only_the_own_clock_and_generation() {
         ),
         before_version
     );
-    assert_eq!(service.table().clocks, [3, 5]);
+    assert_eq!(service.table().clocks, [3, 5, 0]);
     assert_eq!(service.table().generation, 8);
     let mut list = [wire::ListEntry::EMPTY; PER_DOMAIN];
     let mut a = client(&mut service, &mut disk, 0);

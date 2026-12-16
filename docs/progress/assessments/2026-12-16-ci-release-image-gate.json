@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "4e566edd057f3e0c89d9dcf8d68fad9a50599427",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-release-image-gate-r3",
+  "task": "Report-only release-image checks R-1..R-4 (J-70): debug sections, build-host paths, third-party notices and emulator firmware in the OS image and the preview package.",
+  "previous_score": 46,
+  "summary": "Host tool and tests only; not yet wired into CI. First local report on the product package: R-1 0, R-2 0, R-3 5, R-4 2 (SeaBIOS ROMs in the package). No criterion changes; the score stays 46."
+}

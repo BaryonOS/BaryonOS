@@ -5,7 +5,7 @@ use std::vec::Vec;
 
 use super::*;
 use nieuw_os_settings_core::SettingsStore;
-use volume_core::{service::Service, table::Table, wire, Disk, SECTOR, VOLUME_SECTORS};
+use volume_core::{service::Service, table::Table, wire, Disk, SECTOR, VOLUME_SECTORS_V4};
 
 const EPOCH: u64 = 7;
 
@@ -49,7 +49,8 @@ impl Transport for Local {
 fn media(domain: usize) -> VolumeMedia<Local> {
     let local = Local {
         service: Service::new(EPOCH, Table::EMPTY, false),
-        disk: Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]),
+        // Large enough for the v4 system-domain extension.
+        disk: Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]),
         domain,
         fail_commit: false,
         fail_read: false,
@@ -295,6 +296,36 @@ mod service {
         // A new service over the same medium sees the committed record.
         let mut again = Svc::new(service.into_media(), PEER);
         assert_eq!(call(&mut again, OP_GET, 4, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn system_domain_set_persists_for_a_new_service() {
+        let mut service = Svc::new(media(2), PEER);
+        assert_eq!(
+            call(&mut service, OP_GET, 1, 0),
+            (DEFAULTED, encode(defaults()))
+        );
+        let value = encode(second(1));
+        assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
+        assert_eq!(service.media_mut().object(0), 16);
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(call(&mut again, OP_GET, 3, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn a_rebound_compositor_replaces_the_old_sender() {
+        let mut service = ready();
+        let get = Request {
+            op: OP_GET,
+            id: 2,
+            epoch: 9,
+            value: 0,
+        }
+        .encode();
+        service.set_compositor(PEER + 1);
+        assert_eq!(service.handle(PEER, 0, TAG, &get), None);
+        assert_eq!(service.dropped(), 1);
+        assert!(service.handle(PEER + 1, 0, TAG, &get).is_some());
     }
 
     #[test]

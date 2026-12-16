@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "fdf67202efbbfd42c874883ab738c5c659f313ea",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/volume-disk-v4-1198",
+  "task": "Teach the host image checker tools/volume_disk.py to read volume table format v4 with a runner-supplied kernel scope (#1198 part D, slice 3a).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. tools/volume_disk.py decodes v4 copies (base plus extension, torn-extension fallback, domain-2 pool, clock and collection rules) and checks canaries and the unmarked-volume zero scan from an explicit kernel scope of 580 (default) or 676 sectors, never from the guest-written format. Twenty new unit tests pass, including byte-exact reference volumes produced by volume-core, and all 292 volume host tests plus the other volume_disk users pass unchanged. The native M6e volume gate passed in local QEMU (TCG) with this file. No runner passes scope 676 yet and no kernel grants 676 sectors, so no native domain-2 image has been checked."
+}

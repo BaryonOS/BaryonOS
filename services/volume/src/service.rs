@@ -8,9 +8,9 @@
 //! is `Unknown`: this instance then refuses every later request and never
 //! replays the write. A fresh instance recovers from disk.
 use crate::{
-    checksum_update, chunks_for, table, wire, Disk, Status, CHUNK, CHUNKS, CHUNK_SECTORS,
-    COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, MAX_CHUNKS, NAME, NO_CHUNK, PER_DOMAIN,
-    QUOTA, SECTOR, TABLE_SECTORS, TRANSACT_MAX,
+    checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
+    COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
+    NO_CHUNK, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -266,7 +266,7 @@ pub struct Counters {
 struct Patch {
     objects: [(usize, Entry); TRANSACT_MAX],
     count: usize,
-    collections: Option<[Collection; DOMAINS * COLLECTIONS]>,
+    collections: Option<[Collection; LEGACY_DOMAINS * COLLECTIONS]>,
     /// Minimum table version of the published copy (0 = keep the current).
     format: u16,
 }
@@ -371,13 +371,40 @@ impl Service {
     /// that flush fails, the instance does not start.
     pub fn recover(epoch: u64, read_only: bool, disk: &mut impl Disk) -> Result<Self, Status> {
         let mut service = Self::new(epoch, Table::EMPTY, read_only);
-        service.format_initialized = table::recover_with_state(disk, &mut service.table)?;
-        service.admission_checked = true;
-        if !read_only {
-            disk.flush()?;
-            service.counters.flushes += 1;
-        }
+        service.mount(disk)?;
         Ok(service)
+    }
+
+    /// `recover` in place, for a caller on a bounded stack that must hold a
+    /// single `Service`: call it once on a fresh `new(.., Table::EMPTY, ..)`.
+    /// On error the instance is uncertain and refuses every request.
+    pub fn mount(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        self.mount_scoped(disk, VOLUME_SECTORS)
+    }
+
+    /// `mount` for a disk scope of `sectors` (see
+    /// `table::recover_with_state_scoped`); `mount` keeps the v2 scope.
+    pub fn mount_scoped(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<(), Status> {
+        let mounted = table::recover_with_state_scoped(disk, &mut self.table, sectors).and_then(
+            |initialized| {
+                if !self.read_only {
+                    disk.flush()?;
+                    self.counters.flushes += 1;
+                }
+                Ok(initialized)
+            },
+        );
+        match mounted {
+            Ok(initialized) => {
+                self.format_initialized = initialized;
+                self.admission_checked = true;
+                Ok(())
+            }
+            Err(status) => {
+                self.uncertain = true;
+                Err(status)
+            }
+        }
     }
 
     pub fn table(&self) -> &Table {
@@ -863,7 +890,7 @@ impl Service {
         let needed = chunks_for(length);
         // Conservative: the replaced version stays in history, so committed
         // usage plus the new chunks bounds the usage after commit.
-        if self.table.domain_chunks(domain) + needed > QUOTA {
+        if self.table.domain_chunks(domain) + needed > quota(domain) {
             return Err((Status::Quota, 0));
         }
         let mut session = Session {
@@ -885,8 +912,9 @@ impl Service {
         };
         session.name[..session.name_length].copy_from_slice(wire::data(body, session.name_length));
         // Lowest free index first keeps allocation deterministic, so tests and
-        // the disk oracle can observe real reuse of released chunks.
-        for chunk in 0..CHUNKS as u16 {
+        // the disk oracle can observe real reuse of released chunks. Only the
+        // domain's own pool.
+        for chunk in pool(domain) {
             if session.chunk_count == needed {
                 break;
             }
@@ -1433,7 +1461,14 @@ impl Service {
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
         clocks[domain] += 1;
-        let format = self.table.format.max(patch.format);
+        // Every domain-2 commit changes a domain-2 object (it has no
+        // collections), so the first one upgrades the volume to v4.
+        let system = if domain == SYSTEM_DOMAIN {
+            table::VERSION_V4
+        } else {
+            0
+        };
+        let format = self.table.format.max(patch.format).max(system);
         let next = Next {
             format,
             generation,
@@ -1442,12 +1477,22 @@ impl Service {
             objects: &patch.objects[..patch.count],
             collections: &collections,
         };
-        let base = Table::slot(generation) * TABLE_SECTORS;
+        let slot = Table::slot(generation);
         let attempt = self.table.attempt_digest(&next);
+        // A v4 copy writes its extension first. Until the first base sector
+        // is written, the target slot's base still holds the older copy and
+        // recovery picks the current one, so a failure here (for example a
+        // disk scope without the extension) is a certain abort of this
+        // commit, not Unknown: the other domains keep being served.
+        for index in TABLE_SECTORS..table::copy_sectors(format) {
+            let sector = self.table.encode_with(index, &next, attempt);
+            disk.write(table::address(slot, index), &sector)
+                .map_err(|status| (device(status), 0))?;
+        }
         let written = (|| {
             for index in 0..TABLE_SECTORS {
                 let sector = self.table.encode_with(index, &next, attempt);
-                disk.write(base + index, &sector)?;
+                disk.write(table::address(slot, index), &sector)?;
             }
             self.counters.table_writes += 1;
             disk.flush()?;
@@ -1474,14 +1519,7 @@ impl Service {
 
     fn ensure_format_initialized(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
         if !self.admission_checked {
-            let mut recovered = Table::EMPTY;
-            self.format_initialized =
-                table::recover_with_state(disk, &mut recovered).map_err(|status| (status, 0))?;
-            if recovered != self.table {
-                self.uncertain = true;
-                return Err((Status::Corrupt, 0));
-            }
-            self.admission_checked = true;
+            self.check_admission(disk)?;
         }
         if self.format_initialized {
             return Ok(());
@@ -1492,6 +1530,21 @@ impl Service {
         }
         self.format_initialized = true;
         self.counters.flushes += 1;
+        Ok(())
+    }
+
+    // Out of line: its table copy then costs stack only on the first commit of
+    // an instance made with `new`, not under every request of a mounted one.
+    #[inline(never)]
+    fn check_admission(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        let mut recovered = Table::EMPTY;
+        self.format_initialized =
+            table::recover_with_state(disk, &mut recovered).map_err(|status| (status, 0))?;
+        if recovered != self.table {
+            self.uncertain = true;
+            return Err((Status::Corrupt, 0));
+        }
+        self.admission_checked = true;
         Ok(())
     }
 
@@ -1814,7 +1867,7 @@ impl Service {
             return Err((Status::Range, 0));
         }
         let needed = manifest.chunks();
-        if self.table.domain_chunks(domain) + needed > QUOTA {
+        if self.table.domain_chunks(domain) + needed > quota(domain) {
             return Err((Status::Quota, 0));
         }
         let mut session = InstallSession {
@@ -1860,8 +1913,8 @@ impl Service {
             start += staged.chunk_count;
         }
         // Fresh chunks only (never deduplicated), lowest index first; staged
-        // chunks of any domain are never handed out twice.
-        for chunk in 0..CHUNKS as u16 {
+        // chunks of any domain are never handed out twice. Own pool only.
+        for chunk in pool(domain) {
             if session.chunk_count == needed {
                 break;
             }

@@ -412,7 +412,7 @@ fn stamps_do_not_reveal_other_domain_commits() {
     assert_eq!(second.created, first.created);
     assert_eq!(second.modified, first.modified + 1);
     let table = *service.table();
-    assert_eq!(table.clocks, [3, 6]);
+    assert_eq!(table.clocks, [3, 6, 0]);
     assert_eq!(recover(disk.settled()).unwrap(), table);
 }
 

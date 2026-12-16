@@ -82,6 +82,9 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
            "-netdev", "user,id=net0,restrict=off,ipv6=off",
            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
 # Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+# The settings service answered the compositor, so the volume mounted (#1198):
+# without it a volume that never mounts would still pass the boot smoke.
+SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
@@ -213,6 +216,9 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
+    # Every product case boots the same image on the same volume disk.
+    if not SETTINGS_SERVED.search(serial):
+        return False, "settings service never served the compositor"
     if case == "default":
         return evaluate(serial)
     try:
@@ -369,7 +375,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
+    volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",

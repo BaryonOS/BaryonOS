@@ -19,9 +19,11 @@ import sys
 import volume_disk as volume
 
 
-def soak_check(image: bytes, previous: dict | None, confirmed: list[dict]) -> dict:
+def soak_check(image: bytes, previous: dict | None, confirmed: list[dict],
+               scope: int = volume.VOLUME_SECTORS) -> dict:
     # Saved text is real user content, not an app fixture: decode every object opaquely.
-    decoded = volume.analyse(image, opaque=frozenset(range(volume.OBJECTS)))
+    # `scope` is the kernel's volume grant (volume.scope_for); v4 adds the domain-2 objects.
+    decoded = volume.analyse(image, opaque=frozenset(range(volume.ALL_OBJECTS)), scope=scope)
     objects = [{k: o[k] for k in ("object", "present", "revision", "request_id", "created", "modified",
                                   "collection", "tags", "kind")} | {
                 "versions": [{k: v[k] for k in ("revision", "length", "name", "content_hex")} for v in o["versions"]]}

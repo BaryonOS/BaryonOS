@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "242f08b6e892d27f72b759091cf230e262b6a06a",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/volume-domain2-1198",
+  "task": "Add volume domain 2 for desktop settings as table format v4 with a private chunk pool, and keep the native volume service within its 64 KiB stack (#1198 part D, slice 1).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. volume-core gains domain 2 (objects 16..23, private chunks 64..71, no collections) in table format v4; domains 0 and 1 keep the v2/v3 layout. Host tests passed for volume-core (255, including crash injection over every disk operation of the upgrade commit) and its dependants, and clippy and fmt were clean. Natively, the M6e volume gate (39 stages), the six-boot U05-N1 settings chain and the product window-session smoke passed in local QEMU (TCG), after an in-place recover removed a stack overflow on cold recovery. Code from the base commit refused v4 and mixed v2/v4 images with Corrupt. The kernel still scopes the volume at 580 sectors and binds no domain-2 endpoint, so no native settings write to domain 2 exists yet."
+}

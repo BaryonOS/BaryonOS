@@ -110,6 +110,7 @@ NONNATIVE_PATHS_IGNORE = METADATA_PATHS_IGNORE + [
     ".c8rc.json",
     ".coveragerc",
     ".coderabbit.yaml",
+    "deny.toml",
     "LICENSE",
     "MPL-2.0-FILES.txt",
 ]
@@ -2133,7 +2134,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertTrue(ignored(changed, METADATA_PATHS_IGNORE))
                 self.assertTrue(ignored(changed, NONNATIVE_PATHS_IGNORE))
         for changed in (".agents/skills/os-dev/SKILL.json", "plugins/token-guard/x.py", "LICENSE",
-                        ".coderabbit.yaml", ".codex/config.toml"):
+                        ".coderabbit.yaml", ".codex/config.toml", "deny.toml"):
             with self.subTest(tooling=changed):
                 self.assertFalse(ignored(changed, METADATA_PATHS_IGNORE))
                 self.assertTrue(ignored(changed, NONNATIVE_PATHS_IGNORE))
@@ -3334,7 +3335,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         compile(cls.driver, "native-window-session product cold driver", "exec")
         sys.path.insert(0, str(ROOT / "tools"))
         import volume_disk
-        cls.empty = volume_disk.empty_image_bytes()
+        cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
         (ROOT / "build").mkdir(exist_ok=True)

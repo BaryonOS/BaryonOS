@@ -12,10 +12,17 @@
 //! created/modified stamps from a per-domain clock) and a two-deep version
 //! history per object that makes earlier content, and deleted objects,
 //! restorable.
+//!
+//! v4 adds domain 2 (no collections, private chunk pool). Its entries live
+//! in a per-slot extension of `EXTENSION_SECTORS` that belongs to the copy:
+//! logical sector indices `TABLE_SECTORS..` share the copy's generation,
+//! attempt digest and sector checksum binding. A v2/v3 copy never reads it.
 use crate::{
-    checksum_update, chunks_for, domain_of, get16, get32, get64, put16, put32, put64, valid_name,
-    Disk, Status, CHUNKS, COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, MAX_CHUNKS,
-    MAX_LENGTH, NAME, NO_CHUNK, OBJECTS, PER_DOMAIN, QUOTA, SECTOR, TABLE_SECTORS, VOLUME_SECTORS,
+    checksum_update, chunks_for, domain_of, get16, get32, get64, pool, put16, put32, put64, quota,
+    valid_name, Disk, Status, ALL_CHUNKS, CHUNKS, COLLECTIONS, DATA_START, DOMAINS,
+    EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, LEGACY_OBJECTS,
+    MAX_CHUNKS, MAX_LENGTH, NAME, NO_CHUNK, OBJECTS, PER_DOMAIN, QUOTA, SECTOR, SYSTEM_DOMAIN,
+    TABLE_SECTORS, VOLUME_SECTORS, VOLUME_SECTORS_V4,
 };
 
 pub const MAGIC: &[u8; 8] = b"NOSVOL02";
@@ -27,15 +34,22 @@ pub const VERSION: u16 = 2;
 /// Table v3 (S09-L2-PROVENANCE): v2 plus immutable provenance in bytes v2
 /// requires to be zero. Written only from the first INSTALL commit on.
 pub const VERSION_V3: u16 = 3;
+/// Table v4: v3 plus domain 2 in the extension and its clock in the header.
+/// Written only from the first commit that changes a domain-2 object on;
+/// sticky like v3. A v2/v3 reader refuses it (unknown version).
+pub const VERSION_V4: u16 = 4;
 pub const VERSION_BYTES: usize = 216;
 pub const COLLECTION_BYTES: usize = 56;
 pub const TABLE_SECTORS_USIZE: usize = TABLE_SECTORS as usize;
 const TRAILER: usize = 488;
 const HEAD: usize = 64;
 /// v3 header: one collection `origin_revision` per collection slot, right
-/// after the domain clocks.
-const COLLECTION_ORIGINS: usize = CLOCKS + 8 * DOMAINS;
-const COLLECTION_ORIGINS_END: usize = COLLECTION_ORIGINS + 8 * DOMAINS * COLLECTIONS;
+/// after the clocks of domains 0 and 1.
+const COLLECTION_ORIGINS: usize = CLOCKS + 8 * LEGACY_DOMAINS;
+const COLLECTION_ORIGINS_END: usize = COLLECTION_ORIGINS + 8 * LEGACY_DOMAINS * COLLECTIONS;
+/// v4 header: domain 2's clock, after the v3 collection origins.
+const SYSTEM_CLOCK: usize = COLLECTION_ORIGINS_END;
+const SYSTEM_CLOCK_END: usize = SYSTEM_CLOCK + 8;
 /// v3 head sector: `installed`, three object origins, current version origin.
 const INSTALLED: usize = HEAD + VERSION_BYTES;
 const OBJECT_ORIGINS: usize = INSTALLED + 8;
@@ -129,7 +143,7 @@ impl Version {
             && version
                 .chunks()
                 .iter()
-                .all(|chunk| usize::from(*chunk) < CHUNKS);
+                .all(|chunk| usize::from(*chunk) < ALL_CHUNKS);
         let shape = if version.revision == 0 {
             version == Self::EMPTY
         } else {
@@ -224,7 +238,7 @@ impl Entry {
 
     /// Unique chunks retained by this object (versions may share chunks).
     pub fn chunk_usage(&self) -> usize {
-        let mut seen = [false; CHUNKS];
+        let mut seen = [false; ALL_CHUNKS];
         let mut count = 0;
         for version in self.versions() {
             for chunk in version.chunks() {
@@ -379,7 +393,7 @@ impl Entry {
         ok &= self.validate_provenance();
         // Versions of one object may share a chunk only at the same position
         // with the same checksum (a restore re-references, never rewrites).
-        let mut positions = [(u8::MAX, 0u64); CHUNKS];
+        let mut positions = [(u8::MAX, 0u64); ALL_CHUNKS];
         for version in self.versions() {
             for (position, chunk) in version.chunks().iter().enumerate() {
                 let slot = &mut positions[usize::from(*chunk)];
@@ -499,19 +513,21 @@ impl Collection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Table {
-    /// Table version of this copy: `VERSION` (2) or `VERSION_V3` (3). Sticky:
-    /// once 3, every later copy is 3.
+    /// Table version of this copy: `VERSION` (2), `VERSION_V3` (3) or
+    /// `VERSION_V4` (4). Sticky: no later copy has a lower version.
     pub format: u16,
     pub generation: u64,
     pub request_id: u64,
     /// Per-domain logical clock: the number of commits made by that domain.
     /// Object `created`/`modified` stamps use the owning domain's clock, so
     /// one domain cannot count another domain's commits. Every commit comes
-    /// from exactly one domain, hence the clocks sum to `generation`.
+    /// from exactly one domain, hence the clocks sum to `generation`. Domain
+    /// 2's clock is zero below v4.
     pub clocks: [u64; DOMAINS],
+    /// Domain 2's entries are empty below v4.
     pub entries: [Entry; OBJECTS],
-    /// `domain * COLLECTIONS + (index - 1)`.
-    pub collections: [Collection; DOMAINS * COLLECTIONS],
+    /// `domain * COLLECTIONS + (index - 1)`, domains 0 and 1 only.
+    pub collections: [Collection; LEGACY_DOMAINS * COLLECTIONS],
 }
 
 /// Header offset of the per-domain clocks (one u64 per domain).
@@ -526,7 +542,7 @@ pub struct Next<'a> {
     pub request_id: u64,
     pub clocks: [u64; DOMAINS],
     pub objects: &'a [(usize, Entry)],
-    pub collections: &'a [Collection; DOMAINS * COLLECTIONS],
+    pub collections: &'a [Collection; LEGACY_DOMAINS * COLLECTIONS],
 }
 
 impl Default for Table {
@@ -535,10 +551,41 @@ impl Default for Table {
     }
 }
 
-/// Sector layout: 0 header, 1 collections, then per object `2 + 2o` (head +
-/// current version) and `3 + 2o` (history).
+/// Logical sector layout: 0 header, 1 collections, then per object `2 + 2o`
+/// (head + current version) and `3 + 2o` (history). Domain 2's indices
+/// (`TABLE_SECTORS..`) map to the slot's extension, see [`address`].
 pub const fn object_sectors(object: usize) -> (u64, u64) {
     (2 + 2 * object as u64, 3 + 2 * object as u64)
+}
+
+/// Logical sectors of one copy in table version `format`.
+pub const fn copy_sectors(format: u16) -> u64 {
+    if format == VERSION_V4 {
+        TABLE_SECTORS + EXTENSION_SECTORS
+    } else {
+        TABLE_SECTORS
+    }
+}
+
+/// Volume sector of logical sector `index` of the copy in `slot`.
+pub const fn address(slot: u64, index: u64) -> u64 {
+    if index < TABLE_SECTORS {
+        slot * TABLE_SECTORS + index
+    } else {
+        EXTENSION_START + slot * EXTENSION_SECTORS + (index - TABLE_SECTORS)
+    }
+}
+
+/// Object and chunk counts a header records: the legacy values below v4,
+/// so v2/v3 copies stay byte-identical, and the extended geometry in v4,
+/// so a v4 header describes the copy it heads. `QUOTA` (domains 0 and 1)
+/// is recorded unchanged in every version; domain 2 is bounded by its pool.
+const fn geometry(format: u16) -> (usize, usize) {
+    if format == VERSION_V4 {
+        (OBJECTS, ALL_CHUNKS)
+    } else {
+        (LEGACY_OBJECTS, CHUNKS)
+    }
 }
 
 impl Table {
@@ -549,13 +596,15 @@ impl Table {
         request_id: 0,
         clocks: [0; DOMAINS],
         entries: [Entry::EMPTY; OBJECTS],
-        collections: [Collection::EMPTY; DOMAINS * COLLECTIONS],
+        collections: [Collection::EMPTY; LEGACY_DOMAINS * COLLECTIONS],
     };
 
     pub const fn slot(generation: u64) -> u64 {
         generation % 2
     }
 
+    /// Collection `index` of domain 0 or 1 (domain 2 has none; `wire`
+    /// refuses every collection selector of domain 2).
     pub fn collection(&self, domain: usize, index: usize) -> &Collection {
         &self.collections[domain * COLLECTIONS + index - 1]
     }
@@ -573,7 +622,10 @@ impl Table {
         let objects = self.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
             .iter()
             .fold(0u64, |sum, entry| sum.wrapping_add(entry.revision));
-        self.collections[domain * COLLECTIONS..(domain + 1) * COLLECTIONS]
+        // Domain 2 has no collections: an empty range, never a panic.
+        self.collections
+            .get(domain * COLLECTIONS..(domain + 1) * COLLECTIONS)
+            .unwrap_or(&[])
             .iter()
             .fold(objects, |sum, collection| {
                 sum.wrapping_add(collection.revision)
@@ -599,7 +651,7 @@ impl Table {
     /// Digest binding all sectors of one write attempt: FNV-64 over the
     /// payload (bytes before the trailer) of every sector of the copy.
     pub fn attempt_digest(&self, next: &Next) -> u64 {
-        (0..TABLE_SECTORS).fold(FNV_OFFSET, |digest, index| {
+        (0..copy_sectors(next.format)).fold(FNV_OFFSET, |digest, index| {
             let payload = self.payload_with(index, next);
             checksum_update(digest, &payload[..TRAILER])
         })
@@ -620,15 +672,16 @@ impl Table {
     }
 
     fn payload_with(&self, index: u64, next: &Next) -> [u8; SECTOR] {
-        assert!(index < TABLE_SECTORS);
+        assert!(index < copy_sectors(next.format));
         let (objects, collections) = (next.objects, next.collections);
         let mut sector = [0; SECTOR];
         match index {
             0 => {
+                let (object_count, chunk_count) = geometry(next.format);
                 sector[..8].copy_from_slice(MAGIC);
                 put16(&mut sector, 8, next.format);
-                put16(&mut sector, 10, OBJECTS as u16);
-                put16(&mut sector, 12, CHUNKS as u16);
+                put16(&mut sector, 10, object_count as u16);
+                put16(&mut sector, 12, chunk_count as u16);
                 put16(&mut sector, 14, crate::CHUNK_SECTORS as u16);
                 put64(&mut sector, 16, next.generation);
                 put64(&mut sector, 24, next.request_id);
@@ -636,9 +689,12 @@ impl Table {
                 put16(&mut sector, 34, QUOTA as u16);
                 sector[36] = HISTORY as u8;
                 sector[37] = COLLECTIONS as u8;
-                for (domain, clock) in next.clocks.iter().enumerate() {
+                for (domain, clock) in next.clocks[..LEGACY_DOMAINS].iter().enumerate() {
                     put64(&mut sector, CLOCKS + 8 * domain, *clock);
                 }
+                // Zero below v4: only domain-2 commits advance it, and those
+                // publish v4.
+                put64(&mut sector, SYSTEM_CLOCK, next.clocks[SYSTEM_DOMAIN]);
                 for (index, collection) in collections.iter().enumerate() {
                     put64(
                         &mut sector,
@@ -680,7 +736,9 @@ impl Table {
         *out = Self::EMPTY;
         let mut sealed = (0, 0);
         let mut digest = FNV_OFFSET;
-        for index in 0..TABLE_SECTORS {
+        // The header decides whether the copy continues in its extension.
+        let (mut index, mut end) = (0, TABLE_SECTORS);
+        while index < end {
             let bytes = sector(index)?;
             match classify(slot, index, &bytes) {
                 SectorState::Valid(found, attempt) if index == 0 || (found, attempt) == sealed => {
@@ -690,6 +748,10 @@ impl Table {
             }
             digest = checksum_update(digest, &bytes[..TRAILER]);
             out.decode_sector(slot, index, &bytes, sealed.0)?;
+            if index == 0 {
+                end = copy_sectors(out.format);
+            }
+            index += 1;
         }
         // All sectors must come from the same write attempt.
         if digest != sealed.1 {
@@ -709,15 +771,18 @@ impl Table {
             0 => {
                 // Only the header carries the version; the copy's other
                 // sectors are checked against it (one write attempt, one format).
-                let reserved = match get16(bytes, 8) {
+                let format = get16(bytes, 8);
+                let reserved = match format {
                     VERSION => COLLECTION_ORIGINS,
                     VERSION_V3 => COLLECTION_ORIGINS_END,
+                    VERSION_V4 => SYSTEM_CLOCK_END,
                     _ => return Err(Status::Corrupt),
                 };
+                let (object_count, chunk_count) = geometry(format);
                 if Self::slot(generation) != slot
                     || &bytes[..8] != MAGIC
-                    || get16(bytes, 10) != OBJECTS as u16
-                    || get16(bytes, 12) != CHUNKS as u16
+                    || get16(bytes, 10) != object_count as u16
+                    || get16(bytes, 12) != chunk_count as u16
                     || get16(bytes, 14) != crate::CHUNK_SECTORS as u16
                     || get64(bytes, 16) != generation
                     || get64(bytes, 24) == 0
@@ -730,18 +795,20 @@ impl Table {
                 {
                     return Err(Status::Corrupt);
                 }
-                self.format = get16(bytes, 8);
+                self.format = format;
                 for (index, collection) in self.collections.iter_mut().enumerate() {
                     collection.origin_revision = get64(bytes, COLLECTION_ORIGINS + 8 * index);
                 }
                 self.generation = generation;
                 self.request_id = get64(bytes, 24);
-                for (domain, clock) in self.clocks.iter_mut().enumerate() {
+                for (domain, clock) in self.clocks[..LEGACY_DOMAINS].iter_mut().enumerate() {
                     *clock = get64(bytes, CLOCKS + 8 * domain);
                 }
+                // Below v4 these bytes are reserved, so the clock reads zero.
+                self.clocks[SYSTEM_DOMAIN] = get64(bytes, SYSTEM_CLOCK);
             }
             1 => {
-                let used = DOMAINS * COLLECTIONS * COLLECTION_BYTES;
+                let used = LEGACY_DOMAINS * COLLECTIONS * COLLECTION_BYTES;
                 if bytes[used..TRAILER].iter().any(|byte| *byte != 0) {
                     return Err(Status::Corrupt);
                 }
@@ -757,7 +824,8 @@ impl Table {
             }
             _ => {
                 let object = (index as usize - 2) / 2;
-                let v3 = self.format == VERSION_V3;
+                // v4 carries every v3 field.
+                let v3 = self.format >= VERSION_V3;
                 if index.is_multiple_of(2) {
                     self.entries[object].decode_head(bytes, generation, v3)?;
                 } else {
@@ -795,24 +863,31 @@ impl Table {
         {
             return Err(Status::Corrupt);
         }
-        let mut owner = [u8::MAX; CHUNKS];
+        let mut owner = [u8::MAX; ALL_CHUNKS];
         for (object, entry) in self.entries.iter().enumerate() {
-            let clock = self.clocks[domain_of(object)];
+            let domain = domain_of(object);
+            let clock = self.clocks[domain];
             if !entry.validate()
                 || entry.revision > clock.saturating_add(entry.excess())
                 || entry.modified > clock
             {
                 return Err(Status::Corrupt);
             }
+            // Domain 2 has no collections; checked before any lookup.
             if entry.collection != 0
-                && !self
-                    .collection(domain_of(object), usize::from(entry.collection))
-                    .present
+                && (domain >= LEGACY_DOMAINS
+                    || !self
+                        .collection(domain, usize::from(entry.collection))
+                        .present)
             {
                 return Err(Status::Corrupt);
             }
             for version in entry.versions() {
                 for chunk in version.chunks() {
+                    // Every chunk lies in its own domain's pool.
+                    if !pool(domain).contains(chunk) {
+                        return Err(Status::Corrupt);
+                    }
                     let slot = &mut owner[usize::from(*chunk)];
                     if *slot != u8::MAX && *slot != object as u8 {
                         return Err(Status::Corrupt);
@@ -821,7 +896,7 @@ impl Table {
                 }
             }
         }
-        if (0..DOMAINS).any(|domain| self.domain_chunks(domain) > QUOTA) {
+        if (0..DOMAINS).any(|domain| self.domain_chunks(domain) > quota(domain)) {
             return Err(Status::Corrupt);
         }
         // The last commit must be reflected by at least one object or
@@ -908,12 +983,30 @@ impl SlotScan {
     ) -> Result<Self, Status> {
         let mut states = [SectorState::Zero; TABLE_SECTORS_USIZE];
         let mut format_marker = false;
+        let mut v4 = false;
         for index in 0..TABLE_SECTORS {
             let bytes = sector(index)?;
-            if slot == 0 && index == 0 {
-                format_marker = is_format_marker(&bytes);
+            if index == 0 {
+                format_marker = slot == 0 && is_format_marker(&bytes);
+                v4 = get16(&bytes, 8) == VERSION_V4;
             }
             states[index as usize] = classify(slot, index, &bytes);
+        }
+        // A v4 copy is one write attempt over its base and its extension. An
+        // extension sector of another (or no) attempt makes the copy torn,
+        // exactly like a torn base sector, so it is recorded on the header:
+        // the copy is then never uniform and never decoded.
+        if let (true, SectorState::Valid(generation, attempt)) = (v4, states[0]) {
+            if states.iter().all(|state| *state == states[0]) {
+                for index in TABLE_SECTORS..copy_sectors(VERSION_V4) {
+                    if classify(slot, index, &sector(index)?)
+                        != SectorState::Valid(generation, attempt)
+                    {
+                        states[0] = SectorState::Invalid;
+                        break;
+                    }
+                }
+            }
         }
         let mut scan = Self {
             states,
@@ -1027,10 +1120,22 @@ pub fn recover(disk: &mut impl Disk, out: &mut Table) -> Result<(), Status> {
 
 /// Recover the durable table and report whether this volume has ever been
 /// explicitly claimed by the NOSVOL02 writer. An unmarked empty volume is
-/// accepted only when every sector in the scoped volume is zero.
+/// accepted only when every sector in the v2 scope (`VOLUME_SECTORS`) is zero.
 pub fn recover_with_state(disk: &mut impl Disk, out: &mut Table) -> Result<bool, Status> {
-    let zero = SlotScan::scan(0, |index| read_sector(disk, index), out)?;
-    let one = SlotScan::scan(1, |index| read_sector(disk, TABLE_SECTORS + index), out)?;
+    recover_with_state_scoped(disk, out, VOLUME_SECTORS)
+}
+
+/// `recover_with_state` for a caller that knows its disk scope, which `Disk`
+/// cannot report: an unmarked volume must be zero up to `sectors`, clamped to
+/// `VOLUME_SECTORS..=VOLUME_SECTORS_V4`, so stray bytes in the private pool or
+/// the v4 extension are refused before a domain-2 commit could overwrite them.
+pub fn recover_with_state_scoped(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    sectors: u64,
+) -> Result<bool, Status> {
+    let zero = SlotScan::scan(0, |index| read_sector(disk, address(0, index)), out)?;
+    let one = SlotScan::scan(1, |index| read_sector(disk, address(1, index)), out)?;
     match choose([zero, one])? {
         None => {
             let initialized = zero.format_marker_only();
@@ -1038,7 +1143,7 @@ pub fn recover_with_state(disk: &mut impl Disk, out: &mut Table) -> Result<bool,
                 if !zero.all_zero() || !one.all_zero() {
                     return Err(Status::Corrupt);
                 }
-                for index in DATA_START..VOLUME_SECTORS {
+                for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V4) {
                     if read_sector(disk, index)?.iter().any(|byte| *byte != 0) {
                         return Err(Status::Corrupt);
                     }
@@ -1048,11 +1153,7 @@ pub fn recover_with_state(disk: &mut impl Disk, out: &mut Table) -> Result<bool,
             Ok(initialized)
         }
         Some(slot) => {
-            Table::decode_from(
-                slot,
-                |index| read_sector(disk, slot * TABLE_SECTORS + index),
-                out,
-            )?;
+            Table::decode_from(slot, |index| read_sector(disk, address(slot, index)), out)?;
             Ok(true)
         }
     }
