@@ -780,7 +780,8 @@ class WorkflowContractTests(unittest.TestCase):
         for relative in ("evidence/source.json", leg + "/manifest.json"):
             path = workspace / "build/window-session-ci" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            data = b'{"synthetic_archive_metadata": true, "source_sha256": "%s"}\n' % fingerprint.encode()
+            data = b'{"synthetic_archive_metadata": true, "source_commit": "%s", "source_sha256": "%s"}\n' % (
+                source.encode(), fingerprint.encode())
             path.write_bytes(data)
             expected[path.relative_to(workspace).as_posix()] = data
         return workspace, env, reports, expected, combination
@@ -1035,6 +1036,24 @@ class WorkflowContractTests(unittest.TestCase):
                 expected = {"stale": "source or run directory differs", "ambiguous": "Ambiguous native proof",
                             "missing": "Missing native proof"}[cause]
                 self.assertIn(expected, result.stderr)
+
+    def test_qsim_proof_index_rejects_a_report_from_other_source(self):
+        """The qsim report has no commit: a foreign report, manifest or source record cannot supply proof."""
+        for target in ("report", "manifest", "source-commit"):
+            with self.subTest(target=target):
+                workspace, env, reports, _, _ = self.window_evidence_fixture("qsim")
+                self.assertEqual(self.window_index(workspace, env).returncode, 0)
+                path, key, value = {
+                    "report": (reports["qsim"], "source_sha256", "c" * 64),
+                    "manifest": (workspace / "build/window-session-ci/qsim/manifest.json", "source_sha256", "c" * 64),
+                    "source-commit": (workspace / "build/window-session-ci/evidence/source.json",
+                                      "source_commit", "d" * 40)}[target]
+                data = json.loads(path.read_text())
+                data[key] = value
+                path.write_text(json.dumps(data))
+                result = self.window_index(workspace, env)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("source or run directory differs", result.stderr)
 
     def steps(self):
         """Include nested local-action steps in supply-chain and error checks."""
@@ -2792,7 +2811,8 @@ WINDOW_STEP_RULES = {
         "not path.resolve().is_relative_to(root)",
         "path.stat().st_size > 4 * 1024 * 1024",
         'bound = report.get("source_commit") == os.environ["GITHUB_SHA"]',
-        'bound = report.get("source_sha256") == manifest["source_sha256"]',
+        'bound = (source["source_commit"] == os.environ["GITHUB_SHA"]',
+        'and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
         "if not bound or",
         'Path(report["run_directory"]).resolve() != path.parent.resolve()',
         "if len(matches) > 1:",
@@ -2915,6 +2935,8 @@ FETCH_MANIFESTS = {
     "sdk/examples/system/Cargo.toml", "sdk/examples/keyring/Cargo.toml",
     "sdk/examples/volume-docs/Cargo.toml", "services/network-service/protocol/Cargo.toml",
     "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
+    # The FR-L04 job user (build_qsim_job_user) builds offline from its own lockfile.
+    "experiments/quantum/native/job/Cargo.toml",
 }
 
 
@@ -3129,7 +3151,11 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                         locator.index('report.get("leaf_loss_requested") is True'))
         # Every other leg still binds its report to the exact commit.
         self.assertIn('bound = report.get("source_commit") == os.environ["GITHUB_SHA"]', locator)
-        self.assertIn('bound = report.get("source_sha256") == manifest["source_sha256"]', locator)
+        self.assertIn('and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
+                      locator)
+        for item in ('assert report["passed"] is True and report["raw_qemu_exit"] == 0',
+                     'assert len(report["observed"]) == 2'):
+            self.assertIn(item, {line.strip() for line in qsim["run"].splitlines()})
 
     def test_library_cold_reopens_the_parent_written_in_the_same_leg(self):
         steps = self.jobs["native-window-session"]["steps"]

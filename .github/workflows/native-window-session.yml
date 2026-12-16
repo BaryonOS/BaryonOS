@@ -606,8 +606,12 @@ jobs:
                   if mode(report) != expected_mode:
                       continue
                   if expected_mode == "qsim":
+                      # No commit in this report: bind it through the leg's manifest and the
+                      # checkout's source record, which names GITHUB_SHA.
                       manifest = json.loads((root / "build/window-session-ci" / leg / "manifest.json").read_text())
-                      bound = report.get("source_sha256") == manifest["source_sha256"]
+                      source = json.loads((root / "build/window-session-ci/evidence/source.json").read_text())
+                      bound = (source["source_commit"] == os.environ["GITHUB_SHA"]
+                               and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])
                   elif report.get("scale") != expected_scale:
                       continue
                   else:
