@@ -28,7 +28,8 @@ PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" 
 PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
 PRODUCT_INPUTS = (
     "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "OVMF_CODE.fd",
-    "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom", "volume.empty.img",
+    "OVMF_VARS.template.fd", "volume.empty.img",
+    "licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt",
 )
 
 
@@ -70,7 +71,7 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
         raise ValueError("Five-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
     files = manifest.get("files")
-    if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:
+    if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not len(PRODUCT_INPUTS) <= len(files) <= 256:
         raise ValueError("Product manifest lacks a bounded file inventory")
     if manifest["kernel_feature"] == "native-window-session-apps" and "licenses/image-codec-NOTICE.md" not in files:
         raise ValueError("Photos requires the image-codec notice")
@@ -357,7 +358,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 qemu, "-L", ".", "-machine", report["machine"], "-accel", "tcg,thread=single",
                 "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none",
                 "-monitor", "none", "-serial", f"file:boot-{boot_number}/serial.txt", "-nic", "none",
-                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=", "-qmp", "stdio",
                 "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
                 "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "3324e9a6c84bb45640875b6d66e50c564443c198",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-package-ovmf-only",
+  "task": "OVMF-only Windows QEMU preview package (J-20 D2): drop the SeaBIOS image, VGA option ROM and SeaBIOS notice; ship the edk2 and OpenSSL licence texts bound to the notice-set hashes; launcher and product-bundle runners boot OVMF in pflash with an empty VGA romfile.",
+  "previous_score": 46,
+  "summary": "Packager, launcher, product-bundle runners, workflow packager invocations and host tests changed. Linux TCG boot of the packaged ESP only; Windows/WHPX runtime and a GOP check on Windows remain open, so the bundle is not declared free of LGPL-3.0/GPL-3.0 duties and no human legal review is implied. No criterion changes; the score stays 46."
+}

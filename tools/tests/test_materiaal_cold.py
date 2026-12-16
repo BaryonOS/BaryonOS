@@ -551,7 +551,7 @@ class ProductBundleTests(unittest.TestCase):
             self.validate()
 
     def test_changed_file_size_hash_and_extra_esp_payload_are_rejected(self):
-        path = self.bundle / "VGA.rom"
+        path = self.bundle / "OVMF_CODE.fd"
         original = path.read_bytes()
         for raw in (original + b"x", b"x" * len(original)):
             path.write_bytes(raw)
@@ -563,7 +563,7 @@ class ProductBundleTests(unittest.TestCase):
             self.validate()
 
     def test_links_and_nonempty_input_disk_are_rejected_even_with_matching_hashes(self):
-        path = self.bundle / "VGA.rom"
+        path = self.bundle / "OVMF_CODE.fd"
         raw = path.read_bytes()
         alias = self.root / "alias"
         os.link(path, alias)

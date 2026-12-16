@@ -41,13 +41,19 @@ WINDOW_APP_NAMES = (
 )
 HEX = re.compile(r"[0-9a-f]{64}")
 MAX_FIRMWARE_BYTES = 32 * 1024 * 1024
-MAX_ROM_BYTES = 1024 * 1024
 MAX_LICENSE_BYTES = 1024 * 1024
 PACKAGE_FILES = (
     ("tools/windows-qemu/Start-BaryonOS.ps1", "Start-BaryonOS.ps1"),
     ("tools/windows-qemu/Acceleration.ps1", "Acceleration.ps1"),
     ("tools/windows-qemu/VarStore.ps1", "VarStore.ps1"),
     ("tools/windows-qemu/README.md", "README.md"),
+)
+# OVMF-only bundle (docs/legal/j20-d2-distribution-repair.md): no SeaBIOS bytes, so the
+# edk2 and OpenSSL licence texts are the firmware notices. Each must match the notice set.
+NOTICE_SET = "docs/legal/j20-d2-notice-set.json"
+OVMF_NOTICES = (
+    ("j20-ovmf-edk2-License.txt", "licenses/OVMF-edk2-License.txt"),
+    ("j20-ovmf-openssl-LICENSE.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
 )
 GRAPHICS_FILES = (
     ("ui/graphics/THIRD-PARTY.md", "licenses/OpenSans-NOTICE.md"),
@@ -187,6 +193,22 @@ def validate_font_provenance() -> dict:
     return provenance
 
 
+def ovmf_notices() -> dict[str, bytes]:
+    """The OVMF licence texts, each bound to its sha256 in the legal notice set (fail closed)."""
+    notices = load_json(ROOT / NOTICE_SET, "notice set").get("notices")
+    if not isinstance(notices, dict):
+        raise ValueError("Notice set has no notices object")
+    result = {}
+    for key, package_name in OVMF_NOTICES:
+        record = notices.get(key)
+        expected = record.get("sha256") if isinstance(record, dict) else None
+        data = regular_file(ROOT / "docs/legal" / key, f"OVMF notice {key}", MAX_LICENSE_BYTES).read_bytes()
+        if not isinstance(expected, str) or not HEX.fullmatch(expected) or hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"OVMF notice differs from the notice set: {key}")
+        result[package_name] = data
+    return result
+
+
 def file_record(path: Path, label: str, limit: int) -> tuple[bytes, dict]:
     regular_file(path, label, limit)
     data = path.read_bytes()
@@ -212,16 +234,13 @@ def package_bundle(
     output: Path,
     ovmf_code: Path,
     ovmf_vars: Path,
-    seabios_bios: Path,
-    vga_rom: Path,
     ovmf_license: Path,
-    seabios_license: Path,
     ovmf_version: str,
-    seabios_version: str,
     verify_source: bool = True,
 ) -> dict:
     build, manifest = validate_build(build_directory, verify_source=verify_source)
     font = validate_font_provenance()
+    notices = ovmf_notices()
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite existing package: {output}")
     parent = Path(os.path.abspath(output.parent))
@@ -237,14 +256,14 @@ def package_bundle(
     for source, name, limit, label in (
         (ovmf_code, "OVMF_CODE.fd", MAX_FIRMWARE_BYTES, "OVMF code"),
         (ovmf_vars, "OVMF_VARS.template.fd", MAX_FIRMWARE_BYTES, "OVMF variables template"),
-        (seabios_bios, "bios-256k.bin", MAX_ROM_BYTES, "SeaBIOS system ROM"),
-        (vga_rom, "VGA.rom", MAX_ROM_BYTES, "SeaBIOS VGA ROM"),
         (ovmf_license, "licenses/OVMF-COPYRIGHT", MAX_LICENSE_BYTES, "OVMF license notice"),
-        (seabios_license, "licenses/SeaBIOS-COPYRIGHT", MAX_LICENSE_BYTES, "SeaBIOS license notice"),
     ):
         data, record = file_record(source, label, limit)
         payload[name] = data
         hashes[name] = record
+    for name, data in notices.items():
+        payload[name] = data
+        hashes[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
 
     package_files = PACKAGE_FILES + GRAPHICS_FILES
     if manifest["kernel_feature"] == WINDOW_APPS_PROFILE:
@@ -305,7 +324,6 @@ def package_bundle(
         },
         "firmware": {
             "ovmf_package_version": ovmf_version,
-            "seabios_package_version": seabios_version,
         },
         "files": hashes,
         "limitations": [
@@ -366,24 +384,16 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=BUILD / "BaryonOS-Testversie-Windows-QEMU.zip")
     parser.add_argument("--ovmf-code", type=Path, required=True)
     parser.add_argument("--ovmf-vars", type=Path, required=True)
-    parser.add_argument("--seabios-bios", type=Path, required=True)
-    parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--ovmf-license", type=Path, required=True)
-    parser.add_argument("--seabios-license", type=Path, required=True)
     parser.add_argument("--ovmf-version", required=True)
-    parser.add_argument("--seabios-version", required=True)
     args = parser.parse_args()
     result = package_bundle(
         build_directory=args.build_dir,
         output=args.output,
         ovmf_code=args.ovmf_code,
         ovmf_vars=args.ovmf_vars,
-        seabios_bios=args.seabios_bios,
-        vga_rom=args.vga_rom,
         ovmf_license=args.ovmf_license,
-        seabios_license=args.seabios_license,
         ovmf_version=args.ovmf_version,
-        seabios_version=args.seabios_version,
     )
     print(json.dumps(result, indent=2))
 

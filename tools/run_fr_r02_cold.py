@@ -52,7 +52,7 @@ PINNED_VALUES = {
     "-nic": {"none"},
     "-object": {"rng-builtin,id=rng0"},
     "-device": {
-        "VGA,vgamem_mb=16,romfile=VGA.rom",
+        "VGA,vgamem_mb=16,romfile=",
         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
         "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
     },
