@@ -22,6 +22,8 @@ pub struct Summary {
 /// A derived accessibility event (design section 7, table).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// `node` 0 means the surface no longer has a focused node; SEM1 ids are
+    /// non-zero.
     Focus {
         surface: u32,
         node: u32,
@@ -30,6 +32,8 @@ pub enum Event {
         surface: u32,
         node: u32,
     },
+    /// `bits` are the state bits whose value differs from the last
+    /// committed tree the broker could have read.
     State {
         surface: u32,
         node: u32,
@@ -110,7 +114,8 @@ impl Queue {
                 node,
                 bits,
             } => {
-                for e in &mut self.events[..self.len] {
+                let mut emptied = None;
+                for (index, e) in self.events[..self.len].iter_mut().enumerate() {
                     if let Event::State {
                         surface: s,
                         node: n,
@@ -118,10 +123,20 @@ impl Queue {
                     } = e
                     {
                         if *s == surface && *n == node {
-                            *b |= bits;
+                            // Net change: a bit toggled twice is unchanged.
+                            *b ^= bits;
+                            if *b == 0 {
+                                emptied = Some(index);
+                                break;
+                            }
                             return;
                         }
                     }
+                }
+                if let Some(index) = emptied {
+                    self.events.copy_within(index + 1..self.len, index);
+                    self.len -= 1;
+                    return;
                 }
             }
             Event::Structure {
@@ -316,8 +331,11 @@ fn derive(surface: u32, generation: u64, old: &[Summary], new: &[Node], queue: &
             generation,
         });
     }
-    if let (Some(node), true) = (new_focus, new_focus != old_focus) {
-        queue.push(Event::Focus { surface, node });
+    if new_focus != old_focus {
+        queue.push(Event::Focus {
+            surface,
+            node: new_focus.unwrap_or(0),
+        });
     }
 }
 
@@ -325,7 +343,9 @@ fn summarize(node: &Node) -> Summary {
     let mut hash = Fnv::new();
     hash.write(node.label.as_bytes());
     hash.write(&[0xff]);
+    // The presence byte keeps an empty value apart from no value.
     if let Some(value) = node.value {
+        hash.write(&[1]);
         hash.write(value.as_bytes());
     }
     hash.write(&[0xff]);

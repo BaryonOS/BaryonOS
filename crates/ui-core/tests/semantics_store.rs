@@ -332,3 +332,47 @@ fn queue_coalescing_rules() {
         }]
     );
 }
+
+#[test]
+fn losing_focus_an_empty_value_and_a_reverted_state_are_reported_exactly() {
+    let mut b = Buffers::new();
+    let mut tree = b.tree(4);
+    let mut queue = Queue::new(1);
+    let mut field = node(2, 1, Role::TextField);
+    field.states = States::FOCUSED;
+    send(&mut tree, 1, &enc(&window_with(&[field])), &mut queue).unwrap();
+    drain(&mut queue);
+
+    // Focus cleared and a value appears that is empty: both are reported.
+    field.states = States::NONE;
+    field.value = Some("");
+    send(&mut tree, 2, &enc(&window_with(&[field])), &mut queue).unwrap();
+    assert_eq!(
+        drain(&mut queue),
+        [
+            Event::State {
+                surface: 4,
+                node: 2,
+                bits: States::FOCUSED.bits()
+            },
+            Event::Value {
+                surface: 4,
+                node: 2
+            },
+            Event::Focus {
+                surface: 4,
+                node: 0
+            },
+        ]
+    );
+
+    // A bit toggled and toggled back before the broker drains is no change.
+    field.states = States::FOCUSED;
+    send(&mut tree, 3, &enc(&window_with(&[field])), &mut queue).unwrap();
+    field.states = States::NONE;
+    send(&mut tree, 4, &enc(&window_with(&[field])), &mut queue).unwrap();
+    assert!(!queue
+        .pending()
+        .iter()
+        .any(|e| matches!(e, Event::State { .. })));
+}
