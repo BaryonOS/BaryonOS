@@ -2205,6 +2205,11 @@ pub fn status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Access))) => {
             UI.fs_access_denied
         }
+        // #1209: the device holds a partition table or file system that is
+        // not ours; the user has permission, so the copy names the disk.
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Foreign))) => {
+            UI.fs_foreign_device
+        }
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => UI.fs_full,
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Quota))) => UI.fs_quota,
         // Io also reaches here from READ (open, metadata), so the copy must not
@@ -2250,6 +2255,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::Service(V::Quota))) => UI.fs_quota_compact,
         Status::Failed(UiError::Storage(S::Service(V::Io))) => UI.fs_io_failed_compact,
         Status::Failed(UiError::Storage(S::Service(V::Access))) => UI.fs_access_denied_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Foreign))) => UI.fs_foreign_device_compact,
         _ if status_label(status) == FAILED => UI.fs_failed_compact,
         _ => status_label(status),
     }
