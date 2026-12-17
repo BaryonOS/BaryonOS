@@ -1055,11 +1055,6 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        if self.format_refused() {
-            // Nothing was written, so there is nothing to make durable.
-            self.read_only = true;
-            return Ok(reply(request, self.epoch, 0, 0, 0, &[]));
-        }
         if disk.flush().is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
