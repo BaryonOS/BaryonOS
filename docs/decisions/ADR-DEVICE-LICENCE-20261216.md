@@ -297,10 +297,14 @@ failure from a demonstrably invalid licence, and the two are tested apart.
       (a CMOS or NVRAM reset), together with an older disk image, resets the
       bound. This is the same class as T7 of the B03 threat model, and it is
       not defended. Such a reset also wipes the B03 update floor. Each reset
-      grants at most one further bounded period. Nothing in this design is
-      known to stop the reset being repeated, so it is not claimed to work
-      only once: LIC-29 measures whether repeated resets renew the period,
-      and this text then records the measured result. The bound is a
+      grants at most one further bounded period, and the reset can be
+      repeated: in TEMPORARILY_UNVERIFIABLE the TPM is unusable by
+      definition, so no on-device anchor survives it (Builder, design
+      analysis). The service takes the stricter of the variable and the disk
+      record, so the reset restarts the bound only together with a disk image
+      older than the degraded period. LIC-29 measures this, and this text
+      then records the measured result. A side effect of the reset on
+      enrolled Secure Boot keys is not a designed barrier and is not claimed. The bound is a
       consumer-fair limit on a temporary failure, not a security boundary.
       The owner accepts this residual risk (decision T-1c). It is not removed
       by online activation, tracking or new hardware dependencies.
@@ -511,7 +515,8 @@ emulated; physical cases stay deferred.
     shows zero packets.
   - **T1-j, limit record:** clear OVMF_VARS together with an older disk image.
     Repeat the reset a second and a third time. The run records how many
-    further periods were granted. This row documents the stated limit; it is
+    further periods were granted (expected: one per reset), and that the
+    reset with the current disk image does not restart the period (T1-g). This row documents the stated limit; it is
     not a defence.
 - **QEMU with simulated component and SMBIOS changes:** LIC-08 (emulated part).
 - **Physical boards:** LIC-07 and the physical part of LIC-08 stay deferred
@@ -554,7 +559,7 @@ this record. All cases apply to the production edition unless stated.
 | LIC-26 board mismatch without a TPM (T1-h) | With the swtpm removed and the SMBIOS fields changed, the state is INVALID, never TEMPORARILY_UNVERIFIABLE. |
 | LIC-27 one copy lost (T1-i) | With the system-volume copy of the binding record corrupted, the state is unchanged and read from the ESP copy. The reverse, with the ESP copy corrupted, also holds. With both copies corrupted, the state is INVALID with the re-import route. |
 | LIC-28 disk replacement (T1-k) | The image is built onto a new blank disk with the same swtpm and no network, then the original licence file is imported. The state is VALID offline, with no reissue and zero captured packets. With a TPM2_Clear'ed swtpm, the same import is refused and the item 5 or reissue route is shown. |
-| LIC-29 limit record (T1-j) | Clearing OVMF_VARS together with an older disk image restarts the bound. The run repeats the reset at least three times and records how many further bounded periods each reset grants and whether repetition renews the period each time. Each reset grants at most one full period (100 degraded boots or 30 days). The run also shows that the B03 update floor is wiped. The measured result replaces the wording in item 4; the ADR claims no one-time bound without this evidence. Documentation of the stated limit; not a defence. |
+| LIC-29 limit record (T1-j) | Clearing OVMF_VARS together with an older disk image restarts the bound. The run repeats the reset at least three times and records how many further bounded periods each reset grants and whether repetition renews the period each time (design expectation: one per reset, so at least three after three resets). A control run with the current disk image and no older image shows that the reset alone does not restart the period. Each reset grants at most one full period (100 degraded boots or 30 days). The run also shows that the B03 update floor is wiped. The measured result replaces the wording in item 4; the ADR claims no one-time bound without this evidence. Documentation of the stated limit; not a defence. |
 | LIC-30 revocation scope | Device A (the seller) and device B (the buyer, another swtpm, the same licence file imported through the resale reissue) are both VALID. A signed update revokes A's LK public key. A enters recovery: its data is readable and exportable, and nothing is deleted. B stays VALID, with no prompt and zero packets. A revocation list holding a licence number instead of a key is refused by the verifier. |
 | LIC-31 corrupted signature, working TPM | With self-test, the ephemeral proof and CreatePrimary all succeeding, the LK signature is corrupted on every attempt through injection. The service retries with fresh challenges, then reports TEMPORARILY_UNVERIFIABLE. It never reports INVALID, and the degraded count goes up by one. |
 | LIC-32 anchor write fault | In TEMPORARILY_UNVERIFIABLE, a fault is injected first on the UEFI variable write, and separately on a read-back that returns the old value. Either fault leads to recovery before the full environment starts. The count never comes out lower than before, and a power cut injected between boot and write gives no extra degraded boot. |
