@@ -95,6 +95,27 @@ the standard performs the claimed decoding steps whoever wrote the code.
   neither complete (patents outside the pool can exist) nor proof that a
   listed patent reads on a given profile.
 
+### Sample of the AVC list (17 December 2026)
+
+The European Patent Register refused automated requests (HTTP 403), so this
+sample uses Google Patents as a secondary source. Its "anticipated
+expiration" is an estimate, not an official status, and must be confirmed in
+the register before any conclusion. The five lowest EP numbers:
+
+| Patent | Filed (priority) | Estimated expiry | Subject of the first claim | Decoder scope |
+| --- | --- | --- | --- | --- |
+| EP 2,005,607 | 2007 (2006) | 2027-03 | Scalability information messages, H.264 SVC | Outside (SVC, Annex G) |
+| EP 2,052,545 | 2007 (2006) | 2027-07 | Multi-pass SVC encoding | Outside (encoder, SVC) |
+| EP 2,123,052 | 2007 (2007) | 2027-04 | Quality-scalable stream; claim not yet read | Probably SVC; to verify |
+| EP 2,308,239 | 2009 (2008) | 2029-07 | Stereoscopic frame packing for delivery | Outside (encoder; packing, not a coding tool) |
+| EP 2,512,135 | 2008 (2007) | 2028-04 | Tiling in multi-view coding; claim not yet read | Probably MVC; to verify |
+
+`judgement`: the oldest European patents in the AVC pool concern the scalable
+(SVC) and multi-view (MVC) extensions, which a Baseline, Main and High
+decoder does not implement, or encoding. None of the five reads on the
+decoder scope on its face. The remaining 58 patents still need the same
+check, and the claims of the second and fifth patents need to be read.
+
 ### Method for the remaining work
 
 1. For each listed EP patent: record the filing date (or parent filing date),
