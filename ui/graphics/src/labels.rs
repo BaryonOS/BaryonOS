@@ -64,6 +64,7 @@ catalog! {
     fs_storage_closed: "Storage connection lost. Text stays open.", "Opslagverbinding verbroken. Tekst blijft open.";
     fs_busy: "Saving. Text stays open.", "Opslaan loopt al. Je tekst blijft open.";
     fs_access_denied: "No permission for this document. Nothing changed.", "Geen toestemming voor dit document. Er is niets gewijzigd.";
+    fs_foreign_device: "This disk already holds other data. Nothing changed.", "Deze schijf bevat al andere gegevens. Er is niets gewijzigd.";
     fs_full: "Storage full. Not saved. Your text stays open.", "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.";
     fs_quota: "Your quota is full. Nothing saved. Your text stays open.", "Je opslagruimte is opgebruikt. Niet opgeslagen. Je tekst blijft open.";
     fs_io_failed: "Read or save failed. Nothing confirmed.", "Lezen of opslaan mislukt. Er is niets bevestigd.";
@@ -89,6 +90,7 @@ catalog! {
     fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Tekst niet bewaard.";
     fs_io_failed_compact: "I/O error. Nothing confirmed.", "Lees- of opslagfout. Niets bevestigd.";
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
+    fs_foreign_device_compact: "Disk in use. Nothing changed.", "Schijf in gebruik. Niets gewijzigd.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
     sign_out: "Sign out", "Afmelden";

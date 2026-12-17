@@ -788,8 +788,11 @@ impl Service {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
             _ => Ok(()),
         };
-        // A foreign unmarked device (#1209) is refused like a read-only mount.
-        let result = if mutating && (self.read_only || self.format_refused()) {
+        // A foreign unmarked device (#1209) is refused like a read-only
+        // mount, with its own status so the user sees the real reason.
+        let result = if mutating && self.format_refused() {
+            Err((Status::Foreign, 0))
+        } else if mutating && self.read_only {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
             Err((status, 0))
@@ -1543,7 +1546,7 @@ impl Service {
             return Ok(());
         }
         if self.format_refused {
-            return Err((Status::Access, 0));
+            return Err((Status::Foreign, 0));
         }
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;
