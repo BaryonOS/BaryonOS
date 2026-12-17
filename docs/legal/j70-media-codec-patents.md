@@ -142,7 +142,17 @@ the two Sony patents describe colour gamut and luminance SEI signalling; the
 Fraunhofer patent describes sub-picture extraction for 360-degree video; and
 the seven B1 Institute patents describe 360-degree image partitioning and
 projection. None of these points to a Baseline, Main or High decoding tool,
-but claim 1 of the remaining ten still has to be read. This is a technical
+but claim 1 of the remaining ten still has to be read.
+Claim 1 of three more is now read or described (secondary source):
+EP 2,966,869 (Sony) claims a decoder that extracts colour gamut and reference
+display luminance information from the stream and adjusts the dynamic range;
+EP 3,414,907 (Fraunhofer) claims a data stream carrying displacement
+information for cube-projection subregions; and the description of
+EP 3,975,559 and EP 4,387,232 (B1 Institute) states that claim 1 decodes a
+360-degree image. Each requires information or processing beyond ordinary
+picture decoding, so a decoder that ignores colour volume messages and
+performs no 360-degree reconstruction appears to fall outside these claims.
+Five B1 Institute patents and the second Sony patent remain to be read. This is a technical
 classification, not a legal clearance; Q-21 still applies, and AAC (386
 European patents) has not been classified yet.
 

@@ -364,6 +364,12 @@ boundary, and the Security Floor is identical in every state.
       carries its own random salt, which changes with each list version.
     - A device checks only its own LK against the list. Nobody can link an
       entry to a licence number without the licensor's records.
+  - **Scope of revocation.** An entry names exactly one LK public key, the
+    seller's released one. It never names a licence number. It cannot match
+    the buyer's LK, which another TPM or another request nonce derives, and it
+    cannot match any other licence. A revoked device enters the recovery
+    environment of item 4, so its data stays readable and exportable and
+    nothing is deleted.
   - No motherboard evidence and no account are involved (E-6, D-9).
 - **Conformity reissue (warranty motherboard replacement, wrongful refusal).**
   - The user sends the licence number and a new LK public key. Any purchase or
