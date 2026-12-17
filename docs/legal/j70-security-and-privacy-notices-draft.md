@@ -75,6 +75,7 @@ with deadlines, report contents and a case log, is kept privately by J
 | Issues, discussions, pull requests, private vulnerability reports | GitHub account name, report content, any data the reporter includes | GitHub hosts; the project owner reads and acts on it |
 | E-mail to a future security or support address (S-1) | Address, message content | Project owner and the mail provider |
 | Future paid licences | Identity, billing, VAT data | Owner and payment provider (not yet chosen) |
+| Future device licences ([ADR](../decisions/ADR-DEVICE-LICENCE-20261216.md)) | Licence number, the public part of the device licence key, release statements at resale or reissue; the board evidence (E1/E2) never leaves the device | Owner as licensor |
 
 ### B.2 Draft notice (GDPR Arts. 13, 15–22, 77; status *to verify*)
 
@@ -124,7 +125,12 @@ because there is no DPO and no consent-based processing. Open points:
 
 Before paid licences, the notice needs a section on billing, the payment
 provider, VAT records and the statutory retention period for tax records
-(counsel question).
+(counsel question). It also needs a section on device licences: the licence
+number and licence public key are pseudonymous personal data once linked to
+a buyer. `judgement`: the revocation data shipped in public signed updates
+should carry only salted or unlinkable digests of revoked licence keys, never
+licence numbers (GDPR Art. 25); counsel question Q-17 covers the binding
+design.
 
 ## Part C. Owner decisions added
 
