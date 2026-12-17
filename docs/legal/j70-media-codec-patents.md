@@ -136,7 +136,13 @@ original 2003 coding tools. What remains covers extensions, metadata and
 later signalling, plus 11 patents with general titles. A decoder limited to
 Baseline, Main and High that ignores the optional SEI and metadata messages
 appears to avoid the first four groups. The 11 general patents are the open
-risk, and the next step is to read their claims. This is a technical
+risk. A first reading (secondary source, claims mostly not yet reached):
+EP 2,630,800 (Siemens) claims an encoding method, which is outside a decoder;
+the two Sony patents describe colour gamut and luminance SEI signalling; the
+Fraunhofer patent describes sub-picture extraction for 360-degree video; and
+the seven B1 Institute patents describe 360-degree image partitioning and
+projection. None of these points to a Baseline, Main or High decoding tool,
+but claim 1 of the remaining ten still has to be read. This is a technical
 classification, not a legal clearance; Q-21 still applies, and AAC (386
 European patents) has not been classified yet.
 

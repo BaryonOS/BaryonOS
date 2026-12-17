@@ -229,53 +229,26 @@ deleted.
 
 Updates never pass through the installer gate (E-7).
 
-**4. Licence states on an installed system (owner decision T-1).**
+**4. Failed check on an installed system: the floor.**
+- **TPM absent or faulty.** The OS keeps running, and only TPM-dependent
+  operations fail closed (ADR-OWNER-BUILDER-20261216 item 6). The licence
+  state becomes "re-binding needed".
+- **Guaranteed in every licence state:**
+  - reading and exporting the user's own data;
+  - recovery;
+  - security updates, installed without a feature update;
+  - sign-in;
+  - the licence flows.
+- **Never done in any licence state:**
+  - deleting, encrypting away or hiding user data;
+  - blocking recovery;
+  - withholding security updates.
+- **Open decision T-1 (owner).** The restriction for an already installed
+  device after a failed check is the owner's decision. Two options:
+  - a persistent notice only;
+  - also limiting non-security feature updates.
 
-The service reports exactly one of four states. It separates a technical
-failure from a demonstrably invalid licence, and the two are tested apart.
-
-- **VALID.** A licence with a valid signature for this edition, an unrevoked
-  key, a successful TPM possession proof of LK and matching board evidence (or
-  a completed re-binding of item 5). Legitimate licences have no expiry date:
-  a clock far in the future does not change this state.
-- **TEMPORARILY_UNVERIFIABLE.** A technical failure prevents the check, but
-  there is trustworthy evidence that this device held a valid licence before.
-  - Technical failures: TPM absent, faulty or timing out; a TPM command error;
-    the binding record unreadable because of a storage error.
-  - Trustworthy evidence: the binding record, signed by LK at the last VALID
-    check, with its last-valid boot counter and time high-water mark, and the
-    E2 digest of this board.
-  - The full environment stays available, but the state is bounded. Each boot
-    in this state advances a counter in the binding record. The state ends
-    after a fixed number of boots or a fixed time since the last VALID check,
-    whichever comes first. A system clock earlier than the stored high-water
-    mark never extends it.
-  - The two limits are a policy value for the owner. They are not fixed here.
-  - When the bound is reached, the device enters the recovery environment
-    below. It shows the repair route (fix the TPM, re-bind under item 5, or
-    the conformity reissue of item 7) and never deletes anything.
-- **INVALID.** The licence is demonstrably invalid while the TPM works:
-  - a forged or tampered record, a revoked key or an edition mismatch;
-  - a missing licence file on an installed system;
-  - a failed possession proof of LK with a working TPM;
-  - a different board (E1 and E2 both differ), unless a re-binding of item 5
-    applies.
-- **UNLICENSED.** A device that never had a licence: a new installation does
-  not complete (item 3).
-
-**Recovery environment (INVALID, and TEMPORARILY_UNVERIFIABLE past its
-bound).** There is no unrestricted production environment. The following
-always stays available:
-- reading and exporting the user's own data;
-- licence acquisition and import;
-- recovery;
-- accessibility;
-- the necessary security functions, including installing security updates;
-- sign-in.
-
-No licence state ever deletes, encrypts away or hides user data, blocks
-recovery or withholds security updates. The licence check is not a security
-boundary, and the Security Floor is identical in every state.
+  This design does not decide it. Neither option may cut into the floor above.
 
 **5. Re-binding after a TPM reset or firmware-TPM change on the same board.**
 - **Discrete TPM after TPM2_Clear.** The LK blob no longer loads, but E1 still
@@ -375,26 +348,6 @@ emulated; physical cases stay deferred.
   - Moving A's disk alone to B's swtpm needs re-binding, and is refused
     offline beyond the epoch limit.
 - **QEMU with swtpm:** LIC-11, LIC-13, LIC-15 and LIC-16.
-- **T-1 states (proposed rows for CI to number):**
-  - **T1-a, technical failure:** stop or remove the swtpm after a VALID boot.
-    The state becomes TEMPORARILY_UNVERIFIABLE, the full environment stays,
-    and the boot counter advances.
-  - **T1-b, bound:** start at the boot limit, and separately set the clock
-    back and then forward. The device enters the recovery environment, and the
-    clock rollback does not extend the bound.
-  - **T1-c, demonstrably invalid:** a forged signature, a revoked key, an
-    edition mismatch, and both swtpm state and SMBIOS replaced. Each gives
-    INVALID and the recovery environment.
-    - Data export, licence import, an accessibility setting and the
-      installation of a security update each succeed.
-    - Launching a production application is refused with a marker.
-  - **T1-d, separation:** fault injection on every TPM command never yields
-    INVALID, and every invalid input with a working TPM never yields
-    TEMPORARILY_UNVERIFIABLE.
-  - **T1-e, missing:** delete the licence file on an installed system. The
-    state is INVALID, with the recovery environment.
-  - **T1-f, no expiry:** with a working TPM, set the clock decades ahead. The
-    state stays VALID.
 - **QEMU with simulated component and SMBIOS changes:** LIC-08 (emulated part).
 - **Physical boards:** LIC-07 and the physical part of LIC-08 stay deferred
   until physical testing is authorised.
