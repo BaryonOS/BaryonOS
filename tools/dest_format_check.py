@@ -194,11 +194,15 @@ EXPORT_HANDLES = {"DEST:HANDLES:SERVICE:BLOCK=": 97, "DEST:HANDLES:SERVICE:CONTR
 EXPORT_PROBES = 31
 
 
-# dest-export-tail (case 40): the portal's own refusal count (13 kernel
-# refusals before the upload, five after SEAL) and the kernel's count of the
-# service's Access replies to it: BIND, APPEND, CREATE while bound, INFO after
-# UNBIND. The tail adds the dialog's UNBIND to the control exchanges.
-TAIL = {"DEST:PORTAL:PROBES=": 18, "DEST:IO:PORTAL_ACCESS_REPLIES=": 4, "DEST:IO:DIALOG_REVOKES=": 1,
+# dest-export-tail (case 40): the portal's own refusal count and the kernel's
+# count of the service's Access replies to it (BIND, APPEND, CREATE while
+# bound, INFO after UNBIND). Of the five foreign handle values (control lane,
+# lanes 2 and 3, volume domain-1 ingress and reply) two name no portal handle
+# in this boot; the kernel skips the three that do. Probes: those two, eight
+# missing-right refusals before the upload, five after SEAL. The tail adds the
+# dialog's UNBIND to the control exchanges.
+TAIL = {"DEST:PORTAL:PROBES=": 15, "DEST:PORTAL:FOREIGN_VALUES=": 2,
+        "DEST:IO:PORTAL_ACCESS_REPLIES=": 4, "DEST:IO:DIALOG_REVOKES=": 1,
         "DEST:IO:WRITES_AFTER_REVOKE=": 0, "DEST:IO:FLUSHES_AFTER_REVOKE=": 0, "DEST:DENIALS=": 4,
         "DEST:IO:SERVICE_REPLIES=": 6, "DEST:IO:DIALOG_SENDS=": 6}
 # Lane requests the tail adds to the upload: four after SEAL, one after UNBIND.
@@ -206,12 +210,12 @@ TAIL_LANE_SENDS = 5
 
 
 def export_order(target: int, formatted: bool = True) -> tuple[int, int]:
-    """The two order words of dest-export: FORMAT as in dest-format (not in
-    dest-export-2), then the one data run (D), FLUSH, the target catalog copy,
-    FLUSH, the other copy, FLUSH (2.7); `target` is the first sector of the
-    copy written first."""
+    """The two order words of dest-export: the mount FLUSH (2.6) and FORMAT as
+    in dest-format (dest-export-2: the mount FLUSH only), then the one data
+    run (D), FLUSH, the target catalog copy, FLUSH, the other copy, FLUSH
+    (2.7); `target` is the first sector of the copy written first."""
     other = 4 - target
-    nibbles = (([0xF, 0, 1, 2, 3, 0xF, 4, 5, 6, 7, 0xF] if formatted else []) + [0xD, 0xF]
+    nibbles = (([0xF, 0, 1, 2, 3, 0xF, 4, 5, 6, 7, 0xF] if formatted else [0xF]) + [0xD, 0xF]
                + list(range(target, target + 4)) + [0xF] + list(range(other, other + 4)) + [0xF])
     pack = lambda part: sum(n << 4 * (len(part) - 1 - i) for i, n in enumerate(part))
     return pack(nibbles[:16]), pack(nibbles[16:])
@@ -251,9 +255,9 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
     if case == "dest-export-tail":
         want.update(TAIL)
     if second:
-        # No FORMAT in this boot: the mount reads the catalog area, SEAL the
-        # new run; the dialog runs INFO, BIND, INFO.
-        want.update({"DEST:DIALOG:FORMATTED=": 0, "DEST:IO:WRITES=": 8 + sectors, "DEST:IO:FLUSHES=": 3,
+        # No FORMAT in this boot: the mount flushes and reads the catalog
+        # area, SEAL reads back the new run; the dialog runs INFO, BIND, INFO.
+        want.update({"DEST:DIALOG:FORMATTED=": 0, "DEST:IO:WRITES=": 8 + sectors, "DEST:IO:FLUSHES=": 4,
                      "DEST:IO:READS=": (16 + sectors) * 4, "DEST:IO:DATA_FIRST=": first,
                      "DEST:IO:SERVICE_REPLIES=": 3, "DEST:IO:DIALOG_SENDS=": 3})
     problems += [f"{key} is {numbers.get(key)}, expected {value}"

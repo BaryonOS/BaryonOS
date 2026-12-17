@@ -335,17 +335,29 @@ mod tail {
             }
             probe += 1;
             let raw = Handle::from_raw(support::word(offset)).unwrap_or_else(|_| fail(10));
-            refused(native::send(SendEndpoint::from_handle(raw), &info), BAD_HANDLE, probe);
+            refused(
+                native::send(SendEndpoint::from_handle(raw), &info),
+                BAD_HANDLE,
+                probe,
+            );
         }
         for own in [reply.handle(), hand.handle(), volume.receive.handle()] {
             probe += 1;
-            refused(native::send(SendEndpoint::from_handle(own), &info), ACCESS, probe);
+            refused(
+                native::send(SendEndpoint::from_handle(own), &info),
+                ACCESS,
+                probe,
+            );
         }
         probe += 1;
         let ingress = ReceiveEndpoint::from_handle(volume.send.handle());
         refused(native::receive(ingress), ACCESS, probe);
         probe += 1;
-        refused(native::receive(ReceiveEndpoint::from_handle(lane.handle())), ACCESS, probe);
+        refused(
+            native::receive(ReceiveEndpoint::from_handle(lane.handle())),
+            ACCESS,
+            probe,
+        );
         probe += 1;
         refused(native::derive(lane.handle(), Rights::SEND), ACCESS, probe);
         probe += 1;

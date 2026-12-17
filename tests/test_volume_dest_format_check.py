@@ -364,7 +364,7 @@ class ExportSecond(unittest.TestCase):
         values = {"DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": 20, "DEST:DENIALS=": 0,
                   "DEST:FORMATTED=": fc.SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
                   "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": 20, "DEST:IO:WRITES=": 8 + sectors,
-                  "DEST:IO:FLUSHES=": 3, "DEST:IO:DATA_SECTORS=": sectors, "DEST:IO:DATA_FIRST=": 18,
+                  "DEST:IO:FLUSHES=": 4, "DEST:IO:DATA_SECTORS=": sectors, "DEST:IO:DATA_FIRST=": 18,
                   "DEST:IO:SERVICE_REPLIES=": 3, "DEST:IO:READS=": (16 + sectors) * 4,
                   "DEST:HANDLES:ESCAPE_PROBES=": fc.EXPORT_PROBES,
                   "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1, "DEST:IO:PORTAL_REPLIES=": 2 + appends,
@@ -385,7 +385,7 @@ class ExportSecond(unittest.TestCase):
         self.assertEqual(self.check(), [])
 
     def test_order_without_format(self):
-        self.assertEqual(fc.export_order(0, False), (0xDF0123F4567F, 0))
+        self.assertEqual(fc.export_order(0, False), (0xFDF0123F4567F, 0))
         order, order2 = fc.export_order(0)
         self.assertTrue(self.check(self.output(**{"DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2})))
 

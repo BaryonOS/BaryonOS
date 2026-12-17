@@ -340,7 +340,12 @@ fn finish(
     entries: u32,
     formatted: u64,
 ) -> ! {
-    let info = checked(reply, control, Header::new(wire::INFO, request_id, 0, 0), 93);
+    let info = checked(
+        reply,
+        control,
+        Header::new(wire::INFO, request_id, 0, 0),
+        93,
+    );
     support::put(600, u64::from(info.count));
     support::put(608, formatted);
     // INFO's aux is the free sector count (2.2); the report word is next_free.

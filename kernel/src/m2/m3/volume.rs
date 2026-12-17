@@ -1397,6 +1397,7 @@ mod dest_test {
         /// The portal's refusal probes as it reports them (word 656), and the
         /// foreign handle values among its probe inputs.
         static PROBES: AtomicU64 = AtomicU64::new(0);
+        #[cfg(feature = "test-volume-dest-export-tail")]
         static FOREIGN: AtomicU64 = AtomicU64::new(0);
         /// Service SEND: control reply, portal reply.
         static SERVICE_SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
@@ -1745,6 +1746,7 @@ mod dest_test {
 
         /// The dialog's revoke of its lane node (case 40): disk-1 writes and
         /// flushes at that moment, so that the report can show none followed.
+        #[cfg(feature = "test-volume-dest-export-tail")]
         pub(in super::super) fn cap_event(slot: usize, number: u64) {
             if slot == 2 && number == 0x12 && REVOKES.fetch_add(1, Relaxed) == 0 {
                 AT_REVOKE[0].store(OPS[1].load(Relaxed), Relaxed);
