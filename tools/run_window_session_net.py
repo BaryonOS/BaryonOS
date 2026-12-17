@@ -897,17 +897,17 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
             while time.monotonic() < deadline and process.poll() is None:
                 time.sleep(0.25)
                 path = directory / "serial.txt"
-                serial = serial_head(path)
-                if FAILURE.search(serial):
+                text = serial_head(path)
+                if FAILURE.search(text):
                     break
                 if control is not None:
-                    control(serial, process)
+                    control(text, process)
                 evidence = control.evidence() if control is not None else None
                 # Only reuse a live verdict for identical bytes and QMP evidence.
                 # Liveness, deadlines and the independent post-stop check remain fresh.
-                if previous != (serial, evidence):
-                    ready, _ = check(case, serial, evidence)
-                    previous = (serial, deepcopy(evidence))
+                if previous != (text, evidence):
+                    ready, _ = check(case, text, evidence)
+                    previous = (text, deepcopy(evidence))
                 if not ready:
                     settled = None
                 elif settled is None:
@@ -934,13 +934,13 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
             if control is not None:
                 control.close()
     try:
-        serial = serial_head(directory / "serial.txt")
+        text = serial_head(directory / "serial.txt")
     except (OSError, ValueError) as error:
-        serial = b""
+        text = b""
         control_error = f"{type(error).__name__}: {error}"
-    return dict(serial=serial, evidence=control.evidence() if control is not None else None, alive=alive,
-                settle_completed=settle_completed, returncode=process.returncode,
-                duration_s=round(time.monotonic() - start, 3), control_error=control_error)
+    return {"serial": text, "evidence": control.evidence() if control is not None else None, "alive": alive,
+            "settle_completed": settle_completed, "returncode": process.returncode,
+            "duration_s": round(time.monotonic() - start, 3), "control_error": control_error}
 
 
 def reopen(directory: Path, command: list[str], env: dict, timeout: int, check, before: bytes,
