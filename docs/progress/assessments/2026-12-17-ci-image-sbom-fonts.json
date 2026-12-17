@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "8661fcb9caeaae05e71418d4941860b0a921e686",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-image-sbom-fonts",
+  "task": "R03 item 2 (fonts): list font data compiled into one built image in the per-image SBOM.",
+  "previous_score": 49,
+  "summary": "tools/image_sbom.py lists a font atlas when its exact bytes are in an ESP file (both atlases are verbatim include_bytes! statics, pinned by a test), refuses an unclassified file in ui/graphics/assets, and adds the OFL-1.1 glyph-data licence to noto-sans-mono-bitmap next to its MIT crate licence. A local product image (native-window-session-net) built from 8661fcb9c gives 49 components, among them the Inter atlas (OFL-1.1, in kernel.elf) and no Open Sans atlas; the default image lists no font. Firmware and model data remain outside the SBOM, so R03 stays open and the score is unchanged."
+}

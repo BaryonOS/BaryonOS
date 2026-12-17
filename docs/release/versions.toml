@@ -1,0 +1,8 @@
+# Append-only release version registry (owner decision on #1269, option A, 17 December 2026).
+# One [[release]] table per issued production image: the security version the signed
+# manifest carries (Manifest.version, compared with the UEFI floor) and the SHA-256 of the
+# exact artifact that is signed and published. Versions strictly increase and are never
+# reused; existing bytes never change. tools/release_registry.py checks this file against
+# the trusted base revision, and signing or publication must first pass its verify command.
+# Empty: no production image has been issued. TEST builds (--image-version) are not listed.
+schema_version = 1

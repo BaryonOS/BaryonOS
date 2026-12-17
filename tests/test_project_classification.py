@@ -513,7 +513,8 @@ class HygieneTests(unittest.TestCase):
     def test_issue_link_forms(self):
         for body in ("Refs #494", "Part of #12.", "Closes BaryonOS/BaryonOS#3", "fixes #9"):
             self.assertNotIn("link", pc.pr_hygiene(pull(body=body))[0], body)
-        for body in ("#494", "Refs 494", "", None):
+        self.assertNotIn("link", pc.pr_hygiene(pull(body="Refs Other/repo#1, refs #2"))[0])
+        for body in ("#494", "Refs 494", "", None, "Refs Other/repo#7", "Closes baryonos/other#3"):
             self.assertIn("link", pc.pr_hygiene(pull(body=body))[0], body)
 
     def test_cut_off_file_list_leaves_the_assessment_unknown(self):
@@ -539,6 +540,106 @@ class HygieneTests(unittest.TestCase):
             "PR hygiene #3: unknown assessment",
             "PR hygiene #9 (draft): missing labels, link",
             summary,
+        ])
+        self.assertEqual(fake.mutations, [])
+
+
+def on_board(node, project=5, fields=("Status", "Subsystem", "Work Type"), assignees=1,
+             extra_items=0, owner="BaryonOS"):
+    values = [{"name": "x", "field": {"name": f}} for f in fields]
+    nodes = [{"project": {"number": project, "owner": {"login": owner}},
+              "fieldValues": {"nodes": values}}]
+    node["assignees"] = {"totalCount": assignees}
+    node["projectItems"] = {"totalCount": len(nodes) + extra_items, "nodes": nodes}
+    return node
+
+
+def open_issue(number=11, labels=("enhancement",), milestone=True, priority="Medium", bot=False):
+    return {"id": f"I{number}", "number": number, "title": "x",
+            "author": {"__typename": "Bot" if bot else "User"},
+            "milestone": {"number": 1} if milestone else None,
+            "labels": {"totalCount": len(labels), "nodes": [{"name": n} for n in labels]},
+            "issueFieldValues": {"nodes": [{"name": priority, "field": {"name": "Priority"}}]
+                                 if priority else []}}
+
+
+class BoardHygieneTests(unittest.TestCase):
+    """Owner governance decision of 17 December 2026: Project #5 metadata duties."""
+
+    def test_complete_items_pass(self):
+        self.assertEqual(pc.pr_hygiene(on_board(pull()), 5), ([], []))
+        self.assertEqual(pc.issue_hygiene(on_board(open_issue()), 5), ([], []))
+
+    def test_each_board_duty_is_named(self):
+        node = on_board(pull(), fields=("Status",), assignees=0)
+        self.assertEqual(pc.pr_hygiene(node, 5), (["assignee", "subsystem", "work-type"], []))
+
+    def test_item_in_another_project_is_missing_and_a_cut_list_is_unknown(self):
+        self.assertEqual(pc.board_hygiene(on_board(pull(), project=4), 5), (["project"], []))
+        self.assertEqual(pc.board_hygiene(on_board(pull(), project=4, extra_items=20), 5),
+                         ([], ["project"]))
+        self.assertEqual(pc.board_hygiene(pull(), 5), (["assignee", "project"], []))
+
+    def test_cut_field_value_lists_are_unknown(self):
+        node = on_board(pull(), fields=("Status",))
+        node["projectItems"]["nodes"][0]["fieldValues"]["totalCount"] = 40
+        self.assertEqual(pc.board_hygiene(node, 5), ([], ["subsystem", "work-type"]))
+        node = on_board(open_issue(priority=None))
+        node["issueFieldValues"]["totalCount"] = 25
+        self.assertEqual(pc.issue_hygiene(node, 5), ([], ["priority"]))
+
+    def test_other_value_types_do_not_make_a_list_look_cut(self):
+        # A date or text value comes back as {} from the single-select fragment.
+        node = on_board(pull(), fields=())
+        node["projectItems"]["nodes"][0]["fieldValues"] = {"totalCount": 1, "nodes": [{}]}
+        self.assertEqual(pc.board_hygiene(node, 5), (["status", "subsystem", "work-type"], []))
+        node = on_board(open_issue(priority=None))
+        node["issueFieldValues"] = {"totalCount": 1, "nodes": [{}]}
+        self.assertEqual(pc.issue_hygiene(node, 5), (["priority"], []))
+
+    def test_another_organisations_project_five_does_not_count(self):
+        node = on_board(pull(), owner="SomeoneElse")
+        self.assertEqual(pc.board_hygiene(node, 5), (["project"], []))
+        self.assertEqual(pc.board_hygiene(node, 5, "SomeoneElse"), ([], []))
+
+    def test_a_failing_issue_pass_keeps_the_pull_request_pass(self):
+        fake = FakeGitHub([], [], [on_board(pull(number=4))])
+        calls = []
+
+        def flaky(token, query, variables):
+            calls.append(query)
+            if "issues(" in query:
+                raise RuntimeError("no access")
+            return fake(token, query, variables)
+        out = io.StringIO()
+        with mock.patch.object(pc, "graphql", flaky), contextlib.redirect_stdout(out):
+            pc.report_hygiene("token", "BaryonOS/BaryonOS", 5)
+        self.assertEqual(out.getvalue().splitlines()[-1],
+                         "::warning::Issue hygiene report skipped (RuntimeError).")
+        self.assertIn("PR hygiene: 0 of 1", out.getvalue())
+
+    def test_issue_duties(self):
+        node = on_board(open_issue(labels=(), milestone=False, priority=None))
+        self.assertEqual(pc.issue_hygiene(node, 5), (["labels", "milestone", "priority"], []))
+        self.assertEqual(pc.issue_hygiene(open_issue(labels=(), bot=True), 5), ([], []))
+
+    def test_without_a_project_the_board_duties_are_not_checked(self):
+        self.assertEqual(pc.pr_hygiene(pull()), ([], []))
+
+    def test_report_covers_issues_with_numbers_only(self):
+        hostile = "::error::injected %0A title"
+        bad = on_board(open_issue(number=8, priority=None), fields=())
+        bad["title"] = hostile
+        fake = FakeGitHub([], [on_board(open_issue(number=12)), bad], [on_board(pull(number=4))])
+        out = io.StringIO()
+        with mock.patch.object(pc, "graphql", fake), contextlib.redirect_stdout(out):
+            pc.report_hygiene("token", "BaryonOS/BaryonOS", 5)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "::warning::PR hygiene: 0 of 1 open pull requests miss a per-PR duty "
+            "(report only; docs/handoffs/README.md).",
+            "Issue hygiene #8: missing priority, status, subsystem, work-type",
+            "::warning::Issue hygiene: 1 of 2 open issues miss a metadata duty "
+            "(report only; Project governance of 17 December 2026).",
         ])
         self.assertEqual(fake.mutations, [])
 

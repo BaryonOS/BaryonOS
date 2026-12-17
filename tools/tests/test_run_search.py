@@ -49,7 +49,7 @@ def words(**override):
         values.update({f"VOLUME:{slot}:DOCS:": 2, f"VOLUME:{slot}:DIGEST:": chained(domain),
                        f"VOLUME:{slot}:REQUESTS:": 60, f"VOLUME:{slot}:RECOVERED_REVISION:": 2,
                        f"VOLUME:{slot}:RECOVERED_COLLECTION:": 0, f"VOLUME:{slot}:RECOVERED_SECOND:": 0xFFF})
-    values["VOLUME:SERVICE:REJECTED:"] = 4
+    values["VOLUME:SERVICE:REJECTED:"] = 6
     values.update(override)
     return values
 
@@ -118,8 +118,8 @@ class VerdictTests(unittest.TestCase):
     def test_incomplete_negatives_requests_or_rejections_fail(self):
         for key, value, pattern in (("VOLUME:B:RECOVERED_SECOND:", 0x7FF, "negative"),
                                     ("VOLUME:A:REQUESTS:", 47, "requests"),
-                                    ("VOLUME:SERVICE:REJECTED:", 5, "rejected"),
-                                    ("VOLUME:SERVICE:REJECTED:", 3, "rejected")):
+                                    ("VOLUME:SERVICE:REJECTED:", 7, "rejected"),
+                                    ("VOLUME:SERVICE:REJECTED:", 5, "rejected")):
             with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, pattern):
                 search.verdict(transcript(values=words(**{key: value})), 33, False, image_view())
 
@@ -137,6 +137,15 @@ class WiringTests(unittest.TestCase):
         message = str(raised.exception)
         for part in ("test-volume-search", "VOLUME:CASE:SEARCH:PASS", "VOLUME_SEARCH_CASES", "run_settings"):
             self.assertIn(part, message)
+
+    def test_marker_on_another_case_refuses(self):
+        with tempfile.TemporaryDirectory() as root:
+            volume = Path(root, "kernel/src/m2/m3/volume.rs")
+            volume.parent.mkdir(parents=True)
+            volume.write_text('25 => b"VOLUME:CASE:SEARCH:PASS\\n",\n', encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                search.require_wiring(Path(root))
+        self.assertIn("volume.rs case 37 with marker", str(raised.exception))
 
 
 if __name__ == "__main__":

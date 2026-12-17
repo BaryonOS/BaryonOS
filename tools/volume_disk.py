@@ -108,6 +108,19 @@ def canary(index: int) -> bytes:
     return (seed * (SECTOR // len(seed)))[:SECTOR]
 
 
+def outside(index: int) -> bytes:
+    """Expected content of a device sector outside the volume scope.
+
+    Sectors 0 to FIRST - 1 are the device head that the volume service
+    classifies before it may claim a device (#1209): on a fresh disposable
+    disk they are zero, as on a new disk, so the head reads as blank. Every
+    later outside sector holds its canary. A non-zero write to the head and
+    any write to a canary sector are detected; an all-zero write to the head
+    is indistinguishable from the blank head.
+    """
+    return bytes(SECTOR) if index < FIRST else canary(index)
+
+
 def fixture_byte(obj: int, revision: int, offset: int) -> int:
     return (obj * 31 + revision * 7 + offset * 13 + offset // 251) & 0xFF
 
@@ -519,10 +532,10 @@ def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
         raise ValueError("unsupported volume scope")
     if len(image) != IMAGE_SECTORS * SECTOR:
         raise ValueError("image size changed")
-    outside = [i for i in range(IMAGE_SECTORS)
-               if not FIRST <= i < FIRST + scope and image[i * SECTOR:(i + 1) * SECTOR] != canary(i)]
-    if outside:
-        raise ValueError(f"sectors outside the granted scope changed: {outside[:8]}")
+    changed = [i for i in range(IMAGE_SECTORS)
+               if not FIRST <= i < FIRST + scope and image[i * SECTOR:(i + 1) * SECTOR] != outside(i)]
+    if changed:
+        raise ValueError(f"sectors outside the granted scope changed: {changed[:8]}")
     volume = image[FIRST * SECTOR:(FIRST + scope) * SECTOR]
     table = choose(volume, allow_v4=scope == VOLUME_SECTORS_V4)
     objects = []
@@ -636,7 +649,8 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
 # Kernel features whose window session grants VOLUME_SECTORS_V4: every one that
 # enables native-window-session-settings (kernel/Cargo.toml, #1198 part D).
 SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-qsim",
-                     "test-window-session-net-resolve", "test-window-session-net-link")
+                     "test-window-session-net-resolve", "test-window-session-net-link",
+                     "test-window-session-net-relink")
 
 
 def scope_for(kernel_feature: str) -> int:
@@ -645,9 +659,9 @@ def scope_for(kernel_feature: str) -> int:
 
 
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:
-    """Canonical disposable image with a zeroed volume and outside canaries."""
+    """Canonical disposable image: zero head and volume, canaries elsewhere."""
     return b"".join(
-        bytes(SECTOR) if FIRST <= index < FIRST + scope else canary(index)
+        bytes(SECTOR) if FIRST <= index < FIRST + scope else outside(index)
         for index in range(IMAGE_SECTORS)
     )
 

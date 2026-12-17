@@ -3,7 +3,7 @@
 //! (kernel window_settings.rs) has its own runs; nothing here demonstrates
 //! persistence on the running OS.
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_settings_core::{Contrast, Settings as Record, Theme as RecordTheme};
+use nieuw_os_settings_core::{Contrast, PointerSize, Settings as Record, Theme as RecordTheme};
 use nieuw_os_settings_volume_example::{
     encode,
     proto::{self, Request, COMMITTED, DEFAULTED, FAILED, REJECTED, UNAVAILABLE},
@@ -187,6 +187,21 @@ fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
     assert!(shell.settings_send_failed());
     assert!(shell.take_settings_request().is_none());
     assert!(shell.reduced_motion);
+}
+
+#[test]
+fn a_theme_change_keeps_the_stored_pointer_settings() {
+    let stored = encode(
+        Record::new(RecordTheme::Light, 125, false)
+            .unwrap()
+            .with_pointer(PointerSize::ExtraLarge, true),
+    );
+    let mut shell = connected(COMMITTED, stored);
+    click_theme(&mut shell);
+    let (set, _) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::ExtraLarge);
+    assert!(wanted.keep_pointer_visible());
 }
 
 #[test]
@@ -441,6 +456,38 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     assert!(deliver(&mut shell, &frame, COMMITTED, off));
     assert!(!shell.reduced_motion);
     assert_eq!(shell.settings_report(), off | settings::SHOWN);
+    // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
+    // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
+    // to its last row, Restart. Only the final Enter issues a command; init
+    // turns it into a machine reset, not a group reconstruction.
+    let restart = [
+        PhysicalKey::Escape,
+        PhysicalKey::Menu,
+        PhysicalKey::Up,
+        PhysicalKey::Enter,
+    ];
+    let commands = restart.map(|k| {
+        let event = KeyboardEvent {
+            key: k,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        shell.key(event, D.0, D.1, D.2).command
+    });
+    assert_eq!(
+        commands,
+        [
+            Command::None,
+            Command::None,
+            Command::None,
+            Command::Restart
+        ]
+    );
+    assert_eq!(shell.page(), Page::Session);
+    assert!(
+        shell.take_settings_request().is_none(),
+        "restart writes nothing"
+    );
 }
 
 #[test]

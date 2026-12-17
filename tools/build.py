@@ -39,6 +39,8 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
 VOLUME_L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 # U05-N1 settings app replaces volume-app in these cases (tools/run_settings.py).
 VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
+# A2 content search app replaces volume-app in this case (kernel case 37, tools/run_search.py).
+VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
 VOLUME_DEST_RED_CASES = ("dest-format-red",)
@@ -47,7 +49,7 @@ VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIV
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
-                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_DEST_CASES)
+                *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_SEARCH_CASES, *VOLUME_DEST_CASES)
 VOLUME_FEATURES = ("native-volume", *(f"test-volume-{case}" for case in VOLUME_CASES))
 SUPERVISOR_CASES = ("crash", "denied", "parent-exit", "quota", "wait")
 SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case in SUPERVISOR_CASES),
@@ -68,7 +70,10 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 # C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
 WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim")
-WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES)
+# #1198 part D TEST: the product net profile with the fault-injection compositor (F12 = ud2).
+WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
+WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
+                       WINDOW_RELINK_FEATURE)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -196,6 +201,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
 KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
 KERNEL_FEATURES += ["test-session-principal"]
+# U04 S3b: the same fixture with one ASSIST_READ grant and 0xD5.
+KERNEL_FEATURES += ["test-session-assist", "test-session-assist-census"]
 # H03 row 2 is a separate TEST manifest on the native-sdk-app base.
 KERNEL_FEATURES += ["test-h03-audio-bootstrap"]
 # H03 row 3: the same manifest plus scripted ring-3 IPC (own line, same reason).
@@ -431,7 +438,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
-                                               "test-window-session-readonly", "test-window-session-readonly-mode"),
+                                               "test-window-session-readonly", "test-window-session-readonly-mode",
+                                               WINDOW_RELINK_FEATURE),
             session_preview=kernel_feature == "native-session-route",
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
@@ -541,7 +549,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
-    elif kernel_feature == "test-session-principal":
+    elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
         # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
         from build_users import inspect_user
         app_target = TARGET / "session-probe"
@@ -634,6 +642,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py")],
                        "build-settings-volume", extra_env={"CARGO_TARGET_DIR": str(settings_target)})
             app = settings_target / "x86_64-unknown-none/release/settings-app"
+        elif kernel_feature in (f"test-volume-{case}" for case in VOLUME_SEARCH_CASES):
+            # A2 search app (own workspace and target dir); same volume service (SEARCH = 24).
+            search_target = TARGET / "search-volume"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/search-volume/build.py")],
+                       "build-search-volume", extra_env={"CARGO_TARGET_DIR": str(search_target)})
+            app = search_target / "x86_64-unknown-none/release/search-app"
         qsim_report = {
             "app_sha256": sha256(app), "app_elf": inspect_user(app),
             "service_sha256": sha256(service), "service_elf": inspect_user(service),
@@ -800,7 +814,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
-        elif kernel_feature == "test-session-principal":
+        elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
             manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:
             manifest["volume_docs"] = qsim_report

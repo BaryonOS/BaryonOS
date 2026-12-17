@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "49866b193c3bf556c1dc355a4de117f518f2ac48",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/settings-pointer-v3",
+  "task": "Cursor slice 4a, persistence part: settings schema 3 with the pointer size and the keep-pointer-visible setting (docs/design/CURSOR-SYSTEM.md section 3; ADR-CURSOR-APP-ROLE-20261217 item 8).",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. U02 and U04 stay open. settings-core schema 3 adds a pointer size (standard, large, extra large) and a keep-pointer-visible flag in bytes 5 and 6 of a settings value. Schemas 1 and 2 still decode, with these bytes reserved zero and read as the defaults, and the next commit migrates the record. The SET1 value word carries the same bytes at bits 40 and 48, so the defaults encode exactly as before. The window-session settings client keeps the stored pointer settings when the theme changes. The independent Python oracle in tools/run_settings.py follows the schema, and native case 6 now refuses a schema-4 record. Nothing draws with these settings yet; the compositor part, the settings page controls and native product-image evidence follow in later slices. Evidence: host tests (settings-core, settings-volume, window-session, ui/native, the Python oracle) and the native settings gate (six cold boots, QEMU TCG pc-q35-8.2) run locally."
+}

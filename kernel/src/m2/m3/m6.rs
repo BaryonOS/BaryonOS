@@ -6,6 +6,10 @@ use capability_core::{BlockScope, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE}
 use virtio_blk_driver::{Device, Discovery, DmaPool};
 use virtio_core::{Binding, Completion, Operation, Phase, Policy, Request};
 const TIMEOUT: u64 = 20;
+/// FLUSH waits for the host's durable write (fdatasync on the writeback
+/// volume): a 300 ms injected fdatasync delay reproduced the hosted panic at
+/// TIMEOUT. Same bound and owner decision A (17 Dec 2026) as M6b's FLUSH_TIMEOUT.
+const FLUSH_TIMEOUT: u64 = 200;
 const RESET_TIMEOUT: u64 = 10;
 struct Runtime {
     info: Option<Discovery>,
@@ -559,7 +563,17 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     }
     let request = runtime()
         .policy
-        .prepare(binding, op, capacity, s.ticks, TIMEOUT)
+        .prepare(
+            binding,
+            op,
+            capacity,
+            s.ticks,
+            if op == Operation::Flush {
+                FLUSH_TIMEOUT
+            } else {
+                TIMEOUT
+            },
+        )
         .map_err(err)?;
     let bad = cfg!(feature = "test-m6a-bad-descriptor")
         && is_put
@@ -1103,7 +1117,8 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             assert!(r.quarantined);
         }
         if matches!(case(), 6 | 7) {
-            assert!(s.ticks >= TIMEOUT);
+            // A never-completing FLUSH (case 7) still times out, only later.
+            assert!(s.ticks >= if case() == 7 { FLUSH_TIMEOUT } else { TIMEOUT });
         }
     } else {
         let value = r.latest.unwrap();
