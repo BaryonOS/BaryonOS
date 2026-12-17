@@ -90,12 +90,12 @@ class ValidationTest(TestCase):
 
     def test_rerun_run_checks(self):
         gab.check_run(good_run())
-        gab.check_run(good_run(event="push", head_branch="main", run_attempt=2))
+        gab.check_run(good_run(event="push", head_branch="main"))
         cases = {"rerun-repository": {"repository": {"full_name": "BaryonOS/Autoference"}},
                  "rerun-not-failed": {"conclusion": "cancelled"},
                  "rerun-workflow": {"path": ".github/workflows/ci.yml"},
                  "rerun-event": {"event": "workflow_dispatch"},
-                 "rerun-attempt": {"run_attempt": 3}}
+                 "rerun-attempt": {"run_attempt": 2}}
         for code, change in cases.items():
             with self.assertRaises(gat.Fail) as ctx:
                 gab.check_run(good_run(**change))
@@ -273,10 +273,19 @@ class BrokerTest(TestCase):
         broker.reviewed = lambda run: gab.reviewed_run(run, directory)
         with mock.patch.object(gab, "root_owned_file", return_value=True):
             for change in ({"head_sha": "b" * 40}, {"id": 78}, {"event": "merge_group"},
-                           {"run_attempt": 2}, {"path": ".github/workflows/native-system.yml"}):
+                           {"path": ".github/workflows/native-system.yml"}):
                 self.github.run = good_run(**change)
                 self.assertEqual(self.ask(broker, {"op": "rerun-failed", "run_id": 77})["code"], "rerun-unverified")
             self.assertFalse(self.github.writes())
+            # The record binds the attempt: one naming attempt 2 never authorizes attempt 1.
+            record.write_text("77 2 pull_request " + "a" * 40 + " .github/workflows/nas-core.yml\n")
+            self.github.run = good_run()
+            self.assertEqual(self.ask(broker, {"op": "rerun-failed", "run_id": 77})["code"], "rerun-unverified")
+            # One rerun per original failed run: attempt 2 is refused before any review lookup or write.
+            self.github.run = good_run(run_attempt=2)
+            self.assertEqual(self.ask(broker, {"op": "rerun-failed", "run_id": 77})["code"], "rerun-attempt")
+            self.assertFalse(self.github.writes())
+            record.write_text("77 1 pull_request " + "a" * 40 + " .github/workflows/nas-core.yml\n")
             self.github.run = good_run()
             self.assertTrue(self.ask(broker, {"op": "rerun-failed", "run_id": 77})["ok"])
         self.assertEqual(self.github.writes()[0][1], "/repos/BaryonOS/BaryonOS/actions/runs/77/rerun-failed-jobs")

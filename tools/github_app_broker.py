@@ -74,7 +74,9 @@ RERUN_WORKFLOWS = frozenset(f".github/workflows/{name}.yml" for name in (
     "storage-resilience", "volume-acceptance", "windows-qemu-test-version"))
 RERUN_EVENTS = frozenset({"pull_request", "merge_group"})
 RERUN_PUSH_BRANCH = "main"
-MAX_RUN_ATTEMPT = 2  # the rerun then becomes attempt 3 at most
+# Owner decision of 16 December 2026: at most one rerun per original failed run, so only attempt 1
+# may be rerun; a failed rerun is a result to investigate, never a reason for another attempt.
+MAX_RUN_ATTEMPT = 1
 
 WRITE_LIMITS = ((3600, 30), (86400, 300))
 READ_ACTIONS = {"actions": "read", "metadata": "read"}
