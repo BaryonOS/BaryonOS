@@ -28,11 +28,14 @@ class Scan(unittest.TestCase):
             "crates/ui-core/src/lib.rs": "Color::new(0xF4, 0xF5, 0xF1); Color::new(0x10, 0x10, 0x10)",
             "sdk/examples/app/src/lib.rs": "let p = theme::MATERIAAL; let h = theme::HIGH_CONTRAST; NOS_MATERIAAL_ELF",
             "sdk/examples/app/src/render.rs": "const BG: u32 = 0x0020_2020; const M: u32 = 0xff00_ff00;",
+            "sdk/examples/app/Cargo.toml": 'g = { path = "../../../ui/graphics" }\n',
+            "sdk/examples/ok/Cargo.toml": 'g = { path = "../../../ui/graphics", features = ["inter-atlas"] }\n',
         })
         self.assertEqual(found["prototype-consumer"], {"ui/native/src/design.rs": 1})
         self.assertEqual(found["legacy-palette"],
                          {"ui/design/x.svg": 1, "ui/graphics/src/theme.rs": 2, "crates/ui-core/src/lib.rs": 1})
         self.assertEqual(found["legacy-symbol"], {"sdk/examples/app/src/lib.rs": 2})
+        self.assertEqual(found["font-fallback"], {"sdk/examples/app/Cargo.toml": 1})
         self.assertEqual(found["legacy-font"], {"ui/design/x.svg": 1})
         self.assertEqual(found["native-colour"], {"ui/graphics/src/theme.rs": 2, "sdk/examples/app/src/render.rs": 2})
 
