@@ -172,6 +172,8 @@ pub struct Scene {
     pub focused: usize,
     retired: [bool; WINDOWS],
     pub pointer: (u32, u32),
+    /// Drawn cursor role; only `set_pointer_role` changes it.
+    pointer_role: cursor::Role,
     drag: Option<(usize, i32, i32)>,
     pub moves: u64,
     pub switches: u64,
@@ -309,6 +311,7 @@ impl Scene {
             focused: 0,
             retired: [false; WINDOWS],
             pointer: (width / 2, height / 2),
+            pointer_role: cursor::Role::Default,
             drag: None,
             moves: 0,
             switches: 0,
@@ -1796,10 +1799,40 @@ impl Scene {
     /// Return the physical-pixel bounds that the pointer renderer can affect.
     pub fn pointer_bounds(&self) -> Rect {
         cursor::bounds(
-            cursor::Role::Default,
+            self.pointer_role,
             self.scale * cursor::SCALE_ONE,
             self.pointer_hotspot(),
         )
+    }
+    /// The app surface whose requested cursor role may show
+    /// (ADR-CURSOR-APP-ROLE-20261217 item 7): the recipient `mouse` gives
+    /// pointer movement to, recomputed so that focus, cover and overlay
+    /// changes apply without a pointer move.
+    pub fn pointer_recipient(&self) -> Option<usize> {
+        let blocked = self.close_press.is_some()
+            || self.drag.is_some()
+            || self.overlay_pointer
+            || self.switcher_mouse_capture
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+            || self.shell.blocks_apps();
+        let body = self.windows[self.focused].body;
+        let inside = body.contains(self.pointer.0 as i32, self.pointer.1 as i32);
+        (!blocked && self.focused_visible() && inside).then_some(self.focused)
+    }
+    pub fn pointer_role(&self) -> cursor::Role {
+        self.pointer_role
+    }
+    /// Damage only when the drawn role changes: the old and new bounds. A
+    /// return to `default` applies at once; an app role waits until earlier
+    /// damage is painted, so alternating requests cannot starve other
+    /// damage (one drawn change per drained repaint).
+    pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
+        if role != self.pointer_role && (role == cursor::Role::Default || !damage.has_pending()) {
+            damage.mark(self.pointer_bounds());
+            self.pointer_role = role;
+            damage.mark(self.pointer_bounds());
+        }
     }
     fn pointer_hotspot(&self) -> (i32, i32) {
         (self.pointer.0 as i32, self.pointer.1 as i32)
@@ -2425,7 +2458,7 @@ impl Scene {
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
         c.cursor(
-            cursor::Role::Default,
+            self.pointer_role,
             self.scale * cursor::SCALE_ONE,
             self.pointer_hotspot(),
             POINTER_STYLE,

@@ -79,6 +79,8 @@ pub struct Session<T> {
     retained_base: Option<u64>,
     /// SUR1 version 2: blit transactions go out in batches with one reply.
     batched: bool,
+    /// Last confirmed cursor wire code; `None` until `enable_cursor`.
+    cursor_role: Option<u32>,
     counts: SurfaceCounts,
 }
 impl<T: Transport> Session<T> {
@@ -116,6 +118,7 @@ impl<T: Transport> Session<T> {
             retained: false,
             retained_base: None,
             batched: false,
+            cursor_role: None,
             counts: SurfaceCounts::default(),
         })
     }
@@ -168,6 +171,48 @@ impl<T: Transport> Session<T> {
             return Err(Error::Configuration);
         }
         self.batched = true;
+        Ok(())
+    }
+    /// Explicit peer-profile opt-in to SUR1 `Cursor` (ADR-CURSOR-APP-ROLE-20261217),
+    /// after authenticated INFO. Only for a compositor known to support it.
+    pub fn enable_cursor(&mut self) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        self.geometry.ok_or(Error::NotReady)?;
+        self.cursor_role.get_or_insert(0);
+        Ok(())
+    }
+    /// Ask the compositor to draw cursor wire `code` over this surface. It
+    /// sends only on change and waits for the reply; the compositor decides
+    /// when the role shows. Compositor-owned codes are refused locally.
+    pub fn set_cursor(&mut self, code: u32) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        let current = self.cursor_role.ok_or(Error::Configuration)?;
+        if crate::CURSOR_COMPOSITOR_OWNED.contains(&code) {
+            return Err(Error::Configuration);
+        }
+        if code == current {
+            return Ok(());
+        }
+        let header = Header {
+            operation: Operation::Cursor,
+            request: self.fresh()?,
+            epoch: self.epoch,
+            frame: 0,
+            tile: 0,
+            arg0: code,
+            arg1: 0,
+        };
+        let mut published = false;
+        self.send(&header.encode_version(self.version()), &mut published, None)?;
+        let reply = self.receive(header)?;
+        if reply.pixels() != 0 {
+            return Err(self.protocol());
+        }
+        self.cursor_role = Some(code);
         Ok(())
     }
     pub fn is_closed(&self) -> bool {

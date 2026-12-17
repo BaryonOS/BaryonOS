@@ -1372,3 +1372,130 @@ fn every_version_2_reply_builder_writes_version_2() {
     assert_eq!((version(&v1), version(&v2)), (VERSION, BATCH_VERSION));
     assert!(!receiver.is_closed());
 }
+
+fn cursor(request: u64, code: u32) -> Header {
+    Header {
+        arg0: code,
+        ..h(Operation::Cursor, request, 0, 0)
+    }
+}
+
+#[test]
+fn cursor_role_is_bound_to_peer_epoch_order_and_never_stages() {
+    // ADR-CURSOR-APP-ROLE-20261217 items 2, 4 and 10.
+    let g = geometry();
+    let mut receiver = Receiver::new(7, g, 100).unwrap();
+    receiver.enable_cursor();
+    match receiver.accept(7, 1, &cursor(1, 1).encode()) {
+        Ok(Action::Cursor(1, reply)) => {
+            let decoded = Reply::decode_version(reply.bytes(), cursor(1, 1), VERSION).unwrap();
+            assert_eq!(decoded.status(), Ok(()));
+        }
+        _ => panic!("cursor not accepted"),
+    }
+    // Unknown codes reach the compositor unchanged; it maps them to default.
+    assert!(matches!(
+        receiver.accept(7, 1, &cursor(2, 9999).encode()),
+        Ok(Action::Cursor(9999, _))
+    ));
+    // Foreign sender, stale epoch and replay are refused.
+    assert!(matches!(
+        receiver.accept(8, 1, &cursor(3, 1).encode()),
+        Err(Error::Access)
+    ));
+    let mut stale = cursor(3, 1).encode();
+    stale[16..24].copy_from_slice(&12u64.to_le_bytes());
+    assert!(matches!(receiver.accept(7, 1, &stale), Err(Error::Epoch)));
+    assert!(matches!(
+        receiver.accept(7, 1, &cursor(2, 1).encode()),
+        Err(Error::Replay)
+    ));
+    // Malformed: frame, tile, arg1 or length.
+    for bad in [
+        Header {
+            frame: 1,
+            ..cursor(3, 1)
+        }
+        .encode()
+        .to_vec(),
+        Header {
+            tile: 1,
+            ..cursor(3, 1)
+        }
+        .encode()
+        .to_vec(),
+        Header {
+            arg1: 1,
+            ..cursor(3, 1)
+        }
+        .encode()
+        .to_vec(),
+        [cursor(3, 1).encode().as_slice(), &[0]].concat(),
+    ] {
+        assert!(matches!(receiver.accept(7, 1, &bad), Err(Error::Malformed)));
+    }
+    // Compositor-owned roles are refused with a decodable Cursor refusal.
+    for (request, code) in [(3, 14), (4, 15)] {
+        let bytes = cursor(request, code).encode();
+        let error = match receiver.accept(7, 1, &bytes) {
+            Err(error) => error,
+            Ok(_) => panic!("compositor-owned role accepted"),
+        };
+        assert_eq!(error, Error::Access);
+        let refusal = receiver.reject(7, &bytes, error).unwrap();
+        let decoded =
+            Reply::decode_version(refusal.bytes(), cursor(request, code), VERSION).unwrap();
+        assert_eq!(decoded.status(), Err(Error::Access));
+    }
+    assert_eq!(CURSOR_COMPOSITOR_OWNED, [14, 15]);
+    // Never inside a staged tile.
+    assert!(matches!(
+        receiver.accept(7, 1, &begin(g, 10, 1, 0)),
+        Ok(Action::Staged)
+    ));
+    assert!(matches!(
+        receiver.accept(7, 1, &cursor(11, 1).encode()),
+        Err(Error::Busy)
+    ));
+    // A retired receiver accepts nothing.
+    receiver.retire();
+    assert!(receiver.accept(7, 1, &cursor(20, 1).encode()).is_err());
+}
+
+#[test]
+fn a_receiver_without_cursor_drops_it_without_reply_or_state_change() {
+    // ADR item 5: a receiver that did not opt in treats operation 7 exactly
+    // like an unknown operation (8 here).
+    let g = geometry();
+    let mut receiver = Receiver::new(7, g, 100).unwrap();
+    let mut unknown = cursor(1, 1).encode();
+    unknown[6..8].copy_from_slice(&8u16.to_le_bytes());
+    for bytes in [cursor(1, 1).encode(), unknown] {
+        let Err(error) = receiver.accept(7, 1, &bytes) else {
+            panic!("operation accepted without opt-in");
+        };
+        assert_eq!(error, Error::Malformed);
+        assert!(receiver.reject(7, &bytes, error).is_none());
+    }
+    // Request 1 was not consumed, and a tile still completes.
+    let token = ready(&mut receiver, g, 1, 1, 0, &[0; 1024]);
+    receiver
+        .commit_with(token, 1, |_, _| Ok::<(), ()>(()))
+        .unwrap();
+}
+
+#[test]
+fn cursor_never_fixes_the_epoch_version() {
+    // Review finding 9: a version-1 Cursor before batching must not make a
+    // later version-2 Begin fatal.
+    let g = geometry();
+    let mut receiver = Receiver::new_retained_batched(7, g, 100).unwrap();
+    receiver.enable_cursor();
+    assert!(matches!(
+        receiver.accept(7, 1, &cursor(1, 1).encode()),
+        Ok(Action::Cursor(1, _))
+    ));
+    let mut v2 = begin(g, 2, 1, 0);
+    v2[4..6].copy_from_slice(&BATCH_VERSION.to_le_bytes());
+    assert!(matches!(receiver.accept(7, 1, &v2), Ok(Action::Staged)));
+}
