@@ -1609,6 +1609,7 @@ name = "reproducibility compare"
 class = "advisory"
 activation = "automatic"
 needs = ["build-ubuntu-24-04", "build-ubuntu-26-04"]
+condition = "${{ !cancelled() }}"
 timeout_minutes = 10
 evidence = ["reproducibility-comparison"]
 
