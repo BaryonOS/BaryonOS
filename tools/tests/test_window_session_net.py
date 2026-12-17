@@ -208,7 +208,7 @@ def control(toggles=(False, True), phase="done") -> dict:
 EVENT = b"NETLINK:EVENT:%s:%020d\n"
 WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
 RELEASED = record(LEASES=2, WITHDRAWALS=1)
-CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
+CYCLE = (MANIFESTS + SERVED + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
          + EVENT % (b"UP", 3) + RELEASED)
 NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
@@ -272,7 +272,13 @@ class ProductCases(unittest.TestCase):
         self.assertIn("FAIL", error)
 
     def test_no_nic_down_record_passes(self):
-        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), (True, None))
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
+
+    def test_every_product_case_requires_the_settings_service(self):
+        unserved = (False, "settings service never served the compositor")
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), unserved)
+        self.assertEqual(runner.evaluate_product("product-link", CYCLE.replace(SERVED, b""),
+                                                 control()), unserved)
 
     def test_no_nic_rejects_leases_links_and_failures(self):
         for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),

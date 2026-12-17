@@ -282,15 +282,16 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
+    # Every product case boots the same image on the same volume disk.
+    if not SETTINGS_SERVED.search(serial):
+        return False, "settings service never served the compositor"
+    if case == "relink":
+        try:
+            check_fault(link_control)
+            relink_order(serial)
+        except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
+            return False, f"{type(error).__name__}: {error}"
     if case in ("default", "relink"):
-        if not SETTINGS_SERVED.search(serial):
-            return False, "settings service never served the compositor"
-        if case == "relink":
-            try:
-                check_fault(link_control)
-                relink_order(serial)
-            except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
-                return False, f"{type(error).__name__}: {error}"
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
