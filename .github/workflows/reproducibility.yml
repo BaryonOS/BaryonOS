@@ -65,11 +65,19 @@ jobs:
           python3 -B tools/repro_check.py > build/reproducibility-ubuntu-24-04/report.json
       - name: Pinned OVMF for the product package
         uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
       - name: Two isolated product-image builds and packages
         run: |
           out=build/reproducibility-ubuntu-24-04
           python3 -B tools/repro_check.py --kernel-feature native-window-session-net \
-            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json"
+            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json" || {
+            # The build logs live under build/repro-check; keep their tails with the evidence.
+            for log in build/repro-check/run-*/*/build/repro-build.log; do
+              [ -f "$log" ] && tail -n 200 "$log" > "$out/product-build-$(basename "$(dirname "$(dirname "$log")")").log"
+            done
+            exit 1
+          }
           for index in 0 1; do
             build_dir=$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["runs"][int(sys.argv[2])]["build"])' \
               "$out/product-report.json" "$index")
@@ -121,11 +129,19 @@ jobs:
           python3 -B tools/repro_check.py > build/reproducibility-ubuntu-26-04/report.json
       - name: Pinned OVMF for the product package
         uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
       - name: Two isolated product-image builds and packages
         run: |
           out=build/reproducibility-ubuntu-26-04
           python3 -B tools/repro_check.py --kernel-feature native-window-session-net \
-            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json"
+            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json" || {
+            # The build logs live under build/repro-check; keep their tails with the evidence.
+            for log in build/repro-check/run-*/*/build/repro-build.log; do
+              [ -f "$log" ] && tail -n 200 "$log" > "$out/product-build-$(basename "$(dirname "$(dirname "$log")")").log"
+            done
+            exit 1
+          }
           for index in 0 1; do
             build_dir=$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["runs"][int(sys.argv[2])]["build"])' \
               "$out/product-report.json" "$index")

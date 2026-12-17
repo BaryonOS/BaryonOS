@@ -2606,8 +2606,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 names = [step.get("name", "") for step in steps]
                 firmware = names.index("Pinned OVMF for the product package")
                 self.assertEqual(steps[firmware]["uses"], "./.github/actions/setup-qemu")
-                product = steps[firmware + 1]
+                # The app builders run offline, so the locked dependencies are fetched first.
+                self.assertEqual(steps[firmware + 1]["uses"], "./.github/actions/fetch-locked-deps")
+                product = steps[firmware + 2]
                 self.assertEqual(product["name"], "Two isolated product-image builds and packages")
+                self.assertIn("repro-build.log", product["run"])  # a failed build keeps its log tail
                 self.assertNotIn("continue-on-error", product)
                 self.assertNotIn("if", product)
                 self.assertIn("--kernel-feature native-window-session-net", product["run"])
