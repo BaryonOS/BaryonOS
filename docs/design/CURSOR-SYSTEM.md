@@ -15,15 +15,15 @@ Each principle is labelled by the kind of support it has:
 | P1 | The default cursor is a recognisable left-leaning arrow whose tip is the hotspot. No brand mark is used as the pointer. | C; ADR-058 (familiar desktop conventions). |
 | P2 | The hotspot lands on exactly one physical pixel at every scale, and nothing is drawn left of or above it for the default arrow. | Pointing precision is modelled as movement to a target of finite width (Fitts 1954, doi:10.1037/h0055392; MacKenzie 1992, doi:10.1207/s15327051hci0701_3). An offset hotspot shifts every target. **E** for the model; the pixel rule is **C**. |
 | P3 | Arrow orientation is kept conventional. | Phillips, Meehan and Triggs 2003 (doi:10.1207/s15327590ijhc1503_04) report that arrow direction interacted with movement direction under moderate precision. This is a reason not to rotate the default arrow for style. **E** (12 participants; abstract only). |
-| P4 | Two tones, a dark ink and a light halo, so that at least one edge reaches 3:1 against any background. Colour is never the only cue: roles differ by shape. | WCAG 2.2 SC 1.4.11 and 1.4.1, used as guidance. The applicability of EN 301 549 and the EAA is with J (section 6). Tested in `ui/graphics/src/cursor.rs` against every grey and primary ramp. |
+| P4 | Two tones, a dark ink and a light halo, so that at least one edge reaches 3:1 against any background. Colour is never the only cue: roles differ by shape. | WCAG 2.2 SC 1.4.11 and 1.4.1 as guidance; EAA Annex I Section I point 2 (c), (f) for the OS as a whole (section 6). Tested in `ui/graphics/src/cursor.rs` against every grey and primary ramp. |
 | P5 | Size scales by a fixed-point factor (50 % to 800 %), independent of display scale, for large and extra-large settings. | Low-vision needs in [ACCESSIBILITY-MATRIX.md](accessibility/ACCESSIBILITY-MATRIX.md); **C**. |
 | P6 | Pointer assistance (area cursors, gain reduction) is a separate input-service feature. It is not a cursor shape. | Worden et al. 1997 (doi:10.1145/258549.258724), Grossman and Balakrishnan 2005 (doi:10.1145/1054972.1055012) and Chapuis et al. 2009 (doi:10.1145/1518701.1518911) report faster acquisition with area-based cursors. **E**, abstracts only; graded *limited* in the matrix row "pointer-assist". |
-| P7 | Animation only where it communicates state (busy, background progress), and none under reduced motion. | WCAG 2.2 SC 2.3.3 and 2.2.2 as guidance; **A** for the restraint. |
+| P7 | Animation only where it communicates state (busy, background progress), and none under reduced motion. | WCAG 2.2 SC 2.3.3 and 2.2.2 as guidance; EAA Annex I Section I point 2 (j) for photosensitivity; **A** for the restraint. |
 | P8 | The compositor owns the cursor. Apps request a semantic role from a bounded set, never a bitmap. System and security roles cannot be set by apps. | Security Floor (anti-impersonation of system prompts); **A**. |
 
 ## 2. Assets and rendering
 
-- **Canonical source.** `ui/design/cursor/generate_cursor.py` defines every role as a closed polygon in 1/16 logical pixel units, with the hotspot at the origin, plus one halo width. It emits `ui/graphics/src/cursor_geometry.rs`; `--check` fails if the generated file is stale. No SVG, image file or browser runtime is involved.
+- **Canonical source.** `ui/design/cursor/generate_cursor.py` defines every role as a closed polygon in 1/16 logical pixel units, with the hotspot at the origin, plus one halo width. It emits `ui/graphics/src/cursor_geometry.rs`; `--check` fails if the generated file is stale; `tools/tests/test_cursor_geometry.py` runs it in host-quality. No SVG, image file or browser runtime is involved.
 - **Rasteriser.** `ui/graphics/src/cursor.rs` uses integer arithmetic only.
   - 4×4 supersampled coverage: even-odd inside test for the ink; exact segment distance for the halo.
   - Only pixels inside the caller's clip (a 16×16 render tile) are computed, so a large cursor costs each tile only its own share.
@@ -119,7 +119,14 @@ Negative tests are required for out-of-range values, requests from unfocused sur
 
 ## 6. Open questions and limits
 
-- **Standards:** whether EN 301 549 clause 11 and the EAA apply to the cursor as obligation or as guidance is with J. This document cites WCAG 2.2 only as guidance.
+- **Legal basis** (J, 17 December 2026; an AI legal assessment, not qualified counsel; source: `docs/legal/j70-accessibility-and-export-assessment.md` A.1–A.3 and register row C-9):
+  - **EAA (Directive (EU) 2019/882).** Annex I Section I point 2 (c), (f) and (j) applies to the operating system as a whole. It prescribes no cursor metrics. The size and contrast settings in section 3 are this design's contribution to closing the j70 A.2 (c)/(f) gap. Photosensitivity sits in point 2 (j), which the animation rules (P7) must respect.
+  - **EN 301 549 v3.2.1 clause 11** is guidance: the expected basis for a future presumption of conformity, still to be verified. Clause 11.1.4.11 is the design target for the default pointer's contrast. Clause 11.5.2 touches the cursor only through the U04 broker (pointer position and role changes).
+  - **WCAG 2.2** is guidance, applied by analogy (WCAG2ICT):
+    - SC 1.4.11 covers the pointer outline and contrast setting.
+    - SC 2.5.8 covers hit targets and hotspot design, not pointer size.
+    - SC 2.3.3 (AAA) covers busy and progress animation, together with the reduced-motion default.
+  - **Not checked by J:** the current Official Journal list of EAA harmonised standards, and the Dutch implementing act.
 - **Evidence limits:**
   - no human or physical-hardware validation;
   - the HCI citations are limited to their abstracts;

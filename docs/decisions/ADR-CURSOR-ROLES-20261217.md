@@ -10,7 +10,7 @@ Neither had a hotspot rule, a contrast rule, size settings or a role vocabulary.
 
 **Decision:**
 
-1. **Shape is data.** Every cursor role is a closed polygon in 1/16 logical pixel units, with the hotspot at the origin. It is defined once in `ui/design/cursor/generate_cursor.py` and generated into `ui/graphics/src/cursor_geometry.rs`. `--check` keeps the two in step. No SVG, image asset or browser runtime is involved.
+1. **Shape is data.** Every cursor role is a closed polygon in 1/16 logical pixel units, with the hotspot at the origin. It is defined once in `ui/design/cursor/generate_cursor.py` and generated into `ui/graphics/src/cursor_geometry.rs`. `--check`, run by `tools/tests/test_cursor_geometry.py` in host-quality, keeps the two in step. No SVG, image asset or browser runtime is involved.
 2. **One rasteriser.** `ui/graphics::cursor` rasterises with integer arithmetic only. It uses supersampled coverage, draws a two-tone ink and halo, and clips to the caller's tile. Every native draw site calls it. `cursor::bounds` is the only source of the cursor's damage rectangle.
 3. **Hotspot invariant.** At every supported scale (fixed-point 128..2048, so 50 %–800 %), the hotspot pixel is inked and nothing of the default arrow lies left of or above it. Host tests enforce this.
 4. **Compositor authority.**
@@ -25,6 +25,6 @@ The role inventory, the basis for each principle and the evidence limits are in 
 - Size, contrast and role settings change one renderer, not every app.
 - The legacy pointer artwork is removed.
 - Per-tile clipping keeps the cost of a large cursor bounded to the tile being rendered.
-- Whether EN 301 549 or the EAA bind the cursor is open with J. WCAG 2.2 is cited as guidance only.
+- Legal basis (J, 17 December 2026): EAA Annex I Section I point 2 (c), (f) and (j) applies to the OS as a whole and prescribes no cursor metrics. EN 301 549 v3.2.1 clause 11 and WCAG 2.2 are guidance.
 
 **Rollback:** revert the PR that introduces `ui/graphics::cursor`; both renderers return to their previous inline pointer drawing. No stored data or protocol depends on it yet.
