@@ -164,6 +164,7 @@ below). This record is a design. It is not evidence that any behaviour exists.
      | Old recovery image | recovery image below the recovery floor | refused |
      | Extend failure | TCG2 present, injected extend failure | `BOOT:FAIL:TPM_EXTEND`, no handover |
      | Handover authority | kernel attempts `NV_Write(TRIAL)` and an extend to `OPEN` in a non-Verified class | refused by the driver; NV unchanged via `observe` |
+| Handover authority, TPM layer | a TEST-only hook bypasses the driver check and sends `NV_Write(TRIAL)` after the `CLOSED` extend | swtpm refuses with a PolicyPCR failure; NV unchanged via `observe` |
      | Cleared | enrolled baseline, then `TPM2_Clear` | restricted recovery, `BOOT:TPM:ANCHOR_LOST` |
      | Replaced | enrolled baseline, then a fresh swtpm | restricted recovery, identity mismatch |
      | Unenrolled, anchor behind | REL-05 fixtures | restricted recovery |
