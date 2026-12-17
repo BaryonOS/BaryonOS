@@ -14,8 +14,11 @@ fault-injection = []
 session-preview = []
 hid-probe = ["native"]
 auth-principal = ["native"]
+# U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
+# own so the host tests can enable it; product compositors never set it.
+assist-link = []
 # U04 S3 TEST leaf: the resident ASSIST_READ broker (`window-assist`).
-assist-broker = ["native"]
+assist-broker = ["native", "assist-link"]
 # A03 box 4: labelled TEST session service (spec 4.6); never a product build.
 test-window-session-issue = []
 

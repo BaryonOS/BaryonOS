@@ -21,8 +21,8 @@
 //! only in `test-session-assist` and the window-session TEST leaf
 //! `test-window-session-assist` (#1309); every other profile answers `NoSys`
 //! before argument validation. It is not counted in `CALLS`/`NOSYS`, whose
-//! shape other profiles read. In the window leaf no issuer record is set, so
-//! `0xD2`-`0xD4` answer `NoSys` there too.
+//! shape other profiles read. In the window leaf every session call other
+//! than `0xD5` (including `0xD0`/`0xD1`) answers `NoSys`.
 use super::*;
 use capability_core::{
     Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, SESSION_OBSERVE, TRANSFER,
@@ -195,12 +195,15 @@ fn call(
     // P04 box 1: the NAS profile has the same two calls (K1).
     if cfg!(any(
         feature = "native-task-grant-volume",
-        feature = "native-system-nas-probe",
-        feature = "test-window-session-assist"
+        feature = "native-system-nas-probe"
     )) && !matches!(number, SESSION_OF | SESSION_QUERY)
-        && !(cfg!(feature = "test-window-session-assist") && number == ASSIST_OF)
         && !issuer
     {
+        return Err(Error::NoSys);
+    }
+    // U04 S3 window leaf (#1309): the compositor holds SESSION_OBSERVE for
+    // 0xD5 only; 0xD0/0xD1 would hand it the user ID and session key.
+    if cfg!(feature = "test-window-session-assist") && number != ASSIST_OF {
         return Err(Error::NoSys);
     }
     // ADR item 5: 0xD5 stays under SESSION_OBSERVE only in a profile whose

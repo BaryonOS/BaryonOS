@@ -35,7 +35,8 @@ pub struct SettingsLink {
 }
 const SETTINGS_AT: usize = 160 + MAX_APPS * 64;
 /// U04 S3 TEST leaf (#1309), boot-page bytes 704..720, right after the
-/// settings link. Either both words are zero (no broker) or both are set.
+/// settings link. Decoded only with `assist-link`; then either both words
+/// are zero (no broker) or both are set. Otherwise `assist` is always `None`.
 ///  - 704: this compositor's `SESSION_OBSERVE` handle (raw; only `0xD5` uses it)
 ///  - 712: the assistive broker's PID. Never logged or forwarded (ADR C5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +45,9 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
+/// First word that must be zero: without `assist-link` (every product
+/// compositor) the page ends at the settings link, as before #1309.
+const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
     pub generation: u64,
@@ -106,7 +110,7 @@ impl Bootstrap {
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
                 .any(|v| *v != 0)
-            || words[ASSIST_AT / 8 + 2..].iter().any(|v| *v != 0)
+            || words[TAIL..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -158,6 +162,7 @@ impl Bootstrap {
             }),
             _ => return Err(Invalid),
         };
+        #[cfg(feature = "assist-link")]
         let assist = match [w(ASSIST_AT), w(ASSIST_AT + 8)] {
             [0, 0] => None,
             [observe, broker] if observe != 0 && broker != 0 => {
@@ -166,6 +171,8 @@ impl Bootstrap {
             }
             _ => return Err(Invalid),
         };
+        #[cfg(not(feature = "assist-link"))]
+        let assist = None;
         let b = Self {
             generation: w(40),
             display: DisplaySource::from_handle(handle(w(48))?),

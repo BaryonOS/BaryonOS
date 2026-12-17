@@ -77,6 +77,9 @@ const ASSIST_SLOT: usize = if cfg!(feature = "test-window-session-assist") {
 } else {
     usize::MAX
 };
+// tools/run_window_session.py ASSIST_SLOT hard-codes this slot for its PID-leak scan.
+#[cfg(feature = "test-window-session-assist")]
+const _: () = assert!(ASSIST_SLOT == 8);
 // session.rs is single-CPU (synchronous reap) and probe_log would record the
 // 0xD5 record, so the leaf excludes SMP and every probe-logging profile.
 #[cfg(all(

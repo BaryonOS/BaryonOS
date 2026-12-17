@@ -610,6 +610,24 @@ fn palette_rows_paint_the_approved_symbol_for_the_same_hit_target() {
     }
 }
 
+#[cfg(not(feature = "assist-link"))]
+#[test]
+fn a_product_compositor_refuses_any_word_after_the_settings_link() {
+    // Without the TEST broker, words 704 and 712 stay unused (pre-#1309 page).
+    let plain = startup(2, false);
+    assert_eq!(Bootstrap::decode(&plain).unwrap().assist, None);
+    for offset in [704, 712, 720] {
+        let mut words = plain;
+        words[offset / 8] = 9;
+        assert!(Bootstrap::decode(&words).is_err(), "{offset}");
+    }
+    let mut linked = plain;
+    linked[704 / 8] = (1 << 32) | 20;
+    linked[712 / 8] = 9;
+    assert!(Bootstrap::decode(&linked).is_err());
+}
+
+#[cfg(feature = "assist-link")]
 #[test]
 fn the_assist_link_is_both_words_or_none_and_never_aliases_a_pid_or_handle() {
     // U04 S3 (#1309): word 704 = SESSION_OBSERVE handle, 712 = broker PID.
