@@ -297,7 +297,7 @@ class CanonicalSourceTests(unittest.TestCase):
             run_fpu.private_path(build)
             run_fpu.private_path(target)
         fixture(build, target, source=repro.source_hash(source_root),
-                kernel_feature=kernel_feature, loader_feature="desktop-mode")
+                kernel_feature=kernel_feature, loader_feature=repro.NATIVE_PROFILES[kernel_feature])
 
     def compare(self, **kwargs):
         options = dict(kernel_feature="native-window-session-net", canonical_source=self.source,

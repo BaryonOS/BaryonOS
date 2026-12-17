@@ -1,6 +1,6 @@
 # Orbital v2 cursor system
 
-Status: **slice 1 built; slice 2 partly built** (16 static roles, section 3); decision record [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md) (canonical geometry, native rasteriser, default role in every native renderer). Tracking issue: #1286. Criteria served: U02 (pointer use) and U04 (scaling and contrast). This document is the spec and the reference inventory. Evidence levels follow [README.md](README.md): this document is design; host tests are host evidence; only QEMU screenshots of the product image are native evidence.
+Status: **slices 1 and 2 built** except the drag-count badge (42 static roles, section 3); decision record [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md) (canonical geometry, native rasteriser, default role in every native renderer). Tracking issue: #1286. Criteria served: U02 (pointer use) and U04 (scaling and contrast). This document is the spec and the reference inventory. Evidence levels follow [README.md](README.md): this document is design; host tests are host evidence; only QEMU screenshots of the product image are native evidence.
 
 ## 1. Principles and their basis
 
@@ -52,9 +52,9 @@ Columns:
 | Role | Meaning | CSS | Hotspot | Fallback | Status |
 |---|---|---|---|---|---|
 | default | General pointing | default, auto | arrow tip | none | **built** |
-| context-menu | Item has a context menu | context-menu | arrow tip | default | open |
-| help | Help is available | help | arrow tip | default | open |
-| link | Activates a link or control | pointer | fingertip | default | open |
+| context-menu | Item has a context menu | context-menu | arrow tip | default | **built**, menu badge |
+| help | Help is available | help | arrow tip | default | **built**, question mark beside the arrow |
+| link | Activates a link or control | pointer | fingertip (centre class) | default | **built** |
 | text | Text insertion | text | I-beam centre | default | **built** |
 | vertical-text | Vertical text insertion | vertical-text | beam centre | text | **built** |
 | cell | Cell selection | cell | centre | crosshair | **built** |
@@ -68,23 +68,23 @@ Columns:
 | resize-column, -row | Column or row splitter | col-, row-resize | centre | resize-ew / -ns | **built** |
 | move | Move an object | move | centre | default | **built** |
 | all-scroll | Pan in any direction | all-scroll | centre | move | **built** |
-| grab | Object can be grabbed | grab | palm centre | move | open |
-| grabbing | Object is being dragged | grabbing | palm centre | move | open |
-| drag-copy | Drop copies | copy | arrow tip | default | open, shape badge, not colour |
-| drag-link | Drop creates a link | alias | arrow tip | default | open, shape badge |
-| drag-move | Drop moves | (move) | arrow tip | default | open, shape badge |
-| drag-invalid / no-drop | Drop not possible here | no-drop | arrow tip | not-allowed | open |
-| drag-multiple | Several items carried | (none) | arrow tip | the drag role | open, count badge |
-| drag-cancel | Drop will cancel | (none) | arrow tip | not-allowed | open |
-| zoom-in, zoom-out | Zoom | zoom-in, zoom-out | lens centre | crosshair | open |
-| rotate | Rotate an object | (none) | centre | move | open |
-| pan | Pan a canvas | (all-scroll) | centre | all-scroll | open |
-| draw, pen, brush | Freehand input | (none) | nib point | crosshair | open |
-| eraser | Erase | (none) | eraser centre | crosshair | open |
-| eyedropper | Pick a colour | (none) | dropper tip | crosshair | open |
-| selection | Marquee selection | (crosshair) | centre | crosshair | open |
-| autoscroll-* | Middle-button autoscroll origin and direction | (none) | centre | all-scroll | open |
-| none | Hidden (for example, video playback) | none | n/a | n/a | open, compositor-limited, never over system UI |
+| grab | Object can be grabbed | grab | palm centre | move | **built** |
+| grabbing | Object is being dragged | grabbing | palm centre | move | **built** |
+| drag-copy | Drop copies | copy | arrow tip | default | **built**, plus badge (shape, not colour) |
+| drag-link | Drop creates a link | alias | arrow tip | default | **built**, diagonal-arrow badge |
+| drag-move | Drop moves | (move) | arrow tip | default | **built**, right-arrow badge |
+| drag-invalid / no-drop | Drop not possible here | no-drop | arrow tip | not-allowed | **built**, not-allowed badge |
+| drag-multiple | Several items carried | (none) | arrow tip | the drag role | open: the count badge needs the count from the drag source (slice 3) |
+| drag-cancel | Drop will cancel | (none) | arrow tip | not-allowed | **built**, cross badge |
+| zoom-in, zoom-out | Zoom | zoom-in, zoom-out | lens centre | crosshair | **built** |
+| rotate | Rotate an object | (none) | centre | move | **built** |
+| pan | Pan a canvas | (all-scroll) | centre | all-scroll | **built** as all-scroll (no separate shape) |
+| draw, pen, brush | Freehand input | (none) | nib point (centre class) | crosshair | **built** as one pen shape |
+| eraser | Erase | (none) | eraser centre | crosshair | **built** |
+| eyedropper | Pick a colour | (none) | dropper tip (centre class) | crosshair | **built** |
+| selection | Marquee selection | (crosshair) | centre | crosshair | **built** as crosshair (no separate shape) |
+| autoscroll-* | Middle-button autoscroll origin and direction | (none) | centre | all-scroll | **built**: the origin and eight directions |
+| none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); the rule that only the compositor may hide it, never over system UI, is open (slice 3) |
 
 **Accessibility variants.** These apply to every role and are open, slice 4:
 
@@ -101,8 +101,9 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 
 `ui/graphics/src/cursor.rs` tests every built role at scales 50, 100, 125, 150, 200, 250, 400 and 800 % and at negative and positive positions:
 
-- tip roles: the hotspot pixel carries at least a quarter of ink, and no ink lies left of or above the hotspot (the halo may);
-- centre roles: the ink reaches equally far on each side of the hotspot pixel, give or take one pixel of rounding, and roles with a solid centre carry ink on the hotspot pixel;
+- tip roles (the arrow and every arrow with a badge): the hotspot pixel carries at least a quarter of ink, and no ink lies left of or above the hotspot (the halo may);
+- centre roles: symmetric ones reach equally far on each side of the hotspot pixel, give or take one pixel of rounding; every centre role with a solid point there (including the fingertip, the pen nib, the dropper tip, the hands and the lens) carries ink on the hotspot pixel. The pointing hand, pen and dropper are centre class because a rounded or diagonal point cannot sit on a pixel corner at every scale;
+- the geometry table follows the role order, and `hidden` draws nothing;
 - the I-beam stem and the crosshair lines cover exactly one pixel column at 100 %;
 - holes stay empty and overlapping contours stay solid (not-allowed, move);
 - every painted pixel lies inside `bounds`, which stays within 200×200 pixels at the largest scale;
@@ -110,6 +111,8 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 - the default arrow's body is solid at 100 % and 200 %, and every role's size follows the scale.
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
+
+Design rule, not yet tested: hole edges sit one halo width from any sign inside them (the zoom lens), so the halo fills them evenly at every scale. No test checks the halo inside the zoom holes.
 
 ## 5. App interface (open, slice 3)
 

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import m6b_disk as d
+from m6_observer import OBSERVER_CASES
 
 
 WRITE_TIMEOUT_CASES = ('write-timeout', 'reset-timeout', 'write-poll-limit')
@@ -67,6 +68,21 @@ class DiskOracle(unittest.TestCase):
         if output is None:
             output = markers(d.scan(data))
         return d.verify_volume(self.volume,output,case='normal',before=self.volume.initial)
+
+    def test_observer_cases_require_the_unchanged_normal_image(self):
+        data = complete(self.volume.initial)
+        output = markers(d.scan(data))
+        for case in OBSERVER_CASES:
+            def check(image, text=output):
+                self.volume.path.write_bytes(image)
+                return d.verify_volume(self.volume, text, case=case, before=self.volume.initial)['passed']
+            self.assertTrue(check(data), case)
+            self.assertFalse(check(data, output.replace('M6B:ACKS:8', 'M6B:ACKS:7')), case)
+            # A rejected replay that reached the disk would add a ninth record.
+            extra = bytearray(data)
+            at = (d.FIRST + 8) * 512
+            extra[at:at + 512] = record(8, 0, 3)
+            self.assertFalse(check(bytes(extra)), case)
 
     def test_real_prefix_and_tombstones_match(self):
         result = self.check_complete()

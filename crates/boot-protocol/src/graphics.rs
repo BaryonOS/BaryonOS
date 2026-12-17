@@ -119,7 +119,7 @@ impl FramebufferInfo {
     }
 }
 
-pub use crate::display_modes::{mode_rank, DESKTOP_MODES, HIDPI_MODES};
+pub use crate::display_modes::{mode_rank, DESKTOP_MODES, HIDPI_MODES, PRODUCT_MODES};
 
 #[cfg(test)]
 mod tests {

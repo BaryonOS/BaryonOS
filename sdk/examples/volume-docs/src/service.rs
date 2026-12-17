@@ -91,7 +91,8 @@ use nieuw_os_sdk_runtime::{
     WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 use volume_core::{
-    service::Service, table::Table, upload, wire, Status, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+    foreign, service::Service, table::Table, upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
+    VOLUME_SECTORS_V4,
 };
 
 fn evidence(service: &Service) {
@@ -128,6 +129,23 @@ fn recover(service: &mut Service, disk: &mut NativeDisk, sectors: u64) -> Result
 #[inline(never)]
 fn fresh(epoch: u64, read_only: bool) -> Service {
     Service::new(epoch, Table::EMPTY, read_only)
+}
+
+/// #1209: true when device sectors 0 to 3, read through the separate
+/// read-only probe grant in word 216, carry a foreign signature. A failed
+/// read counts as foreign: the service must never format what it cannot see.
+#[inline(never)]
+fn foreign_device(probe: u64) -> bool {
+    let mut disk = NativeDisk {
+        device: BlockDevice::from_handle(handle(probe)),
+    };
+    let mut sectors = [[0; SECTOR]; 4];
+    for (sector, buffer) in sectors.iter_mut().enumerate() {
+        if disk.read(sector as u64, buffer).is_err() {
+            return true;
+        }
+    }
+    foreign::signature(&sectors).is_some()
 }
 
 fn startup_error(code: Status) -> ! {
@@ -208,6 +226,17 @@ pub extern "C" fn _start() -> ! {
     // Recover in place: a returned `Service` would cost a second copy of it
     // on the 64 KiB stack, under every request the process serves.
     let mut service = fresh(epoch, read_only);
+    let probe = support::word(216);
+    // No outcome yet: a mount that fails below must not leave stale memory.
+    support::put(224, 0);
+    if probe != 0 {
+        if foreign_device(probe) {
+            service.refuse_format();
+        }
+        // The probe grant is needed only here; the volume scope stays the
+        // sole block handle while serving.
+        let _ = native::close(handle(probe));
+    }
     // A third ingress means the v4 scope: an unmarked volume must then be
     // zero through the private pool and the extension too.
     let sectors = if ingresses == 3 {
@@ -215,9 +244,20 @@ pub extern "C" fn _start() -> ! {
     } else {
         VOLUME_SECTORS
     };
-    if let Err(error) = recover(&mut service, &mut disk, sectors) {
+    let recovered = recover(&mut service, &mut disk, sectors);
+    if let Err(error) = recovered {
         startup_error(error);
     }
+    // Word 224 reports the outcome after a successful mount, so a marked
+    // Baryon volume on a device that also shows a signature counts as ours:
+    // 0 no probe grant or failed mount, 1 refused (unmarked and foreign,
+    // never formatted), 2 serving normally.
+    let outcome = match (probe, service.format_refused()) {
+        (0, _) => 0,
+        (_, true) => 1,
+        (_, false) => 2,
+    };
+    support::put(224, outcome);
     let service = &mut service;
     serve(
         service,

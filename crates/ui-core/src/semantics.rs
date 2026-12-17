@@ -649,3 +649,5 @@ impl<'b> Assembler<'b> {
         Ok(&self.buffer[..self.length])
     }
 }
+
+pub mod store;

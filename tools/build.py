@@ -12,6 +12,7 @@ from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
+from m6_observer import OBSERVER_CASES
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
@@ -22,8 +23,8 @@ M6A_CASES = ("service-errors", "device-rights", "full", "write-error", "flush-er
              *(f"vm-cut-{i}" for i in range(1, 7)), "recover")
 M6B_TIMEOUT_CASES = ("write-timeout", "flush-timeout", "reset-timeout", "write-poll-limit", "flush-poll-limit")
 M6B_FAULT_CASES = ("write-error", "flush-error") + M6B_TIMEOUT_CASES
-M6B_CASES = ("recover", "errors", "full", "corrupt", "vm-cut-before-ack", "vm-cut-after-flush") + M6B_FAULT_CASES
-M6C_CASES = ("recover", "errors", "full", "corrupt", "legacy", "vm-cut-before-rename", "vm-cut-after-rename") + M6C_FAULT_CASES
+M6B_CASES = ("recover", "errors", "full", "corrupt", "vm-cut-before-ack", "vm-cut-after-flush") + M6B_FAULT_CASES + tuple(OBSERVER_CASES)
+M6C_CASES = ("recover", "errors", "full", "corrupt", "legacy", "vm-cut-before-rename", "vm-cut-after-rename") + M6C_FAULT_CASES + tuple(OBSERVER_CASES)
 VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", "archive-conflict",
                         "archive-full", "archive-ustar",
                         # S09 test-only second disk (kernel feature test-volume-archive-device).
@@ -74,6 +75,7 @@ WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim
 WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE)
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
@@ -369,7 +371,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif loader_feature == "smp-handoff":
         raise ValueError("SMP handoff loader requires a native SMP kernel")
     elif kernel_feature in WINDOW_FEATURES:
-        wanted="desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe") else "desktop-mode"
+        # #1209 slice 1: the product images (net, apps) select the best approved
+        # mode; test profiles keep their fixed mode so their evidence is unchanged.
+        wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
+                else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
         if loader_feature not in (None,wanted):
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=wanted
@@ -385,7 +390,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if loader_feature not in (None, "framebuffer"):
             raise ValueError("Framebuffer transport requires its paired loader")
         loader_feature = "framebuffer"
-    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi"):
+    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi", "desktop-product"):
         raise ValueError("Graphics loader requires a matching framebuffer kernel")
     if kernel_feature not in HWINV_FEATURES and set(HWINV_FEATURES) & set((kernel_feature or "").split(",")):
         raise ValueError("native-hw-inventory is a single-feature profile")

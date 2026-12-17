@@ -96,7 +96,7 @@ class ColdStartRunner(unittest.TestCase):
             with self.subTest(feature=feature):
                 new_args = cold.launcher_args(current, "s", "q", feature, cold.OVMF_ONLY)
                 old_args = cold.launcher_args(legacy, "s", "q", feature, cold.LEGACY_SEABIOS)
-                self.assertIn("VGA,vgamem_mb=16,romfile=", new_args)
+                self.assertIn("VGA,vgamem_mb=4,romfile=", new_args)
                 self.assertNotIn("VGA,vgamem_mb=16,romfile=VGA.rom", new_args)
                 self.assertIn("VGA,vgamem_mb=16,romfile=VGA.rom", old_args)
                 self.assertNotIn("-bios", new_args + old_args)
