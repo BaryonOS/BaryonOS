@@ -1,6 +1,8 @@
 //! Opt-in BootInfo 1.2 graphics metadata. The original 1.1 contract is unchanged.
 use crate::{BootInfo, Error, MemoryMap, PAGE_SIZE};
 
+pub use crate::display_modes::{mode_rank, DESKTOP_MODES, HIDPI_MODES};
+
 pub const GRAPHICS_MINOR: u16 = 2;
 pub const GRAPHICS_SMP_MINOR: u16 = crate::SMP_MINOR;
 pub const GRAPHICS_FLAGS: u64 = 15;

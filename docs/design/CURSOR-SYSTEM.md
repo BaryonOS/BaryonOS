@@ -84,7 +84,7 @@ Columns:
 | eyedropper | Pick a colour | (none) | dropper tip (centre class) | crosshair | **built** |
 | selection | Marquee selection | (crosshair) | centre | crosshair | **built** as crosshair (no separate shape) |
 | autoscroll-* | Middle-button autoscroll origin and direction | (none) | centre | all-scroll | **built**: the origin and eight directions |
-| none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); the rule that only the compositor may hide it, never over system UI, is open (slice 3) |
+| none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); an app may request it (ADR-CURSOR-APP-ROLE item 8), but it is drawn as `default` until the slice 4 keep-pointer-visible setting ships, and never outside the app's own body or over system UI |
 
 **Accessibility variants.** These apply to every role and are open, slice 4:
 
@@ -112,6 +112,8 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
 
+Design rule, not yet tested: hole edges sit one halo width from any sign inside them (the zoom lens), so the halo fills them evenly at every scale. No test checks the halo inside the zoom holes.
+
 ## 5. App interface (accepted, slice 3)
 
 The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE-20261217.md), accepted with amendments by the project owner on 17 December 2026. In short:
@@ -119,7 +121,8 @@ The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE
 - one SUR1 `Cursor` operation (7) carries a role code from a fixed wire-code table; unknown codes become `default`;
 - no app-supplied bitmaps, hotspots, sizes or capabilities, and accessibility settings stay with the compositor;
 - the role is drawn only while its surface is the pointer recipient, and covers, overlays, chrome and compositor drags always get the compositor's role;
-- `busy` and `background-progress` stay compositor-owned, and `hidden` never survives leaving the body, an overlay, a cover or a focus change;
+- `busy` and `background-progress` stay compositor-owned;
+- `hidden` is accepted on the wire but drawn as `default` until the slice 4 keep-pointer-visible setting exists; after that it applies only inside the recipient's body and never survives leaving the body, an overlay, a cover, the switcher, the lock screen, a focus change or the end of a capture;
 - the operation is an explicit peer-profile opt-in with request–reply back-pressure.
 
 ## 6. Open questions and limits

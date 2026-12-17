@@ -290,9 +290,11 @@ use core::{arch::asm, ptr};
 static mut BSS_SENTINEL: [u64; 8] = [0; 8];
 static mut DATA_SENTINEL: u64 = 0x4e4f_534b_4552_4e31;
 
+/// # Safety
+/// Only the loader calls this, with a page-aligned pointer to an initialized `BootInfo`.
 #[no_mangle]
 #[link_section = ".text.entry"]
-pub extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
+pub unsafe extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
     serial::init();
     serial::write(b"KERNEL:ENTRY\n");
     let address = info_pointer as u64;

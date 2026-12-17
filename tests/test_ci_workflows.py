@@ -771,7 +771,8 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"],
+                 "session-route": ["session-route"]}[combination["mode"]]
         fingerprint = "b" * 64
         expected = {}
         reports = {}
@@ -793,6 +794,7 @@ class WorkflowContractTests(unittest.TestCase):
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
                           switcher_requested=role == "switcher", passed=True,
+                          session_route_requested=role == "session-route",
                           source_sha256=fingerprint,
                           **({"kernel_feature": "native-window-session-qsim"} if role == "qsim" else {}),
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
@@ -807,7 +809,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role not in ("native", "leaf-loss", "qsim"):
+            if role not in ("native", "leaf-loss", "qsim", "session-route"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -1013,8 +1015,12 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
+            prefix + "normal/window-session-net-vgamem16-report.json",
+            prefix + "normal/window-session-net-vgamem2-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "net-relink/manifest.json",
+            prefix + "net-relink/window-session-net-relink-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -2553,6 +2559,27 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_product_display_legs_pin_1080p_and_the_fallback_beside_the_vm_fr_smoke(self):
+        """#1209 slice 1: the VM-FR smoke stays at the default 4 MiB; 16 and 2 MiB run as their own legs."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        legs = steps[names.index("Product display modes at 1920x1080 and the 800x600 fallback (#1209 slice 1)")]
+        smoke = steps[names.index("Check packaged network boot and the independent C4 resolve profile")]
+        vm_fr = steps[names.index("Boot the same product image on the VM-FR machine shape with a swTPM")]
+        # After packaging and the VM-FR boot, so a 1080p flake cannot skip them.
+        self.assertLess(names.index(vm_fr["name"]), names.index(legs["name"]))
+        self.assertEqual(legs["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", legs)
+        self.assertIn("for memory in 16 2; do", legs["run"])
+        self.assertIn('--display-memory "$memory"', legs["run"])
+        for keep in (smoke, vm_fr):  # both keep the 720p default
+            self.assertNotIn("--display-memory", keep["run"])
+        upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
+        for size in (16, 2):
+            report = f"build/window-session-ci/normal/window-session-net-vgamem{size}-report.json"
+            self.assertIn(report, upload["with"]["path"])
+            self.assertIn(report, upload["with"]["required-paths"])
+
     def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
         """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
@@ -2720,7 +2747,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertRegex(commands, rf"python3 -B -m unittest[^\n]*\b{re.escape(module)}\b")
 
     def test_settings_native_gate_and_search_compile_keep_separate_evidence(self):
-        """Settings has a six-boot gate; search is still an S2 target binary."""
+        """Settings has a six-boot gate; search case 37 boots natively from its own build."""
         job = self.workflows[".github/workflows/native-display-input.yml"]["jobs"][
             "native-display-input"
         ]
@@ -2733,7 +2760,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertIn('"--bin", "search-app"', commands)
         self.assertIn('"--target", "x86_64-unknown-none"', commands)
         self.assertIn('sdk/examples/volume-docs/linker.ld', commands)
-        self.assertNotIn('tools/run_search.py', commands)
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search', commands)
+        self.assertIn('tools/run_search.py --build "$NOS_BUILD_DIR/search"', commands)
+        self.assertIn('logs/search-native.txt', commands)
 
     def test_readonly_window_profile_has_a_separate_compile_only_step(self):
         """The new cfg path compiles without claiming a service-refusal run."""
@@ -2923,6 +2952,17 @@ WINDOW_STEP_ASSERTS = {
         'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
         'assert report["scale"] == 1',
     },
+    "--session-route --timeout 1800": {
+        'assert report["passed"] is True and report["session_route_requested"] is True',
+        'assert report["session_route_gate"] is True and report["keyboard_only_task_gate"] is True',
+        'assert report["raw_qemu_exit"] == 33',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
+    },
+    "run_window_qsim.py --timeout 900": {
+        'assert report["passed"] is True and report["raw_qemu_exit"] == 0',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"',
+        'assert len(report["observed"]) == 2',
+    },
     "--switcher": {
         'assert report["passed"] is True and report["switcher_gate"] is True',
         'assert report["native_gate"] is False and report["scale"] == scale',
@@ -2999,10 +3039,12 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
     "native-window-leaf-loss-proof", "native-window-qsim-proof",
+    "native-window-session-route-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
 WINDOW_INVOCATIONS = {
+    frozenset({"--session-route"} | ROMS),
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
     frozenset({"--library", "--library-cold-parent"} | ROMS),
@@ -3020,6 +3062,7 @@ WINDOW_LEGS = {
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
     "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
+    "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
@@ -3224,14 +3267,16 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
-        command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
-        cargo = command.index("cargo")
-        settings = dict(arg.split("=", 1) for arg in command[:cargo])
-        self.assertEqual(settings, CHECKED_HOST_PROFILE)
-        self.assertEqual(command[cargo:], [
-            "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-            "sdk/examples/window-session/Cargo.toml", "2>&1",
-        ])
+        # The U04 assist link decode is tested with its feature on, under the same profile.
+        for evidence, features in (("scene-host.txt", []), ("scene-host-assist.txt", ["--features", "assist-link"])):
+            command, = (shlex.split(line.split("|")[0]) for line in lines if evidence in line)
+            cargo = command.index("cargo")
+            settings = dict(arg.split("=", 1) for arg in command[:cargo])
+            self.assertEqual(settings, CHECKED_HOST_PROFILE)
+            self.assertEqual(command[cargo:], [
+                "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                "sdk/examples/window-session/Cargo.toml", *features, "2>&1",
+            ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
         leaf = self.step("native-window-session", "--leaf-loss")
@@ -3239,7 +3284,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 4 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 5 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
@@ -3600,7 +3645,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "30")
+        self.assertEqual(self.job["timeout-minutes"], "45")
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
@@ -4059,6 +4104,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
         self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
+
+    def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
+        """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
+        steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
+        self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"')
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"', step["run"])
 
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""

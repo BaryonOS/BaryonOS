@@ -108,6 +108,19 @@ def canary(index: int) -> bytes:
     return (seed * (SECTOR // len(seed)))[:SECTOR]
 
 
+def outside(index: int) -> bytes:
+    """Expected content of a device sector outside the volume scope.
+
+    Sectors 0 to FIRST - 1 are the device head that the volume service
+    classifies before it may claim a device (#1209): on a fresh disposable
+    disk they are zero, as on a new disk, so the head reads as blank. Every
+    later outside sector holds its canary. A non-zero write to the head and
+    any write to a canary sector are detected; an all-zero write to the head
+    is indistinguishable from the blank head.
+    """
+    return bytes(SECTOR) if index < FIRST else canary(index)
+
+
 def fixture_byte(obj: int, revision: int, offset: int) -> int:
     return (obj * 31 + revision * 7 + offset * 13 + offset // 251) & 0xFF
 
@@ -519,10 +532,10 @@ def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
         raise ValueError("unsupported volume scope")
     if len(image) != IMAGE_SECTORS * SECTOR:
         raise ValueError("image size changed")
-    outside = [i for i in range(IMAGE_SECTORS)
-               if not FIRST <= i < FIRST + scope and image[i * SECTOR:(i + 1) * SECTOR] != canary(i)]
-    if outside:
-        raise ValueError(f"sectors outside the granted scope changed: {outside[:8]}")
+    changed = [i for i in range(IMAGE_SECTORS)
+               if not FIRST <= i < FIRST + scope and image[i * SECTOR:(i + 1) * SECTOR] != outside(i)]
+    if changed:
+        raise ValueError(f"sectors outside the granted scope changed: {changed[:8]}")
     volume = image[FIRST * SECTOR:(FIRST + scope) * SECTOR]
     table = choose(volume, allow_v4=scope == VOLUME_SECTORS_V4)
     objects = []
@@ -645,10 +658,27 @@ def scope_for(kernel_feature: str) -> int:
     return VOLUME_SECTORS_V4 if kernel_feature in SETTINGS_FEATURES else VOLUME_SECTORS
 
 
+# #1209: signatures in device sectors 0 to 3, outside the volume scope, that
+# the volume service must treat as a device in use (volume_core::foreign).
+FOREIGN_SIGNATURES = {
+    "gpt": ((0, 510, b"\x55\xaa"), (1, 0, b"EFI PART")),
+    "mbr": ((0, 510, b"\x55\xaa"),),
+    "ext": ((2, 0x38, b"\x53\xef"),),
+    "luks": ((0, 0, b"LUKS\xba\xbe"),),
+    "xfs": ((0, 0, b"XFSB"),),
+    # LVM2 may place its label in any of sectors 0 to 3 (sector 1 by default);
+    # sector 3 is the last one the probe reads.
+    "lvm2-s0": ((0, 0, b"LABELONE"),),
+    "lvm2": ((1, 0, b"LABELONE"),),
+    "lvm2-s2": ((2, 0, b"LABELONE"),),
+    "lvm2-s3": ((3, 0, b"LABELONE"),),
+}
+
+
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:
-    """Canonical disposable image with a zeroed volume and outside canaries."""
+    """Canonical disposable image: zero head and volume, canaries elsewhere."""
     return b"".join(
-        bytes(SECTOR) if FIRST <= index < FIRST + scope else canary(index)
+        bytes(SECTOR) if FIRST <= index < FIRST + scope else outside(index)
         for index in range(IMAGE_SECTORS)
     )
 
@@ -704,6 +734,10 @@ def create_image(path: Path, variant: str = "empty", scope: int = VOLUME_SECTORS
     elif variant == "foreign":
         start = FIRST * SECTOR + 64 * 1024 + 0x40
         image[start:start + 8] = b"_BHRfS_M"
+    elif variant in FOREIGN_SIGNATURES:
+        # #1209: a device already in use; the zero scope must stay unformatted.
+        for sector, offset, magic in FOREIGN_SIGNATURES[variant]:
+            image[sector * SECTOR + offset:sector * SECTOR + offset + len(magic)] = magic
     elif variant == "seeded-read":
         seed_read(image)
     elif variant != "empty":

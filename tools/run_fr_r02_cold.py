@@ -27,7 +27,7 @@ import zipfile
 
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
-from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, VGA_DEVICE, bundle_firmware
+from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware
 import volume_disk
 from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
@@ -365,7 +365,7 @@ def main() -> int:
     script = check_bundle(bundle, manifest)
     firmware = bundle_firmware(manifest["files"])
     feature = manifest["kernel_feature"]
-    if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") != "desktop-mode":
+    if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") not in PRODUCT_LOADERS.get(feature, ("desktop-mode",)):
         raise ValueError("probe or non-product profile")
     session = manifest.get("session", {})
     if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (5, 12):
