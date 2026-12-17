@@ -2927,6 +2927,17 @@ WINDOW_STEP_ASSERTS = {
         'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
         'assert report["scale"] == 1',
     },
+    "--session-route --timeout 1800": {
+        'assert report["passed"] is True and report["session_route_requested"] is True',
+        'assert report["session_route_gate"] is True and report["keyboard_only_task_gate"] is True',
+        'assert report["raw_qemu_exit"] == 33',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
+    },
+    "run_window_qsim.py --timeout 900": {
+        'assert report["passed"] is True and report["raw_qemu_exit"] == 0',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"',
+        'assert len(report["observed"]) == 2',
+    },
     "--switcher": {
         'assert report["passed"] is True and report["switcher_gate"] is True',
         'assert report["native_gate"] is False and report["scale"] == scale',
