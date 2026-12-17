@@ -8,7 +8,7 @@ disposable volume image chain, each checked by an independent host oracle.
 4 settings-recover, domain 0's newest slot damaged -> fallback to the other
   slot (gen 2 = S2; gen 1 was overwritten by step 3's revert).
 5 settings-recover, both domain-0 slots damaged -> Corrupt refusal, no writes.
-6 settings-recover, domain 0's older slot replaced by a schema-3 record with a
+6 settings-recover, domain 0's older slot replaced by a schema-4 record with a
   valid SHA-256 -> UnsupportedVersion refusal although the other slot is valid.
 
 Damage edits settings bytes and then repairs the volume's FNV sums, so the
@@ -36,8 +36,9 @@ import volume_disk
 
 FEATURE = {"settings": "test-volume-settings", "settings-recover": "test-volume-settings-recover"}
 MARKER = {"settings": "SETTINGS", "settings-recover": "SETTINGS_RECOVER"}
-SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"NOSSET01", 2
+SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"NOSSET01", 3
 SCHEMA_V1 = 1  # no contrast byte; byte 4 of a settings value is reserved zero
+SCHEMA_V2 = 2  # no pointer bytes; bytes 5 and 6 of a settings value are reserved zero
 DOMAINS = 2
 # Settings slot i of domain d is volume object d * PER_DOMAIN + i.
 SLOT_OBJECTS = {d: (d * volume_disk.PER_DOMAIN, d * volume_disk.PER_DOMAIN + 1) for d in range(DOMAINS)}
@@ -62,7 +63,7 @@ STEPS = {
     3: ("settings", "previous", {0: (3, S1[0], 0), 1: (3, S1[1], 0)}),
     4: ("settings-recover", "damage-newest", {0: (2, S2[0], 0), 1: (3, S1[1], 0)}),
     5: ("settings-recover", "damage-both", {0: (0, 0, CORRUPT), 1: (3, S1[1], 0)}),
-    6: ("settings-recover", "schema-3", {0: (0, 0, UNSUPPORTED), 1: (3, S1[1], 0)}),
+    6: ("settings-recover", "schema-4", {0: (0, 0, UNSUPPORTED), 1: (3, S1[1], 0)}),
 }
 MAX_TIMEOUT = 600
 
@@ -72,7 +73,9 @@ MAX_TIMEOUT = 600
 def decode_settings(raw: bytes, version: int = SCHEMA):
     """Canonical settings value or None (strict theme/flag/scale/contrast/padding)."""
     theme, motion, scale = raw[0], raw[1], struct.unpack_from("<H", raw, 2)[0]
-    if raw[4] > (1 if version == SCHEMA else 0) or any(raw[5:8]):
+    if raw[4] > (0 if version == SCHEMA_V1 else 1) or raw[7]:
+        return None
+    if raw[5] > (2 if version == SCHEMA else 0) or raw[6] > (1 if version == SCHEMA else 0):
         return None
     if theme > 2 or motion > 1 or not 75 <= scale <= 300:
         return None
@@ -88,7 +91,7 @@ def decode_record(raw: bytes):
     if raw[:8] != MAGIC or raw[BODY_LEN:] != hashlib.sha256(raw[:BODY_LEN]).digest():
         return ("bad",)
     version, flag = struct.unpack_from("<IB", raw, 8)
-    if version not in (SCHEMA, SCHEMA_V1):
+    if version not in (SCHEMA, SCHEMA_V2, SCHEMA_V1):
         return ("unsupported",)
     generation = struct.unpack_from("<Q", raw, 16)[0]
     if generation == 0 or flag > 1 or any(raw[13:16]) or any(raw[40:BODY_LEN]):
@@ -209,10 +212,10 @@ def derive(image: bytes, source: str) -> bytes:
     if source == "damage-both":
         image = rewrite_object(image, objects[0], damaged(slots[0]))
         return rewrite_object(image, objects[1], damaged(slots[1]))
-    if source == "schema-3":
+    if source == "schema-4":
         older = 1 - newest
         good = decode_record(slots[older])
-        return rewrite_object(image, objects[older], encode_record(good[1], good[2], good[3], schema=3))
+        return rewrite_object(image, objects[older], encode_record(good[1], good[2], good[3], schema=4))
     raise ValueError(f"unknown image source {source}")
 
 
