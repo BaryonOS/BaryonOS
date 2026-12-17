@@ -20,9 +20,9 @@ def fingerprint():
     files = sorted(
         p for p in PACKAGE.rglob("*")
         if p.is_file() and not {"verification", "target", "build", "__pycache__"}.intersection(p.relative_to(PACKAGE).parts)
-    ) + [ROOT / "ui/prototype/tokens.css"]
+    ) + [ROOT / "ui/design/system/tokens.source.json"]
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-    # Bind the frontend files and CSS token input explicitly alongside common
+    # Bind the frontend files and the Orbital token source explicitly alongside common
     # source v3, which also covers the native UI and surface transport.
     inputs = {"common_source_v3": source_hash(), "frontend_files": hashes}
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()

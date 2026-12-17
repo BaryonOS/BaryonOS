@@ -91,16 +91,17 @@ fn native_slot_frames() {
     let denied = frame(&app);
     assert_ne!(open, denied);
     // Frozen from the source-bound 011082f0 frame, not regenerated from the
-    // current renderer. Blank output, a lost typed suffix or a different
+    // current renderer; re-frozen once for the Orbital v2 dark palette (slice 1,
+    // one token source), checked against the native download-portal smoke. Blank output, a lost typed suffix or a different
     // refusal must fail even when the native and host renderers agree.
     // This is a pixel regression, not human/independent design acceptance.
     assert_eq!(
         region_fingerprint(&denied, 24, 152, 272, 36),
-        0xd09d78fc44d07167
+        0x888d_e991_b070_9edc
     );
     assert_eq!(
         region_fingerprint(&denied, 24, 256, 272, 72),
-        0xae6f42adc8ba6ec8
+        0x6f27_9c5c_89e6_c7e8
     );
     if let Some(directory) = std::env::var_os("OS_PORTAL_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);

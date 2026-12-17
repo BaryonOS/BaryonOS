@@ -23,7 +23,7 @@ const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
 const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
 const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
 const INK: u32 = rgb(dark::COLOR_TEXT);
-const SHELL_DANGER: u32 = rgb(dark::MATERIAL_KERN_WARN_IC);
+const SHELL_DANGER: u32 = d::DANGER;
 // High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
 const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
 /// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.

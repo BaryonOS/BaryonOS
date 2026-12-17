@@ -148,7 +148,7 @@ fn fallback_text_fits_both_compact_native_scales_with_text_contrast() {
         };
         0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
     }
-    let palette = theme::MATERIAAL;
+    let palette = theme::ORBITAAL_DARK;
     let a = luminance(palette.text);
     let b = luminance(palette.background);
     assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5);
