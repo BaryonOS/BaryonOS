@@ -175,7 +175,8 @@ compile_error!("the H03 audio bootstrap is a separate TEST fixture");
 #[cfg(any(
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
-    feature = "native-system-nas-probe"
+    feature = "native-system-nas-probe",
+    feature = "test-window-session-assist"
 ))]
 mod session;
 #[cfg(all(
@@ -2800,17 +2801,26 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(any(
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
-            feature = "native-system-nas-probe"
+            feature = "native-system-nas-probe",
+            feature = "test-window-session-assist"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
-            || cfg!(feature = "test-session-assist") && number == 0xd5;
+            || cfg!(any(
+                feature = "test-session-assist",
+                feature = "test-window-session-assist"
+            )) && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
-            feature = "native-system-nas-probe"
+            feature = "native-system-nas-probe",
+            feature = "test-window-session-assist"
         ))]
-        if matches!(number, 0xd0..=0xd4) || cfg!(feature = "test-session-assist") && number == 0xd5
+        if matches!(number, 0xd0..=0xd4)
+            || cfg!(any(
+                feature = "test-session-assist",
+                feature = "test-window-session-assist"
+            )) && number == 0xd5
         {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
