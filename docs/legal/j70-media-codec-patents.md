@@ -205,9 +205,13 @@ looked for patent-sensitive formats. It found no H.264, HEVC, AAC, MP3,
 exFAT or NTFS implementation. The "aac" and "webp" hits are SLAAC and the
 `webpki` crate. NTFS appears in one test only. What remains is
 `services/image-codec` (JPEG, PNG and deflate) and its SDK examples.
-Baseline JPEG and deflate are mature formats; their best-known patents
-(on arithmetic coding and LZ77 variants) are reported to have expired, which
-is *to verify* by primary record before the release scan. H.264 and AAC
+Baseline JPEG and deflate are mature formats. The best-known patents on
+them are shown as "Expired - Lifetime" (secondary source, 17 December 2026):
+US 4,698,672 (the transform coding patent asserted against JPEG) in 2006,
+US 5,051,745 (PKWARE string search and compression) in 2010, and the IBM
+arithmetic coding patents US 4,905,297 and US 4,935,882 in 2008 and 2007.
+The release scan still repeats this against primary records and covers any
+newer optional JPEG extensions. H.264 and AAC
 therefore exist only as planned work under D-17, so their freedom-to-operate
 check precedes any implementation instead of following it.
 
