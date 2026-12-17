@@ -2519,6 +2519,19 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_product_display_legs_pin_1080p_and_the_fallback_beside_the_vm_fr_smoke(self):
+        """#1209 slice 1: the VM-FR smoke stays at the default 4 MiB; 16 and 2 MiB run as their own legs."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        legs = steps[names.index("Product display modes at 1920x1080 and the 800x600 fallback (#1209 slice 1)")]
+        smoke = steps[names.index("Check packaged network boot and the independent C4 resolve profile")]
+        self.assertLess(names.index(smoke["name"]), names.index(legs["name"]))
+        self.assertEqual(legs["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", legs)
+        self.assertIn("for memory in 16 2; do", legs["run"])
+        self.assertIn('--display-memory "$memory"', legs["run"])
+        self.assertNotIn("--display-memory", smoke["run"])  # the VM-FR smoke keeps the 720p default
+
     def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
         """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
         job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
