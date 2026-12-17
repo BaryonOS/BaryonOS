@@ -68,7 +68,12 @@ class SessionVerdictTests(unittest.TestCase):
             "SESSION:PRINCIPAL:PASS",
         )
         self.assertIn("SESSION:ASSIST:PASS", runner.evaluate(assist, 33, "assist"))
-        for bad in (GOOD, assist.replace("SESSION:ASSIST:PASS\n", "") + "SESSION:ASSIST:PASS\n"):
+        # After PRINCIPAL but still before the kernel's M1 end marker.
+        late = assist.replace("SESSION:ASSIST:PASS\n", "").replace(
+            "SESSION:PRINCIPAL:PASS\n", "SESSION:PRINCIPAL:PASS\nSESSION:ASSIST:PASS\n")
+        self.assertLess(late.index("SESSION:PRINCIPAL:PASS"), late.index("SESSION:ASSIST:PASS"))
+        self.assertLess(late.index("SESSION:ASSIST:PASS"), late.index("M1:PASS"))
+        for bad in (GOOD, late):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.evaluate(bad, 33, "assist")
         # The plain profile must never claim the assist evidence.
