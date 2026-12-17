@@ -96,11 +96,13 @@ const GROUP_IMAGE: u32 = 0x5749_4e31;
 )))]
 const INIT_RESTART_INTENT: u64 = 544;
 
+#[cfg(not(feature = "native-hid-input-probe"))]
 static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
 /// #1209 evidence: a foreign device was detected and the block broker has
 /// submitted no write and no flush for this session.
+#[cfg(not(feature = "native-hid-input-probe"))]
 fn foreign_evidence(submitted: [u64; 3]) {
     print_number(b"WINDOW:VOLUME:FOREIGN:", 1);
     print_number(b"WINDOW:BLOCK:WRITES:", submitted[1]);
@@ -1303,6 +1305,10 @@ pub(super) fn poll(s: &mut State) {
         save_ack(s);
         // #1209: once the volume serves a foreign device, show that its
         // mount wrote and flushed nothing (printed once, foreign case only).
+        // Serving without a probe result would mean an unprobed mount.
+        if word(s, VOLUME, 192) == 1 {
+            require(word(s, VOLUME, 224) != 0, b"FOREIGN_PROBE_MISSING");
+        }
         if !FOREIGN_REPORTED.load(core::sync::atomic::Ordering::Relaxed)
             && word(s, VOLUME, 192) == 1
             && word(s, VOLUME, 224) == 1

@@ -610,10 +610,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
-        auth_shutdown: bool = False, foreign_disk: str | None = None) -> dict:
+        auth_shutdown: bool = False, foreign_disk: str | None = None,
+        foreign_marked: bool = False) -> dict:
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
-                                     or xhci_session or readonly or library):
-        raise ValueError("--foreign-disk is a smoke leg with a gpt, mbr or ext signature")
+                                     or xhci_session or readonly or library
+                                     or keylock_shutdown or auth_shutdown):
+        raise ValueError("--foreign-disk is a plain smoke leg with a gpt, mbr or ext signature")
+    if foreign_marked and foreign_disk is None:
+        raise ValueError("--foreign-marked needs --foreign-disk")
     if auth_shutdown and keylock_shutdown:
         raise ValueError("Choose exactly one shutdown profile")
     keylock_shutdown = keylock_shutdown or auth_shutdown
@@ -680,6 +684,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         publish(directory / name, original.read_bytes())
     if parent is None:
         volume_disk.create_image(directory / "volume.img", foreign_disk or "empty")
+        if foreign_marked:
+            # A Baryon volume that a foreign tool later stamped: ours, so it must serve.
+            with (directory / "volume.img").open("r+b") as image:
+                image.seek(volume_disk.FIRST * volume_disk.SECTOR)
+                image.write(volume_disk.format_marker())
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
@@ -967,7 +976,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
-                if foreign_disk:
+                if foreign_disk and foreign_marked:
+                    # Checked after exit: the serial never shows a foreign report.
+                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True}
+                elif foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
                     # submitted no write or flush; the image is compared after exit.
                     raw = observe("foreign refusal", lambda raw: b"WINDOW:FOREIGN:REFUSED:PASS\n" in raw)
@@ -1779,7 +1791,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if numbers(raw, "WINDOW:FAULT_SLOT") != [4] or numbers(raw, "WINDOW:FAULT_VECTOR") != [6] or numbers(raw, "WINDOW:RESTARTS") != [1]:
                         raise ValueError("Wrong actual fault/restart")
                     report["disk_oracle"] = disk_oracle(private_path(directory / "volume.img", regular=True).read_bytes())
-            if foreign_disk:
+            if foreign_disk and foreign_marked:
+                image = private_path(directory / "volume.img", regular=True).read_bytes()
+                if any(image[s * volume_disk.SECTOR + o:s * volume_disk.SECTOR + o + len(m)] != m
+                       for s, o, m in volume_disk.FOREIGN_SIGNATURES[foreign_disk]):
+                    raise ValueError("Foreign signature outside the scope changed")
+                if b"WINDOW:VOLUME:FOREIGN:" in serial(directory / "serial.txt"):
+                    raise ValueError("Marked volume was refused as foreign")
+                report["foreign_disk"]["signature_kept"] = True
+            elif foreign_disk:
                 expected = bytearray(volume_disk.empty_image_bytes())
                 for sector, offset, magic in volume_disk.FOREIGN_SIGNATURES[foreign_disk]:
                     expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
@@ -1866,6 +1886,8 @@ if __name__ == "__main__":
     parser.add_argument("--smoke-only", action="store_true")
     parser.add_argument("--foreign-disk", choices=sorted(volume_disk.FOREIGN_SIGNATURES),
                         help="With --smoke-only: a disk with this signature in sectors 0-2; the volume must not write it (#1209)")
+    parser.add_argument("--foreign-marked", action="store_true",
+                        help="With --foreign-disk: the scope also carries the Baryon format marker; the volume must serve")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
@@ -1903,4 +1925,4 @@ if __name__ == "__main__":
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
                             auth_shutdown=args.auth_shutdown,
-                            foreign_disk=args.foreign_disk)["passed"] else 1)
+                            foreign_disk=args.foreign_disk, foreign_marked=args.foreign_marked)["passed"] else 1)

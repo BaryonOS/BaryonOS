@@ -226,15 +226,14 @@ pub extern "C" fn _start() -> ! {
     // Recover in place: a returned `Service` would cost a second copy of it
     // on the 64 KiB stack, under every request the process serves.
     let mut service = fresh(epoch, read_only);
-    // Word 224 reports the probe to the kernel: 0 no probe grant, 1 foreign
-    // (an unmarked scope is never formatted), 2 checked and not foreign.
     let probe = support::word(216);
     if probe != 0 {
-        let refused = foreign_device(probe);
-        if refused {
+        if foreign_device(probe) {
             service.refuse_format();
         }
-        support::put(224, if refused { 1 } else { 2 });
+        // The probe grant is needed only here; the volume scope stays the
+        // sole block handle while serving.
+        let _ = native::close(handle(probe));
     }
     // A third ingress means the v4 scope: an unmarked volume must then be
     // zero through the private pool and the extension too.
@@ -243,7 +242,14 @@ pub extern "C" fn _start() -> ! {
     } else {
         VOLUME_SECTORS
     };
-    if let Err(error) = recover(&mut service, &mut disk, sectors) {
+    let recovered = recover(&mut service, &mut disk, sectors);
+    // Word 224 reports the outcome after mount, so a marked Baryon volume on
+    // a device that also shows a signature counts as ours: 0 no probe grant,
+    // 1 refused (unmarked and foreign, never formatted), 2 serving normally.
+    if probe != 0 {
+        support::put(224, if service.format_refused() { 1 } else { 2 });
+    }
+    if let Err(error) = recovered {
         startup_error(error);
     }
     let service = &mut service;
