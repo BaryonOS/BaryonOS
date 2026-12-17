@@ -92,6 +92,8 @@ jobs:
         run: python3 -B -u tools/test_policy_envelopes.py --timeout 900
       - name: B04 TEST policy ingress in the loader (root-signed policy, floor, rotation, revocation)
         # The runner clears build/run/policy-ingress, so its console log sits beside it.
+        # 24 cases after #1341; a bound of its own keeps a hung boot from using the job.
+        timeout-minutes: 30
         run: |
           set -o pipefail
           python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
