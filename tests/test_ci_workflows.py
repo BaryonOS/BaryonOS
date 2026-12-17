@@ -2529,9 +2529,14 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         step = job["steps"][gate]
         self.assertEqual(step["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", step)
-        self.assertIn('tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}"', step["run"])
-        self.assertIn('if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi', step["run"])
-        self.assertNotIn("--package", step["run"])  # --esp alone is exactly R-1, R-2 and R-4
+        self.assertNotIn("shell", step)  # the job default (bash: -e -o pipefail) keeps the tee pipe failing
+        self.assertEqual(step["run"], (
+            "enforce=()\n"
+            'if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi\n'
+            'python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}"'
+            ' | tee "$CI_EVIDENCE_DIR/release-image-gate.md"\n'))
+        self.assertEqual(self.workflows[".github/workflows/native-window-session.yml"]["defaults"],
+                         {"run": {"shell": "bash"}})
         self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
                          "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
 

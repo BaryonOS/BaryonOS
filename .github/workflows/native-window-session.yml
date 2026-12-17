@@ -1032,7 +1032,8 @@ jobs:
       - name: Release-image gate R-1, R-2 and R-4 on the product ESP
         if: ${{ success() && matrix.scale == 1 }}
         # Owner decision A-GATE (17 Dec 2026): blocking for the release image; pull-request runs only report.
-        # --esp alone runs exactly R-1, R-2 and R-4 (R-3 is a package check); an unreadable file fails closed.
+        # --esp runs R-1, R-2 and the OVMF half of R-4 (R-3 and QEMU/SeaBIOS are package checks);
+        # a missing or empty ESP fails in both modes, an unreadable file is a finding that fails when enforced.
         run: |
           enforce=()
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
