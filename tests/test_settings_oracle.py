@@ -15,11 +15,11 @@ import run_settings as rs  # noqa: E402
 import volume_disk as vd  # noqa: E402
 
 
-def settings(theme: int, motion: int, scale: int, contrast: int = 0) -> bytes:
-    return bytes([theme, motion]) + scale.to_bytes(2, "little") + bytes([contrast]) + bytes(3)
+def settings(theme: int, motion: int, scale: int, contrast: int = 0, size: int = 0, keep: int = 0) -> bytes:
+    return bytes([theme, motion]) + scale.to_bytes(2, "little") + bytes([contrast, size, keep, 0])
 
 
-def record(generation: int, current: bytes, previous: bytes | None, *, schema: int = 2,
+def record(generation: int, current: bytes, previous: bytes | None, *, schema: int = 3,
            patch: dict[int, int] | None = None) -> bytes:
     body = bytearray(64)
     body[0:8] = b"NOSSET01"
@@ -86,7 +86,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.encode_record(2, value(A2), value(A1)), record(2, A2, A1))
 
     def test_resealed_invalid_fields_stay_bad(self):
-        for patch in ({13: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 1}):
+        for patch in ({13: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 3}, {30: 2}, {31: 1}):
             with self.subTest(patch=patch):
                 self.assertEqual(rs.decode_record(record(2, A2, A1, patch=patch)), ("bad",))
         self.assertEqual(rs.decode_record(record(0, A1, None)), ("bad",))
@@ -101,8 +101,18 @@ class RecordOracle(unittest.TestCase):
             rs.decode_record(bytes(95))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=3)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=4)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
+
+    def test_pointer_bytes_exist_only_in_schema_3(self):
+        pointer = settings(1, 0, 100, 1, 2, 1)
+        self.assertEqual(rs.decode_record(record(1, pointer, None)), ("good", 1, value(pointer), None))
+        for bad in (settings(1, 0, 100, 0, 3), settings(1, 0, 100, 0, 0, 2), A1[:7] + b"\x01"):
+            self.assertEqual(rs.decode_record(record(1, bad, None)), ("bad",))
+        # Schema 2 reads with the pointer defaults and reserves the pointer bytes.
+        self.assertEqual(rs.decode_record(record(1, A2, None, schema=2)), ("good", 1, value(A2), None))
+        for bad in (settings(1, 0, 100, 0, 1), settings(1, 0, 100, 0, 0, 1)):
+            self.assertEqual(rs.decode_record(record(1, bad, None, schema=2)), ("bad",))
 
     def test_previous_schema_decodes_with_standard_contrast_only(self):
         old, older = settings(1, 0, 100), settings(0, 0, 125)
@@ -118,7 +128,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=3)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=4)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

@@ -1038,6 +1038,15 @@ jobs:
           enforce=()
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
           python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-image-gate.md"
+      - name: Per-image SBOM of the product image (R03 item 3)
+        if: ${{ success() && matrix.scale == 1 }}
+        # Fail-closed: a dirty checkout, an ESP that differs from the manifest or a linked crate
+        # missing from the J notices stops the job. Owner decision A-R6: the SBOM stays private,
+        # so it goes to the runner's temporary directory and only its digest reaches the public log.
+        run: |
+          sbom="$RUNNER_TEMP/image-sbom.cdx.json"
+          python3 -B tools/image_sbom.py --manifest "$NOS_BUILD_DIR/manifest.json" --esp "$NOS_BUILD_DIR/esp" --output "$sbom"
+          echo "image SBOM sha256 $(sha256sum "$sbom" | cut -d' ' -f1)" | tee "$CI_EVIDENCE_DIR/image-sbom-digest.txt"
       - name: Allow unprivileged user namespaces for the network boot smoke
         if: ${{ success() && matrix.scale == 1 }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04
@@ -1075,6 +1084,23 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
           wait "$resolve_pid"
           exit "$smoke_status"
+      - name: Relink the settings service after a compositor fault (#1198 part D TEST profile)
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 12
+        # Own build tree, like C4 resolve. The runner stops QEMU itself and
+        # passes only on the relink order and the shown settings record.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
+          python3 -B -u tools/run_window_session_net.py --case relink \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1235,6 +1261,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/window-session-net-relink-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}
@@ -1250,4 +1278,9 @@ jobs:
             build/window-session-ci/net-resolve/run/*/serial.txt
             build/window-session-ci/net-resolve/run/*/stderr.txt
             build/window-session-ci/net-resolve/run/*/slirp.pcap
+            build/window-session-ci/net-relink/manifest.json
+            build/window-session-ci/net-relink/window-session-net-relink-report.json
+            build/window-session-ci/net-relink/run/*/serial.txt
+            build/window-session-ci/net-relink/run/*/stderr.txt
+            build/window-session-ci/net-relink/run/*/slirp.pcap
             build/window-session-ci/normal/product-cold/

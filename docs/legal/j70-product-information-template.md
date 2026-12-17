@@ -24,7 +24,7 @@
 | 5 | Known security risks and limits | For a Public Preview: unfinished software, not for sensitive data, with the CRA non-conformity notice (register C-3) | CRA II.5; Art. 4(3) |
 | 6 | Declaration of conformity | `<URL>`, commercial release only | CRA II.6; EAA Art. 7 |
 | 7 | Security support and end date | "Updates and upgrades for this device at least until `<date>` for its hardware class" (S-4); preview: end of test period | CRA II.7 |
-| 8 | Secure use, updates, decommissioning | Links to: first setup, installing updates, turning automatic security updates off, how changes affect data, securely erasing user data | CRA II.8(a)–(e) |
+| 8 | Secure use, updates, decommissioning | Links to: first setup, installing updates, turning automatic security updates off, how changes affect data, securely erasing user data; while no non-TPM update path exists (owner B03 decision, 17 December 2026): "Without a working TPM, verified security updates are downloaded and held but not installed" | CRA II.8(a)–(e) |
 | 9 | Accessibility | Accessibility features, how to turn them on, assistive technology supported; the instructions themselves in an accessible text format | EAA Annex I I.1(b), II |
 | 10 | Compatibility and interoperability | Hardware and file formats supported; technical protection measures (state "none" if no licence-key enforcement is used) | CRD 6(1)(r), (s) |
 | 11 | Price and payment | Total price including VAT; for subscriptions, cost per billing period (paid licences only, owner decision) | CRD 6(1)(e), (g) |
