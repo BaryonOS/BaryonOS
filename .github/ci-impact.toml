@@ -721,6 +721,7 @@ variant = [
   { id = "device", check_name = "milestone-acceptance (device)", matrix = { gate = "device" }, evidence = ["milestone-device-evidence"] },
   { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
   { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
+  { id = "isolation", check_name = "milestone-acceptance (isolation)", matrix = { gate = "isolation" }, evidence = ["milestone-isolation-evidence"] },
 ]
 
 [[workflow]]
@@ -1291,10 +1292,11 @@ variant = [
 ]
 
 [[workflow.job]]
-# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+# PDCA cycle 2 (#494): KVM twin of native-scale2, required beside TCG (owner, 16 Dec 2026);
+# TCG stays the authoritative acceptance leg.
 id = "native-window-session-kvm"
 name = "native-window-session-kvm (native-scale2)"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
