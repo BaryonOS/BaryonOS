@@ -211,13 +211,13 @@ fn check(c: &Case, plan: &Plan) {
     };
     let obs = observe(c.store, &c.disk, c.hint, c.dev);
     let uefi = (c.store.uefi != 0).then_some(c.store.uefi);
-    let rec_floor = uefi.unwrap_or(0).max(c.min);
+    let rec_floor = uefi.unwrap_or(0).max(c.min).max(1);
     let selected = select_recovery(&c.recovery, uefi, c.min);
     let rel05 = (c.dev == Dev::Verified).then(|| step(&obs, HEALTH_LIST_1));
-    // Verified identity with an intact anchor: REL-05 unchanged, bit for bit.
+    // Verified identity with an intact anchor: REL-05, gated by decision 4.
     if let Some(rel) = rel05 {
         if rel.outcome != Outcome::Halt(Halt::TpmAnchor) {
-            assert_eq!(*plan, rel, "Verified differs from REL-05: {}", ctx());
+            check_verified(c, &rel, plan, uefi, &ctx());
             return;
         }
     }
@@ -265,11 +265,20 @@ fn check(c: &Case, plan: &Plan) {
             // PCR 13: CLOSED wherever TCG2 may be present; never OPEN.
             let extend = (c.dev != Dev::Absent).then_some(Phase::Closed);
             assert_eq!(h.extend, extend, "PCR 13 rule: {}", ctx());
+            // BootInfo carries the class of every non-Verified handover.
+            let expect_class = match c.dev {
+                Dev::Unenrolled => Some(TpmClass::Unenrolled),
+                Dev::Mismatch => Some(TpmClass::Mismatch),
+                _ => class.or(named),
+            };
+            assert!(expect_class.is_some(), "{}", ctx());
+            assert_eq!(h.class, expect_class, "handover class: {}", ctx());
             if h.mode == Mode::Recovery {
                 // Lowest qualifying recovery slot, never below the recovery floor.
                 let v = c.recovery[usize::from(h.slot)].unwrap_or_else(|| panic!("{}", ctx()));
                 assert_eq!((v.version, v.digest), (h.version, h.digest), "{}", ctx());
                 assert!(h.version >= rec_floor, "recovery below floor: {}", ctx());
+                assert_eq!(plan.floor, rec_floor, "plan floor: {}", ctx());
                 for (i, o) in c.recovery.iter().enumerate() {
                     if let Some(o) = o.filter(|o| o.version >= rec_floor) {
                         assert!(
@@ -332,6 +341,69 @@ fn check(c: &Case, plan: &Plan) {
             failed.extend_failed();
             assert_eq!(failed, *plan, "extend on a halt: {}", ctx());
         }
+    }
+}
+
+/// The Verified class: REL-05 unchanged unless a floor raise or a trial start
+/// lacks a qualifying recovery image (owner decision 4).
+fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &str) {
+    let ok = |v: u64| may_raise_floor(&c.recovery, uefi, c.min, v);
+    let raises = |p: &Plan| -> Vec<u64> {
+        p.writes
+            .iter()
+            .filter_map(|w| match *w {
+                Write::UefiFloor(v) if Some(v) > uefi => Some(v),
+                _ => None,
+            })
+            .collect()
+    };
+    let trial = |p: &Plan| match p.outcome {
+        Outcome::Handover(Handover {
+            mode: Mode::Trial(b),
+            ..
+        }) => Some(b.version),
+        _ => None,
+    };
+    // Every planned raise and trial has a recovery image at its version.
+    for v in raises(plan).into_iter().chain(trial(plan)) {
+        assert!(ok(v), "raise or trial to {v} without recovery: {ctx}");
+    }
+    if let Outcome::Handover(h) = plan.outcome {
+        assert_eq!(h.class, None, "{ctx}");
+    }
+    let held: Vec<u64> = raises(rel)
+        .into_iter()
+        .chain(trial(rel))
+        .filter(|&v| !ok(v))
+        .collect();
+    if held.is_empty() {
+        assert_eq!(*plan, *rel, "Verified differs from REL-05: {ctx}");
+        return;
+    }
+    let marked = plan
+        .markers
+        .iter()
+        .any(|m| matches!(m, Marker::RecoveryNotInstalled(v) if held.contains(v)));
+    assert!(marked, "held without a marker: {ctx}");
+    assert!(trial(plan).is_none(), "{ctx}");
+    assert!(
+        !plan
+            .writes
+            .iter()
+            .any(|w| matches!(w, Write::IncrementGen { .. })),
+        "{ctx}"
+    );
+    if raises(rel).iter().any(|&v| !ok(v)) {
+        assert!(plan.writes.is_empty(), "held raise wrote: {ctx}");
+    }
+    let tpm_floor = c.store.floor_value();
+    assert!(
+        plan.floor >= c.store.uefi.max(tpm_floor),
+        "floor lowered: {ctx}"
+    );
+    if let Outcome::Handover(h) = plan.outcome {
+        assert_eq!((h.mode, h.version), (Mode::KnownGood, plan.floor), "{ctx}");
+        assert_eq!(h.extend, Some(Phase::Closed), "{ctx}");
     }
 }
 
@@ -460,6 +532,10 @@ fn product_marker_strings() {
             },
             "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3",
         ),
+        (
+            Marker::RecoveryNotInstalled(2),
+            "BOOT:RECOVERY:NOT_INSTALLED:2",
+        ),
     ];
     for (m, s) in cases {
         assert_eq!(m.to_string(), s);
@@ -487,7 +563,7 @@ fn recovery_selection_install_and_retire_rules() {
             let slots = [a, b];
             for uefi in [None, Some(1), Some(2), Some(3), Some(4)] {
                 for min in 0..=3 {
-                    let floor = uefi.unwrap_or(0).max(min);
+                    let floor = uefi.unwrap_or(0).max(min).max(1);
                     let q: Vec<(u64, u8)> = slots
                         .iter()
                         .enumerate()
@@ -510,10 +586,17 @@ fn recovery_selection_install_and_retire_rules() {
                             // No qualifying slot: the lower index.
                             None => assert_eq!(t, Some(0)),
                         }
+                        // `None`: a qualifying slot already has a version >= v.
+                        if t.is_none() {
+                            assert!(sel.is_some_and(|(_, s)| s.version >= v));
+                        }
                     }
                     for to in 0..=MAX_VERSION + 1 {
                         let lowered = uefi.is_some_and(|u| to < u);
-                        let qualifies = slots.iter().flatten().any(|s| s.version >= to.max(min));
+                        let qualifies = slots
+                            .iter()
+                            .flatten()
+                            .any(|s| s.version >= to.max(min).max(1));
                         assert_eq!(
                             may_raise_floor(&slots, uefi, min, to),
                             !lowered && qualifies
@@ -730,4 +813,69 @@ fn recovery_install_survives_power_loss_at_every_stage() {
         assert_eq!((twice.uefi, fin.1.version), (Some(to + 1), to + 1));
         assert!(floor < to);
     }
+}
+
+/// Review F1 (owner decision 4): a confirmed trial whose release has no
+/// recovery image is not finalized; nothing is written and v1 boots. With
+/// the recovery image installed, REL-05 finalization runs unchanged.
+#[test]
+fn finalization_waits_for_a_qualifying_recovery_image() {
+    let store = Store::pending(1, 2, true);
+    let disk: Disk = [Some((1, 0)), Some((2, 0))];
+    let obs = observe(&store, &disk, 0, Dev::Verified);
+    let rec_old = [view(Some((1, 0))), None];
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1);
+    assert!(plan.writes.is_empty(), "{plan:?}");
+    assert!(has(&plan, Marker::RecoveryNotInstalled(2)), "{plan:?}");
+    let Outcome::Handover(h) = plan.outcome else {
+        panic!("{plan:?}")
+    };
+    assert_eq!(
+        (h.slot, h.version, h.mode, h.class),
+        (0, 1, Mode::KnownGood, None)
+    );
+    let rec_new = [view(Some((1, 0))), view(Some((2, 0)))];
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_new, 1);
+    assert_eq!(plan, step(&obs, HEALTH_LIST_1));
+    assert!(plan.writes.iter().any(|w| *w == Write::UefiFloor(2)));
+    // A trial start to v2 from IDLE waits the same way.
+    let idle = Store::provisioned(1, 1);
+    let obs = observe(&idle, &disk, 0, Dev::Verified);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &rec_old, 1);
+    assert!(plan.writes.is_empty() && has(&plan, Marker::RecoveryNotInstalled(2)));
+    assert!(
+        matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::KnownGood && h.version == 1)
+    );
+}
+
+/// Review N2: `Tpm::Fault` covers an ACPI `TPM2` table without TCG2, where
+/// the executor cannot extend and reports the extend as failed. That ends
+/// in `BOOT:FAIL:TPM_EXTEND`: no write, no handover.
+#[test]
+fn fault_with_a_failed_extend_halts_without_a_write() {
+    let store = Store::provisioned(1, 1);
+    let disk: Disk = [Some((1, 0)), None];
+    let mut plan = product_step(
+        &observe(&store, &disk, 0, Dev::Fault),
+        HEALTH_LIST_1,
+        false,
+        &[view(Some((1, 0))), None],
+        1,
+    );
+    assert!(matches!(plan.outcome, Outcome::Handover(h) if h.extend == Some(Phase::Closed)));
+    plan.extend_failed();
+    assert_eq!(plan.outcome, Outcome::Halt(Halt::TpmExtend));
+    assert!(has(&plan, Marker::FailTpmExtend) && plan.writes.is_empty());
+}
+
+/// Review N3 and N6: a version-0 recovery image never qualifies, even with a
+/// compiled-in minimum of 0; an already installed version is not rewritten.
+#[test]
+fn recovery_floor_is_at_least_one_and_installs_are_not_repeated() {
+    let zero = [view(Some((0, 0))), None];
+    assert_eq!(select_recovery(&zero, None, 0), None);
+    assert!(!may_raise_floor(&zero, None, 0, 0));
+    let installed = [None, view(Some((2, 0)))];
+    assert_eq!(install_target(&installed, Some(2), 1, 2), None);
+    assert!(may_raise_floor(&installed, Some(1), 1, 2));
 }
