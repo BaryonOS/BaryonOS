@@ -681,14 +681,17 @@ class WorkflowContractTests(unittest.TestCase):
         names = [step.get("name", "") for step in steps]
         check = steps[names.index("Check the release version registry with the base copy of the checker")]
         self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
-        self.assertEqual(check["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
         self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
                                         "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}",
                                         "GIT_DIR": "${{ github.workspace }}/.git"})
         self.assertNotIn("continue-on-error", check)
         self.assertNotIn("${{", check["run"])
         self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
-        self.assertIn("failing closed", check["run"])
+        lines = [line.strip() for line in check["run"].splitlines()]
+        guard = lines.index('if ! git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"; then')
+        # An unreadable base checker must stop the step, not just print a message.
+        self.assertIn("exit 1", lines[guard + 1:lines.index("fi", guard)])
+        self.assertEqual(check["if"], "${{ !cancelled() && steps.base.outcome == 'success' }}")
         # Exact last line: an appended "|| true" or second command must fail the test.
         self.assertEqual(check["run"].strip().splitlines()[-1],
                          'python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"')

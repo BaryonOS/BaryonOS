@@ -33,6 +33,7 @@ jobs:
     # and later deleted is still refused. It runs beside the required gates (which stay independent,
     # see test_required_gates_are_unfiltered_and_independent) and needs about a minute; merge-hold
     # blocks on its failure. Generic formats only; findings name commit, file, line and rule, never the value.
+    # The same job also checks the release version registry (#1269) against the trusted base.
     name: privacy-commits
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -68,7 +69,8 @@ jobs:
           fi
           python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"
       - name: Check the release version registry with the base copy of the checker
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        # Runs even when the privacy scan above failed, so both verdicts are always reported.
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
         # #1269 option A: append-only against the trusted base. On the merge-queue
         # commit this serialises concurrent releases: two queued pull requests that
         # both took the next version fail the strictly-increasing rule.
