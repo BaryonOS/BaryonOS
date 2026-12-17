@@ -180,6 +180,8 @@ pub struct Scene {
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
+    /// Pointer scale of the last drawn frame; see `set_pointer_role`.
+    pointer_drawn_scale: u32,
     drag: Option<(usize, i32, i32)>,
     pub moves: u64,
     pub switches: u64,
@@ -318,6 +320,7 @@ impl Scene {
             retired: [false; WINDOWS],
             pointer: (width / 2, height / 2),
             pointer_role: cursor::Role::Default,
+            pointer_drawn_scale: scale * cursor::SCALE_ONE,
             drag: None,
             moves: 0,
             switches: 0,
@@ -1845,6 +1848,12 @@ impl Scene {
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
         // An app may hide the pointer only while keep-pointer-visible is off
         // (ADR-CURSOR-APP-ROLE-20261217 item 8).
+        // A pointer-size change may shrink the pointer outside the settings
+        // panel damage; erase the whole frame once (a rare user action).
+        if self.pointer_scale() != self.pointer_drawn_scale {
+            self.pointer_drawn_scale = self.pointer_scale();
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         let role = if role == cursor::Role::Hidden && self.shell.pointer.1 {
             cursor::Role::Default
         } else {

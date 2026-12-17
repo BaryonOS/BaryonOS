@@ -150,6 +150,33 @@ fn hidden_shows_only_while_keep_pointer_visible_is_off() {
     scene.shell.pointer.1 = true;
     scene.set_pointer_role(Role::Hidden, &mut damage);
     assert_eq!(scene.pointer_role(), Role::Default);
+    // Turning the setting on while hidden restores the pointer on the next
+    // frame, without the app sending a new role.
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    while damage.next_tile().is_some() {}
+    scene.shell.pointer.1 = true;
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Default);
+    assert!(damage.has_pending());
+}
+
+#[test]
+fn a_pointer_size_change_erases_the_old_pointer_anywhere() {
+    let (mut scene, mut damage) = fresh();
+    scene.shell.pointer.0 = PointerSize::ExtraLarge;
+    scene.set_pointer_role(Role::Default, &mut damage);
+    while damage.next_tile().is_some() {}
+    // Shrinking marks the whole frame once, so no larger pointer remains.
+    scene.shell.pointer.0 = PointerSize::Standard;
+    scene.set_pointer_role(Role::Default, &mut damage);
+    let mut tiles = 0;
+    while damage.next_tile().is_some() {
+        tiles += 1;
+    }
+    assert_eq!(tiles, W.div_ceil(32) * H.div_ceil(8));
+    scene.set_pointer_role(Role::Default, &mut damage);
+    assert!(!damage.has_pending(), "only once per change");
 }
 
 #[test]
