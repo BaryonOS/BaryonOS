@@ -556,6 +556,16 @@ LIC-08 on real boards stay deferred until physical testing is authorised.
   Dir. 2011/83/EU for the binding and the gate?
 - **CQ-7:** What enforceable wording and objective criteria fit "lifetime
   updates" (S-4, Q-15)?
+- **CQ-8:** The resale reissue (item 7) needs a release statement that the
+  seller's device signs. When that device is dead or its motherboard has
+  failed, the seller cannot produce one, although the old copy is already
+  unusable. Must a second route exist for that case to respect *UsedSoft*
+  (E-1), and what proof may it require?
+- **CQ-9:** After a second firmware-TPM change in one counter epoch, the
+  full environment returns only through the conformity reissue, which needs
+  the licensor (item 5). Is that compatible with the conformity duties of
+  Dir. (EU) 2019/770 (E-4) and with owner decision T-1, which forbids losing
+  entitlements through a technical failure?
 
 **Consequences:**
 - The device licence design draft keeps sections 1, 2, 4 and 5 as legal
