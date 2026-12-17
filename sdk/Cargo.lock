@@ -170,6 +170,9 @@ dependencies = [
 [[package]]
 name = "destination-core"
 version = "0.1.0"
+dependencies = [
+ "volume-core",
+]
 
 [[package]]
 name = "destination-native"
@@ -354,6 +357,7 @@ dependencies = [
  "destination-core",
  "destination-native",
  "nieuw-os-sdk-runtime",
+ "volume-core",
 ]
 
 [[package]]

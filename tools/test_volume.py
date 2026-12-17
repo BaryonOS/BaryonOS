@@ -38,7 +38,9 @@ under tests/ fall outside that fingerprint, so they are frozen separately and
 re-checked before the verdict.
 S09 R5 on a blank disk-1 destination scope: dest-format, its red control,
 the revoke and closed facility-loss boots, and dest-grant-once (N32: no grant
-on the destination scope after both dest exits) with its red twin.
+on the destination scope after both dest exits) with its red twin, and
+dest-export (the export stage's archive sealed into a destination entry
+through the S09-DESTINATION-SERVICE.md 4.3 grant) with its red twin.
 Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
@@ -90,7 +92,11 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         # TEST-only facility loss: read-only INFO, with kernel-owned endpoint evidence.
         ("dest-format-revoke", None), ("dest-format-closed", None),
         # N32: no grant on the destination scope after both dest exits, and its red twin.
-        ("dest-grant-once", None), ("dest-grant-once-red", None)]
+        ("dest-grant-once", None), ("dest-grant-once-red", None),
+        # S09 R5 dest-export: the export stage's archive through the 4.3 grant
+        # into a sealed destination entry, and its red twin (4.1/4.2 exception
+        # widened to the dialog).
+        ("dest-export", "archive-export"), ("dest-export-red", None)]
 
 
 def main() -> int:

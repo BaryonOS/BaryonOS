@@ -2,7 +2,8 @@
 """Build the S09 R5 dest-service and dest-dialog; this never boots or grants capabilities.
 
 The only accepted Cargo feature lists come from `tools/build.py` (B's G1).
-The facility-loss feature is restricted to the two negative kernel profiles.
+The facility-loss feature is restricted to the two negative kernel profiles,
+the export feature to the two dest-export profiles.
 """
 from __future__ import annotations
 import json
@@ -17,7 +18,8 @@ from common import environment as toolchain_environment
 
 BASE_FEATURES = "destination-native/test-dest-id"
 LOSS_FEATURES = BASE_FEATURES + ",facility-loss-test"
-ACCEPTED = (BASE_FEATURES, LOSS_FEATURES)
+EXPORT_FEATURES = BASE_FEATURES + ",export-test"
+ACCEPTED = (BASE_FEATURES, LOSS_FEATURES, EXPORT_FEATURES)
 
 
 def main() -> int:

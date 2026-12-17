@@ -9,6 +9,7 @@ kernel profile counts itself (`DEST:IO:*`, `DEST:HANDLES:*`, note section 5).
 from __future__ import annotations
 
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -23,7 +24,8 @@ assert len(TEST_ID) == dd.ID
 # Disk-1 scope of the profile (note section 5): canaries on both sides.
 SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
-FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS")
+FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS",
+         "DEST:CASE:dest-export:PASS")
 # Kernel-counted evidence (note section 5). READS: the blank check reads all
 # 2040 scope sectors and the mount check the 16-sector catalog area, each
 # sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
@@ -46,7 +48,7 @@ def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
     numbers, flags = {}, set()
     for line in stdout.splitlines():
         line = line.strip()
-        match = re.fullmatch(r"(DEST:[A-Z_:]+=)([0-9]+)", line)
+        match = re.fullmatch(r"(DEST:[A-Z0-9_:]+=)([0-9]+)", line)
         if match:
             if match.group(1) in numbers:
                 raise ValueError(f"duplicate evidence {match.group(1)}")
@@ -161,6 +163,107 @@ def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: byt
                        "DEST:FACILITY:HANDLED=": 1,
                        "DEST:FACILITY:LATCHED=": 0})
     problems += _compare(stdout, common)
+    return problems
+
+
+# S09 R5 dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the label the
+# test-only portal gives its one entry, and the destination wire's APPEND bound.
+EXPORT_LABEL = b"dest-export"
+APPEND_BYTES = 160
+# Rights masks of the 4.3 grant (SEND 1, RECV 2, TRANSFER 8, REVOKE 16;
+# BLOCK_READ 1): service RECV on lanes 1-3 and SEND on the portal's reply
+# endpoint; dialog SEND|TRANSFER|REVOKE on each lane and SEND on the hand-over
+# endpoint; portal RECV on its two endpoints, SEND on the volume ingress, RECV
+# on its volume reply endpoint and, after the hand-over, SEND on lane 1; the
+# volume service BLOCK_READ only; four portal handles at the grant.
+EXPORT_HANDLES = {"DEST:HANDLES:SERVICE:BLOCK=": 97, "DEST:HANDLES:SERVICE:CONTROL=": 2,
+                  "DEST:HANDLES:SERVICE:REPLY=": 1, "DEST:HANDLES:DRIVER:CONTROL=": 1,
+                  "DEST:HANDLES:DRIVER:REPLY=": 2, "DEST:HANDLES:SERVICE:COUNT=": 7,
+                  "DEST:HANDLES:DRIVER:COUNT=": 6, "DEST:HANDLES:SERVICE:LANE1=": 2,
+                  "DEST:HANDLES:SERVICE:LANE2=": 2, "DEST:HANDLES:SERVICE:LANE3=": 2,
+                  "DEST:HANDLES:SERVICE:PORTAL_REPLY=": 1, "DEST:HANDLES:DRIVER:LANE1=": 25,
+                  "DEST:HANDLES:DRIVER:LANE2=": 25, "DEST:HANDLES:DRIVER:LANE3=": 25,
+                  "DEST:HANDLES:DRIVER:HANDOVER=": 1, "DEST:HANDLES:PORTAL:REPLY=": 2,
+                  "DEST:HANDLES:PORTAL:HANDOVER=": 2, "DEST:HANDLES:PORTAL:VOLUME_SEND=": 1,
+                  "DEST:HANDLES:PORTAL:VOLUME_REPLY=": 2, "DEST:HANDLES:VOLUME:BLOCK=": 1,
+                  "DEST:HANDLES:PORTAL:COUNT=": 4, "DEST:HANDLES:PORTAL:LANE=": 1}
+
+
+# Refused (process, handle value) probes of the 4.3 reach matrix: four
+# processes times 22 values, less the 57 pairs that name a live handle.
+EXPORT_PROBES = 31
+
+
+def export_order(target: int) -> tuple[int, int]:
+    """The two order words of dest-export: FORMAT as in dest-format, then the
+    one data run (D), FLUSH, the target catalog copy, FLUSH, the other copy,
+    FLUSH (2.7); `target` is the first sector of the copy written first."""
+    other = 4 - target
+    nibbles = ([0xF, 0, 1, 2, 3, 0xF, 4, 5, 6, 7, 0xF, 0xD, 0xF] + list(range(target, target + 4))
+               + [0xF] + list(range(other, other + 4)) + [0xF])
+    pack = lambda part: sum(n << 4 * (len(part) - 1 - i) for i, n in enumerate(part))
+    return pack(nibbles[:16]), pack(nibbles[16:])
+
+
+def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, reference: bytes | None) -> list[str]:
+    """dest-export: the portal's sealed entry holds exactly the archive the
+    export stage stored on disk 0, the catalog records it as the one entry,
+    and every kernel count matches the 4.3 grant and the 2.7 commit order."""
+    if not reference:
+        return ["no reference archive from the export stage"]
+    length, sectors = len(reference), -(-len(reference) // dd.SECTOR)
+    appends = -(-length // APPEND_BYTES)
+    problems = [] if exit_code == 33 else [f"raw exit {exit_code}, not 33"]
+    numbers, flags = markers(stdout)
+    problems += [f"missing {flag}" for flag in (FLAGS[0], "DEST:CASE:dest-export:PASS") if flag not in flags]
+    trailer = struct.unpack("<Q", reference[-8:])[0]
+    want = {"DEST:CATALOG:SEQ=": 2, "DEST:ENTRIES=": 1, "DEST:NEXT_FREE=": dd.DATA_START + sectors,
+            "DEST:DENIALS=": 0, "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": SCOPE_SECTORS,
+            "DEST:DIALOG:ENTRIES=": 1, "DEST:DIALOG:NEXT_FREE=": dd.DATA_START + sectors,
+            "DEST:IO:WRITES=": 16 + sectors, "DEST:IO:FLUSHES=": 6, "DEST:IO:DATA_SECTORS=": sectors,
+            # dest-format's reads plus the SEAL readback of the data run (2.7).
+            "DEST:IO:READS=": (SCOPE_SECTORS + 16 + sectors) * 4, "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES,
+            "DEST:IO:SERVICE_REPLIES=": 5, "DEST:IO:DIALOG_SENDS=": 5, "DEST:IO:HANDOVERS=": 1,
+            "DEST:IO:PORTAL_REPLIES=": 2 + appends, "DEST:IO:PORTAL_LANE_SENDS=": 2 + appends,
+            "DEST:EXPORT:ENTRY=": 1, "DEST:EXPORT:LENGTH=": length, "DEST:EXPORT:TRAILER=": trailer,
+            **EXPORT_HANDLES}
+    problems += [f"{key} is {numbers.get(key)}, expected {value}"
+                 for key, value in want.items() if numbers.get(key) != value]
+    order = (numbers.get("DEST:IO:ORDER="), numbers.get("DEST:IO:ORDER2="))
+    if order not in (export_order(0), export_order(4)):
+        problems.append(f"write order {order} is not FORMAT, data, target copy, other copy")
+    if not numbers.get("DEST:IO:PORTAL_VOLUME_SENDS="):
+        problems.append("the portal sent no volume request")
+    if len(before) != DISK_SECTORS * dd.SECTOR or len(after) != len(before):
+        return problems + [f"image size {len(after)} / {len(before)}"]
+    lo, hi = SCOPE_FIRST * dd.SECTOR, (SCOPE_FIRST + SCOPE_SECTORS) * dd.SECTOR
+    if not dd._zero(before[lo:hi]):
+        problems.append("input scope not blank before FORMAT")
+    if after[:lo] != before[:lo] or after[hi:] != before[hi:]:
+        problems.append("canary sectors outside the scope changed")
+    scope = after[lo:hi]
+    result = dd.mount(scope[:dd.AREA], SCOPE_SECTORS)
+    if result["state"] != "mounted":
+        return problems + [f"mount state {result['state']}, expected mounted"]
+    catalog = result["catalog"]
+    record = {"id": 1, "first": dd.DATA_START, "length": length, "sectors": sectors,
+              "end": dd.DATA_START + sectors, "trailer": trailer, "sealed_sequence": 2,
+              "label": EXPORT_LABEL.hex()}
+    expected = {"sequence": 2, "entries": [record], "next_free": dd.DATA_START + sectors, "next_entry_id": 2,
+                "formatted_sectors": SCOPE_SECTORS, "destination_id": TEST_ID.hex()}
+    problems += [f"catalog {key} is {catalog.get(key)!r}, expected {value!r}"
+                 for key, value in expected.items() if catalog.get(key) != value]
+    if scope[:dd.COPY] != scope[dd.COPY:2 * dd.COPY]:
+        problems.append("catalog copies A and B differ")
+    if not dd._zero(scope[2 * dd.COPY:dd.AREA]):
+        problems.append("reserved scope sectors 8-15 not zero")
+    extent = scope[dd.AREA:dd.AREA + sectors * dd.SECTOR]
+    if extent[:length] != reference:
+        problems.append("the extent differs from the export stage's archive")
+    if not dd._zero(extent[length:]):
+        problems.append("extent tail padding is not zero")
+    if scope[dd.AREA + sectors * dd.SECTOR:] != before[lo + dd.AREA + sectors * dd.SECTOR:hi]:
+        problems.append("scope sectors past the extent changed")
     return problems
 
 

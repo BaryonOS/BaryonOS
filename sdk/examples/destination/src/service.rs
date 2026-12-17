@@ -2,12 +2,18 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 //! S09 R5 ring-3 destination service of kernel case 34 (S09-R5-DEST-FORMAT.md
-//! section 4). It holds the disk-1 block scope, RECV on the control lane and
-//! SEND on the driver's reply endpoint, and no `Entropy` handle: FORMAT draws
-//! the fixed test ID (`test-dest-id`). All policy lives in `destination-core`.
+//! section 4) and of `dest-export` (S09-DESTINATION-SERVICE.md 4.3). It holds
+//! the disk-1 block scope, RECV on the control lane (and, for `dest-export`,
+//! on the three operation lanes), SEND on the dialog's and the portal's reply
+//! endpoints, and no `Entropy` handle: FORMAT draws the fixed test ID
+//! (`test-dest-id`). SEAL and VERIFY run the production archive verifier
+//! (`volume_core::archive::verify`). All policy lives in `destination-core`.
 //!
 //! Startup words (set by the kernel manifest): 48 block, 56 control RECV,
-//! 64 reply SEND, 160 driver PID, 464 end-of-run gate (no authority). Report
+//! 64 reply SEND, 160 portal PID (the driver's in `dest-format`), 464
+//! end-of-run gate (no authority). `dest-export` (4.3) adds 72 SEND on the
+//! portal's reply endpoint and 80, 88, 96 RECV on operation lanes 1-3; a
+//! profile without them leaves those words 0, an invalid handle. Report
 //! words (read by the kernel, which prints them under fixed labels, B's D4):
 //! 600 sequence, 608 entries, 616 next_free, 624 denials, 632 fixed-ID flag,
 //! 640 formatted sectors, 648 requests handled; 40 status 1 on a clean end.
@@ -19,9 +25,10 @@ compile_error!("dest-service is only for the Baryon OS x86_64-unknown-none targe
 mod support;
 
 use destination_core::{
+    archive_verifier::ScratchVerifier,
     device::{Broker, Request},
-    service::{Env, Facility, Meta, Service, Source, Summary, Verifier},
-    wire::{self, SIZE},
+    service::{Env, Facility, Meta, Service},
+    wire::{self, LANES, SIZE},
     Status, SECTOR,
 };
 use destination_native::TestId;
@@ -35,6 +42,10 @@ const SCOPE: u64 = 2040;
 const POLL_LIMIT: usize = 200_000;
 /// Message tag of both directions; the endpoint, not the tag, is the authority.
 const TAG: u64 = 1;
+/// Private, zeroed 64 KiB RW/NX heap the kernel maps for every process
+/// before entry; the service's only use is the archive verifier's scratch.
+const HEAP: usize = 0x6000_0000;
+const _: () = assert!(volume_core::MAX_LENGTH == 0x10000);
 
 fn stop(code: i64) -> ! {
     support::put(232, code as u64);
@@ -131,14 +142,6 @@ impl Broker for NativeBroker {
     }
 }
 
-/// `dest-format` runs no EXPORT or RESTORE, so nothing is ever verified.
-struct NoVerifier;
-impl Verifier for NoVerifier {
-    fn verify(&mut self, _: &mut dyn Source) -> Result<Summary, Status> {
-        Err(Status::Io)
-    }
-}
-
 fn report(service: &Service, handled: u64) {
     let catalog = service.catalog();
     for (offset, value) in [
@@ -162,22 +165,40 @@ pub extern "C" fn _start() -> ! {
     }
     let control = ReceiveEndpoint::from_handle(handle(support::word(56)));
     let reply = SendEndpoint::from_handle(handle(support::word(64)));
-    let driver = support::word(160);
+    // Lane 0 is the control lane; lanes 1-3 exist only where granted.
+    let mut lanes = [None; LANES];
+    lanes[wire::CONTROL] = Some(control);
+    for (lane, offset) in [(1, 80), (2, 88), (3, 96)] {
+        lanes[lane] = Handle::from_raw(support::word(offset))
+            .ok()
+            .map(ReceiveEndpoint::from_handle);
+    }
+    let portal_reply = Handle::from_raw(support::word(72))
+        .ok()
+        .map(SendEndpoint::from_handle);
+    let portal = support::word(160);
     let mut broker = NativeBroker {
         device: BlockDevice::from_handle(handle(support::word(48))),
         pending: None,
     };
-    let mut service = Service::boot(SCOPE, driver, &mut broker);
-    serve(&mut service, &mut broker, control, reply)
+    let mut service = Service::boot(SCOPE, portal, &mut broker);
+    serve(&mut service, &mut broker, lanes, reply, portal_reply)
 }
 
 #[inline(never)]
 fn serve(
     service: &mut Service,
     broker: &mut NativeBroker,
-    control: ReceiveEndpoint,
+    lanes: [Option<ReceiveEndpoint>; LANES],
     reply: SendEndpoint,
+    portal_reply: Option<SendEndpoint>,
 ) -> ! {
+    // SAFETY: the kernel maps HEAP..HEAP+64 KiB private, zeroed RW/NX for this
+    // process before entry and nothing else here uses it; this is the only
+    // reference, held for the rest of the run on one thread.
+    let scratch = unsafe { &mut *(HEAP as *mut [u8; volume_core::MAX_LENGTH]) };
+    let mut verifier = ScratchVerifier(scratch);
+    let mut next = 0;
     let mut handled = 0;
     let mut facility = ReplyProbe {
         endpoint: reply,
@@ -192,10 +213,16 @@ fn serve(
             support::put(40, 1);
             native::exit(0);
         }
-        let Ok(message) = native::receive(control) else {
+        // One request at a time over all lanes, round robin (4.3).
+        let Some((lane, message)) = (0..LANES).find_map(|offset| {
+            let lane = (next + offset) % LANES;
+            let message = native::receive(lanes[lane]?).ok()?;
+            Some((lane, message))
+        }) else {
             let _ = native::yield_now();
             continue;
         };
+        next = (lane + 1) % LANES;
         let mut body = [0; SIZE];
         let payload = message.payload();
         if payload.len() != SIZE || message.tag() != TAG {
@@ -208,13 +235,13 @@ fn serve(
         }
         body.copy_from_slice(payload);
         let meta = Meta {
-            lane: wire::CONTROL,
+            lane,
             sender_pid: message.sender(),
             cap_count: message.cap_count() as u32,
         };
         let mut env = Env {
             broker: &mut *broker,
-            verifier: &mut NoVerifier,
+            verifier: &mut verifier,
             entropy: &mut TestId,
             facility: &mut facility,
         };
@@ -245,7 +272,14 @@ fn serve(
             }
         }
         if let Some(bytes) = outcome.reply {
-            send(reply, &bytes, service.facility_lost());
+            // Control replies go to the dialog, lane replies to the portal;
+            // the core suppresses every lane reply to another sender (2.2).
+            let target = if lane == wire::CONTROL {
+                reply
+            } else {
+                portal_reply.unwrap_or_else(|| stop(-1))
+            };
+            send(target, &bytes, service.facility_lost());
         }
     }
 }

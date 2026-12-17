@@ -180,7 +180,8 @@ fn real_archive() -> Vec<u8> {
         100,
     );
     c.collection(0, 1, 0, b"Werk").unwrap();
-    c.write(0, 0, b"Notes", 300, |at, b| b.fill(at as u8)).unwrap();
+    c.write(0, 0, b"Notes", 300, |at, b| b.fill(at as u8))
+        .unwrap();
     c.write(1, 0, b"Plan", 3000, |at, b| b.fill((at / 7) as u8))
         .unwrap();
     let mut out = Bytes(Vec::new());
@@ -223,12 +224,23 @@ fn export_seals_a_real_archive_in_the_commit_order() {
     // copy, barrier 3. After FORMAT both copies hold sequence 1; the target
     // is the copy the selection names.
     let data: Vec<_> = (16..16 + sectors).map(Some).collect();
-    let (first, second) = (h.disk.log[sectors as usize + 1], h.disk.log[sectors as usize + 6]);
+    let (first, second) = (
+        h.disk.log[sectors as usize + 1],
+        h.disk.log[sectors as usize + 6],
+    );
     let target = if first == Some(0) { 0 } else { 4 };
     let copy = |at: u64| (at..at + 4).map(Some).collect::<Vec<_>>();
     assert_eq!(
         h.disk.log,
-        [data, vec![None], copy(target), vec![None], copy(4 - target), vec![None]].concat(),
+        [
+            data,
+            vec![None],
+            copy(target),
+            vec![None],
+            copy(4 - target),
+            vec![None]
+        ]
+        .concat(),
         "{first:?} {second:?}"
     );
 }

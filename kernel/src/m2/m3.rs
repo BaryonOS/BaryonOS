@@ -1011,9 +1011,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         1 => include_bytes!(env!("NOS_DEST_SERVICE_ELF")),
         #[cfg(feature = "test-volume-dest-format")]
         2 => include_bytes!(env!("NOS_DEST_DIALOG_ELF")),
+        // S09 R5 case 39: the test-only export portal (spec 4.3).
+        #[cfg(feature = "test-volume-dest-export")]
+        3 => include_bytes!(env!("NOS_DEST_PORTAL_ELF")),
         #[cfg(not(feature = "test-volume-dest-format"))]
         1 | 2 => VOLUME_APP_ELF,
-        _ => panic!("native volume profile has one service and two apps"),
+        _ => panic!("native volume profile has one service and two apps (three in case 39)"),
     }
 }
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
@@ -1274,6 +1277,9 @@ impl State {
             4
         } else if cfg!(feature = "native-ai-artifact-load") {
             // ai_artifact::SLOTS: the R3c load sub-feature adds the filler.
+            4
+        } else if cfg!(feature = "test-volume-dest-export") {
+            // S09 R5 case 39: the volume service, dest service, dialog, portal.
             4
         } else if cfg!(feature = "milestone-m4") {
             3
