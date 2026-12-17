@@ -975,9 +975,10 @@ jobs:
     # Keep it alongside the product smoke, two-boot cold UI check (180 s) and the
     # VM-FR swTPM boot (about 15 s locally; --timeout 300 in an 8-minute step) and
     # the parallel 1080p/800x600 product legs (#1209, about 3 min; 15-minute step).
-    # Measured 4-5 min on main; 45 covers the worst-case sum of the step timeouts
-    # (12 + 5 + 8 + 15 min) plus setup, so a slow step never cuts the evidence steps.
-    timeout-minutes: 45
+    # Measured 4-5 min on main; 57 covers the worst-case sum of the step timeouts
+    # (relink 12 + settings write-fail 12 + 5 + 8 + 15 min) plus setup, so a slow
+    # step never cuts the evidence steps.
+    timeout-minutes: 57
     strategy:
       fail-fast: false
       matrix:
@@ -1110,6 +1111,13 @@ jobs:
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
           wait "$resolve_pid"
+          if [ "$smoke_status" = 0 ]; then
+            # #1198: the same product image on a seeded disk whose only settings record is unreadable.
+            python3 -B -u tools/run_window_session_net.py --case settings-unavailable \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/settings-unavailable.txt"
+          fi
           exit "$smoke_status"
       - name: Relink the settings service after a compositor fault (#1198 part D TEST profile)
         if: ${{ success() && matrix.scale == 1 }}
@@ -1128,6 +1136,23 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
+      - name: Refuse a settings write and show the older record (#1198 TEST profile)
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 12
+        # Own build tree, like relink. The settings service fails its first COMMIT;
+        # boot 1 must show the change as not saved and a cold boot 2 the older record.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-settings-fault"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-settings-fault \
+            2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail-build.txt"
+          python3 -B -u tools/run_window_session_net.py --case settings-write-fail \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1308,10 +1333,13 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem16-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem2-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-unavailable-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/window-session-net-relink-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-settings-fault/manifest.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-settings-fault/window-session-net-settings-write-fail-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}
@@ -1322,6 +1350,7 @@ jobs:
             build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json
             build/window-session-ci/normal/window-session-net-vgamem16-report.json
             build/window-session-ci/normal/window-session-net-vgamem2-report.json
+            build/window-session-ci/normal/window-session-net-settings-unavailable-report.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/net-resolve/manifest.json
@@ -1334,4 +1363,10 @@ jobs:
             build/window-session-ci/net-relink/run/*/serial.txt
             build/window-session-ci/net-relink/run/*/stderr.txt
             build/window-session-ci/net-relink/run/*/slirp.pcap
+            build/window-session-ci/net-settings-fault/manifest.json
+            build/window-session-ci/net-settings-fault/window-session-net-settings-write-fail-report.json
+            build/window-session-ci/net-settings-fault/run/*/serial.txt
+            build/window-session-ci/net-settings-fault/run/*/stderr.txt
+            build/window-session-ci/net-settings-fault/run/*/boot-1/serial.txt
+            build/window-session-ci/net-settings-fault/run/*/boot-1/stderr.txt
             build/window-session-ci/normal/product-cold/
