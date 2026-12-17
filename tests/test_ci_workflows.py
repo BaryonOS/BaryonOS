@@ -681,9 +681,10 @@ class WorkflowContractTests(unittest.TestCase):
             for step in job.get("steps", []):
                 run = step.get("run", "")
                 if "rustup toolchain install 1.100.0" in run:
+                    lines = [line.strip() for line in run.splitlines()]
                     with self.subTest(job=job_id):
-                        self.assertLess(run.index("rustup toolchain uninstall 1.100.0"),
-                                        run.index("rustup toolchain install 1.100.0"))
+                        self.assertLess(lines.index("rustup toolchain uninstall 1.100.0 || true"),
+                                        lines.index("rustup toolchain install 1.100.0 --profile minimal"))
 
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
