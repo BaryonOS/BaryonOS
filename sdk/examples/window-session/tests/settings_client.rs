@@ -683,7 +683,8 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 /// service did not store; only a stored record equal to the choice does.
 #[test]
 fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
-    let rows: [(&str, fn() -> Shell); 3] = [
+    type Row = (&'static str, fn() -> Shell);
+    let rows: [Row; 4] = [
         ("no record: the deferred GET and its retry time out", || {
             let mut shell = connected(UNAVAILABLE, 0);
             click_theme(&mut shell);
@@ -698,10 +699,16 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             click_theme(&mut shell);
             let (get, frame) = request(&mut shell);
             assert_eq!(get.op, proto::OP_GET);
-            assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+            let other = record(RecordTheme::Dark, 125, true, Contrast::High);
+            assert!(deliver(&mut shell, &frame, COMMITTED, other));
+            assert_eq!(
+                shell.settings().theme(),
+                Theme::Contrast,
+                "Light was dropped"
+            );
             assert_eq!(
                 shell.settings_report(),
-                committed_light() | settings::SHOWN | settings::NOT_SAVED
+                other | settings::SHOWN | settings::NOT_SAVED
             );
             shell
         }),
@@ -709,6 +716,8 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             let mut shell = connected(COMMITTED, committed_light());
             click_theme(&mut shell);
             let (set, frame) = request(&mut shell);
+            click_theme(&mut shell);
+            assert_eq!(shell.notice(), "", "a repeat of the change in flight");
             click_motion(&mut shell);
             assert!(shell.take_settings_request().is_none(), "one in flight");
             assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
@@ -716,6 +725,15 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
                 shell.settings_report(),
                 set.value | settings::SHOWN | settings::NOT_SAVED
             );
+            shell
+        }),
+        ("a refused SET, then its resync GET times out", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_motion(&mut shell);
+            let (set, frame) = request(&mut shell);
+            assert!(deliver(&mut shell, &frame, FAILED, set.value));
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            assert!(shell.settings_tick(1_000_000));
             shell
         }),
     ];

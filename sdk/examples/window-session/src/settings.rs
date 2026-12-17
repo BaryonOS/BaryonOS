@@ -649,9 +649,10 @@ pub enum Kind {
 /// 0 until a service reply is shown; then the SET1 value of the record the
 /// service confirmed (bytes 0 to 6), with `SHOWN`, plus `SHOWN_DEFAULTED` when
 /// the service had no saved record. Local defaults and failed requests never
-/// change the value. `NOT_SAVED`: the shell's last settings outcome is a
-/// requested change it could not confirm (its not-saved notice, unless the
-/// lockout countdown owns the notice); never set before the first reply.
+/// change the value. `NOT_SAVED`: a change the user requested is not yet
+/// confirmed by a stored record equal to it (the shell's not-saved notice,
+/// unless the lockout countdown owns the notice); a timeout or another read
+/// does not clear it. Never set before the first reply.
 /// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
 /// the schema-3 pointer fields.
 pub const REPORT: u64 = 928;

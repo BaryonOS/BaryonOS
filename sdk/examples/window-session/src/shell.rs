@@ -486,10 +486,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.set(notice);
             return;
         };
-        // The choice is kept until a stored record confirms it.
-        self.wanted = Some((theme, reduced_motion));
+        let choice = Some((theme, reduced_motion));
         match client.set(self.service_now, theme, reduced_motion) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            // A repeat of the change already in flight.
+            None if self.wanted == choice => {}
             // Deferred to a GET (no confirmed record) or refused (busy).
             other => {
                 if let Some((_, frame)) = other {
@@ -499,6 +500,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.set(UI.settings_not_saved);
             }
         }
+        // The choice is kept until a stored record confirms it.
+        self.wanted = choice;
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
