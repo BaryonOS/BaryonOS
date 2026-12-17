@@ -1015,6 +1015,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
+            prefix + "normal/window-session-net-vgamem16-report.json",
+            prefix + "normal/window-session-net-vgamem2-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "net-relink/manifest.json",
@@ -2557,6 +2559,27 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_product_display_legs_pin_1080p_and_the_fallback_beside_the_vm_fr_smoke(self):
+        """#1209 slice 1: the VM-FR smoke stays at the default 4 MiB; 16 and 2 MiB run as their own legs."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        legs = steps[names.index("Product display modes at 1920x1080 and the 800x600 fallback (#1209 slice 1)")]
+        smoke = steps[names.index("Check packaged network boot and the independent C4 resolve profile")]
+        vm_fr = steps[names.index("Boot the same product image on the VM-FR machine shape with a swTPM")]
+        # After packaging and the VM-FR boot, so a 1080p flake cannot skip them.
+        self.assertLess(names.index(vm_fr["name"]), names.index(legs["name"]))
+        self.assertEqual(legs["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", legs)
+        self.assertIn("for memory in 16 2; do", legs["run"])
+        self.assertIn('--display-memory "$memory"', legs["run"])
+        for keep in (smoke, vm_fr):  # both keep the 720p default
+            self.assertNotIn("--display-memory", keep["run"])
+        upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
+        for size in (16, 2):
+            report = f"build/window-session-ci/normal/window-session-net-vgamem{size}-report.json"
+            self.assertIn(report, upload["with"]["path"])
+            self.assertIn(report, upload["with"]["required-paths"])
+
     def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
         """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
@@ -3620,7 +3643,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "30")
+        self.assertEqual(self.job["timeout-minutes"], "45")
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
