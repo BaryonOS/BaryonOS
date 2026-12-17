@@ -17,6 +17,13 @@
 //! words (read by the kernel, which prints them under fixed labels, B's D4):
 //! 600 sequence, 608 entries, 616 next_free, 624 denials, 632 fixed-ID flag,
 //! 640 formatted sectors, 648 requests handled; 40 status 1 on a clean end.
+//!
+//! Stop codes (word 232, exit 2): a `Status` for a bad startup handle or ABI;
+//! a kernel code -1 to -11 for a failed reply send; -1 a lane reply without a
+//! portal endpoint or an unencodable reply; -12 a non-kernel SDK error; -13
+//! reply-send retries exhausted; -14 a dialog reply delivered after a latched
+//! facility loss; -15 a third refused dialog reply after that loss; -16 a
+//! receive error other than an empty lane.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("dest-service is only for the Baryon OS x86_64-unknown-none target");
@@ -216,8 +223,12 @@ fn serve(
         // One request at a time over all lanes, round robin (4.3).
         let Some((lane, message)) = (0..LANES).find_map(|offset| {
             let lane = (next + offset) % LANES;
-            let message = native::receive(lanes[lane]?).ok()?;
-            Some((lane, message))
+            match native::receive(lanes[lane]?) {
+                Ok(message) => Some((lane, message)),
+                // Again (-8) is the only empty-lane result; any other error is real.
+                Err(error) if error.is_again() => None,
+                Err(_) => stop(-16),
+            }
         }) else {
             let _ = native::yield_now();
             continue;
@@ -274,12 +285,14 @@ fn serve(
         if let Some(bytes) = outcome.reply {
             // Control replies go to the dialog, lane replies to the portal;
             // the core suppresses every lane reply to another sender (2.2).
-            let target = if lane == wire::CONTROL {
-                reply
+            // Check 1a probes only the dialog's reply endpoint, so its loss
+            // latch governs only control replies; portal replies always take
+            // the live-facility path, where a refusal stops the service.
+            if lane == wire::CONTROL {
+                send(reply, &bytes, service.facility_lost());
             } else {
-                portal_reply.unwrap_or_else(|| stop(-1))
-            };
-            send(target, &bytes, service.facility_lost());
+                send(portal_reply.unwrap_or_else(|| stop(-1)), &bytes, false);
+            }
         }
     }
 }

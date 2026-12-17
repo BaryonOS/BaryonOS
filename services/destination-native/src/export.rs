@@ -97,8 +97,13 @@ pub struct Upload<L> {
 }
 
 impl<L: Lane> Upload<L> {
-    /// CREATE with `label` under the grant `epoch` (request ID 1).
+    /// CREATE with `label` under the grant `epoch` (request ID 1). A label
+    /// longer than one request's `DATA` bytes is refused `Invalid` before
+    /// anything is encoded or sent.
     pub fn create(lane: L, epoch: u64, label: &[u8]) -> Result<Self, Status> {
+        if label.len() > DATA {
+            return Err(Status::Invalid);
+        }
         let mut upload = Self {
             lane,
             epoch,

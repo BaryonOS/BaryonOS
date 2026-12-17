@@ -22,7 +22,10 @@ mod support;
 use destination_core::wire::SIZE;
 #[cfg(any(feature = "facility-loss-test", feature = "export-test"))]
 use destination_core::wire::{self, Header};
-#[cfg(not(any(feature = "facility-loss-test", feature = "export-test")))]
+#[cfg(all(
+    any(not(feature = "facility-loss-test"), feature = "export-test"),
+    not(feature = "export-second")
+))]
 use destination_native::dialog::Failure;
 #[cfg(not(feature = "export-second"))]
 use destination_native::dialog::Script;
@@ -41,8 +44,8 @@ fn handle(raw: u64) -> Handle {
 }
 
 /// Codes: 1-4 a script failure (Echo, Status, Value, Done) at step 0-2 as
-/// 16 * code + step; 10 bad handle; 11 send; 12 no reply; 13 reply shape;
-/// 14 a reply that carried a handle (SG4).
+/// 16 * code + step (`script_code`); 10 bad handle; 11 send; 12 no reply;
+/// 13 reply shape; 14 a reply that carried a handle (SG4).
 fn fail(code: u64) -> ! {
     support::put(648, code);
     support::put(40, 2);
@@ -102,18 +105,28 @@ pub extern "C" fn _start() -> ! {
                 }
                 Ok(None) => {}
                 // T2: the script latched; stop on the first failure.
-                Err(failure) => fail(match failure {
-                    Failure::Echo(step) => 16 + u64::from(step),
-                    Failure::Status(step, _) => 32 + u64::from(step),
-                    Failure::Value(step) => 48 + u64::from(step),
-                    Failure::Done => 64,
-                }),
+                Err(failure) => fail(script_code(failure)),
             }
         }
         support::put(648, 0);
         support::put(456, 1);
         support::put(40, 1);
         native::exit(0)
+    }
+}
+
+/// 16 * kind + step of a script failure: 16-18 Echo, 32-34 Status, 48-50
+/// Value, 64 Done.
+#[cfg(all(
+    any(not(feature = "facility-loss-test"), feature = "export-test"),
+    not(feature = "export-second")
+))]
+fn script_code(failure: Failure) -> u64 {
+    match failure {
+        Failure::Echo(step) => 16 + u64::from(step),
+        Failure::Status(step, _) => 32 + u64::from(step),
+        Failure::Value(step) => 48 + u64::from(step),
+        Failure::Done => 64,
     }
 }
 
@@ -201,9 +214,10 @@ fn exchange(reply: ReceiveEndpoint, control: SendEndpoint, body: &[u8; SIZE]) ->
 /// 4.3): the FORMAT script, BIND of lane 1 for an export, SEND on that lane
 /// to the portal with the generation, then, after the kernel gate reports
 /// the portal's exit, INFO for the sealed entry. Extra startup words: 72 SEND
-/// on the portal's hand-over endpoint, 80 the lane-1 handle. Codes beyond the
-/// script's: 16 a script failure, 80 BIND refused, 81 INFO after the export
-/// not one entry.
+/// on the portal's hand-over endpoint, 80 the lane-1 handle. Codes beyond
+/// 10-14: 128 + `script_code` for a script failure (144-146, 160-162,
+/// 176-178, 192), 80 BIND refused, 81 INFO after the export not one entry,
+/// 82 no portal-exit gate within `POLL_LIMIT` yields.
 #[cfg(all(
     feature = "export-test",
     not(any(feature = "export-tail", feature = "export-second"))
@@ -215,7 +229,7 @@ fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
         match script.reply(&exchange(reply, control, &request)) {
             Ok(Some(report)) => formatted = report.formatted,
             Ok(None) => {}
-            Err(_) => fail(16),
+            Err(failure) => fail(128 + script_code(failure)),
         }
     }
     let request_id = 4;
@@ -238,9 +252,15 @@ fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
     if native::send(hand, &message).is_err() {
         fail(11);
     }
-    // The kernel's run timeout bounds this wait.
-    while support::word(464) != 1 {
-        let _ = native::yield_now();
+    let gate = (0..POLL_LIMIT).any(|_| {
+        let open = support::word(464) == 1;
+        if !open {
+            let _ = native::yield_now();
+        }
+        open
+    });
+    if !gate {
+        fail(82);
     }
     let request_id = 5;
     let info = exchange(
@@ -337,8 +357,8 @@ fn finish(
 /// 39's FORMAT, BIND and hand-over; once the portal sealed and probed (gate
 /// 1), UNBIND of lane 1 (phase 1); once the portal saw the lane released
 /// (gate 2), revoke of the lane SEND it handed over (phase 2); after the
-/// portal's exit (gate 3), INFO for the one entry. Codes: 95 a script
-/// failure, 80 BIND refused, 90 a gate not reached, 91 UNBIND refused, 92
+/// portal's exit (gate 3), INFO for the one entry. Codes: 128 +
+/// `script_code` a script failure, 80 BIND refused, 90 a gate not reached, 91 UNBIND refused, 92
 /// revoke refused, 93 the closing INFO not one entry.
 #[cfg(feature = "export-tail")]
 fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
@@ -348,7 +368,7 @@ fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
         match script.reply(&exchange(reply, control, &request)) {
             Ok(Some(report)) => formatted = report.formatted,
             Ok(None) => {}
-            Err(_) => fail(95),
+            Err(failure) => fail(128 + script_code(failure)),
         }
     }
     hand_over(reply, control, 4);
