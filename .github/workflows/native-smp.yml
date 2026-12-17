@@ -29,7 +29,7 @@ on:
         default: '50'
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -42,7 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-smp-${{ github.ref }}
+  # A push gets its own group per commit: GitHub keeps one pending run per group, so a shared
+  # main group would still drop a queued main run (#494).
+  group: native-smp-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   # Never cancel evidence for an earlier main commit; only superseded PR heads.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

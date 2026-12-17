@@ -316,6 +316,22 @@ def build_network_service():
     return binaries
 
 
+def build_settings_service():
+    """Build the resident settings service ELF (#1198 part D) into a private copy."""
+    target = TARGET / "settings-volume"
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py"), "--bin", "settings-service"],
+               "build-settings-service", extra_env={"CARGO_TARGET_DIR": str(target)})
+    private = BUILD / "users/settings-service"
+    private.mkdir(parents=True, exist_ok=True)
+    binary = private / "settings-service.elf"
+    if binary.exists() or binary.is_symlink():
+        if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
+            raise ValueError("linked or special settings ELF output")
+        binary.unlink()
+    shutil.copy2(target / "x86_64-unknown-none/release/settings-service", binary)
+    return binary
+
+
 def build_qsim_job_user():
     """Build and gate the L02 qsim job ELF; return its kernel env and report."""
     output = BUILD / "users/qsim-job"
@@ -428,6 +444,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             for name in ("network_service", "network_client")[:2 if kernel_feature in WINDOW_NET_CLIENT_FEATURES else 1]:
                 extra_env[f"NOS_{name.upper()}_ELF"] = str(users[name].resolve())
                 qsim_report[name] = {"sha256": sha256(users[name]), "elf": inspect_user(users[name])}
+            settings = build_settings_service()
+            extra_env["NOS_SETTINGS_SERVICE_ELF"] = str(settings.resolve())
+            qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings)}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()

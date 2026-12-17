@@ -743,6 +743,10 @@ impl Client {
             defaulted: status == proto::DEFAULTED,
         })
     }
+    /// True once the service has confirmed a stored record.
+    pub const fn has_record(&self) -> bool {
+        self.committed.is_some()
+    }
     pub fn expire(&mut self, now: u64) -> Option<Outcome> {
         if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
             return self.abort();
