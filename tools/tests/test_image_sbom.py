@@ -104,6 +104,16 @@ class ImageSbomTests(unittest.TestCase):
             with self.assertRaisesRegex(image_sbom.ImageSbomError, "new-font.rle"):
                 self.run_build()
 
+    def test_a_font_whose_licence_text_is_not_distributed_stops_the_sbom(self):
+        self.assertTrue(self.font_image("inter-atlas.rle")[0]["properties"][-1]["value"].startswith(
+            "licenses/OFL-Inter.txt sha256:"))
+        shipped = tuple(f for f in image_sbom.package_windows_qemu.GRAPHICS_FILES
+                        if f[0] != "ui/graphics/licenses/OFL-Inter.txt")
+        with unittest.mock.patch.object(image_sbom.package_windows_qemu, "GRAPHICS_FILES", shipped):
+            self.assertEqual(self.font_image("open-sans-atlas.rle")[0]["licenses"], [{"expression": "Apache-2.0"}])
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "OFL-Inter.txt is not in the distributed set"):
+                self.font_image("inter-atlas.rle")
+
     def test_every_asset_file_is_classified_and_fonts_are_compiled_in_verbatim(self):
         present = {p.name for p in (ROOT / image_sbom.ASSETS).iterdir() if p.suffix != ".json"}
         self.assertEqual(present, set(image_sbom.FONT_ASSETS) | image_sbom.FIRST_PARTY_ASSETS)
@@ -119,6 +129,9 @@ class ImageSbomTests(unittest.TestCase):
         crate, = [c for c in self.run_build()["components"] if c.get("name") == "noto-sans-mono-bitmap"]
         self.assertEqual(crate["licenses"], [{"expression": noto["upstream_licence"]}])
         self.assertIn({"name": "baryonos:font-data-licence", "value": "OFL-1.1"}, crate["properties"])
+        self.assertIn({"name": "baryonos:licence-text", "value": "licenses/NotoSansMono-OFL.txt sha256:"
+                       + hashlib.sha256((ROOT / "ui/native/licenses/NotoSansMono-OFL.txt").read_bytes()).hexdigest()},
+                      crate["properties"])
 
     def test_the_licence_constants_match_the_repository_sbom(self):
         import sbom
