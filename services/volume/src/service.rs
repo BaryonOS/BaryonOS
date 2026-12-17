@@ -298,6 +298,9 @@ pub struct Service {
     cache: Cache,
     read_only: bool,
     format_initialized: bool,
+    /// The device carries a foreign signature outside the scope (#1209): an
+    /// unmarked scope is then never formatted, flushed or written.
+    format_refused: bool,
     admission_checked: bool,
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
@@ -352,6 +355,7 @@ impl Service {
             },
             read_only,
             format_initialized,
+            format_refused: false,
             admission_checked: false,
             uncertain: false,
             next_upload_token: [1; DOMAINS],
@@ -382,12 +386,25 @@ impl Service {
         self.mount_scoped(disk, VOLUME_SECTORS)
     }
 
+    /// Refuse to format an unmarked scope because the device is already in
+    /// use outside it (`foreign::signature`). Call before `mount_scoped`. A
+    /// scope that already carries the format marker mounts as before.
+    pub fn refuse_format(&mut self) {
+        self.format_refused = true;
+    }
+
+    /// True while saves are refused because the unmarked device is foreign.
+    pub fn format_refused(&self) -> bool {
+        self.format_refused && !self.format_initialized
+    }
+
     /// `mount` for a disk scope of `sectors` (see
     /// `table::recover_with_state_scoped`); `mount` keeps the v2 scope.
     pub fn mount_scoped(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<(), Status> {
+        let refused = self.format_refused;
         let mounted = table::recover_with_state_scoped(disk, &mut self.table, sectors).and_then(
             |initialized| {
-                if !self.read_only {
+                if !self.read_only && (initialized || !refused) {
                     disk.flush()?;
                     self.counters.flushes += 1;
                 }
@@ -771,7 +788,8 @@ impl Service {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
             _ => Ok(()),
         };
-        let result = if mutating && self.read_only {
+        // A foreign unmarked device (#1209) is refused like a read-only mount.
+        let result = if mutating && (self.read_only || self.format_refused()) {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
             Err((status, 0))
@@ -1036,6 +1054,11 @@ impl Service {
             if staged.take().is_some() {
                 self.counters.aborted_sessions += 1;
             }
+        }
+        if self.format_refused() {
+            // Nothing was written, so there is nothing to make durable.
+            self.read_only = true;
+            return Ok(reply(request, self.epoch, 0, 0, 0, &[]));
         }
         if disk.flush().is_err() {
             // The barrier's outcome is unknowable; never claim durability.
@@ -1523,6 +1546,9 @@ impl Service {
         }
         if self.format_initialized {
             return Ok(());
+        }
+        if self.format_refused {
+            return Err((Status::Access, 0));
         }
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;

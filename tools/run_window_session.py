@@ -610,7 +610,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
-        auth_shutdown: bool = False) -> dict:
+        auth_shutdown: bool = False, foreign_disk: str | None = None) -> dict:
+    if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
+                                     or xhci_session or readonly or library):
+        raise ValueError("--foreign-disk is a smoke leg with a gpt, mbr or ext signature")
     if auth_shutdown and keylock_shutdown:
         raise ValueError("Choose exactly one shutdown profile")
     keylock_shutdown = keylock_shutdown or auth_shutdown
@@ -676,7 +679,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
     if parent is None:
-        volume_disk.create_image(directory / "volume.img", "empty")
+        volume_disk.create_image(directory / "volume.img", foreign_disk or "empty")
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
@@ -964,6 +967,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
+                if foreign_disk:
+                    # #1209: the volume serves, saw the signature, and its mount
+                    # submitted no write or flush; the image is compared after exit.
+                    raw = observe("foreign refusal", lambda raw: b"WINDOW:FOREIGN:REFUSED:PASS\n" in raw)
+                    report["foreign_disk"] = {"variant": foreign_disk,
+                                              "writes": numbers(raw, "WINDOW:BLOCK:WRITES")[-1],
+                                              "flushes": numbers(raw, "WINDOW:BLOCK:FLUSHES")[-1]}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1769,6 +1779,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if numbers(raw, "WINDOW:FAULT_SLOT") != [4] or numbers(raw, "WINDOW:FAULT_VECTOR") != [6] or numbers(raw, "WINDOW:RESTARTS") != [1]:
                         raise ValueError("Wrong actual fault/restart")
                     report["disk_oracle"] = disk_oracle(private_path(directory / "volume.img", regular=True).read_bytes())
+            if foreign_disk:
+                expected = bytearray(volume_disk.empty_image_bytes())
+                for sector, offset, magic in volume_disk.FOREIGN_SIGNATURES[foreign_disk]:
+                    expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
+                if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
+                    raise ValueError("Foreign disk image changed")
+                report["foreign_disk"]["image_unchanged"] = True
             current_manifest = validate_build(frozen, feature, scale)
             if source_hash() != frozen or current_manifest != manifest or sha256(qemu) != qemu_hash:
                 raise ValueError("Source/build/QEMU changed during run")
@@ -1847,6 +1864,8 @@ if __name__ == "__main__":
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--foreign-disk", choices=sorted(volume_disk.FOREIGN_SIGNATURES),
+                        help="With --smoke-only: a disk with this signature in sectors 0-2; the volume must not write it (#1209)")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
@@ -1883,4 +1902,5 @@ if __name__ == "__main__":
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
-                            auth_shutdown=args.auth_shutdown)["passed"] else 1)
+                            auth_shutdown=args.auth_shutdown,
+                            foreign_disk=args.foreign_disk)["passed"] else 1)

@@ -95,6 +95,18 @@ const GROUP_IMAGE: u32 = 0x5749_4e31;
     feature = "native-hid-input-probe"
 )))]
 const INIT_RESTART_INTENT: u64 = 544;
+
+static FOREIGN_REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// #1209 evidence: a foreign device was detected and the block broker has
+/// submitted no write and no flush for this session.
+fn foreign_evidence(submitted: [u64; 3]) {
+    print_number(b"WINDOW:VOLUME:FOREIGN:", 1);
+    print_number(b"WINDOW:BLOCK:WRITES:", submitted[1]);
+    print_number(b"WINDOW:BLOCK:FLUSHES:", submitted[2]);
+    require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
+    serial::write(b"WINDOW:FOREIGN:REFUSED:PASS\n");
+}
 // U03 keeps two separate read-only legs: the word-112=0 service-refusal leaf
 // and the word-112=1 client read-only mode leaf. One build is one leg.
 #[cfg(all(
@@ -415,6 +427,26 @@ pub(super) fn manifest(s: &mut State) {
             && e.check_block(volume, block, BLOCK_FLUSH).is_err(),
         b"READONLY_GRANT",
     );
+    // #1209: device sectors 0 to 3 lie outside the volume scope. A separate
+    // read-only grant lets the service see a partition table or file system
+    // there and refuse to format the device; it can never write them.
+    let probe = e
+        .create_block_device_with_rights(
+            volume,
+            BlockScope {
+                device: 0,
+                first_sector: 0,
+                sector_count: 4,
+            },
+            BLOCK_READ,
+        )
+        .unwrap();
+    require(
+        e.check_block(volume, probe, BLOCK_READ).is_ok()
+            && e.check_block(volume, probe, BLOCK_WRITE).is_err()
+            && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
+        b"FOREIGN_PROBE_GRANT",
+    );
     let entropy = e.create_entropy(key).unwrap();
     // Unconnected legacy key endpoints stay wholly within the key principal.
     let unused_key_ingress = |e: &mut Engine| {
@@ -472,6 +504,7 @@ pub(super) fn manifest(s: &mut State) {
         (160, app),
         (168, init),
         (176, volume),
+        (216, probe),
     ] {
         put(s, VOLUME, at, value);
     }
@@ -1267,6 +1300,15 @@ pub(super) fn poll(s: &mut State) {
         ))]
         snapshots(s);
         save_ack(s);
+        // #1209: once the volume serves a foreign device, show that its
+        // mount wrote and flushed nothing (printed once, foreign case only).
+        if !FOREIGN_REPORTED.load(Ordering::Relaxed)
+            && word(s, VOLUME, 192) == 1
+            && word(s, VOLUME, 224) == 1
+        {
+            FOREIGN_REPORTED.store(true, Ordering::Relaxed);
+            foreign_evidence(m5::broker_summary().0);
+        }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
         if s.processes[INIT].status != Status::Dead {
@@ -1362,6 +1404,14 @@ pub(super) fn poll(s: &mut State) {
         entropy_idle && block_idle && submitted == completed,
         b"BROKERS_NOT_IDLE",
     );
+    // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
+    // the unmarked volume was never formatted, flushed or written.
+    // Silent when not foreign, so existing serial transcripts are unchanged.
+    let foreign = word(s, VOLUME, 224);
+    require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
+    if foreign == 1 {
+        foreign_evidence(submitted);
+    }
     // Read the volume evidence words before the service is torn down.
     #[cfg(any(
         feature = "test-window-session-readonly",

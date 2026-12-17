@@ -14,6 +14,7 @@
 
 pub mod archive;
 pub mod client;
+pub mod foreign;
 #[cfg(feature = "seal")]
 pub mod seal;
 pub mod service;
