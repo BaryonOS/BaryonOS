@@ -4141,6 +4141,42 @@ mod wait_readiness_tests {
             assert_eq!(capless(e, 1, root, RECV), Ok(false));
         });
     }
+    /// The M4 syscall answers Again from `Ok(false)` without calling
+    /// `receive`, so both must agree and neither may change the engine.
+    #[test]
+    fn empty_receive_readiness_matches_receive_without_state_change() {
+        run(|e| {
+            let root = e.create_endpoint(1).unwrap();
+            let sender = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+            let send_only = e.derive(1, root, SEND).unwrap();
+            let closed = e.derive(1, root, ALL_RIGHTS).unwrap();
+            e.close(1, closed).unwrap();
+            let entropy = e.create_entropy(1).unwrap();
+            let child = e.derive(1, root, ALL_RIGHTS).unwrap();
+            let agree = |e: &mut Engine, pid: u64, h: u64, expected: Error| {
+                let ready = query(e, pid, h, RECV);
+                let before = e.clone();
+                let received = e.receive(pid, h).err();
+                assert_eq!(*e, before);
+                assert_eq!(received, Some(expected));
+                match ready {
+                    Ok(false) => assert_eq!(expected, Error::Again),
+                    Err(error) => assert_eq!(error, expected),
+                    Ok(true) => panic!("empty queue reported ready"),
+                }
+            };
+            agree(e, 1, root, Error::Again);
+            agree(e, 1, child, Error::Again);
+            agree(e, 2, sender, Error::Access);
+            agree(e, 1, send_only, Error::Access);
+            agree(e, 1, closed, Error::BadHandle);
+            agree(e, 1, 0, Error::BadHandle);
+            agree(e, 1, entropy, Error::Type);
+            e.revoke(1, root).unwrap();
+            agree(e, 1, child, Error::Revoked);
+            agree(e, 1, root, Error::Again);
+        });
+    }
     #[test]
     fn existing_type_rights_and_full_handle_errors_are_preserved() {
         run(|e| {
