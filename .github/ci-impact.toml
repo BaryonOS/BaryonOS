@@ -722,6 +722,7 @@ variant = [
   { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
   { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
   { id = "isolation", check_name = "milestone-acceptance (isolation)", matrix = { gate = "isolation" }, evidence = ["milestone-isolation-evidence"] },
+  { id = "writable", check_name = "milestone-acceptance (writable)", matrix = { gate = "writable" }, evidence = ["milestone-writable-evidence"] },
 ]
 
 [[workflow]]
