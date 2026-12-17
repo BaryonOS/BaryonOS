@@ -401,3 +401,43 @@ fn submitted_save_waits_for_the_actual_result() {
         }
     }
 }
+
+#[test]
+fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
+    use nieuw_os_graphics::theme::HIGH_CONTRAST as p;
+    let mut app = app();
+    let default = frame(&mut app);
+    let generation = app.generation();
+    assert_eq!(
+        app.input(Event::Appearance {
+            high_contrast: true
+        })
+        .unwrap(),
+        Action::None
+    );
+    assert!(app.generation() > generation);
+    let contrast = frame(&mut app);
+    assert_eq!(contrast[0], p.surface);
+    // The band text is black on the cyan band, never white on cyan.
+    let band: Vec<_> = (0..484)
+        .filter(|y| contrast[y * 320 + 300] == p.accent_soft)
+        .collect();
+    assert!(!band.is_empty());
+    let ink = band
+        .iter()
+        .flat_map(|y| contrast[y * 320 + 4..y * 320 + 300].iter());
+    assert!(ink.clone().any(|pixel| *pixel == 0));
+    assert!(ink.clone().all(|pixel| *pixel != p.text));
+    // A repeated value starts no frame; the default value restores the default frame.
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input(Event::Appearance {
+        high_contrast: false,
+    })
+    .unwrap();
+    assert_eq!(frame(&mut app), default);
+}

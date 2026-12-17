@@ -880,3 +880,40 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         assert_eq!(app.generation(), generation + 2);
     }
 }
+
+#[test]
+fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
+    let p = theme::HIGH_CONTRAST;
+    let mut app = app();
+    let default = present(&mut app);
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert!(app.generation() > generation);
+    let contrast = present(&mut app);
+    assert_eq!(contrast[0], p.surface);
+    // The selected topic is black text on the cyan selection, never white on cyan.
+    let selected: Vec<_> = (0..400)
+        .filter(|y| contrast[y * 640 + 600] == p.accent_soft)
+        .collect();
+    assert!(!selected.is_empty());
+    let ink = selected
+        .iter()
+        .flat_map(|y| contrast[y * 640 + 24..y * 640 + 600].iter());
+    assert!(ink.clone().any(|pixel| *pixel == 0));
+    assert!(ink.clone().all(|pixel| *pixel != p.text));
+    // A repeated value starts no frame; the default value restores the default frame.
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input(Event::Appearance {
+        high_contrast: false,
+    })
+    .unwrap();
+    assert_eq!(present(&mut app), default);
+}
