@@ -1077,6 +1077,17 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
     if s.last_event.code != 0 || words[0] != 1 {
         print_number(b"SYSTEM:ERROR:SLOT:", slot as u64);
         print_number(b"SYSTEM:ERROR:STEP:", words[1]);
+        // #1271 diagnostics, failure path only: init's volume refusal (word
+        // 248), the volume's rejected, unknown and uncertain counters, and
+        // the block broker's submitted and completed operations.
+        print_number(b"SYSTEM:ERROR:DETAIL:", word(s, slot, 248));
+        for at in [352, 368, 376] {
+            print_number(b"SYSTEM:ERROR:VOLUME_WORD:", word(s, VOLUME, at));
+        }
+        let (submitted, completed, _) = m5::broker_summary();
+        for value in submitted.into_iter().chain(completed) {
+            print_number(b"SYSTEM:ERROR:BLOCK:", value);
+        }
         fail(b"APP_OR_INIT_RESULT");
     }
     if slot == INIT {
