@@ -562,7 +562,8 @@ class RunnerTimeoutTests(unittest.TestCase):
                     return write_receipt(path, data)
 
                 stack.enter_context(patch.object(runner, "save_json", side_effect=record_receipt))
-                host_result = SimpleNamespace(returncode=host_exit, stdout="", stderr="")
+                host_result = SimpleNamespace(returncode=host_exit, stdout="",
+                                              stderr=f'File "{root}/tools/tests/x.py", line 1')
                 host = stack.enter_context(patch.object(runner.subprocess, "run", return_value=host_result))
                 if host_exit is None:
                     host.side_effect = subprocess.TimeoutExpired("unittest", 600)
@@ -579,6 +580,8 @@ class RunnerTimeoutTests(unittest.TestCase):
                 # Committed evidence must carry no host path or environment value (#713).
                 invocation = json.dumps(summary["invocation"])
                 self.assertNotIn("/", invocation.replace("tools/test_smp.py", ""))
+                self.assertNotIn(str(root), receipt.read_text())
+                self.assertNotIn("/", summary["host"]["command"][0])
                 self.assertTrue(all(isinstance(value, bool) for value in
                                     [*summary["invocation"]["environment_set"].values(),
                                      *summary["invocation"]["tools_found"].values()]))
