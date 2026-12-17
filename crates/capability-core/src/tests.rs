@@ -2864,6 +2864,53 @@ fn assist_grant_has_one_holder_per_session_and_none_while_retiring() {
 }
 
 #[test]
+fn invariants_refuse_an_assist_object_outside_the_grant_rules() {
+    // Each broken state bypasses create_assist; check_invariants must see it.
+    // `run` asserts the invariants afterwards, so these use a bare thread.
+    fn broken(f: impl FnOnce(&mut Engine) + Send + 'static) {
+        thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || f(&mut Engine::new()))
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+    broken(|e| {
+        let (_issue, _observe, _key) = session_fixture(e);
+        e.register(5).unwrap();
+        // Each case holds the invariants until its one bypassing step.
+        assert!(e.check_invariants());
+        e.create_console_source(5, ASSIST_READ).unwrap();
+        assert!(!e.check_invariants(), "unbound holder");
+    });
+    broken(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        e.register_in_session(5, 1, issue, key).unwrap();
+        e.create_console_source(3, ASSIST_READ).unwrap();
+        assert!(e.check_invariants());
+        e.create_console_source(5, ASSIST_READ).unwrap();
+        assert!(!e.check_invariants(), "two READ objects in one session");
+    });
+    broken(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        e.register_in_session(5, 1, issue, key).unwrap();
+        e.create_console_source(3, ASSIST_READ).unwrap();
+        assert!(e.check_invariants());
+        e.create_console_source(5, ASSIST_ACT).unwrap();
+        assert!(!e.check_invariants(), "READ and ACT split across holders");
+    });
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        e.create_assist(3, ASSIST_READ).unwrap();
+        e.create_assist(3, ASSIST_ACT).unwrap();
+        e.register_in_session(5, 1, issue, key).unwrap();
+        assert!(e.check_invariants(), "one holder of both kinds");
+        e.session_retire(1, issue, key).unwrap();
+        assert!(e.check_invariants(), "a retiring session before reap");
+    });
+}
+
+#[test]
 fn assist_of_discloses_only_the_assist_mask_and_session_record() {
     run(|e| {
         let (issue, observe, key) = session_fixture(e);

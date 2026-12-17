@@ -4006,6 +4006,31 @@ impl Engine {
                 return false;
             }
         }
+        // ADR-U04-ASSIST-RIGHTS-20261209: a live ASSIST object's present owner
+        // is bound to a session (Retiring included: legal until reap), each
+        // session has at most one of each kind, and one process holds both.
+        let assist_session = |e: &EntropyObject| {
+            self.process(e.owner)
+                .ok()
+                .map(|p| self.processes[p].session)
+        };
+        for (i, e) in self.assist_read.iter().chain(&self.assist_act).enumerate() {
+            let Some(binding) = assist_session(e).filter(|_| e.live) else {
+                continue;
+            };
+            if binding == Id::NONE {
+                return false;
+            }
+            let (same, other) = if i < MAX_ASSIST_READ_OBJECTS {
+                (&self.assist_read[i + 1..], self.assist_act.as_slice())
+            } else {
+                (&self.assist_act[i - MAX_ASSIST_READ_OBJECTS + 1..], &[][..])
+            };
+            let shares = |o: &EntropyObject| o.live && assist_session(o) == Some(binding);
+            if same.iter().any(shares) || other.iter().any(|o| shares(o) && o.owner != e.owner) {
+                return false;
+            }
+        }
         if self.processes.iter().any(|p| {
             p.session != Id::NONE
                 && (!p.live

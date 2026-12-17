@@ -19,7 +19,8 @@ to them ([LICENSING.md](../../LICENSING.md), "Trademarks").
 ## 1. Source and what was preserved
 
 The project owner supplied the original logo as a raster image in the design
-session of 13 November 2026. That image is not in the repository.
+session of 13 November 2026. It is kept as
+`ui/design/brand/reference/original-logo.webp`.
 `mark-original.svg` is a **vector reconstruction** traced from measured
 coordinates of that image. It is kept as a selectable option and should be
 replaced by the source artwork once that artwork is committed.

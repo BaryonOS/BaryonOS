@@ -1038,6 +1038,15 @@ jobs:
           enforce=()
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
           python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-image-gate.md"
+      - name: Per-image SBOM of the product image (R03 item 3)
+        if: ${{ success() && matrix.scale == 1 }}
+        # Fail-closed: a dirty checkout, an ESP that differs from the manifest or a linked crate
+        # missing from the J notices stops the job. Owner decision A-R6: the SBOM stays private,
+        # so it goes to the runner's temporary directory and only its digest reaches the public log.
+        run: |
+          sbom="$RUNNER_TEMP/image-sbom.cdx.json"
+          python3 -B tools/image_sbom.py --manifest "$NOS_BUILD_DIR/manifest.json" --esp "$NOS_BUILD_DIR/esp" --output "$sbom"
+          echo "image SBOM sha256 $(sha256sum "$sbom" | cut -d' ' -f1)" | tee "$CI_EVIDENCE_DIR/image-sbom-digest.txt"
       - name: Allow unprivileged user namespaces for the network boot smoke
         if: ${{ success() && matrix.scale == 1 }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04
