@@ -1970,6 +1970,12 @@ impl Engine {
     /// Read-only queue condition, not a reservation or a promise that the next
     /// operation succeeds: message validation, transfer quotas and usercopy
     /// still belong to the unchanged send/receive boundaries.
+    ///
+    /// Contract relied on by the kernel's empty-receive fast path (m4.rs):
+    /// for `RECV`, `Ok(false)` means `receive` would return `Again` without
+    /// changing any state. A check added to `receive` before its empty-queue
+    /// test must be added here too.
+    /// (`wait_readiness_tests::empty_receive_readiness_matches_receive_without_state_change`)
     pub fn endpoint_queue_ready(
         &self,
         pid: u64,
@@ -2227,6 +2233,8 @@ impl Engine {
     }
     /// The kernel must validate the entire output buffer BEFORE calling this.
     /// All receive resources are checked before queue/slot state is changed.
+    /// Keep every check before the empty-queue `Again` in step with
+    /// `endpoint_queue_ready(RECV)`; the kernel returns `Again` from it alone.
     pub fn receive(&mut self, pid: u64, endpoint: u64) -> Result<Message, Error> {
         self.check_endpoint(pid, endpoint, RECV)?;
         let n = self.resolve(pid, endpoint)?;
