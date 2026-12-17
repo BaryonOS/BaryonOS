@@ -427,7 +427,7 @@ mod tests {
         message.data[8] = 2;
         assert!(parse(&message).is_err());
         message = response();
-        message.data[40] = 5;
+        message.data[40] = 6;
         assert!(matches!(parse(&message), Err(ProtocolError::Event)));
     }
 }
