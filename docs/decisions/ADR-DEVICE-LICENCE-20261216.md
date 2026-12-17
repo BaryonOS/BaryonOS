@@ -1,12 +1,14 @@
 # ADR-DEVICE-LICENCE-20261216 — Device-bound licence for the production edition
 
-**Status:** proposed, for owner review. The project owner set the licensing
-principle on 16 December 2026 (owner decisions O-1 to O-4, given to
-Specialist J in its session).
-- No licence code is written before the owner has reviewed this record (owner
-  decision D-13; ADR-OWNER-BUILDER-20261216 item 5).
-- No production licence enforcement is activated before the owner explicitly
-  approves the final design. That rule must not hold up TPM, installer or
+**Status:** accepted for implementation and CI acceptance testing (owner
+decision T-1c, 17 December 2026). This is technical design approval. It is
+not final legal approval of binding commercial terms. The project owner set
+the licensing principle on 16 December 2026 (owner decisions O-1 to O-4,
+given to Specialist J in its session).
+- Licence code may now be written against this record, and CI may run LIC-01
+  to LIC-34 (owner decision D-13 is met; ADR-OWNER-BUILDER-20261216 item 5).
+- No production licence enforcement is activated, and no licence terms bind a
+  customer, before the owner separately approves them. That rule must not hold up TPM, installer or
   recovery infrastructure (ADR-OWNER-BUILDER-20261216 amendment, item G).
 - Specialist J owns the legal sections, Builder the technical design and
   Specialist CI the acceptance cases.
@@ -294,9 +296,14 @@ failure from a demonstrably invalid licence, and the two are tested apart.
     - **Limit, stated plainly.** Clearing the firmware's non-volatile storage
       (a CMOS or NVRAM reset), together with an older disk image, resets the
       bound. This is the same class as T7 of the B03 threat model, and it is
-      not defended. Such a reset also wipes the B03 update floor, and it
-      grants nothing beyond one further bounded period. The bound is a
+      not defended. Such a reset also wipes the B03 update floor. Each reset
+      grants at most one further bounded period. Nothing in this design is
+      known to stop the reset being repeated, so it is not claimed to work
+      only once: LIC-29 measures whether repeated resets renew the period,
+      and this text then records the measured result. The bound is a
       consumer-fair limit on a temporary failure, not a security boundary.
+      The owner accepts this residual risk (decision T-1c). It is not removed
+      by online activation, tracking or new hardware dependencies.
   - Owner decision T-1b sets the limits: 100 degraded boots or 30 calendar
     days since the last VALID check, whichever comes first.
     - 30 days means 30 × 24 h of elapsed time, measured as max(RTC,
@@ -503,8 +510,9 @@ emulated; physical cases stay deferred.
     licence file. The state becomes VALID offline, with no reissue; capture
     shows zero packets.
   - **T1-j, limit record:** clear OVMF_VARS together with an older disk image.
-    The bound restarts once. This row documents the stated limit; it is not a
-    defence.
+    Repeat the reset a second and a third time. The run records how many
+    further periods were granted. This row documents the stated limit; it is
+    not a defence.
 - **QEMU with simulated component and SMBIOS changes:** LIC-08 (emulated part).
 - **Physical boards:** LIC-07 and the physical part of LIC-08 stay deferred
   until physical testing is authorised.
@@ -546,7 +554,7 @@ this record. All cases apply to the production edition unless stated.
 | LIC-26 board mismatch without a TPM (T1-h) | With the swtpm removed and the SMBIOS fields changed, the state is INVALID, never TEMPORARILY_UNVERIFIABLE. |
 | LIC-27 one copy lost (T1-i) | With the system-volume copy of the binding record corrupted, the state is unchanged and read from the ESP copy. The reverse, with the ESP copy corrupted, also holds. With both copies corrupted, the state is INVALID with the re-import route. |
 | LIC-28 disk replacement (T1-k) | The image is built onto a new blank disk with the same swtpm and no network, then the original licence file is imported. The state is VALID offline, with no reissue and zero captured packets. With a TPM2_Clear'ed swtpm, the same import is refused and the item 5 or reissue route is shown. |
-| LIC-29 limit record (T1-j) | Clearing OVMF_VARS together with an older disk image restarts the bound exactly once, as stated. The run also shows that the B03 update floor is wiped. Documentation of the stated limit; not a defence. |
+| LIC-29 limit record (T1-j) | Clearing OVMF_VARS together with an older disk image restarts the bound. The run repeats the reset at least three times and records how many further bounded periods each reset grants and whether repetition renews the period each time. Each reset grants at most one full period (100 degraded boots or 30 days). The run also shows that the B03 update floor is wiped. The measured result replaces the wording in item 4; the ADR claims no one-time bound without this evidence. Documentation of the stated limit; not a defence. |
 | LIC-30 revocation scope | Device A (the seller) and device B (the buyer, another swtpm, the same licence file imported through the resale reissue) are both VALID. A signed update revokes A's LK public key. A enters recovery: its data is readable and exportable, and nothing is deleted. B stays VALID, with no prompt and zero packets. A revocation list holding a licence number instead of a key is refused by the verifier. |
 | LIC-31 corrupted signature, working TPM | With self-test, the ephemeral proof and CreatePrimary all succeeding, the LK signature is corrupted on every attempt through injection. The service retries with fresh challenges, then reports TEMPORARILY_UNVERIFIABLE. It never reports INVALID, and the degraded count goes up by one. |
 | LIC-32 anchor write fault | In TEMPORARILY_UNVERIFIABLE, a fault is injected first on the UEFI variable write, and separately on a read-back that returns the old value. Either fault leads to recovery before the full environment starts. The count never comes out lower than before, and a power cut injected between boot and write gives no extra degraded boot. |
