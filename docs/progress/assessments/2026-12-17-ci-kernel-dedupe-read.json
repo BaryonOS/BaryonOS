@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "070d9448f3e132ae80af7423607c786153f3acad",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/kernel-dedupe-read",
+  "task": "Kernel simplification: remove the unused native-system-net-clock kernel feature and two duplicate build-profile entries; check the proposed ai-artifact read dedupe.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. kernel/Cargo.toml native-system-net-clock had no reference outside historical verification records; tools/build.py listed native-smp-m4-revoke and native-smp-m3-exit twice in KERNEL_FEATURES (already present through LEGACY_SMP_FEATURES), so the feature set is identical. The proposed removal of the read copy in ai_artifact_weights.rs was not made: its copy_out call binds to the weights module's own copy_out (weight-pool frames), so the parent read would change behaviour. Locally: cargo fmt --check 0; tools/build.py native-ai-artifact, -load and -weights exit 0; tools/run_ai_artifact.py base, --load and --weights passed with raw QEMU exit 33 and AIART:PASS / AIART:WEIGHTS:PASS / M1:PASS. No behaviour or criterion changes."
+}
