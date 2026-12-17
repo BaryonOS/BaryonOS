@@ -16,7 +16,7 @@ class T(unittest.TestCase):
     def test_excluded_records_never_returned(self):
         # Page Frame Allocation, UEFI and Microkernel are class B records excluded on 16 Dec 2026 (#283).
         excluded={e["source_id"] for e in json.loads((ROOT/"references/exclusions.json").read_text())}
-        self.assertTrue({"W001411","W001461","W002924"} <= excluded)
+        self.assertLessEqual({"W001411","W001461","W002924"},excluded)
         for query in ("page frame allocation","UEFI","microkernel","paging","ACPI"):
             self.assertFalse(excluded & {r["source_id"] for r in z.search(query)}, query)
     def test_hpet(self):
