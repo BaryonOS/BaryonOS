@@ -306,6 +306,24 @@ class Export(unittest.TestCase):
     def test_exit_other_than_33_fails(self):
         self.assertIn("raw exit 35, not 33", self.check(code=35))
 
+    def test_the_command_line_judges_the_export_case(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, data in (("before", blank()), ("after", self.image()), ("reference", self.REFERENCE),
+                               ("serial", self.output().encode())):
+                (root / name).write_bytes(data)
+            script = Path(fc.__file__)
+            base = [sys.executable, "-B", str(script), str(root / "before"), str(root / "after"),
+                    str(root / "serial"), "33", "--case", "dest-export"]
+            good = subprocess.run(base + ["--reference", str(root / "reference")], capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stdout)
+            self.assertIn("DEST:CASE:dest-export:HOST-CHECK:PASS", good.stdout)
+            missing = subprocess.run(base, capture_output=True, text=True)
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("FAIL no reference archive from the export stage", missing.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
