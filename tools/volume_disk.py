@@ -714,7 +714,8 @@ BLANK_HEAD = 2
 # The head word the volume service reports for each fixture (`foreign::Content::code`):
 # state in bits 0..8 (1 foreign, 2 blank, 3 unknown, 4 corrupt, 5 unreadable), format kind in bits 8..16.
 HEAD_CODES = {"gpt": 1 | 1 << 8, "gpt-corrupt": 4 | 1 << 8, "mbr": 1 | 2 << 8, "ext": 1 | 3 << 8,
-              "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
+              "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2-s0": 1 | 6 << 8, "lvm2": 1 | 6 << 8,
+              "lvm2-s2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
               "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD,
               "unclaimed-md": BLANK_HEAD, "unclaimed-luks": BLANK_HEAD, "unclaimed-luks-32k": BLANK_HEAD, "unreadable": 5}
 # The scope word (`foreign::scope`) for fixtures whose head is blank.
