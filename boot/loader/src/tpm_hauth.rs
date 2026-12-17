@@ -12,11 +12,12 @@
 //! firmware event log must show that extend as its only PCR 13 entry. Markers
 //! carry results only, never secret bytes.
 use super::tpm_probe::{
-    active_banks, codec_fail, exchange, locate, Fail, Submit, Tcg2, TCG2_GUID,
+    active_banks, codec_fail, exchange, extend_closed, locate, Fail, Submit, Tcg2, EV_IPL,
+    TCG2_GUID,
 };
 use super::Firmware;
 use crate::serial;
-use core::{ffi::c_void, mem::size_of, ptr, slice};
+use core::{ptr, slice};
 use nieuw_os_tpm_crb::codec::{
     encode, Hierarchy, NvIndex, Password, PolicySession, Request, Response,
     ALG_SHA1, ALG_SHA256, ALG_SHA384, ALG_SHA512, MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
@@ -48,8 +49,6 @@ const PT_DA: [u32; 3] = [0x20f, 0x210, 0x211];
 /// HAUTH DA parameters (B, #564 ADR item 7): maxTries 32, recoveryTime 600 s,
 /// lockoutRecovery 86400 s. Other profiles keep the TPM's own values.
 const DA_PARAMETERS: [u32; 3] = [32, 600, 86_400];
-/// `EV_IPL` (TCG PC Client Platform Firmware Profile, OS-loader measurements).
-const EV_IPL: u32 = 0x0d;
 /// `EFI_TCG2_EVENT_LOG_FORMAT_TCG_2`: the crypto-agile log.
 const LOG_FORMAT_TCG_2: u32 = 2;
 /// Upper bound on the log bytes before the last entry (OVMF reserves 64 KiB).
@@ -64,17 +63,6 @@ impl<const N: usize> Drop for Wiped<N> {
             unsafe { ptr::write_volatile(byte, 0) };
         }
     }
-}
-
-/// `EFI_TCG2_EVENT` with its 14-byte packed header and the event string.
-#[repr(C, packed)]
-struct Event {
-    size: u32,
-    header_size: u32,
-    header_version: u16,
-    pcr_index: u32,
-    event_type: u32,
-    data: [u8; 22],
 }
 
 struct Tpm {
@@ -511,36 +499,8 @@ impl Tpm {
         }
     }
 
-    /// `HashLogExtendEvent(13, CLOSED)`: firmware hashes the event string in
-    /// every active bank and logs it (U2; `after` reads every active bank back).
     fn extend_closed(&self) -> Result<(), Fail> {
-        // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-        let extend =
-            unsafe { (*self.protocol).hash_log_extend_event }.ok_or((b"TCG2_TABLE" as &[u8], 1))?;
-        let mut event = Event {
-            size: size_of::<Event>() as u32,
-            header_size: 14,
-            header_version: 1,
-            pcr_index: rel05::PCR_PHASE,
-            event_type: EV_IPL,
-            data: [0; 22],
-        };
-        event.data.copy_from_slice(rel05::EVENT_CLOSED);
-        // SAFETY: Firmware TCG2 call before EBS. Both pointers reference live
-        // locals of the stated lengths; firmware only reads them.
-        let status = unsafe {
-            extend(
-                self.protocol,
-                0,
-                rel05::EVENT_CLOSED.as_ptr() as u64,
-                rel05::EVENT_CLOSED.len() as u64,
-                ptr::addr_of_mut!(event).cast::<c_void>(),
-            )
-        };
-        if status != efi::Status::SUCCESS {
-            return Err((b"EXTEND", status.as_usize() as u64));
-        }
-        Ok(())
+        extend_closed(self.protocol)
     }
 
     /// The firmware crypto-agile log must explain PCR 13: no earlier entry for

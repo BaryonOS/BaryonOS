@@ -1,9 +1,14 @@
 name: reproducibility
 
-# B04 item (4); R03 independent-environment reproduction: rebuild the default profile twice on each of two GitHub-hosted
-# runners with different OS images, then compare all builds across runners.
-# Evidence limit: ESP payload manifest (not a FAT disk image), one checkout path,
-# default profile only; not release-image or path-independent reproduction.
+# B04 item (4); R03 independent-environment reproduction: rebuild the default profile and the product
+# image (native-window-session-net, packaged as in native-window-session.yml) twice on each of two
+# GitHub-hosted runners with different OS images, then compare all builds across runners.
+# The product package (zip and its manifest.json) must be byte-identical within a runner. Across runners
+# every payload entry must have the same digest except the OVMF code, variables and copyright notice that
+# setup-qemu pins per runner image (recorded as declared runner inputs); the zip container and
+# manifest.json embed those inputs and are compared within a runner only.
+# Evidence limit: ESP payload manifest and package entries (the product boots fat:esp; no FAT disk
+# image exists), one checkout path; not path-independent reproduction.
 # On pull_request GITHUB_SHA is the merge commit, so PR evidence covers the merge tree (both legs agree).
 on:
   workflow_dispatch:
@@ -13,6 +18,14 @@ on:
       - .github/workflows/reproducibility.yml
       - tools/repro_check.py
       - tools/repro_compare.py
+      - tools/package_windows_qemu.py
+      - '.github/actions/fetch-locked-deps/**'
+      - '.github/actions/preserve-evidence/**'
+      - '.github/actions/setup-python/**'
+      - '.github/actions/setup-qemu/**'
+      - tools/build_users.py
+      - tools/common.py
+      - tools/volume_disk.py
   push:
     branches: [main]
     paths-ignore:
@@ -57,6 +70,29 @@ jobs:
           } > build/reproducibility-ubuntu-24-04/environment.txt
           cat build/reproducibility-ubuntu-24-04/environment.txt
           python3 -B tools/repro_check.py > build/reproducibility-ubuntu-24-04/report.json
+      - name: Pinned OVMF for the product package
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Two isolated product-image builds and packages
+        run: |
+          out=build/reproducibility-ubuntu-24-04
+          python3 -B tools/repro_check.py --kernel-feature native-window-session-net \
+            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json" || {
+            # The build logs live under build/repro-check; keep their tails with the evidence.
+            for log in build/repro-check/run-*/*/build/repro-build.log; do
+              [ -f "$log" ] && tail -n 200 "$log" > "$out/product-build-$(basename "$(dirname "$(dirname "$log")")").log"
+            done
+            exit 1
+          }
+          for index in 0 1; do
+            build_dir=$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["runs"][int(sys.argv[2])]["build"])' \
+              "$out/product-report.json" "$index")
+            python3 -B tools/package_windows_qemu.py --build-dir "$build_dir" --output "$RUNNER_TEMP/product-$index.zip" \
+              --ovmf-code "$OS_OVMF_CODE" --ovmf-vars "$OS_OVMF_VARS" --ovmf-license /usr/share/doc/ovmf/copyright \
+              --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" > "$out/package-$index.json"
+          done
+          cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -68,6 +104,9 @@ jobs:
           required-paths: |
             build/reproducibility-ubuntu-24-04/report.json
             build/reproducibility-ubuntu-24-04/environment.txt
+            build/reproducibility-ubuntu-24-04/product-report.json
+            build/reproducibility-ubuntu-24-04/package-0.json
+            build/reproducibility-ubuntu-24-04/package-1.json
 
   build-ubuntu-26-04:
     name: reproducibility build (ubuntu-26.04)
@@ -95,6 +134,29 @@ jobs:
           } > build/reproducibility-ubuntu-26-04/environment.txt
           cat build/reproducibility-ubuntu-26-04/environment.txt
           python3 -B tools/repro_check.py > build/reproducibility-ubuntu-26-04/report.json
+      - name: Pinned OVMF for the product package
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Two isolated product-image builds and packages
+        run: |
+          out=build/reproducibility-ubuntu-26-04
+          python3 -B tools/repro_check.py --kernel-feature native-window-session-net \
+            --canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA" > "$out/product-report.json" || {
+            # The build logs live under build/repro-check; keep their tails with the evidence.
+            for log in build/repro-check/run-*/*/build/repro-build.log; do
+              [ -f "$log" ] && tail -n 200 "$log" > "$out/product-build-$(basename "$(dirname "$(dirname "$log")")").log"
+            done
+            exit 1
+          }
+          for index in 0 1; do
+            build_dir=$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["runs"][int(sys.argv[2])]["build"])' \
+              "$out/product-report.json" "$index")
+            python3 -B tools/package_windows_qemu.py --build-dir "$build_dir" --output "$RUNNER_TEMP/product-$index.zip" \
+              --ovmf-code "$OS_OVMF_CODE" --ovmf-vars "$OS_OVMF_VARS" --ovmf-license /usr/share/doc/ovmf/copyright \
+              --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" > "$out/package-$index.json"
+          done
+          cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -106,6 +168,9 @@ jobs:
           required-paths: |
             build/reproducibility-ubuntu-26-04/report.json
             build/reproducibility-ubuntu-26-04/environment.txt
+            build/reproducibility-ubuntu-26-04/product-report.json
+            build/reproducibility-ubuntu-26-04/package-0.json
+            build/reproducibility-ubuntu-26-04/package-1.json
 
   compare:
     name: reproducibility compare
@@ -132,13 +197,24 @@ jobs:
       - name: Compare builds across runners
         run: |
           mkdir -p build/reproducibility-comparison
+          # Write both comparisons before failing, so either mismatch keeps its evidence.
+          status=0
           python3 -B tools/repro_compare.py --expected-commit "$GITHUB_SHA" \
             ubuntu-24.04=build/reproducibility-ubuntu-24-04/report.json \
             ubuntu-26.04=build/reproducibility-ubuntu-26-04/report.json \
-            > build/reproducibility-comparison/comparison.json
+            > build/reproducibility-comparison/comparison.json || status=1
+          python3 -B tools/repro_compare.py --expected-commit "$GITHUB_SHA" \
+            --package ubuntu-24.04=build/reproducibility-ubuntu-24-04/package-0.json \
+            --package ubuntu-24.04=build/reproducibility-ubuntu-24-04/package-1.json \
+            --package ubuntu-26.04=build/reproducibility-ubuntu-26-04/package-0.json \
+            --package ubuntu-26.04=build/reproducibility-ubuntu-26-04/package-1.json \
+            ubuntu-24.04=build/reproducibility-ubuntu-24-04/product-report.json \
+            ubuntu-26.04=build/reproducibility-ubuntu-26-04/product-report.json \
+            > build/reproducibility-comparison/product-comparison.json || status=1
+          exit "$status"
       - name: Show comparison
         if: ${{ always() }}
-        run: cat build/reproducibility-comparison/comparison.json
+        run: cat build/reproducibility-comparison/comparison.json build/reproducibility-comparison/product-comparison.json
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -147,4 +223,6 @@ jobs:
           full-evidence: "false"
           name: reproducibility-comparison
           path: build/reproducibility-comparison/
-          required-paths: build/reproducibility-comparison/comparison.json
+          required-paths: |
+            build/reproducibility-comparison/comparison.json
+            build/reproducibility-comparison/product-comparison.json

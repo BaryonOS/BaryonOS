@@ -122,6 +122,11 @@ class FakeApi:
 
 
 class RetiredQueueCleanupTests(TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(cleanup, "QUEUE_REREAD_SECONDS", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def apply(self, api, payload=None):
         return cleanup.cleanup_retired_groups(payload or activity(), REPO, api.get, api.post, apply=True)
 
@@ -305,6 +310,24 @@ class RetiredQueueCleanupTests(TestCase):
                 with self.assertRaises(FAIL_CLOSED):
                     self.apply(api)
                 self.assertEqual(api.posts, [])
+
+    def test_a_lagging_total_count_is_reread_and_a_persistent_one_fails(self):
+        path = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
+        api = FakeApi()
+        api.runs["queued"] = [copy.deepcopy(api.old)]
+        listing = {"workflow_runs": [copy.deepcopy(api.old)], "total_count": 1}
+        answers = iter([{**listing, "total_count": 2}, listing])
+        real_get = api.get
+        api.get = lambda p: next(answers) if p == path else real_get(p)
+        with mock.patch.object(cleanup.time, "sleep") as sleep:
+            self.apply(api)
+        sleep.assert_called_once_with(cleanup.QUEUE_REREAD_SECONDS)
+        self.assertEqual(api.posts, [DETAIL + "/cancel"])
+        api = FakeApi()
+        api.overrides[path] = {"workflow_runs": [run()], "total_count": 2}
+        with mock.patch.object(cleanup.time, "sleep") as sleep, self.assertRaises(FAIL_CLOSED):
+            self.apply(api)
+        self.assertEqual((sleep.call_count, api.posts), (cleanup.QUEUE_LISTING_READS - 1, []))
 
     def test_snapshot_reads_over_100_runs_and_both_statuses_before_post(self):
         api = FakeApi()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then thirty-four real QEMU invocations in order.
+"""Complete M6e/S06 gate: host tests, then forty-one real QEMU invocations in order.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
@@ -35,8 +35,11 @@ progress while a disk-1 READ is held until its timeout, and no disk-1
 request admitted between that timeout and the acknowledged reset).
 Every stage is bound to one frozen source fingerprint. The host test inputs
 under tests/ fall outside that fingerprint, so they are frozen separately and
-re-checked before the verdict. Only the final summary with passed=true counts
-as a green gate.
+re-checked before the verdict.
+S09 R5 on a blank disk-1 destination scope: dest-format, its red control,
+the revoke and closed facility-loss boots, and dest-grant-once (N32: no grant
+on the destination scope after both dest exits) with its red twin.
+Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
 import hashlib
@@ -85,7 +88,9 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         # Red control (K reservation): D1 bypassed; must end with raw 35, never green.
         ("dest-format-red", None),
         # TEST-only facility loss: read-only INFO, with kernel-owned endpoint evidence.
-        ("dest-format-revoke", None), ("dest-format-closed", None)]
+        ("dest-format-revoke", None), ("dest-format-closed", None),
+        # N32: no grant on the destination scope after both dest exits, and its red twin.
+        ("dest-grant-once", None), ("dest-grant-once-red", None)]
 
 
 def main() -> int:

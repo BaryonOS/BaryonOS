@@ -199,5 +199,37 @@ class RedControl(unittest.TestCase):
             self.rv.check_red("dest-format-red", 35, True, self.out, b"d", b"d")
 
 
+class GrantOnce(unittest.TestCase):
+    """N32: the dest-format pass rule plus the kernel census after both exits."""
+
+    @staticmethod
+    def good(**override):
+        values = {**fc.KERNEL, **fc.REPORTED, **fc.GRANT, "DEST:GRANT:BEFORE:NODES=": 7,
+                  "DEST:GRANT:ROUNDS=": 9, **override}
+        lines = [line for line in GOOD_OUTPUT.splitlines() if not line.startswith("DEST:CASE:")]
+        return "\n".join(lines + [f"{key}{value:020d}" for key, value in values.items()]
+                         + ["DEST:CASE:dest-grant-once:PASS"])
+
+    def check(self, text, rc=33):
+        return fc.check_grant_once(text, rc, blank(), bytes(formatted()))
+
+    def test_good_census_passes(self):
+        self.assertEqual(self.check(self.good()), [])
+
+    def test_regrant_after_exit_fails(self):
+        for key in ("DEST:GRANT:OBJECTS=", "DEST:GRANT:NODES=", "DEST:GRANT:HANDLES="):
+            self.assertTrue(self.check(self.good(**{key: 1})), key)
+
+    def test_short_hold_or_empty_census_fails(self):
+        self.assertTrue(self.check(self.good(**{"DEST:GRANT:ROUNDS=": 3})))
+        self.assertTrue(self.check(self.good(**{"DEST:GRANT:BEFORE:NODES=": 0})))
+        self.assertTrue(self.check(self.good(**{"DEST:GRANT:BEFORE:OBJECTS=": 0})))
+
+    def test_dest_format_case_line_is_not_enough(self):
+        text = self.good().replace("DEST:CASE:dest-grant-once:PASS", "DEST:CASE:dest-format:PASS")
+        self.assertTrue(self.check(text))
+        self.assertTrue(self.check(self.good(), rc=35))
+
+
 if __name__ == "__main__":
     unittest.main()
