@@ -60,3 +60,62 @@ the low-risk baseline. The original request was:
 **D-17.** Approve the royalty-free format list above for FR-A06 and FR-A07, and
 decide whether H.264 and AAC are licensed for the commercial release (cost and
 contract are owner matters; no licence is requested by J).
+
+## Freedom-to-operate assessment for H.264 and AAC (D-17, in progress)
+
+Scope set by the owner: H.264 Baseline, Main and High profiles and AAC-LC,
+decoder only, independently implemented from the published standards, for
+distribution in the EU first and worldwide later. An independent
+implementation is not assumed to avoid patents: a decoder that conforms to
+the standard performs the claimed decoding steps whoever wrote the code.
+
+### First findings (17 December 2026, `j-observed` from the pools' own lists)
+
+| Item | H.264/AVC | AAC |
+| --- | --- | --- |
+| Pool list read | Via LA "AVC Attachment 1", dated 1 November 2026, 22 pages | Via LA "AAC Patent License Agreement Patent List", 2026 Q3 edition |
+| European patents listed | 63 distinct EP publication numbers, from EP 2,005,607 to EP 4,618,543 | 386 distinct EP publication numbers from 25 licensors, from EP 1,789,954 to EP 4,661,001 |
+| Profile mapping | None: the list does not say which patents read on which profile or tool | None: the list covers the whole licensed AAC family, not AAC-LC alone |
+| Expiry data | Not in the list | Not in the list; the pool licence runs for renewable five-year terms |
+
+`judgement` on these findings:
+
+- The first H.264 edition dates from 2003 and the first AAC standard from
+  the late 1990s, so patents on the original tools that were filed at that
+  time have reached the 20-year limit. That alone does not make the baseline
+  decoders free: both lists still contain many European patents, and more
+  than half of the EP numbers on each list (EP 3,000,000 and above) were published from about 2016
+  onward.
+- A high EP number does not mean a late expiry. A European divisional
+  application keeps its parent's filing date, so a recently published
+  divisional of a 2003 parent expires with that parent. Each listed patent
+  therefore needs its own register check: filing date, parent, legal status
+  in each designated state, and annuities paid.
+- Pool lists are the licensors' own declarations of essentiality. They are
+  neither complete (patents outside the pool can exist) nor proof that a
+  listed patent reads on a given profile.
+
+### Method for the remaining work
+
+1. For each listed EP patent: record the filing date (or parent filing date),
+   status and designated states from the European Patent Register, and the
+   resulting latest possible expiry. Patents that have lapsed or expired in
+   every EU state drop out. Also check for supplementary protection; none is
+   expected for software.
+2. For each remaining patent: classify the claims against the decoder scope.
+   Which profile or tool do they cover (for example CABAC, 8x8 transform or
+   interlaced coding in High and Main; SBR or PS, which are outside AAC-LC)?
+   And are the claims limited to encoding?
+3. For each remaining claim that reads on the decoder scope: look for a
+   design-around that still conforms to the standard (rarely possible for an
+   essential claim) or a profile restriction, and record the residual risk.
+4. Treat US and other non-EU patents separately before any distribution
+   outside the EU.
+5. Ask counsel to confirm the claim readings (counsel question Q-21). No
+   licence, cost or distribution follows without the owner's approval.
+
+**Q-21.** Does distribution of an independently written H.264 (Baseline, Main,
+High) and AAC-LC decoder in the EU infringe any European patent still in force
+that is listed in the Via LA AVC and AAC pools, and can any such claim be
+avoided by a profile restriction or a design-around that still conforms to
+the standard?

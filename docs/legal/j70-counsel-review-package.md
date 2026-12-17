@@ -8,7 +8,7 @@
 ## 1. Purpose
 
 One brief for a Dutch lawyer, so that the questions in the
-[owner decisions](j70-owner-decisions.md) list (Q-1 to Q-20) are reviewed in
+[owner decisions](j70-owner-decisions.md) list (Q-1 to Q-21) are reviewed in
 one engagement, ordered by when an answer is needed.
 
 ## 2. Questions by deadline (`judgement`)
