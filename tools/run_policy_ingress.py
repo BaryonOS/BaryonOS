@@ -7,9 +7,11 @@ missing, altered or unsigned envelope.
 One chained variable store: `accept-v1` (policy v1 = {TEST}) boots a
 TEST-signed slot and raises the policy floor to 1; `rotate-v2` (policy v2 =
 {TEST revoked, TEST-next}) boots a TEST-next-signed slot and raises it to 2.
-Every refusal case starts from a copy of the rotate-v2 store and must leave
-the slot store and both floor variables unchanged with no handover. The same
-TEST-signed slot that boots under v1 is the positive control for `revoked`.
+Every refusal case starts from a copy of the rotate-v2 store (`revoked-first`:
+of the accept-v1 store, the moment v2 first arrives) and must leave the slot
+store and both floor variables unchanged with no handover. The same
+TEST-signed slot that boots under v1 is the positive control for both revoked
+cases.
 Public TEST keys only; QEMU/TCG only; no TPM."""
 from __future__ import annotations
 import argparse
@@ -39,12 +41,16 @@ def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
 
 # policy: ESP envelope (None = absent); mutate: host change to the envelope;
 # slot: which signed manifest is in slot A; after: expected (image, policy)
-# floors afterwards; lines: exact loader lines; boots: healthy kernel runs.
+# floors afterwards; lines: exact loader lines; boots: healthy kernel runs;
+# start: whose resulting variable store a refusal starts from (default rotate-v2).
 CASES = {
     "accept-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 1), boots=True,
                       lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:1")),
     "rotate-v2": dict(policy="v2", mutate=None, slot="next", after=(1, 2), boots=True,
                       lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:2")),
+    "revoked-first": dict(policy="v2", mutate=None, slot="old", after=(1, 1), boots=False, start="accept-v1",
+                          lines=(*accepted(2, 1, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
+                                 "BOOT:FAIL:NO_VALID_SLOT")),
     "revoked": dict(policy="v2", mutate=None, slot="old", after=(1, 2), boots=False,
                     lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                            "BOOT:FAIL:NO_VALID_SLOT")),
@@ -169,14 +175,16 @@ def main() -> int:
     results, restore_error = [], None
     try:
         prepare(env)
-        variables = template
+        variables, states = template, {}
         for name in SEQUENCE:
             report, variables = run_case(name, env, qemu, variables, frozen)
+            states[name] = variables
             results.append(report)
             if not report["passed"]:
                 break
         else:
-            results += [run_case(name, env, qemu, variables, frozen)[0] for name in CASES if name not in SEQUENCE]
+            results += [run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)[0]
+                        for name, case in CASES.items() if name not in SEQUENCE]
     finally:
         from build import build
         try:
