@@ -497,6 +497,50 @@ fn discover_tables(
     Ok(())
 }
 
+/// Whether the checksummed root table (XSDT or RSDT) names a table with
+/// `signature`. Only each entry's signature is read; entries are not
+/// validated. A missing handoff is an error: absence cannot be proven.
+pub fn root_has(
+    handoff: &AcpiHandoff,
+    reader: &mut impl PhysicalRead,
+    root: &mut [u8; MAX_TABLE_SIZE],
+    signature: &[u8; 4],
+) -> Result<bool, Error> {
+    let address = parse_rsdp(handoff.validate()?.ok_or(Error::Rsdp)?)?;
+    let mut header = [0u8; ACPI_HEADER_SIZE];
+    reader.read(address, &mut header).map_err(|_| Error::Read)?;
+    let kind: &[u8; 4] = header[..4].try_into().map_err(|_| Error::TableHeader)?;
+    let entry_size = match kind {
+        b"XSDT" => 8,
+        b"RSDT" => 4,
+        _ => return Err(Error::TableHeader),
+    };
+    let length = table_length(&header)?;
+    if !(length - ACPI_HEADER_SIZE).is_multiple_of(entry_size) {
+        return Err(Error::RootShape);
+    }
+    reader
+        .read(address, &mut root[..length])
+        .map_err(|_| Error::Read)?;
+    validate_table(&root[..length], kind)?;
+    for offset in (ACPI_HEADER_SIZE..length).step_by(entry_size) {
+        let entry = if entry_size == 8 {
+            read_u64(&root[..], offset)?
+        } else {
+            u64::from(read_u32(&root[..], offset)?)
+        };
+        if entry == 0 || !entry.is_multiple_of(entry_size as u64) {
+            return Err(Error::Address);
+        }
+        let mut found = [0u8; 4];
+        reader.read(entry, &mut found).map_err(|_| Error::Read)?;
+        if &found == signature {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn parse_rsdp(rsdp: &[u8]) -> Result<u64, Error> {
     if !(rsdp.len() == 20 || rsdp.len() == 36)
         || &rsdp[..8] != b"RSD PTR "
@@ -956,6 +1000,40 @@ mod tests {
             tables.push((0x3000, dmar));
         }
         (handoff, Fixture { tables })
+    }
+
+    #[test]
+    fn root_has_finds_only_named_root_entries() {
+        let mut root = [0u8; MAX_TABLE_SIZE];
+        let (handoff, mut fixture) = valid_fixture(true);
+        assert_eq!(
+            root_has(&handoff, &mut fixture, &mut root, b"DMAR"),
+            Ok(true)
+        );
+        assert_eq!(
+            root_has(&handoff, &mut fixture, &mut root, b"TPM2"),
+            Ok(false)
+        );
+        let (handoff, mut fixture) = valid_fixture(false);
+        assert_eq!(
+            root_has(&handoff, &mut fixture, &mut root, b"DMAR"),
+            Ok(false)
+        );
+        // Absence is never inferred from a missing handoff or a broken root.
+        assert_eq!(
+            root_has(
+                &AcpiHandoff::unavailable(),
+                &mut fixture,
+                &mut root,
+                b"TPM2"
+            ),
+            Err(Error::Rsdp)
+        );
+        fixture.tables[0].1[20] ^= 1;
+        assert_eq!(
+            root_has(&handoff, &mut fixture, &mut root, b"TPM2"),
+            Err(Error::Checksum)
+        );
     }
 
     #[test]
