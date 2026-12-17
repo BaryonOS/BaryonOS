@@ -155,6 +155,10 @@ test-window-session-net-link = ["test-window-session-net-resolve", "test-system-
 # survives and is relinked to the new compositor. Kernel difference: each new
 # compositor's settings SHOWN report is printed at least once.
 test-window-session-net-relink = ["native-window-session-net"]
+# #1198 (TEST only): the product net profile whose settings service fails its
+# first volume COMMIT (tools/build.py builds settings-volume test-write-fault for
+# this feature alone). No kernel difference; src/main.rs refuses it with -apps.
+test-window-session-net-settings-fault = ["native-window-session-net"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not

@@ -52,6 +52,18 @@ damaged (run_settings.damaged). corrupt: the shell shows the service defaults;
 the ordinary-UI Motion change is refused and reported as not saved (NOT_SAVED).
 fallback: the older valid copy is shown without input. Both are runner-stopped
 and require the stopped disk to equal the seed byte for byte.
+
+`--case settings-unavailable` boots the product image on a seeded disk whose only
+domain-2 settings record sits in a chunk that fails its volume checksum, so the
+service cannot read the medium: the shell reports UNAVAILABLE (no record and no
+defaults shown as saved) without input, and the stopped disk equals the seed.
+`--case settings-write-fail` (TEST kernel feature
+test-window-session-net-settings-fault: the product net profile whose settings
+service fails its first volume COMMIT with Io before sending it, after BEGIN and
+APPEND) seeds one valid record. Boot 1: the ordinary-UI Motion change is refused
+(SERVING 2 marks the injected fault) and reported as not saved; the domain-2
+slots on the stopped disk still decode to the seed bytes. Boot 2 (cold, same
+disk, no input) shows the old record and writes nothing. It is not the product image.
 """
 from __future__ import annotations
 import argparse
@@ -88,11 +100,14 @@ FEATURES = ("native-window-session-net", "native-window-session-apps", "native-w
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
          "relink": ("test-window-session-net-relink",),
-         "settings-corrupt": FEATURES, "settings-fallback": FEATURES}
+         "settings-corrupt": FEATURES, "settings-fallback": FEATURES, "settings-unavailable": FEATURES,
+         "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
 # #1198 recovery: product images on a host-damaged domain-2 settings store, runner-stopped.
-SETTINGS_CASES = ("settings-corrupt", "settings-fallback")
+PRODUCT_SETTINGS = ("settings-corrupt", "settings-fallback", "settings-unavailable")
+# Plus the TEST write-fault profile (two boots); "settings-reopen" is its boot 2, not a CLI case.
+SETTINGS_CASES = (*PRODUCT_SETTINGS, "settings-write-fail")
 # Runner-stopped like PRODUCT, but on a TEST image or a seeded disk.
 STOPPED = (*PRODUCT, "relink", *SETTINGS_CASES)
 MODES = {"resolve": 16, "link": 12}
@@ -171,7 +186,7 @@ END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
 # relink: the compositor slot, ud2's vector, and the record its shell shows from the
 # empty disposable volume: service defaults with SHOWN|DEFAULTED (window-session settings::REPORT).
 RELINK_SLOT, RELINK_VECTOR, RELINK_GENERATION = 4, 6, 2
-SHOWN, DEFAULTED, NOT_SAVED = 1 << 56, 1 << 57, 1 << 58
+SHOWN, DEFAULTED, NOT_SAVED, UNAVAILABLE = 1 << 56, 1 << 57, 1 << 58, 1 << 59
 RELINK_SHOWN = settings_value(0, True, 100) | SHOWN | DEFAULTED
 RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 # Settings recovery (window-session settings::REPORT flags). settings-corrupt: the only
@@ -181,8 +196,17 @@ RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 # record (Light, reduced motion off) is shown without input.
 SETTINGS_DAMAGED = settings_value(2, False, 100)
 SETTINGS_OLDER = settings_value(1, False, 100)
+# settings-unavailable: the service answered UNAVAILABLE (the record's chunk fails the volume
+# checksum); settings-write-fail: the one valid record, then the injected COMMIT failure and
+# its resync add NOT_SAVED; settings-reopen (its boot 2): the same record, no input.
 SETTINGS_SHOWN = {"settings-corrupt": [RELINK_SHOWN, RELINK_SHOWN | NOT_SAVED],
-                  "settings-fallback": [SETTINGS_OLDER | SHOWN]}
+                  "settings-fallback": [SETTINGS_OLDER | SHOWN],
+                  "settings-unavailable": [UNAVAILABLE],
+                  "settings-write-fail": [SETTINGS_OLDER | SHOWN, SETTINGS_OLDER | SHOWN | NOT_SAVED],
+                  "settings-reopen": [SETTINGS_OLDER | SHOWN]}
+# The record after which the Motion input is sent; WINDOW:SETTINGS:SERVING values (deduplicated).
+SETTINGS_INPUT = {"settings-corrupt": RELINK_SHOWN, "settings-write-fail": SETTINGS_OLDER | SHOWN}
+SERVING_FAULT = 2
 
 
 def settings_seed(case: str) -> bytes:
@@ -192,14 +216,38 @@ def settings_seed(case: str) -> bytes:
     encode, damaged = run_settings.encode_record, run_settings.damaged
     if case == "settings-corrupt":
         return run_settings.system_image((first, damaged(encode(1, SETTINGS_DAMAGED, None))))
+    if case == "settings-write-fail":
+        return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)))
+    if case == "settings-unavailable":
+        return unreadable(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
     return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)),
                                      (second, damaged(encode(2, SETTINGS_DAMAGED, SETTINGS_OLDER))))
 
 
+def unreadable(image: bytes) -> bytes:
+    """Flip one byte of the first domain-2 data chunk (where system_image puts the
+    first settings record) without repairing any volume checksum: the volume
+    service then refuses the READ, which is not a settings-level digest failure."""
+    v = volume_disk
+    at = (v.FIRST + v.DATA_START + v.CHUNKS * v.CHUNK_SECTORS) * v.SECTOR
+    if image[at:at + 8] != run_settings.MAGIC:
+        raise ValueError("no settings record at the first domain-2 chunk")
+    data = bytearray(image)
+    data[at + 16] ^= 0x01
+    return bytes(data)
+
+
+def settings_slots(image: bytes) -> list[bytes]:
+    """The two domain-2 settings slots of a stopped disk, by the volume oracle."""
+    state = volume_disk.analyse(image, frozenset(run_settings.SLOT_OBJECTS_SYSTEM), volume_disk.VOLUME_SECTORS_V4)
+    return [run_settings.slot_bytes(state, obj) for obj in run_settings.SLOT_OBJECTS_SYSTEM]
+
+
 def settings_order(case: str, serial: bytes, control: dict | None) -> None:
     """The shell shows exactly the expected records in order, the service keeps
-    serving and never ends, and settings-corrupt answers the input's SET and its
-    resync GET (SERVED +2 after the defaults were shown)."""
+    serving and never ends, and an input case answers the input's SET and its
+    resync GET (SERVED +2 after the record was shown). SERVING 2 appears exactly
+    in settings-write-fail: the TEST-only COMMIT fault fired once."""
     lines = normalise_serial(serial).split(b"\n")[:-1]
     marks = [(m[1].decode(), int(m[2])) for line in lines if (m := RELINK_LINE.fullmatch(line))]
     names = {name for name, _ in marks}
@@ -212,15 +260,21 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
             shown.append(value)
     if shown != SETTINGS_SHOWN[case]:
         raise ValueError(f"the shell showed {shown}, expected {SETTINGS_SHOWN[case]}")
-    if case == "settings-fallback":
+    serving = []
+    for name, value in marks:
+        if name == "WINDOW:SETTINGS:SERVING" and (not serving or serving[-1] != value):
+            serving.append(value)
+    if serving != ([1, SERVING_FAULT] if case == "settings-write-fail" else [1]):
+        raise ValueError(f"settings service SERVING {serving}")
+    if case not in SETTINGS_INPUT:
         if control is not None:
-            raise ValueError("settings-fallback takes no input")
+            raise ValueError(f"{case} takes no input")
         return
     served, before = 0, None
     for name, value in marks:
         if name == "WINDOW:SETTINGS:SERVED":
             served = value
-        elif name == "WINDOW:SETTINGS:SHOWN" and value == RELINK_SHOWN and before is None:
+        elif name == "WINDOW:SETTINGS:SHOWN" and value == SETTINGS_INPUT[case] and before is None:
             before = served
     if before is None or served < before + 2:
         raise ValueError("the service did not answer the change and its resync")
@@ -423,12 +477,12 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
             relink_order(serial)
         except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
             return False, f"{type(error).__name__}: {error}"
-    if case in SETTINGS_CASES:
+    if case in (*SETTINGS_CASES, "settings-reopen"):
         try:
             settings_order(case, serial, link_control)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             return False, f"{type(error).__name__}: {error}"
-    if case in ("default", "relink", *SETTINGS_CASES):
+    if case in ("default", "relink", *SETTINGS_CASES, "settings-reopen"):
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
@@ -454,9 +508,21 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
 
 def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
     feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
-    return feature + [name for name, expected in (("loader_feature", LOADER if case in (*PRODUCT, *SETTINGS_CASES) else TEST_LOADER),
+    return feature + [name for name, expected in (("loader_feature", LOADER if case in (*PRODUCT, *PRODUCT_SETTINGS) else TEST_LOADER),
                                                   ("source_sha256", frozen),
                                                   ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
+
+
+def check_settings_service(manifest: dict, case: str, kernel: bytes) -> None:
+    """Only settings-write-fail may run the TEST write-fault settings service, and it
+    must: the recorded feature set and the embedded ELF both decide."""
+    recorded = (manifest.get("materiaal") or {}).get("settings_service") or {}
+    expected = ["native", "test-write-fault"] if case == "settings-write-fail" else ["native"]
+    if recorded.get("features") != expected:
+        raise ValueError(f"settings service features {recorded.get('features')}, expected {expected}")
+    settings = private_path(BUILD / "users/settings-service/settings-service.elf", regular=True).read_bytes()
+    if hashlib.sha256(settings).hexdigest() != recorded.get("sha256") or settings not in kernel:
+        raise ValueError("The recorded settings service ELF is not embedded in this kernel")
 
 
 def validate_build(frozen: str, case: str = "default") -> dict:
@@ -470,6 +536,7 @@ def validate_build(frozen: str, case: str = "default") -> dict:
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
     if service.read_bytes() not in kernel:
         raise ValueError("The network service ELF is not embedded in this kernel")
+    check_settings_service(manifest, case, kernel)
     if case in MODES:
         client = private_path(BUILD / "users/network-service/network-client.elf", regular=True)
         if client.read_bytes() not in kernel:
@@ -610,7 +677,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", "product-link", "relink", "settings-corrupt"):
+    if case in ("link", "product-link", "relink", *SETTINGS_INPUT):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
@@ -627,90 +694,52 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
                             "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
                             **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
-                               for name in SETTINGS_CASES}}[case],
+                               for name in PRODUCT_SETTINGS},
+                            "settings-write-fail": {"lease": EXPECTED, "shown": SETTINGS_SHOWN["settings-write-fail"],
+                                                    "disk": "domain-2 slots equal the seed",
+                                                    "reopen_shown": SETTINGS_SHOWN["settings-reopen"],
+                                                    "reopen_disk": "unchanged"}}[case],
                   scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
-    settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    control = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
-               "settings-corrupt": SettingsInput}.get(case)
-    control = control(directory, time.monotonic() + timeout) if control else None
-    start = time.monotonic()
-    deadline = start + timeout
-    settled = None
-    settle_completed = False
-    previous = None
-    ready = False
-    alive = False
-    with (directory / "stderr.txt").open("xb") as stderr:
-        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=stderr)
-        try:
-            while time.monotonic() < deadline and process.poll() is None:
-                time.sleep(0.25)
-                path = directory / "serial.txt"
-                serial = serial_head(path)
-                if FAILURE.search(serial):
-                    break
-                if control is not None:
-                    control(serial, process)
-                evidence = control.evidence() if control is not None else None
-                # Only reuse a live verdict for identical bytes and QMP evidence.
-                # Liveness, deadlines and the independent post-stop check remain fresh.
-                if previous != (serial, evidence):
-                    ready, _ = evaluate_product(case, serial, evidence, feature=feature, tpm_option=tpm_option,
-                                                    display_memory=display_memory)
-                    previous = (serial, deepcopy(evidence))
-                if not ready:
-                    settled = None
-                elif settled is None:
-                    settled = time.monotonic() + settle
-                if settled is not None and process.poll() is None:
-                    observed = time.monotonic()
-                    if settled <= observed < deadline:
-                        # Latch before TERM/cleanup: waiting for shutdown must
-                        # never complete an unfinished live-guest interval.
-                        settle_completed = True
-                        break
-        except (OSError, RuntimeError, ValueError) as error:
-            report["control_error"] = f"{type(error).__name__}: {error}"
-        finally:
-            # The window session never ends by itself: a QEMU exit means a halt.
-            alive = process.poll() is None
-            if alive:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            if control is not None:
-                control.close()
-    path = directory / "serial.txt"
-    try:
-        serial = serial_head(path)
-    except (OSError, ValueError) as error:
-        serial = b""
-        report["control_error"] = f"{type(error).__name__}: {error}"
-    link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control, feature=feature,
-                                     tpm_option=tpm_option, display_memory=display_memory)
-    if report.get("control_error"):
-        passed, error = False, report["control_error"]
+
+    def check(phase, serial, evidence):
+        return evaluate_product(phase, serial, evidence, feature=feature, tpm_option=tpm_option,
+                                display_memory=display_memory)
+
+    started = time.monotonic()
+    boot = stopped_boot(case, command, directory, env, timeout, check)
+    serial, link_control = boot["serial"], boot["evidence"]
+    passed, error = check(case, serial, link_control)
+    if boot["control_error"]:
+        passed, error = False, boot["control_error"]
+        report["control_error"] = boot["control_error"]
     if seed is not None:
         # Read only after QEMU stopped: a damaged store is never reformatted or rewritten.
         after = private_path(directory / "volume.img", regular=True).read_bytes()
         report.update(seed_sha256=hashlib.sha256(seed).hexdigest(), disk_after_sha256=hashlib.sha256(after).hexdigest(),
                       disk_unchanged=after == seed)
-        if passed and after != seed:
+        if case == "settings-write-fail":
+            # BEGIN and APPEND ran, so other bytes may differ; the committed slots may not.
+            try:
+                if settings_slots(after) != settings_slots(seed):
+                    raise ValueError("the domain-2 settings slots changed after the refused write")
+            except (ValueError, KeyError, IndexError) as problem:
+                if passed:
+                    passed, error = False, f"{type(problem).__name__}: {problem}"
+        elif passed and after != seed:
             passed, error = False, "the damaged settings store changed on disk"
-    if passed and not (alive and settle_completed):
+    if passed and not (boot["alive"] and boot["settle_completed"]):
         passed = False
-        error = ("The run ended before the lease settled" if alive
-                 else f"QEMU exited by itself ({process.returncode})")
-    report.update(passed=passed, error=error, records=records(normalise_serial(serial)), alive_at_stop=alive,
-                  settle_completed_before_stop=settle_completed,
-                  settled_while_running=settle_completed,
-                  raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
+        error = ("The run ended before the lease settled" if boot["alive"]
+                 else f"QEMU exited by itself ({boot['returncode']})")
+    report.update(passed=passed, error=error, records=records(normalise_serial(serial)), alive_at_stop=boot["alive"],
+                  settle_completed_before_stop=boot["settle_completed"],
+                  settled_while_running=boot["settle_completed"],
+                  raw_qemu_exit=boot["returncode"], duration_s=boot["duration_s"],
                   link_control=link_control)
+    if case == "settings-write-fail" and passed:
+        passed, error = reopen(directory, command, env, max(1, int(started + timeout - time.monotonic())),
+                               check, after, report)
+        report.update(passed=passed, error=error)
     publish_json(BUILD / report_name(case, shape, tpm_option, display_memory), report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "alive_at_stop", "raw_qemu_exit", "run_directory",
                                              "duration_s")}), flush=True)
@@ -783,11 +812,16 @@ class RelinkFault:
 
 
 class SettingsInput(RelinkFault):
-    """settings-corrupt poll hook: once the shell showed the service defaults, the
-    ordinary-UI Motion change (run_settings.MOTION_KEYS), one QMP send-key per key."""
+    """settings-corrupt and settings-write-fail poll hook: once the shell showed the
+    case's SETTINGS_INPUT record, the ordinary-UI Motion change (run_settings.MOTION_KEYS),
+    one QMP send-key per key."""
+
+    def __init__(self, run_dir, deadline, connect=None, case="settings-corrupt"):
+        super().__init__(run_dir, deadline, connect)
+        self.trigger = SETTINGS_INPUT[case]
 
     def __call__(self, serial, process):
-        shown = re.search(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % RELINK_SHOWN, serial, re.M)
+        shown = re.search(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % self.trigger, serial, re.M)
         if self.actions or shown is None:
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
@@ -822,7 +856,122 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
                               "fault injection, no pixel check of the notice, no hardware",
           "settings-fallback": "#1198 recovery, product image on a host-seeded v4 disk whose newer domain-2 settings "
                                "copy fails its digest: the shell shows the older valid record without input; the "
-                               "stopped disk is byte-identical to the seed; runner-stopped; no hardware"}
+                               "stopped disk is byte-identical to the seed; runner-stopped; no hardware",
+          "settings-unavailable": "#1198 recovery, product image on a host-seeded v4 disk whose only domain-2 "
+                                  "settings record lies in a chunk failing its volume checksum: the service "
+                                  "answers UNAVAILABLE and the shell reports it (no record or defaults shown as "
+                                  "saved) without input; the stopped disk is byte-identical to the seed (no "
+                                  "write); runner-stopped; an absent device (timeout path) is not covered; no "
+                                  "pixel check of the notice, no hardware",
+          "settings-write-fail": "#1198 TEST profile (not the product image): the product net session whose "
+                                 "settings service fails its first volume COMMIT with Io before sending it, "
+                                 "after BEGIN and APPEND (then ABORT); on a seeded valid record the ordinary-UI "
+                                 "Motion change is refused (FAILED) and reported as not saved, the stopped "
+                                 "disk's domain-2 slots equal the seed by the volume oracle, and a cold second "
+                                 "boot of the same disk without input shows the old record and writes nothing; "
+                                 "runner-stopped; injected client-side fault, not a device or volume-service "
+                                 "failure; no hardware"}
+
+
+def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check) -> dict:
+    """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
+    after which QEMU is stopped while the session still runs."""
+    settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
+    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault}
+    if case in SETTINGS_INPUT:
+        control = SettingsInput(directory, time.monotonic() + timeout, case=case)
+    else:
+        control = hooks[case](directory, time.monotonic() + timeout) if case in hooks else None
+    start = time.monotonic()
+    deadline = start + timeout
+    settled = None
+    settle_completed = False
+    previous = None
+    ready = False
+    alive = False
+    control_error = None
+    with (directory / "stderr.txt").open("xb") as stderr:
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=stderr)
+        try:
+            while time.monotonic() < deadline and process.poll() is None:
+                time.sleep(0.25)
+                path = directory / "serial.txt"
+                serial = serial_head(path)
+                if FAILURE.search(serial):
+                    break
+                if control is not None:
+                    control(serial, process)
+                evidence = control.evidence() if control is not None else None
+                # Only reuse a live verdict for identical bytes and QMP evidence.
+                # Liveness, deadlines and the independent post-stop check remain fresh.
+                if previous != (serial, evidence):
+                    ready, _ = check(case, serial, evidence)
+                    previous = (serial, deepcopy(evidence))
+                if not ready:
+                    settled = None
+                elif settled is None:
+                    settled = time.monotonic() + settle
+                if settled is not None and process.poll() is None:
+                    observed = time.monotonic()
+                    if settled <= observed < deadline:
+                        # Latch before TERM/cleanup: waiting for shutdown must
+                        # never complete an unfinished live-guest interval.
+                        settle_completed = True
+                        break
+        except (OSError, RuntimeError, ValueError) as error:
+            control_error = f"{type(error).__name__}: {error}"
+        finally:
+            # The window session never ends by itself: a QEMU exit means a halt.
+            alive = process.poll() is None
+            if alive:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            if control is not None:
+                control.close()
+    try:
+        serial = serial_head(directory / "serial.txt")
+    except (OSError, ValueError) as error:
+        serial = b""
+        control_error = f"{type(error).__name__}: {error}"
+    return dict(serial=serial, evidence=control.evidence() if control is not None else None, alive=alive,
+                settle_completed=settle_completed, returncode=process.returncode,
+                duration_s=round(time.monotonic() - start, 3), control_error=control_error)
+
+
+def reopen(directory: Path, command: list[str], env: dict, timeout: int, check, before: bytes,
+           report: dict) -> tuple[bool, str | None]:
+    """settings-write-fail boot 2: a cold boot of the same disk without QMP or input.
+    Boot 1's serial and stderr move to boot-1/; the shell must show the old record
+    and the stopped disk must equal boot 1's."""
+    first = directory / "boot-1"
+    first.mkdir()
+    for name in ("serial.txt", "stderr.txt"):
+        (directory / name).rename(first / name)
+    try:
+        at = command.index("-qmp")
+        command = command[:at] + command[at + 2:]
+    except ValueError:
+        pass
+    boot = stopped_boot("settings-reopen", command, directory, env, timeout, check)
+    passed, error = check("settings-reopen", boot["serial"], None)
+    if boot["control_error"]:
+        passed, error = False, boot["control_error"]
+    after = private_path(directory / "volume.img", regular=True).read_bytes()
+    if passed and after != before:
+        passed, error = False, "the cold reopen changed the disk"
+    if passed and not (boot["alive"] and boot["settle_completed"]):
+        passed, error = False, ("The reopen ended before the lease settled" if boot["alive"]
+                                else f"QEMU exited by itself in the reopen ({boot['returncode']})")
+    report["reopen"] = dict(passed=passed, error=error, command=command, disk_after_sha256=hashlib.sha256(after).hexdigest(),
+                            disk_unchanged=after == before, alive_at_stop=boot["alive"],
+                            settle_completed_before_stop=boot["settle_completed"], raw_qemu_exit=boot["returncode"],
+                            duration_s=boot["duration_s"], records=records(normalise_serial(boot["serial"])))
+    return passed, error and f"reopen: {error}"
 
 
 def run_case(case: str, command: list[str], directory: Path, env: dict, timeout: int,
@@ -894,7 +1043,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
                              "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
-                             "settings-fallback: product image on a damaged settings store, runner-stopped")
+                             "settings-fallback/settings-unavailable: product image on a damaged settings "
+                             "store, runner-stopped; settings-write-fail: TEST COMMIT fault, then a cold "
+                             "reopen of the same disk")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",
@@ -906,6 +1057,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.display_memory != 4 and args.case not in PRODUCT:
         parser.error("--display-memory applies to the product cases only")
+    if args.tpm != "none" and args.case == "settings-write-fail":
+        parser.error("settings-write-fail boots twice and takes no TPM")
     if args.inside:
         return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case,
                         args.machine_shape, args.tpm, args.display_memory)["passed"] else 1

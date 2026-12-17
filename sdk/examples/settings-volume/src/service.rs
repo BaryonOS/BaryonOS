@@ -15,7 +15,8 @@
 //!   the compositor), words 72, 80 and 184 are read again
 //!
 //! Report words: 8 tick counter, 40 = 1 once serving (0x100 + step on
-//! failure), 240 failing step, 480 requests answered, 488 requests dropped.
+//! failure; 2 once the TEST-only write fault fired), 240 failing step, 480
+//! requests answered, 488 requests dropped.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none target");
@@ -33,6 +34,34 @@ use volume_core::{
 };
 
 const LIMIT: usize = 400_000;
+
+/// TEST-only write fault (#1198): the first COMMIT while serving fails with
+/// `Io` before it is sent, after BEGIN and APPEND staged the upload, as the
+/// host tests' `fail_commit`. `VolumeMedia` then sends ABORT, so the previous
+/// record stays the committed one. Word 40 (1 while serving) becomes 2 once it
+/// fired, which also disarms it; start-up recovery never commits.
+#[cfg(feature = "test-write-fault")]
+mod fault {
+    use crate::support;
+    use volume_core::{wire, Status};
+
+    pub fn fire(request: &[u8; wire::SIZE]) -> Result<(), Status> {
+        if wire::header(request).operation != wire::COMMIT || support::word(40) != 1 {
+            return Ok(());
+        }
+        support::put(40, 2);
+        Err(Status::Io)
+    }
+}
+
+#[cfg(not(feature = "test-write-fault"))]
+mod fault {
+    use volume_core::{wire, Status};
+
+    pub fn fire(_: &[u8; wire::SIZE]) -> Result<(), Status> {
+        Ok(())
+    }
+}
 
 fn fail(step: u64) -> ! {
     support::put(240, step);
@@ -54,6 +83,7 @@ struct Native {
 
 impl Transport for Native {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
         let mut sent = false;
         for _ in 0..LIMIT {
