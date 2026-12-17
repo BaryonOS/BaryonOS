@@ -695,9 +695,10 @@ FOREIGN_SIGNATURES = {
     # Data in the scope at no known signature location.
     "unclaimed": ((300, 17, b"not ours"),),
     # Inside the table slots: an md v1.2 superblock at 4 KiB and a LUKS2
-    # secondary header at 16 KiB, neither sealed by us.
+    # secondary header at 16 or 32 KiB, neither sealed by us.
     "unclaimed-md": ((8, 0, b"\xfc\x4e\x2b\xa9"),),
     "unclaimed-luks": ((32, 0, b"SKUL\xba\xbe"),),
+    "unclaimed-luks-32k": ((64, 0, b"SKUL\xba\xbe"),),
     # A zero image whose head read fails: the runner injects EIO on sector 0.
     "unreadable": (),
 }
@@ -710,10 +711,11 @@ BLANK_HEAD = 2
 HEAD_CODES = {"gpt": 1 | 1 << 8, "gpt-corrupt": 4 | 1 << 8, "mbr": 1 | 2 << 8, "ext": 1 | 3 << 8,
               "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
               "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD,
-              "unclaimed-md": BLANK_HEAD, "unclaimed-luks": BLANK_HEAD, "unreadable": 5}
+              "unclaimed-md": BLANK_HEAD, "unclaimed-luks": BLANK_HEAD, "unclaimed-luks-32k": BLANK_HEAD, "unreadable": 5}
 # The scope word (`foreign::scope`) for fixtures whose head is blank.
 SCOPE_CODES = {"unclaimed-btrfs": 1 | 7 << 8, "unclaimed": 3,
-               "unclaimed-md": 1 | 15 << 8, "unclaimed-luks": 4 | 4 << 8}
+               "unclaimed-md": 1 | 15 << 8, "unclaimed-luks": 4 | 4 << 8,
+               "unclaimed-luks-32k": 4 | 4 << 8}
 
 
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:

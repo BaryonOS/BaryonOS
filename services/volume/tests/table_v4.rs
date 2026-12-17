@@ -453,7 +453,26 @@ fn unclaimed_bytes_in_the_table_slots_are_refused_unchanged() {
         assert!(service.format_refused(), "{index}");
         assert_eq!(disk.mutating_ops, 0, "{index}");
         assert_eq!(disk.settled(), image, "{index}");
+        // Without a head check the same bytes still stop the service.
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_scoped(&mut disk, VOLUME_SECTORS_V4),
+            Err(Status::Corrupt),
+            "{index}"
+        );
     }
+    // Anything we sealed or marked stays Corrupt even with a head check.
+    let mut disk = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    table::write_format_marker(&mut disk).unwrap();
+    let mut marked = disk.settled();
+    marked[4][..4].copy_from_slice(&[0xfc, 0x4e, 0x2b, 0xa9]);
+    let mut disk = SimDisk::from_image(marked);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(
+        service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+        Err(Status::Corrupt)
+    );
 }
 
 // ------------------------------------------------------------ required test 6
