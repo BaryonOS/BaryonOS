@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
-  "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
+  "source_commit": "eeb939f9c96c05e4ebc47a7960db0e6e4f87cf29",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-m6a-crash-leg",
   "task": "CI-PCOV: re-run the M6a gate (tools/test_m6.py) as a milestone-acceptance leg so the S01 product coverage row covers both of its evidence sources.",
-  "previous_score": 46,
-  "summary": "S01 is accepted on M6a and M6b evidence, but CI re-ran only the M6b driver. A new writable leg runs the unchanged M6a gate: guarded writable volumes, real host crash cuts and the M1 regression afterwards. Locally on main b7352617f with TCG it passed 54 groups in 222 s. The S01 row moves to full. The rows stay on milestone profiles, not the product profile or the VM-FR machine shape. No criterion is accepted, reopened or rescored; the score stays 46."
+  "previous_score": 49,
+  "summary": "S01 is accepted on M6a and M6b evidence, but CI re-ran only the M6b driver. A new writable leg runs the unchanged M6a gate: guarded writable volumes, real host crash cuts and the M1 regression afterwards. Locally on main b7352617f (parent differs only by the merged #1249/#1250 PRs) with TCG it passed 54 groups in 222 s. The S01 row moves to full. The rows stay on milestone profiles, not the product profile or the VM-FR machine shape. No criterion is accepted, reopened or rescored; the score stays 49."
 }
