@@ -17,6 +17,12 @@ CI owns workflows, B owns security decisions, U owns public naming, and the PR
 guard owns formal acceptance and the score. J makes no product change or
 request to GOLF specialists while GOLF remains active.
 
+Since 2026-12-16 the mandate also covers intellectual-property protection and
+commercial readiness for a paid proprietary product (roadmap round J-70). J
+prepares drafts and assessments; the owner approves any licence change,
+publication, filing, payment or commercial commitment. Builder owns OS
+implementation and native acceptance; CI owns infrastructure and verification.
+
 J's write set is `docs/handoffs/J/`, `docs/legal/`, new
 `docs/verification/j-*-<date>/` directories and
 `docs/progress/assessments/<date>-j-*.json`. Other paths are read-only.
