@@ -1297,7 +1297,7 @@ activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = "${{ matrix.timeout }}"
-max_parallel = 7
+max_parallel = 8
 input_sets = ["native"]
 evidence = []
 variant = [
@@ -1308,6 +1308,7 @@ variant = [
   { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
   { id = "leaf-loss", check_name = "native-window-session (leaf-loss)", matrix = { leg = "leaf-loss", mode = "leaf-loss", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-leaf-loss-proof", timeout = 45 }, evidence = ["native-window-leaf-loss-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-leaf-loss-evidence"] },
   { id = "qsim", check_name = "native-window-session (qsim)", matrix = { leg = "qsim", mode = "qsim", scale = 1, probe_feature = "native-window-session-qsim", proof = "native-window-qsim-proof", timeout = 30 }, evidence = ["native-window-qsim-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-qsim-evidence"] },
+  { id = "session-route", check_name = "native-window-session (session-route)", matrix = { leg = "session-route", mode = "session-route", scale = 1, probe_feature = "native-session-route", proof = "native-window-session-route-proof", timeout = 45 }, evidence = ["native-window-session-route-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-session-route-evidence"] },
 ]
 
 [[workflow.job]]

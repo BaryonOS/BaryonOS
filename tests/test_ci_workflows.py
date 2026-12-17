@@ -771,7 +771,8 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"],
+                 "session-route": ["session-route"]}[combination["mode"]]
         fingerprint = "b" * 64
         expected = {}
         reports = {}
@@ -793,6 +794,7 @@ class WorkflowContractTests(unittest.TestCase):
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
                           switcher_requested=role == "switcher", passed=True,
+                          session_route_requested=role == "session-route",
                           source_sha256=fingerprint,
                           **({"kernel_feature": "native-window-session-qsim"} if role == "qsim" else {}),
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
@@ -807,7 +809,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role not in ("native", "leaf-loss", "qsim"):
+            if role not in ("native", "leaf-loss", "qsim", "session-route"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -3003,10 +3005,12 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
     "native-window-leaf-loss-proof", "native-window-qsim-proof",
+    "native-window-session-route-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
 WINDOW_INVOCATIONS = {
+    frozenset({"--session-route"} | ROMS),
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
     frozenset({"--library", "--library-cold-parent"} | ROMS),
@@ -3024,6 +3028,7 @@ WINDOW_LEGS = {
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
     "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
+    "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
