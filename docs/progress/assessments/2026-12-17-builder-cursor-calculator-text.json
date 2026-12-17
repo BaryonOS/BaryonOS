@@ -1,6 +1,6 @@
 {
   "date": "2026-12-17",
-  "source_commit": "759a5ec5647665111482bef6383b3a43f7309381",
+  "source_commit": "c6999fab771fdad2bc4c2a430b661dfd487b0e3a",
   "assessment_basis": "parent_commit",
   "branch": "claude/cursor-calculator-text",
   "task": "Cursor slice 6, first product integration: the calculator requests the text pointer over its editable expression through SUR1 Cursor, under the window-session launch profile only (ADR-CURSOR-APP-ROLE-20261217 items 6 and 7).",
