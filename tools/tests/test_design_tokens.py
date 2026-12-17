@@ -101,10 +101,77 @@ class DesignTokenGenerator(unittest.TestCase):
         text = gen.render_rust(self.source)
         self.assertIn("    pub const COLOR_BUTTON_PRIMARY_BG_START: u32 = 0xFFF4F6FA;", text)
         self.assertIn("    pub const COLOR_BUTTON_PRIMARY_BG_END: u32 = 0xFFFFFFFF;", text)  # contrast solid
-        self.assertNotIn("ELEV_WINDOW", text)
-        self.assertIn("--elev-window,", text)
+        self.assertIn("    pub const ELEV_WINDOW: &[super::Shadow] = &[];", text)  # contrast: none
+        self.assertNotIn("--elev-window", text.split("Skipped:", 1)[-1])
         self.assertIn("pub mod contrast_increased {", text)
         self.assertIn("pub mod transparency_opaque {", text)
+
+
+    def component(self, source, name):
+        return next(item for item in source["components"]["items"] if item["name"] == name)
+
+    def test_type_roles_and_fonts_reach_native_tokens(self):
+        text = gen.render_rust(self.source)
+        self.assertIn("pub const SPACE_1: u32 = 4;", text)
+        self.assertIn("pub const TYPE_BODY_SIZE: u32 = 15;", text)
+        self.assertIn("pub const TYPE_BODY_STRONG_WEIGHT: u32 = 600;", text)
+        self.assertIn("pub const FONT_WEIGHT_REGULAR: u32 = 400;", text)
+        self.assertIn('pub const FONT_FAMILY_UI: &[&str] = &["Inter", "system-ui", "sans-serif"];', text)
+        self.assertIn('pub const FONT_NUMERIC_DIGITS: &str = "tabular-nums";', text)
+        self.assertIn("pub const RADIUS_ROUND_PERCENT: u32 = 50;", text)
+
+    def test_motion_durations_easings_and_reduced_motion_are_derived(self):
+        text = gen.render_rust(self.source)
+        self.assertIn("pub const MOTION_DURATION_FAST_MS: u32 = 140;", text)
+        self.assertIn("pub const MOTION_EASE_ORBITAL_OUT: [u16; 4] = [160, 840, 240, 1000];", text)
+        self.assertIn("pub const MOTION_EASE_IN_OUT: [u16; 4] = [420, 0, 580, 1000];", text)  # CSS keyword
+        reduced = text.split("pub mod motion_reduce {", 1)[1].split("\n}", 1)[0]
+        durations = [n for n in gen.base_blocks("\n".join(self.source["base_css"]))[":root"]
+                     if n.startswith(gen.MOTION_PREFIX)]
+        self.assertEqual(reduced.count(": u32 = 0;"), len(durations))
+        source = copy.deepcopy(self.source)
+        root = source["base_css"]
+        index = next(i for i, line in enumerate(root) if "--motion-duration-fast:" in line)
+        root[index] = root[index].replace("140ms", "150ms")
+        changed = gen.render_rust(source)
+        self.assertIn("pub const MOTION_DURATION_FAST_MS: u32 = 150;", changed)
+        self.assertIn("    pub const MOTION_DURATION_FAST_MS: u32 = 0;", changed)
+        with self.assertRaises(gen.SourceError):
+            gen.bezier("--motion-ease-x", "cubic-bezier(.1234, 0, 1, 1)")  # not exact thousandths
+        with self.assertRaises(gen.SourceError):
+            gen.bezier("--motion-ease-x", "cubic-bezier(.2, -.5, .2, 1)")  # negative
+
+    def test_elevation_layers_parse_and_unparsed_shadows_fail_closed(self):
+        layers = gen.shadows("--elev-window", "22px 36px 64px rgba(0,0,0,.58),6px 12px 28px rgba(0,0,0,.42)")
+        self.assertEqual([dict(layer)["x"] for layer in layers], ["22", "6"])
+        self.assertEqual(dict(layers[0])["color"], "0x94000000")
+        inset = gen.shadows("--elev-orbit", "0 1px 0 rgba(255,255,255,.9) inset")
+        self.assertEqual(dict(inset[0]), {"x": "0", "y": "1", "blur": "0", "spread": "0",
+                                          "color": "0xE6FFFFFF", "inset": "true"})
+        self.assertEqual(dict(gen.shadows("--elev-inspector", "-14px 18px 40px #000")[0])["x"], "-14")
+        self.assertEqual(gen.shadows("--elev-plate", "none"), [])
+        with self.assertRaises(gen.SourceError):
+            gen.shadows("--elev-window", "var(--elev-neutral-window)")
+        text = gen.render_rust(self.source)
+        self.assertIn("    pub const ELEV_PLATE: &[super::Shadow] = &[super::Shadow {", text)
+
+    def test_component_geometry_is_emitted_and_validated(self):
+        text = gen.render_rust(self.source)
+        self.assertIn("    pub mod button {\n        pub const HEIGHT: u32 = 36;", text)
+        self.assertIn("        pub const RADIUS: u32 = super::super::RADIUS_CONTROL;", text)
+        self.assertIn("    pub mod orbit {\n        pub const HEIGHT: u32 = 64;", text)
+        source = copy.deepcopy(self.source)
+        self.component(source, "button")["geometry"]["radius"]["px"] = 12
+        self.assert_rejected(source, "does not equal :root --radius-control")
+        source = copy.deepcopy(self.source)
+        self.component(source, "row")["geometry"]["height"] = "44px"
+        self.assert_rejected(source, "is not a px length")
+        source = copy.deepcopy(self.source)
+        self.component(source, "row")["board"] = ""
+        self.assert_rejected(source, "must cite a board selector")
+        source = copy.deepcopy(self.source)
+        self.component(source, "field")["geometry"]["height"] = 40
+        self.assertNotEqual(gen.render_rust(source), gen.RUST_OUTPUT.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

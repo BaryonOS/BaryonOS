@@ -1317,5 +1317,125 @@
  "motion": {
   "reduce_comment": "/* Reduced motion: every duration 0 ms (B1: nothing moves; the boot rests on the mark) */",
   "full_comment": "/* data-motion=\"full\": the user's deliberate choice over a device reduced-motion preference; same values as :root (check.mjs) */"
+ },
+ "components": {
+  "comment": "Orbital v2 component geometry in CSS px, transcribed from ui/design/concepts/orbitaal-v2/index.html (board selectors per item). Emitted to ui/graphics/src/tokens.rs as `component::<name>`; a {px, token} radius must equal that :root token. Native only: tokens.css carries no component tokens.",
+  "items": [
+   {
+    "name": "button",
+    "board": ".btn, .btn .ic",
+    "geometry": {
+     "height": 36,
+     "inset": 14,
+     "radius": {
+      "px": 11,
+      "token": "--radius-control"
+     },
+     "gap": 8,
+     "icon": 18
+    }
+   },
+   {
+    "name": "button_large",
+    "board": ".btn.lg (gap and icon inherited from .btn)",
+    "geometry": {
+     "height": 44,
+     "inset": 18,
+     "radius": {
+      "px": 13,
+      "token": "--radius-control-large"
+     },
+     "gap": 8,
+     "icon": 18
+    }
+   },
+   {
+    "name": "field",
+    "board": ".inp, .inp .ic, .inp.err",
+    "geometry": {
+     "height": 36,
+     "inset": 12,
+     "radius": {
+      "px": 11,
+      "token": "--radius-control"
+     },
+     "gap": 8,
+     "icon": 18,
+     "border": 1,
+     "border_error": 2
+    }
+   },
+   {
+    "name": "row",
+    "board": ".row",
+    "geometry": {
+     "height": 44,
+     "inset": 12,
+     "radius": {
+      "px": 10,
+      "token": "--radius-row"
+     },
+     "gap": 12
+    }
+   },
+   {
+    "name": "window",
+    "board": ".win, .bar, .wc, .wc button, .wc .ic",
+    "geometry": {
+     "radius": {
+      "px": 16,
+      "token": "--radius-window"
+     },
+     "bar_height": 52,
+     "bar_inset_start": 14,
+     "bar_inset_end": 8,
+     "bar_gap": 10,
+     "control_width": 40,
+     "control_height": 32,
+     "control_radius": {
+      "px": 10,
+      "token": "--radius-row"
+     },
+     "control_gap": 2,
+     "control_icon": 16
+    }
+   },
+   {
+    "name": "plate",
+    "board": ".plate-g",
+    "geometry": {
+     "radius": {
+      "px": 16,
+      "token": "--radius-window"
+     },
+     "inset_top": 14,
+     "inset_inline": 16,
+     "inset_bottom": 10,
+     "margin_top": 22
+    }
+   },
+   {
+    "name": "orbit",
+    "board": ".orbit, .ob, .ob .ic, .sep",
+    "geometry": {
+     "height": 64,
+     "padding": 8,
+     "gap": 4,
+     "radius": {
+      "px": 22,
+      "token": "--radius-orbit"
+     },
+     "offset_bottom": 22,
+     "item_size": 48,
+     "item_radius": {
+      "px": 14,
+      "token": "--radius-card"
+     },
+     "item_icon": 24,
+     "separator_height": 28,
+     "separator_inset": 4
+    }
+   }
+  ]
  }
 }
