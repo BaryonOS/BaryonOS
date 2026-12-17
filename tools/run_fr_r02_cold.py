@@ -27,7 +27,7 @@ import zipfile
 
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
-from run_materiaal_cold import OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware
+from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware
 import volume_disk
 from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
