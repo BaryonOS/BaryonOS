@@ -38,7 +38,41 @@ pub enum Role {
     /// Static until animation lands; also the reduced-motion form.
     Busy,
     BackgroundProgress,
+    ContextMenu,
+    Help,
+    /// A link or other activatable control (the pointing hand).
+    Link,
+    Grab,
+    Grabbing,
+    DragCopy,
+    DragLink,
+    DragMove,
+    NoDrop,
+    DragCancel,
+    ZoomIn,
+    ZoomOut,
+    Rotate,
+    /// Pen, brush and draw: one nib-point shape.
+    Pen,
+    Eraser,
+    Eyedropper,
+    /// Middle-button autoscroll origin, then the direction it scrolls.
+    Autoscroll,
+    AutoscrollE,
+    AutoscrollSe,
+    AutoscrollS,
+    AutoscrollSw,
+    AutoscrollW,
+    AutoscrollNw,
+    AutoscrollN,
+    AutoscrollNe,
+    /// Nothing drawn. Whether a surface may hide the cursor is the
+    /// compositor's decision, not the renderer's.
+    Hidden,
 }
+
+// The geometry table lists the roles in this order (checked by a test).
+const _: () = assert!(geometry::SHAPES.len() == Role::Hidden as usize + 1);
 
 /// Fill and contrast-outline colours. Two tones keep at least one edge visible
 /// on any background (see the contrast test below).
@@ -49,24 +83,7 @@ pub struct Style {
 }
 
 fn shape(role: Role) -> &'static Shape {
-    match role {
-        Role::Default => &geometry::DEFAULT,
-        Role::Text => &geometry::TEXT,
-        Role::VerticalText => &geometry::VERTICAL_TEXT,
-        Role::Crosshair => &geometry::CROSSHAIR,
-        Role::Cell => &geometry::CELL,
-        Role::ResizeEw => &geometry::RESIZE_EW,
-        Role::ResizeNs => &geometry::RESIZE_NS,
-        Role::ResizeNwse => &geometry::RESIZE_NWSE,
-        Role::ResizeNesw => &geometry::RESIZE_NESW,
-        Role::ResizeColumn => &geometry::RESIZE_COLUMN,
-        Role::ResizeRow => &geometry::RESIZE_ROW,
-        Role::Move => &geometry::MOVE,
-        Role::AllScroll => &geometry::ALL_SCROLL,
-        Role::NotAllowed => &geometry::NOT_ALLOWED,
-        Role::Busy => &geometry::BUSY,
-        Role::BackgroundProgress => &geometry::BACKGROUND_PROGRESS,
-    }
+    geometry::SHAPES[role as usize]
 }
 
 fn clamp(scale: u32) -> i64 {
@@ -247,7 +264,7 @@ mod tests {
         halo: 0xffffff,
     };
 
-    const ROLES: [Role; 16] = [
+    const ROLES: [Role; 42] = [
         Role::Default,
         Role::Text,
         Role::VerticalText,
@@ -264,10 +281,62 @@ mod tests {
         Role::NotAllowed,
         Role::Busy,
         Role::BackgroundProgress,
+        Role::ContextMenu,
+        Role::Help,
+        Role::Link,
+        Role::Grab,
+        Role::Grabbing,
+        Role::DragCopy,
+        Role::DragLink,
+        Role::DragMove,
+        Role::NoDrop,
+        Role::DragCancel,
+        Role::ZoomIn,
+        Role::ZoomOut,
+        Role::Rotate,
+        Role::Pen,
+        Role::Eraser,
+        Role::Eyedropper,
+        Role::Autoscroll,
+        Role::AutoscrollE,
+        Role::AutoscrollSe,
+        Role::AutoscrollS,
+        Role::AutoscrollSw,
+        Role::AutoscrollW,
+        Role::AutoscrollNw,
+        Role::AutoscrollN,
+        Role::AutoscrollNe,
+        Role::Hidden,
+    ];
+    /// Roles that draw something.
+    fn drawn() -> impl Iterator<Item = Role> {
+        ROLES.into_iter().filter(|r| *r != Role::Hidden)
+    }
+    /// Centre roles that are point-symmetric about the hotspot.
+    const SYMMETRIC: [Role; 16] = [
+        Role::Busy,
+        Role::Text,
+        Role::VerticalText,
+        Role::Crosshair,
+        Role::Cell,
+        Role::ResizeEw,
+        Role::ResizeNs,
+        Role::ResizeNwse,
+        Role::ResizeNesw,
+        Role::ResizeColumn,
+        Role::ResizeRow,
+        Role::Move,
+        Role::AllScroll,
+        Role::NotAllowed,
+        Role::Eraser,
+        Role::Autoscroll,
     ];
     /// Centre roles whose hotspot pixel is solid ink (the others have a gap
-    /// there: the splitters' bars and the open busy ring).
-    const SOLID_CENTRE: [Role; 11] = [
+    /// there: the splitters' bars, the open busy ring and the rotate ring).
+    const SOLID_CENTRE: [Role; 28] = [
+        Role::Link,
+        Role::Pen,
+        Role::Eyedropper,
         Role::Text,
         Role::VerticalText,
         Role::Crosshair,
@@ -279,7 +348,36 @@ mod tests {
         Role::Move,
         Role::AllScroll,
         Role::NotAllowed,
+        Role::Grab,
+        Role::Grabbing,
+        Role::ZoomIn,
+        Role::ZoomOut,
+        Role::Eraser,
+        Role::Autoscroll,
+        Role::AutoscrollE,
+        Role::AutoscrollSe,
+        Role::AutoscrollS,
+        Role::AutoscrollSw,
+        Role::AutoscrollW,
+        Role::AutoscrollNw,
+        Role::AutoscrollN,
+        Role::AutoscrollNe,
     ];
+    #[test]
+    fn geometry_table_follows_the_role_order() {
+        assert_eq!(ROLES.len(), geometry::NAMES.len());
+        for (role, name) in ROLES.into_iter().zip(geometry::NAMES) {
+            let mut upper = std::string::String::new();
+            for (i, c) in std::format!("{role:?}").chars().enumerate() {
+                if c.is_ascii_uppercase() && i > 0 {
+                    upper.push('_');
+                }
+                upper.push(c.to_ascii_uppercase());
+            }
+            assert_eq!(upper, name);
+        }
+        assert!(touched(Role::Hidden, 256, (0, 0)).is_empty());
+    }
 
     fn touched(role: Role, scale: u32, hotspot: (i32, i32)) -> Vec<(i32, i32, u32, u8)> {
         let mut out = Vec::new();
@@ -300,7 +398,7 @@ mod tests {
 
     #[test]
     fn tip_roles_put_the_tip_on_the_hotspot_pixel() {
-        for role in ROLES.into_iter().filter(|r| !shape(*r).centre) {
+        for role in drawn().filter(|r| !shape(*r).centre) {
             for scale in SCALES {
                 for hotspot in [(0, 0), (37, 91), (-5, 3)] {
                     let ink = ink(role, scale, hotspot);
@@ -320,10 +418,13 @@ mod tests {
 
     #[test]
     fn centre_roles_are_centred_on_the_hotspot_pixel() {
-        for role in ROLES.into_iter().filter(|r| shape(*r).centre) {
+        for role in drawn().filter(|r| shape(*r).centre) {
             for scale in SCALES {
                 for hotspot in [(0, 0), (37, 91), (-5, 3)] {
                     let ink = ink(role, scale, hotspot);
+                    if !SYMMETRIC.contains(&role) {
+                        assert!(SOLID_CENTRE.contains(&role) || role == Role::Rotate);
+                    }
                     let reach = |pick: fn(&(i32, i32, u8)) -> i32| {
                         let (lo, hi) = (ink.iter().map(pick).min(), ink.iter().map(pick).max());
                         (lo.unwrap(), hi.unwrap())
@@ -331,8 +432,10 @@ mod tests {
                     let ((x0, x1), (y0, y1)) = (reach(|p| p.0), reach(|p| p.1));
                     // Equal reach on both sides, give or take the 1/64 px rounding.
                     let off = |lo: i32, hi: i32, c: i32| ((c - lo) - (hi - c)).abs();
-                    assert!(off(x0, x1, hotspot.0) <= 1, "{role:?} x at scale {scale}");
-                    assert!(off(y0, y1, hotspot.1) <= 1, "{role:?} y at scale {scale}");
+                    if SYMMETRIC.contains(&role) {
+                        assert!(off(x0, x1, hotspot.0) <= 1, "{role:?} x at scale {scale}");
+                        assert!(off(y0, y1, hotspot.1) <= 1, "{role:?} y at scale {scale}");
+                    }
                     if SOLID_CENTRE.contains(&role) {
                         assert!(
                             ink.iter().any(|p| (p.0, p.1) == hotspot && p.2 >= 64),
@@ -381,7 +484,7 @@ mod tests {
     fn bounds_hold_every_covered_pixel() {
         // `paint` clips to `bounds`, so the check rasterises a wider window
         // directly: a `bounds` that dropped the halo or the tail fails here.
-        for role in ROLES {
+        for role in drawn() {
             for scale in SCALES.into_iter().chain([1, 100_000]) {
                 let s = clamp(scale);
                 let r = bounds(role, scale, (0, 0));
@@ -407,7 +510,7 @@ mod tests {
 
     #[test]
     fn clipped_tiles_reproduce_the_full_cursor() {
-        for role in ROLES {
+        for role in drawn() {
             let full = touched(role, 384, (5, 7));
             let r = bounds(role, 384, (5, 7));
             let mut tiled = Vec::new();
