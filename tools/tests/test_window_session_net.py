@@ -8,6 +8,7 @@ import sys
 import unittest
 import tempfile
 from contextlib import ExitStack, redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 from unittest import mock
 from unittest.mock import patch
@@ -646,6 +647,111 @@ class SmokeLifecycle(unittest.TestCase):
                 report = self.run_smoke(10, shutdown_suffix=suffix)
                 self.assertTrue(report["settled_while_running"])
                 self.assertFalse(report["passed"])
+
+
+def window(name: str, value: int) -> bytes:
+    return b"WINDOW:%s:%020d\n" % (name.encode(), value)
+
+
+def trio(served: int) -> bytes:
+    return window("SETTINGS:SERVING", 1) + window("SETTINGS:SERVED", served) + window("SETTINGS:DROPPED", 0)
+
+
+SHOWN = runner.RELINK_SHOWN
+FAULT = (window("FAULT_SLOT", 4) + window("FAULT_PID", 30) + window("FAULT_VECTOR", 6)
+         + window("FAULT_RIP", 4096) + window("PRESENTATION_RETIRED", 1))
+RESTART = window("RESTART_GENERATION", 2) + window("COMPOSITOR_PID", 40)
+BEFORE = MANIFESTS + record() + window("SETTINGS:SHOWN", 0) + trio(1) + window("SETTINGS:SHOWN", SHOWN)
+AFTER = window("SETTINGS:SHOWN", 0) + trio(2) + window("SETTINGS:SHOWN", SHOWN)
+F12 = {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1}
+CONTROL = {"actions": [{"key": "f12"}], "trace": [
+    {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    {"request": {"execute": "send-key", "arguments": F12, "id": 2}, "response": {"return": {}, "id": 2}}]}
+
+
+class Relink(unittest.TestCase):
+    """#1198 part D relink verdict: host tests only, no native evidence."""
+
+    def verdict(self, serial, control=CONTROL):
+        return runner.evaluate_product("relink", serial, control, feature="test-window-session-net-relink")
+
+    def test_the_relinked_shell_shows_the_service_record_again(self):
+        self.assertEqual(SHOWN, 0x30000640100)
+        self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + AFTER), (True, None))
+        # The kernel may print no 0 for the new compositor before its reply.
+        self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + trio(2) + window("SETTINGS:SHOWN", SHOWN)),
+                         (True, None))
+
+    def test_no_restart_fails(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + AFTER)[0])
+        self.assertFalse(self.verdict(BEFORE + AFTER + RESTART)[0])
+
+    def test_a_record_shown_only_before_the_restart_fails(self):
+        for log in (BEFORE + FAULT + RESTART + trio(2),
+                       BEFORE + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + trio(2),
+                       BEFORE + FAULT + RESTART + trio(2) + window("SETTINGS:SHOWN", 0)):
+            with self.subTest(log=log):
+                self.assertFalse(self.verdict(log)[0])
+
+    def test_the_settings_slot_must_never_end(self):
+        for end in (window("SETTINGS:ENDED", 7), window("EXIT_SLOT", 12), window("FAULT_SLOT", 12),
+                    window("INVALID_RETURN_SLOT", 12)):
+            with self.subTest(end=end):
+                self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + end + AFTER)[0])
+
+    def test_two_restarts_or_faults_fail(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + FAULT
+                                      + window("RESTART_GENERATION", 3) + AFTER)[0])
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + window("RESTART_GENERATION", 2) + AFTER)[0])
+
+    def test_served_must_increase_after_the_restart(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + window("SETTINGS:SHOWN", SHOWN))[0])
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + trio(1) + window("SETTINGS:SHOWN", SHOWN))[0])
+
+    def test_serving_must_stay_one(self):
+        restarted = window("SETTINGS:SERVING", 0) + window("SETTINGS:SERVED", 2) + window("SETTINGS:DROPPED", 0)
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + restarted + window("SETTINGS:SHOWN", SHOWN))[0])
+
+    def test_defaults_other_than_the_service_record_or_a_premature_fault_fail(self):
+        other = runner.settings_value(2, False, 100) | 1 << 40
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + window("SETTINGS:SHOWN", other))[0])
+        early = MANIFESTS + record() + trio(1) + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + AFTER
+        self.assertFalse(self.verdict(early)[0])
+
+    def test_qmp_evidence_is_exactly_one_f12(self):
+        log = BEFORE + FAULT + RESTART + AFTER
+        twice = dict(CONTROL, actions=[{}, {}])
+        other = deepcopy(CONTROL)
+        other["trace"][1]["request"]["arguments"] = {"keys": [{"type": "qcode", "data": "f11"}], "hold-time": 1}
+        for control in (None, {}, twice, other):
+            with self.subTest(control=control):
+                self.assertFalse(self.verdict(log, control)[0])
+
+    def test_the_hook_sends_one_f12_only_after_the_service_record_is_shown(self):
+        sent = []
+
+        class Fake:
+            trace = []
+
+            def command(self, name, arguments):
+                sent.append((name, arguments))
+                return {}
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temporary:
+            hook = runner.RelinkFault(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
+            self.assertEqual(sent, [])
+            hook(BEFORE, None)
+            hook(BEFORE + FAULT, None)
+            hook.close()
+        self.assertEqual(sent, [("send-key", F12)])
+        self.assertEqual(len(hook.evidence()["actions"]), 1)
+
+    def test_the_default_case_ignores_relink_markers(self):
+        self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
 
 
 class NamespaceWrapper(unittest.TestCase):
