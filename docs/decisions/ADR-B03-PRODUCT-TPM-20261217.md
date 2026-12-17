@@ -58,29 +58,46 @@ record is a design. It is not evidence that any behaviour exists.
        above the new floor is durably installed and verifies. Every release
        carries a signed recovery image of its own version.
      - Two recovery slots, written new-then-switch (Owner decisions, item 4).
-       - **Selection.** At boot the loader runs the recovery image in the slot
-         with the highest security version that verifies and is at or above
-         the recovery floor. No other selector exists, so the floor raise
-         below is the single commit point.
-       - **Install.** The REL-05 step that raises the floor (finalisation, or
-         selecting a slot) first writes the new recovery image to the slot
-         that is not selected. It never writes the selected slot.
+       - **Qualifying.** A recovery slot qualifies only if it passes every
+         check of Verify below: hybrid post-quantum signature against the
+         pinned anchors, image digest, compatibility with the running loader,
+         and a security version at or above the recovery floor. A slot that
+         fails any check, including an incompatible but signed image, is
+         never selected and never shadows a qualifying one.
+       - **Selection.** At boot the loader runs the qualifying slot with the
+         *lowest* security version (ties: the lower slot index). Before a
+         floor raise the old image is therefore still selected even when a
+         newer image is already written; after the raise the old image is
+         below the floor and the new one is the only qualifying slot. The
+         floor raise is thus the single commit point, and no other selector
+         exists.
+         After an NVRAM reset the recovery floor falls back to the compiled-in
+         minimum (the limit stated under the restricted recovery environment),
+         so a leftover older image at or above that minimum can then be
+         selected.
+       - **Install.** The REL-05 step that raises the floor (finalisation of
+         §7.3, or selecting a slot) first writes the new recovery image to the
+         slot that is not selected. It never writes the selected slot.
        - **Verify.** After the write and a flush, the loader reads the slot
-         back and checks the hybrid post-quantum signature against the pinned
-         anchors, the image digest, compatibility with the loader, and a
-         security version at or above the floor about to be set.
-       - **Activate.** Only then does it raise the UEFI floor, one variable
-         write. The new image is selected from then on; the old one is below
-         the floor and never runs again.
-       - **Power loss.** A cut during the write leaves an image that fails
-         verification, so the previous image is still selected and the floor
-         is unraised. A cut after the read-back and before the raise leaves
-         both images valid at the old floor. A cut after the raise leaves the
-         new image selected. No stage lowers a floor or leaves no qualifying
-         recovery image.
+         back and applies the qualifying checks with the security version at
+         or above the floor about to be set. A failure stops the raise; the
+         floor and the selected image are unchanged.
+       - **Activate.** Only then does it raise the floor in the REL-05 §7.3
+         order: F1, the UEFI floor (`NieuwOsMinVersion`), is the commit point;
+         F2, the TPM `FLOOR` record, follows where a Verified TPM exists.
+       - **Power loss.**
+         - During the write, or after it and before F1: the old image is still
+           selected and the floor unchanged. The written slot is either
+           invalid or a newer qualifying image that is not selected.
+         - Between F1 and F2: the UEFI floor is raised, so the new image is the
+           only qualifying slot; the next boot resumes at F2 under REL-05 §7.3
+           with the raised floor kept (rollback protection holds).
+         - After F2: done.
+         - No stage lowers a floor, selects an image below it, or leaves no
+           qualifying recovery image.
        - **Interrupted install.** The next floor-raising attempt starts again
-         at Install. The unselected slot is rewritten, so the step is
-         idempotent.
+         at Install. The unselected slot is rewritten, which is idempotent and
+         never touches the selected image.
        - P2 tests this with a power cut after every write.
      - If no recovery image at or above the recovery floor verifies at boot,
        recovery is not available. The loader halts with
@@ -104,7 +121,7 @@ record is a design. It is not evidence that any behaviour exists.
    | Class (REL-05 detection) | Boot | Start or apply an update | Trial confirmation | Recovery |
    |---|---|---|---|---|
    | Verified (identity proof, anchor intact) | REL-05 unchanged | REL-05 trial | REL-05 | REL-05 §10.5 |
-   | Missing (`ABSENT`), UEFI floor present and non-zero, floor slot verifies | Floor slot only, full environment, marker `BOOT:TPM:ABSENT` | Fails closed: verified updates are staged, not applied, until the non-TPM path exists (Owner decisions, item 2) | Not applicable | Available, if a recovery image qualifies (note) |
+   | Missing (`ABSENT`), UEFI floor present and non-zero, floor slot verifies | Floor slot only, full environment, marker `BOOT:TPM:ABSENT` | Fails closed: verified updates are staged, not applied, until the non-TPM path is implemented and verified (Owner decisions, item 2) | Not applicable | Available, if a recovery image qualifies (note) |
    | Missing, UEFI floor absent or zero (NVRAM reset, or never set) | Restricted recovery environment at or above the recovery floor; otherwise halt `BOOT:FAIL:UEFI_FLOOR_MISSING`, `BOOT:RECOVERY:REQUIRED`, no write | Refused | Not applicable | Authenticated recovery |
    | Missing, floor slot absent, corrupt or unverifiable | As the row above, with `BOOT:FAIL:NO_VALID_SLOT` | Refused | Not applicable | Authenticated recovery |
    | Malfunctioning (`FAULT`: a command or NV error, or PCR 13 dirty), `CLOSED` extend succeeded | As Missing (same three rows), marker `BOOT:TPM:FAULT[:…]` | Fails closed, as Missing | A trial in progress is not confirmed. The next boot with a Verified TPM resolves it under REL-05 §7.4 | Available, if a recovery image qualifies (note) |
@@ -203,7 +220,7 @@ record is a design. It is not evidence that any behaviour exists.
      | Old recovery image | recovery image below the recovery floor | refused |
      | Extend failure | TCG2 present, injected extend failure | `BOOT:FAIL:TPM_EXTEND`, no handover |
      | Handover authority | kernel attempts `NV_Write(TRIAL)` and an extend to `OPEN` in a non-Verified class | refused by the driver; NV unchanged via `observe` |
-| Handover authority, TPM layer | a TEST-only hook bypasses the driver check and sends `NV_Write(TRIAL)` after the `CLOSED` extend | swtpm refuses with a PolicyPCR failure; NV unchanged via `observe` |
+     | Handover authority, TPM layer | a TEST-only hook bypasses the driver check and sends `NV_Write(TRIAL)` after the `CLOSED` extend | swtpm refuses with a PolicyPCR failure; NV unchanged via `observe` |
      | Cleared | enrolled baseline, then `TPM2_Clear` | restricted recovery, `BOOT:TPM:ANCHOR_LOST` |
      | Replaced | enrolled baseline, then a fresh swtpm | restricted recovery, identity mismatch |
      | Unenrolled, anchor behind | REL-05 fixtures | restricted recovery |
@@ -233,13 +250,14 @@ questions and bind every slice.
      are an extra, not the mechanism.
 2. **Updates without a working TPM.**
    - Security updates must not be denied permanently because a TPM is
-     missing. A separate, verified non-TPM update path is required: Security
+     unavailable. A separate, verified non-TPM update path is required: Security
      Floor, post-quantum authenticity, rollback resistance, atomic
      installation and recovery from an interrupted update. Its design is a
      separate record.
-   - Until that path exists, verified updates stay staged and held in every
-     non-verified class (fail closed). This is recorded as a release
-     limitation. Legal (J) coordinates the update and CRA obligations.
+   - Until that path is implemented and verified, verified updates stay
+     staged and held in every non-verified class (fail closed). This is
+     recorded as a release limitation. TPM-dependent invariants are never
+     bypassed silently. Legal (J) coordinates the update and CRA obligations.
 3. **PCR 13 extend failure.** The narrow fail-closed halt
    (`BOOT:FAIL:TPM_EXTEND`, no write) is confirmed. Loader TPM authority
    never passes to the kernel.
@@ -256,7 +274,7 @@ questions and bind every slice.
      or leave an unrecoverable transition;
    - a recovery image below the applicable floor never runs.
 5. **Identity and separation.**
-   - Unknown, replaced or reset TPMs get the restricted, verified recovery
+   - Unknown, replaced, reset or unverifiable TPMs get the restricted, verified recovery
      environment. There is no silent enrolment, no unwrap and no lowered
      floor.
    - Restricted recovery capabilities, user-data protection and the existing
