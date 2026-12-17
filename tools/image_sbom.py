@@ -216,8 +216,8 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                 {"name": "baryonos:loader-feature", "value": manifest["loader_feature"] or "default"},
                 {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
                 {"name": "baryonos:first-party", "value": "first-party code (not listed): the project licence; versions up to cut-off "
-                                                          f"{MPL_CUT_OFF} of files in MPL-2.0-FILES.txt keep their earlier MPL-2.0 "
-                                                          "grant; that grant is not part of this expression"},
+                                                          f"{MPL_CUT_OFF} of files in the repository's MPL-2.0 file register keep their "
+                                                          "earlier MPL-2.0 grant; that grant is not part of this expression"},
                 {"name": "baryonos:not-covered", "value": "fonts, firmware, model data (R03 item 2)"},
             ],
         },
