@@ -11,8 +11,8 @@ The third-party crates are the per-image link set: `cargo tree -e normal` (as
 tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
 with its kernel feature, and each embedded SDK package with the features its build passes.
 Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
-name and version; a linked crate it does not list stops the SBOM. Fonts, firmware and model
-data are not covered yet (R03 item 2) and the SBOM says so.
+name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
+image is listed; firmware and model data are not covered yet (R03 item 2) and the SBOM says so.
 
 Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
 never uploads, and CI does not publish it.
@@ -160,17 +160,25 @@ def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
     return sorted(found)
 
 
+def read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise ImageSbomError(f"cannot read {path.name}: {error.strerror}") from error
+
+
 def fonts(esp: Path, root: Path) -> list[tuple]:
     """(asset, name, licence, SHA-256, ESP files holding its exact bytes, licence text) per font in this image;
     refuses an asset file it cannot classify, so new font data cannot ship unlisted."""
-    present = sorted(p.name for p in (root / ASSETS).iterdir() if p.suffix != ".json")
+    # Only provenance metadata is exempt; any other file, JSON included, must be classified.
+    present = sorted(p.name for p in (root / ASSETS).iterdir() if not p.name.endswith("-provenance.json"))
     unknown = sorted(set(present) - set(FONT_ASSETS) - FIRST_PARTY_ASSETS)
     if unknown:
         raise ImageSbomError(f"assets {unknown} are neither a listed font nor first-party artwork")
-    blobs = {path: (esp / path).read_bytes() for path in sorted(ESP_FILES)}
+    blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
     found = []
     for asset, (name, licence, text) in sorted(FONT_ASSETS.items()):
-        data = (root / ASSETS / asset).read_bytes()
+        data = read(root / ASSETS / asset)
         hosts = [path for path, blob in blobs.items() if data in blob]
         if hosts:
             found.append((asset, name, licence, sha256(root / ASSETS / asset), hosts, licence_text(text, root)))

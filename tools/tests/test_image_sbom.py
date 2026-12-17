@@ -104,6 +104,21 @@ class ImageSbomTests(unittest.TestCase):
             with self.assertRaisesRegex(image_sbom.ImageSbomError, "new-font.rle"):
                 self.run_build()
 
+    def test_an_unclassified_json_asset_stops_the_sbom(self):
+        listing = [ROOT / image_sbom.ASSETS / name for name in ["new-font.json", *image_sbom.FIRST_PARTY_ASSETS]]
+        with unittest.mock.patch.object(Path, "iterdir", lambda self: iter(listing)):
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "new-font.json"):
+                self.run_build()
+
+    def test_a_missing_listed_font_is_a_clean_error(self):
+        fonts = {"absent-font.rle": ("Absent", "OFL-1.1", "ui/graphics/licenses/OFL-Inter.txt"),
+                 **image_sbom.FONT_ASSETS}
+        listing = [ROOT / image_sbom.ASSETS / name for name in [*fonts, *image_sbom.FIRST_PARTY_ASSETS]]
+        with unittest.mock.patch.object(image_sbom, "FONT_ASSETS", fonts), \
+                unittest.mock.patch.object(Path, "iterdir", lambda self: iter(listing)):
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "cannot read absent-font.rle"):
+                self.run_build()
+
     def test_a_font_whose_licence_text_is_not_distributed_stops_the_sbom(self):
         self.assertTrue(self.font_image("inter-atlas.rle")[0]["properties"][-1]["value"].startswith(
             "licenses/OFL-Inter.txt sha256:"))
@@ -115,7 +130,7 @@ class ImageSbomTests(unittest.TestCase):
                 self.font_image("inter-atlas.rle")
 
     def test_every_asset_file_is_classified_and_fonts_are_compiled_in_verbatim(self):
-        present = {p.name for p in (ROOT / image_sbom.ASSETS).iterdir() if p.suffix != ".json"}
+        present = {p.name for p in (ROOT / image_sbom.ASSETS).iterdir() if not p.name.endswith("-provenance.json")}
         self.assertEqual(present, set(image_sbom.FONT_ASSETS) | image_sbom.FIRST_PARTY_ASSETS)
         # The byte search finds a font only while its file is a verbatim static; a compile-time
         # transformation would hide it, so the include form is pinned.
