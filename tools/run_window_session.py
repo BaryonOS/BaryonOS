@@ -615,7 +615,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
                                      or xhci_session or readonly or library
                                      or keylock_shutdown or auth_shutdown):
-        raise ValueError("--foreign-disk is a plain smoke leg with a gpt, mbr or ext signature")
+        raise ValueError("--foreign-disk is a plain smoke leg with a known foreign signature")
     if foreign_marked and foreign_disk is None:
         raise ValueError("--foreign-marked needs --foreign-disk")
     if auth_shutdown and keylock_shutdown:

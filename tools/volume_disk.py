@@ -650,6 +650,9 @@ FOREIGN_SIGNATURES = {
     "gpt": ((0, 510, b"\x55\xaa"), (1, 0, b"EFI PART")),
     "mbr": ((0, 510, b"\x55\xaa"),),
     "ext": ((2, 0x38, b"\x53\xef"),),
+    "luks": ((0, 0, b"LUKS\xba\xbe"),),
+    "xfs": ((0, 0, b"XFSB"),),
+    "lvm2": ((1, 0, b"LABELONE"),),
 }
 
 

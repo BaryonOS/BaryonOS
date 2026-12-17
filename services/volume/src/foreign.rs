@@ -12,10 +12,17 @@ pub enum Foreign {
     Mbr,
     /// ext2/3/4 superblock magic `0xEF53` at byte 1024 + 0x38 (sector 2).
     Ext,
+    /// LUKS1/LUKS2 header magic `LUKS BA BE` at the start of sector 0.
+    Luks,
+    /// XFS superblock magic `XFSB` at the start of sector 0.
+    Xfs,
+    /// LVM2 physical volume label `LABELONE` at the start of sector 1.
+    Lvm2,
 }
 
 /// `sectors` are device sectors 0, 1 and 2. GPT is checked before MBR because
-/// a GPT disk also carries a protective MBR.
+/// a GPT disk also carries a protective MBR. Not covered: signatures beyond
+/// sector 2, such as the Btrfs superblock at 64 KiB.
 pub fn signature(sectors: &[[u8; SECTOR]; 3]) -> Option<Foreign> {
     if sectors[1][..8] == *b"EFI PART" {
         Some(Foreign::Gpt)
@@ -23,6 +30,12 @@ pub fn signature(sectors: &[[u8; SECTOR]; 3]) -> Option<Foreign> {
         Some(Foreign::Mbr)
     } else if sectors[2][0x38..0x3A] == [0x53, 0xEF] {
         Some(Foreign::Ext)
+    } else if sectors[0][..6] == *b"LUKS\xba\xbe" {
+        Some(Foreign::Luks)
+    } else if sectors[0][..4] == *b"XFSB" {
+        Some(Foreign::Xfs)
+    } else if sectors[1][..8] == *b"LABELONE" {
+        Some(Foreign::Lvm2)
     } else {
         None
     }
@@ -46,11 +59,22 @@ mod tests {
         let mut ext = blank;
         ext[2][0x38..0x3A].copy_from_slice(&[0x53, 0xEF]);
         assert_eq!(signature(&ext), Some(Foreign::Ext));
+        for (sector, magic, kind) in [
+            (0, b"LUKS\xba\xbe".as_slice(), Foreign::Luks),
+            (0, b"XFSB".as_slice(), Foreign::Xfs),
+            (1, b"LABELONE".as_slice(), Foreign::Lvm2),
+        ] {
+            let mut device = blank;
+            device[sector][..magic.len()].copy_from_slice(magic);
+            assert_eq!(signature(&device), Some(kind));
+        }
         // One byte off or byte-swapped is not a signature.
         let mut near = blank;
         near[0][510..].copy_from_slice(&[0xAA, 0x55]);
         near[1][..8].copy_from_slice(b"EFI PARU");
         near[2][0x38..0x3A].copy_from_slice(&[0xEF, 0x53]);
+        near[0][..6].copy_from_slice(b"LUKS\xba\xbf");
+        near[1][..8].copy_from_slice(b"LABELONF");
         assert_eq!(signature(&near), None);
     }
 }
