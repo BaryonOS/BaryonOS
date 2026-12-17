@@ -45,6 +45,7 @@ fn main() {
     for name in [
         "NOS_WINDOW_INIT_ELF",
         "NOS_WINDOW_COMPOSITOR_ELF",
+        "NOS_WINDOW_ASSIST_ELF",
         "NOS_CALCULATOR_ELF",
         "NOS_IMAGE_VIEWER_ELF",
         "NOS_TABLE_EDITOR_ELF",

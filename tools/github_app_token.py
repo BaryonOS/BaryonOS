@@ -18,6 +18,7 @@ shared personal quota. Security invariants:
 Usage:
   python3 -B tools/github_app_token.py exec --role monitor -- gh api graphql -f query=...
   python3 -B tools/github_app_token.py status --role monitor
+  python3 -B tools/github_app_token.py verify --role monitor   # the App cannot bypass any ruleset (ADR item 6)
 """
 
 from __future__ import annotations
@@ -453,6 +454,45 @@ def budget(source: TokenSource) -> dict:
             for name in ("core", "graphql")}
 
 
+def verify_rulesets(source: TokenSource) -> dict:
+    """Ruleset count and ids the App could bypass (ADR item 6); fails closed when any ruleset is unreadable."""
+    base = f"/repos/{OWNER}/{REPOSITORY}/rulesets"
+
+    def listing() -> list[int]:
+        ids: list[int] = []
+        for page in range(1, 101):
+            status, items = source.call("GET", f"{base}?per_page=100&page={page}")
+            if status != 200 or not isinstance(items, list) or len(items) > 100:
+                raise Fail("ruleset-unreadable", f"list HTTP {status}")
+            for item in items:
+                if (not isinstance(item, dict) or type(item.get("id")) is not int or item["id"] <= 0
+                        or item["id"] in ids):
+                    raise Fail("ruleset-unreadable", "list entry")
+                ids.append(item["id"])
+            if len(items) < 100:
+                return ids
+        raise Fail("ruleset-unreadable", "list too long")
+
+    ids = listing()
+    if not ids:
+        raise Fail("ruleset-none")
+    bypassable = []
+    for ruleset_id in ids:
+        status, ruleset = source.call("GET", f"{base}/{ruleset_id}")
+        # A read-only token never sees bypass_actors; GitHub reports the caller's own bypass status instead.
+        mode = ruleset.get("current_user_can_bypass") if isinstance(ruleset, dict) else None
+        if status != 200 or mode not in ("never", "always", "pull_requests_only", "exempt") \
+                or ruleset.get("id") != ruleset_id:
+            raise Fail("ruleset-unreadable", f"ruleset {ruleset_id} HTTP {status}")
+        if mode != "never" or ruleset.get("bypass_actors"):
+            bypassable.append(ruleset_id)
+    # Page-number listing shifts when a ruleset is added or removed mid-walk and can skip one, so a second
+    # walk must return the same set or nothing is claimed.
+    if sorted(listing()) != sorted(ids):
+        raise Fail("ruleset-unreadable", "list changed during verify")
+    return {"rulesets": len(ids), "bypassable_ruleset_ids": bypassable}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Scoped GitHub App installation tokens; never prints a token.")
     parser.add_argument("--broker", action="store_true", help="require the broker even before installation")
@@ -462,11 +502,19 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("argv", nargs=argparse.REMAINDER)
     show = sub.add_parser("status", help="print expiry, permissions and API budget (never the token)")
     show.add_argument("--role", required=True)
+    check = sub.add_parser("verify", help="fail unless every repository ruleset is readable and the App cannot bypass it")
+    check.add_argument("--role", required=True)
     args = parser.parse_args(argv)
     try:
         source = TokenSource(args.role, broker=monitor_socket(args.broker))
         if args.command == "status":
             print(json.dumps({**source.info(), "budget": budget(source)}, sort_keys=True))
+            return 0
+        if args.command == "verify":
+            report = verify_rulesets(source)
+            print(json.dumps(report, sort_keys=True))
+            if report["bypassable_ruleset_ids"]:
+                raise Fail("ruleset-bypassable", ",".join(map(str, report["bypassable_ruleset_ids"])))
             return 0
         command = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
         if not command:
