@@ -59,6 +59,14 @@ class PolicyIngressRunner(unittest.TestCase):
         self.assertIn("TEST", rpi.POLICIES["v3-restore"][0].split(","))
         self.assertEqual(rpi.CASES["restore-revoked"]["lines"][-2:],
                          ("BOOT:POLICY:LINEAGE:REVOCATION", "BOOT:FAIL:POLICY_LINEAGE"))
+        self.assertNotIn("prev", rpi.CASES["prev-missing"])
+        self.assertEqual(rpi.CASES["prev-oversized"]["prev_mutate"], "exceed-buffer")
+        self.assertIn("BOOT:POLICY:LINEAGE:READ", rpi.CASES["prev-oversized"]["lines"])
+        self.assertIn("BOOT:SLOT:A:REJECTED:BINDING:FORMAT", rpi.CASES["bind-oversized"]["lines"])
+        for name, case in rpi.CASES.items():
+            # every host change names a known mutation (mutate raises otherwise)
+            for key in ("mutate", "prev_mutate", "binding_mutate"):
+                rpi.mutate(b"\0" * 4096, case.get(key))
         for binding in rpi.BINDINGS:
             manifest, policy = binding.split("-", 1)
             self.assertIn(manifest, rpi.MANIFESTS)

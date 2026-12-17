@@ -60,7 +60,8 @@ def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
 
 # policy: ESP envelope (None = absent); mutate: host change to the envelope;
 # prev: ESP predecessor envelope; slot: which signed manifest is in slot A;
-# binding: slot A binding (default <slot>-<policy>, None = absent); after:
+# binding: slot A binding (default <slot>-<policy>, None = absent);
+# prev_mutate/binding_mutate: host change to those files; after:
 # expected (image floor, anchored policy version) afterwards; lines: exact
 # loader lines; boots: healthy kernel runs; start: whose resulting variable
 # store a refusal starts from (default rotate-v2, "template" = empty);
@@ -123,6 +124,18 @@ CASES = {
                             start="accept-v1",
                             lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:1", "BOOT:POLICY:LINEAGE:ANCHOR",
                                    "BOOT:FAIL:POLICY_LINEAGE")),
+    # A newer policy over an anchor needs the anchored predecessor on the ESP.
+    "prev-missing": dict(policy="v2", mutate=None, slot="next", after=(1, 1), boots=False, start="accept-v1",
+                         lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:1", "BOOT:POLICY:LINEAGE:MISSING",
+                                "BOOT:FAIL:POLICY_LINEAGE")),
+    "prev-oversized": dict(policy="v2", prev="v1", prev_mutate="exceed-buffer", mutate=None, slot="next",
+                           after=(1, 1), boots=False, start="accept-v1",
+                           lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:1", "BOOT:POLICY:LINEAGE:READ",
+                                  "BOOT:FAIL:POLICY_LINEAGE")),
+    # A binding of the wrong length is zeroed and refused as FORMAT, never trusted.
+    "bind-oversized": dict(policy="v2", mutate=None, slot="next", binding_mutate="append", after=(1, 2), boots=False,
+                           lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:BINDING:FORMAT", EMPTY_B,
+                                  "BOOT:FAIL:NO_VALID_SLOT")),
 }
 SEQUENCE = ("accept-v1", "rotate-v2")
 # Refusal cases whose end state another refusal starts from.
@@ -224,10 +237,12 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
         envelope = mutate((OUT / f"policy-{case['policy']}.bin").read_bytes(), case["mutate"])
         (run_dir / "esp/policy.bin").write_bytes(envelope)
     if case.get("prev"):
-        shutil.copy2(OUT / f"policy-{case['prev']}.bin", run_dir / "esp/policy-prev.bin")
+        previous = (OUT / f"policy-{case['prev']}.bin").read_bytes()
+        (run_dir / "esp/policy-prev.bin").write_bytes(mutate(previous, case.get("prev_mutate")))
     binding = case.get("binding", f"{case['slot']}-{case['policy']}")
     if binding is not None and (OUT / f"bind-{binding}.bin").exists():
-        shutil.copy2(OUT / f"bind-{binding}.bin", run_dir / "esp/bind-a.bin")
+        envelope = (OUT / f"bind-{binding}.bin").read_bytes()
+        (run_dir / "esp/bind-a.bin").write_bytes(mutate(envelope, case.get("binding_mutate")))
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
     vars_path = state_dir / "OVMF_VARS.fd"
     if case.get("runtime"):
