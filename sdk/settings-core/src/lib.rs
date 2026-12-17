@@ -6,9 +6,11 @@
 
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
+/// Schema 2 has no pointer bytes; they decode as the defaults.
+const SCHEMA_V2: u32 = 2;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -30,12 +32,23 @@ pub enum Contrast {
     High,
 }
 
+/// Pointer size on top of the display scale (CURSOR-SYSTEM.md section 3).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PointerSize {
+    #[default]
+    Standard,
+    Large,
+    ExtraLarge,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     theme: Theme,
     text_scale_percent: u16,
     reduced_motion: bool,
     contrast: Contrast,
+    pointer_size: PointerSize,
+    keep_pointer_visible: bool,
 }
 
 impl Settings {
@@ -55,7 +68,27 @@ impl Settings {
             text_scale_percent,
             reduced_motion,
             contrast: Contrast::Standard,
+            pointer_size: PointerSize::Standard,
+            keep_pointer_visible: false,
         })
+    }
+
+    /// Pointer size and whether an app may hide the pointer in its own body
+    /// (ADR-CURSOR-APP-ROLE-20261217 item 8); defaults `Standard`, `false`.
+    pub const fn with_pointer(self, pointer_size: PointerSize, keep_pointer_visible: bool) -> Self {
+        Self {
+            pointer_size,
+            keep_pointer_visible,
+            ..self
+        }
+    }
+
+    pub const fn pointer_size(self) -> PointerSize {
+        self.pointer_size
+    }
+
+    pub const fn keep_pointer_visible(self) -> bool {
+        self.keep_pointer_visible
     }
 
     pub const fn with_contrast(self, contrast: Contrast) -> Self {
@@ -275,6 +308,12 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
         Contrast::Standard => 0,
         Contrast::High => 1,
     };
+    bytes[5] = match settings.pointer_size {
+        PointerSize::Standard => 0,
+        PointerSize::Large => 1,
+        PointerSize::ExtraLarge => 2,
+    };
+    bytes[6] = u8::from(settings.keep_pointer_visible);
     bytes
 }
 
@@ -285,13 +324,21 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         2 => Theme::Dark,
         _ => return None,
     };
-    // Schema 1 reserved byte 4, so it must be zero there and means Standard.
+    // Older schemas reserved the later bytes, so they must be zero there and
+    // mean the defaults.
     let contrast = match (version, bytes[4]) {
         (_, 0) => Contrast::Standard,
-        (SCHEMA_VERSION, 1) => Contrast::High,
+        (SCHEMA_V2 | SCHEMA_VERSION, 1) => Contrast::High,
         _ => return None,
     };
-    if bytes[1] > 1 || bytes[5..].iter().any(|byte| *byte != 0) {
+    let pointer_size = match (version, bytes[5]) {
+        (_, 0) => PointerSize::Standard,
+        (SCHEMA_VERSION, 1) => PointerSize::Large,
+        (SCHEMA_VERSION, 2) => PointerSize::ExtraLarge,
+        _ => return None,
+    };
+    let keep_max = u8::from(version == SCHEMA_VERSION);
+    if bytes[1] > 1 || bytes[6] > keep_max || bytes[7] != 0 {
         return None;
     }
     Settings::new(
@@ -300,7 +347,11 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         bytes[1] != 0,
     )
     .ok()
-    .map(|settings| settings.with_contrast(contrast))
+    .map(|settings| {
+        settings
+            .with_contrast(contrast)
+            .with_pointer(pointer_size, bytes[6] != 0)
+    })
 }
 
 fn encode(record: Record) -> [u8; SLOT_LEN] {
@@ -326,7 +377,7 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         return Ok(Probe::Bad);
     }
     let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| Error::Corrupt)?);
-    if version != SCHEMA_VERSION && version != SCHEMA_V1 {
+    if !matches!(version, SCHEMA_V1 | SCHEMA_V2 | SCHEMA_VERSION) {
         return Err(Error::UnsupportedVersion);
     }
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);

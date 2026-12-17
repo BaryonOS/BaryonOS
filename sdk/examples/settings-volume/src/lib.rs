@@ -49,6 +49,8 @@ pub fn encode(settings: Settings) -> u64 {
         | u64::from(settings.reduced_motion()) << 8
         | u64::from(settings.text_scale_percent()) << 16
         | u64::from(settings.contrast() == Contrast::High) << 32
+        | (settings.pointer_size() as u64) << 40
+        | u64::from(settings.keep_pointer_visible()) << 48
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.
