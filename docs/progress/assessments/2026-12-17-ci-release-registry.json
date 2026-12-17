@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "1a92010f8325e2bcf8466552a994550cf99f3bd5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-release-registry",
+  "task": "R03 and B03 release policy: the append-only release version registry that the owner chose on #1269 (option A, 17 December 2026).",
+  "previous_score": 49,
+  "summary": "docs/release/versions.toml (empty: no production image issued) and tools/release_registry.py. The check refuses non-increasing or reused versions, one artifact under two versions, a deleted registry, a broken trusted base and any change to bytes present at the base; verify reads the registry from a trusted Git revision only. The host tests cover each rule (mutation-checked). Not enforced yet: no production signing or publication step exists to call verify, and the CI wiring on the merge-queue commit follows in a separate reviewed pull request. The score is unchanged: R03 and B03 still need native evidence and a real release path."
+}
