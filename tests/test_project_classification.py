@@ -513,7 +513,8 @@ class HygieneTests(unittest.TestCase):
     def test_issue_link_forms(self):
         for body in ("Refs #494", "Part of #12.", "Closes BaryonOS/BaryonOS#3", "fixes #9"):
             self.assertNotIn("link", pc.pr_hygiene(pull(body=body))[0], body)
-        for body in ("#494", "Refs 494", "", None):
+        self.assertNotIn("link", pc.pr_hygiene(pull(body="Refs Other/repo#1, refs #2"))[0])
+        for body in ("#494", "Refs 494", "", None, "Refs Other/repo#7", "Closes baryonos/other#3"):
             self.assertIn("link", pc.pr_hygiene(pull(body=body))[0], body)
 
     def test_cut_off_file_list_leaves_the_assessment_unknown(self):

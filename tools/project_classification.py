@@ -232,7 +232,7 @@ query($owner: String!, $name: String!, $cursor: String) {
 BOARD_FIELDS = (("Status", "status"), ("Subsystem", "subsystem"), ("Work Type", "work-type"))
 # Per-PR integrity duties 2, 4 and 7 (docs/handoffs/README.md); Closes/Fixes/Resolves also link.
 LINK_PATTERN = re.compile(
-    r"\b(?:refs|part of|closes|fixes|resolves)\s+(?:[\w.-]+/[\w.-]+)?#\d+", re.IGNORECASE)
+    r"\b(?:refs|part of|closes|fixes|resolves)\s+([\w.-]+/[\w.-]+)?#\d+", re.IGNORECASE)
 ASSESSMENT_PATTERN = re.compile(r"docs/progress/assessments/[^/]+\.json")
 
 UPDATE_QUERY = """
@@ -425,7 +425,7 @@ def issue_hygiene(node, project, org="BaryonOS"):
     return missing + board_missing, unknown
 
 
-def pr_hygiene(node, project=None, org="BaryonOS"):
+def pr_hygiene(node, project=None, org="BaryonOS", repo="BaryonOS/BaryonOS"):
     """Per-PR duties an open pull request misses: (missing rule names, unknown rule names).
 
     Bot pull requests are exempt. CI pull requests (a ``ci`` title type or the CI/CD
@@ -445,7 +445,9 @@ def pr_hygiene(node, project=None, org="BaryonOS"):
         missing.append("labels")
     if not node.get("milestone") and not ci:
         missing.append("milestone")
-    if not LINK_PATTERN.search(node.get("body") or ""):
+    # Only an issue in this repository counts; owner/name comparison is case-insensitive, as on GitHub.
+    if not any(m.group(1) is None or m.group(1).lower() == repo.lower()
+               for m in LINK_PATTERN.finditer(node.get("body") or "")):
         missing.append("link")
     files = node.get("files") or {}
     paths = [f["path"] for f in files.get("nodes") or [] if f]
@@ -481,7 +483,7 @@ def report_hygiene(token, repo, project=None, org="BaryonOS"):
     """
     try:
         nodes = list(open_content(token, repo, "pullRequests", HYGIENE_QUERY))
-        flagged = print_hygiene("PR", nodes, lambda n: pr_hygiene(n, project, org))
+        flagged = print_hygiene("PR", nodes, lambda n: pr_hygiene(n, project, org, repo))
         print(f"::warning::PR hygiene: {flagged} of {len(nodes)} open pull requests miss a "
               "per-PR duty (report only; docs/handoffs/README.md).")
     except Exception as exc:  # report only: never fail the classification run
