@@ -262,6 +262,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<160>,
     pub reduced_motion: bool,
+    /// Stored pointer size and keep-pointer-visible; defaults until the
+    /// settings service answers.
+    pub pointer: (settings::PointerSize, bool),
     /// Present only when the boot manifest names a settings service.
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
@@ -317,6 +320,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
+            pointer: (settings::PointerSize::Standard, false),
             service: None,
             service_out: None,
             service_now: 0,
@@ -424,10 +428,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Outcome::Applied {
                 theme,
                 reduced_motion,
+                pointer,
                 defaulted,
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.pointer = pointer;
                 let unsaved = self
                     .wanted
                     .take()

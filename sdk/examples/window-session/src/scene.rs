@@ -12,12 +12,18 @@ const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
+/// High contrast inverts the tones (CURSOR-SYSTEM.md section 3).
+const POINTER_STYLE_CONTRAST: cursor::Style = cursor::Style {
+    ink: 0xffffff,
+    halo: 0x000000,
+};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
+use crate::settings;
 use crate::shell::Shell;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -1800,9 +1806,18 @@ impl Scene {
     pub fn pointer_bounds(&self) -> Rect {
         cursor::bounds(
             self.pointer_role,
-            self.scale * cursor::SCALE_ONE,
+            self.pointer_scale(),
             self.pointer_hotspot(),
         )
+    }
+    /// Display scale times the stored pointer size (large 2x, extra large 3x).
+    pub fn pointer_scale(&self) -> u32 {
+        let size = match self.shell.pointer.0 {
+            settings::PointerSize::Standard => 1,
+            settings::PointerSize::Large => 2,
+            settings::PointerSize::ExtraLarge => 3,
+        };
+        self.scale * cursor::SCALE_ONE * size
     }
     /// The app surface whose requested cursor role may show
     /// (ADR-CURSOR-APP-ROLE-20261217 item 7): the recipient `mouse` gives
@@ -1828,6 +1843,13 @@ impl Scene {
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
+        // An app may hide the pointer only while keep-pointer-visible is off
+        // (ADR-CURSOR-APP-ROLE-20261217 item 8).
+        let role = if role == cursor::Role::Hidden && self.shell.pointer.1 {
+            cursor::Role::Default
+        } else {
+            role
+        };
         if role != self.pointer_role && (role == cursor::Role::Default || !damage.has_pending()) {
             damage.mark(self.pointer_bounds());
             self.pointer_role = role;
@@ -2457,11 +2479,16 @@ impl Scene {
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
+        let style = if self.shell.settings().theme() == settings::Theme::Contrast {
+            POINTER_STYLE_CONTRAST
+        } else {
+            POINTER_STYLE
+        };
         c.cursor(
             self.pointer_role,
-            self.scale * cursor::SCALE_ONE,
+            self.pointer_scale(),
             self.pointer_hotspot(),
-            POINTER_STYLE,
+            style,
         );
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {

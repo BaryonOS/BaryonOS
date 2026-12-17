@@ -1,10 +1,14 @@
 //! ADR-CURSOR-APP-ROLE-20261217: precedence (item 7), `hidden` (item 8),
 //! damage and flooding (item 6) and lifetime (item 9). Host tests only; native
 //! product-image evidence stays in slice 6.
-use nieuw_os_graphics::{cursor::Role, Rect};
+use nieuw_os_graphics::{
+    cursor::{self, Role},
+    Rect,
+};
 use nieuw_os_surface_protocol::{Action, Header, Operation};
 use nieuw_os_window_session::{
     scene::{Damage, Scene},
+    settings::PointerSize,
     surface::TrackedReceiver,
 };
 use ui_core::Set1Keyboard;
@@ -118,11 +122,12 @@ fn the_stored_role_lives_and_dies_with_its_receiver() {
     assert!(surface.accept(7, 1, &cursor(1, 1)).is_err());
     assert!(surface.accept(7, 1, &cursor(3, 14)).is_err());
     assert_eq!(surface.cursor(), Role::Link);
-    // Unknown codes become default; `hidden` draws default until slice 4.
+    // Unknown codes become default; `hidden` is stored as asked and the
+    // scene decides whether it may show (see the keep-visible test).
     surface.accept(7, 1, &cursor(4, 9999)).unwrap();
     assert_eq!(surface.cursor(), Role::Default);
     surface.accept(7, 1, &cursor(5, 41)).unwrap();
-    assert_eq!(surface.cursor(), Role::Default);
+    assert_eq!(surface.cursor(), Role::Hidden);
     // Cursor never starts a frame or leaves work pending.
     assert!(!surface.has_pending());
     assert_eq!(surface.completed_frame(), None);
@@ -134,4 +139,32 @@ fn the_stored_role_lives_and_dies_with_its_receiver() {
         TrackedReceiver::new(7, geometry, 200).unwrap().cursor(),
         Role::Default
     );
+}
+
+#[test]
+fn hidden_shows_only_while_keep_pointer_visible_is_off() {
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Hidden);
+    let (mut scene, mut damage) = fresh();
+    scene.shell.pointer.1 = true;
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Default);
+}
+
+#[test]
+fn the_pointer_size_multiplies_the_display_scale() {
+    let (mut scene, _) = fresh();
+    let mut previous = scene.pointer_bounds();
+    assert_eq!(scene.pointer_scale(), cursor::SCALE_ONE);
+    for (size, factor) in [(PointerSize::Large, 2), (PointerSize::ExtraLarge, 3)] {
+        scene.shell.pointer.0 = size;
+        assert_eq!(scene.pointer_scale(), cursor::SCALE_ONE * factor);
+        let bounds = scene.pointer_bounds();
+        assert!(
+            bounds.width > previous.width && bounds.height > previous.height,
+            "{size:?}"
+        );
+        previous = bounds;
+    }
 }

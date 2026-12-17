@@ -86,10 +86,11 @@ Columns:
 | autoscroll-* | Middle-button autoscroll origin and direction | (none) | centre | all-scroll | **built**: the origin and eight directions |
 | none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); the rule that only the compositor may hide it, never over system UI, is open (slice 3) |
 
-**Accessibility variants.** These apply to every role and are open, slice 4:
+**Accessibility variants.** These apply to every role. Slice 4a built the first three items below. The rest are open (slice 4b):
 
-- large and extra-large sizes, through the scale factor;
-- high contrast, as inverted tones;
+- large and extra-large sizes, through the scale factor: **built**, 2x and 3x the display scale (settings schema 3); the settings page control is open;
+- high contrast, as inverted tones: **built**, white ink with a black halo under the high-contrast theme;
+- keep pointer visible: **built** (settings schema 3); while it is on, an app's `hidden` draws `default` (ADR-CURSOR-APP-ROLE-20261217 item 8); the settings page control is open;
 - user-configured ink and halo colours, with the 3:1 rule enforced;
 - left-handed, mirroring only roles whose meaning is handedness-neutral;
 - location assist, a brief ring on demand that respects reduced motion;

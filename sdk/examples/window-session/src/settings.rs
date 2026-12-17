@@ -10,6 +10,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
+pub use record::PointerSize;
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -633,6 +634,8 @@ pub enum Outcome {
     Applied {
         theme: Theme,
         reduced_motion: bool,
+        /// Pointer size and keep-pointer-visible (CURSOR-SYSTEM.md section 3).
+        pointer: (record::PointerSize, bool),
         defaulted: bool,
     },
     /// Nothing was confirmed; the previous state stays and a notice is shown.
@@ -759,6 +762,7 @@ impl Client {
         Some(Outcome::Applied {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),
+            pointer: (settings.pointer_size(), settings.keep_pointer_visible()),
             defaulted: status == proto::DEFAULTED,
         })
     }
