@@ -202,7 +202,7 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
         focus(
             &mut shell,
             d,
-            expected("Settings · Dark", "Instellingen · Donker"),
+            expected("Theme · Dark", "Thema · Donker"),
         );
         let dark = render(&shell, d);
         key(&mut shell, d, PhysicalKey::Enter);
@@ -250,7 +250,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         let b = by_label(
             &shell,
             d,
-            expected("Settings · Dark", "Instellingen · Donker"),
+            expected("Theme · Dark", "Thema · Donker"),
         )
         .bounds;
         let p = ((b.x + 10) as u32, (b.y + 10) as u32);
@@ -266,7 +266,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         click(
             &mut shell,
             d,
-            expected("Settings · Dark", "Instellingen · Donker"),
+            expected("Theme · Dark", "Thema · Donker"),
         );
         assert_eq!(shell.settings().theme(), Theme::Light);
         assert!(!shell.settings().focus_visible());

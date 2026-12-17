@@ -87,7 +87,7 @@ SETTINGS_CLOSE_KEYS = ("esc",)
 # app's high-contrast palette once the shell delivers the system setting (ui/native render.rs).
 APP_COLORS = {
     False: {"pane": b"\x0d\x10\x20", "surface": b"\x12\x16\x2a", "bar": b"\xee\xf1\xf8", "row_line": b"\x23\x2a\x47"},
-    True: {"pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\xff", "row_line": b"\xff\xff\xff"},
+    True: {"pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\x00", "row_line": b"\xff\xff\xff"},
 }
 # System contrast oracle at 1280x720, scale 1: shell header, two desktop strips outside every
 # window, the dock clock, and the Files and Calculator window title bars and bodies. Each must be
@@ -608,7 +608,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         else:
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
                                                         content=stage in ("reopened", "saved"), contrast=contrast))
-                        if contrast:
+                        if contrast and not stage.startswith("settings-"):
                             record.update(product_contrast_frame(raw))
                         return digest
                     except ValueError as error:

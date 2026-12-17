@@ -348,9 +348,9 @@ catalog! {
     find_settings: "Search settings", "Zoek in Instellingen";
     about: "About Baryon OS", "Over Baryon OS";
     about_alias: "About BaryonOS", "Over BaryonOS";
-    dark: "Settings · Dark", "Instellingen · Donker";
-    light: "Settings · Light", "Instellingen · Licht";
-    contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
+    dark: "Theme · Dark", "Thema · Donker";
+    light: "Theme · Light", "Thema · Licht";
+    contrast: "Theme · High contrast", "Thema · Hoog contrast";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion", "Beweging verminderen";
     permissions: "View permissions", "Toegangsrechten bekijken";
