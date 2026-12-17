@@ -95,10 +95,24 @@ def verify(text: str, version: int, digest: str) -> None:
         raise RegistryError(f"version {version} with artifact {digest[:12]} is not registered")
 
 
-def blob(revision: str) -> str | None:
-    """The registry at a Git revision; None only when the revision lacks the file."""
+def resolve(revision: str) -> str:
+    """A full commit SHA, or an exact existing refs/ name; Git's short-name lookup is
+    never used, so a tag or branch cannot stand in for the intended revision."""
+    if not COMMIT.fullmatch(revision):
+        if not revision.startswith("refs/"):
+            raise RegistryError(f"{revision!r} must be a full commit SHA or a full refs/ name")
+        found = subprocess.run([*GIT, "show-ref", "--verify", "--hash", "--", revision],
+                               cwd=ROOT, capture_output=True, text=True)
+        if found.returncode or not COMMIT.fullmatch(found.stdout.strip()):
+            raise RegistryError(f"{revision} does not exist")
+        revision = found.stdout.strip()
     subprocess.run([*GIT, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    return revision
+
+
+def blob(revision: str) -> str | None:
+    """The registry at a resolved commit; None only when the commit lacks the file."""
     present = subprocess.run([*GIT, "cat-file", "-e", f"{revision}:{REGISTRY}"], cwd=ROOT,
                              stderr=subprocess.DEVNULL)
     if present.returncode:
@@ -132,25 +146,26 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "check":
             if args.head:
-                head = blob(args.head)
+                head = blob(resolve(args.head))
             else:
                 path = ROOT / REGISTRY
                 head = decode(path.read_bytes()) if path.exists() else None
-            rows = check(head, blob(args.base))
+            rows = check(head, blob(resolve(args.base)))
             print(f"release registry: {len(rows)} release(s), append-only against {args.base}")
         else:
             if not COMMIT.fullmatch(args.rev):
                 raise RegistryError("--rev must be a full 40-hex commit SHA")
             if not args.trusted_ref.startswith("refs/"):
-                raise RegistryError("--trusted-ref must be a full refs/ name, which a tag cannot shadow")
-            if not re.fullmatch(r"[0-9]+", args.version):
-                raise RegistryError("--version must be ASCII digits")
+                raise RegistryError("--trusted-ref must be a full refs/ name")
+            if not re.fullmatch(r"[1-9][0-9]*", args.version):
+                raise RegistryError("--version must be ASCII digits without a leading zero")
             version = int(args.version)
-            merged = subprocess.run([*GIT, "merge-base", "--is-ancestor", args.rev, args.trusted_ref],
+            rev, tip = resolve(args.rev), resolve(args.trusted_ref)  # tip read once: no race
+            merged = subprocess.run([*GIT, "merge-base", "--is-ancestor", rev, tip],
                                     cwd=ROOT, stderr=subprocess.DEVNULL)
             if merged.returncode:
                 raise RegistryError(f"{args.rev} is not an ancestor of {args.trusted_ref}")
-            for revision in (args.rev, args.trusted_ref):
+            for revision in (rev, tip):
                 text = blob(revision)
                 if text is None:
                     raise RegistryError(f"{revision} has no {REGISTRY}")
