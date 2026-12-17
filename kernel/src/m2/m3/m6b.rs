@@ -1453,7 +1453,8 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
                             _ => (0, 3),
                         };
                         assert_eq!((r.observer_denials, r.invalid_calls), expected);
-                        // Probe progress words: 352 first record persisted, 320 idle injection.
+                        assert!(!r.uncertain);
+                        // Probe progress words: 352 first FLUSH submitted, 320 idle injection.
                         assert_eq!(word(s, 0, 352), 1);
                         assert_eq!(word(s, 0, 320), u64::from(case() <= 16));
                     }
