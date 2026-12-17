@@ -202,9 +202,9 @@ them, so an application cannot fake focus or misrepresent another surface.
 | Event | Trigger | Coalescing |
 |---|---|---|
 | `FocusChanged(surface, node)` | `InputRouter` focus or node `focused` state | latest wins; flushes queued speech |
-| `ValueChanged(node)` | value or selection change | latest per node |
+| `ValueChanged(node)` | label, value or selection change | latest per node |
 | `StateChanged(node, bits)` | state bit change | merged per node |
-| `StructureChanged(surface, generation)` | nodes added or removed | latest per surface |
+| `StructureChanged(surface, generation)` | nodes added, removed or moved to another parent | latest per surface |
 | `Announcement(politeness, text)` | `ANNOUNCE` or `live` node change | assertive interrupts polite; polite queues, bounded |
 | `WindowChanged(surface)` | window opened, closed, activated | latest wins |
 | `Resync(session epoch)` | queue overflow or epoch change | replaces every pending event |

@@ -1970,6 +1970,12 @@ impl Engine {
     /// Read-only queue condition, not a reservation or a promise that the next
     /// operation succeeds: message validation, transfer quotas and usercopy
     /// still belong to the unchanged send/receive boundaries.
+    ///
+    /// Contract relied on by the kernel's empty-receive fast path (m4.rs):
+    /// for `RECV`, `Ok(false)` means `receive` would return `Again` without
+    /// changing any state. A check added to `receive` before its empty-queue
+    /// test must be added here too.
+    /// (`wait_readiness_tests::empty_receive_readiness_matches_receive_without_state_change`)
     pub fn endpoint_queue_ready(
         &self,
         pid: u64,
@@ -2227,6 +2233,8 @@ impl Engine {
     }
     /// The kernel must validate the entire output buffer BEFORE calling this.
     /// All receive resources are checked before queue/slot state is changed.
+    /// Keep every check before the empty-queue `Again` in step with
+    /// `endpoint_queue_ready(RECV)`; the kernel returns `Again` from it alone.
     pub fn receive(&mut self, pid: u64, endpoint: u64) -> Result<Message, Error> {
         self.check_endpoint(pid, endpoint, RECV)?;
         let n = self.resolve(pid, endpoint)?;
@@ -4139,6 +4147,42 @@ mod wait_readiness_tests {
             e.send(2, sender, &message).unwrap();
             assert_eq!(query(e, 1, root, RECV), Ok(true));
             assert_eq!(capless(e, 1, root, RECV), Ok(false));
+        });
+    }
+    /// The M4 syscall answers Again from `Ok(false)` without calling
+    /// `receive`, so both must agree and neither may change the engine.
+    #[test]
+    fn empty_receive_readiness_matches_receive_without_state_change() {
+        run(|e| {
+            let root = e.create_endpoint(1).unwrap();
+            let sender = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+            let send_only = e.derive(1, root, SEND).unwrap();
+            let closed = e.derive(1, root, ALL_RIGHTS).unwrap();
+            e.close(1, closed).unwrap();
+            let entropy = e.create_entropy(1).unwrap();
+            let child = e.derive(1, root, ALL_RIGHTS).unwrap();
+            let agree = |e: &mut Engine, pid: u64, h: u64, expected: Error| {
+                let ready = query(e, pid, h, RECV);
+                let before = e.clone();
+                let received = e.receive(pid, h).err();
+                assert_eq!(*e, before);
+                assert_eq!(received, Some(expected));
+                match ready {
+                    Ok(false) => assert_eq!(expected, Error::Again),
+                    Err(error) => assert_eq!(error, expected),
+                    Ok(true) => panic!("empty queue reported ready"),
+                }
+            };
+            agree(e, 1, root, Error::Again);
+            agree(e, 1, child, Error::Again);
+            agree(e, 2, sender, Error::Access);
+            agree(e, 1, send_only, Error::Access);
+            agree(e, 1, closed, Error::BadHandle);
+            agree(e, 1, 0, Error::BadHandle);
+            agree(e, 1, entropy, Error::Type);
+            e.revoke(1, root).unwrap();
+            agree(e, 1, child, Error::Revoked);
+            agree(e, 1, root, Error::Again);
         });
     }
     #[test]

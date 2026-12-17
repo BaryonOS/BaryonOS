@@ -17,6 +17,7 @@ from common import (ROOT, BUILD, environment, firmware, qemu_machine, save_json,
 from build import M6C_CASES, M6C_FAULT_CASES
 from m6c_faults import outcome_valid
 from m6c_disk import Volume, create_volume, verify_volume
+from m6_observer import OBSERVER_CASES, observer_markers
 from run import is_success, FAIL_MARKERS
 
 FAILURES = FAIL_MARKERS + ("M6A:FAIL", "M6B:FAIL", "M6C:FAIL")
@@ -56,7 +57,7 @@ def case_markers(case):
     ready = () if case in ("corrupt", "legacy") else ("M6C:READY",)
     fault = ((f"M6C:FAULT_INJECTED:{name}", "M6C:OUTCOME:UNKNOWN", "M6C:NO_REPLAY:PASS")
              + (("M6C:QUARANTINE:PASS",) if case == "reset-timeout" else ())
-             if case in M6C_FAULT_CASES else ())
+             if case in M6C_FAULT_CASES else observer_markers("M6C", case))
     return BOOT + ready + fault + (f"M6C:CASE:{name}:PASS", "M6C:SURVIVOR_PROGRESS:PASS",
                    "M6C:RESOURCES:PASS", "M6C:PASS", "M1:PASS")
 
@@ -64,7 +65,8 @@ def case_markers(case):
 def unique_markers(stdout, expected):
     prefixes = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M6C:READY", "M6C:CASE:",
                 "M6C:SURVIVOR_PROGRESS", "M6C:RESOURCES", "M6C:PASS", "M1:PASS", "M6C:CUT:",
-                "M6C:FAULT_INJECTED", "M6C:OUTCOME", "M6C:NO_REPLAY", "M6C:QUARANTINE", "M6A:", "M6B:")
+                "M6C:FAULT_INJECTED", "M6C:OUTCOME", "M6C:NO_REPLAY", "M6C:QUARANTINE", "M6A:", "M6B:",
+                "M6C:OBSERVER:")
     controlled = [line for line in stdout.splitlines()
                   if any(line.startswith(p) for p in prefixes)
                   or line.startswith("M6C:") and ":PASS" in line]
@@ -72,7 +74,8 @@ def unique_markers(stdout, expected):
 
 
 def normal_success(rc, stdout, timed_out, case):
-    if case not in ("normal", "recover", "errors", "full", "corrupt", "legacy") + M6C_FAULT_CASES:
+    if case not in ("normal", "recover", "errors", "full", "corrupt", "legacy") + M6C_FAULT_CASES + tuple(
+            OBSERVER_CASES):
         return False
     markers = case_markers(case)
     return (unique_markers(stdout, markers) and outcome_valid(stdout, case)
