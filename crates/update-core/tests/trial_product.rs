@@ -393,8 +393,27 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
             .any(|w| matches!(w, Write::IncrementGen { .. })),
         "{ctx}"
     );
+    // A hold only drops steps; it never invents a write.
+    for w in plan.writes.iter() {
+        assert!(
+            rel.writes.iter().any(|r| r == w),
+            "write not in REL-05: {ctx}"
+        );
+    }
     if raises(rel).iter().any(|&v| !ok(v)) {
         assert!(plan.writes.is_empty(), "held raise wrote: {ctx}");
+        // The held confirmation is kept for later, not reported as rejected.
+        assert!(
+            !plan
+                .markers
+                .iter()
+                .any(|m| matches!(m, Marker::ConfirmRejected(_)))
+                || rel
+                    .markers
+                    .iter()
+                    .any(|m| matches!(m, Marker::ConfirmRejected(_))),
+            "{ctx}"
+        );
     }
     let tpm_floor = c.store.floor_value();
     assert!(
