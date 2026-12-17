@@ -239,7 +239,7 @@ SNAPSHOT_FIELDS = {
                  "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
-    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
+    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED", "POINTER_ROLE"},
 }
 
 
@@ -1298,6 +1298,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raise ValueError("Shell F7 leaked to an application")
                     key("f6")
                     workspace_wait("focus-calculator")
+                    # Cursor slice 6: the focused calculator asks for `text` (1) over
+                    # its expression field (32x24 logical in from its body); the
+                    # compositor draws it there and `default` (0) once the pointer leaves.
+                    move(calculator_body[0] + 40 * scale, calculator_body[1] + 30 * scale)
+                    observe("text pointer over the expression", lambda raw: comp(raw).get("POINTER_ROLE") == 1)
+                    move(width - 20, 50 * scale)
+                    observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                     shell_key("f7")
                     workspace_wait("work")
                     shell_key("ctrl", "k")
