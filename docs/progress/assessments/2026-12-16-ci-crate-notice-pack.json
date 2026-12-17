@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
-  "source_commit": "05aef62068138746a648837209467589fecd6fb3",
+  "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-crate-notice-pack",
   "task": "Ship the third-party crate notices in the Windows QEMU package and fail CI when a linked crate or its notice text is missing (owner decision of 16 December 2026, item 3).",
