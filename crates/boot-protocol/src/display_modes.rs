@@ -6,6 +6,11 @@
 /// gets the same mode as before; one that lacks it boots in a smaller mode
 /// instead of failing. Larger modes need tested kernel buffers first.
 pub const DESKTOP_MODES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
+/// The adaptive product image (net and apps profiles; owner decision of
+/// 16 Dec 2026, #1209 slice 1): the best mode the display offers, 1920x1080
+/// first. The mode does not set the scale: the session keeps its preferred
+/// scale and clamps it to what the framebuffer holds (#1243).
+pub const PRODUCT_MODES: [(u32, u32); 3] = [(1920, 1080), (1280, 720), (800, 600)];
 // shortcut: the hidpi probe requires scale 2, which only 1920x1080 holds
 // (#1243 clamps smaller modes to scale 1); add 1280x720 and 800x600 once the
 // probe accepts the scale the live framebuffer allows.
@@ -31,11 +36,21 @@ mod tests {
             None,
             "never above the profile mode"
         );
+        // The product deliberately prefers the largest approved mode; test
+        // profiles above keep their fixed mode so their evidence is unchanged.
+        assert_eq!(mode_rank(&PRODUCT_MODES, 1920, 1080), Some(0));
+        assert_eq!(mode_rank(&PRODUCT_MODES, 1280, 720), Some(1));
+        assert_eq!(mode_rank(&PRODUCT_MODES, 800, 600), Some(2));
+        assert_eq!(mode_rank(&PRODUCT_MODES, 2560, 1440), None);
         assert_eq!(mode_rank(&HIDPI_MODES, 1920, 1080), Some(0));
         assert_eq!(mode_rank(&HIDPI_MODES, 800, 600), None);
         assert_eq!(mode_rank(&HIDPI_MODES, 1024, 768), None);
         // Every approved mode fits the framebuffer window at 4 bytes per pixel.
-        for &(w, h) in HIDPI_MODES.iter().chain(DESKTOP_MODES.iter()) {
+        for &(w, h) in HIDPI_MODES
+            .iter()
+            .chain(DESKTOP_MODES.iter())
+            .chain(PRODUCT_MODES.iter())
+        {
             assert!(u64::from(w) * u64::from(h) * 4 <= MAX_FRAMEBUFFER);
         }
     }

@@ -129,7 +129,9 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 self.manifest["materiaal"][key] = {
                     "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": name}}
         (self.esp / "kernel.elf").write_bytes(kernel)
-        self.manifest.update(kernel_feature=feature or package.WINDOW_PROFILE, loader_feature="desktop-mode")
+        profile = feature or package.WINDOW_PROFILE
+        self.manifest.update(kernel_feature=profile,
+                             loader_feature="desktop-product" if profile in package.NETWORK_PROFILES else "desktop-mode")
         self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
         self.manifest["materiaal"]["apps"] = apps
         self.save_manifest()
@@ -261,7 +263,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
                     (self.esp / "kernel.elf").write_bytes(kernel)
                     self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
                 else:
-                    self.manifest["kernel_feature"] = package.WINDOW_PROFILE
+                    # Keep the loader consistent so the service check, not the loader check, refuses it.
+                    self.manifest.update(kernel_feature=package.WINDOW_PROFILE, loader_feature="desktop-mode")
                 self.save_manifest()
                 with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
                     with self.assertRaisesRegex(ValueError, expected[case]):

@@ -268,7 +268,9 @@ def run_preview(
         "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults",
         "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
         "-nic", "none", "-no-reboot",
-        "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
+        # 4 MiB keeps every evidence leg at its fixed mode; the adaptive product
+        # loader would pick 1920x1080 at 16 MiB (#1209 slice 1).
+        "-device", "VGA,vgamem_mb=4,romfile=VGA.rom",
         "-qmp", "stdio",
         "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
         "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",

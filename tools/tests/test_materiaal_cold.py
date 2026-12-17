@@ -924,7 +924,8 @@ class ProductBundleTests(unittest.TestCase):
         oracle.assert_not_called()
 
     def test_each_firmware_format_boots_with_its_own_vga_device_and_no_bios_option(self):
-        devices = {"ovmf-only": "VGA,vgamem_mb=16,romfile=", "legacy-seabios": "VGA,vgamem_mb=16,romfile=VGA.rom"}
+        # Product legs pin 4 MiB so the adaptive loader keeps 1280x720 (#1209 slice 1).
+        devices = {"ovmf-only": "VGA,vgamem_mb=4,romfile=", "legacy-seabios": "VGA,vgamem_mb=4,romfile=VGA.rom"}
         for firmware in ("ovmf-only", "legacy-seabios"):
             with self.subTest(firmware=firmware):
                 if firmware == "legacy-seabios":

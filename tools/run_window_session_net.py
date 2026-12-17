@@ -72,7 +72,9 @@ CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
 MODES = {"resolve": 16, "link": 12}
-LOADER = "desktop-mode"
+# #1209 slice 1: product images carry the adaptive loader; TEST cases keep the fixed one.
+LOADER = "desktop-product"
+TEST_LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
 # libslirp defaults: 10.0.2.0/24, router 10.0.2.2, first lease 10.0.2.15.
 EXPECTED = {"NIC": 1, "IPV4": 0x0A00020F, "GATEWAY": 0x0A000202, "PREFIX": 24, "LEASES": 1, "WITHDRAWALS": 0}
@@ -91,6 +93,10 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
 DISPLAY_WIDTH = re.compile(rb"WINDOW:DISPLAY:WIDTH:([0-9]{20})\r?\n")
 DISPLAY_HEIGHT = re.compile(rb"WINDOW:DISPLAY:HEIGHT:([0-9]{20})\r?\n")
 PRODUCT_DISPLAY_MODE = (1280, 720)
+# #1209 slice 1: QEMU VGA memory (MiB) pins which modes OVMF offers the adaptive
+# product loader, and so the one mode each leg must see. 4 is the VM-FR shape.
+DISPLAY_MEMORY = {4: PRODUCT_DISPLAY_MODE, 16: (1920, 1080), 2: (800, 600)}
+SCALE = re.compile(rb"WINDOW:SCALE:([0-9]{20})\r?\n")
 SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
@@ -104,9 +110,10 @@ TPM_OUTCOME = re.compile(rb"^TPMCRB:(ABSENT|READY|UNAVAILABLE:[A-Z0-9_]+)$", re.
 TPM_FAMILY = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000  # "2.0"
 
 
-def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
+def report_name(case: str, shape: str = "default", tpm: str = "none", display_memory: int = 4) -> str:
     """Default options keep today's names; other shapes never overwrite the gate's report."""
-    parts = [part for part in (case, shape, tpm) if part not in ("default", "none")]
+    parts = [part for part in (case, shape, tpm, "" if display_memory == 4 else f"vgamem{display_memory}")
+             if part not in ("default", "none", "")]
     return "window-session-net" + "".join(f"-{part}" for part in parts) + "-report.json"
 
 
@@ -246,7 +253,8 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
-                     feature: str = FEATURES[0], tpm_option: str = "none") -> tuple[bool, str | None]:
+                     feature: str = FEATURES[0], tpm_option: str = "none",
+                     display_memory: int = 4) -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
@@ -260,8 +268,13 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     widths = [int(width) for width in DISPLAY_WIDTH.findall(serial)]
     heights = [int(height) for height in DISPLAY_HEIGHT.findall(serial)]
     modes = list(zip(widths, heights)) if len(widths) == len(heights) else [(widths, heights)]
-    if modes != [PRODUCT_DISPLAY_MODE]:
-        return False, f"display modes {modes}, expected one {PRODUCT_DISPLAY_MODE}"
+    expected = DISPLAY_MEMORY[display_memory]
+    if modes != [expected]:
+        return False, f"display modes {modes}, expected one {expected}"
+    # The mode never sets the scale: the product keeps 100% at every mode.
+    scales = {int(scale) for scale in SCALE.findall(serial)}
+    if scales != {1}:
+        return False, f"display scales {sorted(scales)}, expected only 1"
     try:
         tpm_outcome(serial, tpm_option)
     except ValueError as error:
@@ -292,7 +305,8 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
 
 def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
     feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
-    return feature + [name for name, expected in (("loader_feature", LOADER), ("source_sha256", frozen),
+    return feature + [name for name, expected in (("loader_feature", LOADER if case in PRODUCT else TEST_LOADER),
+                                                  ("source_sha256", frozen),
                                                   ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
 
 
@@ -384,16 +398,17 @@ def require_isolation(parent_namespaces: list[str]) -> None:
 
 
 def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default",
-        shape: str = "default", tpm: str = "none") -> dict:
+        shape: str = "default", tpm: str = "none", display_memory: int = 4) -> dict:
     require_isolation(parent_namespaces)  # before swtpm starts
     if tpm == "none":
-        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, None, tpm)
+        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, None, tpm, display_memory)
     from run_tpm import backend  # only the TPM path needs swtpm
     record: dict = {}
     report = None
     try:
         with backend(record, tpm2=tpm == "swtpm-crb") as control:
-            report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
+            report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm,
+                                display_memory)
     except Exception as error:  # any teardown failure, not only RuntimeError
         if report is None:
             raise
@@ -401,12 +416,12 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         teardown = f"swtpm teardown: {type(error).__name__}: {error}"
         report.update(passed=False, error=f"{report['error']}; {teardown}" if report.get("error") else teardown)
     # Republish once swtpm has stopped, so the report carries its exit status and log hash.
-    publish_json(BUILD / report_name(case, shape, tpm), report)
+    publish_json(BUILD / report_name(case, shape, tpm, display_memory), report)
     return report
 
 
 def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
-               shape: str, tpm, tpm_option: str) -> dict:
+               shape: str, tpm, tpm_option: str, display_memory: int = 4) -> dict:
     private_path(BUILD)
     frozen = source_hash()
     feature = validate_build(frozen, case)["kernel_feature"]
@@ -425,7 +440,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
-               "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
+               "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
@@ -448,12 +463,12 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     if case not in PRODUCT:
         return run_case(case, command, directory, env, timeout, parent_namespaces,
                         dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                             machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
+                             machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
                              run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
                              error=None, records=[], raw_qemu_exit=None))
     report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                  machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
+                  machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC}[case],
                   scope=PRODUCT_SCOPES[case], error=None, records=[], raw_qemu_exit=None)
@@ -482,7 +497,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                 # Only reuse a live verdict for identical bytes and QMP evidence.
                 # Liveness, deadlines and the independent post-stop check remain fresh.
                 if previous != (serial, evidence):
-                    ready, _ = evaluate_product(case, serial, evidence, feature=feature, tpm_option=tpm_option)
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature, tpm_option=tpm_option,
+                                                    display_memory=display_memory)
                     previous = (serial, deepcopy(evidence))
                 if not ready:
                     settled = None
@@ -517,7 +533,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
     passed, error = evaluate_product(case, serial, link_control, feature=feature,
-                                     tpm_option=tpm_option)
+                                     tpm_option=tpm_option, display_memory=display_memory)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
@@ -529,7 +545,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
                   link_control=link_control)
-    publish_json(BUILD / report_name(case, shape, tpm_option), report)
+    publish_json(BUILD / report_name(case, shape, tpm_option, display_memory), report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "alive_at_stop", "raw_qemu_exit", "run_directory",
                                              "duration_s")}), flush=True)
     return report
@@ -648,11 +664,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",
                         help="swtpm-crb: attach a fresh TPM 2.0 swtpm as a CRB TPM; swtpm12-crb: a TPM 1.2 one")
+    parser.add_argument("--display-memory", type=int, choices=sorted(DISPLAY_MEMORY), default=4,
+                        help="QEMU VGA memory in MiB; pins the one display mode the product case must select "
+                             "(4: 1280x720, the VM-FR shape; 16: 1920x1080; 2: 800x600 fallback)")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.display_memory != 4 and args.case not in PRODUCT:
+        parser.error("--display-memory applies to the product cases only")
     if args.inside:
         return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case,
-                        args.machine_shape, args.tpm)["passed"] else 1
+                        args.machine_shape, args.tpm, args.display_memory)["passed"] else 1
     require_user_namespace()
     # The child is PID 1 of the new namespaces; killing it removes QEMU too.
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
@@ -664,6 +685,8 @@ def main(argv: list[str] | None = None) -> int:
         command += ["--machine-shape", args.machine_shape]
     if args.tpm != "none":
         command += ["--tpm", args.tpm]
+    if args.display_memory != 4:
+        command += ["--display-memory", str(args.display_memory)]
     command += ["--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
@@ -675,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
                       error=f"namespace wrapper timed out after {args.timeout + 60}s",
                       command=command, run_directory=None, records=[], raw_qemu_exit=None)
         private_path(BUILD).mkdir(parents=True, exist_ok=True)
-        publish_json(BUILD / report_name(args.case, args.machine_shape, args.tpm), report)
+        publish_json(BUILD / report_name(args.case, args.machine_shape, args.tpm, args.display_memory), report)
         print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
         return 1
 

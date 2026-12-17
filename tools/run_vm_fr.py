@@ -41,7 +41,9 @@ def qemu_args(qemu: str, run_rel: str, tpm_socket_rel: str, memory_mib: int = ME
         "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
         "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
         "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-        "-device", "VGA,vgamem_mb=16",
+        # VM-FR is defined at 1280x720 (FULL-TEST-RELEASE.md); 4 MiB keeps the
+        # adaptive product loader there (#1209 slice 1).
+        "-device", "VGA,vgamem_mb=4",
         "-drive", f"if=none,id=system,format=raw,file={run_rel}/system.img",
         "-device", "virtio-blk-pci,drive=system,addr=0x5,disable-legacy=on,serial=NOS-VMFR-SYSTEM",
         "-object", "rng-random,id=rng0,filename=/dev/urandom",

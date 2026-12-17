@@ -69,6 +69,7 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
 WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES)
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
@@ -360,7 +361,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif loader_feature == "smp-handoff":
         raise ValueError("SMP handoff loader requires a native SMP kernel")
     elif kernel_feature in WINDOW_FEATURES:
-        wanted="desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe") else "desktop-mode"
+        # #1209 slice 1: the product images (net, apps) select the best approved
+        # mode; test profiles keep their fixed mode so their evidence is unchanged.
+        wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
+                else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
         if loader_feature not in (None,wanted):
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=wanted
@@ -376,7 +380,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if loader_feature not in (None, "framebuffer"):
             raise ValueError("Framebuffer transport requires its paired loader")
         loader_feature = "framebuffer"
-    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi"):
+    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi", "desktop-product"):
         raise ValueError("Graphics loader requires a matching framebuffer kernel")
     if kernel_feature not in HWINV_FEATURES and set(HWINV_FEATURES) & set((kernel_feature or "").split(",")):
         raise ValueError("native-hw-inventory is a single-feature profile")

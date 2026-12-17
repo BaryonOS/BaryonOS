@@ -44,6 +44,10 @@ FIRMWARE_FILES = {
     LEGACY_SEABIOS: ("bios-256k.bin", "VGA.rom"),
 }
 VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=16,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
+# The product legs pin 4 MiB so the adaptive product loader keeps 1280x720 and
+# the cold-reopen evidence stays comparable (#1209 slice 1). VGA_DEVICE stays as
+# the pin of the exact C6 bundle (run_fr_r02_cold.py).
+PRODUCT_VGA_DEVICE = {key: device.replace("vgamem_mb=16", "vgamem_mb=4") for key, device in VGA_DEVICE.items()}
 PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
 # Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
 # the SET1 value of the record its shell shows from a service reply, with these flags.
@@ -456,7 +460,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 qemu, "-L", ".", "-machine", report["machine"], "-accel", "tcg,thread=single",
                 "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none",
                 "-monitor", "none", "-serial", f"file:boot-{boot_number}/serial.txt", "-nic", "none",
-                "-no-reboot", "-device", VGA_DEVICE[firmware], "-qmp", "stdio",
+                "-no-reboot", "-device", PRODUCT_VGA_DEVICE[firmware], "-qmp", "stdio",
                 "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
                 "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
