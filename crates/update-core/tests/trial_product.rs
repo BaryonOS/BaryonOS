@@ -265,8 +265,7 @@ fn check(c: &Case, plan: &Plan) {
             // PCR 13: CLOSED wherever TCG2 may be present; never OPEN.
             let extend = (c.dev != Dev::Absent).then_some(Phase::Closed);
             assert_eq!(h.extend, extend, "PCR 13 rule: {}", ctx());
-            assert_eq!(h.mode, Mode::KnownGood, "{}", ctx());
-            if h.recovery {
+            if h.mode == Mode::Recovery {
                 // Lowest qualifying recovery slot, never below the recovery floor.
                 let v = c.recovery[usize::from(h.slot)].unwrap_or_else(|| panic!("{}", ctx()));
                 assert_eq!((v.version, v.digest), (h.version, h.digest), "{}", ctx());
@@ -289,6 +288,10 @@ fn check(c: &Case, plan: &Plan) {
                 ));
                 assert!(!has(plan, Marker::RecoveryRequired), "{}", ctx());
                 assert!(has(plan, fail), "recovery reason: {}", ctx());
+                if uefi.is_none() {
+                    // ADR residual: reported in every class.
+                    assert!(has(plan, Marker::FailUefiFloorMissing), "{}", ctx());
+                }
                 if floor_slot_class {
                     // Recovery only when the floor slot cannot boot.
                     let floor_slot = uefi.is_some_and(|u| {
@@ -299,6 +302,7 @@ fn check(c: &Case, plan: &Plan) {
                 }
             } else {
                 // The floor slot alone: exactly the UEFI floor, a verified slot.
+                assert_eq!(h.mode, Mode::KnownGood, "{}", ctx());
                 assert!(floor_slot_class, "OS boot in identity class: {}", ctx());
                 let u = uefi.unwrap_or_else(|| panic!("floor 0 boot: {}", ctx()));
                 assert_eq!(h.version, u, "not the floor slot: {}", ctx());
@@ -391,7 +395,7 @@ fn rejected_trial_above_the_floor_never_boots_without_a_verified_tpm() {
         let Outcome::Handover(h) = plan.outcome else {
             panic!("{plan:?}")
         };
-        assert_eq!((h.slot, h.version, h.recovery), (0, 1, false));
+        assert_eq!((h.slot, h.version, h.mode), (0, 1, Mode::KnownGood));
         assert!(has(&plan, Marker::TrialRefused(2)));
         assert!(plan.writes.is_empty());
     }
@@ -454,7 +458,7 @@ fn product_marker_strings() {
                 slot: 1,
                 version: 3,
             },
-            "BOOT:MODE:RECOVERY:B:VERSION:3",
+            "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3",
         ),
     ];
     for (m, s) in cases {
@@ -515,14 +519,24 @@ fn recovery_selection_install_and_retire_rules() {
                             !lowered && qualifies
                         );
                     }
-                    // Retire: a verifying slot below the UEFI floor, never a
-                    // qualifying slot, never anything without a UEFI floor.
+                    // Retire: a verifying slot below the UEFI floor, only while
+                    // the other slot qualifies at that floor; never a qualifying
+                    // slot, never anything without a UEFI floor.
                     let r = retire_target(&slots, uefi);
-                    let below =
-                        |i: usize| slots[i].is_some_and(|s| uefi.is_some_and(|u| s.version < u));
-                    assert_eq!(r, (0..2u8).find(|&i| below(usize::from(i))));
+                    let at = |i: usize, below: bool| {
+                        slots[i].is_some_and(|s| uefi.is_some_and(|u| (s.version < u) == below))
+                    };
+                    assert_eq!(
+                        r,
+                        (0..2u8)
+                            .find(|&i| at(usize::from(i), true) && at(usize::from(i ^ 1), false))
+                    );
                     if let Some(i) = r {
                         assert!(q.iter().all(|&(_, j)| j != i), "retired a qualifying slot");
+                        assert!(at(usize::from(i ^ 1), false), "no qualifying image left");
+                    }
+                    if uefi.is_some() && !at(0, false) && !at(1, false) {
+                        assert_eq!(r, None, "retire without a qualifying slot");
                     }
                 }
             }
@@ -542,8 +556,8 @@ const MIN: u64 = 1;
 
 /// Stages of one floor raise to `to`: 0 the write starts (a cut leaves an
 /// image that fails verification), 1 written and read back, 2 F1 (commit),
-/// 3 F2, 4 Retire. `cut`: power is lost after that stage. `bad`: the written
-/// image fails a qualifying check. A re-run after F1 resumes at F2.
+/// 3 Retire, 4 F2. `cut`: power is lost after that stage. `bad`: the written
+/// image fails a qualifying check. A re-run after F1 completes Retire, then F2.
 fn raise(mut r: Rec, to: u64, cut: Option<usize>, bad: bool) -> Rec {
     let stop = |k: usize| cut == Some(k);
     if r.uefi != Some(to) {
@@ -566,18 +580,16 @@ fn raise(mut r: Rec, to: u64, cut: Option<usize>, bad: bool) -> Rec {
             return r;
         }
     }
-    r.tpm = to;
+    r = retire(r);
     if stop(3) {
         return r;
     }
-    if let Some(i) = retire_target(&r.slots, r.uefi) {
-        r.slots[usize::from(i)] = None;
-    }
+    r.tpm = to;
     r
 }
 
-/// The P2 boot-time completion of an unfinished retire.
-fn boot_retire(mut r: Rec) -> Rec {
+/// Retire right after F1, or its boot-time completion (P2).
+fn retire(mut r: Rec) -> Rec {
     if let Some(i) = retire_target(&r.slots, r.uefi) {
         assert_ne!(
             select_recovery(&r.slots, r.uefi, MIN).map(|s| s.0),
@@ -605,21 +617,34 @@ fn starts() -> Vec<Rec> {
     ]
 }
 
-/// The residual compound fault: the boot after an NVRAM reset with no TPM
-/// selects the older image at the compiled-in minimum and reports it.
-fn residual_is_reported(r: &Rec) {
-    let obs = Observation {
-        tpm: Tpm::Absent,
-        uefi_floor: 0,
-        slots: [None, None],
-        hint: 0,
-    };
-    let plan = product_step(&obs, HEALTH_LIST_1, true, &r.slots, MIN);
-    assert!(has(&plan, Marker::FailUefiFloorMissing), "{plan:?}");
-    assert!(
-        matches!(plan.outcome, Outcome::Handover(h) if h.recovery),
-        "{plan:?}"
-    );
+/// The residual compound fault (a cut between F1 and Retire, then an NVRAM
+/// reset), in every class: the older image is selectable at the compiled-in
+/// minimum, and every boot reports `BOOT:FAIL:UEFI_FLOOR_MISSING`.
+fn residual_is_reported(r: &Rec, to: u64) {
+    let older = select_recovery(&r.slots, None, MIN).unwrap();
+    assert!(older.1.version < to, "{r:?}");
+    let disk: Disk = [Some((to, 0)), None];
+    for dev in DEVS {
+        let stores = match dev {
+            Dev::Verified => vec![Store::provisioned(to, 0), Store::cleared(0)],
+            _ => vec![Store::provisioned(to, 0)],
+        };
+        for store in stores {
+            let obs = observe(&store, &disk, 0, dev);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &r.slots, MIN);
+            assert!(has(&plan, Marker::FailUefiFloorMissing), "{dev:?} {plan:?}");
+            match plan.outcome {
+                Outcome::Handover(h) => {
+                    assert_eq!(
+                        (h.mode, h.slot, h.version),
+                        (Mode::Recovery, older.0, older.1.version)
+                    )
+                }
+                // A Verified TPM with an intact FLOOR keeps the REL-05 halt.
+                Outcome::Halt(h) => assert_eq!((dev, h), (Dev::Verified, Halt::UefiFloorMissing)),
+            }
+        }
+    }
 }
 
 #[test]
@@ -660,21 +685,31 @@ fn recovery_install_survives_power_loss_at_every_stage() {
                 let q = r.slots.iter().flatten().filter(|s| s.version >= to).count();
                 assert_eq!(q, 1, "{r:?}");
             }
-            if cut < 4 && r.slots[usize::from(old.0)] == Some(old.1) && r.uefi == Some(to) {
-                // After the commit, before Retire: the older image survives.
-                // The next boot retires it; an NVRAM reset first is the residual.
+            if cut == 2 {
+                // Between F1 and Retire: the older image survives below the
+                // floor; the next boot retires it. An NVRAM reset first is
+                // the residual, reported in every class.
+                assert_eq!(r.slots[usize::from(old.0)], Some(old.1), "{r:?}");
                 assert_eq!(retire_target(&r.slots, r.uefi), Some(old.0), "{r:?}");
-                if old.1.version >= MIN {
-                    let mut reset = r;
-                    reset.uefi = None;
-                    assert_eq!(select_recovery(&reset.slots, None, MIN), Some(old));
-                    residual_is_reported(&reset);
-                }
-                let next = boot_retire(r);
+                let mut reset = r;
+                reset.uefi = None;
+                assert_eq!(select_recovery(&reset.slots, None, MIN), Some(old));
+                residual_is_reported(&reset, to);
+                let next = retire(r);
                 assert_eq!(next.slots[usize::from(old.0)], None, "{next:?}");
                 assert_eq!(select_recovery(&next.slots, next.uefi, MIN), Some(sel));
             }
+            if cut == 3 {
+                // Between Retire and F2: retired, TPM FLOOR not yet raised;
+                // the next boot resumes at F2.
+                assert_eq!(r.slots[usize::from(old.0)], None, "{r:?}");
+                assert_eq!((r.uefi, r.tpm), (Some(to), start.tpm), "{r:?}");
+                assert_eq!(retire_target(&r.slots, r.uefi), None, "{r:?}");
+            }
             // Re-run: restarts at Install, or resumes after F1, and completes.
+            if cut >= 2 {
+                assert_eq!(raise(r, to, None, false).slots, retire(r).slots);
+            }
             let done = raise(r, to, None, false);
             let fin = select_recovery(&done.slots, done.uefi, MIN).unwrap();
             assert_eq!((done.uefi, done.tpm, fin.1.version), (Some(to), to, to));

@@ -432,6 +432,9 @@ impl TrialBinding {
 pub enum Mode {
     KnownGood,
     Trial(TrialBinding),
+    /// Product mode: `slot`, `version` and `digest` name a recovery slot and
+    /// the restricted recovery environment runs.
+    Recovery,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -443,9 +446,6 @@ pub struct Handover {
     /// [`step`]: always set, every handover has a verified TPM (sections 7.8,
     /// 7.9). [`product_step`]: `None` only for [`Tpm::Absent`].
     pub extend: Option<Phase>,
-    /// Product mode: `slot`, `version` and `digest` name a recovery slot and
-    /// the restricted recovery environment runs (`mode` is `KnownGood`).
-    pub recovery: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -575,11 +575,7 @@ impl fmt::Display for Marker {
             Marker::FailTpmAnchor => f.write_str("BOOT:FAIL:TPM_ANCHOR"),
             Marker::RecoveryRequired => f.write_str("BOOT:RECOVERY:REQUIRED"),
             Marker::Recovery { slot, version } => {
-                write!(
-                    f,
-                    "BOOT:MODE:RECOVERY:{}:VERSION:{version}",
-                    slot_name(slot)
-                )
+                write!(f, "BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:{version}")
             }
         }
     }
@@ -746,7 +742,6 @@ fn handover(
         digest: view.digest,
         mode,
         extend,
-        recovery: false,
     });
 }
 
@@ -1048,13 +1043,17 @@ pub fn install_target(
     }
 }
 
-/// Retire after the floor commit: a slot that verifies but lies below the
-/// UEFI floor (an old image, or a retire a power cut left unfinished) is
-/// erased, so an NVRAM reset cannot select it again. Such a slot never
-/// qualifies; with no UEFI floor nothing is retired.
+/// Retire, right after F1 in every class: a slot that verifies but lies below
+/// the UEFI floor (the old image, or a retire a power cut left unfinished) is
+/// erased, so an NVRAM reset cannot select it again, but only while the other
+/// slot qualifies at that floor. It never names a qualifying slot; with no
+/// UEFI floor nothing is retired.
 pub fn retire_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>) -> Option<u8> {
     let floor = uefi_floor?;
-    (0..2u8).find(|&i| slots[usize::from(i)].is_some_and(|s| s.version < floor))
+    let at = |i: u8| slots[usize::from(i)];
+    (0..2u8).find(|&i| {
+        at(i).is_some_and(|s| s.version < floor) && at(i ^ 1).is_some_and(|s| s.version >= floor)
+    })
 }
 
 /// The UEFI floor may be raised to `to` (F1) only without lowering it and only
@@ -1092,6 +1091,11 @@ fn restricted(
         plan.markers.push(Marker::Tpm(class));
     }
     plan.markers.push(fail);
+    // ADR residual: without a UEFI floor the recovery floor is only the
+    // compiled-in minimum, so every class says so.
+    if uefi_floor.is_none() && fail != Marker::FailUefiFloorMissing {
+        plan.markers.push(Marker::FailUefiFloorMissing);
+    }
     match select_recovery(recovery, uefi_floor, minimum) {
         Some((slot, view)) => {
             plan.path.push(State::HandoverRecovery);
@@ -1103,9 +1107,8 @@ fn restricted(
                 slot,
                 version: view.version,
                 digest: view.digest,
-                mode: Mode::KnownGood,
+                mode: Mode::Recovery,
                 extend,
-                recovery: true,
             });
         }
         None => {
