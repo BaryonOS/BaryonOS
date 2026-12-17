@@ -182,6 +182,19 @@ This is the strongest technical finding so far for D-17. Counsel must still
 confirm it (Q-21), and implementation-level claims could still read on an
 AAC-LC decoder.
 
+### Techniques present on `main` (17 December 2026, `a430dac8f`)
+
+A keyword scan of the Rust sources and manifests (vendored code excluded)
+looked for patent-sensitive formats. It found no H.264, HEVC, AAC, MP3,
+exFAT or NTFS implementation. The "aac" and "webp" hits are SLAAC and the
+`webpki` crate. NTFS appears in one test only. What remains is
+`services/image-codec` (JPEG, PNG and deflate) and its SDK examples.
+Baseline JPEG and deflate are mature formats; their best-known patents
+(on arithmetic coding and LZ77 variants) are reported to have expired, which
+is *to verify* by primary record before the release scan. H.264 and AAC
+therefore exist only as planned work under D-17, so their freedom-to-operate
+check precedes any implementation instead of following it.
+
 ### Method for the remaining work
 
 1. For each listed EP patent: record the filing date (or parent filing date),
