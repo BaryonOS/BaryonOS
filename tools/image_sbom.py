@@ -32,6 +32,9 @@ import crate_notices  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
 from sbom import PROJECT_LICENCE  # noqa: E402
 
+# Files listed in MPL-2.0-FILES.txt stay under MPL-2.0, and the loader and kernel build from some of them.
+IMAGE_LICENCE = f"{PROJECT_LICENCE} AND MPL-2.0"
+
 ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
 # Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.
 SERVICE_PACKAGES = {"network_service": "network-service", "network_client": "network-service",
@@ -163,15 +166,15 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {
-            "component": {"type": "operating-system", "bom-ref": "baryonos", "name": "BaryonOS",
-                          "version": commit, "licenses": [{"expression": PROJECT_LICENCE}]},
+            "component": {"type": "operating-system", "bom-ref": "baryonos", "name": "Baryon OS",
+                          "version": commit, "licenses": [{"expression": IMAGE_LICENCE}]},
             "properties": [
                 {"name": "baryonos:scope", "value": "per-image link set of one built image"},
                 {"name": "baryonos:profile", "value": manifest["profile"]},
                 {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"] or "default"},
                 {"name": "baryonos:loader-feature", "value": manifest["loader_feature"] or "default"},
                 {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
-                {"name": "baryonos:first-party", "value": "project crates carry the project licence and are not listed"},
+                {"name": "baryonos:first-party", "value": "first-party code (not listed): the project licence; files listed in MPL-2.0-FILES.txt remain under MPL-2.0"},
                 {"name": "baryonos:not-covered", "value": "fonts, firmware, model data (R03 item 2)"},
             ],
         },

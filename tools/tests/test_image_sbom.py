@@ -57,6 +57,9 @@ class ImageSbomTests(unittest.TestCase):
         first, second = self.run_build(), self.run_build()
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         self.assertEqual(first["metadata"]["component"]["version"], COMMIT)
+        self.assertEqual(first["metadata"]["component"]["name"], "Baryon OS")
+        self.assertEqual(first["metadata"]["component"]["licenses"],
+                         [{"expression": "LicenseRef-BaryonOS-Proprietary AND MPL-2.0"}])
         refs = [c["bom-ref"] for c in first["components"]]
         for ref in ("esp:kernel.elf", "esp:EFI/BOOT/BOOTX64.EFI", "elf:network_service", "elf:keyring-service"):
             self.assertIn(ref, refs)
