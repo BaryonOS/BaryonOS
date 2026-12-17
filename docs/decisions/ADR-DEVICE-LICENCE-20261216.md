@@ -299,6 +299,12 @@ failure from a demonstrably invalid licence, and the two are tested apart.
       consumer-fair limit on a temporary failure, not a security boundary.
   - Owner decision T-1b sets the limits: 100 degraded boots or 30 calendar
     days since the last VALID check, whichever comes first.
+    - 30 days means 30 × 24 h of elapsed time, measured as max(RTC,
+      high-water mark) minus the last-VALID time.
+    - Each boot first raises the high-water mark and writes it together with
+      the count (write before grant).
+    - Reinstallation or re-import while degraded keeps the variable, so it
+      gives no new period (LIC-33). Only VALID resets it.
   - When the bound is reached, the device enters the recovery environment
     below. It shows the repair route (fix the TPM, re-bind under item 5, or
     the conformity reissue of item 7) and never deletes anything.
@@ -329,6 +335,20 @@ failure from a demonstrably invalid licence, and the two are tested apart.
       conformity reissue of item 7.
 - **UNLICENSED.** A device that never had a licence: a new installation does
   not complete (item 3).
+
+**Observable interface for the gates.**
+- Markers: `LICENCE:STATE:<state>` for the four states;
+  `LICENCE:REASON:<code>` (TPM_ABSENT, TPM_FAULT, SIGNATURE_RETRY_EXHAUSTED,
+  KEY_MISMATCH, BOARD_MISMATCH, NO_EVIDENCE, RECORD_ROLLBACK, REVOKED,
+  BOUND_REACHED, ANCHOR_WRITE_FAILED); `LICENCE:DEGRADED:<count>:<elapsed_seconds>`;
+  `LICENCE:ENV:<FULL|RECOVERY>`. All markers go to serial only and never carry
+  a licence number, key or salt.
+- Fault hooks exist only in TEST features `test-licence-fault-<x>`:
+  tpm-absent, tpm-command-error, signature-corrupt, uefi-write-fail and
+  uefi-readback-mismatch. They are never in a product image, and the
+  release-image gate refuses them.
+- Clock and disk faults need no hook: the runner sets the QEMU RTC base and
+  swaps disk images.
 
 **Recovery environment (INVALID, and TEMPORARILY_UNVERIFIABLE past its
 bound).** There is no unrestricted production environment. The following
