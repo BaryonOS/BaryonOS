@@ -9,7 +9,7 @@ schema_version = 1
 
 [product]
 kernel_feature = "native-window-session-net"
-loader_feature = "desktop-mode"
+loader_feature = "desktop-product"
 
 # docs/FULL-TEST-RELEASE.md, VM-FR. Devices, disk and GOP modes are not compared here.
 [vm_fr]
