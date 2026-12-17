@@ -348,11 +348,14 @@ fn check(c: &Case, plan: &Plan) {
 /// lacks a qualifying recovery image (owner decision 4).
 fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &str) {
     let ok = |v: u64| may_raise_floor(&c.recovery, uefi, c.min, v);
+    let tpm_floor = c.store.floor_value();
+    let committed = c.store.uefi.max(tpm_floor);
+    // New floors only; the heal of a committed FLOOR is never held.
     let raises = |p: &Plan| -> Vec<u64> {
         p.writes
             .iter()
             .filter_map(|w| match *w {
-                Write::UefiFloor(v) if Some(v) > uefi => Some(v),
+                Write::UefiFloor(v) if v > committed => Some(v),
                 _ => None,
             })
             .collect()
@@ -393,15 +396,25 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
             .any(|w| matches!(w, Write::IncrementGen { .. })),
         "{ctx}"
     );
-    // A hold only drops steps; it never invents a write.
+    // A hold only drops steps: its writes are an ordered subsequence of
+    // REL-05's, never a new or reordered write.
+    let mut rest = rel.writes.iter();
     for w in plan.writes.iter() {
-        assert!(
-            rel.writes.iter().any(|r| r == w),
-            "write not in REL-05: {ctx}"
-        );
+        assert!(rest.any(|r| r == w), "write not in REL-05 order: {ctx}");
     }
     if raises(rel).iter().any(|&v| !ok(v)) {
-        assert!(plan.writes.is_empty(), "held raise wrote: {ctx}");
+        // Only the heal of a committed FLOOR survives a held raise, and it
+        // still runs, unless no slot can boot and recovery takes over.
+        let heal: Vec<Write> = (tpm_floor > c.store.uefi)
+            .then_some(Write::UefiFloor(tpm_floor))
+            .into_iter()
+            .collect();
+        let writes: Vec<Write> = plan.writes.iter().copied().collect();
+        let recovery = matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery);
+        assert!(
+            writes == heal || (recovery && writes.is_empty()),
+            "held raise writes: {ctx}"
+        );
         // The held confirmation is kept for later, not reported as rejected.
         assert!(
             !plan
@@ -415,13 +428,27 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
             "{ctx}"
         );
     }
-    let tpm_floor = c.store.floor_value();
-    assert!(
-        plan.floor >= c.store.uefi.max(tpm_floor),
-        "floor lowered: {ctx}"
-    );
+    if matches!(plan.outcome, Outcome::Handover(_)) {
+        assert!(plan.floor >= committed, "floor lowered: {ctx}");
+    }
+    match plan.outcome {
+        Outcome::Handover(h) if h.mode == Mode::Recovery => {
+            // No bootable slot after the hold: the recovery image, no write.
+            assert!(plan.writes.is_empty(), "{ctx}");
+            let sel = select_recovery(&c.recovery, Some(committed), c.min);
+            assert!(sel.is_some() && h.version >= committed, "{ctx}");
+            assert!(has(plan, Marker::FailNoValidSlot), "{ctx}");
+        }
+        Outcome::Handover(h) => {
+            assert_eq!((h.mode, h.version), (Mode::KnownGood, plan.floor), "{ctx}");
+        }
+        Outcome::Halt(Halt::NoValidSlot) => assert!(
+            select_recovery(&c.recovery, Some(committed), c.min).is_none(),
+            "halt with a recovery image: {ctx}"
+        ),
+        Outcome::Halt(_) => {}
+    }
     if let Outcome::Handover(h) = plan.outcome {
-        assert_eq!((h.mode, h.version), (Mode::KnownGood, plan.floor), "{ctx}");
         assert_eq!(h.extend, Some(Phase::Closed), "{ctx}");
     }
 }
@@ -897,4 +924,56 @@ fn recovery_floor_is_at_least_one_and_installs_are_not_repeated() {
     let installed = [None, view(Some((2, 0)))];
     assert_eq!(install_target(&installed, Some(2), 1, 2), None);
     assert!(may_raise_floor(&installed, Some(1), 1, 2));
+}
+
+/// Delta review D1 and D2: a held raise still heals a committed FLOOR, and a
+/// held trial without a bootable slot runs the recovery image.
+#[test]
+fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
+    // FLOOR 3, UEFI 2: the heal is not a new floor and is never held.
+    let store = Store::provisioned(3, 2);
+    let disk: Disk = [Some((3, 0)), Some((2, 0))];
+    let obs = observe(&store, &disk, 0, Dev::Verified);
+    for rec in [[view(Some((2, 0))), None], [None, None]] {
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+        assert_eq!(
+            plan.writes.iter().copied().collect::<Vec<_>>(),
+            [Write::UefiFloor(3)],
+            "{plan:?}"
+        );
+        assert!(
+            matches!(plan.outcome, Outcome::Handover(h) if h.version == 3 && h.mode == Mode::KnownGood)
+        );
+    }
+    // A held raise (confirmed v4, no v4 recovery image) still heals FLOOR 3.
+    let mut store = Store::pending(3, 4, true);
+    store.uefi = 2;
+    let disk: Disk = [Some((3, 0)), Some((4, 0))];
+    let obs = observe(&store, &disk, 0, Dev::Verified);
+    let rel = step(&obs, HEALTH_LIST_1);
+    assert!(
+        rel.writes.iter().any(|w| *w == Write::UefiFloor(4)),
+        "{rel:?}"
+    );
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let writes: Vec<Write> = plan.writes.iter().copied().collect();
+    assert_eq!(writes, [Write::UefiFloor(3)], "{plan:?}");
+    assert!(has(&plan, Marker::RecoveryNotInstalled(4)), "{plan:?}");
+    assert!(
+        matches!(plan.outcome, Outcome::Handover(h) if h.version == 3 && h.mode == Mode::KnownGood)
+    );
+    // Idle, FLOOR 1, UEFI 1, only v2 on disk, recovery v1: no trial, recovery.
+    let store = Store::provisioned(1, 1);
+    let disk: Disk = [None, Some((2, 0))];
+    let obs = observe(&store, &disk, 0, Dev::Verified);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((1, 0))), None], 1);
+    assert!(plan.writes.is_empty(), "{plan:?}");
+    assert!(has(&plan, Marker::RecoveryNotInstalled(2)), "{plan:?}");
+    let Outcome::Handover(h) = plan.outcome else {
+        panic!("{plan:?}")
+    };
+    assert_eq!(
+        (h.slot, h.version, h.mode, h.class),
+        (0, 1, Mode::Recovery, None)
+    );
 }
