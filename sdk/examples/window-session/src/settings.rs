@@ -662,7 +662,8 @@ pub struct Client {
     epoch: u64,
     timeout: u64,
     next_id: u64,
-    /// Last record the service confirmed; keeps the text scale across SETs.
+    /// Last record the service confirmed; keeps the text scale and pointer
+    /// settings across SETs.
     committed: Option<record::Settings>,
     pending: Option<(proto::Request, Kind, u64)>,
     /// The `REPORT` word of the last applied reply.
@@ -717,7 +718,8 @@ impl Client {
         let (base, contrast) = theme.to_record();
         let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
             .ok()?
-            .with_contrast(contrast);
+            .with_contrast(contrast)
+            .with_pointer(committed.pointer_size(), committed.keep_pointer_visible());
         let frame = self.start(
             now,
             proto::OP_SET,
