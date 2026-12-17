@@ -22,6 +22,13 @@ class LicenceAcceptanceCatalogueTests(unittest.TestCase):
         changed["parameters"]["max_degraded_days"] = 31
         self.assertTrue(la.problems(changed))
 
+    def test_lic29_repeats_the_reset_instead_of_assuming_one_renewal(self):
+        """Owner T-1c: the ADR claims no one-time bound; LIC-29 measures repeated resets."""
+        lic29 = next(case for case in self.data["case"] if case["id"] == "LIC-29")
+        self.assertIn("at least three times", lic29["fault"])
+        self.assertIn("at most one full period each", lic29["fault"])
+        self.assertEqual(lic29["outcome"], "LIMIT_RECORDED")
+
     def test_missing_or_reordered_case_is_refused(self):
         changed = copy.deepcopy(self.data)
         del changed["case"][5]

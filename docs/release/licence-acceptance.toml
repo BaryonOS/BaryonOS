@@ -4,9 +4,10 @@
 #
 # Owner decision T-1b of 17 December 2026: degraded operation (TEMPORARILY_UNVERIFIABLE)
 # ends at 100 degraded boots or 30 calendar days since the last VALID check, whichever comes
-# first. These are the harness defaults; runs may inject smaller values for speed. The
-# approval covers these parameters and this preparation, not acceptance of the ADR.
-# Rows follow the ADR acceptance table at #1196 head 7e4e89161 (LIC-33 and LIC-34 included).
+# first. These are the harness defaults; runs may inject smaller values for speed.
+# Owner decision T-1c of 17 December 2026 accepts the ADR for implementation and CI
+# acceptance testing (technical design approval only, not final legal approval).
+# Rows follow the ADR acceptance table at #1196 head dea68e09a (LIC-33 and LIC-34 included).
 schema_version = 1
 
 [parameters]
@@ -89,7 +90,7 @@ outcome = "VALID"
 
 [[case]]
 id = "LIC-29"
-fault = "OVMF_VARS cleared together with an older disk image (documented limit, not a defence)"
+fault = "OVMF_VARS cleared together with an older disk image, repeated at least three times; records how many further periods each reset grants (at most one full period each) and whether they renew repeatedly (documented limit, not a defence)"
 outcome = "LIMIT_RECORDED"
 
 [[case]]
