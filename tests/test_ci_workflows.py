@@ -3003,6 +3003,7 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
     "native-window-leaf-loss-proof", "native-window-qsim-proof",
+    "native-window-session-route-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
