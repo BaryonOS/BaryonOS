@@ -90,7 +90,7 @@ catalog! {
     fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Tekst niet bewaard.";
     fs_io_failed_compact: "I/O error. Nothing confirmed.", "Lees- of opslagfout. Niets bevestigd.";
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
-    fs_foreign_device_compact: "Disk in use. Nothing changed.", "Schijf in gebruik. Niets gewijzigd.";
+    fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
     sign_out: "Sign out", "Afmelden";
