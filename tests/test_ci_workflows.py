@@ -2849,6 +2849,22 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertIn(f"build/ci-task-grant-{case}/native-task-grant-{case}.json",
                               preserve["with"]["path"])
 
+    def test_orbital_release_input_check_runs_on_both_product_images(self):
+        """ADR-ORBITAL-V2-DESIGN-INTEGRITY: the release-input check follows the SBOM on every normal leg."""
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        check = job["steps"][names.index("Orbital release-input check of the product image")]
+        self.assertEqual(names.index(check["name"]), names.index("Per-image SBOM of the product image (R03 item 3)") + 1)
+        self.assertEqual(check["if"], "${{ success() }}")  # both scales, not only the SBOM leg
+        self.assertNotIn("continue-on-error", check)
+        self.assertIn('--release-manifest "$NOS_BUILD_DIR/manifest.json" --target-dir "$NOS_TARGET_DIR"', check["run"])
+        # The tool refuses any profile it does not know as a product image; keep both lists equal.
+        spec = importlib.util.spec_from_file_location("check_orbital_integrity", ROOT / "tools/check_orbital_integrity.py")
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        features = set(re.findall(r"'(native-window-session-[a-z]+)'", job["env"]["NOS_WINDOW_NORMAL_FEATURE"]))
+        self.assertEqual(features, set(gate.RELEASE_PROFILES))
+
 
 class SessionPrincipalGateTests(unittest.TestCase):
     """A03 session principal (K, #687): the native fixture builds its own profile in qemu-smoke and keeps evidence."""
