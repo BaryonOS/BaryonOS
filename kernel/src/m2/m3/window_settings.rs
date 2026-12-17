@@ -94,6 +94,8 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
         put(s, SLOT, at, value);
     }
     state().0 = [from, to];
+    // A new compositor reports its own first SHOWN, even if equal to its predecessor's.
+    state().2 = u64::MAX;
     least_privilege(e, settings, &[from, to]);
 }
 
