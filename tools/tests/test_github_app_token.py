@@ -450,15 +450,18 @@ class HelperTest(TestCase):
         self.assertEqual(report["budget"]["core"]["limit"], 15000)
         self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
 
-    def verify(self, rulesets, list_status=200):
-        """Runs ``verify`` against ``rulesets``: id -> (status, detail payload)."""
+    def verify(self, rulesets, list_status=200, later=None):
+        """Runs ``verify`` against ``rulesets``: id -> (status, detail payload); ``later`` lists ids after the first walk."""
         base = FakeGitHub.__call__
+        walks = []
 
         def transport(fake, method, path, bearer, body=None):
             prefix = "/repos/BaryonOS/BaryonOS/rulesets"
             if path.startswith(prefix + "?"):
                 fake.calls.append((method, path, bearer, body))
-                return list_status, [{"id": rid} for rid in rulesets] if list_status == 200 else {"message": SECRET}
+                walks.append(path)
+                shown = rulesets if later is None or len(walks) == 1 else later
+                return list_status, [{"id": rid} for rid in shown] if list_status == 200 else {"message": SECRET}
             if path.startswith(prefix + "/"):
                 fake.calls.append((method, path, bearer, body))
                 return rulesets[int(path.rsplit("/", 1)[1])]
@@ -476,7 +479,7 @@ class HelperTest(TestCase):
         code, out, _ = self.verify({3: (200, {"id": 3, "current_user_can_bypass": "never"}),
                                     9: (200, {"id": 9, "current_user_can_bypass": "never"})})
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"rulesets": 2, "bypass_actor_ids": []})
+        self.assertEqual(json.loads(out), {"rulesets": 2, "bypassable_ruleset_ids": []})
 
     def test_verify_fails_on_bypass_and_prints_ids_only(self):
         actor = {"actor_id": 424242, "actor_type": "Integration", "bypass_mode": "always"}
@@ -485,11 +488,11 @@ class HelperTest(TestCase):
                 code, out, err = self.verify({3: (200, {"id": 3, "current_user_can_bypass": "never"}),
                                               9: (200, {"id": 9, "current_user_can_bypass": mode})})
                 self.assertEqual(code, 2)
-                self.assertEqual(json.loads(out), {"rulesets": 2, "bypass_actor_ids": [9]})
-                self.assertIn("ruleset-bypass-actor: 9", err)
+                self.assertEqual(json.loads(out), {"rulesets": 2, "bypassable_ruleset_ids": [9]})
+                self.assertIn("ruleset-bypassable: 9", err)
         code, out, err = self.verify({9: (200, {"id": 9, "current_user_can_bypass": "never",
                                                "bypass_actors": [actor]})})
-        self.assertEqual((code, json.loads(out)["bypass_actor_ids"]), (2, [9]))
+        self.assertEqual((code, json.loads(out)["bypassable_ruleset_ids"]), (2, [9]))
         self.assertNotIn("424242", out + err)
         self.assertNotIn("Integration", out + err)
 
@@ -501,6 +504,17 @@ class HelperTest(TestCase):
                 code, out, err = self.verify({3: (200, detail)})
                 self.assertEqual((code, out), (2, ""))
                 self.assertIn("ruleset-unreadable", err)
+
+    def test_verify_fails_closed_when_the_list_changes_mid_walk(self):
+        # A ruleset added or removed between pages can shift page-number listing past another one.
+        never = {3: (200, {"id": 3, "current_user_can_bypass": "never"}),
+                 9: (200, {"id": 9, "current_user_can_bypass": "never"})}
+        for later in ([3], [3, 9, 11]):
+            with self.subTest(later=later):
+                code, out, err = self.verify(never, later=later)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("ruleset-unreadable", err)
+        self.assertEqual(self.verify(never, later=[9, 3])[0], 0)
 
     def test_verify_fails_closed_on_http_error(self):
         for list_status, detail in ((404, None), (500, None), (200, (404, {"message": SECRET}))):
