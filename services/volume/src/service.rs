@@ -387,7 +387,7 @@ impl Service {
     }
 
     /// Refuse to format an unmarked scope because the device is already in
-    /// use outside it (`foreign::signature`). Call before `mount_scoped`. A
+    /// use outside it, or its head is not blank (`foreign::head`). Call before `mount_scoped`. A
     /// scope that already carries the format marker mounts as before.
     pub fn refuse_format(&mut self) {
         self.format_refused = true;
@@ -401,21 +401,45 @@ impl Service {
     /// `mount` for a disk scope of `sectors` (see
     /// `table::recover_with_state_scoped`); `mount` keeps the v2 scope.
     pub fn mount_scoped(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<(), Status> {
+        self.mount_checked(disk, sectors, false).map(|_| ())
+    }
+
+    /// `mount_scoped` for a caller that has classified the device head
+    /// (#1209): a scope that holds data but was never ours
+    /// (`table::Recovered::Unclaimed`) mounts empty with formatting refused,
+    /// so nothing is written, instead of failing as `Corrupt`. True when the
+    /// scope is unclaimed.
+    pub fn mount_or_refuse(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<bool, Status> {
+        self.mount_checked(disk, sectors, true)
+    }
+
+    fn mount_checked(
+        &mut self,
+        disk: &mut impl Disk,
+        sectors: u64,
+        refuse_unclaimed: bool,
+    ) -> Result<bool, Status> {
         let refused = self.format_refused;
-        let mounted = table::recover_with_state_scoped(disk, &mut self.table, sectors).and_then(
-            |initialized| {
+        let mounted =
+            table::recover_or_unclaimed(disk, &mut self.table, sectors).and_then(|recovered| {
+                let initialized = match recovered {
+                    table::Recovered::Mounted(initialized) => initialized,
+                    table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
+                    table::Recovered::Unclaimed => return Err(Status::Corrupt),
+                };
                 if !self.read_only && (initialized || !refused) {
                     disk.flush()?;
                     self.counters.flushes += 1;
                 }
-                Ok(initialized)
-            },
-        );
+                Ok(Some(initialized))
+            });
         match mounted {
-            Ok(initialized) => {
-                self.format_initialized = initialized;
+            Ok(found) => {
+                // Unclaimed: no flush happened above, and none may follow.
+                self.format_refused |= found.is_none();
+                self.format_initialized = found.unwrap_or(false);
                 self.admission_checked = true;
-                Ok(())
+                Ok(found.is_none())
             }
             Err(status) => {
                 self.uncertain = true;
@@ -788,8 +812,11 @@ impl Service {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
             _ => Ok(()),
         };
-        // A foreign unmarked device (#1209) is refused like a read-only mount.
-        let result = if mutating && (self.read_only || self.format_refused()) {
+        // A foreign unmarked device (#1209) is refused like a read-only
+        // mount, with its own status so the user sees the real reason.
+        let result = if mutating && self.format_refused() {
+            Err((Status::Foreign, 0))
+        } else if mutating && self.read_only {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
             Err((status, 0))
@@ -1543,7 +1570,7 @@ impl Service {
             return Ok(());
         }
         if self.format_refused {
-            return Err((Status::Access, 0));
+            return Err((Status::Foreign, 0));
         }
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;

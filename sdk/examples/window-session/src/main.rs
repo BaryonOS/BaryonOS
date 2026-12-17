@@ -14,6 +14,8 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
+#[cfg(feature = "assist-broker")]
+use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
@@ -86,6 +88,68 @@ fn retire_rejected(
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
+}
+/// U04 S3 TEST leaf (#1309): one `0xD5` query of the broker plus five
+/// refusals. The kernel judges every outcome itself; this process stops on a
+/// wrong one and never logs or forwards the mask or the broker PID (ADR C5).
+#[cfg(feature = "assist-broker")]
+fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstrap) {
+    const ASSIST_READ: u64 = 1 << 22;
+    const ACTIVE: u64 = 1;
+    const ABSENT_PID: u64 = 0xFFFF;
+    const INVALID: i64 = -1;
+    const TYPE: i64 = -6;
+    const CLOSED: i64 = -9;
+    const NOSYS: i64 = -2;
+    const BAD_HANDLE: i64 = -4;
+    let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
+    if record[0] != ASSIST_READ || record[2] != ACTIVE {
+        fail(44);
+    }
+    for (pid, code) in [
+        (boot.self_pid, TYPE),
+        (boot.apps[1].pid, TYPE),
+        (ABSENT_PID, CLOSED),
+    ] {
+        if native::assist_of(link.observe, pid).err() != Some(Error::Kernel(code)) {
+            fail(45);
+        }
+    }
+    // A nonzero unused argument is refused before the output is validated.
+    if assist_of_extra_arg(link.observe, link.broker) != Err(Error::Kernel(INVALID)) {
+        fail(46);
+    }
+    // A forged observe handle (the next, never-issued generation) is refused.
+    if native::assist_of(link.observe.wrapping_add(1 << 32), link.broker).err()
+        != Some(Error::Kernel(BAD_HANDLE))
+    {
+        fail(48);
+    }
+    // The handle reaches 0xD5 only: no user ID or session key via 0xD0/0xD1.
+    if native::session_of(link.observe, link.broker).err() != Some(Error::Kernel(NOSYS))
+        || native::session_query(link.observe, 0).err() != Some(Error::Kernel(NOSYS))
+    {
+        fail(47);
+    }
+}
+/// `0xD5 assist_of(observe, pid)` with a null output pointer and a nonzero
+/// unused fifth argument, which the kernel must refuse. The typed SDK wrapper
+/// cannot pass that argument, so the one call is hard-wired here.
+#[cfg(feature = "assist-broker")]
+fn assist_of_extra_arg(observe: u64, pid: u64) -> Result<u64, Error> {
+    let mut primary = 0xD5u64;
+    let mut secondary = 0u64;
+    // SAFETY: Fixed syscall 0xD5 under the SDK `native::call` int80 contract:
+    // the kernel preserves every GPR except RAX/RDX. The only pointer argument
+    // (RDX, the output record) is null, so the kernel can write no memory of
+    // this process; the other arguments are plain integers.
+    unsafe {
+        core::arch::asm!("int 0x80", inout("rax") primary,
+            in("rdi") observe, in("rsi") pid, inout("rdx") secondary,
+            in("r10") 0u64, in("r8") 1u64, in("r9") 0u64,
+            options(nostack));
+    }
+    decode_return(primary as i64, secondary)
 }
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(2))
@@ -287,6 +351,10 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
     let words = core::array::from_fn(|i| support::word(i as u64 * 8));
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    #[cfg(feature = "assist-broker")]
+    if let Some(link) = boot.assist {
+        check_assist(link, &boot);
+    }
     let mut display = DisplayClient::new(NativeTransport, boot.display);
     let geometry = display.geometry().unwrap_or_else(|_| fail(8));
     let epochs = boot.apps.map(|a| a.surface_epoch);
