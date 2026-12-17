@@ -52,6 +52,14 @@ struct Runtime {
     held_tick: u64,
     held_counters: [u64; 2],
     held_pending_polls: u64,
+    // Timeout diagnostic for the published request: the tick it was
+    // published, how often `advance` observed it pending, the last observed
+    // tick and the largest tick step between two observations. A step of
+    // TIMEOUT or more means the guest itself did not run, not the device.
+    published_tick: u64,
+    observations: u64,
+    observed_tick: u64,
+    largest_step: u64,
     now: u64,
     roots: [u64; 2],
     replies: [u64; 2],
@@ -125,6 +133,10 @@ static mut RUNTIME: Runtime = Runtime {
     held_tick: 0,
     held_counters: [0; 2],
     held_pending_polls: 0,
+    published_tick: 0,
+    observations: 0,
+    observed_tick: 0,
+    largest_step: 0,
     now: 0,
     roots: [0; 2],
     replies: [0; 2],
@@ -599,6 +611,10 @@ fn device_call(
         .publish_prepared(suppress)
         .unwrap();
     r.publications[operation_index(op)] += 1;
+    r.published_tick = s.ticks;
+    r.observed_tick = s.ticks;
+    r.observations = 0;
+    r.largest_step = 0;
     if suppress {
         r.injected = true;
         r.held_pool = Some(pool_fingerprint(r.pool));
@@ -747,9 +763,13 @@ fn advance(s: &State) {
     // Poll before judging the deadline: ticks advance in batches, so a
     // completion already in the used ring must not be counted as a timeout.
     let outcome = r.device.as_mut().unwrap().poll(injection);
+    r.observations += 1;
+    r.largest_step = r.largest_step.max(now.saturating_sub(r.observed_tick));
+    r.observed_tick = now;
     if matches!(outcome, Ok(None)) {
         if r.policy.timeout(now) {
             r.timeouts += 1;
+            timeout_diagnostic(r, &request, now);
             if matches!(case(), 9..=11) {
                 assert!(r.injected && now >= request.deadline && now > r.held_tick);
                 assert!(r.pending_polls > r.held_pending_polls);
@@ -1502,6 +1522,25 @@ fn marker() -> &'static [u8] {
         13 => b"M6B:CASE:FLUSH_POLL_LIMIT:PASS\n",
         _ => b"M6B:FAIL:CRASH_NOT_OBSERVED\n",
     }
+}
+/// One line set per timeout: which request, how long it was published and
+/// whether the guest observed it over time or jumped past the deadline.
+fn timeout_diagnostic(r: &Runtime, request: &Request, now: u64) {
+    number(
+        b"M6B:TIMEOUT:OP:",
+        match request.operation {
+            Operation::Read { .. } => 0,
+            Operation::Write { .. } => 1,
+            _ => 2,
+        },
+    );
+    number(b"M6B:TIMEOUT:SECTOR:", request.sector);
+    number(
+        b"M6B:TIMEOUT:WAITED_TICKS:",
+        now.saturating_sub(r.published_tick),
+    );
+    number(b"M6B:TIMEOUT:OBSERVATIONS:", r.observations);
+    number(b"M6B:TIMEOUT:LARGEST_STEP:", r.largest_step);
 }
 fn number(label: &[u8], mut value: u64) {
     let mut digits = [b'0'; 20];
