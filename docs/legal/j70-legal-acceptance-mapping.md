@@ -76,6 +76,7 @@ puts accessibility there as well); **Commercial** means the paid release.
 | D-1 | Privacy notice (GDPR Art. 13) for downloads, bug reports and support | process | [Notice draft](j70-security-and-privacy-notices-draft.md) ships in the package (FR-R04) | J, owner | Preview |
 | B-6 | Licensor identity and contact before a paid sale | process, counsel | Depends on owner decision D-2 | Owner | Commercial |
 | C-10 | Export classification (Category 5 Part 2) | process, counsel | Classification before distribution outside the EU | J, counsel | Before export |
+| F-2 | Codec patents for FR-A06 and FR-A07 | process | [Codec patent assessment](j70-media-codec-patents.md); owner decision D-17 fixes the agreed formats | Owner, J | Preview |
 
 ## 7. Owner decisions (17 December 2026)
 
