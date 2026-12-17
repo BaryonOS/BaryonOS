@@ -1,8 +1,9 @@
 import json
 import sys
+import tempfile
 import re
 import unittest
-from unittest import mock
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -25,8 +26,13 @@ def notices(*entries):
 
 class CrateNoticeTests(unittest.TestCase):
     def test_registry_and_vendored_crates_count_first_party_and_proc_macros_do_not(self):
-        self.assertEqual(crate_notices.third_party(TREE),
+        self.assertEqual(crate_notices.third_party(TREE, Path("/work")),
                          {("r-efi", "7.2.0"), ("hkdf", "0.13.0"), ("sha2", "0.10.9")})
+
+    def test_only_a_vendor_directory_inside_the_repository_counts(self):
+        tree = "ui-core v0.1.0 (/vendor/work/crates/ui-core) |\n"
+        self.assertEqual(crate_notices.third_party(tree, Path("/vendor/work")), set())
+        self.assertEqual(crate_notices.third_party(tree, Path("/elsewhere")), {("ui-core", "0.1.0")})
 
     def test_a_linked_crate_missing_from_the_notices_fails(self):
         missing, stale = crate_notices.compare({"A": {("r-efi", "7.2.0"), ("zeroize", "1.9.2")}, "B": set()},
@@ -78,7 +84,7 @@ class CrateNoticeTests(unittest.TestCase):
         self.assertEqual(crate_notices.build_features("image-viewer"), "native")
         self.assertIn("auth-principal", crate_notices.build_features("window-session").split(","))
         calls = []
-        with mock.patch.object(crate_notices, "tree", lambda args, root: calls.append(args) or set()):
+        with unittest.mock.patch.object(crate_notices, "tree", lambda args, root: calls.append(args) or set()):
             crate_notices.link_sets()
         sdk = [args for args in calls if "--manifest-path" in args]
         self.assertEqual(len(sdk), len(crate_notices.sdk_packages()))
@@ -86,8 +92,8 @@ class CrateNoticeTests(unittest.TestCase):
             self.assertIn("native", args[args.index("--features") + 1].split(","), args)
 
     def test_an_empty_sdk_list_stops_the_scan(self):
-        with mock.patch.object(crate_notices, "sdk_packages", lambda root: []), \
-                mock.patch.object(crate_notices, "tree", lambda args, root: set()), \
+        with unittest.mock.patch.object(crate_notices, "sdk_packages", lambda root: []), \
+                unittest.mock.patch.object(crate_notices, "tree", lambda args, root: set()), \
                 self.assertRaises(SystemExit):
             crate_notices.link_sets()
 
@@ -98,6 +104,22 @@ class CrateNoticeTests(unittest.TestCase):
         self.assertEqual(crate_notices.text_gaps(listed, text), [
             f"r-efi@7.2.0 has no 'r-efi 7.2.0' line in {crate_notices.TEXT}",
             f"r-efi@7.2.0 copyright line missing from {crate_notices.TEXT}: Copyright (C) 2017 B"])
+
+    def test_a_copyright_line_must_be_a_whole_line_in_the_crates_own_section(self):
+        listed = {"crates": [{"name": "subtle", "version": "2.6.1", "copyright": ["Copyright (c) 2016 A"]},
+                             {"name": "r-efi", "version": "7.2.0", "copyright": ["Copyright (C) 2017 B"]}]}
+        text = "subtle 2.6.1\n  Copyright (C) 2017 B\nr-efi 7.2.0\n  Copyright (c) 2016 A and others\n"
+        self.assertEqual(crate_notices.text_gaps(listed, text), [
+            f"subtle@2.6.1 copyright line missing from {crate_notices.TEXT}: Copyright (c) 2016 A",
+            f"r-efi@7.2.0 copyright line missing from {crate_notices.TEXT}: Copyright (C) 2017 B"])
+
+    def test_features_with_underscores_are_read_from_build_py(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            example = Path(tmp) / "sdk/examples/demo"
+            example.mkdir(parents=True)
+            (example / "Cargo.toml").write_text('[package]\nname = "demo"\n[features]\nnet_stack = []\nother = []\n')
+            (example / "build.py").write_text('FEATURES = "net_stack"\n')
+            self.assertEqual(crate_notices.build_features("demo", Path(tmp)), "net_stack")
 
     def test_the_committed_notice_text_covers_the_committed_inventory(self):
         root = crate_notices.ROOT

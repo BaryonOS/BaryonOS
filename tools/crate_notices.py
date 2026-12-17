@@ -68,16 +68,24 @@ def build_features(package: str, root: Path = ROOT) -> str:
     """Every feature of the example's Cargo.toml that its build.py names as a string (over-approximate)."""
     example = root / "sdk/examples" / package
     declared = set(tomllib.loads((example / "Cargo.toml").read_text(encoding="utf-8")).get("features", {}))
-    named = {feature for literal in re.findall(r'"([a-z0-9,-]+)"', (example / "build.py").read_text(encoding="utf-8"))
+    named = {feature for literal in re.findall(r'"([a-z0-9_,-]+)"', (example / "build.py").read_text(encoding="utf-8"))
              for feature in literal.split(",")}
     return ",".join(sorted(declared & named))
 
 
-def third_party(output: str) -> set[tuple[str, str]]:
+def vendored(path: Path, root: Path = ROOT) -> bool:
+    """A path crate counts as third-party when it sits in a vendor directory inside the repository."""
+    try:
+        return "vendor" in path.resolve().relative_to(root.resolve()).parts
+    except ValueError:
+        return True  # outside the repository: third-party, so a missing notice fails closed
+
+
+def third_party(output: str, root: Path = ROOT) -> set[tuple[str, str]]:
     found = set()
     for line in output.splitlines():
         match = LINE.match(line.strip())
-        if match and (match["path"] is None or "vendor" in Path(match["path"]).parts):
+        if match and (match["path"] is None or vendored(Path(match["path"]), root)):
             found.add((match["name"], match["version"]))  # a registry crate or a vendored path crate
     return found
 
@@ -88,7 +96,7 @@ def tree(args: list[str], root: Path = ROOT) -> set[tuple[str, str]]:
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
     if result.returncode:
         raise SystemExit(f"cargo tree failed ({result.returncode}): {' '.join(args)}\n{result.stderr.strip()}")
-    return third_party(result.stdout)
+    return third_party(result.stdout, root)
 
 
 def link_sets(root: Path = ROOT) -> dict[str, set[tuple[str, str]]]:
@@ -127,14 +135,23 @@ def compare(linked: dict[str, set], notices: dict) -> tuple[list[str], list[str]
 
 def text_gaps(notices: dict, text: str) -> list[str]:
     """Each listed crate needs its "name version" line and every copyright line in the shipped text."""
-    lines = {line.strip() for line in text.splitlines()}
+    labels = {f"{crate['name']} {crate['version']}" for crate in notices["crates"]}
+    sections: dict[str, set[str]] = {}
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line in labels:
+            current = sections.setdefault(line, set())
+        elif current is not None:
+            current.add(line)
     gaps = []
     for crate in notices["crates"]:
         label = f"{crate['name']} {crate['version']}"
-        if label not in lines:
+        if label not in sections:
             gaps.append(f"{crate['name']}@{crate['version']} has no '{label}' line in {TEXT}")
+        # each copyright line must be a complete line in this crate's own section
         gaps += [f"{crate['name']}@{crate['version']} copyright line missing from {TEXT}: {line}"
-                 for line in crate["copyright"] if line not in text]
+                 for line in crate["copyright"] if line.strip() not in sections.get(label, set())]
     return gaps
 
 

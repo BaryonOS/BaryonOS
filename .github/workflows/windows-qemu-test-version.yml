@@ -70,7 +70,9 @@ jobs:
       # third-party crate is missing from docs/legal/j20-crate-notices.json or its text.
       - name: Crate notices cover every linked third-party crate
         run: |
-          for package in $(python3 -B -c 'import sys; sys.path.insert(0, "tools"); import crate_notices; print(*crate_notices.sdk_packages())'); do
+          packages=$(python3 -B -c 'import sys; sys.path.insert(0, "tools"); import crate_notices; print(*crate_notices.sdk_packages())')
+          test -n "$packages"
+          for package in $packages; do
             cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"
           done
           python3 -B tools/crate_notices.py
