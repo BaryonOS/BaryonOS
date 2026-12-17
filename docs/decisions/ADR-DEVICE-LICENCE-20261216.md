@@ -246,6 +246,16 @@ failure from a demonstrably invalid licence, and the two are tested apart.
   key, a successful TPM possession proof of LK and matching board evidence (or
   a completed re-binding of item 5). Legitimate licences have no expiry date:
   a clock far in the future does not change this state.
+- **Working TPM.** A TPM counts as working only when, in the same boot, all
+  three hold:
+  - TPM2_GetTestResult reports success, or TPM2_SelfTest succeeds;
+  - a fresh possession proof over a test challenge, signed with an ephemeral
+    key the service creates in that boot, verifies;
+  - TPM2_CreatePrimary with the LK template returns a public key.
+  Anything else is a technical failure. This includes a TPM signature that
+  fails to verify while those checks pass: the service retries with fresh
+  challenges, and if they keep failing, that is still a technical failure,
+  never INVALID.
 - **TEMPORARILY_UNVERIFIABLE.** A technical failure prevents the check, but
   there is trustworthy evidence that this device held a valid licence before.
   - Technical failures: TPM absent, faulty or timing out, or a TPM command
@@ -269,6 +279,11 @@ failure from a demonstrably invalid licence, and the two are tested apart.
     - A system clock earlier than the stored time high-water mark never
       extends the bound.
     - Only a VALID check (a TPM possession proof) resets the count.
+    - **Write before grant.** Each degraded boot advances the count and
+      writes the variable before the full environment starts. If the write
+      fails, or reading it back does not show the new value, the device
+      enters the recovery environment. A power cut between boot and write
+      therefore never gives a free degraded boot.
     - **Limit, stated plainly.** Clearing the firmware's non-volatile storage
       (a CMOS or NVRAM reset), together with an older disk image, resets the
       bound. This is the same class as T7 of the B03 threat model, and it is
@@ -282,7 +297,10 @@ failure from a demonstrably invalid licence, and the two are tested apart.
 - **INVALID.** The licence is demonstrably invalid, or there is no trustworthy
   evidence of prior validity:
   - a forged or tampered record, a revoked key or an edition mismatch;
-  - a failed possession proof of LK while the TPM works;
+  - a deterministic key mismatch: a working TPM derives an LK public key that
+    differs from the one in the licence. That means a different TPM or a
+    changed storage seed, and item 5 is tried first. A signature that fails
+    verification is never on its own a reason for INVALID;
   - hardware mismatch: E1 and E2 both differ with a working TPM, unless a
     re-binding of item 5 applies; or E2 differs while the TPM is absent or
     faulty;
