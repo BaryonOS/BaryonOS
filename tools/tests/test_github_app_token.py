@@ -450,6 +450,70 @@ class HelperTest(TestCase):
         self.assertEqual(report["budget"]["core"]["limit"], 15000)
         self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
 
+    def verify(self, rulesets, list_status=200):
+        """Runs ``verify`` against ``rulesets``: id -> (status, detail payload)."""
+        base = FakeGitHub.__call__
+
+        def transport(fake, method, path, bearer, body=None):
+            prefix = "/repos/BaryonOS/BaryonOS/rulesets"
+            if path.startswith(prefix + "?"):
+                fake.calls.append((method, path, bearer, body))
+                return list_status, [{"id": rid} for rid in rulesets] if list_status == 200 else {"message": SECRET}
+            if path.startswith(prefix + "/"):
+                fake.calls.append((method, path, bearer, body))
+                return rulesets[int(path.rsplit("/", 1)[1])]
+            return base(fake, method, path, bearer, body)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(FakeGitHub, "__call__", transport), \
+                mock.patch.object(gat, "TokenSource", lambda role, **kwargs: self.source(role)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gat.main(["verify", "--role", "monitor"])
+        self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+        return code, out.getvalue(), err.getvalue()
+
+    def test_verify_passes_when_the_app_can_never_bypass(self):
+        # A read-only token sees no bypass_actors field, only its own bypass status.
+        code, out, _ = self.verify({3: (200, {"id": 3, "current_user_can_bypass": "never"}),
+                                    9: (200, {"id": 9, "current_user_can_bypass": "never"})})
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"rulesets": 2, "bypass_actor_ids": []})
+
+    def test_verify_fails_on_bypass_and_prints_ids_only(self):
+        actor = {"actor_id": 424242, "actor_type": "Integration", "bypass_mode": "always"}
+        for mode in ("always", "pull_requests_only", "exempt"):
+            with self.subTest(mode=mode):
+                code, out, err = self.verify({3: (200, {"id": 3, "current_user_can_bypass": "never"}),
+                                              9: (200, {"id": 9, "current_user_can_bypass": mode})})
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(out), {"rulesets": 2, "bypass_actor_ids": [9]})
+                self.assertIn("ruleset-bypass-actor: 9", err)
+        code, out, err = self.verify({9: (200, {"id": 9, "current_user_can_bypass": "never",
+                                               "bypass_actors": [actor]})})
+        self.assertEqual((code, json.loads(out)["bypass_actor_ids"]), (2, [9]))
+        self.assertNotIn("424242", out + err)
+        self.assertNotIn("Integration", out + err)
+
+    def test_verify_fails_closed_when_the_bypass_status_is_unknown(self):
+        for detail in ({"id": 3}, {"id": 3, "current_user_can_bypass": None},
+                       {"id": 3, "current_user_can_bypass": "sometimes"},
+                       {"id": 4, "current_user_can_bypass": "never"}, []):
+            with self.subTest(detail=detail):
+                code, out, err = self.verify({3: (200, detail)})
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("ruleset-unreadable", err)
+
+    def test_verify_fails_closed_on_http_error(self):
+        for list_status, detail in ((404, None), (500, None), (200, (404, {"message": SECRET}))):
+            with self.subTest(list_status=list_status, detail=detail):
+                code, out, err = self.verify({3: detail}, list_status)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("ruleset-unreadable", err)
+
+    def test_verify_fails_closed_without_rulesets(self):
+        code, out, err = self.verify({})
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ruleset-none", err)
+
     def test_failure_exits_non_zero_without_fallback(self):
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": ""}), contextlib.redirect_stderr(err), \
