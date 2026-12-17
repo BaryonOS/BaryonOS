@@ -384,6 +384,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "install-plan"
+version = "0.1.0"
+dependencies = [
+ "volume-core",
+]
+
+[[package]]
 name = "kdf"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

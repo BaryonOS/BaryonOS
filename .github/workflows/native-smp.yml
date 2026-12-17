@@ -42,7 +42,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-smp-${{ github.ref }}
+  # A push gets its own group per commit: GitHub keeps one pending run per group, so a shared
+  # main group would still drop a queued main run (#494).
+  group: native-smp-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   # Never cancel evidence for an earlier main commit; only superseded PR heads.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
