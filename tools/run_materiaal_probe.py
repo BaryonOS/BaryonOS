@@ -305,9 +305,9 @@ def validate_qmp(trace: object, directory: Path, case: str) -> None:
 
 
 def granted_volume(raw: bytes) -> bytes:
-    """The granted test volume of a disk image; canaries outside it intact."""
+    """The granted test volume of a disk image; every sector outside it as created (volume_disk.outside)."""
     require(len(raw) == volume.IMAGE_SECTORS * volume.SECTOR, "Wrong generated disk geometry")
-    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.canary(i)
+    require(all(raw[i*volume.SECTOR:(i+1)*volume.SECTOR] == volume.outside(i)
                 for i in range(volume.IMAGE_SECTORS) if not volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS),
             "Write outside granted test volume")
     return raw[volume.FIRST*volume.SECTOR:(volume.FIRST+volume.VOLUME_SECTORS)*volume.SECTOR]
@@ -678,7 +678,7 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
     else:
         require(report.get("parent_run") is None,"Normal replay cannot reference another run")
         data=before.read_bytes()
-        require(all(data[i*volume.SECTOR:(i+1)*volume.SECTOR] == (bytes(volume.SECTOR) if volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS else volume.canary(i)) for i in range(volume.IMAGE_SECTORS)),"Normal run was not the canonical empty generated image")
+        require(all(data[i*volume.SECTOR:(i+1)*volume.SECTOR] == (bytes(volume.SECTOR) if volume.FIRST <= i < volume.FIRST+volume.VOLUME_SECTORS else volume.outside(i)) for i in range(volume.IMAGE_SECTORS)),"Normal run was not the canonical empty generated image")
         oracle=disk_oracle(after.read_bytes())
     return {"native":parsed,"phases":{stage["phase"]:stage["snapshot"] for stage in stages},"frames":pixels,"disk":oracle}
 
