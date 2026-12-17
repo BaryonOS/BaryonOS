@@ -45,7 +45,7 @@ twentyfold.
 | Secret scanning push protection | free | GitHub Secret Protection, about USD 19 per active committer a month | register G |
 | Dependabot alerts and updates | free | free | register G |
 | Merge queue and rulesets | available | available with Enterprise Cloud | register G |
-| CodeRabbit | free open-source tier | paid plan | CodeRabbit pricing (*to verify*) |
+| CodeRabbit | free PR reviews; the vendor's bar is a public repository, not an OSI licence | paid plan | coderabbit.ai/pricing and /oss, checked 2026-12-17 (product pages; terms not reviewed) |
 | Self-hosted runners | personal hardware excluded by owner decision | same; GitHub's self-hosted runner pricing for private repositories *to verify* | owner decision of 2 Dec 2026 |
 
 Dropping CodeQL or secret scanning to avoid cost would weaken security

@@ -93,6 +93,7 @@ Arts. 4, 14, 69, 71 or Annex III.
 | G-4 | Dependabot alerts and security updates | Available | Available; no add-on named | docs.github.com, About Dependabot alerts / security updates | checked |
 | G-5 | Merge queue | Available (organisation-owned) | Available on Enterprise Cloud | docs.github.com, Managing a merge queue | checked |
 | G-6 | Rights of other users | View and fork through GitHub (A-5) | None beyond invited collaborators | GitHub Terms of Service D.5 | checked |
+| G-7 | CodeRabbit PR reviews | Free; the stated condition is a public repository, not an OSI-approved licence, so a source-available licence keeps it. Free reviews are rate-limited | No free PR reviews stated | coderabbit.ai/pricing and coderabbit.ai/oss (product pages; terms and rate limits not reviewed) | checked 2026-12-17 |
 
 The project's current Actions consumption on public runners has not been
 measured against the private allowance. CI should estimate it before the
