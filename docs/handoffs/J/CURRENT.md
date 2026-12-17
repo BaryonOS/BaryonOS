@@ -17,6 +17,12 @@ CI owns workflows, B owns security decisions, U owns public naming, and the PR
 guard owns formal acceptance and the score. J makes no product change or
 request to GOLF specialists while GOLF remains active.
 
+Since 2026-12-16 the mandate also covers intellectual-property protection and
+commercial readiness for a paid proprietary product (roadmap round J-70). J
+prepares drafts and assessments; the owner approves any licence change,
+publication, filing, payment or commercial commitment. Builder owns OS
+implementation and native acceptance; CI owns infrastructure and verification.
+
 J's write set is `docs/handoffs/J/`, `docs/legal/`, new
 `docs/verification/j-*-<date>/` directories and
 `docs/progress/assessments/<date>-j-*.json`. Other paths are read-only.
@@ -175,21 +181,24 @@ election record is still open.
 
 ## Open J-50 conditions
 
-| Condition | Owner | Next step |
-| --- | --- | --- |
-| Reproduce the selected image and package hash | J for diagnosis; build owner after GOLF for any product fix | Reconcile source-location-dependent Cargo metadata with the six other user ELF differences; after GOLF, evaluate a path-independent build route and repeat the exact kernel and package comparison. |
-| Close the component inventory | J | Reconcile every package entry and embedded ELF with the Cargo graph, firmware modules, fonts, assets and model presence; classify bundled, build-only or outside profile. |
-| Decide crate licences and original-text distribution | Project owner for D3; J for evidence; R for release inclusion | Resolve D3, then assemble and validate one SPDX document, original upstream texts and matching notices. |
-| Resolve SeaBIOS source and licence duties in both bundles | J for judgement; R/CI for any package action | D2 is recorded in the repair specification and notice set; review the exact reissued bundle bytes against items 1–4 and the OVMF-only variant once R supplies them. |
-| Complete provenance, contributors and targeted patents | J | Investigate material/source similarity and contributor rights; scan each risky technique with countries, search date, primary records and dispositions. |
-| Make three scenario decisions | J; project owner for D4 and distribution choice | Apply the four verdict forms with jurisdiction and versioned primary authority to public source, test image and supported release. |
-| Obtain independent full-dossier verification | A separate session or human | Re-run the final commands and store a new source-bound J verification record. |
-| Deliver and accept release evidence | R for inclusion; PR guard for R03/EU-06/EU-08 | Transfer one manifest, notice set and inclusion instruction to R after blockers close; link evidence on #849 and await formal PR-guard acceptance without changing the score. |
+Reconciled on 17 December 2026 against the current structure: three permanent
+specialists (Builder, CI and J) under the owner's decisions of 16 and
+17 December 2026. Earlier references to R, the PR guard and the GOLF freeze
+are historical and do not block current work.
 
-No selected distribution scenario is presently free of open legal and
-reproduction conditions. Notices owned by other specialists remain read-only
-to J; their defects are recorded for routing without product edits while GOLF
-is open.
+| Condition | Owner | State and next step |
+| --- | --- | --- |
+| Reproduce the selected image and package hash | Builder (build route), CI (comparison), J (diagnosis) | Open. A path-independent build route and an exact kernel and package comparison are still needed (R03). |
+| Close the component inventory | J; CI for the per-image SBOM | Crates closed on `main`: 53 crates in `docs/legal/j20-crate-notices.json`, checked by `tools/crate_notices.py` and shipped as `licenses/THIRD-PARTY-CRATES.txt` (#1246). The per-image SBOM (#1274) covers the loader, the kernel and r-efi. Open: fonts, firmware and model data in the SBOM (R03 item 2). |
+| Decide crate licences and original-text distribution | Owner (decided) | Closed for crates: owner decision D3 (9 December 2026) elects Apache-2.0 for multi-licensed crates, never LGPL for r-efi. Original texts ship in the crate notices. |
+| Resolve SeaBIOS source and licence duties | J; CI for packaging | Closed for the Windows QEMU package: it is OVMF-only and carries no SeaBIOS bytes (`docs/legal/j20-d2-distribution-repair.md`). Reopen only if SeaBIOS returns to a bundle. |
+| Complete provenance, contributors and targeted patents | J | Open. AVC/AAC: five B1 claim-1 readings and the AAC list wait for the patent register texts by hand (automated access is refused); no paid counsel (owner, 17 December 2026). |
+| Make three scenario decisions | J; owner for distribution choice | Open. Public source and the Public Preview follow the licensing transition and the preview terms in #1196; the supported paid release waits on the CRA conformity items, including the non-TPM update path (owner B03 decision). |
+| Obtain independent full-dossier verification | A separate session or a human | Open. |
+| Deliver and accept release evidence | CI (release-image gate), Builder (image) | Open. The legal sub-checks are FR sub-checks (owner decision A-MAP; #1255 to #1261 under #849). |
+
+No distribution scenario is yet free of open legal and reproduction
+conditions. Each open item has an owner and a next step above.
 
 ## Resume procedure
 
