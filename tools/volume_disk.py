@@ -653,8 +653,11 @@ FOREIGN_SIGNATURES = {
     "ext": ((2, 0x38, b"\x53\xef"),),
     "luks": ((0, 0, b"LUKS\xba\xbe"),),
     "xfs": ((0, 0, b"XFSB"),),
+    # LVM2 may place its label in any of sectors 0 to 3 (sector 1 by default);
+    # sector 3 is the last one the probe reads.
+    "lvm2-s0": ((0, 0, b"LABELONE"),),
     "lvm2": ((1, 0, b"LABELONE"),),
-    # LVM2 may place its label in any of sectors 0 to 3; sector 3 is the last one the probe reads.
+    "lvm2-s2": ((2, 0, b"LABELONE"),),
     "lvm2-s3": ((3, 0, b"LABELONE"),),
 }
 
