@@ -88,6 +88,8 @@ QUEUE_ACTIVE = {"queued", "in_progress"}
 QUEUE_MAX_PAGES = 10  # GitHub caps filtered Actions listings at 1,000 results.
 QUEUE_READ_LIMIT = 160
 QUEUE_CANCEL_LIMIT = 20
+# A status-filtered total_count can briefly count one run its own page omits.
+QUEUE_LISTING_READS, QUEUE_REREAD_SECONDS = 3, 3
 QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in the 5-minute job.
 # Actions has no job priority: queued, never-started pull_request runs are deferred
 # (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
@@ -484,7 +486,17 @@ def queue_identity(run, repo):
 
 
 def listed_runs(get, repo, query):
-    """One complete, validated run listing; a changed or truncated listing raises."""
+    """One complete, validated run listing; a listing still short after re-reads raises."""
+    for attempt in range(QUEUE_LISTING_READS):
+        runs, total = one_listing(get, repo, query)
+        if len(runs) >= total:
+            return runs
+        if attempt + 1 < QUEUE_LISTING_READS:
+            time.sleep(QUEUE_REREAD_SECONDS)
+    raise ValueError("run listing changed or was truncated while paging")
+
+
+def one_listing(get, repo, query):
     runs, total = {}, 0
     for page in range(1, QUEUE_MAX_PAGES + 1):
         answer = get(f"/repos/{repo}/actions/runs?{query}&per_page=100&page={page}")
@@ -499,9 +511,7 @@ def listed_runs(get, repo, query):
             runs[run["id"]] = run
         if len(batch) < 100:
             break
-    if len(runs) < total:
-        raise ValueError("run listing changed or was truncated while paging")
-    return runs
+    return runs, total
 
 
 def active_queue_runs(get, repo):
