@@ -12,7 +12,7 @@
 
 @font-face {
   font-family: "Inter";
-  src: url("../fonts/Inter%5Bopsz,wght%5D.ttf") format("truetype");
+  src: url("../../fonts/Inter%5Bopsz,wght%5D.ttf") format("truetype");
   font-weight: 100 900;
   font-display: swap;
 }
@@ -652,7 +652,7 @@ code{font-size:var(--type-caption-size)}
 
   <section aria-labelledby="h-sc">
     <h2 id="h-sc">Scenarios</h2>
-    <p class="muted">One script drives all four directions on the same board crop. Every scenario ends within five seconds; Stop ends it at once. Under reduced motion the script steps through still frames without interpolation and loops hold their rest pose. The dock in the first scenario is drawn on this page with board tokens; the crop itself has none.</p>
+    <p class="muted">One script drives direction E on the same board crop. Every scenario ends within five seconds; Stop ends it at once. Under reduced motion the script steps through still frames without interpolation and loops hold their rest pose. The dock in the first scenario is drawn on this page with board tokens; the crop itself has none.</p>
     <div class="scnbar"><label for="scn">Scenario</label> <select id="scn"></select>
       <button type="button" id="play">Play</button><button type="button" id="stop">Stop</button>
       <span id="scn-status" class="muted" aria-live="polite"></span></div>
@@ -700,7 +700,7 @@ code{font-size:var(--type-caption-size)}
     <ul>
       <li>Invariant sweep per direction (node harness): 16,874 sampled poses each across 50, 100, 150 and 200 %, every loop frame and every role pair transition; fixed hotspot, tip side, tip covers a quarter of the hotspot pixel, fixed box, finite values. Result: 0 failures in A, B, D and E, and 0 under reduced motion.</li>
       <li>Grammar asserts: A has exactly three strokes; E never shows more than three particles.</li>
-      <li>Not run: native rendering in the compositor, the privacy scan, and any test with people.</li>
+      <li>Not run: native rendering in the compositor and any test with people. The repository privacy scan ran on this record before publication.</li>
     </ul>
     <h3>Native asks</h3>
     <ul>
@@ -710,7 +710,7 @@ code{font-size:var(--type-caption-size)}
     </ul>
   </section>
 </main>
-<footer class="muted">Generated from scratch sources; tokens inlined from <code>ui/design/system/tokens.css</code>. Exploration only: no product decision.</footer>
+<footer class="muted">Design record of the round-2 E harness; tokens inlined from <code>ui/design/system/tokens.css</code>. The direction decision is ADR-CURSOR-BARYON-E-20261218; this page is not product code or acceptance evidence.</footer>
 <script>// Future interaction instrument, round 2: one pose function per direction drives every view.
 // Units: 1 px at 100 % scale. Hotspot at (0,0). Tip roles: ink only at x>=0, y>=0 (the halo may cross).
 // Centre roles: ink within +-BOX/2 of the hotspot. Fixed box: 21.6 px per axis (200 px at 800 %, CURSOR-SYSTEM).
@@ -1337,7 +1337,7 @@ function buildFamilies() {
   }
 }
 
-// ---------- transition inspector: nine frames of any pair, all four directions ----------
+// ---------- transition inspector: nine frames of any pair ----------
 function buildTransitions() {
   const fromS = $("#tr-from"), toS = $("#tr-to");
   for (const r of ROLES) { if (r === "Hidden") continue; fromS.add(new Option(ROLE_NAMES[r], r)); toS.add(new Option(ROLE_NAMES[r], r)); }

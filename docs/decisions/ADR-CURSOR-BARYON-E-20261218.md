@@ -4,7 +4,7 @@
 
 **Context:**
 - Slice 1 of the cursor system (#1290) introduced compositor-owned roles, one integer rasteriser and canonical geometry in `ui/design/cursor/generate_cursor.py`. Its shapes followed conventional cursor pictograms.
-- The project owner rejected that look ("looks like it comes straight out of a game"). The owner then commissioned a reset of the visual direction as a future interaction instrument and reviewed several families:
+- The project owner rejected the conventional arrow look of the earlier cursor proposals as game-like. The owner then commissioned a reset of the visual direction as a future interaction instrument and reviewed several families:
   - A, Confinement;
   - B, Clearance;
   - C, rejected earlier;
@@ -23,7 +23,7 @@
      - three blades;
      - three structural legs, which are the sides of the bond triangle whose corners the clearance rings carve away;
      - three particles: red, green and blue.
-   - Every primitive keeps its geometry, proportions, angles, material and colour from the mark. All are derived from one circumradius, as `generate_mark.py` defines.
+   - Every primitive starts from its geometry, proportions, angles, material and colour in the mark, all derived from one circumradius as `generate_mark.py` defines. A role changes a primitive only through the transforms listed in item 3, so its identity stays recognisable.
    - The grammar is an extension of Orbital v2, not a separate design system.
 3. **Generative, not pictograms.**
    - Each role is a configuration of the nine primitives, which keep a persistent identity.
