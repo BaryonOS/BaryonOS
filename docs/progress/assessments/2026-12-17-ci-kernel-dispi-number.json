@@ -4,6 +4,6 @@
   "assessment_basis": "parent_commit",
   "branch": "claude-ci/kernel-dead-code",
   "task": "Kernel simplification: remove the duplicate decimal writer in kernel/src/dispi.rs and use graphics::number.",
-  "previous_score": ,
+  "previous_score": 49,
   "summary": "kernel/src/dispi.rs carried a byte-for-byte copy of graphics::number; native-dispi-probe always enables graphics-g0, so dispi now imports graphics::number (pub(crate)). Locally: tools/build.py with graphics-g0 and native-dispi-probe exit 0; tools/run_dispi.py positive exit 0 with DISPI:PASS and negative exit 0 with DISPI:REFUSED:DEVICE; cargo fmt --check 0. No behaviour or criterion changes, so the score is unchanged."
 }
