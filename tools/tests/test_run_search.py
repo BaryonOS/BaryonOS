@@ -145,7 +145,7 @@ class WiringTests(unittest.TestCase):
             volume.write_text('25 => b"VOLUME:CASE:SEARCH:PASS\\n",\n', encoding="utf-8")
             with self.assertRaises(SystemExit) as raised:
                 search.require_wiring(Path(root))
-        self.assertIn("case 37", str(raised.exception))
+        self.assertIn("volume.rs case 37 with marker", str(raised.exception))
 
 
 if __name__ == "__main__":
