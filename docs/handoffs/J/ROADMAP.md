@@ -125,6 +125,45 @@ specific release and issue #849. Each supported release image receives a
 current dossier; a prior image's verdict never transfers without a checked
 delta.
 
+### J-70 — Proprietary licensing and commercial readiness
+
+Owner decision of 2026-12-16: Baryon OS becomes a paid proprietary operating
+system; designated test, evaluation and Public Preview releases may be free.
+J prepares the legal framework as drafts; the owner approves every licence
+change, publication, filing, payment and commercial commitment.
+
+Order of delivery, each step a separate reviewable PR:
+
+1. [MPL transition and relicensing-authority assessment](../../legal/j70-mpl-transition-assessment.md),
+   [owner decisions](../../legal/j70-owner-decisions.md),
+   [legal requirements register](../../legal/j70-legal-requirements-register.md)
+   and [Public Preview licence draft](../../legal/j70-public-preview-licence-draft.md).
+2. [Binary-only preview assessment](../../legal/j70-binary-preview-distribution.md),
+   [commercial licensing model comparison](../../legal/j70-commercial-licensing-models.md)
+   and [commercial EULA draft](../../legal/j70-commercial-eula-draft.md).
+   Source-available transition: #1200. [Option C](../../legal/j70-option-c-repository-split.md) (not pursued),
+   [hybrid study](../../legal/j70-hybrid-private-components.md),
+   [Rust dependency licence inventory](../../legal/j70-dependency-licence-inventory.md).
+3. Trademark policy, contributor terms (and CLA if justified), copyright and
+   attribution notice templates.
+   [Name and logo use policy draft](../../legal/j70-trademark-policy-draft.md). Contributor
+   terms and a CLA are not needed while D-6 pauses outside contributions.
+4. Privacy notice, vulnerability disclosure policy, update and support policy,
+   consumer information.
+   [Vulnerability disclosure and privacy notice draft](../../legal/j70-security-and-privacy-notices-draft.md)
+   (owner decisions S-1 to S-3) and [update and support policy draft](../../legal/j70-update-and-support-policy-draft.md)
+   (S-4, S-5); [accessibility and export assessment](../../legal/j70-accessibility-and-export-assessment.md)
+   (S-6, Q-13, Q-14); [product and consumer information template](../../legal/j70-product-information-template.md); [contributor terms draft](../../legal/j70-contributor-terms-draft.md) (D-6); [counsel review package](../../legal/j70-counsel-review-package.md) (D-12). [Legal obligations mapped to release acceptance](../../legal/j70-legal-acceptance-mapping.md) (owner decision requested). [Media codec patent assessment](../../legal/j70-media-codec-patents.md) (D-17).
+5. The transition PR #1200 (`LICENSE`, `LICENSING.md`, `CONTRIBUTING.md`,
+   `README.md`, SPDX lines, Token Guard metadata, ADR) awaits owner approval.
+
+**Exit:** The section 13 release gate of the J-70 mandate holds for the first
+official Public Preview: verified licensing inventory, established relicensing
+authority, preserved third-party obligations, consistent licence metadata, an
+approved preview licence and evaluation EULA, accurate attribution, privacy
+and consumer information, and explicit owner approval. The commercial release
+additionally needs an approved paid licensing framework.
+
 ## Definition of done for the first delivery
 
 J-50 for one selected image is complete only when all eleven conditions are
