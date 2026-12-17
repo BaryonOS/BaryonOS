@@ -118,50 +118,50 @@ impl Layout {
                 x: content_left,
                 y: if compact { 96 } else { 140 },
                 width: width - content_left - d::PAD - 136,
-                height: 44,
+                height: d::FIELD_HEIGHT,
             },
             filter: Rect {
                 x: width - d::PAD - 128,
                 y: if compact { 96 } else { 140 },
                 width: 128,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             rename: Rect {
                 x: 136,
                 y: d::PAD,
                 width: 120,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             organize: Rect {
                 x: 264,
                 y: d::PAD,
                 width: 104,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             history: Rect {
                 x: 376,
                 y: d::PAD,
                 width: 132,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             workspace_panel: panel,
             form_input: Rect {
                 x: panel.x + 16,
                 y: form_y,
                 width: panel.width - 32,
-                height: 44,
+                height: d::FIELD_HEIGHT,
             },
             form_confirm: Rect {
                 x: panel.x + panel.width / 2 + 4,
                 y: footer_y,
                 width: panel.width / 2 - 20,
-                height: 44,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_cancel: Rect {
                 x: panel.x + 16,
                 y: footer_y,
                 width: panel.width / 2 - 20,
-                height: 44,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_restore: Rect::default(),
             preview: Rect {
@@ -174,7 +174,7 @@ impl Layout {
                 x: content_left,
                 y: controls_y,
                 width: if width >= 560 { 164 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             refresh: Rect {
                 x: content_left
@@ -184,32 +184,41 @@ impl Layout {
                         button_width + 2 * d::SPACE
                     },
                 y: controls_y,
-                width: if width >= 560 { 44 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                width: if width >= 560 {
+                    d::ICON_BUTTON
+                } else {
+                    button_width
+                },
+                height: d::BUTTON_HEIGHT,
             },
             back: Rect {
                 x: d::PAD,
                 y: d::PAD,
-                width: if width < 480 { 44 } else { 100 },
-                height: d::CONTROL_HEIGHT,
+                width: if width < 480 { d::ICON_BUTTON } else { 100 },
+                height: d::BUTTON_HEIGHT,
             },
             save: Rect {
                 x: width - d::PAD - if width < 480 { 100 } else { 112 },
                 y: d::PAD,
                 width: if width < 480 { 100 } else { 112 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             tool: Rect {
-                x: d::PAD + if width < 480 { 52 } else { 112 },
+                x: d::PAD
+                    + if width < 480 {
+                        d::ICON_BUTTON + d::BUTTON_GAP
+                    } else {
+                        112
+                    },
                 y: d::PAD,
                 width: if width < 480 { 108 } else { 156 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             context_menu: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: 68,
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             editor: Rect {
                 x: d::PAD,
@@ -227,41 +236,41 @@ impl Layout {
             list_top: if compact { 144 } else { 204 },
             title_y: if compact { 16 } else { 20 },
             list_previous: Rect {
-                x: width - d::PAD - 96,
+                x: width - d::PAD - 2 * d::ICON_BUTTON - d::BUTTON_GAP,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             list_next: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             modal,
             modal_save: Rect {
                 x: modal.x + 16,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_cancel: Rect {
                 x: modal.x + 24 + modal_button,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_discard: Rect {
                 x: modal.x + 16,
                 y: modal.y + 156,
                 width: modal.width - 32,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
-                y: height - if compact { 36 } else { 60 } - d::CONTROL_HEIGHT,
+                y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
                 width: if width >= 560 { 168 } else { 104 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             width,
             height,
@@ -312,19 +321,19 @@ impl Layout {
             x: panel.x + 16,
             y: panel.y + if compact { 36 } else { 100 },
             width: panel.width - 32,
-            height: 44,
+            height: d::FIELD_HEIGHT,
         };
         layout.form_confirm = Rect {
             x: panel.x + panel.width / 2 + 4,
             y: panel.y + panel.height - 48,
             width: panel.width / 2 - 20,
-            height: 44,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         layout.form_cancel = Rect {
             x: panel.x + 16,
             y: panel.y + panel.height - 48,
             width: panel.width / 2 - 20,
-            height: 44,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         if screen == Screen::Deleted {
             // Two-row footer: the selection's actions, then Terug at full width.
@@ -350,7 +359,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + index as u32 * (width + gap),
             y: self.form_input.y + if self.height < 360 { 48 } else { 52 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn filter_slot(self, index: usize) -> Rect {
@@ -360,7 +369,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + (index as u32 % columns) * (width + 8),
             y: self.workspace_panel.y + 52 + (index as u32 / columns) * 48,
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn history_slot(self, selector: usize) -> Rect {
@@ -369,7 +378,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + (selector.saturating_sub(1) as u32) * (width + 8),
             y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
@@ -392,7 +401,7 @@ impl Layout {
             x: self.workspace_panel.x + 16,
             y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 } + row as u32 * 48,
             width: self.workspace_panel.width - 32,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn deleted_rows(self) -> usize {
@@ -1196,7 +1205,7 @@ impl<'a> Frame<'a> {
             } else {
                 blend(p.text, p.background, 24)
             });
-            paint.outlined(layout.modal, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
@@ -1258,7 +1267,7 @@ impl<'a> Frame<'a> {
                     )
                     .map_err(|_| Error::Tile)?;
             }
-            paint.outlined(menu.bounds, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(menu.bounds, p.surface, p.border, d::MENU_RADIUS);
             for index in 0..5 {
                 paint.button(
                     menu.item(index),

@@ -5,7 +5,7 @@
 //! switch theme take their roles from the active `Palette` instead.
 use nieuw_os_graphics::{
     theme::{rgb, ORBITAAL_DARK as THEME},
-    tokens,
+    tokens::{self, component},
 };
 
 pub const BACKGROUND: u32 = THEME.background;
@@ -20,16 +20,28 @@ pub const BORDER: u32 = THEME.border;
 pub const DANGER: u32 = rgb(tokens::dark::MATERIAL_KERN_WARN_IC);
 pub const SPACE: u32 = tokens::SPACE_1;
 pub const PAD: u32 = tokens::SPACE_6;
-/// Pixel-neutral in slice 1: `--radius-tile-small` (8) keeps today's control
-/// corners; slice 2 moves controls to `--radius-control` (11).
-pub const CONTROL_RADIUS: u32 = tokens::RADIUS_TILE_SMALL;
-/// Menus and dialogs: `--radius-card` (14).
-pub const SURFACE_RADIUS: u32 = tokens::RADIUS_CARD;
+// Board component geometry (`tokens::component`, from the board selectors).
+/// `.btn`: toolbar, list and form actions.
+pub const BUTTON_HEIGHT: u32 = component::button::HEIGHT;
+/// `.btn.lg`: confirm/cancel actions of dialogs and workspace forms.
+pub const DIALOG_BUTTON_HEIGHT: u32 = component::button_large::HEIGHT;
+/// Icon-only `.btn`: a square of the button height.
+pub const ICON_BUTTON: u32 = component::button::HEIGHT;
+pub const BUTTON_GAP: u32 = component::button::GAP;
+/// `.inp`: search and form text fields.
+pub const FIELD_HEIGHT: u32 = component::field::HEIGHT;
+/// `.row`: option and list rows of the workspace forms.
+pub const ROW_HEIGHT: u32 = component::row::HEIGHT;
+/// `.btn` and `.inp` corners (`--radius-control`).
+pub const CONTROL_RADIUS: u32 = component::button::RADIUS;
+/// `.ds-menu` (`--radius-card`).
+pub const MENU_RADIUS: u32 = tokens::RADIUS_CARD;
+/// Dialogs (`--radius-window`).
+pub const DIALOG_RADIUS: u32 = component::window::RADIUS;
 
-// These are the existing PRODUCT-SPEC typography/control contracts, not a
-// separate color/token table. No animation is introduced in this slice.
+// shortcut: hand-written PRODUCT-SPEC text line height (no board line token for
+// the mono editor yet), replace when the editor moves to a `--type-*-line` token.
 pub const LINE_HEIGHT: u32 = 24;
-pub const CONTROL_HEIGHT: u32 = 44;
 // Shell, dock and menu navigation retain their continuous outline.
 pub const NAVIGATION_FOCUS_WIDTH: u32 = 3;
 // Canvas strokes inward. Include the 2 px gap in the total outset.
@@ -50,8 +62,10 @@ mod tests {
         assert_eq!(ACCENT, rgb(dark::COLOR_FOCUS));
         assert_eq!(BORDER, rgb(dark::COLOR_LINE));
         assert_eq!(DANGER, rgb(dark::MATERIAL_KERN_WARN_IC));
-        // Slice 1 keeps the shipped geometry: 4/24 spacing, 8/14 corners.
+        // Board geometry: 4/24 spacing, `.btn` 36, `.btn.lg`/`.row` 44, 11/14/16 corners.
         assert_eq!((SPACE, PAD), (4, 24));
-        assert_eq!((CONTROL_RADIUS, SURFACE_RADIUS), (8, 14));
+        assert_eq!((BUTTON_HEIGHT, FIELD_HEIGHT, ICON_BUTTON), (36, 36, 36));
+        assert_eq!((DIALOG_BUTTON_HEIGHT, ROW_HEIGHT), (44, 44));
+        assert_eq!((CONTROL_RADIUS, MENU_RADIUS, DIALOG_RADIUS), (11, 14, 16));
     }
 }
