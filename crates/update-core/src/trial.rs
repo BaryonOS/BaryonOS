@@ -13,6 +13,11 @@
 //! halts ([`Plan::uefi_write_failed`]); any other failure re-reads the state
 //! and calls [`step`] again with the TPM classified as [`Tpm::Fault`]. Then extend PCR 13
 //! with `Handover::extend`; if that fails call [`Plan::extend_failed`].
+//!
+//! [`step`] is the TEST mode (REL-05 halt profile). [`product_step`] is the
+//! product mode of ADR-B03-PRODUCT-TPM-20261217 item 2: a Verified TPM runs
+//! [`step`] unchanged; every other class writes nothing and boots the floor
+//! slot or a restricted recovery image ([`select_recovery`]), or halts.
 use core::fmt;
 
 use crate::{sha256, Manifest};
@@ -307,7 +312,9 @@ pub enum Tpm {
     /// No TCG2 protocol and no ACPI `TPM2` table: no TPM, no extend possible.
     Absent,
     /// TCG2 present and anything failed (including `GetCapability`), or an
-    /// ACPI `TPM2` table without TCG2. No kernel runs, so no extend is needed.
+    /// ACPI `TPM2` table without TCG2. In [`step`] no kernel runs, so no
+    /// extend is needed; [`product_step`] plans a `CLOSED` extend, which the
+    /// executor reports as failed when TCG2 is missing.
     Fault,
     /// `PCR_Read(13) != 0` at loader start.
     PcrDirty,
@@ -364,6 +371,8 @@ pub enum State {
     TrialStart,
     HandoverTrial,
     HandoverKnownGood,
+    /// Product mode: hand over to the restricted recovery image.
+    HandoverRecovery,
     Halt,
 }
 
@@ -374,6 +383,12 @@ pub enum TpmClass {
     PcrDirty,
     AnchorLost,
     AnchorBehind,
+    /// Product mode only: no TPM, but an enrollment record on the ESP.
+    AbsentEnrolled,
+    /// Product mode only: [`Identity::Unenrolled`].
+    Unenrolled,
+    /// Product mode only: [`Identity::Mismatch`].
+    Mismatch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -429,8 +444,12 @@ pub struct Handover {
     pub version: u64,
     pub digest: [u8; 32],
     pub mode: Mode,
-    /// Always set: every handover has a verified TPM (sections 7.8, 7.9).
+    /// [`step`]: always set, every handover has a verified TPM (sections 7.8,
+    /// 7.9). [`product_step`]: `None` only for [`Tpm::Absent`].
     pub extend: Option<Phase>,
+    /// Product mode: `slot`, `version` and `digest` name a recovery slot and
+    /// the restricted recovery environment runs (`mode` is `KnownGood`).
+    pub recovery: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -495,6 +514,11 @@ pub enum Marker {
     /// Printed with every halt that only authenticated recovery resolves:
     /// identity mismatch, unenrolled, NVRAM reset and anchor loss.
     RecoveryRequired,
+    /// Product mode: the restricted recovery image in this recovery slot runs.
+    Recovery {
+        slot: u8,
+        version: u64,
+    },
 }
 
 fn slot_name(slot: u8) -> char {
@@ -514,6 +538,9 @@ impl fmt::Display for Marker {
                 TpmClass::PcrDirty => "BOOT:TPM:FAULT:PCR_DIRTY",
                 TpmClass::AnchorLost => "BOOT:TPM:ANCHOR_LOST",
                 TpmClass::AnchorBehind => "BOOT:TPM:ANCHOR_BEHIND",
+                TpmClass::AbsentEnrolled => "BOOT:TPM:ABSENT:ENROLLED",
+                TpmClass::Unenrolled => "BOOT:TPM:UNENROLLED",
+                TpmClass::Mismatch => "BOOT:TPM:MISMATCH",
             }),
             Marker::ModeKnownGood => f.write_str("BOOT:MODE:KNOWN_GOOD"),
             Marker::ModeTrial => f.write_str("BOOT:MODE:TRIAL"),
@@ -553,6 +580,13 @@ impl fmt::Display for Marker {
             Marker::FailUefiFloorWrite => f.write_str("BOOT:FAIL:UEFI_FLOOR_WRITE"),
             Marker::FailTpmAnchor => f.write_str("BOOT:FAIL:TPM_ANCHOR"),
             Marker::RecoveryRequired => f.write_str("BOOT:RECOVERY:REQUIRED"),
+            Marker::Recovery { slot, version } => {
+                write!(
+                    f,
+                    "BOOT:MODE:RECOVERY:{}:VERSION:{version}",
+                    slot_name(slot)
+                )
+            }
         }
     }
 }
@@ -718,6 +752,7 @@ fn handover(
         digest: view.digest,
         mode,
         extend,
+        recovery: false,
     });
 }
 
@@ -981,6 +1016,202 @@ pub fn step(obs: &Observation, health_list: u16) -> Plan {
             None => halt_no_slot(&mut plan),
         }
     }
+    plan
+}
+
+/// Recovery floor: max(UEFI floor, compiled-in minimum); an absent UEFI
+/// floor falls back to the minimum (ADR-B03-PRODUCT-TPM-20261217 item 2).
+fn recovery_floor(uefi_floor: Option<u64>, minimum: u64) -> u64 {
+    uefi_floor.unwrap_or(0).max(minimum)
+}
+
+/// The recovery slot that runs: of the slots that qualify (`Some`: signature,
+/// digest and loader compatibility verified; version at or above the recovery
+/// floor), the one with the lowest version, ties to the lower slot index. A
+/// newer image written before the floor raise is therefore not selected.
+pub fn select_recovery(
+    slots: &[Option<SlotView>; 2],
+    uefi_floor: Option<u64>,
+    minimum: u64,
+) -> Option<(u8, SlotView)> {
+    let floor = recovery_floor(uefi_floor, minimum);
+    pick(slots, |s| s.version >= floor, 0, true, false)
+}
+
+/// The recovery slot a floor-raising step writes: never the selected one.
+pub fn install_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>, minimum: u64) -> u8 {
+    select_recovery(slots, uefi_floor, minimum).map_or(0, |(slot, _)| slot ^ 1)
+}
+
+/// The UEFI floor may be raised to `to` (F1) only without lowering it and only
+/// when a recovery slot qualifies at the new floor.
+pub fn may_raise_floor(
+    slots: &[Option<SlotView>; 2],
+    uefi_floor: Option<u64>,
+    minimum: u64,
+    to: u64,
+) -> bool {
+    uefi_floor.is_none_or(|f| to >= f) && select_recovery(slots, Some(to), minimum).is_some()
+}
+
+/// Product restricted recovery: hand over to the selected recovery image, or
+/// halt with the class's failure marker and `BOOT:RECOVERY:REQUIRED`. No write.
+fn restricted(
+    class: TpmClass,
+    extend: Option<Phase>,
+    fail: Marker,
+    halt: Halt,
+    uefi_floor: Option<u64>,
+    recovery: &[Option<SlotView>; 2],
+    minimum: u64,
+) -> Plan {
+    let mut plan = Plan {
+        path: List::new(),
+        writes: List::new(),
+        markers: List::new(),
+        floor: 0,
+        outcome: Outcome::Halt(halt),
+    };
+    plan.path.push(State::Init);
+    plan.markers.push(Marker::Tpm(class));
+    match select_recovery(recovery, uefi_floor, minimum) {
+        Some((slot, view)) => {
+            plan.path.push(State::HandoverRecovery);
+            plan.markers.push(Marker::Recovery {
+                slot,
+                version: view.version,
+            });
+            plan.outcome = Outcome::Handover(Handover {
+                slot,
+                version: view.version,
+                digest: view.digest,
+                mode: Mode::KnownGood,
+                extend,
+                recovery: true,
+            });
+        }
+        None => {
+            plan.path.push(State::Halt);
+            plan.markers.push(fail);
+            plan.markers.push(Marker::RecoveryRequired);
+        }
+    }
+    plan
+}
+
+/// Product mode of one boot (ADR-B03-PRODUCT-TPM-20261217 item 2). A Verified
+/// TPM identity runs [`step`] unchanged, including its halts. Unenrolled,
+/// mismatched, lost or behind anchors boot the restricted recovery image. An
+/// absent, faulty or dirty-PCR TPM boots only the slot at the UEFI floor,
+/// never one above it, else restricted recovery. Outside the Verified class
+/// nothing is written and no trial starts, and every handover except
+/// [`Tpm::Absent`] extends PCR 13 with `CLOSED`; a failed extend is reported
+/// with [`Plan::extend_failed`]. `enrolled`: an enrollment record is on the
+/// ESP. `recovery`: the two recovery slots, `None` when a check failed.
+pub fn product_step(
+    obs: &Observation,
+    health_list: u16,
+    enrolled: bool,
+    recovery: &[Option<SlotView>; 2],
+    min_recovery: u64,
+) -> Plan {
+    let uefi = (obs.uefi_floor != 0).then_some(obs.uefi_floor);
+    let closed = Some(Phase::Closed);
+    let class = match obs.tpm {
+        Tpm::Ready(_) => {
+            let plan = step(obs, health_list);
+            let (class, fail, halt) = match plan.outcome {
+                Outcome::Halt(Halt::TpmUnenrolled) => (
+                    TpmClass::Unenrolled,
+                    Marker::FailTpmUnenrolled,
+                    Halt::TpmUnenrolled,
+                ),
+                Outcome::Halt(Halt::TpmIdentity) => (
+                    TpmClass::Mismatch,
+                    Marker::FailTpmIdentity,
+                    Halt::TpmIdentity,
+                ),
+                Outcome::Halt(Halt::TpmAnchor) => {
+                    let class = plan
+                        .markers
+                        .iter()
+                        .find_map(|m| match m {
+                            Marker::Tpm(c) => Some(*c),
+                            _ => None,
+                        })
+                        .unwrap_or(TpmClass::AnchorLost);
+                    (class, Marker::FailTpmAnchor, Halt::TpmAnchor)
+                }
+                _ => return plan,
+            };
+            return restricted(class, closed, fail, halt, uefi, recovery, min_recovery);
+        }
+        Tpm::Absent if enrolled => TpmClass::AbsentEnrolled,
+        Tpm::Absent => TpmClass::Absent,
+        Tpm::Fault => TpmClass::Fault,
+        Tpm::PcrDirty => TpmClass::PcrDirty,
+    };
+    let extend = if matches!(obs.tpm, Tpm::Absent) {
+        None
+    } else {
+        closed
+    };
+    let Some(floor) = uefi else {
+        return restricted(
+            class,
+            extend,
+            Marker::FailUefiFloorMissing,
+            Halt::UefiFloorMissing,
+            uefi,
+            recovery,
+            min_recovery,
+        );
+    };
+    // Version equality only (FLOOR.last_digest is unreadable); two different
+    // manifests at the floor version are ambiguous and boot neither.
+    let Some((slot, view)) = pick(
+        &obs.slots,
+        |s| s.version == floor,
+        u8::from(obs.hint == 1),
+        true,
+        true,
+    ) else {
+        return restricted(
+            class,
+            extend,
+            Marker::FailNoValidSlot,
+            Halt::NoValidSlot,
+            uefi,
+            recovery,
+            min_recovery,
+        );
+    };
+    let mut plan = Plan {
+        path: List::new(),
+        writes: List::new(),
+        markers: List::new(),
+        floor,
+        outcome: Outcome::Halt(Halt::NoValidSlot),
+    };
+    plan.path.push(State::Init);
+    plan.markers.push(Marker::Tpm(class));
+    // Updates are held: a slot above the floor may be a rejected trial.
+    for s in obs.slots.iter().flatten() {
+        if s.version > floor {
+            plan.markers.push(Marker::TrialRefused(s.version));
+        }
+    }
+    plan.markers.push(Marker::Floor(floor));
+    plan.path.push(State::IdleSelect);
+    plan.markers.push(Marker::ModeKnownGood);
+    handover(
+        &mut plan,
+        slot,
+        view,
+        Mode::KnownGood,
+        extend,
+        State::HandoverKnownGood,
+    );
     plan
 }
 
