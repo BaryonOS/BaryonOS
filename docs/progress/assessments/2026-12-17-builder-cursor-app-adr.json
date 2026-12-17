@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "64ec36e47605ce021fab47d940d9a83880aa73e8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-app-adr",
+  "task": "Orbital v2 cursor slice 3: proposed ADR for app-requested cursor roles (#1286)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. Design only: a proposed ADR for one bounded SUR1 Cursor operation, with sender binding, surface-scoped application, compositor-owned roles and required negative tests. Nothing is implemented; it waits for the project owner's acceptance and an independent review."
+}
