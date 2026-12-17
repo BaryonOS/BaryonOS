@@ -123,23 +123,177 @@ before binding terms are published.
 
 ## Technical design (Builder)
 
-*Pending Builder's text.* It covers:
-- the TPM identity and motherboard evidence;
-- the installer gate;
-- recovery and re-binding after a TPM reset or a firmware-TPM change on the
-  same board;
-- key rotation and cryptographic agility;
-- the alternative for supported devices without a usable TPM;
-- the resale and conformity reissue procedures of Decision item 5.
+Design only. No licence code is written before the owner has reviewed this
+record (D-13), and no enforcement is activated without the owner's approval of
+the final design. The licence check is not a security boundary. It never
+touches the Security Floor: isolation, capabilities, key isolation, update
+authenticity and protection of unshared data are the same in every licence
+state.
 
-Fixed points from existing owner decisions:
-- An absent or faulty TPM keeps the OS running, and TPM-dependent operations
-  fail closed (ADR-OWNER-BUILDER-20261216 item 6).
-- An unknown, replaced, reset or unverifiable TPM is never trusted silently.
-  Re-enrolment is explicit, authorised and based on evidence
-  (ADR-OWNER-BUILDER-20261216 amendment, item C). A licence re-binding can
-  succeed while TPM trust for sealed keys and rollback still waits for that
-  re-enrolment.
+**Components (planned, not yet written).**
+- `crates/licence-core` (`no_std`): the licence record codec, signature
+  verification and the binding state machine. Signatures reuse the hybrid
+  Ed25519 plus ML-DSA-65 verification of `crates/update-core`, with a separate
+  licence trust-anchor set.
+- `services/licence`: a ring-3 service that holds the only TPM session used for
+  licensing, through the `drivers/tpm-crb` transport. It has **no network
+  capability**. LIC-10 is therefore enforced by the capability engine, not just
+  asserted by a test. The installer and Settings read its status over IPC. No
+  other process gets the licence key or the board evidence.
+
+**1. Licence record and trust anchors.**
+- A licence is a canonical, versioned record with these fields:
+  - format version (it selects the algorithm suite);
+  - edition: production, preview, development or test;
+  - licence number;
+  - the public part of the device licence key (LK);
+  - issuance date;
+  - the signing-key identifier;
+  - the hybrid signature.
+- Each edition has its own anchor set, compiled into its own signed images.
+  A preview, development or test licence fails verification on a production
+  image, and the reverse (LIC-16). The edition is shown in System information.
+- Anchors follow the update-core anchor-chain model:
+  - an offline root signs short-lived issuing keys;
+  - the issuing key identifier is in every licence;
+  - key revocations ship as signed data inside ordinary signed updates.
+- Licences under a retired, unrevoked key stay valid. A revoked key is refused
+  (LIC-13).
+- Private keys never appear in images, logs or CI artifacts. The CI fixtures
+  use public test keys only, as with `tools/update-keys/TEST-*`.
+
+**2. TPM identity and motherboard evidence.**
+- **Licence key (LK).** The licence service creates LK in the TPM storage
+  hierarchy. It is a non-exportable signing key (ECC P-256 today; TPM 2.0 has
+  no post-quantum algorithm). It is never the endorsement key (E-6).
+- **LK storage.** The wrapped LK blob is stored on the system volume and
+  reloaded under the storage root key, which avoids using scarce TPM NV slots.
+- **Proof of possession.** At each check the TPM signs a fresh challenge with
+  LK, and the service verifies it against the LK public key in the licence.
+- **Board evidence, which never leaves the device.** The service records two
+  digests in a local binding record:
+  - **E1:** a salted digest of the endorsement-key public part. TPM2_Clear
+    leaves it unchanged on a discrete TPM.
+  - **E2:** a salted digest of the SMBIOS baseboard and system fields
+    (manufacturer, product, serial and system UUID). The salt is random per
+    installation.
+- E2 is unauthenticated and never decides a binding on its own (item 4 of the
+  decision). CPU, GPU, RAM, storage, PSU, cooling, network and firmware
+  changes alter neither LK nor E1/E2 on a discrete-TPM board, so they need no
+  prompt (LIC-08).
+- **Integrity of the binding record.** The binding record is signed by LK, so
+  tampering is detected while the TPM is available.
+
+**3. Installer gate (with the R01 installer chain).**
+1. Acquisition. Without a licence the installer offers the compatibility check,
+   acquisition, import, preparation and recovery.
+   - It creates LK and exports a licence request holding only the licence
+     public key and a request nonce (E-6).
+   - The request leaves the device by a channel the user chooses: a file, a QR
+     code, or an explicit network permission.
+2. Import. The installer verifies, in order:
+   - the record and its edition;
+   - the hybrid signature against the image's anchors;
+   - TPM proof of possession of LK.
+
+   Then it records E1/E2.
+3. Only after all three checks pass does it take the first irreversible step:
+   the partition table and volume writes. Every failure before that point
+   leaves the target disk byte-identical (LIC-02 to LIC-06 and LIC-14,
+   checked by disk hash).
+4. Reinstallation on the same board reuses the licence and LK blob from the
+   user's backup or recovery medium. A new LK is created only when the blob
+   cannot be loaded (LIC-11).
+
+Updates never pass through the installer gate (E-7).
+
+**4. Failed check on an installed system: the floor.**
+- **TPM absent or faulty.** The OS keeps running, and only TPM-dependent
+  operations fail closed (ADR-OWNER-BUILDER-20261216 item 6). The licence
+  state becomes "re-binding needed".
+- **Guaranteed in every licence state:**
+  - reading and exporting the user's own data;
+  - recovery;
+  - security updates, installed without a feature update;
+  - sign-in;
+  - the licence flows.
+- **Never done in any licence state:**
+  - deleting, encrypting away or hiding user data;
+  - blocking recovery;
+  - withholding security updates.
+- **Open decision T-1 (owner).** The restriction for an already installed
+  device after a failed check is the owner's decision. Two options:
+  - a persistent notice only;
+  - also limiting non-security feature updates.
+
+  This design does not decide it. Neither option may cut into the floor above.
+
+**5. Re-binding after a TPM reset or firmware-TPM change on the same board.**
+- **Discrete TPM after TPM2_Clear.** The LK blob no longer loads, but E1 still
+  matches. The service creates a new LK and re-binds offline with no prompt
+  beyond a notice (LIC-09).
+  - The new binding record holds the old and new LK public digests.
+  - The licence file itself is unchanged.
+- **Firmware TPM after a CPU swap or firmware reset.** E1 changes too, so only
+  E2 matches, and E2 is not authenticated. Re-binding therefore needs an
+  explicit user confirmation.
+  - Offline it is limited to one re-binding per licence per counter epoch.
+    The counter is stored in the binding record and the user's backup.
+  - Further re-bindings go to the conformity reissue (item 7) and are never
+    refused silently.
+  - Residual risk, stated openly: a copied licence combined with forged SMBIOS
+    can pass one offline re-binding. This is accepted, because the check is
+    not a security boundary.
+- **TPM trust is separate from licence binding.** A successful licence
+  re-binding does not restore TPM trust for sealed keys or rollback state.
+  That still needs the explicit, authorised re-enrolment of
+  ADR-OWNER-BUILDER-20261216 amendment item C (keyring O2 recovery path).
+
+**6. Supported devices without a usable TPM.**
+- LK is a software key, wrapped by a key derived from the installation secret
+  and stored on the system volume. Binding uses LK possession plus E2 only.
+  This is weaker and copyable, and the purchase flow states that before the
+  sale (E-3).
+- When the device later gains a working TPM, the service offers to migrate LK
+  into it once, with a re-binding of the kind in item 5.
+
+**7. Reissue procedures (Decision item 5).**
+- **Resale reissue: one in, one out.**
+  1. The seller runs "Release licence". LK signs a release statement (licence
+     number, binding counter, nonce). The service then deletes the LK blob and
+     evicts the key, so the seller's binding stops working locally.
+  2. The buyer sends the release statement, the licence number and their own
+     new LK public key.
+  3. The licensor issues the buyer's licence and adds the seller's old LK
+     public digest to the revocation data in the next signed update.
+  - No motherboard evidence and no account are involved (E-6, D-9).
+- **Conformity reissue (warranty motherboard replacement, wrongful refusal).**
+  - The user sends the licence number and a new LK public key. Any purchase or
+    warranty proof goes to support and is not stored on the device.
+  - The reissue is free. The old binding is revoked the same way.
+  - The user's data stays readable throughout (LIC-07).
+- **Transfer with the device (LIC-12).** Nothing is done: the licence, the LK
+  blob and the binding record stay on the device. "Reset for a new owner"
+  keeps the licence and removes all user data and profiles.
+
+**8. Cryptographic agility.**
+- The format version selects the suite, and verifiers keep every suite still
+  in use.
+- The hybrid signature means that breaking one algorithm alone does not allow
+  forgery.
+- LK is classical (ECC P-256) until TPMs offer a post-quantum key. A broken LK
+  only allows a forged possession proof for an existing genuine licence, never
+  a forged licence. LK moves to a post-quantum algorithm by the re-binding
+  path once TPM support exists.
+
+**Evidence plan.** This matches CI's LIC-01 to LIC-16 and the swtpm-in-QEMU
+fixtures already used for O2 and B03:
+- **QEMU with swtpm, no network device:** LIC-01 to LIC-06, LIC-09 to LIC-11
+  and LIC-13 to LIC-16.
+- **QEMU, simulated component and SMBIOS changes:** LIC-08.
+- **Physical boards:** LIC-07 and LIC-08 stay deferred until physical testing
+  is authorised.
+- Emulation is not claimed as physical evidence.
 
 ## Acceptance (Specialist CI)
 
