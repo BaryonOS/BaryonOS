@@ -683,12 +683,15 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
         self.assertEqual(check["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
         self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
-                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}"})
+                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}",
+                                        "GIT_DIR": "${{ github.workspace }}/.git"})
         self.assertNotIn("continue-on-error", check)
         self.assertNotIn("${{", check["run"])
         self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
         self.assertIn("failing closed", check["run"])
-        self.assertIn('python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"', check["run"])
+        # Exact last line: an appended "|| true" or second command must fail the test.
+        self.assertEqual(check["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"')
         checkout = steps[names.index("Checkout")]
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
 

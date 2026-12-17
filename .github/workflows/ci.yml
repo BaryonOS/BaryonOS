@@ -75,6 +75,8 @@ jobs:
         env:
           BASE_SHA: ${{ steps.base.outputs.base-sha }}
           TESTED_SHA: ${{ steps.base.outputs.tested-sha }}
+          # The copy runs Git from build/registry-base: never let it discover a planted repository there.
+          GIT_DIR: ${{ github.workspace }}/.git
         run: |
           set -euo pipefail
           checker=build/registry-base/tools/release_registry.py
