@@ -739,7 +739,7 @@ class Relink(unittest.TestCase):
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + restarted + window("SETTINGS:SHOWN", SHOWN))[0])
 
     def test_defaults_other_than_the_service_record_or_a_premature_fault_fail(self):
-        other = runner.settings_value(2, False, 100) | runner.SHOWN
+        other = runner.run_settings.settings_value(2, False, 100) | runner.SHOWN
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + window("SETTINGS:SHOWN", other))[0])
         early = MANIFESTS + record() + trio(1) + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + AFTER
         self.assertFalse(self.verdict(early)[0])
@@ -812,7 +812,7 @@ class SettingsRecovery(unittest.TestCase):
         self.assertEqual(self.verdict("settings-corrupt", REFUSED, MOTION_CONTROL), (True, None))
 
     def test_a_saved_or_unreported_change_fails(self):
-        saved = BEFORE + trio(2) + window("SETTINGS:SHOWN", runner.settings_value(2, False, 100) | runner.SHOWN)
+        saved = BEFORE + trio(2) + window("SETTINGS:SHOWN", runner.run_settings.settings_value(2, False, 100) | runner.SHOWN)
         for log in (BEFORE + trio(3), saved, REFUSED + window("SETTINGS:SHOWN", SHOWN),
                     BEFORE + window("SETTINGS:SHOWN", NOT_SAVED) + trio(2)):
             with self.subTest(log=log):

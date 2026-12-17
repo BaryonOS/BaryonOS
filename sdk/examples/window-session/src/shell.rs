@@ -266,7 +266,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
-    /// The value of the last SET, until a reply or resync settles it.
+    /// The user's last requested value, until a stored record equals it.
     wanted: Option<(settings::Theme, bool)>,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
@@ -436,14 +436,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
-                let unsaved = self
-                    .wanted
-                    .take()
-                    .is_some_and(|w| w != (theme, reduced_motion));
+                // Only a stored record equal to the user's choice settles it.
+                if self.wanted == Some((theme, reduced_motion)) {
+                    self.wanted = None;
+                }
+                self.unsaved = self.wanted.is_some();
                 // A failed change outranks "defaults in use": the resync GET
                 // after a refused write to a corrupt store answers DEFAULTED.
-                self.unsaved = unsaved;
-                if unsaved {
+                if self.unsaved {
                     self.set_settings_notice(UI.settings_not_saved);
                 } else if defaulted {
                     self.set_settings_notice(UI.settings_defaulted);
@@ -459,13 +459,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.service_out = client.get(self.service_now);
                 }
             }
-            Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
-                self.unsaved = true;
-                self.set_settings_notice(UI.settings_not_saved);
-            }
             Outcome::Failed(Kind::Get) => {
-                self.unsaved = false;
-                self.set_settings_notice(UI.no_settings);
+                // A lost read settles nothing: an unconfirmed choice stays unsaved.
+                self.unsaved = self.wanted.is_some();
+                let text = if self.unsaved {
+                    UI.settings_not_saved
+                } else {
+                    UI.no_settings
+                };
+                self.set_settings_notice(text);
             }
         }
         true
@@ -484,17 +486,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.set(notice);
             return;
         };
+        // The choice is kept until a stored record confirms it.
+        self.wanted = Some((theme, reduced_motion));
         match client.set(self.service_now, theme, reduced_motion) {
-            Some((Kind::Set, frame)) => {
-                self.service_out = Some(frame);
-                self.wanted = Some((theme, reduced_motion));
-            }
-            Some((Kind::Get, frame)) => {
-                self.service_out = Some(frame);
+            Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            // Deferred to a GET (no confirmed record) or refused (busy).
+            other => {
+                if let Some((_, frame)) = other {
+                    self.service_out = Some(frame);
+                }
                 self.unsaved = true;
                 self.notice.set(UI.settings_not_saved);
             }
-            None => {}
         }
     }
     fn settings_view(&self) -> settings::View<'_> {

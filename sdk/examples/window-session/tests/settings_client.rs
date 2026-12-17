@@ -678,3 +678,58 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
 }
+
+/// #1327 review: a timeout or an unrelated read never clears a change the
+/// service did not store; only a stored record equal to the choice does.
+#[test]
+fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
+    let rows: [(&str, fn() -> Shell); 3] = [
+        ("no record: the deferred GET and its retry time out", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            assert!(shell.settings_tick(1_000_000));
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET, "retried");
+            assert!(shell.settings_tick(2_000_000));
+            shell
+        }),
+        ("no record: the deferred GET returns another record", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+            assert_eq!(
+                shell.settings_report(),
+                committed_light() | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+        ("busy: a change dropped while another SET commits", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_theme(&mut shell);
+            let (set, frame) = request(&mut shell);
+            click_motion(&mut shell);
+            assert!(shell.take_settings_request().is_none(), "one in flight");
+            assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+            assert_eq!(
+                shell.settings_report(),
+                set.value | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+    ];
+    for (name, run) in rows {
+        let mut shell = run();
+        assert_eq!(shell.notice(), UI.settings_not_saved, "{name}");
+        // Confirming the current choice is what clears it.
+        if shell.settings_report() != 0 {
+            let theme = theme_label(&shell);
+            click(&mut shell, theme);
+            let (set, frame) = request(&mut shell);
+            assert!(deliver(&mut shell, &frame, COMMITTED, set.value), "{name}");
+            assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+            assert_eq!(shell.notice(), "", "{name}");
+        }
+    }
+}
