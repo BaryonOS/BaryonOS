@@ -1,6 +1,6 @@
 # J-70 media codec patent assessment for FR-A06 and FR-A07
 
-Status: **draft J assessment; owner decision D-17 requested**. Legal readings
+Status: **J assessment; owner decision D-17 taken on 17 December 2026** (see [owner decisions](j70-owner-decisions.md)): H.264 and AAC stay in scope through an independent implementation, subject to a freedom-to-operate assessment. Legal readings
 are J's `judgement`, not legal advice. Patent searches were not run; this note
 relies on the licensors' own published terms.
 
@@ -49,7 +49,13 @@ from phones). Leaving them out keeps the release royalty-free but makes those
 files unplayable until a licensed decoder exists. This is a product decision
 for the owner, not a legal requirement.
 
-## Decision requested
+## Decision (17 December 2026)
+
+The owner kept H.264 and AAC in the product scope and asked for an independent
+native implementation plus a freedom-to-operate assessment (D-17 in the
+[owner decisions](j70-owner-decisions.md)). The royalty-free formats above remain
+the low-risk baseline. The original request was:
+
 
 **D-17.** Approve the royalty-free format list above for FR-A06 and FR-A07, and
 decide whether H.264 and AAC are licensed for the commercial release (cost and

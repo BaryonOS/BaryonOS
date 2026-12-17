@@ -205,6 +205,28 @@ state.
    user's backup or recovery medium. A new LK is created only when the blob
    cannot be loaded (LIC-11).
 
+**Pending state before the first write.** Between acquisition and the first
+write the installer holds three items:
+- the wrapped LK blob;
+- the salt;
+- the request nonce.
+
+None of them is secret: the blob loads only in this device's TPM. The E1/E2
+digests are computed at import and are held in RAM. They never touch the
+target disk. They are kept in the first available place, in this order:
+1. **The installer medium**, when it is writable. The installer writes only
+   its own pending-state file and never another file.
+2. **A removable medium the user chooses.**
+3. **RAM only.** After a reboot the installer creates a new LK and a new
+   request. The licensor accepts a repeated request for a licence number that
+   was never bound. That is not a reissue, and it does not count against the
+   re-binding epoch.
+
+The installer says which option is in use before acquisition starts. At the
+first write the pending state moves into the binding record on the new system
+volume, as part of the same install commit, and the pending-state file is
+deleted.
+
 Updates never pass through the installer gate (E-7).
 
 **4. Failed check on an installed system: the floor.**
@@ -264,8 +286,14 @@ Updates never pass through the installer gate (E-7).
      evicts the key, so the seller's binding stops working locally.
   2. The buyer sends the release statement, the licence number and their own
      new LK public key.
-  3. The licensor issues the buyer's licence and adds the seller's old LK
-     public digest to the revocation data in the next signed update.
+  3. The licensor issues the buyer's licence and adds an entry for the
+     seller's old LK to the revocation data in the next signed update.
+  - Revocation data never carries licence numbers or plain LK digests, because
+    it ships to every device (GDPR Art. 25).
+    - Each entry is a salted digest of a revoked LK public key. The list
+      carries its own random salt, which changes with each list version.
+    - A device checks only its own LK against the list. Nobody can link an
+      entry to a licence number without the licensor's records.
   - No motherboard evidence and no account are involved (E-6, D-9).
 - **Conformity reissue (warranty motherboard replacement, wrongful refusal).**
   - The user sends the licence number and a new LK public key. Any purchase or
@@ -286,14 +314,45 @@ Updates never pass through the installer gate (E-7).
   a forged licence. LK moves to a post-quantum algorithm by the re-binding
   path once TPM support exists.
 
-**Evidence plan.** This matches CI's LIC-01 to LIC-16 and the swtpm-in-QEMU
-fixtures already used for O2 and B03:
-- **QEMU with swtpm, no network device:** LIC-01 to LIC-06, LIC-09 to LIC-11
-  and LIC-13 to LIC-16.
-- **QEMU, simulated component and SMBIOS changes:** LIC-08.
-- **Physical boards:** LIC-07 and LIC-08 stay deferred until physical testing
-  is authorised.
-- Emulation is not claimed as physical evidence.
+**Evidence plan.** This matches CI's LIC-01 to LIC-16 and uses the
+swtpm-in-QEMU fixtures already used for O2 and B03. All cases below are
+emulated; physical cases stay deferred.
+
+- **Proof that the disk is byte-identical** (LIC-02 to LIC-06 and LIC-14):
+  - The target is a raw image filled with random data, seeded per run.
+  - The whole device is hashed before and after the run, and the two hashes
+    must match.
+  - The QEMU block layer counts write requests to the target, and the count
+    must be zero.
+  - **Positive control, LIC-01:** a successful install changes the hash and
+    shows a non-zero write count. This proves the proof can fail.
+  - **LIC-14:** the guest is killed at the marker printed just before the
+    first write, and the hash and write count are unchanged.
+- **LIC-09a, discrete TPM:** run TPM2_Clear on the swtpm state. The device
+  re-binds silently with a notice, the licence file is unchanged, and the
+  binding record holds both LK digests.
+- **LIC-09b, firmware TPM:** replace the swtpm state while keeping SMBIOS.
+  - The first re-binding needs explicit confirmation and succeeds.
+  - A second re-binding in the same epoch is refused, with the
+    conformity-reissue path offered.
+  - A re-binding in a new epoch succeeds again.
+- **LIC-10, no licence traffic:** the guest has a NIC with packet capture.
+  - The capture must show zero packets from the licence service during every
+    licence case.
+  - Negative case: a test build of the licence service tries to open a socket,
+    and the capability engine denies it with a marker.
+- **LIC-12, transfer with the device:** two guests, A and B, each with its own
+  swtpm.
+  - Moving A's disk and A's swtpm state together keeps the licence valid after
+    "Reset for a new owner".
+  - Moving A's disk alone to B's swtpm needs re-binding, and is refused
+    offline beyond the epoch limit.
+- **QEMU with swtpm:** LIC-11, LIC-13, LIC-15 and LIC-16.
+- **QEMU with simulated component and SMBIOS changes:** LIC-08 (emulated part).
+- **Physical boards:** LIC-07 and the physical part of LIC-08 stay deferred
+  until physical testing is authorised.
+
+Emulation is not claimed as physical evidence.
 
 ## Acceptance (Specialist CI)
 
