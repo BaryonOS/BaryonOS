@@ -78,7 +78,8 @@ builds, fallback paths and recovered branches.
      entry is a protected change that needs independent review;
    - release verification runs
      `tools/check_orbital_integrity.py --release-manifest <manifest>` in the
-     existing reproducibility path (`reproducibility.yml`, R03);
+     existing release verification, against the image manifest of the built
+     product (where `tools/image_sbom.py` binds the manifest to the ELF files);
    - native visual verification follows with `tools/orbital_visual_check.py`
      on the native runners, with references under
      `ui/design/orbital-references/`.

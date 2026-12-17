@@ -186,7 +186,7 @@ evidence code, rubric point or weight.
   conforms to Orbital v2, verified on the booted image (V evidence) against
   independently reviewed native reference renders.
 - The Orbital Design Integrity Gate (`tools/check_orbital_integrity.py`,
-  including its `--release-manifest` mode in the reproducibility path) passes
+  including its `--release-manifest` mode in release verification) passes
   for the exact source revision, configuration and release artifact signed off.
 - A release image containing legacy NieuwOS/Materiaal presentation code,
   assets or fallback paths is not accepted.
