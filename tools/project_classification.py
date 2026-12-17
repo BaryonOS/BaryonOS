@@ -191,7 +191,7 @@ query($owner: String!, $name: String!, $cursor: String) {
         projectItems(first: 20) {
           totalCount
           nodes {
-            project { number }
+            project { number owner { ... on Organization { login } } }
             fieldValues(first: 30) { totalCount nodes { ... on ProjectV2ItemFieldSingleSelectValue {
               name field { ... on ProjectV2SingleSelectField { name } } } } }
           }
@@ -218,7 +218,7 @@ query($owner: String!, $name: String!, $cursor: String) {
         projectItems(first: 20) {
           totalCount
           nodes {
-            project { number }
+            project { number owner { ... on Organization { login } } }
             fieldValues(first: 30) { totalCount nodes { ... on ProjectV2ItemFieldSingleSelectValue {
               name field { ... on ProjectV2SingleSelectField { name } } } } }
           }
@@ -376,31 +376,35 @@ def missing_content(project_content_ids, open_items):
     return missing
 
 
-def board_hygiene(node, project):
+def board_hygiene(node, project, org="BaryonOS"):
     """Board duties for one issue or PR: (missing, unknown) rule names.
 
-    An item list cut off before the project leaves "project" unknown, never missing.
+    Only the organisation's own Project #project counts, never a same-number project
+    elsewhere. An item list cut off before the project leaves "project" unknown, never
+    missing.
     """
     missing, unknown = [], []
     if not (node.get("assignees") or {}).get("totalCount"):
         missing.append("assignee")
     items = node.get("projectItems") or {}
     nodes = [n for n in items.get("nodes") or [] if n]
-    item = next((n for n in nodes if (n.get("project") or {}).get("number") == project), None)
+    item = next((n for n in nodes if (n.get("project") or {}).get("number") == project
+                 and ((n["project"].get("owner") or {}).get("login") or "").lower() == org.lower()),
+                None)
     if item is None:
         (unknown if items.get("totalCount", 0) > len(nodes) else missing).append("project")
         return missing, unknown
     field_values = item.get("fieldValues") or {}
-    nodes = [v for v in field_values.get("nodes") or [] if v]
-    values = {(v.get("field") or {}).get("name") for v in nodes if v.get("name")}
-    cut = field_values.get("totalCount", 0) > len(nodes)  # a cut list: unknown, not missing
+    returned = field_values.get("nodes") or []  # other value types come back as {}
+    values = {(v.get("field") or {}).get("name") for v in returned if v and v.get("name")}
+    cut = field_values.get("totalCount", 0) > len(returned)  # a cut list: unknown, not missing
     for field, rule in BOARD_FIELDS:
         if field not in values:
             (unknown if cut else missing).append(rule)
     return missing, unknown
 
 
-def issue_hygiene(node, project):
+def issue_hygiene(node, project, org="BaryonOS"):
     """Duties an open issue misses: (missing, unknown). Bot issues are exempt.
 
     Priority is an organisation issue field, so it is checked on issues only; a pull
@@ -412,15 +416,16 @@ def issue_hygiene(node, project):
     if not node.get("milestone"):
         missing.append("milestone")
     field_values = node.get("issueFieldValues") or {}
-    nodes = [v for v in field_values.get("nodes") or [] if v]
-    board_missing, unknown = board_hygiene(node, project)
-    if not any((v.get("field") or {}).get("name") == "Priority" and v.get("name") for v in nodes):
-        cut = field_values.get("totalCount", 0) > len(nodes)
+    returned = field_values.get("nodes") or []  # other field types come back as {}
+    board_missing, unknown = board_hygiene(node, project, org)
+    if not any(v and (v.get("field") or {}).get("name") == "Priority" and v.get("name")
+               for v in returned):
+        cut = field_values.get("totalCount", 0) > len(returned)
         (unknown if cut else missing).append("priority")
     return missing + board_missing, unknown
 
 
-def pr_hygiene(node, project=None):
+def pr_hygiene(node, project=None, org="BaryonOS"):
     """Per-PR duties an open pull request misses: (missing rule names, unknown rule names).
 
     Bot pull requests are exempt. CI pull requests (a ``ci`` title type or the CI/CD
@@ -450,7 +455,7 @@ def pr_hygiene(node, project=None):
     elif not found:  # the file list was cut off or not returned
         unknown.append("assessment")
     if project is not None:
-        board_missing, board_unknown = board_hygiene(node, project)
+        board_missing, board_unknown = board_hygiene(node, project, org)
         missing += board_missing
         unknown += board_unknown
     return missing, unknown
@@ -469,14 +474,14 @@ def print_hygiene(kind, nodes, check):
     return flagged
 
 
-def report_hygiene(token, repo, project=None):
+def report_hygiene(token, repo, project=None, org="BaryonOS"):
     """Print the hygiene report; any failure becomes one warning, never an exit code.
 
     With a project number, open issues are checked too and both kinds get the board duties.
     """
     try:
         nodes = list(open_content(token, repo, "pullRequests", HYGIENE_QUERY))
-        flagged = print_hygiene("PR", nodes, lambda n: pr_hygiene(n, project))
+        flagged = print_hygiene("PR", nodes, lambda n: pr_hygiene(n, project, org))
         print(f"::warning::PR hygiene: {flagged} of {len(nodes)} open pull requests miss a "
               "per-PR duty (report only; docs/handoffs/README.md).")
     except Exception as exc:  # report only: never fail the classification run
@@ -485,7 +490,7 @@ def report_hygiene(token, repo, project=None):
         return
     try:
         nodes = list(open_content(token, repo, "issues", ISSUE_HYGIENE_QUERY))
-        flagged = print_hygiene("Issue", nodes, lambda n: issue_hygiene(n, project))
+        flagged = print_hygiene("Issue", nodes, lambda n: issue_hygiene(n, project, org))
         print(f"::warning::Issue hygiene: {flagged} of {len(nodes)} open issues miss a "
               "metadata duty (report only; Project governance of 17 December 2026).")
     except Exception as exc:  # report only: never fail the classification run
@@ -680,7 +685,7 @@ def main():
     except (RuntimeError, error.URLError, KeyError, TypeError) as exc:
         print(f"Project classification failed: {exc}", file=sys.stderr)
         code = 1
-    report_hygiene(token, args.repository, args.project)
+    report_hygiene(token, args.repository, args.project, args.organization)
     return code
 
 

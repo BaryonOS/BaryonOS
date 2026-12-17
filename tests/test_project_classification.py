@@ -544,9 +544,10 @@ class HygieneTests(unittest.TestCase):
 
 
 def on_board(node, project=5, fields=("Status", "Subsystem", "Work Type"), assignees=1,
-             extra_items=0):
+             extra_items=0, owner="BaryonOS"):
     values = [{"name": "x", "field": {"name": f}} for f in fields]
-    nodes = [{"project": {"number": project}, "fieldValues": {"nodes": values}}]
+    nodes = [{"project": {"number": project, "owner": {"login": owner}},
+              "fieldValues": {"nodes": values}}]
     node["assignees"] = {"totalCount": assignees}
     node["projectItems"] = {"totalCount": len(nodes) + extra_items, "nodes": nodes}
     return node
@@ -585,6 +586,20 @@ class BoardHygieneTests(unittest.TestCase):
         node = on_board(open_issue(priority=None))
         node["issueFieldValues"]["totalCount"] = 25
         self.assertEqual(pc.issue_hygiene(node, 5), ([], ["priority"]))
+
+    def test_other_value_types_do_not_make_a_list_look_cut(self):
+        # A date or text value comes back as {} from the single-select fragment.
+        node = on_board(pull(), fields=())
+        node["projectItems"]["nodes"][0]["fieldValues"] = {"totalCount": 1, "nodes": [{}]}
+        self.assertEqual(pc.board_hygiene(node, 5), (["status", "subsystem", "work-type"], []))
+        node = on_board(open_issue(priority=None))
+        node["issueFieldValues"] = {"totalCount": 1, "nodes": [{}]}
+        self.assertEqual(pc.issue_hygiene(node, 5), (["priority"], []))
+
+    def test_another_organisations_project_five_does_not_count(self):
+        node = on_board(pull(), owner="SomeoneElse")
+        self.assertEqual(pc.board_hygiene(node, 5), (["project"], []))
+        self.assertEqual(pc.board_hygiene(node, 5, "SomeoneElse"), ([], []))
 
     def test_a_failing_issue_pass_keeps_the_pull_request_pass(self):
         fake = FakeGitHub([], [], [on_board(pull(number=4))])
