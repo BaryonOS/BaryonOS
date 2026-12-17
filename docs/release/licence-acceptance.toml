@@ -1,6 +1,6 @@
 # Acceptance cases LIC-17 to LIC-34 of the device-licence ADR (pull request #1196), prepared
 # by CI before a licence service exists. PREPARATION, NOT EVIDENCE: no row here has run, and
-# no criterion or score depends on this file. Read by tools/licence_acceptance.py.
+# no criterion or score depends on this file. Checked by tools/tests/test_licence_acceptance.py.
 #
 # Owner decision T-1b of 17 December 2026: degraded operation (TEMPORARILY_UNVERIFIABLE)
 # ends at 100 degraded boots or 30 calendar days since the last VALID check, whichever comes
