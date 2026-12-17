@@ -15,6 +15,7 @@ import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
 from build import M6B_CASES, M6B_FAULT_CASES, M6B_TIMEOUT_CASES
 from m6b_disk import Volume, create_volume, verify_volume
+from m6_observer import OBSERVER_CASES, observer_markers
 from run import is_success, FAIL_MARKERS
 
 FAILURES = FAIL_MARKERS + ("M6A:FAIL", "M6B:FAIL")
@@ -65,6 +66,8 @@ def case_markers(case):
                   ('M6B:RESET:ACKNOWLEDGED', 'M6B:POOL_REUSE_AFTER_ACK:PASS'))
     elif case in M6B_FAULT_CASES:
         fault = (f"M6B:INJECT:{name.removesuffix('_ERROR')}_IOERR_SNAPSHOT",)
+    else:
+        fault = observer_markers("M6B", case)
     if case in M6B_FAULT_CASES:
         fault += ("M6B:OUTCOME:UNKNOWN", "M6B:NO_REPLAY:PASS", "M6B:NO_STALE_READ:PASS")
     return BOOT + fault + (f"M6B:CASE:{name}:PASS", "M6B:SURVIVOR_PROGRESS:PASS",
@@ -75,7 +78,7 @@ def unique_markers(stdout, expected):
     prefixes = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M6B:CASE:",
                 "M6B:SURVIVOR_PROGRESS", "M6B:RESOURCES", "M6B:PASS", "M1:PASS", "M6B:CUT:", "M6A:",
                 "M6B:INJECT", "M6B:OUTCOME", "M6B:NO_REPLAY", "M6B:NO_STALE_READ",
-                "M6B:DEADLINE", "M6B:CANCEL", "M6B:POLL_LIMIT", "M6B:RESET:", "M6B:POOL_")
+                "M6B:DEADLINE", "M6B:CANCEL", "M6B:POLL_LIMIT", "M6B:RESET:", "M6B:POOL_", "M6B:OBSERVER:")
     controlled = [line for line in stdout.splitlines()
                   if any(line.startswith(p) for p in prefixes)
                   or line.startswith("M6B:") and ":PASS" in line]
@@ -83,7 +86,7 @@ def unique_markers(stdout, expected):
 
 
 def normal_success(rc, stdout, timed_out, case):
-    if case not in ("normal", "recover", "errors", "full", "corrupt") + M6B_FAULT_CASES:
+    if case not in ("normal", "recover", "errors", "full", "corrupt") + M6B_FAULT_CASES + tuple(OBSERVER_CASES):
         return False
     markers = case_markers(case)
     return (unique_markers(stdout, markers) and is_success(rc, stdout, timed_out,

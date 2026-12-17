@@ -17,7 +17,7 @@ use ui_core::{EditResult, Geometry, KeyCode, Keyboard, PixelFormat, TextLine, MA
 static INPUT_READY: AtomicBool = AtomicBool::new(false);
 static mut ROW: [u8; MAX_ROW_BYTES] = [0; MAX_ROW_BYTES];
 
-fn number(mut value: u64) {
+pub(crate) fn number(mut value: u64) {
     let mut digits = [0u8; 20];
     let mut at = digits.len();
     loop {

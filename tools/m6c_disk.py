@@ -16,6 +16,7 @@ import struct
 import uuid
 from common import BUILD, save_json, sha256
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES, outcome_valid
+from m6_observer import OBSERVER_CASES
 
 SIZE, SECTOR, FIRST, SLOTS, OBJECTS, VALUE, NAME = 65536, 512, 4, 32, 4, 128, 32
 MAGIC = b"NOSM6C02"
@@ -226,7 +227,7 @@ def state_markers(stdout: str):
 
 def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
     if case not in ("normal", "recover", "errors", "full", "corrupt", "legacy",
-                    "vm-cut-before-rename", "vm-cut-after-rename") + M6C_FAULT_CASES:
+                    "vm-cut-before-rename", "vm-cut-after-rename") + M6C_FAULT_CASES + tuple(OBSERVER_CASES):
         raise ValueError("Unknown M6c oracle case")
     data = volume.guard().read_bytes()
     low, high = FIRST*SECTOR, (FIRST+SLOTS)*SECTOR
@@ -262,7 +263,7 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
         for entry in records)
     if state is not None:
         seq, objects = state["sequence"], state["objects"]
-        if case in ("normal", "errors"):
+        if case in ("normal", "errors", *OBSERVER_CASES):
             expected = [object_summary(3, True, fixture_value(i, 3), fixture_name(i, 3))
                         if i % 2 == 0 else object_summary(2) for i in range(OBJECTS)]
             checks["expected_final_state"] = seq == 10 and objects == expected
@@ -289,15 +290,16 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
     if case in M6C_FAULT_CASES:
         checks["uncertainty_has_no_success_ack_or_replay"] = outcome_valid(stdout, case)
     if observed:
-        expected_acks = 32 if case == "full" else 10 if case in ("normal", "errors") else 0
-        expected_lists = 4 if case == "full" else 10 if case in ("normal", "errors") else 2
+        normal_flow = case in ("normal", "errors", *OBSERVER_CASES)
+        expected_acks = 32 if case == "full" else 10 if normal_flow else 0
+        expected_lists = 4 if case == "full" else 10 if normal_flow else 2
         checks["exact_mutation_ack_count"] = observed["acks"] == expected_acks
         checks["exact_catalog_reply_count"] = observed["catalog_replies"] == expected_lists
         checks["domain_revisions_exclude_foreign_mutations"] = state is not None and observed["domain_revisions"] == [
             sum(obj["revision"] for obj in state["objects"][start:start+2]) for start in (0, 2)]
-        if case in ("normal", "errors", "full"):
+        if case in ("normal", "errors", "full", *OBSERVER_CASES):
             checks["all_negative_requests_without_io"] = observed["rejected"] == {
-                "normal": 6, "errors": 80, "full": 8}[case]
+                "errors": 80, "full": 8}.get(case, 6)
     return {"scope": "independent Python v2 parser over actual synthetic 64KiB volume",
             "identity": volume.identity, "seed": volume.seed, "variant": volume.variant,
             "sha256_initial": hashlib.sha256(volume.initial).hexdigest(), "sha256_after": sha256(volume.path),

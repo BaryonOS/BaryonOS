@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "014fe3e81716db5e75779fca686fa0e53ba8cf2d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-blank-head",
+  "task": "Zero device head on disposable volume images (prerequisite of #1275, which classifies device sectors 0-3 per #1209)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. Test-harness change only: generated volume images carry zeros in device sectors 0-3 instead of canaries, and every image oracle takes its outside-scope expectation from volume_disk.outside(), so non-zero head writes stay detected. Limit: an all-zero write to sectors 0-3 is indistinguishable from the blank head; the harness canaries no longer catch it, and no runner records per-request block offsets to close that gap. Local evidence on the source commit: Python host suites, and QEMU TCG pc-q35-8.2 runs of tools/test_volume.py (M6e gate passed, 39 stages), run_images normal and run_random raw (both passed, raw exit 33). No hosted, physical or human evidence."
+}

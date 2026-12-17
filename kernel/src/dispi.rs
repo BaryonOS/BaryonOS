@@ -9,7 +9,7 @@
 //! PCI binding succeeded; any other device or mismatch is refused fail-closed.
 use crate::{
     framebuffer::{descriptor, fill_mode, mode_extent},
-    graphics::{initialize_input, poll_scancode},
+    graphics::{initialize_input, number, poll_scancode},
     serial,
 };
 use core::arch::asm;
@@ -51,21 +51,6 @@ fn write_register(index: u16, value: u16) {
         asm!("out dx, ax", in("dx") INDEX_PORT, in("ax") index, options(nomem, nostack, preserves_flags));
         asm!("out dx, ax", in("dx") DATA_PORT, in("ax") value, options(nomem, nostack, preserves_flags));
     }
-}
-
-fn number(value: u64) {
-    let mut digits = [0u8; 20];
-    let mut at = digits.len();
-    let mut rest = value;
-    loop {
-        at -= 1;
-        digits[at] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            break;
-        }
-    }
-    serial::write(&digits[at..]);
 }
 
 fn refuse(reason: &[u8]) -> ! {

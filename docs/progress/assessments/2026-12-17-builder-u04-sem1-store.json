@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "af29be16ebc2630e2eccdd18fc97e87ae2e83f59",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-sem1-store",
+  "task": "U04 S2 remainder: the compositor's per-surface SEM1 store and the derived accessibility event queue (design sections 6 and 7; N-A2 at store level, N-A9), as a pure-data module of crates/ui-core.",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. U04 stays open. ui_core::semantics::store adds SurfaceTree, which keeps the latest complete, validated SEM1 body per surface on top of the existing Assembler; a stale, incomplete or undecodable commit leaves the stored body, generation and queue untouched. It also adds Queue, the bounded 64-entry event queue with the section 7 coalescing rules: focus latest wins, value latest per node, state merged per node, structure latest per surface, window latest wins, assertive announcements drop queued polite ones, and overflow or a new epoch leaves one Resync that also absorbs later events until the broker takes it. Events are derived only from committed trees, never sent by applications. Evidence: ui-core host tests including 6 new store tests; clippy and fmt clean. No compositor, broker, capability, syscall or IPC uses the store yet; the native SEM1 channel, the broker and its 0xD5 check need kernel sessions in the window-session product profile first."
+}

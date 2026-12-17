@@ -259,6 +259,42 @@ class WindowRunnerTests(unittest.TestCase):
         import build  # tools/ is already on sys.path for run_window_session
         self.assertLessEqual({window.FEATURE, window.HIDPI_FEATURE, window.ROUTE_FEATURE}, set(build.WINDOW_FEATURES))
 
+    def test_assist_slot_matches_the_kernel_constant(self):
+        source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
+        pinned = re.findall(r"assert!\(ASSIST_SLOT == (\d+)\)", source)
+        self.assertEqual(pinned, [str(window.ASSIST_SLOT)])
+
+    def test_assist_shutdown_requires_ordered_cases_and_no_broker_pid(self):
+        # U04 S3 (#1309): host check of the harness only; no guest acceptance.
+        pid = lambda n: f"{n:020d}".encode()
+        lines = [b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", b"WINDOW:ASSIST:MANIFEST:PASS",
+                 b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT_PID:" + pid(1),
+                 b"WINDOW:INITMASK:" + pid(31), b"RES:1000:10:20:7:8:5:6", *window.ASSIST_CASES,
+                 b"SYSTEM:LOCK:LOCKED", b"WINDOW:EXIT_PID:" + pid(1), b"WINDOW:ASSIST:RETIRE:PASS",
+                 b"WINDOW:LIVE_PROCESSES:" + pid(0), b"WINDOW:LIVE_HANDLES:" + pid(0),
+                 b"WINDOW:CLEANUP:PASS", b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE"]
+        window.check_assist_shutdown(b"\n".join([*lines, b""]), 0)
+        self.assertIn(window.ASSIST_FEATURE, __import__("build").WINDOW_FEATURES)
+        self.assertEqual(window.ASSIST_CASES[-2:], (b"WINDOW:ASSIST:BAD_HANDLE:PASS",
+                                                     b"WINDOW:ASSIST:FOREIGN_CALLER:PASS"))
+        retire = lines.index(b"WINDOW:ASSIST:RETIRE:PASS")
+        cases = lines.index(window.ASSIST_CASES[0])
+        for bad in (
+                lines[:cases] + lines[cases + 1:],                       # a case is missing
+                [l for l in lines if l != b"WINDOW:ASSIST:BAD_HANDLE:PASS"],      # forged handle
+                [l for l in lines if l != b"WINDOW:ASSIST:FOREIGN_CALLER:PASS"],  # foreign caller
+                lines[:cases] + [lines[cases + 1], lines[cases]] + lines[cases + 2:],  # out of order
+                lines[:retire] + lines[retire + 1:],                     # no retirement
+                lines[:retire] + [b"WINDOW:FAULT_PID:" + pid(9)] + lines[retire:],  # broker PID
+                lines[:retire] + [b"RES:2000:10:20:8:3:5:1"] + lines[retire:],    # broker slot
+                lines[:retire] + [b"RES:2000:10:20:4:9:5:1"] + lines[retire:]):   # broker PID
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                window.check_assist_shutdown(b"\n".join([*bad, b""]), 0)
+        for options in (dict(smoke=False), dict(smoke=True, auth_shutdown=True),
+                        dict(smoke=True, keylock_shutdown=True), dict(smoke=True, scale=2)):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                window.run(timeout=100, bios_rom=None, vga_rom=None, assist_shutdown=True, **options)
+
     def test_compositor_snapshot_requires_main_shell_counters(self):
         self.assertLessEqual({"SHELL", "SHELL_READY", "INPUT"}, window.SNAPSHOT_FIELDS["COMPOSITOR"])
 
@@ -275,6 +311,22 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertGreaterEqual(len(calls), 18)
         for name, page in calls:
             self.assertEqual(int(page), code[variant[name.split("-")[0]]], name)
+
+    def test_keyboard_only_inputs_refuses_any_pointer_event(self):
+        def entry(execute, **arguments):
+            return {"request": {"execute": execute, "arguments": arguments}, "response": {}}
+        key = entry("send-key", keys=[{"type": "qcode", "data": "ret"}])
+        press = entry("input-send-event", events=[{"type": "key", "data": {"down": True}}])
+        other = entry("screendump", filename="frame.ppm")
+        self.assertTrue(window.keyboard_only_inputs([other, key, press]))
+        self.assertFalse(window.keyboard_only_inputs([other]))  # no input at all proves nothing
+        for event in ({"type": "rel", "data": {"axis": "x", "value": 4}},
+                      {"type": "abs", "data": {"axis": "y", "value": 4}},
+                      {"type": "btn", "data": {"down": True, "button": "left"}}):
+            self.assertFalse(window.keyboard_only_inputs(
+                [key, entry("input-send-event", events=[{"type": "key"}, event])]), event["type"])
+        self.assertFalse(window.keyboard_only_inputs([entry("send-key", keys=[{"type": "number", "data": 1}])]))
+        self.assertFalse(window.keyboard_only_inputs([entry("input-send-event", events=[])]))
 
     def test_kernel_activity_samples_each_compositor_counter_once(self):
         source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
