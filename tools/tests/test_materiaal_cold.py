@@ -536,6 +536,23 @@ class ProductBundleTests(unittest.TestCase):
             self.write_manifest()
             self.assertEqual(self.validate(), self.manifest)
 
+    def test_product_loader_follows_the_profile(self):
+        # #1209 slice 1: net/apps bundles carry desktop-product, older ones desktop-mode; the
+        # plain window session never takes the adaptive product loader.
+        for profile, loader, accepted in (("native-window-session-net", "desktop-product", True),
+                                          ("native-window-session-net", "desktop-mode", True),
+                                          ("native-window-session", "desktop-product", False),
+                                          ("native-window-session-net", "desktop-hidpi", False)):
+            with self.subTest(profile=profile, loader=loader):
+                self.use_profile(profile)
+                self.manifest["loader_feature"] = loader
+                self.write_manifest()
+                if accepted:
+                    self.assertEqual(self.validate(), self.manifest)
+                else:
+                    with self.assertRaisesRegex(ValueError, "probe builds are forbidden"):
+                        self.validate()
+
     def test_apps_bundle_binds_five_apps_and_twelve_processes(self):
         self.use_profile("native-window-session-apps")
         session = self.manifest["session"]
@@ -924,8 +941,8 @@ class ProductBundleTests(unittest.TestCase):
         oracle.assert_not_called()
 
     def test_each_firmware_format_boots_with_its_own_vga_device_and_no_bios_option(self):
-        # Product legs pin 4 MiB so the adaptive loader keeps 1280x720 (#1209 slice 1).
-        devices = {"ovmf-only": "VGA,vgamem_mb=4,romfile=", "legacy-seabios": "VGA,vgamem_mb=4,romfile=VGA.rom"}
+        # Each format's own launcher device: the current one pins 4 MiB (#1209 slice 1).
+        devices = {"ovmf-only": "VGA,vgamem_mb=4,romfile=", "legacy-seabios": "VGA,vgamem_mb=16,romfile=VGA.rom"}
         for firmware in ("ovmf-only", "legacy-seabios"):
             with self.subTest(firmware=firmware):
                 if firmware == "legacy-seabios":
