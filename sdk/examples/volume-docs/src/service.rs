@@ -250,9 +250,12 @@ pub extern "C" fn _start() -> ! {
     // Baryon volume on a device that also shows a signature counts as ours:
     // 0 no probe grant or failed mount, 1 refused (unmarked and foreign,
     // never formatted), 2 serving normally.
-    if probe != 0 {
-        support::put(224, if service.format_refused() { 1 } else { 2 });
-    }
+    let outcome = match (probe, service.format_refused()) {
+        (0, _) => 0,
+        (_, true) => 1,
+        (_, false) => 2,
+    };
+    support::put(224, outcome);
     let service = &mut service;
     serve(
         service,
