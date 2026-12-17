@@ -425,6 +425,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn high_contrast(&self) -> bool {
         self.settings.theme() == settings::Theme::Contrast
     }
+    /// The shown high-contrast setting once confirmed: at once without a
+    /// settings service, otherwise once a service reply is shown. The default
+    /// shown before that reply is never delivered to apps.
+    pub fn confirmed_high_contrast(&self) -> Option<bool> {
+        self.service
+            .as_ref()
+            .is_none_or(|client| client.report() & settings::SHOWN != 0)
+            .then(|| self.high_contrast())
+    }
     /// Colour roles of the trusted shell for the shown theme. Light applies
     /// only to Settings; the shell keeps dark for it.
     pub fn chrome(&self) -> Chrome {

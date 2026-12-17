@@ -1634,6 +1634,19 @@ impl Scene {
             Rect::new(0, 0, self.width, self.height)
         }
     }
+    /// The system appearance to deliver to every app: the confirmed shown value
+    /// when it differs from `delivered`, which starts `None` so a replacement
+    /// compositor also corrects apps that kept an older value. A change damages
+    /// the whole viewport: a Settings page change damages only its panel, while
+    /// the surround changes colour too.
+    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
+        let contrast = self
+            .shell
+            .confirmed_high_contrast()
+            .filter(|&contrast| delivered != Some(contrast))?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(contrast)
+    }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
