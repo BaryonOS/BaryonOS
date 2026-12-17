@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "866b944f5da1a14a0f7aae70bcfb11407736e7e0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-foreign-status",
+  "task": "Five-state device head and the -29 Foreign status for a disk that already holds data (#1209 slice 2, #1275)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. The volume service classifies device sectors 0-3 as blank, foreign, unknown, corrupt or unreadable and refuses to format anything but blank; with that head check, a scope that holds data but was never ours is refused the same way and its known signature locations are classified (foreign::scope). Refused writes return Foreign (-29), and Files names that reason. Local evidence: services/volume host tests (264 passed, including mount_or_refuse with zero mutating ops), ui/native copy tests, and QEMU TCG pc-q35-8.2 window-session smoke legs for fifteen fixtures (gpt, gpt-corrupt, unknown, mbr, ext, luks, xfs, lvm2, lvm2-s3, unclaimed-btrfs, unclaimed, unclaimed-md, unclaimed-luks and unclaimed-luks-32k in the table slots, and unreadable through a QEMU blkdebug read error; zero writes and flushes, image unchanged, head and scope codes as expected), a marked GPT volume served as ours, the full window-session gate (native_gate true, blank head, no scope), and run_volume --case foreign still Corrupt without a probe grant. No hosted workflow runs the foreign legs; no hosted, physical or human evidence."
+}

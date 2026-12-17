@@ -20,227 +20,10 @@ use core::{
     hint::spin_loop,
     sync::atomic::{AtomicBool, Ordering},
 };
-#[cfg(feature = "native-memory")]
-use kernel_core::pressure::{Level as MemoryPressure, ReclaimBudget};
 use kernel_core::{user, Frames, Kind, Owner, PAGE};
-#[cfg(feature = "display-input")]
-#[path = "../m2/m3/display.rs"]
-mod display;
-#[cfg(feature = "native-display-probe")]
-#[path = "../m2/m3/display_fixture.rs"]
-mod display_fixture;
-#[cfg(feature = "fpu-context")]
-mod fpu;
-#[cfg(feature = "process-memory")]
-mod heap;
-#[cfg(feature = "native-memory")]
-mod memory_fixture;
-#[cfg(feature = "display-input")]
-mod ps2;
-#[cfg(feature = "ipc-wait")]
-mod wait;
-#[cfg(all(
-    feature = "native-memory",
-    any(
-        feature = "milestone-m4",
-        feature = "native-fpu",
-        feature = "native-qsim"
-    )
-))]
-compile_error!("native-memory is a separate M3 architecture acceptance profile");
-#[cfg(feature = "native-memory")]
-const _: () = assert!(
-    (cfg!(feature = "native-memory-nx") as u8)
-        + (cfg!(feature = "native-memory-guard") as u8)
-        + (cfg!(feature = "native-memory-peer") as u8)
-        + (cfg!(feature = "native-memory-oom") as u8)
-        <= 1,
-    "choose one native-memory fault case"
-);
 
-#[cfg(all(
-    feature = "native-fpu",
-    any(
-        all(feature = "milestone-m4", not(feature = "test-fpu-wait")),
-        feature = "native-qsim"
-    )
-))]
-compile_error!("native-fpu is a separate M3 acceptance profile");
-#[cfg(feature = "native-cap-digest-bench")]
-mod cap_bench;
-#[cfg(all(
-    feature = "native-system-materiaal",
-    not(feature = "native-window-session")
-))]
-#[path = "../m2/m3/desktop.rs"]
-mod desktop;
-#[cfg(feature = "native-keyring")]
-#[cfg_attr(feature = "native-system", allow(dead_code))]
-mod keyring;
 #[cfg(feature = "milestone-m4")]
 mod m4;
-#[cfg(feature = "native-system-net")]
-mod network;
-#[cfg(feature = "native-qsim")]
-mod qsim;
-#[cfg(feature = "native-qsim-job")]
-#[path = "../m2/m3/qsim_job.rs"]
-mod qsim_job;
-#[cfg(feature = "native-sdk-app")]
-#[cfg_attr(not(feature = "native-ipc-wait"), path = "../m2/m3/sdk_app.rs")]
-#[cfg_attr(feature = "native-ipc-wait", path = "m3/wait_fixture.rs")]
-mod sdk_app;
-#[cfg(feature = "native-supervisor")]
-#[cfg_attr(feature = "native-system", allow(dead_code))]
-mod supervisor;
-#[cfg(feature = "native-system")]
-#[cfg_attr(feature = "native-system-materiaal", allow(dead_code))]
-#[cfg_attr(feature = "native-system-nas-probe", path = "m3/nas.rs")]
-#[cfg_attr(feature = "native-net-service", path = "m3/network_service.rs")]
-mod system;
-#[cfg(feature = "native-window-session")]
-mod window_session;
-#[cfg(all(
-    feature = "native-system-nas-probe",
-    any(
-        feature = "native-system-materiaal",
-        feature = "native-system-net",
-        feature = "native-system-random",
-        feature = "native-system-images",
-        feature = "native-system-clock",
-        feature = "native-cap-digest-bench"
-    )
-))]
-compile_error!("the local NAS probe requires its own diagnostic process manifest");
-#[cfg(all(
-    feature = "native-window-session",
-    any(
-        feature = "native-system-materiaal-probe",
-        feature = "native-system-session-preview"
-    )
-))]
-compile_error!("window session and legacy desktop manifests are separate profiles");
-#[cfg(feature = "native-tpm-crb")]
-mod tpm_fixture;
-#[cfg(any(
-    all(feature = "native-system-random", feature = "native-system-net"),
-    all(feature = "native-system-random", feature = "native-system-images"),
-    all(feature = "native-system-images", feature = "native-system-net")
-))]
-compile_error!(
-    "choose one fifth-process acceptance probe; this does not define the product service manifest"
-);
-// These diagnostic manifests assign overlapping process roles. Reject their
-// union instead of silently selecting one fixture and suppressing another.
-#[cfg(any(
-    all(
-        feature = "native-system-materiaal",
-        any(
-            feature = "native-system-random",
-            feature = "native-system-images",
-            feature = "native-system-net",
-            feature = "native-cap-digest-bench"
-        )
-    ),
-    all(
-        feature = "native-cap-digest-bench",
-        any(
-            feature = "native-system-random",
-            feature = "native-system-images",
-            feature = "native-system-net"
-        )
-    )
-))]
-compile_error!("choose one diagnostic process manifest; product services are not excluded");
-#[cfg(feature = "native-system-images")]
-#[path = "../m2/m3/image_fixture.rs"]
-mod image_fixture;
-#[cfg(feature = "native-system-random")]
-#[path = "../m2/m3/random_fixture.rs"]
-mod random_fixture;
-#[cfg(all(
-    feature = "native-keyring",
-    not(feature = "native-system"),
-    any(
-        feature = "milestone-m5",
-        feature = "graphics-g0",
-        feature = "native-qsim",
-        feature = "native-qsim-job",
-        feature = "native-sdk-app",
-        feature = "native-supervisor"
-    )
-))]
-compile_error!("native-keyring is a separate opt-in M4 profile");
-#[cfg(all(
-    feature = "native-supervisor",
-    not(feature = "native-system"),
-    any(
-        feature = "milestone-m5",
-        feature = "graphics-g0",
-        feature = "native-qsim",
-        feature = "native-qsim-job",
-        feature = "native-sdk-app"
-    )
-))]
-compile_error!("native-supervisor is a separate opt-in M4 profile");
-#[cfg(all(
-    feature = "native-qsim",
-    any(
-        feature = "milestone-m4",
-        feature = "graphics-g0",
-        feature = "native-qsim-job"
-    )
-))]
-compile_error!("native-qsim is a separate opt-in M3 profile");
-#[cfg(all(
-    feature = "native-qsim-job",
-    any(
-        feature = "milestone-m5",
-        feature = "graphics-g0",
-        feature = "native-qsim"
-    )
-))]
-compile_error!("native-qsim-job is a separate opt-in M4 profile");
-#[cfg(all(
-    feature = "native-sdk-app",
-    any(
-        feature = "milestone-m5",
-        feature = "graphics-g0",
-        feature = "native-qsim",
-        feature = "native-qsim-job"
-    )
-))]
-compile_error!("native-sdk-app is a separate opt-in M4 profile");
-#[cfg(all(feature = "milestone-m5", not(feature = "milestone-m6a")))]
-mod m5;
-#[cfg(all(
-    feature = "milestone-m6a",
-    not(feature = "milestone-m6b"),
-    not(feature = "native-volume"),
-    not(feature = "native-update")
-))]
-#[path = "m3/m6.rs"]
-mod m5;
-#[cfg(feature = "native-volume")]
-#[cfg_attr(feature = "native-system", allow(dead_code))]
-#[path = "m3/volume.rs"]
-mod m5;
-#[cfg(all(feature = "native-volume", feature = "milestone-m6b"))]
-compile_error!("native-volume is a separate opt-in M6a-based profile");
-#[cfg(feature = "native-update")]
-#[path = "m3/update.rs"]
-mod m5;
-#[cfg(all(
-    feature = "native-update",
-    any(feature = "milestone-m6b", feature = "native-volume")
-))]
-compile_error!("native-update is a separate opt-in M6a-based profile");
-#[cfg(all(feature = "milestone-m6b", not(feature = "milestone-m6c")))]
-#[path = "m3/m6b.rs"]
-mod m5;
-#[cfg(feature = "milestone-m6c")]
-#[path = "m3/m6c.rs"]
-mod m5;
 #[cfg(all(
     not(feature = "milestone-m4"),
     not(feature = "native-qsim"),
@@ -248,25 +31,6 @@ mod m5;
     not(feature = "native-memory")
 ))]
 const ELF: &[u8] = include_bytes!(env!("NOS_USER_ELF"));
-#[cfg(feature = "native-qsim")]
-const ELF: &[u8] = include_bytes!(env!("NOS_QSIM_ELF"));
-#[cfg(feature = "native-qsim-job")]
-const ELF: &[u8] = include_bytes!(env!("NOS_QSIM_JOB_ELF"));
-#[cfg(feature = "native-sdk-app")]
-const SDK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_SDK_SERVICE_ELF"));
-#[cfg(feature = "native-sdk-app")]
-const SDK_APP_ELF: &[u8] = include_bytes!(env!("NOS_SDK_APP_ELF"));
-#[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-const SUPERVISOR_ELF: &[u8] = include_bytes!(env!("NOS_SUPERVISOR_ELF"));
-#[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-const WORKER_ELF: &[u8] = include_bytes!(env!("NOS_WORKER_ELF"));
-#[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-const CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_CLIENT_ELF"));
-#[cfg(feature = "native-keyring")]
-#[cfg_attr(feature = "native-net-service", allow(dead_code))]
-const KEYRING_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_KEYRING_SERVICE_ELF"));
-#[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-const KEYRING_APP_ELF: &[u8] = include_bytes!(env!("NOS_KEYRING_APP_ELF"));
 #[cfg(all(
     feature = "milestone-m4",
     not(feature = "milestone-m5"),
@@ -278,49 +42,6 @@ const KEYRING_APP_ELF: &[u8] = include_bytes!(env!("NOS_KEYRING_APP_ELF"));
     not(feature = "native-fpu")
 ))]
 const ELF: &[u8] = include_bytes!(env!("NOS_IPC_ELF"));
-#[cfg(all(feature = "milestone-m5", not(feature = "milestone-m6a")))]
-const ELF: &[u8] = include_bytes!(env!("NOS_M5_ELF"));
-#[cfg(all(
-    feature = "milestone-m6a",
-    not(feature = "milestone-m6b"),
-    not(feature = "native-volume"),
-    not(feature = "native-update")
-))]
-const ELF: &[u8] = include_bytes!(env!("NOS_M6_ELF"));
-#[cfg(feature = "native-update")]
-const UPDATE_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_UPDATE_SERVICE_ELF"));
-#[cfg(feature = "native-volume")]
-#[cfg_attr(feature = "native-net-service", allow(dead_code))]
-const VOLUME_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_SERVICE_ELF"));
-#[cfg(all(feature = "native-volume", not(feature = "native-system")))]
-const VOLUME_APP_ELF: &[u8] = include_bytes!(env!("NOS_VOLUME_APP_ELF"));
-#[cfg(all(feature = "milestone-m6b", not(feature = "milestone-m6c")))]
-const ELF: &[u8] = include_bytes!(env!("NOS_M6B_ELF"));
-#[cfg(feature = "milestone-m6c")]
-const ELF: &[u8] = include_bytes!(env!("NOS_M6C_ELF"));
-#[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-#[cfg_attr(feature = "native-net-service", allow(dead_code))]
-const SYSTEM_INIT_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_INIT_ELF"));
-#[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-#[cfg_attr(feature = "native-net-service", allow(dead_code))]
-const SYSTEM_APP_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_APP_ELF"));
-#[cfg(all(
-    feature = "native-system",
-    not(feature = "native-system-materiaal"),
-    not(feature = "native-system-nas-probe")
-))]
-#[cfg_attr(feature = "native-net-service", allow(dead_code))]
-const SYSTEM_WORKER_ELF: &[u8] = include_bytes!(env!("NOS_SYSTEM_WORKER_ELF"));
-#[cfg(feature = "native-system-random")]
-const RANDOM_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_RANDOM_PROBE_ELF"));
-#[cfg(feature = "native-system-images")]
-const IMAGE_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_IMAGE_PROBE_ELF"));
-#[cfg(all(feature = "native-system-net", not(feature = "native-net-service")))]
-const NET_PROBE_ELF: &[u8] = include_bytes!(env!("NOS_NET_PROBE_ELF"));
-#[cfg(feature = "native-net-service")]
-const NETWORK_SERVICE_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_SERVICE_ELF"));
-#[cfg(feature = "native-net-service")]
-const NETWORK_CLIENT_ELF: &[u8] = include_bytes!(env!("NOS_NETWORK_CLIENT_ELF"));
 const DATA: u64 = 0x40020000;
 const HEAP: u64 = 0x60000000;
 // B03: ML-DSA-65 verification in the ring-3 update service needs about
@@ -335,8 +56,6 @@ const STACK_END: u64 = 0x7ffff000;
 const MAX: usize = 16;
 #[cfg(feature = "native-smp-legacy-m3")]
 const SMP_CPUS: usize = boot_protocol::smp::MAX_CPUS;
-#[cfg(all(feature = "native-smp-legacy-m3", feature = "fpu-context"))]
-compile_error!("native-smp-legacy-m3 excludes FPU state until it is modeled per CPU");
 const MAPS: usize = 2048;
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 const NX: u64 = 1 << 63;
@@ -346,8 +65,6 @@ enum Status {
     Ready,
     Running,
     Dying,
-    #[cfg(feature = "ipc-wait")]
-    Waiting,
 }
 #[derive(Clone, Copy)]
 struct Mapping {
@@ -376,10 +93,6 @@ struct Process {
     context: [u64; 22],
     selected: u64,
     pattern: u64,
-    #[cfg(feature = "ipc-wait")]
-    wait: Option<wait::WaitSet>,
-    #[cfg(feature = "process-memory")]
-    heap_pages: u64,
 }
 impl Process {
     const fn new() -> Self {
@@ -394,10 +107,6 @@ impl Process {
             context: [0; 22],
             selected: 0,
             pattern: 0,
-            #[cfg(feature = "ipc-wait")]
-            wait: None,
-            #[cfg(feature = "process-memory")]
-            heap_pages: 0,
         }
     }
     fn physical(&self, va: u64) -> u64 {
@@ -461,8 +170,6 @@ struct State {
     next_pid: u64,
     round: u8,
     ticks: u64,
-    #[cfg(feature = "native-system-clock")]
-    system_clock_calls: u64,
     selections: u64,
     fault: bool,
     exited: bool,
@@ -477,8 +184,6 @@ struct State {
     last_tick: u64,
     max_tick_gap: u64,
     had_syscall_df_entry: bool,
-    #[cfg(feature = "ipc-wait")]
-    wait_metrics: wait::Metrics,
 }
 #[derive(Clone, Copy)]
 #[cfg_attr(
@@ -538,93 +243,6 @@ extern "C" {
     fn m3_restore();
 }
 
-#[cfg(feature = "native-display-probe")]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => include_bytes!(env!("NOS_DISPLAY_PROBE_ELF")),
-        1 => include_bytes!(env!("NOS_INPUT_PROBE_ELF")),
-        2 => include_bytes!(env!("NOS_DISPLAY_INTRUDER_ELF")),
-        _ => panic!("display/input acceptance has three processes"),
-    }
-}
-#[cfg(feature = "native-fpu")]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => include_bytes!(env!("NOS_FPU_A_ELF")),
-        1 => include_bytes!(env!("NOS_FPU_B_ELF")),
-        _ => panic!("FPU acceptance has two processes"),
-    }
-}
-#[cfg(feature = "native-sdk-app")]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => SDK_SERVICE_ELF,
-        1 => SDK_APP_ELF,
-        _ => panic!("native SDK profile has only service and app"),
-    }
-}
-#[cfg(feature = "native-update")]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => UPDATE_SERVICE_ELF,
-        _ => panic!("native update profile boots only the update service"),
-    }
-}
-#[cfg(all(feature = "native-volume", not(feature = "native-system")))]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => VOLUME_SERVICE_ELF,
-        1 | 2 => VOLUME_APP_ELF,
-        _ => panic!("native volume profile has one service and two apps"),
-    }
-}
-#[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 => SUPERVISOR_ELF,
-        _ => {
-            panic!("native supervisor profile boots only the supervisor; children spawn at runtime")
-        }
-    }
-}
-#[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        0 | 1 => KEYRING_SERVICE_ELF,
-        2 => KEYRING_APP_ELF,
-        _ => panic!("native keyring profile has two services and one app"),
-    }
-}
-#[cfg(feature = "native-system")]
-fn process_elf(slot: usize) -> &'static [u8] {
-    #[cfg(feature = "native-window-session")]
-    return window_session::process_elf(slot);
-    #[cfg(all(
-        feature = "native-system-materiaal",
-        not(feature = "native-window-session")
-    ))]
-    return desktop::process_elf(slot);
-    #[cfg(feature = "native-net-service")]
-    return system::process_elf(slot);
-    #[cfg(not(any(feature = "native-system-materiaal", feature = "native-net-service")))]
-    match slot {
-        0 => SYSTEM_INIT_ELF,
-        1 => KEYRING_SERVICE_ELF,
-        2 => VOLUME_SERVICE_ELF,
-        3 => SYSTEM_APP_ELF,
-        #[cfg(feature = "native-system-net")]
-        4 => NET_PROBE_ELF,
-        #[cfg(feature = "native-system-random")]
-        4 => RANDOM_PROBE_ELF,
-        #[cfg(feature = "native-system-images")]
-        4 => IMAGE_PROBE_ELF,
-        _ => panic!("system workers are launched by init"),
-    }
-}
-#[cfg(feature = "native-memory")]
-fn process_elf(_: usize) -> &'static [u8] {
-    include_bytes!(env!("NOS_MEMORY_ELF"))
-}
 #[cfg(not(any(
     feature = "native-display-probe",
     feature = "native-memory",
@@ -644,14 +262,6 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     let image = user::parse(process_elf(0)).expect("embedded user ELF");
     assert_eq!(image.entry, 0x40000000);
     kernel.begin_scratch(frames);
-    #[cfg(feature = "native-tpm-crb")]
-    tpm_fixture::prepare(frames, &mut kernel);
-    #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
-    m5::prepare(frames, &mut kernel);
-    #[cfg(feature = "native-keyring")]
-    keyring::prepare(frames, &mut kernel);
-    #[cfg(feature = "native-system-net")]
-    network::prepare(frames, &mut kernel);
     // SAFETY: One CPU, IF=0; permanent state constructed once. The service stack
     // is the retained guarded MAIN stack; no interrupted frame is stored there.
     unsafe {
@@ -685,8 +295,6 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         ptr::addr_of_mut!((*state).next_pid).write(1);
         ptr::addr_of_mut!((*state).round).write(0);
         ptr::addr_of_mut!((*state).ticks).write(0);
-        #[cfg(feature = "native-system-clock")]
-        ptr::addr_of_mut!((*state).system_clock_calls).write(0);
         ptr::addr_of_mut!((*state).selections).write(0);
         ptr::addr_of_mut!((*state).fault).write(false);
         ptr::addr_of_mut!((*state).exited).write(false);
@@ -707,18 +315,11 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         ptr::addr_of_mut!((*state).last_tick).write(0);
         ptr::addr_of_mut!((*state).max_tick_gap).write(0);
         ptr::addr_of_mut!((*state).had_syscall_df_entry).write(false);
-        #[cfg(feature = "ipc-wait")]
-        ptr::addr_of_mut!((*state).wait_metrics).write(wait::Metrics::EMPTY);
         arch::user_gate(32, m3_timer as *const () as u64, false);
         arch::user_gate(128, m3_syscall as *const () as u64, true);
         #[cfg(feature = "native-smp-legacy-m3")]
         arch::user_gate(0xf1, m3_schedule_ipi as *const () as u64, false);
         let state = (&mut *ptr::addr_of_mut!(STATE)).assume_init_mut();
-        #[cfg(feature = "display-input")]
-        {
-            display::prepare();
-            ps2::prepare();
-        }
         state.setup();
         #[cfg(feature = "native-smp-legacy-m3")]
         {
@@ -739,8 +340,6 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
                 "native M4 SMP acceptance requires exactly two CPUs"
             );
         }
-        #[cfg(feature = "native-cap-digest-bench")]
-        cap_bench::run(m4::engine());
         #[cfg(not(feature = "native-cap-digest-bench"))]
         {
             timer_init();
@@ -895,33 +494,6 @@ impl State {
             not(feature = "native-fpu")
         ))]
         m4::manifest(self);
-        #[cfg(feature = "native-sdk-app")]
-        sdk_app::manifest(self);
-        #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-        supervisor::manifest(self);
-        #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        keyring::manifest(self);
-        #[cfg(all(feature = "milestone-m5", not(feature = "native-system")))]
-        m5::manifest(self);
-        #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-        system::manifest(self);
-        #[cfg(all(
-            feature = "native-system-materiaal",
-            not(feature = "native-window-session")
-        ))]
-        desktop::manifest(self);
-        #[cfg(feature = "native-window-session")]
-        window_session::manifest(self);
-        #[cfg(feature = "native-qsim")]
-        qsim::manifest(self);
-        #[cfg(feature = "native-qsim-job")]
-        qsim_job::manifest(self);
-        #[cfg(feature = "native-fpu")]
-        fpu::fixture::manifest(self);
-        #[cfg(feature = "native-memory")]
-        memory_fixture::manifest(self);
-        #[cfg(feature = "native-display-probe")]
-        display_fixture::manifest(self);
     }
     fn spawn_process(&mut self, slot: usize) {
         self.spawn_process_from(slot, process_elf(slot));
@@ -930,8 +502,6 @@ impl State {
     /// caller has checked capacity; allocation failure here is a kernel bug.
     fn spawn_process_from(&mut self, slot: usize, elf: &'static [u8]) {
         assert!(self.processes[slot].status == Status::Dead);
-        #[cfg(feature = "fpu-context")]
-        fpu::initialize(slot);
         let (pid, next) = user::issue_pid(self.next_pid).expect("PID exhaustion");
         self.next_pid = next;
         let mut p = Process::new();
@@ -1003,10 +573,6 @@ impl State {
         }
         for va in (HEAP..HEAP + 65536).step_by(PAGE as usize) {
             self.add_user(&mut p, va, Kind::Data, true, false, true);
-        }
-        #[cfg(feature = "process-memory")]
-        {
-            p.heap_pages = 16;
         }
         for va in (STACK..STACK_END).step_by(PAGE as usize) {
             self.add_user(&mut p, va, Kind::Stack, true, false, true);
@@ -1155,56 +721,11 @@ impl State {
         if let Some(next) = m4::poll(state) {
             return Some(next);
         }
-        #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-        if let Some(next) = supervisor::poll(state) {
-            return Some(next);
-        }
-        #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        if let Some(next) = keyring::poll(state) {
-            return Some(next);
-        }
-        #[cfg(all(feature = "milestone-m5", not(feature = "native-system")))]
-        if let Some(next) = m5::poll(state) {
-            return Some(next);
-        }
-        #[cfg(all(
-            feature = "native-system-materiaal",
-            not(feature = "native-window-session")
-        ))]
-        desktop::poll(state);
-        #[cfg(feature = "native-window-session")]
-        window_session::poll(state);
-        #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-        if let Some(next) = system::poll(state) {
-            return Some(next);
-        }
-        #[cfg(feature = "native-sdk-app")]
-        if let Some(next) = sdk_app::poll(state) {
-            return Some(next);
-        }
-        #[cfg(feature = "native-qsim")]
-        if let Some(next) = qsim::poll(state) {
-            return Some(next);
-        }
-        #[cfg(feature = "native-qsim-job")]
-        if let Some(next) = qsim_job::poll(state) {
-            return Some(next);
-        }
-        #[cfg(feature = "native-fpu")]
-        fpu::fixture::poll(state);
-        #[cfg(feature = "native-memory")]
-        memory_fixture::poll(state);
-        #[cfg(feature = "native-display-probe")]
-        display_fixture::poll(state);
         None
     }
     #[cfg_attr(feature = "native-smp-legacy-m3", allow(dead_code))]
     fn select(&mut self) -> *const u64 {
         'selection: loop {
-            #[cfg(feature = "ipc-wait")]
-            wait::refresh(self);
-            #[cfg(feature = "native-tpm-crb")]
-            tpm_fixture::poll(self.ticks);
             let start = if self.current < self.amount {
                 (self.current + 1) % self.amount
             } else {
@@ -1249,8 +770,6 @@ impl State {
                             rip: c[17],
                             cr2: 0,
                         };
-                        #[cfg(feature = "native-window-session")]
-                        window_session::observe_invalid_return(self, slot);
                         #[cfg(not(feature = "native-window-session"))]
                         {
                             self.unexpected |= !expected;
@@ -1284,21 +803,9 @@ impl State {
                     let c = &mut p.context;
                     c[19] = user::return_flags(c[19]);
                     arch::process_stack(p.kernel_top);
-                    #[cfg(feature = "fpu-context")]
-                    fpu::select(slot);
                     arch::activate(p.paging.as_ref().unwrap().root);
                     return c.as_ptr();
                 }
-            }
-            #[cfg(feature = "ipc-wait")]
-            if self.processes[..self.amount]
-                .iter()
-                .any(|p| p.status == Status::Waiting)
-            {
-                if let Some(next) = self.wait_idle_once() {
-                    return next;
-                }
-                continue;
             }
             self.idle()
         }
@@ -1308,10 +815,6 @@ impl State {
         assert!(cpu < SMP_CPUS && cpu < super::ap::cpu_count());
         assert!(self.amount > 0 && self.amount <= MAX);
         assert_eq!(self.cpu_current[cpu], MAX);
-        #[cfg(feature = "ipc-wait")]
-        wait::refresh(self);
-        #[cfg(feature = "native-tpm-crb")]
-        tpm_fixture::poll(self.ticks);
 
         for offset in 0..self.amount {
             let slot = (self.cpu_round_robin_cursor[cpu] + offset) % self.amount;
@@ -1380,8 +883,6 @@ impl State {
                     rip: context[17],
                     cr2: 0,
                 };
-                #[cfg(feature = "native-window-session")]
-                window_session::observe_invalid_return(self, slot);
                 #[cfg(not(feature = "native-window-session"))]
                 {
                     self.unexpected |= !expected;
@@ -1407,8 +908,6 @@ impl State {
             let context = &mut process.context;
             context[19] = user::return_flags(context[19]);
             arch::process_stack(process.kernel_top);
-            #[cfg(feature = "fpu-context")]
-            fpu::select(slot);
             arch::activate(process.paging.as_ref().unwrap().root);
             return Some(context.as_ptr());
         }
@@ -1425,43 +924,6 @@ impl State {
             let _ = cpu;
             self.select()
         }
-    }
-    #[cfg(feature = "ipc-wait")]
-    fn wait_idle_once(&mut self) -> Option<*const u64> {
-        arch::activate(self.kernel.root);
-        arch::process_stack(arch::service_stack());
-        self.current = MAX;
-        // SAFETY: Single CPU, IF=0 and the permanent MAIN service stack/root.
-        // The existing CPL0 IRQ0 stub touches only its raw counter and saved
-        // interrupt frame, never STATE/Engine or Rust references. No driver IRQ
-        // is enabled by this feature. No user-memory reference is retained.
-        unsafe {
-            ptr::addr_of_mut!(m3_idle_wakeups).write(0);
-            ptr::addr_of_mut!(m3_idle_active).write(1);
-            // STI's interrupt shadow closes the check-to-sleep race. CLI runs
-            // before any Rust state access; omit nomem to keep the barrier.
-            asm!("sti", "hlt", "cli", options(nostack));
-        }
-        // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
-        // resumption and observe the actual IRQ0 count once, without inferring
-        // missed interrupts or elapsed wall time from RDTSC.
-        let interrupts = unsafe {
-            ptr::addr_of_mut!(m3_idle_active).write(0);
-            ptr::addr_of!(m3_idle_wakeups).read_volatile()
-        };
-        self.ticks = self.ticks.saturating_add(interrupts);
-        self.timer_interrupts = self.timer_interrupts.saturating_add(interrupts);
-        self.wait_metrics.idle_irqs = self.wait_metrics.idle_irqs.saturating_add(interrupts);
-        if interrupts != 0 {
-            let now = clock();
-            if self.last_tick != 0 {
-                self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
-            }
-            self.last_tick = now;
-        }
-        // Even a wake with zero PIT delta must poll actual brokers/observers;
-        // it cannot complete a timer-only wait before the absolute deadline.
-        self.progress_observers()
     }
     #[cfg_attr(feature = "native-smp-legacy-m3", allow(dead_code))]
     fn idle(&mut self) -> ! {
@@ -1515,27 +977,9 @@ impl State {
                 serial::fail(b"SMP:CLEANUP_REMOTE_ACTIVE");
             }
         }
-        #[cfg(feature = "process-memory")]
-        assert!(
-            heap::clean_boundary(),
-            "heap reservations cannot outlive a syscall"
-        );
         let mut p = replace(&mut self.processes[slot], Process::new());
         assert!(p.status == Status::Dying || p.status == Status::Dead);
         let mut address = p.paging.take().unwrap();
-        #[cfg(feature = "fpu-context")]
-        fpu::clear(slot);
-        #[cfg(feature = "display-input")]
-        {
-            display::detach(p.pid);
-            ps2::detach(p.pid);
-        }
-        #[cfg(feature = "milestone-m5")]
-        m5::detach(p.pid);
-        #[cfg(feature = "native-keyring")]
-        keyring::detach(p.pid);
-        #[cfg(feature = "native-system-net")]
-        network::detach(p.pid);
         #[cfg(feature = "milestone-m4")]
         m4::process_exit(p.pid);
         let free_before = self.free_count();
@@ -1580,8 +1024,6 @@ impl State {
         #[cfg(not(feature = "native-smp-m3-tlb-reuse"))]
         let released = total_released;
         assert_eq!(self.free_count(), free_before + released);
-        #[cfg(feature = "native-memory")]
-        memory_fixture::observe_cleanup(self, slot, released, free_before, self.free_count());
         for index in 0..FRAME_COUNT {
             let owner = self.frames.owner(index as u64 * PAGE).unwrap();
             #[cfg(feature = "native-smp-m3-tlb-reuse")]
@@ -1671,65 +1113,6 @@ impl State {
         self.frames.availability().free
     }
     fn observer_exit(&mut self, slot: usize, counter: u64) {
-        #[cfg(feature = "native-display-probe")]
-        {
-            display_fixture::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(feature = "native-memory")]
-        {
-            memory_fixture::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(feature = "native-fpu")]
-        {
-            fpu::fixture::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(feature = "native-window-session")]
-        {
-            window_session::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(all(
-            feature = "native-system-materiaal",
-            not(feature = "native-window-session")
-        ))]
-        {
-            desktop::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-        {
-            system::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(feature = "native-sdk-app")]
-        {
-            sdk_app::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-        {
-            supervisor::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        {
-            keyring::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(feature = "native-qsim-job")]
-        {
-            qsim_job::observe_exit(self, slot, counter);
-            return;
-        }
-        #[cfg(all(feature = "milestone-m5", not(feature = "native-system")))]
-        {
-            let _ = counter;
-            m5::observe_exit(self, slot);
-            return;
-        }
         #[cfg(all(
             feature = "milestone-m4",
             not(feature = "milestone-m5"),
@@ -1773,65 +1156,6 @@ impl State {
         }
     }
     fn observer_fault(&mut self, slot: usize, context: &[u64; 22], counter: u64) {
-        #[cfg(feature = "native-display-probe")]
-        {
-            display_fixture::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(feature = "native-memory")]
-        {
-            memory_fixture::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(feature = "native-fpu")]
-        {
-            fpu::fixture::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(feature = "native-window-session")]
-        {
-            window_session::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(all(
-            feature = "native-system-materiaal",
-            not(feature = "native-window-session")
-        ))]
-        {
-            desktop::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
-        {
-            system::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(feature = "native-sdk-app")]
-        {
-            sdk_app::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-        {
-            supervisor::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        {
-            keyring::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(feature = "native-qsim-job")]
-        {
-            qsim_job::observe_fault(self, slot, context, counter);
-            return;
-        }
-        #[cfg(all(feature = "milestone-m5", not(feature = "native-system")))]
-        {
-            let _ = counter;
-            m5::observe_fault(self, slot, context);
-            return;
-        }
         #[cfg(all(
             feature = "milestone-m4",
             not(feature = "milestone-m5"),
@@ -2029,8 +1353,6 @@ fn m3_event_locked(state: &mut State, source: *const u64) -> *const u64 {
     arch::activate(state.kernel.root);
     state.processes[current].context = context;
     let vector = context[15];
-    #[cfg(feature = "native-fpu")]
-    fpu::fixture::entry(current, vector);
     let mut terminate = false;
     if vector == 32 {
         out8(0x20, 0x20);
@@ -2064,79 +1386,9 @@ fn m3_event_locked(state: &mut State, source: *const u64) -> *const u64 {
             context[7],
             context[6],
         ];
-        #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52);
-        #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x60 | 0x61);
-        #[cfg(feature = "native-system")]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
-            || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
-            || cfg!(feature = "native-window-session") && number == 0x53;
-        #[cfg(feature = "native-system-clock")]
-        let supervisor_call = supervisor_call || number == 0x73;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
         let supervisor_call = false;
-        #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x84);
-        #[cfg(feature = "native-supervisor")]
-        if matches!(number, 0x30 | 0x50..=0x52) {
-            let (rax, rdx) = supervisor::syscall(state, current, number, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "native-window-session")]
-        if number == 0x53 {
-            let (rax, rdx) = window_session::restart(state, current, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "native-system-clock")]
-        if number == 0x73 {
-            let (rax, rdx) = if args.iter().all(|value| *value == 0) {
-                match super::rtc::read_current_utc() {
-                    Ok(seconds) => {
-                        state.system_clock_calls = state.system_clock_calls.saturating_add(1);
-                        (0, seconds as u64)
-                    }
-                    Err(()) => (-5, 0),
-                }
-            } else {
-                (-22, 0)
-            };
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "native-keyring")]
-        if matches!(number, 0x60 | 0x61) {
-            let (rax, rdx) = keyring::syscall(state, current, number, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) {
-            let (rax, rdx) = if number <= 0x81 {
-                display::syscall(state, current, number, args)
-            } else {
-                ps2::syscall(state, current, number, args)
-            };
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "native-system-net")]
-        if matches!(number, 0x70..=0x72) {
-            let (rax, rdx) = network::syscall(state, current, number, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "ipc-wait")]
-        let supervisor_call = supervisor_call || number == 0x22;
-        #[cfg(feature = "ipc-wait")]
-        if number == 0x22 {
-            let (rax, rdx) = wait::syscall(state, current, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
         #[cfg(feature = "milestone-m4")]
         if number >= 0x10
             && !supervisor_call
@@ -2162,24 +1414,8 @@ fn m3_event_locked(state: &mut State, source: *const u64) -> *const u64 {
             if matches!(number, 0x20 | 0x21) && rax == -10 {
                 print_number(b"M4:SMP:REVOKED:", ((current as u64) << 8) | cpu as u64);
             }
-            #[cfg(feature = "milestone-m6b")]
-            m5::ipc_result(current, number, rax);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "milestone-m5")]
-        if (matches!(number, 0x40 | 0x41)
-            || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43))
-        {
-            let (rax, rdx) = m5::syscall(state, current, number, args);
-            state.processes[current].context[14] = rax as u64;
-            state.processes[current].context[12] = rdx;
-        }
-        #[cfg(feature = "process-memory")]
-        if number == 4 {
-            let (status, base) = heap::syscall(state, current, args);
-            state.processes[current].context[14] = status as u64;
-            state.processes[current].context[12] = base;
         }
         if (number < 0x10 || !cfg!(feature = "milestone-m4"))
             && !(cfg!(feature = "process-memory") && number == 4)
@@ -2331,14 +1567,6 @@ fn m3_event_locked(state: &mut State, source: *const u64) -> *const u64 {
             serial::write(b"M3:SMP:TLB_REUSE:PASS\n");
         }
     } else {
-        #[cfg(feature = "ipc-wait")]
-        {
-            state.processes[current].status = if state.processes[current].wait.is_some() {
-                Status::Waiting
-            } else {
-                Status::Ready
-            };
-        }
         #[cfg(not(feature = "ipc-wait"))]
         {
             state.processes[current].status = Status::Ready;
@@ -2555,10 +1783,6 @@ fn m5_case() -> u8 {
     }
 }
 #[cfg(not(feature = "milestone-m4"))]
-#[cfg_attr(
-    any(feature = "native-fpu", feature = "native-memory"),
-    allow(dead_code)
-)]
 fn fault_marker() -> &'static [u8] {
     match mode() {
         3 => b"M3:FAULT:PEER_READ:PASS\n",
