@@ -80,21 +80,10 @@ fn interrupts_disabled() -> bool {
 
 #[cfg(feature = "native-rtc")]
 fn number(value: i64) {
-    let mut digits = [0u8; 20];
-    let mut n = value.unsigned_abs();
-    let mut at = digits.len();
-    loop {
-        at -= 1;
-        digits[at] = b'0' + (n % 10) as u8;
-        n /= 10;
-        if n == 0 {
-            break;
-        }
-    }
     if value < 0 {
         serial::write(b"-");
     }
-    serial::write(&digits[at..]);
+    serial::decimal(value.unsigned_abs());
 }
 
 #[cfg(feature = "native-system-clock")]
