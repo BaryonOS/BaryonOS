@@ -21,7 +21,7 @@ def rust_test_id() -> bytes:
 class DestServiceFeatureGate(unittest.TestCase):
     def test_dest_negative_profiles_are_single_feature_builds(self):
         negative = ("test-volume-dest-format-red", "test-volume-dest-format-revoke",
-                    "test-volume-dest-format-closed")
+                    "test-volume-dest-format-closed", "test-volume-dest-grant-once-red")
         for profile in negative:
             build.validate_dest_negative_profile(profile)
             with self.subTest(profile=profile), self.assertRaisesRegex(
@@ -36,7 +36,8 @@ class DestServiceFeatureGate(unittest.TestCase):
 
     def test_loss_code_is_only_in_the_two_negative_dialog_builds(self):
         base = "destination-native/test-dest-id"
-        for profile in ("test-volume-dest-format", "test-volume-dest-format-red"):
+        for profile in ("test-volume-dest-format", "test-volume-dest-format-red",
+                        "test-volume-dest-grant-once", "test-volume-dest-grant-once-red"):
             self.assertEqual(build.dest_example_features(profile), base)
         for profile in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
             self.assertEqual(build.dest_example_features(profile), base + ",facility-loss-test")

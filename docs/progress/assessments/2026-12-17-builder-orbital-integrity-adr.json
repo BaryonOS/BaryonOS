@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "cd7c4319c26395b0104c1292b6eec3c85a4c31a0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-integrity-adr",
+  "task": "Builder: ADR recording the project-owner decision of 17 December 2026 that Orbital v2 is the exclusive design system, with a permanent design integrity gate and release acceptance condition",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Governance only: a new ADR, a binding block in DESIGN-SYSTEM.md and a release acceptance condition in FULL-TEST-RELEASE.md. No code, no gate implementation and no criterion, rubric or weight change; design integrity is a mandatory acceptance condition that adds no points."
+}
