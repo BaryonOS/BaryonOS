@@ -1012,7 +1012,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 elif foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
                     # submitted no write or flush. The kernel keeps requiring that
-                    # on every poll, so three more snapshots must pass before quit;
+                    # on every poll, so three more polls must pass before quit;
                     # the image is compared after exit.
                     pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
                     scope_codes = [volume_disk.SCOPE_CODES[foreign_disk]] if foreign_disk in volume_disk.SCOPE_CODES else []
@@ -1023,8 +1023,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                             or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
                             or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
                         raise ValueError("Foreign device report is not a single zero-write refusal")
-                    raw = observe("foreign refusal held", lambda raw: raw.count(
-                        b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
+                    # Snapshots only follow compositor activity and the startup commits
+                    # end on their own, so three acknowledged pointer steps force three
+                    # more polls (each re-checks zero writes) instead of racing that burst.
+                    for _ in range(3):
+                        before = comp(raw).get("INPUT", 0)
+                        control.command("input-send-event", {"events": [
+                            {"type": "rel", "data": {"axis": "x", "value": 1}}]})
+                        raw = observe("foreign refusal held",
+                                      lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
+                                      timeout_s=30)
                     report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
