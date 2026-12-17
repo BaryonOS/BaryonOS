@@ -1,6 +1,6 @@
 {
   "date": "2026-12-17",
-  "source_commit": "382e9da049531641892050b69b29ae21e877fc13",
+  "source_commit": "c4802405e582bd6bdece8e991803e7d5c4cccc03",
   "assessment_basis": "parent_commit",
   "branch": "claude/b04-policy-binding",
   "task": "B04 TEST policy binding: anchor the policy by version and body digest, require validate_successor lineage from the anchored predecessor, and require a verify_bound_image binding of the chosen slot image to the active policy",
