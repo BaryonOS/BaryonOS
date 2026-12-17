@@ -2584,6 +2584,21 @@ revises C665's identity cases for the product: never silently trusted, fail
 closed, restricted verified recovery preferred over a halt. This ADR's text
 changes before its C665 contract does. It is unchanged for its TEST profile.
 
+**Amendment, 17 December 2026 (Builder; proposed, takes effect when the owner
+accepts [ADR-B03-PRODUCT-TPM-20261217](decisions/ADR-B03-PRODUCT-TPM-20261217.md)):
+revised C665 behaviour for the product.** This records item C of the owner's
+evening amendment here, before the C665 contract text in REL-05 changes.
+- An unknown, replaced, reset or unverifiable TPM never becomes trusted. Every
+  operation that depends on the enrolled identity fails closed.
+- Instead of the halt, the product loader boots a separately signed,
+  restricted recovery environment at or above a recovery floor that does not
+  depend on the TPM. If none verifies, it halts with `BOOT:RECOVERY:REQUIRED`
+  and writes nothing.
+- A missing or malfunctioning TPM boots the floor slot only, and never a slot
+  above it. Wherever TCG2 is present, PCR 13 must be extended before
+  handover; a failed extend keeps the halt.
+- The TEST/QEMU/swtpm profiles keep this ADR's halts unchanged.
+
 ## ADR-SPECIALIST-TEAM-20261125 — Permanent specialists A, P, L and R; handoffs, naming and context rotation
 
 **Status:** decided by the project owner on 25 November 2026. The owner gave the
