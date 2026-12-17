@@ -1097,7 +1097,7 @@ jobs:
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
-          python3 -B -u tools/run_window_session_net.py --case relink --timeout 600 \
+          python3 -B -u tools/run_window_session_net.py --case relink \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
