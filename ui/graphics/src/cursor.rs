@@ -271,11 +271,31 @@ mod tests {
 
     #[test]
     fn one_tone_reaches_three_to_one_on_greys_and_primaries() {
-        // WCAG 2.2 SC 1.4.11 (non-text contrast, 3:1), used as guidance.
-        for v in 0..=255u32 {
-            for back in [v * 0x010101, v << 16, v << 8, v] {
-                let best = ratio(ORBITAL.ink, back).max(ratio(ORBITAL.halo, back));
-                assert!(best >= 3.0, "background {back:06x}: {best}");
+        // WCAG 2.2 SC 1.4.11 (non-text contrast, 3:1), used as guidance. The
+        // window session draws ORBITAL; ui/native draws each theme's text on
+        // surface, so every shipped palette must meet the same rule.
+        use crate::theme;
+        let pairs = [ORBITAL]
+            .into_iter()
+            .chain(
+                [
+                    theme::MATERIAAL,
+                    theme::HIGH_CONTRAST,
+                    theme::ORBITAAL_DARK,
+                    theme::ORBITAAL_LIGHT,
+                    theme::ORBITAAL_CONTRAST,
+                ]
+                .map(|p| Style {
+                    ink: p.text,
+                    halo: p.surface,
+                }),
+            );
+        for style in pairs {
+            for v in 0..=255u32 {
+                for back in [v * 0x010101, v << 16, v << 8, v] {
+                    let best = ratio(style.ink, back).max(ratio(style.halo, back));
+                    assert!(best >= 3.0, "{style:?} on {back:06x}: {best}");
+                }
             }
         }
     }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "05621bfd4dfa49aba425cec29b678f453aa61788",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-cursor-system",
+  "task": "Orbital v2 cursor system slice 1 (owner directive 17 Dec 2026, #1286): canonical geometry, one native rasteriser, integration in ui/native and the window-session compositor, spec and ADR-CURSOR-ROLES-20261217 (proposed).",
+  "previous_score": 49,
+  "summary": "U02 and U04 stay open and the score stays 49. Host evidence only: ui/graphics (cursor hotspot at seven scales, bounds, per-tile clipping equals the full cursor, 3:1 contrast for the Orbital pair and every shipped theme's text-on-surface pair), ui/native and window-session suites pass, plus a drift test for the generated geometry. Only the default role is built; the other roles, settings, the app role interface, the native QEMU screenshot gate and overhead measurement are open. No physical, human or hosted native evidence."
+}
