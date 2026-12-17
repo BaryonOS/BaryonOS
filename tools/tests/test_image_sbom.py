@@ -117,6 +117,37 @@ class ImageSbomTests(unittest.TestCase):
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "mystery_service"):
             self.run_build()
 
+    def test_an_elf_recorded_outside_the_mapped_places_stops_the_sbom(self):
+        # tools/build.py files probe and test ELFs under other top-level keys (keyring, system, ...).
+        self.manifest["keyring"] = {"service": {"sha256": "3" * 64}}
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "keyring"):
+            self.run_build()
+        del self.manifest["keyring"]
+        # A differently shaped record inside materiaal is not skipped either.
+        self.manifest["materiaal"]["qsim_job"] = {"job": {"sha256": "4" * 64}}
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "materiaal.qsim_job.job"):
+            self.run_build()
+
+    def test_a_profile_with_unrecorded_elfs_is_refused(self):
+        self.manifest.update(kernel_feature="milestone-m6c", profile="m6c")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "does not record"):
+            self.run_build()
+
+    def test_the_format_app_is_described_or_refused(self):
+        self.manifest["format_app"] = {"name": "calculator-app", "slot": "calculator", "sha256": "5" * 64}
+        self.manifest["materiaal"]["apps"] = [a for a in self.manifest["materiaal"]["apps"]
+                                              if a["name"] != "calculator-app"]
+        refs = [c["bom-ref"] for c in self.run_build()["components"]]
+        self.assertIn("elf:calculator-app", refs)
+        self.manifest["format_app"]["name"] = "unknown-format-app"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "unknown-format-app"):
+            self.run_build()
+
+    def test_an_elf_recorded_twice_is_refused(self):
+        self.manifest["materiaal"]["apps"].append(dict(self.manifest["materiaal"]["apps"][0]))
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "twice"):
+            self.run_build()
+
     def test_a_manifest_without_its_binding_fields_stops_the_sbom(self):
         for key in ("source_sha256", "loader_feature"):
             value = self.manifest.pop(key)
@@ -131,6 +162,12 @@ class ImageSbomTests(unittest.TestCase):
         path = self.dir / "manifest.json"
         path.write_text("{", encoding="utf-8")
         out = self.dir / "sbom.json"
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--manifest", str(path), "--esp", str(self.esp),
+                                              "--output", str(out)]), 1)
+        self.assertFalse(out.exists())
+        # A failed run removes an earlier SBOM at the same path, so it is never mistaken for this image's.
+        out.write_text("stale", encoding="utf-8")
         with redirect_stderr(io.StringIO()):
             self.assertEqual(image_sbom.main(["--manifest", str(path), "--esp", str(self.esp),
                                               "--output", str(out)]), 1)

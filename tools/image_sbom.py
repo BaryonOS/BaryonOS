@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -71,24 +72,63 @@ def digest(record: object, what: str) -> str:
     return value
 
 
+# Manifest keys that carry no embedded ELF. Any other top-level key is a probe or test report whose ELFs
+# this tool does not map, so such an image is refused rather than described without them.
+METADATA_KEYS = {"schema_version", "profile", "kernel_feature", "loader_feature", "source_fingerprint_version",
+                 "source_sha256", "loader", "kernel", "sdk_runtime", "document_session", "image_version"}
+# Kernel-feature families whose user ELFs tools/build.py embeds without recording them in the manifest.
+UNRECORDED_ELF_FAMILIES = ("m3", "m4", "m5", "m6a", "m6b", "m6c")
+
+
+def hashed_paths(value: object, path: tuple = ()):
+    """Every manifest path whose record carries a sha256: each one is an image part to account for."""
+    if isinstance(value, dict):
+        if "sha256" in value:
+            yield path
+        for key, item in value.items():
+            yield from hashed_paths(item, path + (key,))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from hashed_paths(item, path + (index,))
+
+
 def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
-    """(ELF name, SHA-256, SDK package) for every user ELF the manifest records."""
+    """(ELF name, SHA-256, SDK package) for every user ELF the manifest records; refuses an image with
+    an embedded ELF that is unrecorded, recorded where this tool does not look, or mapped to no package."""
+    feature = manifest.get("kernel_feature") or ""
+    if any(family in feature for family in UNRECORDED_ELF_FAMILIES):
+        raise ImageSbomError(f"profile {feature!r} embeds user ELFs the manifest does not record")
+    unknown = sorted(set(manifest) - METADATA_KEYS - {"materiaal", "format_app"})
+    if unknown:
+        raise ImageSbomError(f"manifest sections {unknown} are not covered by the image SBOM")
     section = manifest.get("materiaal") or {}
-    if not isinstance(section, dict):
-        raise ImageSbomError("manifest materiaal is not an object")
+    if not isinstance(section, dict) or not isinstance(section.get("apps", []), list):
+        raise ImageSbomError("manifest materiaal is not an object with an apps list")
     packages = elf_packages(root)
-    found = []
-    for app in section.get("apps", []):
+    found, accounted = [], {("loader",), ("kernel",)}
+    for index, app in enumerate(section.get("apps", [])):
         name = app.get("name") if isinstance(app, dict) else None
         if name not in packages:
             raise ImageSbomError(f"embedded app {name!r} maps to no SDK package")
         found.append((name, digest(app, f"app {name}"), packages[name]))
-    for key, value in section.items():
-        if key == "apps" or not (isinstance(value, dict) and "sha256" in value):
-            continue
-        if key not in SERVICE_PACKAGES:
-            raise ImageSbomError(f"embedded ELF {key!r} maps to no SDK package")
-        found.append((key, digest(value, key), SERVICE_PACKAGES[key]))
+        accounted.add(("materiaal", "apps", index))
+    for key in SERVICE_PACKAGES:
+        if key in section:
+            found.append((key, digest(section[key], key), SERVICE_PACKAGES[key]))
+            accounted.add(("materiaal", key))
+    if "format_app" in manifest:  # A-FMT-1: replaces the calculator in the image
+        app = manifest["format_app"]
+        name = app.get("name") if isinstance(app, dict) else None
+        if name not in packages:
+            raise ImageSbomError(f"format app {name!r} maps to no SDK package")
+        found.append((name, digest(app, "format_app"), packages[name]))
+        accounted.add(("format_app",))
+    stray = [path for path in hashed_paths(manifest) if path not in accounted]
+    if stray:
+        raise ImageSbomError(f"embedded ELF at {'.'.join(map(str, stray[0]))} maps to no SDK package")
+    names = [name for name, _, _ in found]
+    if len(names) != len(set(names)):
+        raise ImageSbomError("an embedded ELF is recorded twice")
     return sorted(found)
 
 
@@ -191,9 +231,13 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(build(args.manifest, args.esp), indent=2, sort_keys=True) + "\n"
     except ImageSbomError as error:
         print(f"image-sbom: {error}", file=sys.stderr)
+        if args.output:  # never leave an earlier SBOM where this image's was asked for
+            args.output.unlink(missing_ok=True)
         return 1
     if args.output:
-        args.output.write_text(text, encoding="utf-8")
+        partial = args.output.with_name(args.output.name + ".partial")
+        partial.write_text(text, encoding="utf-8")
+        os.replace(partial, args.output)
     else:
         sys.stdout.write(text)
     return 0
