@@ -59,6 +59,10 @@ LEGAL_NOTICES = (
     ("j20-ovmf-edk2-License.txt", "licenses/OVMF-edk2-License.txt"),
     ("j20-ovmf-openssl-LICENSE.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
     ("j20-crate-notices.txt", "licenses/THIRD-PARTY-CRATES.txt"),
+    # MPL-2.0 section 3.2: the executables carry MPL-2.0 files, so the package names the licence and
+    # where the Source Code Form is available.
+    ("MPL-2.0.txt", "licenses/MPL-2.0.txt"),
+    ("j20-source-notice.txt", "licenses/SOURCE.txt"),
 )
 GRAPHICS_FILES = (
     ("ui/graphics/THIRD-PARTY.md", "licenses/OpenSans-NOTICE.md"),

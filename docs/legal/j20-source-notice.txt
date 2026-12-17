@@ -1,0 +1,15 @@
+Baryon OS - source code notice
+
+The Baryon OS loader and kernel in this package are built partly from files
+that are licensed under the Mozilla Public License, Version 2.0. The text of
+that licence is in licenses/MPL-2.0.txt. The files concerned are listed in
+MPL-2.0-FILES.txt in the source repository.
+
+The Source Code Form of those files, and of the rest of the source code used
+for this build, is available at no charge from the public repository at
+https://github.com/BaryonOS/BaryonOS. The package manifest records the exact
+source commit of this build as "source_commit".
+
+The other project files are licensed under the terms in the LICENSE file of
+that repository. Third-party components have their own notices in this
+licenses directory.
