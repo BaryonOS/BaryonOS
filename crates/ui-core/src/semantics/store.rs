@@ -12,6 +12,7 @@ pub const QUEUE: usize = 64;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
     pub id: u32,
+    pub parent: u32,
     pub states: States,
     pub live: Live,
     /// shortcut: 64-bit FNV-1a of label, value and selection; a collision misses
@@ -28,6 +29,8 @@ pub enum Event {
         surface: u32,
         node: u32,
     },
+    /// The node's label, value or selection changed: the broker rereads the
+    /// whole node, its accessible name included.
     Value {
         surface: u32,
         node: u32,
@@ -303,6 +306,8 @@ fn derive(surface: u32, generation: u64, old: &[Summary], new: &[Node], queue: &
             }
             continue;
         };
+        // A node moved to another parent changes the hierarchy the broker read.
+        structure |= before.parent != now.parent;
         let bits = before.states.bits() ^ now.states.bits();
         if bits != 0 {
             queue.push(Event::State {
@@ -355,6 +360,7 @@ fn summarize(node: &Node) -> Summary {
     }
     Summary {
         id: node.id,
+        parent: node.parent,
         states: node.states,
         live: node.live,
         text: hash.0,

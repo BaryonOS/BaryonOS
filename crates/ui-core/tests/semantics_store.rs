@@ -376,3 +376,45 @@ fn losing_focus_an_empty_value_and_a_reverted_state_are_reported_exactly() {
         .iter()
         .any(|e| matches!(e, Event::State { .. })));
 }
+
+#[test]
+fn a_moved_node_reports_structure_and_a_renamed_node_reports_value() {
+    let mut b = Buffers::new();
+    let mut tree = b.tree(5);
+    let mut queue = Queue::new(1);
+    let group = node(2, 1, Role::Group);
+    let item = node(3, 1, Role::Button);
+    send(&mut tree, 1, &enc(&window_with(&[group, item])), &mut queue).unwrap();
+    drain(&mut queue);
+    let moved = node(3, 2, Role::Button);
+    send(
+        &mut tree,
+        2,
+        &enc(&window_with(&[group, moved])),
+        &mut queue,
+    )
+    .unwrap();
+    assert_eq!(
+        drain(&mut queue),
+        [Event::Structure {
+            surface: 5,
+            generation: 2
+        }]
+    );
+    let mut renamed = moved;
+    renamed.label = "y";
+    send(
+        &mut tree,
+        3,
+        &enc(&window_with(&[group, renamed])),
+        &mut queue,
+    )
+    .unwrap();
+    assert_eq!(
+        drain(&mut queue),
+        [Event::Value {
+            surface: 5,
+            node: 3
+        }]
+    );
+}
