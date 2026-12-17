@@ -27,9 +27,9 @@ Each principle is labelled by the kind of support it has:
 - **Rasteriser.** `ui/graphics/src/cursor.rs` uses integer arithmetic only.
   - 4×4 supersampled coverage: even-odd inside test for the ink; exact segment distance for the halo.
   - Only pixels inside the caller's clip (a 16×16 render tile) are computed, so a large cursor costs each tile only its own share.
-  - The polygon tip sits on the centre of the hotspot pixel.
+  - The polygon tip sits on the top-left corner of the hotspot pixel, so the tip covers at least a quarter of that pixel (coverage ≥ 64/255) and no ink lies left of or above it. Arithmetic runs in 1/64 px, which keeps every product inside i64 at the largest scale.
   - The scale is clamped to 128..2048 (50 %..800 %), which bounds the painted area to at most 140×200 pixels and the work per frame.
-- **Bounds.** `cursor::bounds(role, scale, hotspot)` returns the exact damage rectangle. The window-session compositor uses it as `pointer_bounds`, so large cursors are not clipped.
+- **Bounds.** `cursor::bounds(role, scale, hotspot)` returns a conservative damage rectangle: it holds every pixel the cursor can cover, halo included, with at most two pixels of margin per side. The window-session compositor uses it as `pointer_bounds`, so large cursors are not clipped.
 - **Draw sites.**
   - `sdk/examples/window-session/src/scene.rs` (`pointer_foreground`): Orbital ink `#172a3a`, white halo.
   - `ui/native/src/render.rs` (both former 14-pixel wedges): theme text ink with surface halo, so dark and high-contrast themes keep a two-tone cursor.
@@ -119,10 +119,9 @@ Negative tests are required for out-of-range values, requests from unfocused sur
 
 ## 6. Open questions and limits
 
-- **Legal basis** (J, 17 December 2026; an AI legal assessment, not qualified counsel; source: `docs/legal/j70-accessibility-and-export-assessment.md` A.1–A.3 and register row C-9):
-  - **EAA (Directive (EU) 2019/882).** Annex I Section I point 2 (c), (f) and (j) applies to the operating system as a whole. It prescribes no cursor metrics. The size and contrast settings in section 3 are this design's contribution to closing the j70 A.2 (c)/(f) gap. Photosensitivity sits in point 2 (j), which the animation rules (P7) must respect.
-  - **EN 301 549 v3.2.1 clause 11** is guidance: the expected basis for a future presumption of conformity, still to be verified. Clause 11.1.4.11 is the design target for the default pointer's contrast. Clause 11.5.2 touches the cursor only through the U04 broker (pointer position and role changes).
-  - **WCAG 2.2** is guidance, applied by analogy (WCAG2ICT):
+- **Legal basis.** Specialist J, 17 December 2026: an AI legal assessment, not qualified counsel. Two sources, kept apart:
+  - **From `docs/legal/j70-accessibility-and-export-assessment.md` A.1–A.3** (register row C-9): the EAA (Directive (EU) 2019/882) applies to the operating system as a whole (A.1). Annex I Section I point 2 (c) and (f), flexible magnification, brightness and contrast, and (j), photosensitive seizures, are open gaps (A.2). The size and contrast settings in section 3 are this design's contribution to the (c)/(f) gap, and the animation rules (P7) must respect (j). Which harmonised standard gives a presumption of conformity is still to be verified (A.1). Counsel question Q-13, whether a free Public Preview is placed on the market, stays open (A.3).
+  - **From J's cursor-specific classification of 17 December 2026**, which is not yet recorded in a J-owned document. The EAA prescribes no cursor metrics. **EN 301 549 v3.2.1 clause 11** is guidance: clause 11.1.4.11 is the design target for the default pointer's contrast, and clause 11.5.2 touches the cursor only through the U04 broker (pointer position and role changes). **WCAG 2.2** is guidance, applied by analogy (WCAG2ICT):
     - SC 1.4.11 covers the pointer outline and contrast setting.
     - SC 2.5.8 covers hit targets and hotspot design, not pointer size.
     - SC 2.3.3 (AAA) covers busy and progress animation, together with the reduced-motion default.

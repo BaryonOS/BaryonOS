@@ -60,7 +60,7 @@ def render() -> str:
 def main() -> int:
     text = render()
     if "--check" in sys.argv[1:]:
-        if OUT.read_text(encoding="utf-8") != text:
+        if OUT.read_bytes() != text.encode("utf-8"):
             print(f"{OUT.name} is stale; run generate_cursor.py", file=sys.stderr)
             return 1
         return 0

@@ -2840,19 +2840,8 @@ impl Paint<'_> {
         };
         let scale = self.scale.factor() * cursor::SCALE_ONE;
         let hotspot = (x.min(i32::MAX as u32) as i32, y.min(i32::MAX as u32) as i32);
-        cursor::paint(
-            cursor::Role::Default,
-            scale,
-            hotspot,
-            style,
-            GraphicRect::new(
-                self.rect.x as i32,
-                self.rect.y as i32,
-                self.rect.width,
-                self.rect.height,
-            ),
-            |px, py, color, a| self.blend_pixel(i64::from(px), i64::from(py), color, a),
-        );
+        self.canvas()
+            .cursor(cursor::Role::Default, scale, hotspot, style);
     }
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.palette;
@@ -3490,18 +3479,6 @@ impl Paint<'_> {
                 }
             }
         }
-    }
-    fn blend_pixel(&mut self, x: i64, y: i64, color: u32, coverage: u8) {
-        if x < i64::from(self.rect.x)
-            || y < i64::from(self.rect.y)
-            || x >= i64::from(self.rect.x + self.rect.width)
-            || y >= i64::from(self.rect.y + self.rect.height)
-        {
-            return;
-        }
-        let index = (y as usize - self.rect.y as usize) * self.rect.width as usize + x as usize
-            - self.rect.x as usize;
-        self.pixels[index] = nieuw_os_graphics::blend(color, self.pixels[index], coverage);
     }
     fn pixel(&mut self, x: i64, y: i64, color: u32) {
         if x < i64::from(self.rect.x)

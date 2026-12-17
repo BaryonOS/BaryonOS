@@ -62,16 +62,27 @@ pub fn bounds(role: Role, scale: u32, hotspot: (i32, i32)) -> Rect {
     )
 }
 
+// Rasterising works in 1/64 px (`SUB`): polygon vertices are 1/16 px times
+// the scale (1/256), so `v * s / 64`. At the largest scale every coordinate,
+// squared length and squared cross product stays far inside i64.
+const SUB: i64 = 64;
+
+fn vertex(poly: &[(i64, i64)], s: i64, k: usize) -> (i64, i64) {
+    (
+        (poly[k].0 * s).div_euclid(SUB),
+        (poly[k].1 * s).div_euclid(SUB),
+    )
+}
+
 fn inside(poly: &[(i64, i64)], s: i64, x: i64, y: i64) -> bool {
     let mut crossings = false;
     let mut j = poly.len() - 1;
     for i in 0..poly.len() {
-        let (xi, yi) = (poly[i].0 * s, poly[i].1 * s);
-        let (xj, yj) = (poly[j].0 * s, poly[j].1 * s);
+        let ((xi, yi), (xj, yj)) = (vertex(poly, s, i), vertex(poly, s, j));
         if (yi > y) != (yj > y) {
             // x < xi + (y - yi) * (xj - xi) / (yj - yi), without division.
-            let lhs = i128::from(x - xi) * i128::from(yj - yi);
-            let rhs = i128::from(y - yi) * i128::from(xj - xi);
+            let lhs = (x - xi) * (yj - yi);
+            let rhs = (y - yi) * (xj - xi);
             if (yj > yi && lhs < rhs) || (yj < yi && lhs > rhs) {
                 crossings = !crossings;
             }
@@ -81,27 +92,48 @@ fn inside(poly: &[(i64, i64)], s: i64, x: i64, y: i64) -> bool {
     crossings
 }
 
+/// Whether (x, y) lies closer than `width` to the polygon outline.
 fn near(poly: &[(i64, i64)], s: i64, x: i64, y: i64, width: i64) -> bool {
-    let limit = i128::from(width) * i128::from(width);
-    let (px, py) = (i128::from(x), i128::from(y));
+    let limit = width * width;
     let mut j = poly.len() - 1;
     for i in 0..poly.len() {
-        let (ax, ay) = (i128::from(poly[j].0 * s), i128::from(poly[j].1 * s));
-        let (dx, dy) = (
-            i128::from(poly[i].0 * s) - ax,
-            i128::from(poly[i].1 * s) - ay,
-        );
+        let ((ax, ay), (bx, by)) = (vertex(poly, s, j), vertex(poly, s, i));
+        let (dx, dy, qx, qy) = (bx - ax, by - ay, x - ax, y - ay);
         let length = dx * dx + dy * dy;
-        let t = ((px - ax) * dx + (py - ay) * dy).clamp(0, length);
-        // Distance from p to a + d * t / length, both sides scaled by length.
-        let ex = (px - ax) * length - dx * t;
-        let ey = (py - ay) * length - dy * t;
-        if length > 0 && ex * ex + ey * ey < limit * length * length {
+        let dot = qx * dx + qy * dy;
+        let close = if dot <= 0 || length == 0 {
+            qx * qx + qy * qy < limit
+        } else if dot >= length {
+            (x - bx) * (x - bx) + (y - by) * (y - by) < limit
+        } else {
+            let cross = qx * dy - qy * dx;
+            cross * cross < limit * length
+        };
+        if close {
             return true;
         }
         j = i;
     }
     false
+}
+
+/// Ink and halo samples (of `SAMPLES` squared) of the pixel `(dx, dy)` from the
+/// hotspot. The tip lies on the hotspot pixel's top-left corner.
+fn coverage(poly: &[(i64, i64)], s: i64, dx: i64, dy: i64) -> (u32, u32) {
+    let halo = (geometry::HALO * s).div_euclid(SUB);
+    let (mut ink, mut edge) = (0, 0);
+    for j in 0..SAMPLES {
+        for i in 0..SAMPLES {
+            let x = dx * SUB + (2 * i + 1) * SUB / (2 * SAMPLES);
+            let y = dy * SUB + (2 * j + 1) * SUB / (2 * SAMPLES);
+            if inside(poly, s, x, y) {
+                ink += 1;
+            } else if near(poly, s, x, y, halo) {
+                edge += 1;
+            }
+        }
+    }
+    (ink, edge)
 }
 
 /// Rasterise `role` with its hotspot on the pixel `hotspot`, computing only
@@ -117,7 +149,6 @@ pub fn paint(
 ) {
     let s = clamp(scale);
     let poly = polygon(role);
-    let halo = geometry::HALO * s;
     let full = bounds(role, scale, hotspot);
     let left = full.x.max(clip.x);
     let top = full.y.max(clip.y);
@@ -126,20 +157,11 @@ pub fn paint(
     let total = (SAMPLES * SAMPLES) as u32;
     for py in top..bottom {
         for px in left..right {
-            let (mut ink, mut edge) = (0u32, 0u32);
-            for j in 0..SAMPLES {
-                for i in 0..SAMPLES {
-                    // Odd eighths around the pixel centre (the tip sits on the
-                    // hotspot pixel centre), in units of 1/(16 * 256) px.
-                    let x = ((i64::from(px) - i64::from(hotspot.0)) * 8 + 2 * i - 3) * 2 * 256;
-                    let y = ((i64::from(py) - i64::from(hotspot.1)) * 8 + 2 * j - 3) * 2 * 256;
-                    if inside(poly, s, x, y) {
-                        ink += 1;
-                    } else if near(poly, s, x, y, halo) {
-                        edge += 1;
-                    }
-                }
-            }
+            let (dx, dy) = (
+                i64::from(px) - i64::from(hotspot.0),
+                i64::from(py) - i64::from(hotspot.1),
+            );
+            let (ink, edge) = coverage(poly, s, dx, dy);
             if ink + edge > 0 {
                 put(px, py, style.halo, ((ink + edge) * 255 / total) as u8);
             }
@@ -175,7 +197,7 @@ mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    const SCALES: [u32; 7] = [256, 320, 384, 512, 640, 1024, SCALE_MAX];
+    const SCALES: [u32; 8] = [SCALE_MIN, 256, 320, 384, 512, 640, 1024, SCALE_MAX];
     const ORBITAL: Style = Style {
         ink: 0x172a3a,
         halo: 0xffffff,
@@ -198,7 +220,11 @@ mod tests {
                     .into_iter()
                     .filter(|p| p.2 == ORBITAL.ink)
                     .collect();
-                assert!(ink.iter().any(|p| (p.0, p.1) == hotspot), "scale {scale}");
+                // The tip covers a visible share of the hotspot pixel itself.
+                assert!(
+                    ink.iter().any(|p| (p.0, p.1) == hotspot && p.3 >= 64),
+                    "scale {scale}"
+                );
                 assert!(
                     ink.iter().all(|p| p.0 >= hotspot.0 && p.1 >= hotspot.1),
                     "ink left of or above the hotspot at scale {scale}"
@@ -208,12 +234,23 @@ mod tests {
     }
 
     #[test]
-    fn painting_stays_inside_bounds() {
+    fn bounds_hold_every_covered_pixel() {
+        // `paint` clips to `bounds`, so the check rasterises a wider window
+        // directly: a `bounds` that dropped the halo or the tail fails here.
         for scale in SCALES.into_iter().chain([1, 100_000]) {
-            let r = bounds(Role::Default, scale, (10, 20));
-            for (x, y, _, _) in touched(scale, (10, 20)) {
-                assert!(r.contains(x, y), "({x},{y}) outside {r:?} at scale {scale}");
+            let s = clamp(scale);
+            let r = bounds(Role::Default, scale, (0, 0));
+            let mut covered = 0;
+            for y in r.y - 16..r.y + r.height as i32 + 16 {
+                for x in r.x - 16..r.x + r.width as i32 + 16 {
+                    let (ink, edge) = coverage(polygon(Role::Default), s, x.into(), y.into());
+                    if ink + edge > 0 {
+                        covered += 1;
+                        assert!(r.contains(x, y), "({x},{y}) outside {r:?} at scale {scale}");
+                    }
+                }
             }
+            assert!(covered > 0);
         }
         let big = bounds(Role::Default, u32::MAX, (0, 0));
         assert!(big.width <= 140 && big.height <= 200, "{big:?}");
