@@ -1015,6 +1015,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "net-relink/manifest.json",
+            prefix + "net-relink/window-session-net-relink-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)

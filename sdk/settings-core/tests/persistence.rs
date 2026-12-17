@@ -1,5 +1,5 @@
 use nieuw_os_settings_core::{
-    Contrast, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+    Contrast, Error, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore, Theme,
     MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
@@ -401,7 +401,7 @@ fn checksum_valid_unknown_versions_abort_even_with_another_good_slot() {
         }
     }
     let (mut media, mut store) = updated();
-    media.slots[1][8] = 3; // Without a valid checksum this remains a corrupt slot, not a trusted future schema.
+    media.slots[1][8] = SCHEMA_VERSION as u8 + 1; // Without a valid checksum this remains a corrupt slot, not a trusted future schema.
     assert_eq!(store.recover(&mut media), Ok(1));
 }
 
@@ -621,4 +621,58 @@ fn revert_restores_the_previous_contrast() {
     assert_eq!(store.get().unwrap().contrast(), Contrast::Standard);
     assert_eq!(store.revert(&mut media), Ok(4));
     assert_eq!(store.get().unwrap().contrast(), Contrast::High);
+}
+
+fn large_pointer() -> Settings {
+    changed().with_pointer(PointerSize::ExtraLarge, true)
+}
+
+#[test]
+fn pointer_defaults_round_trip_and_older_schemas_read_the_defaults() {
+    assert_eq!(original().pointer_size(), PointerSize::Standard);
+    assert!(!original().keep_pointer_visible());
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, large_pointer()), Ok(2));
+    assert_eq!((media.slots[1][29], media.slots[1][30]), (2, 1));
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(2));
+    assert_eq!(reloaded.get(), Ok(large_pointer()));
+    // A schema 2 record reads with the defaults and migrates on the next commit.
+    let (mut old, _) = updated();
+    for slot in &mut old.slots {
+        slot[8..12].copy_from_slice(&2u32.to_le_bytes());
+        rechecksum(slot);
+    }
+    let mut store = SettingsStore::new();
+    assert_eq!(store.recover(&mut old), Ok(2));
+    assert_eq!(store.get(), Ok(changed()));
+    assert_eq!(store.set(&mut old, large_pointer()), Ok(3));
+    assert_eq!(&old.slots[0][8..12], &SCHEMA_VERSION.to_le_bytes());
+}
+
+#[test]
+fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
+    // (schema, byte offset in the slot, value): out-of-range values in the
+    // current schema, and any pointer byte in a schema that predates it.
+    let cases = [
+        (SCHEMA_VERSION, 29, 3u8),
+        (SCHEMA_VERSION, 30, 2),
+        (SCHEMA_VERSION, 31, 1),
+        (SCHEMA_VERSION, 37, 3),
+        (2, 29, 1),
+        (2, 30, 1),
+        (1, 29, 1),
+    ];
+    for (schema, offset, value) in cases {
+        let (mut media, _) = updated();
+        media.slots[1][8..12].copy_from_slice(&schema.to_le_bytes());
+        media.slots[1][offset] = value;
+        rechecksum(&mut media.slots[1]);
+        media.slots[0] = [0; SLOT_LEN];
+        assert_eq!(
+            SettingsStore::new().recover(&mut media),
+            Err(Error::Corrupt),
+            "schema {schema} offset {offset} value {value}"
+        );
+    }
 }

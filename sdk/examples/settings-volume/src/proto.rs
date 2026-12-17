@@ -10,7 +10,7 @@
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
 use nieuw_os_settings_core::{
-    Contrast, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+    Contrast, Error, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore, Theme,
 };
 
 use crate::encode;
@@ -34,7 +34,7 @@ pub const REJECTED: u64 = 3;
 /// SET was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
 
-const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32;
+const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0xff << 48;
 
 /// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
 /// the shell's built-in fallback must match (pinned in window-session tests).
@@ -64,9 +64,24 @@ pub fn decode(value: u64) -> Option<Settings> {
     } else {
         Contrast::Standard
     };
+    let pointer_size = match value >> 40 & 0xff {
+        0 => PointerSize::Standard,
+        1 => PointerSize::Large,
+        2 => PointerSize::ExtraLarge,
+        _ => return None,
+    };
+    let keep_visible = match value >> 48 & 0xff {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
     Settings::new(theme, (value >> 16 & 0xffff) as u16, motion)
         .ok()
-        .map(|settings| settings.with_contrast(contrast))
+        .map(|settings| {
+            settings
+                .with_contrast(contrast)
+                .with_pointer(pointer_size, keep_visible)
+        })
 }
 
 /// A decoded, fully validated request.
