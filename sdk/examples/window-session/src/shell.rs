@@ -270,7 +270,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
     /// The value of the last SET, until a reply or resync settles it.
-    wanted: Option<(settings::Theme, bool)>,
+    wanted: Option<(settings::Theme, bool, (settings::PointerSize, bool))>,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -437,7 +437,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let unsaved = self
                     .wanted
                     .take()
-                    .is_some_and(|w| w != (theme, reduced_motion));
+                    .is_some_and(|w| w != (theme, reduced_motion, pointer));
                 if defaulted {
                     self.set_settings_notice(UI.settings_defaulted);
                 } else if unsaved {
@@ -467,17 +467,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Local mode applies at once; service mode only sends and waits.
-    fn change_setting(&mut self, theme: settings::Theme, reduced_motion: bool, notice: &str) {
+    fn change_setting(
+        &mut self,
+        theme: settings::Theme,
+        reduced_motion: bool,
+        pointer: (settings::PointerSize, bool),
+        notice: &str,
+    ) {
         let Some(client) = self.service.as_mut() else {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
+            self.pointer = pointer;
             self.notice.set(notice);
             return;
         };
-        match client.set(self.service_now, theme, reduced_motion) {
+        match client.set(self.service_now, theme, reduced_motion, pointer) {
             Some((Kind::Set, frame)) => {
                 self.service_out = Some(frame);
-                self.wanted = Some((theme, reduced_motion));
+                self.wanted = Some((theme, reduced_motion, pointer));
             }
             Some((Kind::Get, frame)) => {
                 self.service_out = Some(frame);
@@ -491,6 +498,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query: self.query(),
             focus: self.focus,
             reduced_motion: self.reduced_motion,
+            pointer: self.pointer,
             app_count: self.app_count,
             network_detail: self.network_detail(),
         }
@@ -1419,7 +1427,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     UI.theme_changed
                 };
-                self.change_setting(self.settings.theme(), on, notice);
+                self.change_setting(self.settings.theme(), on, self.pointer, notice);
             }
             10 => self.notice.set(UI.service_missing),
             11 => self.open(Page::Settings),
@@ -1443,7 +1451,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
-            64..=85 => return self.activate_setting(action),
+            64..=87 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
                     if self.quantum_pending {
@@ -1497,10 +1505,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.change_setting(
                     self.settings.theme().next(),
                     self.reduced_motion,
+                    self.pointer,
                     UI.theme_changed,
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::PointerSize => {
+                let size = match self.pointer.0 {
+                    settings::PointerSize::Standard => settings::PointerSize::Large,
+                    settings::PointerSize::Large => settings::PointerSize::ExtraLarge,
+                    settings::PointerSize::ExtraLarge => settings::PointerSize::Standard,
+                };
+                let (theme, motion, keep) =
+                    (self.settings.theme(), self.reduced_motion, self.pointer.1);
+                self.change_setting(theme, motion, (size, keep), UI.pointer_changed);
+            }
+            SettingTarget::KeepPointer => {
+                let (theme, motion, pointer) =
+                    (self.settings.theme(), self.reduced_motion, self.pointer);
+                self.change_setting(theme, motion, (pointer.0, !pointer.1), UI.pointer_changed);
+            }
             SettingTarget::Access => self.notice.set(UI.rights_error),
             SettingTarget::Recovery => self.notice.set(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),

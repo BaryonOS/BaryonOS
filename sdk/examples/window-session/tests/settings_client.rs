@@ -607,3 +607,31 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
 }
+
+#[test]
+fn the_pointer_controls_store_the_size_and_keep_visible_setting() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.pointer_standard);
+    let (set, frame) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::Large);
+    assert!(!wanted.keep_pointer_visible());
+    assert_eq!(wanted.text_scale_percent(), 125);
+    assert_eq!(
+        shell.pointer.0,
+        PointerSize::Standard,
+        "not before COMMITTED"
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.pointer, (PointerSize::Large, false));
+    // The label follows the committed size; keep-visible keeps the size.
+    click(&mut shell, UI.keep_pointer);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.pointer, (PointerSize::Large, true));
+    click(&mut shell, UI.keep_pointer_on);
+    let (set, _) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::Large);
+    assert!(!wanted.keep_pointer_visible());
+}

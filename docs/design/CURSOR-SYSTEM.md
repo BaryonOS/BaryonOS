@@ -88,9 +88,9 @@ Columns:
 
 **Accessibility variants.** These apply to every role. Slice 4a built the first three items below. The rest are open (slice 4b):
 
-- large and extra-large sizes, through the scale factor: **built**, 2x and 3x the display scale (settings schema 3); the settings page control is open;
+- large and extra-large sizes, through the scale factor: **built**, 2x and 3x the display scale (settings schema 3), set on the Accessibility settings page;
 - high contrast, as inverted tones: **built**, white ink with a black halo under the high-contrast theme;
-- keep pointer visible: **built** (settings schema 3); while it is on, an app's `hidden` draws `default` (ADR-CURSOR-APP-ROLE-20261217 item 8); the settings page control is open;
+- keep pointer visible: **built** (settings schema 3); while it is on, an app's `hidden` draws `default` (ADR-CURSOR-APP-ROLE-20261217 item 8); set on the Accessibility settings page;
 - user-configured ink and halo colours, with the 3:1 rule enforced;
 - left-handed, mirroring only roles whose meaning is handedness-neutral;
 - location assist, a brief ring on demand that respects reduced motion;
