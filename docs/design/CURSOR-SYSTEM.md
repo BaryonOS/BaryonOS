@@ -105,12 +105,14 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 - centre roles: symmetric ones reach equally far on each side of the hotspot pixel, give or take one pixel of rounding; every centre role with a solid point there (including the fingertip, the pen nib, the dropper tip, the hands and the lens) carries ink on the hotspot pixel. The pointing hand, pen and dropper are centre class because a rounded or diagonal point cannot sit on a pixel corner at every scale;
 - the geometry table follows the role order, and `hidden` draws nothing;
 - the I-beam stem and the crosshair lines cover exactly one pixel column at 100 %;
-- holes stay empty and overlapping contours stay solid (not-allowed, move). Hole edges sit one halo width from any sign inside them (the zoom lens), so the halo fills them evenly at every scale;
+- holes stay empty and overlapping contours stay solid (not-allowed, move);
 - every painted pixel lies inside `bounds`, which stays within 200×200 pixels at the largest scale;
 - tiled rendering reproduces the whole cursor;
 - the default arrow's body is solid at 100 % and 200 %, and every role's size follows the scale.
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
+
+Design rule, not yet tested: hole edges sit one halo width from any sign inside them (the zoom lens), so the halo fills them evenly at every scale. No test checks the halo inside the zoom holes.
 
 ## 5. App interface (open, slice 3)
 

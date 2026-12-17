@@ -102,11 +102,12 @@ def finger(x0, x1, top, bottom):
     return shift(arc(r, 180, 360, 8), x0 + r, top + r) + [(x1, bottom), (x0, bottom)]
 
 
-# Badges sit below right of the arrow, clear of its tail by more than the halo
-# would close, so the halo separates them. Holes are single contours: two
-# overlapping holes would cancel each other's cut.
-# The badge sits where the background-progress ring does, so every role
-# stays inside the 200 px bound at 800 %.
+# Badges sit below right of the arrow. Their ink clears the arrow tail by about
+# 0.4 px, so the two shapes stay separate, but the 1.5 px halo joins them into
+# one outline: clearing a full halo on each side would push every badged role
+# past the 200 px bound at 800 %. Half a pixel right of the background-progress
+# ring, because at (14, 17) the badge disc would touch the tail.
+# Holes are single contours: two overlapping holes would cancel each other's cut.
 BADGE = (14.5, 17)
 PLUS = [(-0.75, -2.5), (0.75, -2.5), (0.75, -0.75), (2.5, -0.75), (2.5, 0.75), (0.75, 0.75),
         (0.75, 2.5), (-0.75, 2.5), (-0.75, 0.75), (-2.5, 0.75), (-2.5, -0.75), (-0.75, -0.75)]
