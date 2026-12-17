@@ -230,8 +230,8 @@ fn check(c: &Case, plan: &Plan) {
     );
     let class = match c.dev {
         Dev::Verified => None, // ANCHOR_LOST or ANCHOR_BEHIND, from REL-05
-        Dev::Unenrolled => Some(TpmClass::Unenrolled),
-        Dev::Mismatch => Some(TpmClass::Mismatch),
+        // As in REL-05, the failure marker names these two classes.
+        Dev::Unenrolled | Dev::Mismatch => None,
         Dev::Absent if c.enrolled => Some(TpmClass::AbsentEnrolled),
         Dev::Absent => Some(TpmClass::Absent),
         Dev::Fault => Some(TpmClass::Fault),
@@ -243,12 +243,21 @@ fn check(c: &Case, plan: &Plan) {
     });
     match class {
         Some(k) => assert_eq!(named, Some(k), "class marker: {}", ctx()),
-        None => assert!(
+        None if c.dev == Dev::Verified => assert!(
             matches!(named, Some(TpmClass::AnchorLost | TpmClass::AnchorBehind)),
             "{}",
             ctx()
         ),
+        None => assert_eq!(named, None, "{}", ctx()),
     }
+    // The failure marker says why recovery runs or why the boot halts.
+    let (expect, fail) = match c.dev {
+        Dev::Verified => (Halt::TpmAnchor, Marker::FailTpmAnchor),
+        Dev::Unenrolled => (Halt::TpmUnenrolled, Marker::FailTpmUnenrolled),
+        Dev::Mismatch => (Halt::TpmIdentity, Marker::FailTpmIdentity),
+        _ if uefi.is_none() => (Halt::UefiFloorMissing, Marker::FailUefiFloorMissing),
+        _ => (Halt::NoValidSlot, Marker::FailNoValidSlot),
+    };
     let identity_class = matches!(c.dev, Dev::Verified | Dev::Unenrolled | Dev::Mismatch);
     let floor_slot_class = !identity_class;
     match plan.outcome {
@@ -279,6 +288,7 @@ fn check(c: &Case, plan: &Plan) {
                     }
                 ));
                 assert!(!has(plan, Marker::RecoveryRequired), "{}", ctx());
+                assert!(has(plan, fail), "recovery reason: {}", ctx());
                 if floor_slot_class {
                     // Recovery only when the floor slot cannot boot.
                     let floor_slot = uefi.is_some_and(|u| {
@@ -312,13 +322,6 @@ fn check(c: &Case, plan: &Plan) {
         Outcome::Halt(halt) => {
             assert!(selected.is_none(), "halt with a recovery image: {}", ctx());
             assert!(has(plan, Marker::RecoveryRequired), "{}", ctx());
-            let (expect, fail) = match c.dev {
-                Dev::Verified => (Halt::TpmAnchor, Marker::FailTpmAnchor),
-                Dev::Unenrolled => (Halt::TpmUnenrolled, Marker::FailTpmUnenrolled),
-                Dev::Mismatch => (Halt::TpmIdentity, Marker::FailTpmIdentity),
-                _ if uefi.is_none() => (Halt::UefiFloorMissing, Marker::FailUefiFloorMissing),
-                _ => (Halt::NoValidSlot, Marker::FailNoValidSlot),
-            };
             assert_eq!(halt, expect, "{}", ctx());
             assert!(has(plan, fail), "{}", ctx());
             let mut failed = *plan;
@@ -396,7 +399,9 @@ fn rejected_trial_above_the_floor_never_boots_without_a_verified_tpm() {
 
 /// Fault-class re-step: after every write prefix of a Verified plan (trial
 /// start, finalization, heal), the TPM fails. The product boots the slot at
-/// the then-current UEFI floor, never below the last readable `FLOOR`.
+/// the then-current UEFI floor. Only starts with UEFI at or above `FLOOR`
+/// check `FLOOR`: a UEFI copy behind `FLOOR` before the heal boots the slot
+/// at the lower UEFI value when the TPM is lost (the floor-slot definition).
 #[test]
 fn tpm_fault_after_every_write_prefix_boots_at_or_above_floor() {
     let disks = disk_options();
@@ -444,8 +449,6 @@ fn product_marker_strings() {
             Marker::Tpm(TpmClass::AbsentEnrolled),
             "BOOT:TPM:ABSENT:ENROLLED",
         ),
-        (Marker::Tpm(TpmClass::Unenrolled), "BOOT:TPM:UNENROLLED"),
-        (Marker::Tpm(TpmClass::Mismatch), "BOOT:TPM:MISMATCH"),
         (
             Marker::Recovery {
                 slot: 1,
@@ -461,7 +464,7 @@ fn product_marker_strings() {
 
 // ---------------------------------------------------------------------------
 // Two recovery slots (ADR item 2: Qualifying, Selection, Install, Verify,
-// Activate, Power loss, Interrupted install).
+// Activate, Retire, Power loss, Interrupted install).
 
 fn rec_options() -> Vec<Option<SlotView>> {
     let mut v = vec![None];
@@ -473,7 +476,7 @@ fn rec_options() -> Vec<Option<SlotView>> {
 }
 
 #[test]
-fn recovery_selection_is_the_lowest_qualifying_slot() {
+fn recovery_selection_install_and_retire_rules() {
     let opts = rec_options();
     for &a in &opts {
         for &b in &opts {
@@ -490,10 +493,19 @@ fn recovery_selection_is_the_lowest_qualifying_slot() {
                         })
                         .collect();
                     let sel = select_recovery(&slots, uefi, min);
+                    // Lowest qualifying version, ties to the lower index.
                     assert_eq!(sel.map(|(i, s)| (s.version, i)), q.iter().copied().min());
-                    if let Some((i, s)) = sel {
-                        assert_eq!(slots[usize::from(i)], Some(s));
-                        assert_ne!(install_target(&slots, uefi, min), i, "selected written");
+                    for v in 0..=MAX_VERSION + 1 {
+                        let t = install_target(&slots, uefi, min, v);
+                        match sel {
+                            // Strictly newer only, and never the selected slot.
+                            Some((i, s)) => {
+                                assert_eq!(slots[usize::from(i)], Some(s));
+                                assert_eq!(t, (v > s.version).then_some(i ^ 1));
+                            }
+                            // No qualifying slot: the lower index.
+                            None => assert_eq!(t, Some(0)),
+                        }
                     }
                     for to in 0..=MAX_VERSION + 1 {
                         let lowered = uefi.is_some_and(|u| to < u);
@@ -502,6 +514,15 @@ fn recovery_selection_is_the_lowest_qualifying_slot() {
                             may_raise_floor(&slots, uefi, min, to),
                             !lowered && qualifies
                         );
+                    }
+                    // Retire: a verifying slot below the UEFI floor, never a
+                    // qualifying slot, never anything without a UEFI floor.
+                    let r = retire_target(&slots, uefi);
+                    let below =
+                        |i: usize| slots[i].is_some_and(|s| uefi.is_some_and(|u| s.version < u));
+                    assert_eq!(r, (0..2u8).find(|&i| below(usize::from(i))));
+                    if let Some(i) = r {
+                        assert!(q.iter().all(|&(_, j)| j != i), "retired a qualifying slot");
                     }
                 }
             }
@@ -519,94 +540,150 @@ struct Rec {
 
 const MIN: u64 = 1;
 
-/// One floor raise to `to` with a new recovery image: Install (the write may
-/// be cut, leaving an image that fails verification), Verify, F1, F2.
-/// `cut`: number of completed stages before power loss (`None`: no cut).
-/// `bad`: the written image fails a qualifying check (incompatible).
+/// Stages of one floor raise to `to`: 0 the write starts (a cut leaves an
+/// image that fails verification), 1 written and read back, 2 F1 (commit),
+/// 3 F2, 4 Retire. `cut`: power is lost after that stage. `bad`: the written
+/// image fails a qualifying check. A re-run after F1 resumes at F2.
 fn raise(mut r: Rec, to: u64, cut: Option<usize>, bad: bool) -> Rec {
-    let selected = select_recovery(&r.slots, r.uefi, MIN);
-    let target = usize::from(install_target(&r.slots, r.uefi, MIN));
-    assert_ne!(
-        Some(target as u8),
-        selected.map(|s| s.0),
-        "selected written"
-    );
-    let done = |k: usize| cut.is_some_and(|c| c <= k);
-    if r.uefi == Some(to) {
-        // Interrupted between F1 and F2: resume at F2 (REL-05 7.3).
-        r.tpm = to;
+    let stop = |k: usize| cut == Some(k);
+    if r.uefi != Some(to) {
+        let Some(target) = install_target(&r.slots, r.uefi, MIN, to) else {
+            return r; // refused: not newer than the selected image
+        };
+        let selected = select_recovery(&r.slots, r.uefi, MIN).map(|s| s.0);
+        assert_ne!(Some(target), selected, "selected written: {r:?}");
+        let target = usize::from(target);
+        r.slots[target] = None;
+        if stop(0) {
+            return r;
+        }
+        r.slots[target] = (!bad).then(|| view(Some((to, 0))).unwrap());
+        if stop(1) || !may_raise_floor(&r.slots, r.uefi, MIN, to) {
+            return r; // a failed verify stops the raise
+        }
+        r.uefi = Some(to);
+        if stop(2) {
+            return r;
+        }
+    }
+    r.tpm = to;
+    if stop(3) {
         return r;
     }
-    r.slots[target] = None; // write started
-    if done(0) {
-        return r;
+    if let Some(i) = retire_target(&r.slots, r.uefi) {
+        r.slots[usize::from(i)] = None;
     }
-    r.slots[target] = (!bad).then(|| view(Some((to, 0))).unwrap()); // written, read back
-    if done(1) || !may_raise_floor(&r.slots, r.uefi, MIN, to) {
-        return r; // verify failure stops the raise
+    r
+}
+
+/// The P2 boot-time completion of an unfinished retire.
+fn boot_retire(mut r: Rec) -> Rec {
+    if let Some(i) = retire_target(&r.slots, r.uefi) {
+        assert_ne!(
+            select_recovery(&r.slots, r.uefi, MIN).map(|s| s.0),
+            Some(i),
+            "{r:?}"
+        );
+        r.slots[usize::from(i)] = None;
     }
-    r.uefi = Some(to); // F1, commit point
-    if done(2) {
-        return r;
-    }
-    r.tpm = to; // F2
     r
 }
 
 fn starts() -> Vec<Rec> {
     let v = |x| view(Some((x, 0)));
+    let rec = |slots, f| Rec {
+        slots,
+        uefi: Some(f),
+        tpm: f,
+    };
     vec![
-        Rec {
-            slots: [v(1), None],
-            uefi: Some(1),
-            tpm: 1,
-        },
-        Rec {
-            slots: [None, v(1)],
-            uefi: Some(1),
-            tpm: 1,
-        },
-        Rec {
-            slots: [v(2), v(1)],
-            uefi: Some(2),
-            tpm: 2,
-        },
-        Rec {
-            slots: [v(1), v(2)],
-            uefi: Some(2),
-            tpm: 2,
-        },
+        rec([v(1), None], 1),
+        rec([None, v(1)], 1),
+        rec([v(2), v(1)], 2), // slot 1: an unfinished retire
+        rec([v(1), v(2)], 2),
+        rec([v(2), v(3)], 2), // a newer image written, not committed
     ]
+}
+
+/// The residual compound fault: the boot after an NVRAM reset with no TPM
+/// selects the older image at the compiled-in minimum and reports it.
+fn residual_is_reported(r: &Rec) {
+    let obs = Observation {
+        tpm: Tpm::Absent,
+        uefi_floor: 0,
+        slots: [None, None],
+        hint: 0,
+    };
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &r.slots, MIN);
+    assert!(has(&plan, Marker::FailUefiFloorMissing), "{plan:?}");
+    assert!(
+        matches!(plan.outcome, Outcome::Handover(h) if h.recovery),
+        "{plan:?}"
+    );
 }
 
 #[test]
 fn recovery_install_survives_power_loss_at_every_stage() {
     for start in starts() {
         let old = select_recovery(&start.slots, start.uefi, MIN).unwrap();
-        let to = start.uefi.unwrap() + 1;
-        // Without an installed image the raise is refused.
+        let to = start
+            .slots
+            .iter()
+            .flatten()
+            .map(|s| s.version)
+            .max()
+            .unwrap()
+            + 1;
+        let floor = start.uefi.unwrap();
+        // Before the new image is installed the raise is refused.
         assert!(!may_raise_floor(&start.slots, start.uefi, MIN, to));
-        for cut in 0..=3 {
+        // Equal or lower versions are refused and change nothing.
+        for v in 0..=old.1.version {
+            assert_eq!(install_target(&start.slots, start.uefi, MIN, v), None);
+            // (`raise` to the current floor would model a resume after F1.)
+            if Some(v) != start.uefi {
+                assert_eq!(raise(start, v, None, false), start);
+            }
+        }
+        for cut in 0..=4 {
             let r = raise(start, to, Some(cut), false);
             let sel = select_recovery(&r.slots, r.uefi, MIN)
                 .unwrap_or_else(|| panic!("no recovery image: {r:?}"));
             assert!(r.uefi >= start.uefi && r.tpm >= start.tpm, "lowered: {r:?}");
             assert!(sel.1.version >= r.uefi.unwrap(), "below floor: {r:?}");
-            if r.uefi == start.uefi {
+            if cut < 2 {
                 // Before F1: the old image stays selected, even when written.
-                assert_eq!(sel, old, "{r:?}");
-                assert_eq!(install_target(&r.slots, r.uefi, MIN), old.0 ^ 1);
+                assert_eq!((sel, r.uefi), (old, start.uefi), "{r:?}");
             } else {
                 // After F1: the new image is the only qualifying slot.
                 assert_eq!(sel.1.version, to, "{r:?}");
                 let q = r.slots.iter().flatten().filter(|s| s.version >= to).count();
                 assert_eq!(q, 1, "{r:?}");
             }
-            // Re-run: restarts at Install (or resumes at F2) and completes.
+            if cut < 4 && r.slots[usize::from(old.0)] == Some(old.1) && r.uefi == Some(to) {
+                // After the commit, before Retire: the older image survives.
+                // The next boot retires it; an NVRAM reset first is the residual.
+                assert_eq!(retire_target(&r.slots, r.uefi), Some(old.0), "{r:?}");
+                if old.1.version >= MIN {
+                    let mut reset = r;
+                    reset.uefi = None;
+                    assert_eq!(select_recovery(&reset.slots, None, MIN), Some(old));
+                    residual_is_reported(&reset);
+                }
+                let next = boot_retire(r);
+                assert_eq!(next.slots[usize::from(old.0)], None, "{next:?}");
+                assert_eq!(select_recovery(&next.slots, next.uefi, MIN), Some(sel));
+            }
+            // Re-run: restarts at Install, or resumes after F1, and completes.
             let done = raise(r, to, None, false);
             let fin = select_recovery(&done.slots, done.uefi, MIN).unwrap();
             assert_eq!((done.uefi, done.tpm, fin.1.version), (Some(to), to, to));
             assert_eq!(fin.0, old.0 ^ 1, "the selected slot was rewritten");
+            // After Retire: only the new image exists, so an NVRAM reset can
+            // never select the older one.
+            assert_eq!(retire_target(&done.slots, done.uefi), None, "{done:?}");
+            assert_eq!(done.slots[usize::from(old.0)], None, "{done:?}");
+            assert_eq!(select_recovery(&done.slots, None, MIN), Some(fin));
         }
         // A written image that fails verification stops the raise unchanged.
         let r = raise(start, to, None, true);
@@ -616,5 +693,6 @@ fn recovery_install_survives_power_loss_at_every_stage() {
         let twice = raise(raise(start, to, None, false), to + 1, None, false);
         let fin = select_recovery(&twice.slots, twice.uefi, MIN).unwrap();
         assert_eq!((twice.uefi, fin.1.version), (Some(to + 1), to + 1));
+        assert!(floor < to);
     }
 }

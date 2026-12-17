@@ -385,10 +385,6 @@ pub enum TpmClass {
     AnchorBehind,
     /// Product mode only: no TPM, but an enrollment record on the ESP.
     AbsentEnrolled,
-    /// Product mode only: [`Identity::Unenrolled`].
-    Unenrolled,
-    /// Product mode only: [`Identity::Mismatch`].
-    Mismatch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -539,8 +535,6 @@ impl fmt::Display for Marker {
                 TpmClass::AnchorLost => "BOOT:TPM:ANCHOR_LOST",
                 TpmClass::AnchorBehind => "BOOT:TPM:ANCHOR_BEHIND",
                 TpmClass::AbsentEnrolled => "BOOT:TPM:ABSENT:ENROLLED",
-                TpmClass::Unenrolled => "BOOT:TPM:UNENROLLED",
-                TpmClass::Mismatch => "BOOT:TPM:MISMATCH",
             }),
             Marker::ModeKnownGood => f.write_str("BOOT:MODE:KNOWN_GOOD"),
             Marker::ModeTrial => f.write_str("BOOT:MODE:TRIAL"),
@@ -1038,9 +1032,29 @@ pub fn select_recovery(
     pick(slots, |s| s.version >= floor, 0, true, false)
 }
 
-/// The recovery slot a floor-raising step writes: never the selected one.
-pub fn install_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>, minimum: u64) -> u8 {
-    select_recovery(slots, uefi_floor, minimum).map_or(0, |(slot, _)| slot ^ 1)
+/// The recovery slot a floor-raising step writes the image of `version` to:
+/// never the selected one, and `None` (refused) unless `version` is strictly
+/// above the selected version. With no qualifying slot, both slots fail to
+/// qualify and the target is slot 0.
+pub fn install_target(
+    slots: &[Option<SlotView>; 2],
+    uefi_floor: Option<u64>,
+    minimum: u64,
+    version: u64,
+) -> Option<u8> {
+    match select_recovery(slots, uefi_floor, minimum) {
+        Some((slot, view)) => (version > view.version).then_some(slot ^ 1),
+        None => Some(0),
+    }
+}
+
+/// Retire after the floor commit: a slot that verifies but lies below the
+/// UEFI floor (an old image, or a retire a power cut left unfinished) is
+/// erased, so an NVRAM reset cannot select it again. Such a slot never
+/// qualifies; with no UEFI floor nothing is retired.
+pub fn retire_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>) -> Option<u8> {
+    let floor = uefi_floor?;
+    (0..2u8).find(|&i| slots[usize::from(i)].is_some_and(|s| s.version < floor))
 }
 
 /// The UEFI floor may be raised to `to` (F1) only without lowering it and only
@@ -1054,10 +1068,11 @@ pub fn may_raise_floor(
     uefi_floor.is_none_or(|f| to >= f) && select_recovery(slots, Some(to), minimum).is_some()
 }
 
-/// Product restricted recovery: hand over to the selected recovery image, or
-/// halt with the class's failure marker and `BOOT:RECOVERY:REQUIRED`. No write.
+/// Product restricted recovery: the class's failure marker says why, then
+/// hand over to the selected recovery image, or halt with
+/// `BOOT:RECOVERY:REQUIRED`. No write.
 fn restricted(
-    class: TpmClass,
+    class: Option<TpmClass>,
     extend: Option<Phase>,
     fail: Marker,
     halt: Halt,
@@ -1073,7 +1088,10 @@ fn restricted(
         outcome: Outcome::Halt(halt),
     };
     plan.path.push(State::Init);
-    plan.markers.push(Marker::Tpm(class));
+    if let Some(class) = class {
+        plan.markers.push(Marker::Tpm(class));
+    }
+    plan.markers.push(fail);
     match select_recovery(recovery, uefi_floor, minimum) {
         Some((slot, view)) => {
             plan.path.push(State::HandoverRecovery);
@@ -1092,7 +1110,6 @@ fn restricted(
         }
         None => {
             plan.path.push(State::Halt);
-            plan.markers.push(fail);
             plan.markers.push(Marker::RecoveryRequired);
         }
     }
@@ -1121,25 +1138,17 @@ pub fn product_step(
         Tpm::Ready(_) => {
             let plan = step(obs, health_list);
             let (class, fail, halt) = match plan.outcome {
-                Outcome::Halt(Halt::TpmUnenrolled) => (
-                    TpmClass::Unenrolled,
-                    Marker::FailTpmUnenrolled,
-                    Halt::TpmUnenrolled,
-                ),
-                Outcome::Halt(Halt::TpmIdentity) => (
-                    TpmClass::Mismatch,
-                    Marker::FailTpmIdentity,
-                    Halt::TpmIdentity,
-                ),
+                Outcome::Halt(Halt::TpmUnenrolled) => {
+                    (None, Marker::FailTpmUnenrolled, Halt::TpmUnenrolled)
+                }
+                Outcome::Halt(Halt::TpmIdentity) => {
+                    (None, Marker::FailTpmIdentity, Halt::TpmIdentity)
+                }
                 Outcome::Halt(Halt::TpmAnchor) => {
-                    let class = plan
-                        .markers
-                        .iter()
-                        .find_map(|m| match m {
-                            Marker::Tpm(c) => Some(*c),
-                            _ => None,
-                        })
-                        .unwrap_or(TpmClass::AnchorLost);
+                    let class = plan.markers.iter().find_map(|m| match m {
+                        Marker::Tpm(c) => Some(*c),
+                        _ => None,
+                    });
                     (class, Marker::FailTpmAnchor, Halt::TpmAnchor)
                 }
                 _ => return plan,
@@ -1158,7 +1167,7 @@ pub fn product_step(
     };
     let Some(floor) = uefi else {
         return restricted(
-            class,
+            Some(class),
             extend,
             Marker::FailUefiFloorMissing,
             Halt::UefiFloorMissing,
@@ -1177,7 +1186,7 @@ pub fn product_step(
         true,
     ) else {
         return restricted(
-            class,
+            Some(class),
             extend,
             Marker::FailNoValidSlot,
             Halt::NoValidSlot,
