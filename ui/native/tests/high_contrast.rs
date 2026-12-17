@@ -1132,3 +1132,42 @@ fn toggling_preserves_desktop_credential_entry_and_search_without_new_authority(
         assert_eq!(ui.view().desktop.unwrap().query(), "mat");
     });
 }
+
+#[test]
+fn system_contrast_wins_on_change_and_keeps_a_local_toggle_on_repeats() {
+    scenario(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let requests = host.borrow().requests.len();
+        // The first system value applies.
+        ui.system_appearance(true).unwrap();
+        assert!(ui.view().high_contrast);
+        // A local toggle survives identical repeats of the system value.
+        ui.set_high_contrast(false).unwrap();
+        ui.system_appearance(true).unwrap();
+        assert!(!ui.view().high_contrast);
+        // A different system value wins over the local toggle.
+        ui.system_appearance(false).unwrap();
+        assert!(!ui.view().high_contrast);
+        ui.set_high_contrast(true).unwrap();
+        ui.system_appearance(false).unwrap();
+        assert!(ui.view().high_contrast);
+        ui.system_appearance(true).unwrap();
+        ui.system_appearance(false).unwrap();
+        assert!(!ui.view().high_contrast);
+        assert_eq!(
+            host.borrow().requests.len(),
+            requests,
+            "presentation must not issue storage RPCs"
+        );
+    });
+}

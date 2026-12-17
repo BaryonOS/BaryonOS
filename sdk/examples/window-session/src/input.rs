@@ -96,12 +96,22 @@ impl Queue {
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
         self.next.checked_add(1).ok_or(Error::CounterExhausted)?;
+        // Cancellation discards input, not presentation state: an unacknowledged
+        // system appearance is delivered again after the cancel.
+        let appearance = (0..self.length)
+            .filter_map(|n| self.items[(self.head + n) % CAPACITY])
+            .map(|item| item.event)
+            .filter(|event| matches!(event, Event::Appearance { .. }))
+            .last();
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;
         self.offered = None;
         self.push(Event::Cancel(reason))?;
         self.generation = next_generation;
+        if let Some(event) = appearance {
+            self.push(event)?;
+        }
         Ok(())
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
@@ -109,7 +119,11 @@ impl Queue {
             return Ok(());
         }
         if self.length == CAPACITY {
-            return self.cancel(CancelReason::QueueFull);
+            self.cancel(CancelReason::QueueFull)?;
+            if matches!(event, Event::Appearance { .. }) {
+                self.push(event)?;
+            }
+            return Ok(());
         }
         let sequence = self.next;
         self.next = self.next.checked_add(1).ok_or(Error::CounterExhausted)?;
@@ -265,6 +279,44 @@ mod tests {
             word(&q.handle(42, &req(Operation::Focus, 2, 0)).unwrap(), 24),
             Error::WrongRole as u64
         );
+    }
+    #[test]
+    fn cancellation_keeps_an_unacknowledged_appearance() {
+        let contrast = Event::Appearance {
+            high_contrast: true,
+        };
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(Event::Appearance {
+            high_contrast: false,
+        })
+        .unwrap();
+        q.push(contrast).unwrap();
+        q.push(Event::PointerLeave).unwrap();
+        q.cancel(CancelReason::FocusLost).unwrap();
+        // Only the cancel and the latest appearance remain, in that order.
+        assert_eq!(q.length, 2);
+        assert_eq!(
+            q.items[0].unwrap().event,
+            Event::Cancel(CancelReason::FocusLost)
+        );
+        assert_eq!(q.items[1].unwrap().event, contrast);
+        // Overflow keeps both the queued and the arriving appearance.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for _ in 0..CAPACITY {
+            q.push(Event::PointerLeave).unwrap();
+        }
+        q.push(contrast).unwrap();
+        assert_eq!(q.length, 2);
+        assert_eq!(q.items[1].unwrap().event, contrast);
+        // An acknowledged appearance is not delivered again.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(contrast).unwrap();
+        let offer = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        assert_eq!((offer[40], offer[41]), (5, 1));
+        q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+            .unwrap();
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert_eq!(q.length, 1);
     }
     #[test]
     fn delayed_reply_refresh_never_delivers_superseded_offer() {

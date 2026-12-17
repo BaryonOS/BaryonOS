@@ -303,6 +303,14 @@ pub(super) fn decode(
             }
             Event::PointerLeave
         }
+        5 => {
+            if b[41] > 1 || !zeros(&b[42..48]) || !zeros(&b[64..]) {
+                return Err(ProtocolError::Body);
+            }
+            Event::Appearance {
+                high_contrast: b[41] == 1,
+            }
+        }
         _ => return Err(ProtocolError::Event),
     };
     Ok(Reply::Event(Offer {
@@ -373,6 +381,41 @@ mod tests {
             malformed.data[offset] = 1;
             assert!(parse(&malformed).is_err(), "Accepted payload byte {offset}");
         }
+    }
+
+    #[test]
+    fn appearance_carries_only_the_contrast_bit() {
+        for high_contrast in [false, true] {
+            let mut message = response();
+            message.data[40] = 5;
+            message.data[41] = u8::from(high_contrast);
+            let request = Request {
+                operation: Operation::Peek,
+                id: 1,
+                epoch: 7,
+                arg0: 0,
+                arg1: 0,
+            };
+            let encoded = wire::response(
+                request,
+                4,
+                Some((2, 3, Event::Appearance { high_contrast })),
+            );
+            assert_eq!(&message.data[..SIZE], &encoded[..]);
+            let Reply::Event(offer) = parse(&message).unwrap() else {
+                panic!("Expected appearance offer");
+            };
+            assert_eq!(offer.event(), Event::Appearance { high_contrast });
+            for offset in (42..48).chain(64..SIZE) {
+                let mut malformed = message;
+                malformed.data[offset] = 1;
+                assert!(parse(&malformed).is_err(), "Accepted payload byte {offset}");
+            }
+        }
+        let mut message = response();
+        message.data[40] = 5;
+        message.data[41] = 2;
+        assert!(parse(&message).is_err());
     }
 
     #[test]

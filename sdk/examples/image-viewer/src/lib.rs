@@ -543,6 +543,8 @@ impl<'a> Viewer<'a> {
         }
         match event {
             Event::PointerLeave => self.drag = None,
+            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
+            Event::Appearance { .. } => {}
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
