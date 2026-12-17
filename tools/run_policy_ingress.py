@@ -11,16 +11,21 @@ policy (`\\bind-a.bin`, `verify_bound_image`).
 One chained variable store: `accept-v1` (policy v1 = {TEST}) boots a
 TEST-signed slot and anchors v1; `rotate-v2` (policy v2 = {TEST revoked,
 TEST-next}, predecessor v1) boots a TEST-next-signed slot and anchors v2.
-Every refusal case starts from a copy of the rotate-v2 store (`revoked-first`
-and `broken-lineage`: of the accept-v1 store; `bootstrap-v2`: of the empty
-template) and must leave the slot store and every floor and anchor variable
-unchanged with no handover. The same TEST-signed slot that boots under v1 is
-the positive control for both revoked cases.
+A verified bootstrap or newer policy is anchored on sight, before any slot is
+tried. Every refusal case starts from a copy of the rotate-v2 store and must
+leave the slot store and every floor and anchor variable unchanged with no
+handover. Exceptions: `revoked-first` starts from the accept-v1 store, the
+moment v2 first arrives; v2 is anchored even though its revocation leaves no
+bootable slot, and `replay-v1` then starts from that store to prove the old v1
+envelope is refused as a rollback. `broken-lineage` starts from the accept-v1
+store and `bootstrap-v2` from the empty template. The same TEST-signed slot
+that boots under v1 is the positive control for both revoked cases.
 Public TEST keys only; QEMU/TCG only; no TPM."""
 from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import shutil
+import struct
 import sys
 import time
 import uuid
@@ -34,6 +39,8 @@ TIMEOUT = 300
 LOADER = "policy-ingress-test"
 POLICY_ANCHOR_NAME = "NieuwOsPolicyAnchor\0".encode("utf-16-le")
 SIGNATURES = 64 + 3309  # Ed25519 + ML-DSA-65 envelope tail
+MAX_FILE_SIZE = 32 * 1024 * 1024  # elf_loader_core::MAX_FILE_SIZE, the loader's file buffer
+RUNTIME_ACCESS = 0x4  # EFI_VARIABLE_RUNTIME_ACCESS
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 # name: (signers, version, predecessor policy). v1 is the loader's pinned
 # bootstrap policy; v2-alt is a second, validly signed version-2 body; v2-broken
@@ -46,7 +53,8 @@ BINDINGS = ("old-v1", "old-v2", "next-v1", "next-v2")  # <manifest>-<policy>
 
 
 def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
-    return (f"BOOT:POLICY:VERSION:{version}", f"BOOT:POLICY:FLOOR:{floor}", f"BOOT:FLOOR:{image_floor}")
+    raised = (f"BOOT:POLICY:FLOOR_RAISED:{version}",) if version > floor else ()
+    return (f"BOOT:POLICY:VERSION:{version}", f"BOOT:POLICY:FLOOR:{floor}", *raised, f"BOOT:FLOOR:{image_floor}")
 
 
 # policy: ESP envelope (None = absent); mutate: host change to the envelope;
@@ -54,15 +62,20 @@ def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
 # binding: slot A binding (default <slot>-<policy>, None = absent); after:
 # expected (image floor, anchored policy version) afterwards; lines: exact
 # loader lines; boots: healthy kernel runs; start: whose resulting variable
-# store a refusal starts from (default rotate-v2, "template" = empty).
+# store a refusal starts from (default rotate-v2, "template" = empty);
+# runtime: variable whose live record gets runtime access before the boot.
 CASES = {
     "accept-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 1), boots=True,
-                      lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:1")),
+                      lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1")),
     "rotate-v2": dict(policy="v2", prev="v1", mutate=None, slot="next", after=(1, 2), boots=True,
-                      lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:2")),
-    "revoked-first": dict(policy="v2", prev="v1", mutate=None, slot="old", after=(1, 1), boots=False, start="accept-v1",
+                      lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1")),
+    "revoked-first": dict(policy="v2", prev="v1", mutate=None, slot="old", after=(1, 2), boots=False,
+                          start="accept-v1",
                           lines=(*accepted(2, 1, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                                  "BOOT:FAIL:NO_VALID_SLOT")),
+    # The revocation stays in force after the refused boot: v1 is now a rollback.
+    "replay-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 2), boots=False, start="revoked-first",
+                      lines=("BOOT:POLICY:VERSION:1", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:POLICY_ROLLBACK")),
     "revoked": dict(policy="v2", mutate=None, slot="old", after=(1, 2), boots=False,
                     lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                            "BOOT:FAIL:NO_VALID_SLOT")),
@@ -74,7 +87,7 @@ CASES = {
                     lines=("BOOT:POLICY:REJECTED:SIGNATURE", "BOOT:FAIL:POLICY_INVALID")),
     "unsigned": dict(policy="v2", mutate="zero-signatures", slot="next", after=(1, 2), boots=False,
                      lines=("BOOT:POLICY:REJECTED:SIGNATURE", "BOOT:FAIL:POLICY_INVALID")),
-    "oversize": dict(policy="v2", mutate="append", slot="next", after=(1, 2), boots=False,
+    "trailing-byte": dict(policy="v2", mutate="append", slot="next", after=(1, 2), boots=False,
                      lines=("BOOT:POLICY:REJECTED:FORMAT", "BOOT:FAIL:POLICY_INVALID")),
     "equivocation": dict(policy="v2-alt", mutate=None, slot="next", after=(1, 2), boots=False,
                          lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:POLICY_EQUIVOCATION")),
@@ -90,8 +103,16 @@ CASES = {
     "stale-binding": dict(policy="v2", mutate=None, slot="next", binding="next-v1", after=(1, 2), boots=False,
                           lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:BINDING:BINDING", EMPTY_B,
                                  "BOOT:FAIL:NO_VALID_SLOT")),
+    "exceeds-buffer": dict(policy="v2", mutate="exceed-buffer", slot="next", after=(1, 2), boots=False,
+                           lines=("BOOT:FAIL:POLICY_READ",)),
+    "anchor-runtime": dict(policy="v2", mutate=None, slot="next", runtime=POLICY_ANCHOR_NAME, after=(1, 2),
+                           boots=False, lines=("BOOT:FAIL:POLICY_ANCHOR_ATTRIBUTES",)),
+    "floor-runtime": dict(policy="v2", mutate=None, slot="next", runtime=rpb.FLOOR_NAME, after=(1, 2), boots=False,
+                          lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:FLOOR_ATTRIBUTES")),
 }
 SEQUENCE = ("accept-v1", "rotate-v2")
+# Refusal cases whose end state another refusal starts from.
+CHAINED = ("revoked-first",)
 
 
 def mutate(envelope: bytes, change: str | None) -> bytes:
@@ -102,6 +123,8 @@ def mutate(envelope: bytes, change: str | None) -> bytes:
         data[-SIGNATURES:] = bytes(SIGNATURES)
     elif change == "append":
         data += b"\0"
+    elif change == "exceed-buffer":
+        data += bytes(MAX_FILE_SIZE + 1 - len(data))
     elif change is not None:
         raise ValueError(change)
     return bytes(data)
@@ -132,6 +155,24 @@ def prepare(env) -> None:
         ru.update_tool(env, "binding-test", "--keys", keys, "--label", MANIFESTS[manifest],
                        "--policy", str(OUT / f"policy-{policy}.bin"), "--manifest", str(OUT / f"m-{manifest}.bin"),
                        "--out", str(OUT / f"bind-{binding}.bin"))
+
+
+def with_runtime_access(variables: bytes, name: bytes) -> bytes:
+    """The store with EFI_VARIABLE_RUNTIME_ACCESS added to the one live record of
+    `name` (a floor an OS could rewrite after ExitBootServices)."""
+    data, index, changed = bytearray(variables), variables.find(name), 0
+    while index >= 0:
+        start = index - rpb.VAR_HEADER
+        if (start >= 0 and data[start:start + 2] == b"\xaa\x55" and data[start + 2] == rpb.VAR_ADDED
+                and struct.unpack_from("<I", data, start + 36)[0] == len(name)
+                and data[start + 44:start + 60] == rpb.FLOOR_GUID):
+            attributes, = struct.unpack_from("<I", data, start + 4)
+            struct.pack_into("<I", data, start + 4, attributes | RUNTIME_ACCESS)
+            changed += 1
+        index = variables.find(name, index + 1)
+    if changed != 1:
+        raise ValueError(f"expected one live record to change, found {changed}")
+    return bytes(data)
 
 
 def anchor(variables: bytes) -> tuple[int, str] | None:
@@ -175,6 +216,8 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
         shutil.copy2(OUT / f"bind-{binding}.bin", run_dir / "esp/bind-a.bin")
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
     vars_path = state_dir / "OVMF_VARS.fd"
+    if case.get("runtime"):
+        vars_before = with_runtime_access(vars_before, case["runtime"])
     vars_path.write_bytes(vars_before)
     expected = rpb.expected_lines(case["lines"], case["boots"])
     report = dict(schema_version=1, case=name, loader=LOADER, source_sha256=frozen, expected=expected,
@@ -196,9 +239,9 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
             raise ValueError("the slot store changed")
         if floors(vars_after) != case["after"]:
             raise ValueError(f"floors {floors(vars_after)}, expected {case['after']}")
-        if not case["boots"] and records(vars_after) != records(vars_before):
+        if not case["boots"] and case["after"] == floors(vars_before) and records(vars_after) != records(vars_before):
             raise ValueError("a refused boot wrote a floor or anchor variable")
-        if case["boots"]:
+        if anchor(vars_after) != anchor(vars_before):
             body = (OUT / f"policy-{case['policy']}.bin").read_bytes()[:-SIGNATURES]
             if anchor(vars_after)[1] != disk.sha256(body):
                 raise ValueError("the anchored digest is not the accepted policy body")
@@ -238,8 +281,12 @@ def main() -> int:
                 break
         else:
             states["template"] = template
-        results += [run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)[0]
-                        for name, case in CASES.items() if name not in SEQUENCE]
+            for name, case in CASES.items():
+                if name not in SEQUENCE:
+                    report, after = run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)
+                    if name in CHAINED:
+                        states[name] = after
+                    results.append(report)
     finally:
         from build import build
         try:

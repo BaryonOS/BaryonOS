@@ -12,6 +12,9 @@ pub const ANCHOR_MAGIC: [u8; 8] = *b"B03ANC01";
 pub const ANCHOR_FORMAT_VERSION: u16 = 1;
 pub const ANCHOR_LEN: usize = 120;
 pub const TRANSITION_DOMAIN: [u8; 8] = *b"B03TXN01";
+/// Domain of a policy-only transition (B04: a newer policy is committed on
+/// sight, before any image is chosen). Distinct from `TRANSITION_DOMAIN`.
+pub const POLICY_TRANSITION_DOMAIN: [u8; 8] = *b"B03TXP01";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnchorReject {
@@ -198,6 +201,26 @@ pub fn transition_identity(
     Ok(digest.finalize().into())
 }
 
+/// Hash a policy-only operation: the complete expected anchor, the target and
+/// the candidate policy version and body digest. It names no image; images are
+/// bound to the committed policy separately before any handover.
+pub fn policy_transition_identity(
+    expected: &PolicyAnchor,
+    candidate_policy_version: u64,
+    candidate_policy_digest: [u8; 32],
+) -> Result<[u8; 32], AnchorReject> {
+    if candidate_policy_version <= expected.policy_version || candidate_policy_digest == [0; 32] {
+        return Err(AnchorReject::Operation);
+    }
+    let mut digest = Sha256::new();
+    digest.update(POLICY_TRANSITION_DOMAIN);
+    digest.update(expected.encode());
+    digest.update(EXPERIMENTAL_TARGET);
+    digest.update(candidate_policy_version.to_le_bytes());
+    digest.update(candidate_policy_digest);
+    Ok(digest.finalize().into())
+}
+
 /// Pure oracle for an atomic compare-and-swap backend. A mismatch never returns a write.
 pub fn compare_and_swap(
     current: &PolicyAnchor,
@@ -246,6 +269,32 @@ mod tests {
             transition_identity(&current, 2, [2; 32], 3, [3; 32], [4; 32], 64, Slot::B).unwrap();
         let next = current.successor(2, [2; 32], 3, operation).unwrap();
         (current, next)
+    }
+
+    #[test]
+    fn policy_transition_identity_binds_the_complete_operation() {
+        let (current, next) = fixture();
+        let id = policy_transition_identity(&current, 2, [2; 32]).unwrap();
+        assert_ne!(id, [0; 32]);
+        assert_eq!(policy_transition_identity(&current, 2, [2; 32]), Ok(id));
+        assert_ne!(policy_transition_identity(&current, 3, [2; 32]), Ok(id));
+        assert_ne!(policy_transition_identity(&current, 2, [5; 32]), Ok(id));
+        assert_ne!(policy_transition_identity(&next, 3, [2; 32]), Ok(id));
+        // Same inputs, other domain: never the image transition identity.
+        let image = transition_identity(&current, 2, [2; 32], 3, [3; 32], [4; 32], 64, Slot::A);
+        assert_ne!(image, Ok(id));
+        for (version, digest) in [(1, [2; 32]), (0, [2; 32]), (2, [0; 32])] {
+            assert_eq!(
+                policy_transition_identity(&current, version, digest),
+                Err(AnchorReject::Operation)
+            );
+        }
+        let successor = current.successor(2, [2; 32], 2, id).unwrap();
+        assert_eq!(
+            compare_and_swap(&current, &current, &successor),
+            Ok(successor)
+        );
+        assert_eq!(PolicyAnchor::decode(&successor.encode()), Ok(successor));
     }
 
     #[test]

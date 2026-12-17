@@ -38,6 +38,10 @@ use r_efi::{
     protocols::{file, loaded_image, simple_file_system},
 };
 
+/// "\kernel.elf" as a terminated UTF-16 path.
+const KERNEL_PATH: [u16; 12] = [92, 107, 101, 114, 110, 101, 108, 46, 101, 108, 102, 0];
+const _: () = assert!(KERNEL_PATH[KERNEL_PATH.len() - 1] == 0);
+
 // A returning kernel ends with QEMU exit 0x11, except in the hw-inventory loader,
 // which may boot physical PCs and only halts (H06-T5).
 global_asm!(
@@ -273,7 +277,7 @@ impl Firmware {
         &self,
         device: efi::Handle,
     ) -> Result<(*mut file::Protocol, *mut file::Protocol)> {
-        self.open_file(device, [92u16, 107, 101, 114, 110, 101, 108, 46, 101, 108, 102, 0])
+        self.open_file(device, KERNEL_PATH)
     }
 
     /// Open a root-directory file of the boot volume read-only; `name` is a
@@ -287,6 +291,10 @@ impl Firmware {
         device: efi::Handle,
         mut name: [u16; N],
     ) -> Result<(*mut file::Protocol, *mut file::Protocol)> {
+        // Name constants are asserted at compile time; this also covers any caller.
+        if name.last() != Some(&0) {
+            return Err(b"FILE_NAME");
+        }
         let fs = self
             .protocol::<simple_file_system::Protocol>(device, simple_file_system::PROTOCOL_GUID)?;
         let mut root = ptr::null_mut();
@@ -299,7 +307,8 @@ impl Firmware {
             return Err(b"FILE_POINTER");
         }
         let mut kernel = ptr::null_mut();
-        // SAFETY: Root handle is live; name is a terminated UTF-16 literal and mode is read-only.
+        // SAFETY: Root handle is live; `name` is an owned UTF-16 array whose NUL
+        // terminator was checked above, and the mode is read-only.
         check(
             unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) },
             b"KERNEL_OPEN",

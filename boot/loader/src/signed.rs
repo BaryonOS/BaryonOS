@@ -41,6 +41,10 @@ const FLOOR_GUID: efi::Guid = efi::Guid::from_fields(
 const FLOOR_NAME: [u16; 18] = [
     78, 105, 101, 117, 119, 79, 115, 77, 105, 110, 86, 101, 114, 115, 105, 111, 110, 0,
 ];
+const _: () = assert!(FLOOR_NAME[FLOOR_NAME.len() - 1] == 0);
+/// The only attributes a trusted floor or anchor variable may carry: firmware
+/// writes it, nothing after ExitBootServices can (no runtime access).
+const FLOOR_ATTRIBUTES: u32 = efi::VARIABLE_NON_VOLATILE | efi::VARIABLE_BOOTSERVICE_ACCESS;
 /// B04 TEST: the committed policy anchor (canonical 120-byte `PolicyAnchor`
 /// encoding: version, body digest, image floor, last transition), under the
 /// same vendor GUID.
@@ -58,6 +62,8 @@ const BINDING_PATHS: [[u16; 12]; 2] = [utf16(b"\\bind-a.bin\0"), utf16(b"\\bind-
 
 #[cfg(feature = "policy-ingress-test")]
 const fn utf16<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
+    // Every name constant is built here at compile time: refuse a missing NUL.
+    assert!(N > 0 && ascii[N - 1] == 0, "UTF-16 name without NUL terminator");
     let mut out = [0u16; N];
     let mut index = 0;
     while index < N {
@@ -155,7 +161,9 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     Ok(found)
 }
 
-/// Read one floor variable; absent reads as 0.
+/// Read one floor variable; absent reads as 0. A floor with any attributes
+/// other than NV + BS (for example runtime access, which an OS could rewrite)
+/// is untrusted and stops the boot with `BOOT:FAIL:FLOOR_ATTRIBUTES`.
 fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     let mut guid = FLOOR_GUID;
     let mut attributes = 0u32;
@@ -175,6 +183,9 @@ fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
         return Ok(0);
     }
     check(status, b"FLOOR_READ")?;
+    if attributes != FLOOR_ATTRIBUTES {
+        fail(b"FLOOR_ATTRIBUTES");
+    }
     if size != 8 {
         return Err(b"FLOOR_SIZE");
     }
@@ -190,7 +201,7 @@ fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) 
         (fw.runtime().set_variable)(
             name.as_mut_ptr(),
             &mut guid,
-            efi::VARIABLE_NON_VOLATILE | efi::VARIABLE_BOOTSERVICE_ACCESS,
+            FLOOR_ATTRIBUTES,
             8,
             value.as_mut_ptr().cast(),
         )
@@ -418,10 +429,9 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
             Ok(length) => {
                 // B04 TEST: the chosen image must also be bound to this policy.
                 #[cfg(feature = "policy-ingress-test")]
-                let manifest_digest =
-                    match bound(&policy, &store, slot, scratch, (file_address, length), effective) {
-                        Ok(digest) => digest,
-                        Err(reject) => {
+                if let Err(reject) =
+                    bound(&policy, &store, slot, scratch, (file_address, length), effective)
+                {
                             printed[usize::from(slot)] = true;
                             serial::write(b"BOOT:SLOT:");
                             serial::write(slot_name(slot));
@@ -435,8 +445,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                             }
                             slots[usize::from(slot)] = Err(Reject::KeyPolicy);
                             continue;
-                        }
-                    };
+                }
                 if let Some(reject) = reasons[usize::from(update_core::other(slot))] {
                     report(update_core::other(slot), reject, &mut printed);
                 }
@@ -445,13 +454,14 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                 serial::write(b":VERSION:");
                 serial::decimal(manifest.version);
                 serial::write(b"\n");
+                // Write order (B04 TEST): the policy anchor was committed on
+                // sight in `ingress`; the image floor follows only here, after a
+                // verified, bound, loadable image. If this second write fails,
+                // only the more restrictive policy anchor is raised, and the
+                // error still ends in `M1:FAIL:FLOOR_WRITE` (raw 35), never in
+                // a handover.
                 if manifest.version > floor {
                     raise_floor(fw, FLOOR_NAME, manifest.version)?;
-                }
-                // Only after a verified, loadable image under this policy.
-                #[cfg(feature = "policy-ingress-test")]
-                if policy.commit {
-                    commit_anchor(fw, &policy, slot, &manifest, manifest_digest)?;
                 }
                 serial::write(b"BOOT:SIGNED:OK\n");
                 return Ok(length);
@@ -624,6 +634,9 @@ fn read_anchor(fw: &Firmware) -> Result<Option<update_core::policy_anchor::Polic
     if status != efi::Status::SUCCESS || size != ANCHOR_LEN {
         fail(b"POLICY_ANCHOR");
     }
+    if attributes != FLOOR_ATTRIBUTES {
+        fail(b"POLICY_ANCHOR_ATTRIBUTES");
+    }
     match PolicyAnchor::decode(&value) {
         Ok(anchor) => Ok(Some(anchor)),
         Err(_) => fail(b"POLICY_ANCHOR"),
@@ -631,24 +644,22 @@ fn read_anchor(fw: &Firmware) -> Result<Option<update_core::policy_anchor::Polic
 }
 
 /// One B04 TEST policy accepted for this boot: the authenticated envelope
-/// (borrowed from the caller's frame), its signer table, the stored anchor,
-/// whether the anchor must be committed, and the per-slot image bindings.
+/// (borrowed from the caller's frame), its signer table, the committed anchor
+/// and the per-slot image bindings.
 #[cfg(feature = "policy-ingress-test")]
 struct Ingress<'a> {
     policy: update_core::policy_envelope::VerifiedPolicy<'a>,
     table: [update_core::policy::Signer; update_core::policy::MAX_SIGNERS],
     count: usize,
-    anchor: Option<update_core::policy_anchor::PolicyAnchor>,
-    commit: bool,
+    anchor: update_core::policy_anchor::PolicyAnchor,
     bindings: [Option<[u8; update_core::policy_envelope::BINDING_ENVELOPE_LEN]>; 2],
 }
 
 #[cfg(feature = "policy-ingress-test")]
 impl Ingress<'_> {
-    /// Image floor of this policy: its minimum, raised by the anchor's floor.
+    /// Image floor of the committed anchor (it covers the policy minimum).
     fn image_floor(&self) -> u64 {
-        let anchored = self.anchor.map_or(0, |anchor| anchor.image_floor());
-        core::cmp::max(anchored, self.policy.minimum_image_version())
+        self.anchor.image_floor()
     }
 }
 
@@ -663,8 +674,11 @@ impl Ingress<'_> {
 ///   and digest) and `validate_successor(prev, policy)` must pass, else
 ///   `POLICY_LINEAGE`.
 ///
-/// Also reads the per-slot bindings `\bind-a.bin` and `\bind-b.bin`. Writes
-/// nothing; the anchor is committed only after a verified, bound, loadable image.
+/// A verified bootstrap or newer policy is authoritative on sight: its anchor
+/// is committed here, before any slot is tried, so a revocation that refuses
+/// every slot cannot be undone by replaying the older envelope. That commit is
+/// this function's only write. Also reads the per-slot bindings `\bind-a.bin`
+/// and `\bind-b.bin`.
 #[cfg(feature = "policy-ingress-test")]
 fn ingress<'a>(
     fw: &Firmware,
@@ -700,19 +714,19 @@ fn ingress<'a>(
     serial::write(b"\nBOOT:POLICY:FLOOR:");
     serial::decimal(anchor.map_or(0, |anchor| anchor.policy_version()));
     serial::write(b"\n");
-    let commit = match anchor {
+    let anchor = match anchor {
         None if policy.digest() != BOOTSTRAP_POLICY_DIGEST => fail(b"POLICY_BOOTSTRAP"),
-        None => true,
+        None => commit_anchor(fw, None, &policy)?,
         Some(anchor) if policy.version() < anchor.policy_version() => fail(b"POLICY_ROLLBACK"),
         Some(anchor) if policy.version() == anchor.policy_version() => {
             if policy.digest() != anchor.policy_digest() {
                 fail(b"POLICY_EQUIVOCATION");
             }
-            false
+            anchor
         }
         Some(anchor) => {
             lineage(fw, device, buffer, &anchor, &policy)?;
-            true
+            commit_anchor(fw, Some(anchor), &policy)?
         }
     };
     let mut bindings = [None; 2];
@@ -749,7 +763,6 @@ fn ingress<'a>(
         table,
         count: policy.signer_count(),
         anchor,
-        commit,
         bindings,
     })
 }
@@ -796,8 +809,8 @@ fn lineage(
 }
 
 /// The chosen slot's image must be bound to the active policy digest by its
-/// own release pair. Returns the manifest digest for the transition identity;
-/// `Err(None)` means no binding file, `Err(Some(reject))` a refused binding.
+/// own release pair. `Err(None)` means no binding file, `Err(Some(reject))` a
+/// refused binding.
 #[cfg(feature = "policy-ingress-test")]
 fn bound(
     ingress: &Ingress<'_>,
@@ -806,7 +819,7 @@ fn bound(
     scratch: u64,
     image: (u64, usize),
     floor: u64,
-) -> core::result::Result<[u8; 32], Option<update_core::policy_envelope::PolicyReject>> {
+) -> core::result::Result<(), Option<update_core::policy_envelope::PolicyReject>> {
     let binding = ingress.bindings[usize::from(slot)].ok_or(None)?;
     store
         .read(manifest_sector(slot), MANIFEST_SECTORS, scratch)
@@ -820,49 +833,42 @@ fn bound(
     ingress
         .policy
         .verify_bound_image(&binding, manifest, bytes, floor)
-        .map_err(Some)?;
-    Ok(update_core::sha256(manifest))
+        .map(|_| ())
+        .map_err(Some)
 }
 
-/// Commit the anchor for the accepted policy after the image is verified,
-/// bound and loadable: re-read the anchor, compare-and-swap against the one
-/// this boot decided on, write, and read it back.
+/// Commit the anchor of an accepted bootstrap or successor policy: re-read
+/// the anchor and check it with the `compare_and_swap` oracle against the one
+/// this boot decided on, write the canonical encoding with NV + BS attributes
+/// and read it back. The `SetVariable` write itself is neither an atomic CAS
+/// nor rollback-resistant, and the variable is not authenticated. The anchor
+/// image floor is `max(previous anchor floor, policy minimum)`. Any mismatch or
+/// write failure stops the boot with `BOOT:FAIL:POLICY_ANCHOR_WRITE`.
 #[cfg(feature = "policy-ingress-test")]
 fn commit_anchor(
     fw: &Firmware,
-    ingress: &Ingress<'_>,
-    slot: u8,
-    manifest: &Manifest,
-    manifest_digest: [u8; 32],
-) -> Result<()> {
-    use update_core::policy_anchor::{compare_and_swap, transition_identity, PolicyAnchor, Slot};
-    let (version, digest) = (ingress.policy.version(), ingress.policy.digest());
-    let floor = ingress.image_floor();
+    expected: Option<update_core::policy_anchor::PolicyAnchor>,
+    policy: &update_core::policy_envelope::VerifiedPolicy<'_>,
+) -> Result<update_core::policy_anchor::PolicyAnchor> {
+    use update_core::policy_anchor::{
+        compare_and_swap, policy_transition_identity, AnchorReject, PolicyAnchor,
+    };
+    let (version, digest) = (policy.version(), policy.digest());
+    let floor = core::cmp::max(
+        expected.map_or(0, |anchor| anchor.image_floor()),
+        policy.minimum_image_version(),
+    );
     let current = read_anchor(fw)?;
-    let next = match ingress.anchor {
-        None if current.is_none() => PolicyAnchor::test_bootstrap(version, digest, floor).ok(),
-        None => None,
-        Some(expected) => {
-            let destination = if slot == 0 { Slot::A } else { Slot::B };
-            transition_identity(
-                &expected,
-                version,
-                digest,
-                manifest.version,
-                manifest_digest,
-                manifest.image_sha256,
-                manifest.image_length,
-                destination,
-            )
+    let next = match expected {
+        None if current.is_none() => PolicyAnchor::test_bootstrap(version, digest, floor),
+        None => Err(AnchorReject::Predecessor),
+        Some(expected) => policy_transition_identity(&expected, version, digest)
             .and_then(|transition| expected.successor(version, digest, floor, transition))
             .and_then(|next| {
-                let current = current.ok_or(update_core::policy_anchor::AnchorReject::Predecessor)?;
-                compare_and_swap(&current, &expected, &next)
-            })
-            .ok()
-        }
+                compare_and_swap(&current.ok_or(AnchorReject::Predecessor)?, &expected, &next)
+            }),
     };
-    let Some(next) = next else {
+    let Ok(next) = next else {
         fail(b"POLICY_ANCHOR_WRITE");
     };
     let mut name = POLICY_ANCHOR_NAME;
@@ -874,7 +880,7 @@ fn commit_anchor(
         (fw.runtime().set_variable)(
             name.as_mut_ptr(),
             &mut guid,
-            efi::VARIABLE_NON_VOLATILE | efi::VARIABLE_BOOTSERVICE_ACCESS,
+            FLOOR_ATTRIBUTES,
             value.len(),
             value.as_mut_ptr().cast(),
         )
@@ -885,5 +891,5 @@ fn commit_anchor(
     serial::write(b"BOOT:POLICY:FLOOR_RAISED:");
     serial::decimal(version);
     serial::write(b"\n");
-    Ok(())
+    Ok(next)
 }
