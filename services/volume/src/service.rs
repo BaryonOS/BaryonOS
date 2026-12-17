@@ -387,7 +387,7 @@ impl Service {
     }
 
     /// Refuse to format an unmarked scope because the device is already in
-    /// use outside it (`foreign::signature`). Call before `mount_scoped`. A
+    /// use outside it, or its head is not blank (`foreign::head`). Call before `mount_scoped`. A
     /// scope that already carries the format marker mounts as before.
     pub fn refuse_format(&mut self) {
         self.format_refused = true;
