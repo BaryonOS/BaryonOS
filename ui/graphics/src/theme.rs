@@ -105,6 +105,11 @@ pub fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, p: Palette) {
         binding::wallpaper(canvas, screen);
         return;
     }
+    // High contrast has no decorative backdrop: one opaque background colour.
+    if p == ORBITAAL_CONTRAST {
+        canvas.fill_rect(screen, p.desktop_start);
+        return;
+    }
     let (w, h) = (i64::from(screen.width), i64::from(screen.height));
     let (cx, cy, radius) = (w / 2, h * 12 / 5, h * 7 / 4);
     let rim = (h / 360).max(1);
@@ -241,5 +246,21 @@ mod tests {
         for bg in [p.surface, p.background, p.accent_soft] {
             assert!(ratio(p.text, bg) >= 7.0 && ratio(p.muted, bg) >= 7.0);
         }
+    }
+
+    #[test]
+    fn contrast_wallpaper_is_one_opaque_colour_and_respects_clipping() {
+        let mut pixels = [0x0012_3456; 64];
+        let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut pixels).unwrap();
+        wallpaper(&mut canvas, Rect::new(0, 0, 8, 4), ORBITAAL_CONTRAST);
+        assert!(pixels[..32]
+            .iter()
+            .all(|p| *p == ORBITAAL_CONTRAST.desktop_start));
+        assert!(pixels[32..].iter().all(|p| *p == 0x0012_3456));
+        // The dark wallpaper is not a flat fill.
+        let mut dark = [0; 64];
+        let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut dark).unwrap();
+        wallpaper(&mut canvas, Rect::new(0, 0, 8, 8), ORBITAAL_DARK);
+        assert!(dark.iter().any(|p| *p != 0));
     }
 }

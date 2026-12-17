@@ -456,6 +456,28 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     assert!(deliver(&mut shell, &frame, COMMITTED, off));
     assert!(!shell.reduced_motion);
     assert_eq!(shell.settings_report(), off | settings::SHOWN);
+    // Then (QMP qcodes up, ret, ret) Up focuses Theme and two activations
+    // walk Dark -> Light -> Contrast; the runner waits for each COMMITTED.
+    key(&mut shell, PhysicalKey::Up);
+    key(&mut shell, PhysicalKey::Enter);
+    let light = record(RecordTheme::Light, 100, false, Contrast::Standard);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, light));
+    assert_eq!(
+        shell.settings().theme(),
+        Theme::Dark,
+        "not before COMMITTED"
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, light));
+    assert_eq!(shell.settings_report(), light | settings::SHOWN);
+    key(&mut shell, PhysicalKey::Enter);
+    // The shell's Contrast theme is stored as Dark with high contrast.
+    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, contrast));
+    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
     // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
     // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
     // to its last row, Restart. Only the final Enter issues a command; init
@@ -488,6 +510,45 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
         shell.take_settings_request().is_none(),
         "restart writes nothing"
     );
+}
+
+/// Boot 2 of the cold run: the read-back contrast record is shown before any
+/// input, and reopening Accessibility with the same navigation keys (f3, i,
+/// n, s, ret, tab x9, ret) only looks: it writes nothing.
+#[test]
+fn the_cold_run_reopen_keys_show_the_saved_contrast_without_writing() {
+    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let mut shell = Shell::new(false);
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    let keys = [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ]
+    .into_iter()
+    .chain(core::iter::repeat_n(PhysicalKey::Tab, 9))
+    .chain([PhysicalKey::Enter]);
+    for k in keys {
+        key(&mut shell, k);
+        assert!(shell.take_settings_request().is_none(), "{k:?} wrote");
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(theme_label(&shell), UI.contrast);
+    assert!(
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .any(|c| c.label == UI.reduce),
+        "Accessibility is open with reduced motion off"
+    );
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
 }
 
 #[test]
@@ -606,4 +667,38 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     let mut stray = startup([0; 4]);
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
+}
+
+#[test]
+fn the_restart_label_follows_the_settings_service() {
+    let shell = enter();
+    assert_eq!(shell.detail(), UI.temporary);
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
+}
+
+#[test]
+fn only_a_shown_contrast_theme_switches_the_system_chrome() {
+    use nieuw_os_window_session::shell::Chrome;
+    let shell = connected(COMMITTED, committed_light());
+    assert!(!shell.high_contrast());
+    assert_eq!(
+        shell.chrome(),
+        Chrome::DARK,
+        "Light applies only to Settings"
+    );
+    let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
+    let mut shell = connected(COMMITTED, contrast);
+    assert!(shell.high_contrast());
+    assert_eq!(shell.chrome(), Chrome::CONTRAST);
+    // A change in flight is not shown: the chrome stays until the service applies it.
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.high_contrast());
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.chrome(), Chrome::DARK);
 }

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "31761e4075b0855a8445eaaf7831bd4fc1042b07",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-system-contrast",
+  "task": "Apply the persisted high-contrast setting system-wide in the native session (U04 slice on top of the native settings service).",
+  "previous_score": 49,
+  "criteria": ["U04"],
+  "summary": "49/100 unchanged. U04 slice; no criterion is accepted. The shell pushes a compositor-owned Appearance event (no new endpoint, capability or settings access for apps) to every app input queue when the shown theme enters or leaves High contrast; the desktop, header, dock and window frames switch to the contrast palette, and Files and Calculator follow the system value with a defined rule (a changed system value wins, repeats keep the app's own Ctrl+Alt+H choice). The restart label says choices are kept only after the settings service confirmed a record. Local QEMU TCG: the product cold leg passes on both boots with a per-region contrast oracle on the desktop, header, dock and both app windows that fails on the dark palette; host suites pass. Open: Image Viewer, Diagnostics/Help, Downloads and Table Editor have no contrast palette; Light still applies only to Settings; apps paint dark before the boot read-back; app icon tiles stay dark; the Ctrl+Alt+H rule is host-tested only; no hosted CI, HiDPI leg or apps-profile native run. No hardware."
+}

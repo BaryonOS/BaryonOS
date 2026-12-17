@@ -557,6 +557,8 @@ impl App {
         );
         match event {
             Event::PointerLeave => {}
+            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
+            Event::Appearance { .. } => {}
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
