@@ -14,6 +14,11 @@
 //! destination service PID, 176 volume service PID. Report words: 600 entry,
 //! 608 length, 616 trailer FNV, 648 failure (0 none); 40 status 1 on a pass,
 //! 2 on a failure, so the kernel fails the run.
+//!
+//! `export-tail` (case 40) keeps the portal for the UNBIND and revoke tail and
+//! adds its own refusal probes (see `tail`); report word 656 is their count.
+//! `export-badseal` (red control) flips the first archive byte before APPEND,
+//! so only the SEAL verifier can refuse the entry (code 318, Corrupt).
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("dest-portal is only for the Baryon OS x86_64-unknown-none target");
@@ -154,10 +159,25 @@ impl Transport for Volume {
 struct Entry {
     upload: Upload<DestLane>,
     error: Option<DestStatus>,
+    /// Bytes put so far (the red control alters byte 0 only).
+    #[cfg(feature = "export-badseal")]
+    offset: u64,
 }
 
 impl Sink for Entry {
     fn put(&mut self, bytes: &[u8]) -> Result<(), Status> {
+        #[cfg(feature = "export-badseal")]
+        let bytes = {
+            let skip = usize::from(self.offset == 0 && !bytes.is_empty());
+            self.offset += bytes.len() as u64;
+            if skip == 1 {
+                self.upload.put(&[bytes[0] ^ 1]).map_err(|status| {
+                    self.error = Some(status);
+                    Status::Io
+                })?;
+            }
+            &bytes[skip..]
+        };
         self.upload.put(bytes).map_err(|status| {
             self.error = Some(status);
             Status::Io
@@ -199,6 +219,8 @@ pub extern "C" fn _start() -> ! {
             fail(14)
         }
     };
+    #[cfg(feature = "export-tail")]
+    let mut probes = tail::before(dest_reply, hand, &volume, lane);
     let upload = Upload::create(
         DestLane {
             send: lane,
@@ -212,6 +234,8 @@ pub extern "C" fn _start() -> ! {
     let mut entry = Entry {
         upload,
         error: None,
+        #[cfg(feature = "export-badseal")]
+        offset: 0,
     };
     let mut client = Client::new(volume, support::word(32), 1);
     if archive::export(&mut client, 0, &mut entry).is_err() {
@@ -224,9 +248,163 @@ pub extern "C" fn _start() -> ! {
     support::put(600, sealed.entry);
     support::put(608, sealed.length);
     support::put(616, sealed.trailer);
+    #[cfg(feature = "export-tail")]
+    {
+        let mut lane = DestLane {
+            send: lane,
+            receive: dest_reply,
+            service,
+        };
+        probes += tail::after(&mut lane, &sealed);
+        support::put(656, probes);
+    }
     support::put(648, 0);
     support::put(40, 1);
     native::exit(0)
+}
+
+/// Case 40 (S09-DESTINATION-SERVICE.md 4.3, 7): refusals the portal must
+/// meet outside its grant. A probe that is not refused with exactly the
+/// expected code fails with 1000 * probe + the code it got.
+#[cfg(feature = "export-tail")]
+mod tail {
+    use super::{fail, native, support, DestLane, Volume, POLL_LIMIT, TAG};
+    use destination_core::wire::{self, Header};
+    use destination_native::{
+        export::{Lane, Sealed, GENERATION, LANE},
+        TEST_ID,
+    };
+    use nieuw_os_sdk_runtime::{
+        Capability, Error, Handle, Outgoing, ReceiveEndpoint, Rights, SendEndpoint,
+    };
+
+    /// capability_core: Access (a right the handle lacks), BadHandle (not in
+    /// this process's table), Revoked (a revoked delegation).
+    const ACCESS: i64 = -5;
+    const BAD_HANDLE: i64 = -4;
+    const REVOKED: i64 = -10;
+    /// destination Status::Access.
+    const DENIED: i32 = -5;
+    /// Above every request ID of the upload (one per APPEND, a few hundred).
+    const FIRST_PROBE: u64 = 1_000_000;
+
+    fn refused<T>(result: Result<T, Error>, want: i64, probe: u64) {
+        match result {
+            Err(Error::Kernel(code)) if code == want => {}
+            Err(Error::Kernel(code)) => fail(1000 * probe + code.unsigned_abs()),
+            _ => fail(1000 * probe),
+        }
+    }
+
+    fn message(body: &[u8]) -> Outgoing {
+        Outgoing::new(TAG, body).unwrap_or_else(|_| fail(11))
+    }
+
+    /// Publishes `phase` (word 456) and waits until the kernel gate (word
+    /// 464, the dialog's phase) reaches it.
+    fn phase(phase: u64) {
+        support::put(456, phase);
+        for _ in 0..POLL_LIMIT {
+            if support::word(464) >= phase {
+                return;
+            }
+            let _ = native::yield_now();
+        }
+        fail(13);
+    }
+
+    /// Kernel refusals on handles it does not hold or holds without the
+    /// right: SEND on the values naming the control lane, lanes 2 and 3 and
+    /// the volume's domain-1 endpoints elsewhere (words 184-216, checked by
+    /// the kernel not to resolve here); SEND on its three RECV handles, RECV
+    /// on its volume SEND; on the lane it got: RECV, derive, revoke, and SEND
+    /// with the lane itself attached. Returns the probe count.
+    pub(super) fn before(
+        reply: ReceiveEndpoint,
+        hand: ReceiveEndpoint,
+        volume: &Volume,
+        lane: SendEndpoint,
+    ) -> u64 {
+        let info = wire::encode(&Header::new(wire::INFO, FIRST_PROBE, GENERATION, 0), &[]);
+        let info = message(&info);
+        let mut probe = 0;
+        for offset in [184, 192, 200, 208, 216] {
+            // 0: the kernel found the value naming a portal handle as well.
+            if support::word(offset) == 0 {
+                continue;
+            }
+            probe += 1;
+            let raw = Handle::from_raw(support::word(offset)).unwrap_or_else(|_| fail(10));
+            refused(native::send(SendEndpoint::from_handle(raw), &info), BAD_HANDLE, probe);
+        }
+        for own in [reply.handle(), hand.handle(), volume.receive.handle()] {
+            probe += 1;
+            refused(native::send(SendEndpoint::from_handle(own), &info), ACCESS, probe);
+        }
+        probe += 1;
+        let ingress = ReceiveEndpoint::from_handle(volume.send.handle());
+        refused(native::receive(ingress), ACCESS, probe);
+        probe += 1;
+        refused(native::receive(ReceiveEndpoint::from_handle(lane.handle())), ACCESS, probe);
+        probe += 1;
+        refused(native::derive(lane.handle(), Rights::SEND), ACCESS, probe);
+        probe += 1;
+        refused(native::revoke(lane.handle()), ACCESS, probe);
+        probe += 1;
+        let mut carried = message(&[]);
+        carried
+            .push_cap(Capability {
+                handle: lane.handle(),
+                rights: Rights::SEND,
+            })
+            .unwrap_or_else(|_| fail(11));
+        refused(native::send(lane, &carried), ACCESS, probe);
+        probe
+    }
+
+    /// The service's refusals after SEAL, then the tail: while bound, INFO
+    /// answers and BIND, APPEND and CREATE are refused (4.3: one entry per
+    /// binding, the portal cannot bind); after the dialog's UNBIND (gate 1)
+    /// INFO is refused, the lane state released; after its revoke (gate 2)
+    /// the kernel refuses the SEND itself. Returns the refusal count.
+    pub(super) fn after(lane: &mut DestLane, sealed: &Sealed) -> u64 {
+        let mut id = FIRST_PROBE;
+        let mut call = |mut header: Header, data: &[u8], want: i32, probe: u64| {
+            id += 1;
+            header.request_id = id;
+            let status = match lane.call(&wire::encode(&header, data)) {
+                Ok(body) => wire::header(&body).status,
+                Err(_) => fail(1000 * probe + 999),
+            };
+            if status != want {
+                fail(1000 * probe + u64::from(status.unsigned_abs()));
+            }
+        };
+        let info = Header::new(wire::INFO, 0, GENERATION, 0);
+        call(info, &[], 0, 21);
+        let mut bind = Header::new(wire::BIND, 0, GENERATION, 0);
+        bind.count = LANE;
+        bind.name_length = wire::BIND_EXPORT;
+        bind.aux = GENERATION + 1;
+        bind.length = TEST_ID.len() as u32;
+        call(bind, &TEST_ID, DENIED, 22);
+        let mut append = Header::new(wire::APPEND, 0, GENERATION, sealed.entry);
+        append.offset = sealed.length;
+        append.length = 1;
+        call(append, &[0], DENIED, 23);
+        let mut create = Header::new(wire::CREATE, 0, GENERATION, 0);
+        create.length = super::LABEL.len() as u32;
+        create.name_length = create.length;
+        call(create, super::LABEL, DENIED, 24);
+        phase(1);
+        call(info, &[], DENIED, 25);
+        phase(2);
+        id += 1;
+        let request = wire::encode(&Header::new(wire::INFO, id, GENERATION, 0), &[]);
+        refused(native::send(lane.send, &message(&request)), REVOKED, 26);
+        // Three refusals while bound, one after UNBIND, one after the revoke.
+        5
+    }
 }
 
 #[panic_handler]

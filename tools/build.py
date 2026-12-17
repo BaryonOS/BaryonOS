@@ -44,12 +44,13 @@ VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
 VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
-VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red", "dest-export-red")
+VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red", "dest-export-red", "dest-export-badseal")
 VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
 # dest-export (S09-DESTINATION-SERVICE.md 4.3, 7) boots a third dest process, the portal.
-VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red")
-VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", *VOLUME_DEST_RED_CASES,
-                     *VOLUME_DEST_NEGATIVE_CASES)
+VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal",
+                            "dest-export-2")
+VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2",
+                     *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
@@ -97,7 +98,8 @@ DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
                                     "test-volume-dest-format-revoke",
                                     "test-volume-dest-format-closed",
                                     "test-volume-dest-grant-once-red",
-                                    "test-volume-dest-export-red"))
+                                    "test-volume-dest-export-red",
+                                    "test-volume-dest-export-badseal"))
 
 
 def validate_dest_negative_profile(kernel_feature):
@@ -126,6 +128,11 @@ def dest_example_features(kernel_feature):
         return base + ",facility-loss-test"
     if kernel_feature in ("test-volume-dest-export", "test-volume-dest-export-red"):
         return base + ",export-test"
+    # Each further export stage builds only its own ring-3 variant.
+    stage = {"test-volume-dest-export-tail": "tail", "test-volume-dest-export-badseal": "badseal",
+             "test-volume-dest-export-2": "second"}.get(kernel_feature)
+    if stage:
+        return base + ",export-test,export-" + stage
     return base
 
 

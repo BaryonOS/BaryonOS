@@ -673,6 +673,14 @@ test-volume-dest-grant-once-red = ["test-volume-dest-grant-once"]
 # the dialog SEND on the volume ingress and must end with raw 35.
 test-volume-dest-export = ["test-volume-dest-format"]
 test-volume-dest-export-red = ["test-volume-dest-export"]
+# The same flow with the portal kept alive for the UNBIND and revoke tail and
+# its ring-3 refusal probes; case 40.
+test-volume-dest-export-tail = ["test-volume-dest-export"]
+# Red control of the real SEAL verifier: the portal uploads an altered archive,
+# SEAL must answer Corrupt and the portal fails (raw 35); case 39's kernel.
+test-volume-dest-export-badseal = ["test-volume-dest-export"]
+# A second export into the destination dest-export left (no FORMAT); case 41.
+test-volume-dest-export-2 = ["test-volume-dest-export"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

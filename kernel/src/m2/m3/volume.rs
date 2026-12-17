@@ -1130,10 +1130,22 @@ mod dest_test {
         }
         // Case 39: the dialog waits for the portal's exit, the service for
         // the dialog's; the portal needs no gate.
-        #[cfg(feature = "test-volume-dest-export")]
+        #[cfg(all(
+            feature = "test-volume-dest-export",
+            not(feature = "test-volume-dest-export-tail")
+        ))]
         {
             let apps = &runtime().apps;
             *gates = [u64::from(apps[1].exited), u64::from(apps[2].exited), 0];
+        }
+        // Case 40 (tail): the dialog sees the portal's phase (1 sealed and
+        // probed, 2 refused after UNBIND) or 3 once it exited; the portal sees
+        // the dialog's phase (1 unbound, 2 revoked).
+        #[cfg(feature = "test-volume-dest-export-tail")]
+        {
+            let apps = &runtime().apps;
+            let portal = if apps[2].exited { 3 } else { apps[2].phase };
+            *gates = [u64::from(apps[1].exited), portal, apps[1].phase];
         }
     }
 
@@ -1365,8 +1377,27 @@ mod dest_test {
 
         /// Order nibbles 17-32.
         static ORDER2: AtomicU64 = AtomicU64::new(0);
-        static DATA_NEXT: AtomicU64 = AtomicU64::new(DATA_START);
+        /// The first data sector: fixed at DATA_START after FORMAT; the
+        /// second export (case 41) starts where the first one ended, so its
+        /// first data write sets it (MAX until then) and the host pins it.
+        const FIRST: u64 = if cfg!(feature = "test-volume-dest-export-2") {
+            u64::MAX
+        } else {
+            DATA_START
+        };
+        static DATA_FIRST: AtomicU64 = AtomicU64::new(FIRST);
+        static DATA_NEXT: AtomicU64 = AtomicU64::new(FIRST);
         static DATA_OPEN: AtomicU64 = AtomicU64::new(0);
+        /// Service replies to the portal by status: Access, Corrupt.
+        static REFUSALS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+        /// Successful dialog revokes, and disk-1 writes and flushes counted
+        /// when the first one completed (MAX before).
+        static REVOKES: AtomicU64 = AtomicU64::new(0);
+        static AT_REVOKE: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
+        /// The portal's refusal probes as it reports them (word 656), and the
+        /// foreign handle values among its probe inputs.
+        static PROBES: AtomicU64 = AtomicU64::new(0);
+        static FOREIGN: AtomicU64 = AtomicU64::new(0);
         /// Service SEND: control reply, portal reply.
         static SERVICE_SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
         /// Dialog SEND: control, hand-over; its lane-1 handle.
@@ -1659,6 +1690,24 @@ mod dest_test {
             ] {
                 put(s, 3, offset, value);
             }
+            // Case 40: the handle values that name the control lane, lanes 2
+            // and 3 and the volume's domain-1 endpoints in their holders. They
+            // are probe inputs, not authority: each ring-3 SEND on them must be
+            // refused as a bad handle. A value that also names a portal handle
+            // (tables are per process) would probe the portal's own object, so
+            // it is passed as 0 (skipped) and the report counts the others.
+            #[cfg(feature = "test-volume-dest-export-tail")]
+            for (offset, value) in [
+                (184, dialog_lanes[0]),
+                (192, dialog_lanes[2]),
+                (200, dialog_lanes[3]),
+                (208, volume[1]),
+                (216, volume[3]),
+            ] {
+                let foreign = object(e, portal, value).is_none();
+                FOREIGN.fetch_add(u64::from(foreign), Relaxed);
+                put(s, 3, offset, if foreign { value } else { 0 });
+            }
         }
 
         /// SG4: each process sends only on its granted SEND handles; the one
@@ -1682,6 +1731,25 @@ mod dest_test {
                 fail(b"DEST_CAP_ATTACHED");
             }
             COUNTS[counter].fetch_add(1, Relaxed);
+            if counter == 1 {
+                // The status the service gave the portal (wire offset 44):
+                // Access -5 and Corrupt -18, counted by the kernel.
+                let status = [44, 45, 46, 47].map(|at| message.data[at]);
+                match i32::from_le_bytes(status) {
+                    -5 => REFUSALS[0].fetch_add(1, Relaxed),
+                    -18 => REFUSALS[1].fetch_add(1, Relaxed),
+                    _ => 0,
+                };
+            }
+        }
+
+        /// The dialog's revoke of its lane node (case 40): disk-1 writes and
+        /// flushes at that moment, so that the report can show none followed.
+        pub(in super::super) fn cap_event(slot: usize, number: u64) {
+            if slot == 2 && number == 0x12 && REVOKES.fetch_add(1, Relaxed) == 0 {
+                AT_REVOKE[0].store(OPS[1].load(Relaxed), Relaxed);
+                AT_REVOKE[1].store(OPS[2].load(Relaxed), Relaxed);
+            }
         }
 
         /// The portal's received lane handle is SEND only, on lane 1's object.
@@ -1713,12 +1781,22 @@ mod dest_test {
             if relative < 8 {
                 return Some(Some(relative));
             }
+            let mut first = DATA_FIRST.load(Relaxed);
+            if first == u64::MAX {
+                // Case 41 only: the first data write past the catalog area.
+                if relative < DATA_START {
+                    return None;
+                }
+                DATA_FIRST.store(relative, Relaxed);
+                DATA_NEXT.store(relative, Relaxed);
+                first = relative;
+            }
             let next = DATA_NEXT.load(Relaxed);
-            if relative != next || next != DATA_START && DATA_OPEN.load(Relaxed) == 0 {
+            if relative != next || next != first && DATA_OPEN.load(Relaxed) == 0 {
                 return None;
             }
             DATA_NEXT.store(next + 1, Relaxed);
-            Some((next == DATA_START).then_some(DATA_NIBBLE))
+            Some((next == first).then_some(DATA_NIBBLE))
         }
 
         pub(super) fn push(nibble: u64, length: u64) {
@@ -1731,8 +1809,15 @@ mod dest_test {
             for (index, offset) in [600, 608, 616, 648].into_iter().enumerate() {
                 REPORT[index].store(word(s, 3, offset), Relaxed);
             }
+            PROBES.store(word(s, 3, 656), Relaxed);
             if REPORT[3].load(Relaxed) != 0 {
                 print_number(b"VOLUME:DEST:PORTAL_FAILURE:", REPORT[3].load(Relaxed));
+                // The kernel's own count of Corrupt replies to the portal, so
+                // a SEAL refusal is not only the portal's word (badseal).
+                print_number(
+                    b"VOLUME:DEST:PORTAL_CORRUPT_REPLIES:",
+                    REFUSALS[1].load(Relaxed),
+                );
             }
         }
 
@@ -1742,11 +1827,26 @@ mod dest_test {
         pub(in super::super) fn io_ok(r: &Runtime) -> bool {
             let ops = OPS.each_ref().map(|op| op.load(Relaxed));
             let counts = COUNTS.each_ref().map(|n| n.load(Relaxed));
+            // Control exchanges: INFO, FORMAT, INFO, BIND, INFO; the tail adds
+            // UNBIND; the second export has no FORMAT script (INFO, BIND, INFO).
+            let control = if cfg!(feature = "test-volume-dest-export-tail") {
+                6
+            } else if cfg!(feature = "test-volume-dest-export-2") {
+                3
+            } else {
+                5
+            };
+            // The tail: exactly one revoke, and no disk-1 write or flush after it.
+            let revoked = !cfg!(feature = "test-volume-dest-export-tail")
+                || REVOKES.load(Relaxed) == 1
+                    && AT_REVOKE[0].load(Relaxed) == ops[1]
+                    && AT_REVOKE[1].load(Relaxed) == ops[2];
             r.device_ops[1] == ops
                 && r.device_ops[0][1..] == [0, 0]
                 && ORDER_BAD.load(Relaxed) == 0
-                && counts[0] == 5
-                && counts[2] == 5
+                && revoked
+                && counts[0] == control
+                && counts[2] == control
                 && counts[3] == 1
                 && counts[1] == counts[4]
                 && counts[4] >= 3
@@ -1764,7 +1864,7 @@ mod dest_test {
                 (&b"DEST:IO:ORDER2="[..], ORDER2.load(Relaxed)),
                 (
                     b"DEST:IO:DATA_SECTORS=",
-                    DATA_NEXT.load(Relaxed) - DATA_START,
+                    DATA_NEXT.load(Relaxed) - DATA_FIRST.load(Relaxed),
                 ),
                 (b"DEST:IO:SERVICE_REPLIES=", counts[0]),
                 (b"DEST:IO:PORTAL_REPLIES=", counts[1]),
@@ -1793,6 +1893,31 @@ mod dest_test {
             ] {
                 print_number(label, value);
             }
+            // Case 40: the revoke point and what followed it (kernel counts),
+            // the kernel's count of Access replies to the portal and the
+            // portal's own count of refused probes.
+            #[cfg(feature = "test-volume-dest-export-tail")]
+            {
+                let ops = OPS.each_ref().map(|op| op.load(Relaxed));
+                for (label, value) in [
+                    (&b"DEST:IO:DIALOG_REVOKES="[..], REVOKES.load(Relaxed)),
+                    (
+                        b"DEST:IO:WRITES_AFTER_REVOKE=",
+                        ops[1].wrapping_sub(AT_REVOKE[0].load(Relaxed)),
+                    ),
+                    (
+                        b"DEST:IO:FLUSHES_AFTER_REVOKE=",
+                        ops[2].wrapping_sub(AT_REVOKE[1].load(Relaxed)),
+                    ),
+                    (b"DEST:IO:PORTAL_ACCESS_REPLIES=", REFUSALS[0].load(Relaxed)),
+                    (b"DEST:PORTAL:PROBES=", PROBES.load(Relaxed)),
+                    (b"DEST:PORTAL:FOREIGN_VALUES=", FOREIGN.load(Relaxed)),
+                ] {
+                    print_number(label, value);
+                }
+            }
+            #[cfg(feature = "test-volume-dest-export-2")]
+            print_number(b"DEST:IO:DATA_FIRST=", DATA_FIRST.load(Relaxed));
         }
     }
 }
@@ -1844,6 +1969,29 @@ compile_error!("dest-grant-once is a separate TEST boot");
     )
 ))]
 compile_error!("dest-export is a separate TEST boot");
+
+#[cfg(any(
+    all(
+        feature = "test-volume-dest-export-tail",
+        any(
+            feature = "test-volume-dest-export-red",
+            feature = "test-volume-dest-export-badseal",
+            feature = "test-volume-dest-export-2"
+        )
+    ),
+    all(
+        feature = "test-volume-dest-export-2",
+        any(
+            feature = "test-volume-dest-export-red",
+            feature = "test-volume-dest-export-badseal"
+        )
+    ),
+    all(
+        feature = "test-volume-dest-export-red",
+        feature = "test-volume-dest-export-badseal"
+    )
+))]
+compile_error!("each dest-export stage is a separate TEST boot");
 
 #[cfg(all(
     feature = "test-volume-k5",
@@ -1935,6 +2083,12 @@ fn case() -> u64 {
         // Native case 37 for wire opcode SEARCH (24): A's app in both slots
         // (VOLUME-CONTENT-SEARCH.md); results judged by tools/run_search.py.
         37
+    } else if cfg!(feature = "test-volume-dest-export-tail") {
+        // S09 R5 dest-export-tail: case 39, then UNBIND, revoke and probes.
+        40
+    } else if cfg!(feature = "test-volume-dest-export-2") {
+        // S09 R5 dest-export-2: a second export into the same destination.
+        41
     } else if cfg!(feature = "test-volume-dest-export") {
         // S09 R5 dest-export: dest-format, then the portal's sealed export.
         39
@@ -1956,7 +2110,7 @@ fn read_only() -> bool {
 /// export) writes only the archive range: the device stays writable, but the
 /// volume service receives READ alone.
 fn service_read_only() -> bool {
-    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36 | 38 | 39)
+    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36 | 38..=41)
 }
 /// Portal flow for word 112: the archive-device cases reuse the device-0
 /// flows (the portal addresses its scope relatively); absent (15) and the
@@ -1984,7 +2138,7 @@ fn archive_case() -> bool {
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38 | 39)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=41)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2022,6 +2176,8 @@ fn marker() -> &'static [u8] {
         37 => b"VOLUME:CASE:SEARCH:PASS\n",
         38 => b"DEST:CASE:dest-grant-once:PASS\n",
         39 => b"DEST:CASE:dest-export:PASS\n",
+        40 => b"DEST:CASE:dest-export-tail:PASS\n",
+        41 => b"DEST:CASE:dest-export-2:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -3126,7 +3282,10 @@ pub fn received(_s: &State, _slot: usize, _handle: u64, _message: &Message) {
     #[cfg(feature = "test-volume-dest-export")]
     dest_test::export::received(_slot, _handle, _message);
 }
-pub fn cap_event(_slot: usize, _number: u64) {}
+pub fn cap_event(_slot: usize, _number: u64) {
+    #[cfg(feature = "test-volume-dest-export-tail")]
+    dest_test::export::cap_event(_slot, _number);
+}
 
 fn snapshot(s: &State, slot: usize) {
     let r = runtime();
@@ -3370,7 +3529,7 @@ fn finish(s: &mut State) -> ! {
             fail(b"ARCHIVE_IO");
         }
         // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
-        if !matches!(case(), 34..=36 | 38 | 39)
+        if !matches!(case(), 34..=36 | 38..=41)
             && r.app_device_denials.iter().any(|count| *count == 0)
         {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");

@@ -40,7 +40,11 @@ S09 R5 on a blank disk-1 destination scope: dest-format, its red control,
 the revoke and closed facility-loss boots, and dest-grant-once (N32: no grant
 on the destination scope after both dest exits) with its red twin, and
 dest-export (the export stage's archive sealed into a destination entry
-through the S09-DESTINATION-SERVICE.md 4.3 grant) with its red twin.
+through the S09-DESTINATION-SERVICE.md 4.3 grant) with its red twin;
+dest-export-tail (the same export, then UNBIND and revoke of the portal's lane
+with the portal's own refusal probes), dest-export-badseal (red control of the
+real SEAL verifier: an altered upload refused, the catalog unchanged) and
+dest-export-2 (a second export into the destination dest-export left).
 Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
@@ -96,7 +100,11 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         # S09 R5 dest-export: the export stage's archive through the 4.3 grant
         # into a sealed destination entry, and its red twin (4.1/4.2 exception
         # widened to the dialog).
-        ("dest-export", "archive-export"), ("dest-export-red", None)]
+        ("dest-export", "archive-export"), ("dest-export-red", None),
+        # Its tail (UNBIND, revoke, ring-3 refusal probes), the SEAL verifier's
+        # red control, and a second export into the same destination (spec 7).
+        ("dest-export-tail", "archive-export"), ("dest-export-badseal", "archive-export"),
+        ("dest-export-2", "dest-export")]
 
 
 def main() -> int:
