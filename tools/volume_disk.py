@@ -673,7 +673,9 @@ def gpt_header() -> bytes:
     return bytes(header)
 
 
-# #1209 device-head fixtures: (sector, offset, bytes) written into sectors 0 to 3.
+# #1209 device fixtures: (device sector, offset, bytes). Most sit in the head
+# (sectors 0 to 3); the `unclaimed` ones leave the head zero and put data in
+# the volume scope's data area, which was never formatted by us.
 FOREIGN_SIGNATURES = {
     # A protective MBR (one type 0xEE entry) and a valid GPT header.
     "gpt": ((0, 0x1BE + 4, b"\xee"), (0, 510, b"\x55\xaa"), (1, 0, gpt_header())),
@@ -688,14 +690,20 @@ FOREIGN_SIGNATURES = {
     "lvm2-s3": ((3, 0, b"LABELONE"),),
     # Non-zero data that no prober recognises.
     "unknown": ((2, 100, b"not a known signature"),),
+    # A Btrfs primary superblock magic at 64 KiB (sector 128, offset 0x40).
+    "unclaimed-btrfs": ((128, 0x40, b"_BHRfS_M"),),
+    # Data in the scope at no known signature location.
+    "unclaimed": ((300, 17, b"not ours"),),
 }
 
+BLANK_HEAD = 2
 # The head word the volume service reports for each fixture (`foreign::Content::code`):
-# state in bits 0..8 (1 foreign, 3 unknown, 4 corrupt), format kind in bits 8..16.
+# state in bits 0..8 (1 foreign, 2 blank, 3 unknown, 4 corrupt), format kind in bits 8..16.
 HEAD_CODES = {"gpt": 1 | 1 << 8, "gpt-corrupt": 4 | 1 << 8, "mbr": 1 | 2 << 8, "ext": 1 | 3 << 8,
               "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
-              "unknown": 3}
-BLANK_HEAD = 2
+              "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD}
+# The scope word (`foreign::scope`) for fixtures whose head is blank.
+SCOPE_CODES = {"unclaimed-btrfs": 1 | 7 << 8, "unclaimed": 3}
 
 
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:

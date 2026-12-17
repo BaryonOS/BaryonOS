@@ -120,8 +120,17 @@ fn evidence(service: &Service) {
 // they stay on the private stack under every request, and with the S09 L2
 // install session linked in the deepest commit path then overflows it.
 #[inline(never)]
-fn recover(service: &mut Service, disk: &mut NativeDisk, sectors: u64) -> Result<(), Status> {
-    service.mount_scoped(disk, sectors)
+fn recover(
+    service: &mut Service,
+    disk: &mut NativeDisk,
+    sectors: u64,
+    head_checked: bool,
+) -> Result<bool, Status> {
+    if head_checked {
+        service.mount_or_refuse(disk, sectors)
+    } else {
+        service.mount_scoped(disk, sectors).map(|()| false)
+    }
 }
 
 // Out of line for the same reason: the empty table argument stays in this
@@ -146,6 +155,20 @@ fn device_head(probe: u64) -> foreign::Content {
         }
     }
     foreign::head(&sectors)
+}
+
+/// #1209: what an unclaimed scope holds at the known signature locations,
+/// read through the volume grant (device sector `s` is scope index
+/// `s - HEAD_SECTORS`). Reads only.
+#[inline(never)]
+fn device_scope(disk: &mut NativeDisk) -> foreign::Content {
+    let mut sectors = [[0; SECTOR]; foreign::SCOPE_SECTORS.len()];
+    for (sector, buffer) in foreign::SCOPE_SECTORS.iter().zip(sectors.iter_mut()) {
+        if disk.read(sector - foreign::HEAD_SECTORS, buffer).is_err() {
+            return foreign::Content::Unreadable;
+        }
+    }
+    foreign::scope(&sectors)
 }
 
 fn startup_error(code: Status) -> ! {
@@ -246,18 +269,24 @@ pub extern "C" fn _start() -> ! {
     } else {
         VOLUME_SECTORS
     };
-    let recovered = recover(&mut service, &mut disk, sectors);
-    if let Err(error) = recovered {
-        startup_error(error);
-    }
+    // With a head check, data in a scope that was never ours is refused
+    // like a foreign head instead of stopping the service as Corrupt.
+    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0)
+        .unwrap_or_else(|error| startup_error(error));
+    let scope = if unclaimed {
+        device_scope(&mut disk).code()
+    } else {
+        0
+    };
     // Word 224 reports the outcome after a successful mount, so a marked
     // Baryon volume on a device that also shows a signature counts as ours.
     // Bits 0..8: 0 no probe grant or failed mount, 1 refused (unmarked and
     // not blank, never formatted), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
+    // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
     let outcome = match (probe, service.format_refused()) {
         (0, _) => 0,
-        (_, true) => 1 | head.code() << 8,
+        (_, true) => 1 | head.code() << 8 | scope << 24,
         (_, false) => 2 | head.code() << 8,
     };
     support::put(224, outcome);

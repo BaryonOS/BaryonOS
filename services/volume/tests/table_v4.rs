@@ -392,6 +392,17 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
             service.mount_scoped(&mut disk, VOLUME_SECTORS_V4),
             Err(Status::Corrupt)
         );
+        // #1209: after a head check the same scope is unclaimed, not Corrupt:
+        // it mounts with formatting refused and nothing written or flushed.
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+            Ok(true)
+        );
+        assert!(service.format_refused(), "{stray}");
+        assert_eq!(disk.mutating_ops, 0, "{stray}");
+        assert_eq!(disk.settled(), image, "{stray}");
 
         let mut disk = SimDisk::from_image(image.clone());
         disk.scope = Some(VOLUME_SECTORS);
@@ -411,6 +422,13 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
     let mut clean = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
     assert_eq!(service.mount_scoped(&mut clean, VOLUME_SECTORS_V4), Ok(()));
+    let mut clean = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(
+        service.mount_or_refuse(&mut clean, VOLUME_SECTORS_V4),
+        Ok(false)
+    );
+    assert!(!service.format_refused());
 }
 
 // ------------------------------------------------------------ required test 6

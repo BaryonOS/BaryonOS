@@ -989,16 +989,18 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     # on every poll, so three more snapshots must pass before quit;
                     # the image is compared after exit.
                     pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
+                    scope_codes = [volume_disk.SCOPE_CODES[foreign_disk]] if foreign_disk in volume_disk.SCOPE_CODES else []
                     raw = observe("foreign refusal", lambda raw: pass_line in raw)
                     if (numbers(raw, "WINDOW:VOLUME:FOREIGN") != [1]
                             or numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]
+                            or numbers(raw, "WINDOW:VOLUME:SCOPE") != scope_codes
                             or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
                             or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
                         raise ValueError("Foreign device report is not a single zero-write refusal")
                     raw = observe("foreign refusal held", lambda raw: raw.count(
                         b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
                     report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
-                                              "head": volume_disk.HEAD_CODES[foreign_disk]}
+                                              "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1825,6 +1827,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 heads = numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:HEAD")
                 if not set(heads) <= {volume_disk.BLANK_HEAD}:
                     raise ValueError("Blank test image head was not classified blank")
+                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:SCOPE"):
+                    raise ValueError("Blank test image reported an unclaimed scope")
                 report["volume_head"] = heads
             current_manifest = validate_build(frozen, feature, scale)
             if source_hash() != frozen or current_manifest != manifest or sha256(qemu) != qemu_hash:

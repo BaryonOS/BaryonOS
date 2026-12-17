@@ -401,21 +401,45 @@ impl Service {
     /// `mount` for a disk scope of `sectors` (see
     /// `table::recover_with_state_scoped`); `mount` keeps the v2 scope.
     pub fn mount_scoped(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<(), Status> {
+        self.mount_checked(disk, sectors, false).map(|_| ())
+    }
+
+    /// `mount_scoped` for a caller that has classified the device head
+    /// (#1209): a scope that holds data but was never ours
+    /// (`table::Recovered::Unclaimed`) mounts empty with formatting refused,
+    /// so nothing is written, instead of failing as `Corrupt`. True when the
+    /// scope is unclaimed.
+    pub fn mount_or_refuse(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<bool, Status> {
+        self.mount_checked(disk, sectors, true)
+    }
+
+    fn mount_checked(
+        &mut self,
+        disk: &mut impl Disk,
+        sectors: u64,
+        refuse_unclaimed: bool,
+    ) -> Result<bool, Status> {
         let refused = self.format_refused;
-        let mounted = table::recover_with_state_scoped(disk, &mut self.table, sectors).and_then(
-            |initialized| {
+        let mounted =
+            table::recover_or_unclaimed(disk, &mut self.table, sectors).and_then(|recovered| {
+                let initialized = match recovered {
+                    table::Recovered::Mounted(initialized) => initialized,
+                    table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
+                    table::Recovered::Unclaimed => return Err(Status::Corrupt),
+                };
                 if !self.read_only && (initialized || !refused) {
                     disk.flush()?;
                     self.counters.flushes += 1;
                 }
-                Ok(initialized)
-            },
-        );
+                Ok(Some(initialized))
+            });
         match mounted {
-            Ok(initialized) => {
-                self.format_initialized = initialized;
+            Ok(found) => {
+                // Unclaimed: no flush happened above, and none may follow.
+                self.format_refused |= found.is_none();
+                self.format_initialized = found.unwrap_or(false);
                 self.admission_checked = true;
-                Ok(())
+                Ok(found.is_none())
             }
             Err(status) => {
                 self.uncertain = true;

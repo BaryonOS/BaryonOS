@@ -12,6 +12,10 @@ use crate::SECTOR;
 /// 256, 264: ZFS uberblocks 0 and 4 of label 0 (128 and 132 KiB).
 pub const SCOPE_SECTORS: [u64; 6] = [8, 32, 64, 128, 256, 264];
 
+/// Device sectors 0 to 3 are the head (`head`); the volume scope starts at
+/// this device sector, so scope index `i` is device sector `HEAD_SECTORS + i`.
+pub const HEAD_SECTORS: u64 = 4;
+
 /// A recognised on-disk format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
