@@ -34,17 +34,18 @@ def main() -> int:
             ["git", "branch", "--show-current"], cwd=ROOT, text=True
         ).strip(),
         "invocation": {
-            "command": [sys.executable, "-B", "tools/test_smp.py"],
-            "environment": {
-                name: os.environ.get(name)
+            "command": [os.path.basename(sys.executable), "-B", "tools/test_smp.py"],
+            # Committed evidence records only whether a host setting was present, never its path (#713).
+            "environment_set": {
+                name: name in os.environ
                 for name in (
                     "LD_LIBRARY_PATH",
                     "OS_OVMF_CODE",
                     "OS_OVMF_VARS",
                 )
             },
-            "tool_paths": {
-                name: shutil.which(command)
+            "tools_found": {
+                name: shutil.which(command) is not None
                 for name, command in (
                     ("cargo", "cargo"),
                     ("rustc", "rustc"),
@@ -72,6 +73,12 @@ def main() -> int:
         "-s", "tools/tests", "-p", "test_smp_host.py",
     ]
     env = dict(os.environ, PYTHONPATH=str(ROOT / "tools"))
+    # The receipt is committed evidence: interpreter by name only, checkout paths made relative (#713).
+    recorded = [os.path.basename(sys.executable), *command[1:]]
+
+    def scrub(text: str) -> str:
+        return text.replace(str(ROOT), ".")
+
     try:
         host = subprocess.run(
             command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=600
@@ -79,7 +86,7 @@ def main() -> int:
     except subprocess.TimeoutExpired:
         host_passed = False
         summary["host"] = {
-            "command": command, "exit": None, "timeout_s": 600,
+            "command": recorded, "exit": None, "timeout_s": 600,
             "error": "host unittest process timed out",
         }
         summary["status"] = "failed"
@@ -87,10 +94,10 @@ def main() -> int:
     else:
         host_passed = host.returncode == 0
         summary["host"] = {
-            "command": command,
+            "command": recorded,
             "exit": host.returncode,
-            "stdout": host.stdout,
-            "stderr": host.stderr,
+            "stdout": scrub(host.stdout),
+            "stderr": scrub(host.stderr),
         }
         save_json(receipt, summary)
         if not host_passed:
