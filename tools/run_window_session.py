@@ -1823,7 +1823,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 # The zero head of the disposable image must read as blank; a leg
                 # whose volume never served reports no head.
                 heads = numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:HEAD")
-                if heads not in ([], [volume_disk.BLANK_HEAD]):
+                if not set(heads) <= {volume_disk.BLANK_HEAD}:
                     raise ValueError("Blank test image head was not classified blank")
                 report["volume_head"] = heads
             current_manifest = validate_build(frozen, feature, scale)

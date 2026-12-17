@@ -112,8 +112,9 @@ fn foreign_evidence(foreign: u64, content: u64, submitted: [u64; 3]) {
         }
         return;
     }
-    print_number(b"WINDOW:VOLUME:FOREIGN:", u64::from(foreign == 1));
+    // HEAD first: the harness reads it once FOREIGN has appeared.
     print_number(b"WINDOW:VOLUME:HEAD:", content);
+    print_number(b"WINDOW:VOLUME:FOREIGN:", u64::from(foreign == 1));
     if foreign == 1 {
         print_number(b"WINDOW:BLOCK:WRITES:", submitted[1]);
         print_number(b"WINDOW:BLOCK:FLUSHES:", submitted[2]);
