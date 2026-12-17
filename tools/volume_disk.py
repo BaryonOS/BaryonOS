@@ -636,7 +636,8 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
 # Kernel features whose window session grants VOLUME_SECTORS_V4: every one that
 # enables native-window-session-settings (kernel/Cargo.toml, #1198 part D).
 SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-qsim",
-                     "test-window-session-net-resolve", "test-window-session-net-link")
+                     "test-window-session-net-resolve", "test-window-session-net-link",
+                     "test-window-session-net-relink")
 
 
 def scope_for(kernel_feature: str) -> int:
@@ -644,7 +645,7 @@ def scope_for(kernel_feature: str) -> int:
     return VOLUME_SECTORS_V4 if kernel_feature in SETTINGS_FEATURES else VOLUME_SECTORS
 
 
-# #1209: signatures in device sectors 0 to 2, outside the volume scope, that
+# #1209: signatures in device sectors 0 to 3, outside the volume scope, that
 # the volume service must treat as a device in use (volume_core::foreign).
 FOREIGN_SIGNATURES = {
     "gpt": ((0, 510, b"\x55\xaa"), (1, 0, b"EFI PART")),
@@ -653,6 +654,8 @@ FOREIGN_SIGNATURES = {
     "luks": ((0, 0, b"LUKS\xba\xbe"),),
     "xfs": ((0, 0, b"XFSB"),),
     "lvm2": ((1, 0, b"LABELONE"),),
+    # LVM2 may place its label in any of sectors 0 to 3; sector 3 is the last one the probe reads.
+    "lvm2-s3": ((3, 0, b"LABELONE"),),
 }
 
 

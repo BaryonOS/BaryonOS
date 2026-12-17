@@ -15,12 +15,15 @@ pub(super) const ELF: &[u8] = include_bytes!(env!("NOS_SETTINGS_SERVICE_ELF"));
 const VOLUME_SLOT: u64 = 3;
 /// Compositor word 696: the non-zero request epoch the service echoes.
 const LINK_EPOCH: u64 = 1;
+/// Compositor report word (window-session `settings::REPORT`): the settings
+/// record its shell shows from a service reply, 0 before any reply.
+const SHOWN: u64 = 928;
 
 /// The settings principal's compositor-link handles (72 receive, 80 reply
-/// send), closed before the next construction; and the last reported
-/// (serving, served, dropped) words.
-static mut STATE: ([u64; 2], [u64; 3]) = ([0; 2], [u64::MAX; 3]);
-fn state() -> &'static mut ([u64; 2], [u64; 3]) {
+/// send), closed before the next construction; the last reported
+/// (serving, served, dropped) words; and the last reported compositor SHOWN.
+static mut STATE: ([u64; 2], [u64; 3], u64) = ([0; 2], [u64::MAX; 3], u64::MAX);
+fn state() -> &'static mut ([u64; 2], [u64; 3], u64) {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/poll callbacks;
     // no borrow survives scheduling and no user pointer is retained.
     unsafe { &mut *ptr::addr_of_mut!(STATE) }
@@ -91,6 +94,8 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
         put(s, SLOT, at, value);
     }
     state().0 = [from, to];
+    // A new compositor reports its own first SHOWN, even if equal to its predecessor's.
+    state().2 = u64::MAX;
     least_privilege(e, settings, &[from, to]);
 }
 
@@ -117,7 +122,7 @@ pub(super) fn unlink(s: &State) {
 }
 
 /// Prints the service's report words when they change: 40 = 1 once serving,
-/// 480 requests answered, 488 requests dropped.
+/// 480 requests answered, 488 requests dropped; and the compositor's SHOWN.
 pub(super) fn poll(s: &State) {
     if !alive(s) {
         return;
@@ -128,6 +133,14 @@ pub(super) fn poll(s: &State) {
         print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
         print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
         print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
+    }
+    // A dead compositor slot has no mappings; its successor starts at 0.
+    if s.processes[COMP].status != Status::Dead {
+        let shown = word(s, COMP, SHOWN);
+        if shown != state().2 {
+            state().2 = shown;
+            print_number(b"WINDOW:SETTINGS:SHOWN:", shown);
+        }
     }
 }
 

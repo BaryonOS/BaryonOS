@@ -3,7 +3,7 @@
 //! outside its own scope; nothing here reformats, repairs or erases.
 use crate::SECTOR;
 
-/// The first signature found in device sectors 0 to 2.
+/// The first signature found in device sectors 0 to 3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Foreign {
     /// GPT header signature `EFI PART` at the start of sector 1.
@@ -16,14 +16,15 @@ pub enum Foreign {
     Luks,
     /// XFS superblock magic `XFSB` at the start of sector 0.
     Xfs,
-    /// LVM2 physical volume label `LABELONE` at the start of sector 1.
+    /// LVM2 physical volume label `LABELONE` at the start of any of sectors
+    /// 0 to 3, where LVM2 may place it (sector 1 by default).
     Lvm2,
 }
 
-/// `sectors` are device sectors 0, 1 and 2. GPT is checked before MBR because
-/// a GPT disk also carries a protective MBR. Not covered: signatures beyond
-/// sector 2, such as the Btrfs superblock at 64 KiB.
-pub fn signature(sectors: &[[u8; SECTOR]; 3]) -> Option<Foreign> {
+/// `sectors` are device sectors 0 to 3. GPT is checked before MBR because a
+/// GPT disk also carries a protective MBR. Not covered: signatures beyond
+/// sector 3, such as the Btrfs superblock at 64 KiB.
+pub fn signature(sectors: &[[u8; SECTOR]; 4]) -> Option<Foreign> {
     if sectors[1][..8] == *b"EFI PART" {
         Some(Foreign::Gpt)
     } else if sectors[0][510..] == [0x55, 0xAA] {
@@ -34,7 +35,7 @@ pub fn signature(sectors: &[[u8; SECTOR]; 3]) -> Option<Foreign> {
         Some(Foreign::Luks)
     } else if sectors[0][..4] == *b"XFSB" {
         Some(Foreign::Xfs)
-    } else if sectors[1][..8] == *b"LABELONE" {
+    } else if sectors.iter().any(|sector| sector[..8] == *b"LABELONE") {
         Some(Foreign::Lvm2)
     } else {
         None
@@ -47,7 +48,7 @@ mod tests {
 
     #[test]
     fn each_signature_is_found_and_a_blank_or_near_miss_device_is_not() {
-        let blank = [[0u8; SECTOR]; 3];
+        let blank = [[0u8; SECTOR]; 4];
         assert_eq!(signature(&blank), None);
         let mut gpt = blank;
         gpt[0][510..].copy_from_slice(&[0x55, 0xAA]);
@@ -62,7 +63,10 @@ mod tests {
         for (sector, magic, kind) in [
             (0, b"LUKS\xba\xbe".as_slice(), Foreign::Luks),
             (0, b"XFSB".as_slice(), Foreign::Xfs),
+            (0, b"LABELONE".as_slice(), Foreign::Lvm2),
             (1, b"LABELONE".as_slice(), Foreign::Lvm2),
+            (2, b"LABELONE".as_slice(), Foreign::Lvm2),
+            (3, b"LABELONE".as_slice(), Foreign::Lvm2),
         ] {
             let mut device = blank;
             device[sector][..magic.len()].copy_from_slice(magic);
@@ -75,6 +79,7 @@ mod tests {
         near[2][0x38..0x3A].copy_from_slice(&[0xEF, 0x53]);
         near[0][..6].copy_from_slice(b"LUKS\xba\xbf");
         near[1][..8].copy_from_slice(b"LABELONF");
+        near[3][..8].copy_from_slice(b"LABELTWO");
         assert_eq!(signature(&near), None);
     }
 }

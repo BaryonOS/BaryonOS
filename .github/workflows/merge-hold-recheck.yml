@@ -46,6 +46,7 @@ on:
       - Security alert summary
       - Storage resilience acceptance
       - Windows QEMU native Materiaal test bundle
+      - reproducibility
     types: [in_progress, completed]
     # Main-push activities cannot affect a pull request hold; filter them before
     # GitHub creates a skipped re-check job. Merge-queue refs use gh-readonly-queue/.

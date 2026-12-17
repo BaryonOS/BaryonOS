@@ -370,6 +370,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.service_out = client.get(now);
         self.service = Some(client);
     }
+    /// The `settings::REPORT` word; 0 without a service.
+    pub fn settings_report(&self) -> u64 {
+        self.service.as_ref().map_or(0, settings::Client::report)
+    }
     /// The frame to send to the service, at most once per request.
     pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
         self.service_out.take()

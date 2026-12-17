@@ -13,6 +13,34 @@ def page(pid, title):
             "body": f"text of {title}"}
 
 
+vspec = importlib.util.spec_from_file_location("validate_skill", ROOT / "scripts/validate_skill.py")
+vs = importlib.util.module_from_spec(vspec)
+vspec.loader.exec_module(vs)
+
+
+def ids(n, start=0):
+    return {f"W{i:06d}" for i in range(start, start + n)}
+
+
+class WikiFloor(unittest.TestCase):
+    def test_floor_counts_distinct_active_plus_excluded(self):
+        vs.check_wiki_floor(ids(1810), [{"source_id": i, "reason": "r"} for i in ids(1244, 5000)])
+
+    def test_exclusions_cannot_replace_the_active_index(self):
+        with self.assertRaises(ValueError):
+            vs.check_wiki_floor(set(), [{"source_id": i, "reason": "r"} for i in ids(3000)])
+
+    def test_overlap_and_duplicates_are_rejected(self):
+        with self.assertRaises(ValueError):
+            vs.check_wiki_floor(ids(2000), [{"source_id": i, "reason": "r"} for i in ids(1000, 1500)])
+        with self.assertRaises(ValueError):
+            vs.check_wiki_floor(ids(2000), [{"source_id": "W009999", "reason": "r"}] * 2)
+
+    def test_count_shortfall_fails(self):
+        with self.assertRaises(ValueError):
+            vs.check_wiki_floor(ids(1600), [{"source_id": i, "reason": "r"} for i in ids(100, 5000)])
+
+
 class Exclusions(unittest.TestCase):
     def test_excluded_records_are_absent_from_the_active_index(self):
         excluded = {e["source_id"] for e in json.loads((ROOT / "references/exclusions.json").read_text(encoding="utf-8"))}
@@ -60,7 +88,7 @@ class ExcludeScript(unittest.TestCase):
 
     def _target(self, root):
         rows = json.loads((root / "references/source-index.json").read_text(encoding="utf-8"))
-        return next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-02.md"))
+        return next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-08.md"))
 
     def test_exclusion_keeps_remaining_hashes_valid(self):
         import hashlib, sys
@@ -73,7 +101,7 @@ class ExcludeScript(unittest.TestCase):
             rows = json.loads((root / "references/source-index.json").read_text(encoding="utf-8"))
             self.assertNotIn(target["source_id"], {r["source_id"] for r in rows})
             for r in rows:
-                if r["local_path"].endswith("wiki-02.md"):
+                if r["local_path"].endswith("wiki-08.md"):
                     data = (root / r["local_path"]).read_bytes()
                     block = data[r["start_byte"]:r["start_byte"] + r["length_bytes"]]
                     self.assertEqual(hashlib.sha256(block).hexdigest(), r["text_sha256"])
@@ -109,8 +137,8 @@ class ExcludeScript(unittest.TestCase):
             root = self._copy(tmp)
             index = root / "references/source-index.json"
             rows = json.loads(index.read_text(encoding="utf-8"))
-            first = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-02.md"))
-            second = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-04.md"))
+            first = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-08.md"))
+            second = next(r for r in rows if r["kind"] == "wiki" and r["local_path"].endswith("wiki-10.md"))
             second["text_sha256"] = "0" * 64
             index.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
             before = self._snapshot(root)
