@@ -977,15 +977,23 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
                 if foreign_disk and foreign_marked:
-                    # Checked after exit: the serial never shows a foreign report.
+                    # The volume serves the marked scope as ours (probe outcome 0).
+                    observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
                     report["foreign_disk"] = {"variant": foreign_disk, "marked": True}
                 elif foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
-                    # submitted no write or flush; the image is compared after exit.
-                    raw = observe("foreign refusal", lambda raw: b"WINDOW:FOREIGN:REFUSED:PASS\n" in raw)
-                    report["foreign_disk"] = {"variant": foreign_disk,
-                                              "writes": numbers(raw, "WINDOW:BLOCK:WRITES")[-1],
-                                              "flushes": numbers(raw, "WINDOW:BLOCK:FLUSHES")[-1]}
+                    # submitted no write or flush. The kernel keeps requiring that
+                    # on every poll, so three more snapshots must pass before quit;
+                    # the image is compared after exit.
+                    pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
+                    raw = observe("foreign refusal", lambda raw: pass_line in raw)
+                    if (numbers(raw, "WINDOW:VOLUME:FOREIGN") != [1]
+                            or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
+                            or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
+                        raise ValueError("Foreign device report is not a single zero-write refusal")
+                    raw = observe("foreign refusal held", lambda raw: raw.count(
+                        b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
+                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1796,7 +1804,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if any(image[s * volume_disk.SECTOR + o:s * volume_disk.SECTOR + o + len(m)] != m
                        for s, o, m in volume_disk.FOREIGN_SIGNATURES[foreign_disk]):
                     raise ValueError("Foreign signature outside the scope changed")
-                if b"WINDOW:VOLUME:FOREIGN:" in serial(directory / "serial.txt"):
+                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:FOREIGN") != [0]:
                     raise ValueError("Marked volume was refused as foreign")
                 report["foreign_disk"]["signature_kept"] = True
             elif foreign_disk:

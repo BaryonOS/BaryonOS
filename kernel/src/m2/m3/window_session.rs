@@ -100,15 +100,25 @@ const INIT_RESTART_INTENT: u64 = 544;
 static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
-/// #1209 evidence: a foreign device was detected and the block broker has
-/// submitted no write and no flush for this session.
+/// #1209 evidence, once per run: the probe outcome (volume word 224: 1
+/// refused foreign device, 2 ours), and for a refused device that the block
+/// broker has submitted no write and no flush so far. After the report every
+/// poll and the teardown keep requiring zero writes and flushes.
 #[cfg(not(feature = "native-hid-input-probe"))]
-fn foreign_evidence(submitted: [u64; 3]) {
-    print_number(b"WINDOW:VOLUME:FOREIGN:", 1);
-    print_number(b"WINDOW:BLOCK:WRITES:", submitted[1]);
-    print_number(b"WINDOW:BLOCK:FLUSHES:", submitted[2]);
-    require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
-    serial::write(b"WINDOW:FOREIGN:REFUSED:PASS\n");
+fn foreign_evidence(foreign: u64, submitted: [u64; 3]) {
+    if FOREIGN_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
+        if foreign == 1 {
+            require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
+        }
+        return;
+    }
+    print_number(b"WINDOW:VOLUME:FOREIGN:", u64::from(foreign == 1));
+    if foreign == 1 {
+        print_number(b"WINDOW:BLOCK:WRITES:", submitted[1]);
+        print_number(b"WINDOW:BLOCK:FLUSHES:", submitted[2]);
+        require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
+        serial::write(b"WINDOW:FOREIGN:REFUSED:PASS\n");
+    }
 }
 // U03 keeps two separate read-only legs: the word-112=0 service-refusal leaf
 // and the word-112=1 client read-only mode leaf. One build is one leg.
@@ -1303,18 +1313,13 @@ pub(super) fn poll(s: &mut State) {
         ))]
         snapshots(s);
         save_ack(s);
-        // #1209: once the volume serves a foreign device, show that its
-        // mount wrote and flushed nothing (printed once, foreign case only).
+        // #1209: once the volume serves, report the probe outcome once and
+        // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
         if word(s, VOLUME, 192) == 1 {
-            require(word(s, VOLUME, 224) != 0, b"FOREIGN_PROBE_MISSING");
-        }
-        if !FOREIGN_REPORTED.load(core::sync::atomic::Ordering::Relaxed)
-            && word(s, VOLUME, 192) == 1
-            && word(s, VOLUME, 224) == 1
-        {
-            FOREIGN_REPORTED.store(true, core::sync::atomic::Ordering::Relaxed);
-            foreign_evidence(m5::broker_summary().0);
+            let foreign = word(s, VOLUME, 224);
+            require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
+            foreign_evidence(foreign, m5::broker_summary().0);
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
@@ -1412,12 +1417,12 @@ pub(super) fn poll(s: &mut State) {
         b"BROKERS_NOT_IDLE",
     );
     // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
-    // the unmarked volume was never formatted, flushed or written.
-    // Silent when not foreign, so existing serial transcripts are unchanged.
-    let foreign = word(s, VOLUME, 224);
-    require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-    if foreign == 1 {
-        foreign_evidence(submitted);
+    // the final counts show the unmarked volume was never flushed or written.
+    // A mount that failed at startup (word 192 = 9) reports no outcome.
+    if word(s, VOLUME, 192) != 9 {
+        let foreign = word(s, VOLUME, 224);
+        require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
+        foreign_evidence(foreign, submitted);
     }
     // Read the volume evidence words before the service is torn down.
     #[cfg(any(

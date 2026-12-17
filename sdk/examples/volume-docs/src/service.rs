@@ -243,14 +243,15 @@ pub extern "C" fn _start() -> ! {
         VOLUME_SECTORS
     };
     let recovered = recover(&mut service, &mut disk, sectors);
-    // Word 224 reports the outcome after mount, so a marked Baryon volume on
-    // a device that also shows a signature counts as ours: 0 no probe grant,
-    // 1 refused (unmarked and foreign, never formatted), 2 serving normally.
-    if probe != 0 {
-        support::put(224, if service.format_refused() { 1 } else { 2 });
-    }
     if let Err(error) = recovered {
         startup_error(error);
+    }
+    // Word 224 reports the outcome after a successful mount, so a marked
+    // Baryon volume on a device that also shows a signature counts as ours:
+    // 0 no probe grant or failed mount, 1 refused (unmarked and foreign,
+    // never formatted), 2 serving normally.
+    if probe != 0 {
+        support::put(224, if service.format_refused() { 1 } else { 2 });
     }
     let service = &mut service;
     serve(
