@@ -411,11 +411,14 @@ cleanup
                 for name in ("u", "l", "s", "c"):
                     if make_paths:
                         (Path(tmp) / name).mkdir()
-                return subprocess.run(["bash", "-eu", "-c", functions + body, "t", str(stop), str(reload)],
+                done = subprocess.run(["bash", "-eu", "-c", functions + body, "t", str(stop), str(reload)],
                                       cwd=tmp, capture_output=True, text=True, check=False)
+                done.kept_conf = (Path(tmp) / "c").is_dir()
+                return done
         # A failed stop leaves everything this run created; c was not created by this run.
         done = attempt(1, 0)
         self.assertNotEqual(done.returncode, 0)
+        self.assertTrue(done.kept_conf)
         self.assertIn("rollback incomplete", done.stderr)
         self.assertIn("remove only these paths from this run: u l s;", done.stderr)
         self.assertIn("input keys were left untouched", done.stderr)
