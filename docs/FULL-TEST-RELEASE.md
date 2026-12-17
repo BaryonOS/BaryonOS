@@ -174,6 +174,23 @@ It adds no new requirement and removes none.
 - The visible product name is exactly "Baryon OS". Technical identifiers,
   historical evidence and the verbatim assignment below keep their wording.
 
+<a id="owner-decision-20261217-orbital-integrity"></a>
+## Owner decision of 17 December 2026: Orbital v2 design integrity
+
+Binding project-owner decision, recorded in
+[ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217](decisions/ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217.md).
+It adds one mandatory product-wide release condition and changes no row, ID,
+evidence code, rubric point or weight.
+
+- A product image is accepted only when its actual native user experience
+  conforms to Orbital v2, verified on the booted image (V evidence) against
+  independently reviewed native reference renders.
+- The Orbital Design Integrity Gate (`tools/check_orbital_integrity.py`,
+  including its `--release-manifest` mode in the reproducibility path) passes
+  for the exact source revision, configuration and release artifact signed off.
+- A release image containing legacy NieuwOS/Materiaal presentation code,
+  assets or fallback paths is not accepted.
+
 <a id="integrated-candidate-coverage"></a>
 ## Integrated candidate coverage
 
