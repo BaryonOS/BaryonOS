@@ -59,7 +59,9 @@ the new epoch after unlock, and `Closed` after retire). A checks that neither
 a forged handle nor its own ASSIST handle is accepted as `SESSION_OBSERVE`.
 Every other profile routes `0xD5` to the reserved range, which answers `NoSys`
 -2 before argument validation. The plain `test-session-principal` probe
-asserts that answer, for malformed calls as well. `test-session-assist-census`
+asserts that answer, for malformed calls as well. The kernel's session
+`CALLS` and `NOSYS` counters do not count `0xD5` yet (open item F5).
+`test-session-assist-census`
 also gives S a second `SESSION_OBSERVE`. There O expects `Access`, with
 nothing written, for every otherwise valid query, and the runner case
 `census` requires `SESSION:CENSUS:PASS`. Runtime wrapper:
