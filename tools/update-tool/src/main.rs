@@ -39,7 +39,9 @@ const USAGE: &str = "usage:
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
   update-tool header --active A|B [--generation N]
-  update-tool inspect --manifest FILE";
+  update-tool inspect --manifest FILE
+  update-tool policy-test --keys DIR --signers LABEL[:revoked],... --version N
+       [--min-image M] --out FILE";
 
 fn run(args: Vec<String>) -> Result<(), String> {
     let Some(command) = args.first() else {
@@ -54,6 +56,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "pack" => pack(&options),
         "header" => header(&options),
         "inspect" => inspect(&options),
+        "policy-test" => policy_test(&options),
         other => Err(format!("unknown command {other}\n{USAGE}")),
     }
 }
@@ -375,6 +378,51 @@ fn inspect(options: &Options) -> Result<(), String> {
         hex(&manifest.image_sha256),
         hex(&manifest.ed25519_key_id),
         hex(&manifest.mldsa_key_id)
+    );
+    Ok(())
+}
+
+/// B04: a policy envelope signed by the public synthetic TEST root that the
+/// `policy-ingress-test` loader pins. Every signer window is [1, u64::MAX].
+fn policy_test(options: &Options) -> Result<(), String> {
+    use update_core::policy::Signer;
+    use update_core::policy_envelope::{fixtures, verify_policy, MAX_POLICY_ENVELOPE_LEN};
+    let dir = required(options, "keys")?;
+    let mut signers = Vec::new();
+    for item in required(options, "signers")?.split(',') {
+        let (label, revoked) = match item.strip_suffix(":revoked") {
+            Some(label) => (label, true),
+            None => (item, false),
+        };
+        let keys = load_keys(&Options::from([
+            ("keys".to_string(), dir.to_string()),
+            ("label".to_string(), label.to_string()),
+        ]))?;
+        signers.push(Signer {
+            anchors: keys.anchors(),
+            first_version: 1,
+            last_version: u64::MAX,
+            revoked,
+        });
+    }
+    // The envelope requires a strictly ascending table of complete pairs.
+    signers.sort_by(|a, b| {
+        (a.anchors.ed25519, a.anchors.mldsa65).cmp(&(b.anchors.ed25519, b.anchors.mldsa65))
+    });
+    let version = number(options, "version", None)?;
+    let min_image = number(options, "min-image", Some(1))?;
+    let root = fixtures::test_root();
+    let mut bytes = vec![0u8; MAX_POLICY_ENVELOPE_LEN];
+    let length = fixtures::encode_policy(version, min_image, &[0; 32], &signers, &root, &mut bytes)
+        .map_err(|r| format!("policy rejected: {r:?}"))?;
+    bytes.truncate(length);
+    verify_policy(&bytes, &root.anchors()).map_err(|r| format!("self-check failed: {r:?}"))?;
+    let out = PathBuf::from(required(options, "out")?);
+    fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!(
+        "policy version {version} ({} signers, {length} bytes) -> {}",
+        signers.len(),
+        out.display()
     );
     Ok(())
 }

@@ -43,3 +43,22 @@ pub const SIGNERS: [Signer; 4] = [
 pub fn verify_manifest(bytes: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
     TrustPolicy::new(&SIGNERS)?.verify_manifest(bytes)
 }
+
+/// B04 TEST root for signed policy envelopes: the public synthetic root of the
+/// policy fixtures (`examples/policy_probe_fixtures.rs`). Never a release root.
+#[cfg(feature = "experimental-policy-test")]
+pub const POLICY_ROOT: TrustAnchors = TrustAnchors {
+    ed25519: *include_bytes!("policy_envelope/probe-fixtures/root-ed25519.bin"),
+    mldsa65: *include_bytes!("policy_envelope/probe-fixtures/root-mldsa65.bin"),
+};
+
+#[cfg(all(test, feature = "experimental-policy-test"))]
+mod tests {
+    #[test]
+    fn policy_root_is_the_fixture_root() {
+        assert_eq!(
+            crate::policy_envelope::fixtures::test_root().anchors(),
+            super::POLICY_ROOT
+        );
+    }
+}

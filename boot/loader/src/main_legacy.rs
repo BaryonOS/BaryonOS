@@ -5,6 +5,8 @@ compile_error!(
 // Without this the product loader would fall back to the floor-raising TEST selection.
 #[cfg(feature = "product-boot-test")]
 compile_error!("product-boot-test has no SMP handoff loader");
+#[cfg(feature = "policy-ingress-test")]
+compile_error!("policy-ingress-test has no SMP handoff loader");
 
 
 #[cfg(feature = "framebuffer")]
@@ -685,11 +687,10 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let file_pages = elf_loader_core::MAX_FILE_SIZE / PAGE_SIZE as usize;
     let file_address = fw.pages(file_pages, efi::LOADER_DATA, None)?;
     // B03: with `signed-boot` only a slot store with a verified, loadable,
-    // floor-respecting image supplies the kernel; the ESP file is never read.
+    // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot")]
     let file_length = {
-        let _ = device;
-        signed::load(&fw, file_address)?
+        signed::load(&fw, device, file_address)?
     };
     #[cfg(not(feature = "signed-boot"))]
     let file_length = {
