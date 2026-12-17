@@ -8,6 +8,10 @@ const MARGIN_B: u32 = 22;
 const DIVIDER: u32 = 13;
 const STATUS_W: u32 = 112;
 const GAP_COUNT: u32 = 5;
+// shortcut: dark dock and menu colours with no Orbital v2 token yet; replace them in the Orbital migration.
+pub(crate) const DOCK_LINE: u32 = 0x414962;
+pub(crate) const MENU: u32 = 0x121a2e;
+pub(crate) const MENU_LINE: u32 = 0x394263;
 const CONTENT_W: u32 = BTN * 5 + STATUS_W + DIVIDER * 2 + GAP * GAP_COUNT;
 const BAR_W: u32 = PAD * 2 + CONTENT_W;
 

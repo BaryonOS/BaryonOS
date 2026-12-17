@@ -138,19 +138,8 @@ impl From<CodecError> for Fault {
 }
 
 fn decimal(label: &[u8], value: u64, suffix: &[u8]) {
-    let mut digits = [0u8; 20];
-    let mut index = digits.len();
-    let mut rest = value;
-    loop {
-        index -= 1;
-        digits[index] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            break;
-        }
-    }
     serial::write(label);
-    serial::write(&digits[index..]);
+    serial::decimal(value);
     serial::write(suffix);
 }
 
