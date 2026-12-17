@@ -159,6 +159,12 @@ pub(super) fn seen(
 
 /// Shutdown, after INIT's exit: that exit retired the session (A03 rev 4), and
 /// its retirement, not the kill list, ends the broker.
+/// The compositor called 0xD0 and 0xD1 and the kernel refused every call.
+fn confined() -> bool {
+    let (calls, nosys) = session::calls();
+    calls[COMP][0] >= 1 && calls[COMP][1] >= 1 && calls[COMP][..2] == nosys[COMP][..2]
+}
+
 pub(super) fn finish(s: &mut State) {
     session::reap(s);
     let e = m4::engine();
@@ -169,7 +175,8 @@ pub(super) fn finish(s: &mut State) {
             && session::retire_kills() == 1
             && e.live_sessions() == 0
             && e.session_orphans(&mut orphans) == 0
-            && holders(e, ASSIST_READ).0 == (0, 0),
+            && holders(e, ASSIST_READ).0 == (0, 0)
+            && confined(),
         b"ASSIST_RETIRE",
     );
     serial::write(b"WINDOW:ASSIST:RETIRE:PASS\n");

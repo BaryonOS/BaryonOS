@@ -120,7 +120,7 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     }
     // The handle reaches 0xD5 only: no user ID or session key via 0xD0/0xD1.
     if native::session_of(link.observe, link.broker).err() != Some(Error::Kernel(NOSYS))
-        || native::session_query(link.observe, record[1]).err() != Some(Error::Kernel(NOSYS))
+        || native::session_query(link.observe, 0).err() != Some(Error::Kernel(NOSYS))
     {
         fail(47);
     }

@@ -259,6 +259,11 @@ class WindowRunnerTests(unittest.TestCase):
         import build  # tools/ is already on sys.path for run_window_session
         self.assertLessEqual({window.FEATURE, window.HIDPI_FEATURE, window.ROUTE_FEATURE}, set(build.WINDOW_FEATURES))
 
+    def test_assist_slot_matches_the_kernel_constant(self):
+        source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
+        pinned = re.findall(r"assert!\(ASSIST_SLOT == (\d+)\)", source)
+        self.assertEqual(pinned, [str(window.ASSIST_SLOT)])
+
     def test_assist_shutdown_requires_ordered_cases_and_no_broker_pid(self):
         # U04 S3 (#1309): host check of the harness only; no guest acceptance.
         pid = lambda n: f"{n:020d}".encode()
