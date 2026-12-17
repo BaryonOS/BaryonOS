@@ -979,6 +979,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
+            prefix + "normal/window-session-net-vgamem16-report.json",
+            prefix + "normal/window-session-net-vgamem2-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
@@ -2525,12 +2527,20 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         names = [step.get("name", "") for step in steps]
         legs = steps[names.index("Product display modes at 1920x1080 and the 800x600 fallback (#1209 slice 1)")]
         smoke = steps[names.index("Check packaged network boot and the independent C4 resolve profile")]
-        self.assertLess(names.index(smoke["name"]), names.index(legs["name"]))
+        vm_fr = steps[names.index("Boot the same product image on the VM-FR machine shape with a swTPM")]
+        # After packaging and the VM-FR boot, so a 1080p flake cannot skip them.
+        self.assertLess(names.index(vm_fr["name"]), names.index(legs["name"]))
         self.assertEqual(legs["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", legs)
         self.assertIn("for memory in 16 2; do", legs["run"])
         self.assertIn('--display-memory "$memory"', legs["run"])
-        self.assertNotIn("--display-memory", smoke["run"])  # the VM-FR smoke keeps the 720p default
+        for keep in (smoke, vm_fr):  # both keep the 720p default
+            self.assertNotIn("--display-memory", keep["run"])
+        upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
+        for size in (16, 2):
+            report = f"build/window-session-ci/normal/window-session-net-vgamem{size}-report.json"
+            self.assertIn(report, upload["with"]["path"])
+            self.assertIn(report, upload["with"]["required-paths"])
 
     def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
         """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
