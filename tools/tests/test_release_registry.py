@@ -162,7 +162,7 @@ class RegistryAtRevisions(unittest.TestCase):
         self.assertEqual(self.verify(unmerged, 2, B, trusted="trusted"), 1)
         self.git("tag", "refs/heads/main", unmerged)
         self.assertEqual(self.verify(unmerged, 2, B), 1)
-        for version in ("\uff11", "1_0", "+1"):
+        for version in ("\uff11", "1_0", "+1", "01"):
             self.assertEqual(self.verify(merged, version, A), 1, version)
 
     def test_verify_refuses_a_side_commit_even_with_the_same_registry(self):
@@ -174,6 +174,26 @@ class RegistryAtRevisions(unittest.TestCase):
         side = self.git("rev-parse", "HEAD")
         self.git("checkout", "-q", "main")
         self.assertEqual(self.verify(side, 1, A), 1)
+
+    def test_a_missing_trusted_ref_is_not_found_through_a_tag(self):
+        # Third review: with refs/remotes/origin/main absent, Git's short-name lookup
+        # found refs/tags/refs/remotes/origin/main.
+        self.commit(HEADER)
+        self.git("checkout", "-q", "-b", "side")
+        unmerged = self.commit(HEADER + release(1, A))
+        self.git("checkout", "-q", "main")
+        self.git("tag", "refs/remotes/origin/main", unmerged)
+        self.assertEqual(self.verify(unmerged, 1, A, trusted="refs/remotes/origin/main"), 1)
+        self.assertEqual(self.verify(unmerged, 1, A, trusted="refs/tags/refs/remotes/origin/main"), 0)
+        self.assertEqual(self.verify(unmerged, 1, A, trusted=unmerged), 1)  # a SHA is no trusted ref
+        for suffix in ("@{0}", "~0", "^0"):
+            self.assertEqual(self.verify(unmerged, 1, A, trusted="refs/tags/refs/remotes/origin/main" + suffix), 1)
+
+    def test_check_takes_only_exact_revisions(self):
+        base = self.commit(HEADER)
+        self.assertEqual(self.run_cli("check", "--base", "main"), 1)
+        self.assertEqual(self.run_cli("check", "--base", "refs/heads/main"), 0)
+        self.assertEqual(self.run_cli("check", "--base", base, "--head", "HEAD"), 1)
 
     def test_verify_refuses_an_entry_changed_before_the_merge(self):
         self.commit(HEADER)
