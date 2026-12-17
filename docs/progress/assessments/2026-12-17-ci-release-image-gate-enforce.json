@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-release-image-gate-enforce",
+  "task": "A-GATE (owner decision 17 Dec 2026): make the release-image checks R-1, R-2 and R-4 blocking for the product ESP outside pull-request runs.",
+  "previous_score": 46,
+  "summary": "CI change only. native-window-session normal-and-package (scale 1) now runs tools/release_image_gate.py --esp on the native-window-session-net ESP after the build: report-only on pull_request, enforced on merge_group, push and workflow_dispatch. A local build of that profile on main b7352617f gave 0 findings. R-3 (package notices) and R-5/R-6 are not part of this step. No criterion is accepted, reopened or rescored; the score stays 46."
+}

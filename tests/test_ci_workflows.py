@@ -2519,6 +2519,27 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
+        """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        build = names.index("Build the normal window session after the host and read-only gates")
+        gate = names.index("Release-image gate R-1, R-2 and R-4 on the product ESP")
+        self.assertEqual(gate, build + 1)
+        step = job["steps"][gate]
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("shell", step)  # the job default (bash: -e -o pipefail) keeps the tee pipe failing
+        self.assertEqual(step["run"], (
+            "enforce=()\n"
+            'if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi\n'
+            'python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}"'
+            ' | tee "$CI_EVIDENCE_DIR/release-image-gate.md"\n'))
+        self.assertEqual(self.workflows[".github/workflows/native-window-session.yml"]["defaults"],
+                         {"run": {"shell": "bash"}})
+        self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
+                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
+
     def test_window_matrix_requires_package_only_for_scale_one(self):
         """Scale two must retain evidence without requiring or colliding on a scale-one bundle."""
         workflow = self.workflows[".github/workflows/native-window-session.yml"]
@@ -2772,11 +2793,12 @@ class MilestoneAcceptanceLegTests(unittest.TestCase):
         job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
             encoding="utf-8"))["jobs"]["milestone-acceptance"]
         self.assertEqual(job["strategy"]["matrix"]["gate"],
-                         ["kernel", "device", "journal", "catalog", "isolation"])
+                         ["kernel", "device", "journal", "catalog", "isolation", "writable"])
         self.assertFalse(job["strategy"]["fail-fast"])
         driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
         for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
-                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py")):
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py"),
+                             ("writable", "tools/test_m6.py")):
             self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
         self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
         # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.
@@ -2883,6 +2905,24 @@ WINDOW_STEP_RULES = {
     ),
     "gate_timeout=1800": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
+
+
+class CrateNoticeGateTests(unittest.TestCase):
+    """The package's crate notices are checked against the real link sets before packaging."""
+
+    def test_the_check_runs_before_packaging_and_can_fail_it(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/windows-qemu-test-version.yml").read_text())
+        (job,) = workflow["jobs"].values()
+        names = [step.get("name") for step in job["steps"]]
+        check = names.index("Crate notices cover every linked third-party crate")
+        self.assertLess(check, names.index("Package the Windows QEMU test version"))
+        step = job["steps"][check]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
+        self.assertTrue(step["run"].rstrip().endswith("python3 -B tools/crate_notices.py"))
+        tests = job["steps"][names.index("Packager and preview verifier host tests")]["run"]
+        self.assertIn("tools.tests.test_crate_notices", tests)
 
 
 def window_step_problems(jobs):

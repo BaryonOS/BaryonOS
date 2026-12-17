@@ -1029,6 +1029,15 @@ jobs:
         # Separate jobs retain the probe manifest and every tested input.
         # Packaging never substitutes the fault-injection probe image.
         run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_NORMAL_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/normal-build.txt"
+      - name: Release-image gate R-1, R-2 and R-4 on the product ESP
+        if: ${{ success() && matrix.scale == 1 }}
+        # Owner decision A-GATE (17 Dec 2026): blocking for the release image; pull-request runs only report.
+        # --esp runs R-1, R-2 and the OVMF half of R-4 (R-3 and QEMU/SeaBIOS are package checks);
+        # a missing or empty ESP fails in both modes, an unreadable file is a finding that fails when enforced.
+        run: |
+          enforce=()
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
+          python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-image-gate.md"
       - name: Allow unprivileged user namespaces for the network boot smoke
         if: ${{ success() && matrix.scale == 1 }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04

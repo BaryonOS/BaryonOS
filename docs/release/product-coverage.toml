@@ -123,7 +123,7 @@ machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = "1-9"
 memory_mib = 256
-note = "the accepted 50-run soak and case matrix run only on workflow_dispatch"
+note = "the accepted 50-run soak and case matrix run weekly on main (schedule) and on workflow_dispatch, not per pull request"
 
 [[row]]
 criterion = "K07"
@@ -145,7 +145,7 @@ note = "the test-m4-quotas leg runs through a gate case that does not check the 
 
 [[row]]
 criterion = "S01"
-scope = "partial"
+scope = "full"
 workflow = ".github/workflows/milestone-acceptance.yml"
 job = "milestone-acceptance"
 check = "milestone-acceptance (journal)"
@@ -159,7 +159,7 @@ machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = 1
 memory_mib = 256
-note = "the M6b driver; the M6a run_m6.py evidence is not re-run"
+note = "the M6b driver; the M6a gate (tools/test_m6.py, 54 groups) re-runs in milestone-acceptance (writable)"
 
 [[row]]
 criterion = "S02"

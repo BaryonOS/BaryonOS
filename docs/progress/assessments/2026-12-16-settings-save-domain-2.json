@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "d108b631477e725dcfa819455041d6e62a459593",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/settings-save-1198",
+  "task": "Save a settings change from the ordinary Settings UI on volume domain 2 and read it back after a cold reboot (#1198 part D, slice 3b).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. The compositor now reports the settings record its shell shows from a service reply (report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN), and the packaged product cold reopen on the 676-sector settings profiles turns reduced motion off through the ordinary Settings UI in boot 1, checks that domain 2 holds exactly that record, and requires boot 2's shell to show it before any input. In local QEMU (TCG, pc-q35-8.2) at this commit the workflow's build, package and cold-reopen steps passed: boot 1 showed the service defaults and then the saved record, boot 2 showed the saved record from domain 2, and the domain-2 slots were unchanged by boot 2. The apps-profile cold leg, scale 2, the VM-FR swTPM boot, a native group restart with the service and hosted CI have not run. Re-run after #1230 landed: main merged at the tested commit, the normal-and-package steps 3, 9, 12 and 13 run verbatim pass, cold reopen 50 s with settings_domain2_verified true."
+}
