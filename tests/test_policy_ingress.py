@@ -15,7 +15,7 @@ import run_product_boot as rpb  # noqa: E402
 
 def record(name: bytes, value: int | bytes) -> bytes:
     data = value if isinstance(value, bytes) else struct.pack("<Q", value)
-    header = struct.pack("<HBBIQ16sIII", 0x55AA, rpb.VAR_ADDED, 0, 7, 0, bytes(16), 0, len(name), len(data))
+    header = struct.pack("<HBBIQ16sIII", 0x55AA, rpb.VAR_ADDED, 0, 3, 0, bytes(16), 0, len(name), len(data))
     return header + rpb.FLOOR_GUID + name + data
 
 
@@ -40,7 +40,7 @@ class PolicyIngressRunner(unittest.TestCase):
         deleted[2] = 0x3C  # a deleted record of the same name stays untouched
         store = b"\xff" * 16 + bytes(deleted) + record(rpb.FLOOR_NAME, 1) + record(rpi.POLICY_ANCHOR_NAME, anchor_bytes(2, bytes(range(32))))
         changed = rpi.with_runtime_access(store, rpb.FLOOR_NAME)
-        self.assertEqual([a for _, a, _ in rpb.floor_records(changed)], [7, 7 | rpi.RUNTIME_ACCESS])
+        self.assertEqual([a for _, a, _ in rpb.floor_records(changed)], [3, 7])
         self.assertEqual(rpb.floor_records(changed, rpi.POLICY_ANCHOR_NAME),
                          rpb.floor_records(store, rpi.POLICY_ANCHOR_NAME))
         self.assertEqual(rpi.floors(changed), rpi.floors(store))
@@ -53,6 +53,12 @@ class PolicyIngressRunner(unittest.TestCase):
                 self.assertLess(list(rpi.POLICIES).index(predecessor), list(rpi.POLICIES).index(name))
         self.assertEqual(rpi.POLICIES["v2"][2], "v1")
         self.assertNotEqual(rpi.POLICIES["v2-broken"][2], "v1")
+        # restore-revoked: v3 names v2 and lists v2's revoked TEST pair as active.
+        self.assertEqual(rpi.POLICIES["v3-restore"][2], "v2")
+        self.assertIn("TEST:revoked", rpi.POLICIES["v2"][0].split(","))
+        self.assertIn("TEST", rpi.POLICIES["v3-restore"][0].split(","))
+        self.assertEqual(rpi.CASES["restore-revoked"]["lines"][-2:],
+                         ("BOOT:POLICY:LINEAGE:REVOCATION", "BOOT:FAIL:POLICY_LINEAGE"))
         for binding in rpi.BINDINGS:
             manifest, policy = binding.split("-", 1)
             self.assertIn(manifest, rpi.MANIFESTS)

@@ -47,7 +47,8 @@ EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 # names v1-alt instead of v1 as its predecessor.
 POLICIES = {"v1": ("TEST", 1, None), "v2": ("TEST:revoked,TEST-next", 2, "v1"),
             "v2-alt": ("TEST-next", 2, "v1"), "v1-alt": ("TEST-next", 1, None),
-            "v2-broken": ("TEST:revoked,TEST-next", 2, "v1-alt")}
+            "v2-broken": ("TEST:revoked,TEST-next", 2, "v1-alt"),
+            "v3-restore": ("TEST,TEST-next", 3, "v2")}  # un-revokes the TEST pair v2 revoked
 MANIFESTS = {"old": "TEST", "next": "TEST-next"}
 BINDINGS = ("old-v1", "old-v2", "next-v1", "next-v2")  # <manifest>-<policy>
 
@@ -108,7 +109,20 @@ CASES = {
     "anchor-runtime": dict(policy="v2", mutate=None, slot="next", runtime=POLICY_ANCHOR_NAME, after=(1, 2),
                            boots=False, lines=("BOOT:FAIL:POLICY_ANCHOR_ATTRIBUTES",)),
     "floor-runtime": dict(policy="v2", mutate=None, slot="next", runtime=rpb.FLOOR_NAME, after=(1, 2), boots=False,
-                          lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:FLOOR_ATTRIBUTES")),
+                          lines=("BOOT:FAIL:FLOOR_ATTRIBUTES",)),
+    # The untrusted floor stops the boot before a newer policy can be anchored.
+    "floor-runtime-newer": dict(policy="v2", prev="v1", mutate=None, slot="next", runtime=rpb.FLOOR_NAME,
+                                after=(1, 1), boots=False, start="accept-v1", lines=("BOOT:FAIL:FLOOR_ATTRIBUTES",)),
+    # A root-signed v3 naming v2 that drops v2's TEST tombstone is refused.
+    "restore-revoked": dict(policy="v3-restore", prev="v2", mutate=None, slot="old", after=(1, 2), boots=False,
+                            lines=("BOOT:POLICY:VERSION:3", "BOOT:POLICY:FLOOR:2", "BOOT:POLICY:LINEAGE:REVOCATION",
+                                   "BOOT:FAIL:POLICY_LINEAGE")),
+    # A self-consistent foreign chain: v2-broken does succeed v1-alt, but v1-alt
+    # is not the anchored policy.
+    "foreign-lineage": dict(policy="v2-broken", prev="v1-alt", mutate=None, slot="next", after=(1, 1), boots=False,
+                            start="accept-v1",
+                            lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:1", "BOOT:POLICY:LINEAGE:ANCHOR",
+                                   "BOOT:FAIL:POLICY_LINEAGE")),
 }
 SEQUENCE = ("accept-v1", "rotate-v2")
 # Refusal cases whose end state another refusal starts from.

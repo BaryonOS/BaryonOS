@@ -15,7 +15,9 @@
 //! anchored body at the same version, or a `validate_successor` transition from
 //! the anchored predecessor (`\policy-prev.bin`). The chosen image must be
 //! bound to the policy (`\bind-a.bin`/`\bind-b.bin`, `verify_bound_image`).
-//! The anchor is written only after a verified, bound, loadable image.
+//! A verified bootstrap or newer policy is anchored on sight, before any slot
+//! is tried; the image floor is raised only after a verified, bound, loadable
+//! image.
 use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
 use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
@@ -381,8 +383,12 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         }
         serial::write(b"BOOT:POLICY_PROBE:PASS\n");
     }
+    // The image floor (and its attributes) is checked first, so an untrusted
+    // floor stops the boot before the B04 policy anchor can be committed.
+    let floor = floor(fw, FLOOR_NAME)?;
     // B04 TEST: the authenticated policy, not the compiled-in table, names the
-    // signers. It is checked before the store is read; nothing is written yet.
+    // signers. It is checked before the store is read; its anchor commit is the
+    // only write before a slot is chosen.
     #[cfg(feature = "policy-ingress-test")]
     let mut envelope = [0u8; update_core::policy_envelope::MAX_POLICY_ENVELOPE_LEN];
     #[cfg(feature = "policy-ingress-test")]
@@ -402,7 +408,6 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         fail(b"NO_STORE");
     };
     let header = header(scratch);
-    let floor = floor(fw, FLOOR_NAME)?;
     serial::write(b"BOOT:FLOOR:");
     serial::decimal(floor);
     serial::write(b"\n");
@@ -430,7 +435,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                 // B04 TEST: the chosen image must also be bound to this policy.
                 #[cfg(feature = "policy-ingress-test")]
                 if let Err(reject) =
-                    bound(&policy, &store, slot, scratch, (file_address, length), effective)
+                    bound(&policy, &store, &manifest, slot, scratch, (file_address, length), effective)
                 {
                             printed[usize::from(slot)] = true;
                             serial::write(b"BOOT:SLOT:");
@@ -815,6 +820,7 @@ fn lineage(
 fn bound(
     ingress: &Ingress<'_>,
     store: &Store,
+    chosen: &Manifest,
     slot: u8,
     scratch: u64,
     image: (u64, usize),
@@ -833,8 +839,13 @@ fn bound(
     ingress
         .policy
         .verify_bound_image(&binding, manifest, bytes, floor)
-        .map(|_| ())
         .map_err(Some)
+        // The re-read manifest must still be the one `choose` selected.
+        .and_then(|bound| {
+            (bound == *chosen)
+                .then_some(())
+                .ok_or(Some(update_core::policy_envelope::PolicyReject::Binding))
+        })
 }
 
 /// Commit the anchor of an accepted bootstrap or successor policy: re-read

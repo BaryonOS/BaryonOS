@@ -517,6 +517,25 @@ fn policy_lineage_and_bindings_round_trip_under_the_test_root() {
         v1.verify_bound_image(&stale, &manifest, &image, 1),
         Err(PolicyReject::Core(Reject::UnknownKey))
     );
+    // A root-signed v3 that names v2 but lists v2's revoked TEST pair as
+    // active again is a broken lineage: tombstones are permanent.
+    ok(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST,TEST-next",
+        "--version",
+        "3",
+        "--predecessor",
+        &path("v2.bin"),
+        "--out",
+        &path("v3.bin"),
+    ]);
+    let v3 = fs::read(dir.join("v3.bin")).unwrap();
+    let v3 = verify_policy(&v3, &test_policy::POLICY_ROOT).unwrap();
+    assert_eq!(v3.predecessor_digest(), v2.digest());
+    assert_eq!(validate_successor(&v2, &v3), Err(PolicyReject::Revocation));
     // A predecessor that is not an authenticated policy is refused.
     let bad = tool(&[
         "policy-test",

@@ -169,6 +169,10 @@ last transition) with NV + BS attributes only:
 | unreadable, wrong size, non-canonical | any | `BOOT:FAIL:POLICY_ANCHOR` |
 | any attributes other than NV + BS | any | `BOOT:FAIL:POLICY_ANCHOR_ATTRIBUTES` |
 
+Because every newer policy passes `validate_successor` against the anchored
+predecessor body, a root-signed later policy cannot restore a pair that an
+earlier accepted policy revoked (`BOOT:POLICY:LINEAGE:REVOCATION`); the image
+floor is read and its attributes checked before any anchor write.
 The image floor `NieuwOsMinVersion` has the same attribute rule
 (`BOOT:FAIL:FLOOR_ATTRIBUTES`). The pinned bootstrap is the explicit trusted
 initial fixture of section 1; a zero predecessor alone grants no enrolment.
