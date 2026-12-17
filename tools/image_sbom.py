@@ -93,10 +93,12 @@ def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
 
 
 def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, str]]:
+    def features(key):  # null: tools/build.py builds the default features, without --features
+        return ["--features", manifest[key]] if manifest[key] else []
     linked = crate_notices.tree(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET,
-                                 "--features", manifest["loader_feature"]], root)
+                                 *features("loader_feature")], root)
     linked |= crate_notices.tree(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET,
-                                  "--features", manifest["kernel_feature"]], root)
+                                  *features("kernel_feature")], root)
     for package in sorted(packages):
         features = crate_notices.build_features(package, root)
         linked |= crate_notices.tree(["--manifest-path", f"sdk/examples/{package}/Cargo.toml",
@@ -112,8 +114,11 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
         raise ImageSbomError(f"unreadable manifest ({type(error).__name__})") from None
     if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
         raise ImageSbomError("manifest is not schema_version 1")
-    for key in ("profile", "kernel_feature", "loader_feature", "source_sha256"):
+    for key in ("profile", "source_sha256"):
         if not isinstance(manifest.get(key), str) or not manifest[key]:
+            raise ImageSbomError(f"manifest has no {key}")
+    for key in ("kernel_feature", "loader_feature"):  # null is the default profile
+        if key not in manifest or not (manifest[key] is None or isinstance(manifest[key], str) and manifest[key]):
             raise ImageSbomError(f"manifest has no {key}")
     commit = bound_commit(root, manifest["source_sha256"])
 
@@ -163,8 +168,8 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
             "properties": [
                 {"name": "baryonos:scope", "value": "per-image link set of one built image"},
                 {"name": "baryonos:profile", "value": manifest["profile"]},
-                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"]},
-                {"name": "baryonos:loader-feature", "value": manifest["loader_feature"]},
+                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"] or "default"},
+                {"name": "baryonos:loader-feature", "value": manifest["loader_feature"] or "default"},
                 {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
                 {"name": "baryonos:first-party", "value": "project crates carry the project licence and are not listed"},
                 {"name": "baryonos:not-covered", "value": "fonts, firmware, model data (R03 item 2)"},

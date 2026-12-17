@@ -77,6 +77,18 @@ class ImageSbomTests(unittest.TestCase):
         # keyring-service -> keyring, calculator-app -> calculator, plus the two services; nothing else.
         self.assertEqual(scanned, ["calculator", "keyring", "network-service", "settings-volume"])
 
+    def test_the_default_profile_scans_default_features(self):
+        # tools/build.py records null features for the default image and builds without --features.
+        self.manifest.update(profile="normal", kernel_feature=None, loader_feature=None)
+        sbom = self.run_build()
+        self.assertIn(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET], self.calls)
+        self.assertIn(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET], self.calls)
+        properties = {p["name"]: p["value"] for p in sbom["metadata"]["properties"]}
+        self.assertEqual(properties["baryonos:kernel-feature"], "default")
+        self.manifest["kernel_feature"] = ""
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "kernel_feature"):
+            self.run_build()
+
     def test_a_crate_missing_from_the_notices_stops_the_sbom(self):
         self.linked.add(("not-a-recorded-crate", "0.0.1"))
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "not-a-recorded-crate@0.0.1"):
