@@ -28,7 +28,7 @@ on:
         type: string
         default: '50'
   # Weekly re-run of the accepted K06 evidence (the 50-run soak and the case matrix) on
-  # main, so the product-coverage row stays full. Standard runner, public repository.
+  # main; per pull request only part of it runs. Standard runner, public repository.
   schedule:
     - cron: '41 2 * * 0'
   pull_request:
@@ -48,7 +48,7 @@ permissions:
 concurrency:
   # A push gets its own group per commit: GitHub keeps one pending run per group, so a shared
   # main group would still drop a queued main run (#494).
-  group: native-smp-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
+  group: native-smp-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'schedule' || '' }}
   # Never cancel evidence for an earlier main commit; only superseded PR heads.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
