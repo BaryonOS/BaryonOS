@@ -16,14 +16,22 @@
 //! process with the recorded slot and PID also passes that gate for
 //! `0xD2`–`0xD4`. Only `test-task-grant-volume-ks` sets it (slot 5); every
 //! other slot still gets `NoSys`, counted per slot here in every profile.
+//!
+//! `0xD5 assist_of` (U04 S3b, ADR-U04-ASSIST-RIGHTS-20261209 item 5) exists
+//! only in `test-session-assist`; every other profile answers `NoSys` before
+//! argument validation. It is not counted in `CALLS`/`NOSYS`, whose shape
+//! other profiles read.
 use super::*;
-use capability_core::{Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, TRANSFER};
+use capability_core::{
+    Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, SESSION_OBSERVE, TRANSFER,
+};
 
 pub(super) const SESSION_OF: u64 = 0xd0;
 pub(super) const SESSION_QUERY: u64 = 0xd1;
 pub(super) const SESSION_OPEN: u64 = 0xd2;
 pub(super) const SESSION_SET_STATE: u64 = 0xd3;
 pub(super) const SESSION_RETIRE: u64 = 0xd4;
+pub(super) const ASSIST_OF: u64 = 0xd5;
 const RECORD_BYTES: u64 = 40;
 
 /// Processes ended by session retirement since boot (diagnostic evidence only).
@@ -168,7 +176,7 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     (rax, rdx)
 }
 
-/// `record` receives the five record words of a successful `0xD0`/`0xD1`.
+/// `record` receives the five record words of a successful `0xD0`/`0xD1`/`0xD5`.
 fn call(
     state: &mut State,
     slot: usize,
@@ -189,8 +197,13 @@ fn call(
     {
         return Err(Error::NoSys);
     }
+    // ADR item 5: 0xD5 stays under SESSION_OBSERVE only in a profile whose
+    // census allows exactly one holder (the window session in the product).
+    if number == ASSIST_OF && !cfg!(feature = "test-session-assist") {
+        return Err(Error::NoSys);
+    }
     let used = match number {
-        SESSION_OF | SESSION_QUERY | SESSION_SET_STATE => 3,
+        SESSION_OF | SESSION_QUERY | SESSION_SET_STATE | ASSIST_OF => 3,
         SESSION_OPEN | SESSION_RETIRE => 2,
         _ => return Err(Error::NoSys),
     };
@@ -199,19 +212,38 @@ fn call(
     }
     let pid = state.processes[slot].pid;
     match number {
-        SESSION_OF | SESSION_QUERY => {
+        SESSION_OF | SESSION_QUERY | ASSIST_OF => {
             // The complete writable output is validated before the engine is
             // read; a refused call writes nothing.
             let copy = m4::plan(state, slot, args[2], RECORD_BYTES, true)?;
             let engine = m4::engine();
-            let found = if number == SESSION_OF {
-                engine.session_of(pid, args[0], args[1])?
-            } else {
-                engine.session_query(pid, args[0], args[1])?
+            // 0xD0/0xD1 lead with [key, user]; 0xD5 with [mask, key] and
+            // never discloses the user ID or any non-ASSIST right.
+            let (lead, found) = match number {
+                SESSION_OF => {
+                    let found = engine.session_of(pid, args[0], args[1])?;
+                    ([found.key, found.user], found)
+                }
+                SESSION_QUERY => {
+                    let found = engine.session_query(pid, args[0], args[1])?;
+                    ([found.key, found.user], found)
+                }
+                _ => {
+                    // The engine refuses first, so only a valid observer
+                    // learns the census result. Native census (ADR item 5,
+                    // B): fail closed unless exactly one SESSION_OBSERVE
+                    // holder with one node exists.
+                    let (mask, found) = engine.assist_of(pid, args[0], args[1])?;
+                    let mut holders = [0u64; MAX_PROCESSES];
+                    if engine.right_holders(SESSION_OBSERVE, &mut holders) != (1, 1) {
+                        return Err(Error::Access);
+                    }
+                    ([mask, found.key], found)
+                }
             };
             *record = [
-                found.key,
-                found.user,
+                lead[0],
+                lead[1],
                 u64::from(found.state),
                 u64::from(found.unlock_epoch),
                 u64::from(found.switch_epoch),

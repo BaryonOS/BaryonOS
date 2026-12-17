@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "957c85eb454a23eb2e9bfb191e055a96f46a0011",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-image-sbom",
+  "task": "R03 item 3: a per-image CycloneDX SBOM bound to the build manifest, licences from the J crate-notice inventory, private local output (A-R6).",
+  "previous_score": 49,
+  "summary": "tools/image_sbom.py writes a CycloneDX 1.5 SBOM of one built image, fail-closed: clean checkout with the manifest's source hash, the ESP holds exactly the loader and kernel with the manifest's SHA-256, every sha256 record in the manifest maps to an SDK package, materiaal keys are an allowlist, unknown manifest sections and profiles with unrecorded ELFs (m3-m6c) are refused, and every linked third-party crate must appear in docs/legal/j20-crate-notices.json. Locally the product image (native-window-session-net) gives 48 components (10 embedded ELFs) and the default image 3; the score is unchanged because R03 also needs reproduction and the release policy."
+}
