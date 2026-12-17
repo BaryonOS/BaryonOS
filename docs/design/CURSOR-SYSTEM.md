@@ -13,7 +13,7 @@ Each principle is labelled by the kind of support it has:
 | # | Principle | Basis |
 |---|---|---|
 | P1 | The default cursor is a recognisable left-leaning arrow whose tip is the hotspot. No brand mark is used as the pointer. | C; ADR-058 (familiar desktop conventions). |
-| P2 | The hotspot lands on exactly one physical pixel at every scale, and nothing is drawn left of or above it for the default arrow. | Pointing precision is modelled as movement to a target of finite width (Fitts 1954, doi:10.1037/h0055392; MacKenzie 1992, doi:10.1207/s15327051hci0701_3). An offset hotspot shifts every target. **E** for the model; the pixel rule is **C**. |
+| P2 | The hotspot lands on exactly one physical pixel at every scale, and no ink of the default arrow lies left of or above it (only the light halo may extend there). | Pointing precision is modelled as movement to a target of finite width (Fitts 1954, doi:10.1037/h0055392; MacKenzie 1992, doi:10.1207/s15327051hci0701_3). An offset hotspot shifts every target. **E** for the model; the pixel rule is **C**. |
 | P3 | Arrow orientation is kept conventional. | Phillips, Meehan and Triggs 2003 (doi:10.1207/s15327590ijhc1503_04) report that arrow direction interacted with movement direction under moderate precision. This is a reason not to rotate the default arrow for style. **E** (12 participants; abstract only). |
 | P4 | Two tones, a dark ink and a light halo, so that at least one edge reaches 3:1 against any background. Colour is never the only cue: roles differ by shape. | WCAG 2.2 SC 1.4.11 and 1.4.1 as guidance; EAA Annex I Section I point 2 (c), (f) for the OS as a whole (section 6). Tested in `ui/graphics/src/cursor.rs` against every grey and primary ramp. |
 | P5 | Size scales by a fixed-point factor (50 % to 800 %), independent of display scale, for large and extra-large settings. | Low-vision needs in [ACCESSIBILITY-MATRIX.md](accessibility/ACCESSIBILITY-MATRIX.md); **C**. |
@@ -99,7 +99,7 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 `ui/graphics/src/cursor.rs` tests the following at scales 100, 125, 150, 200, 250, 400 and 800 % and at negative and positive positions:
 
 - the hotspot pixel carries ink;
-- no ink lies left of or above the hotspot;
+- no ink lies left of or above the hotspot (the halo may);
 - every painted pixel lies inside `bounds`;
 - the body is solid at 100 % and 200 %;
 - size follows scale.

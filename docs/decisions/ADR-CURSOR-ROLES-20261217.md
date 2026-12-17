@@ -12,7 +12,7 @@ Neither had a hotspot rule, a contrast rule, size settings or a role vocabulary.
 
 1. **Shape is data.** Every cursor role is a closed polygon in 1/16 logical pixel units, with the hotspot at the origin. It is defined once in `ui/design/cursor/generate_cursor.py` and generated into `ui/graphics/src/cursor_geometry.rs`. `--check`, run by `tools/tests/test_cursor_geometry.py` in host-quality, keeps the two in step. No SVG, image asset or browser runtime is involved.
 2. **One rasteriser.** `ui/graphics::cursor` rasterises with integer arithmetic only. It uses supersampled coverage, draws a two-tone ink and halo, and clips to the caller's tile. Every native draw site calls it. `cursor::bounds` is the only source of the cursor's damage rectangle.
-3. **Hotspot invariant.** At every supported scale (fixed-point 128..2048, so 50 %–800 %), the hotspot pixel is inked and nothing of the default arrow lies left of or above it. Host tests enforce this.
+3. **Hotspot invariant.** At every supported scale (fixed-point 128..2048, so 50 %–800 %), the hotspot pixel is inked and no ink of the default arrow lies left of or above it; only the halo may extend there. Host tests enforce this.
 4. **Compositor authority.**
    - Apps may later request a role from a bounded enum. Unknown values become `default`, and apps never supply bitmaps.
    - System and security roles (busy over system UI, `none` over system UI, cursors on trusted surfaces) are set only by the compositor.
