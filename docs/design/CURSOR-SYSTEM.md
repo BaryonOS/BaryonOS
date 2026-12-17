@@ -112,16 +112,15 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
 
-## 5. App interface (proposed, slice 3)
+## 5. App interface (accepted, slice 3)
 
-The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE-20261217.md), proposed and awaiting the project owner's acceptance. In short:
+The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE-20261217.md), accepted with amendments by the project owner on 17 December 2026. In short:
 
-- one SUR1 `Cursor` operation carries a role code with a stable wire value, and unknown values become `default`;
-- no app-supplied bitmaps or hotspots;
-- the request is bound to the receiver's peer, and the compositor applies a surface's role only while the pointer is over that surface's body and no compositor surface covers it;
-- `busy` and `background-progress` are compositor-owned, and `hidden` applies only over the focused surface's body, never over system UI.
-
-The ADR lists the required negative tests. Nothing in this section is implemented.
+- one SUR1 `Cursor` operation (7) carries a role code from a fixed wire-code table; unknown codes become `default`;
+- no app-supplied bitmaps, hotspots, sizes or capabilities, and accessibility settings stay with the compositor;
+- the role is drawn only while its surface is the pointer recipient, and covers, overlays, chrome and compositor drags always get the compositor's role;
+- `busy` and `background-progress` stay compositor-owned, and `hidden` never survives leaving the body, an overlay, a cover or a focus change;
+- the operation is an explicit peer-profile opt-in with request–reply back-pressure.
 
 ## 6. Open questions and limits
 
