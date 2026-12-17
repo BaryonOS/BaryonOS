@@ -196,12 +196,14 @@ EXPORT_PROBES = 31
 
 # dest-export-tail (case 40): the portal's own refusal count and the kernel's
 # count of the service's Access replies to it (BIND, APPEND, CREATE while
-# bound, INFO after UNBIND). Of the five foreign handle values (control lane,
-# lanes 2 and 3, volume domain-1 ingress and reply) two name no portal handle
-# in this boot; the kernel skips the three that do. Probes: those two, eight
+# bound, INFO after UNBIND). Of the five foreign handle values (mask bits 0-4:
+# control lane, lanes 2 and 3, volume domain-1 ingress and reply) the control
+# lane and the domain-1 reply name no portal handle in this boot and are probed
+# at ring 3; the kernel skips the three that alias a portal handle (its
+# DEST_ESCAPE reach check covers those objects). Probes: those two, eight
 # missing-right refusals before the upload, five after SEAL. The tail adds the
 # dialog's UNBIND to the control exchanges.
-TAIL = {"DEST:PORTAL:PROBES=": 15, "DEST:PORTAL:FOREIGN_VALUES=": 2,
+TAIL = {"DEST:PORTAL:PROBES=": 15, "DEST:PORTAL:FOREIGN_MASK=": 0b10001,
         "DEST:IO:PORTAL_ACCESS_REPLIES=": 4, "DEST:IO:DIALOG_REVOKES=": 1,
         "DEST:IO:WRITES_AFTER_REVOKE=": 0, "DEST:IO:FLUSHES_AFTER_REVOKE=": 0, "DEST:DENIALS=": 4,
         "DEST:IO:SERVICE_REPLIES=": 6, "DEST:IO:DIALOG_SENDS=": 6}

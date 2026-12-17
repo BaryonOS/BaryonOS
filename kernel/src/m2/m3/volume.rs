@@ -1389,13 +1389,19 @@ mod dest_test {
         static DATA_NEXT: AtomicU64 = AtomicU64::new(FIRST);
         static DATA_OPEN: AtomicU64 = AtomicU64::new(0);
         /// Service replies to the portal by status: Access, Corrupt.
+        #[cfg(any(
+            feature = "test-volume-dest-export-tail",
+            feature = "test-volume-dest-export-badseal"
+        ))]
         static REFUSALS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
         /// Successful dialog revokes, and disk-1 writes and flushes counted
         /// when the first one completed (MAX before).
         static REVOKES: AtomicU64 = AtomicU64::new(0);
         static AT_REVOKE: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
         /// The portal's refusal probes as it reports them (word 656), and the
-        /// foreign handle values among its probe inputs.
+        /// mask of probe inputs passed (bit n: offset 184 + 8n) because their
+        /// value names no portal handle.
+        #[cfg(feature = "test-volume-dest-export-tail")]
         static PROBES: AtomicU64 = AtomicU64::new(0);
         #[cfg(feature = "test-volume-dest-export-tail")]
         static FOREIGN: AtomicU64 = AtomicU64::new(0);
@@ -1696,17 +1702,22 @@ mod dest_test {
             // are probe inputs, not authority: each ring-3 SEND on them must be
             // refused as a bad handle. A value that also names a portal handle
             // (tables are per process) would probe the portal's own object, so
-            // it is passed as 0 (skipped) and the report counts the others.
+            // it is passed as 0 (skipped); the DEST_ESCAPE reach check above
+            // already proves no portal handle reaches these objects. The report
+            // shows which values were probed at ring 3.
             #[cfg(feature = "test-volume-dest-export-tail")]
-            for (offset, value) in [
+            for (bit, (offset, value)) in [
                 (184, dialog_lanes[0]),
                 (192, dialog_lanes[2]),
                 (200, dialog_lanes[3]),
                 (208, volume[1]),
                 (216, volume[3]),
-            ] {
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let foreign = object(e, portal, value).is_none();
-                FOREIGN.fetch_add(u64::from(foreign), Relaxed);
+                FOREIGN.fetch_or(u64::from(foreign) << bit, Relaxed);
                 put(s, 3, offset, if foreign { value } else { 0 });
             }
         }
@@ -1732,6 +1743,10 @@ mod dest_test {
                 fail(b"DEST_CAP_ATTACHED");
             }
             COUNTS[counter].fetch_add(1, Relaxed);
+            #[cfg(any(
+                feature = "test-volume-dest-export-tail",
+                feature = "test-volume-dest-export-badseal"
+            ))]
             if counter == 1 {
                 // The status the service gave the portal (wire offset 44):
                 // Access -5 and Corrupt -18, counted by the kernel.
@@ -1811,11 +1826,13 @@ mod dest_test {
             for (index, offset) in [600, 608, 616, 648].into_iter().enumerate() {
                 REPORT[index].store(word(s, 3, offset), Relaxed);
             }
+            #[cfg(feature = "test-volume-dest-export-tail")]
             PROBES.store(word(s, 3, 656), Relaxed);
             if REPORT[3].load(Relaxed) != 0 {
                 print_number(b"VOLUME:DEST:PORTAL_FAILURE:", REPORT[3].load(Relaxed));
                 // The kernel's own count of Corrupt replies to the portal, so
                 // a SEAL refusal is not only the portal's word (badseal).
+                #[cfg(feature = "test-volume-dest-export-badseal")]
                 print_number(
                     b"VOLUME:DEST:PORTAL_CORRUPT_REPLIES:",
                     REFUSALS[1].load(Relaxed),
@@ -1913,7 +1930,7 @@ mod dest_test {
                     ),
                     (b"DEST:IO:PORTAL_ACCESS_REPLIES=", REFUSALS[0].load(Relaxed)),
                     (b"DEST:PORTAL:PROBES=", PROBES.load(Relaxed)),
-                    (b"DEST:PORTAL:FOREIGN_VALUES=", FOREIGN.load(Relaxed)),
+                    (b"DEST:PORTAL:FOREIGN_MASK=", FOREIGN.load(Relaxed)),
                 ] {
                     print_number(label, value);
                 }
