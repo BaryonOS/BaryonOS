@@ -206,12 +206,12 @@ impl DocumentMenu {
     /// Annuleren (3), so five items fit the 208 px menu at 240 px heights.
     pub fn item(self, index: usize) -> Rect {
         let width = self.bounds.width - 20;
-        let half = (width - 8) / 2;
+        let half = (width - design::BUTTON_GAP) / 2;
         Rect {
             x: self.bounds.x + 10 + if index == 3 { width - half } else { 0 },
-            y: self.bounds.y + 10 + index.min(3) as u32 * 48,
+            y: self.bounds.y + 10 + index.min(3) as u32 * design::ROW_PITCH,
             width: if index >= 3 { half } else { width },
-            height: 44,
+            height: design::ROW_HEIGHT,
         }
     }
 }
