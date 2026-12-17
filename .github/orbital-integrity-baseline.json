@@ -101,14 +101,7 @@
     },
     "materiaal-app": {
       "ui/native/src/desktop.rs": 1,
-      "ui/native/src/session.rs": 1,
       "ui/prototype/tokens.css": 1
-    },
-    "window-compositor": {
-      "ui/native/src/session.rs": 1
-    },
-    "window-init": {
-      "ui/native/src/session.rs": 1
     }
   }
 }

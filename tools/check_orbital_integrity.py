@@ -31,7 +31,7 @@ ELF without such a dep-info file fails closed. An input is a legacy release inpu
   a record               ui/prototype/** or ui/design/concepts/** (the ADR: records are
                          never compiled or distributed)
   the competing shell    sdk/examples/compositor/** and the ui/native desktop and login
-                         modules (ui/native/src/desktop.rs, ui/native/src/session.rs)
+                         module (ui/native/src/desktop.rs; session.rs is the presentation-free login state machine)
 
 Found inputs must equal the baseline's "release-input" section ({ELF: {input: 1}}) exactly,
 with the same ratchet as above. Only the product images are checked: the two normal
@@ -142,7 +142,7 @@ def lowered(found: dict, baseline: dict) -> dict:
 RELEASE_KEY = "release-input"
 # The normal profiles of native-window-session.yml#normal-and-package (NOS_WINDOW_NORMAL_FEATURE).
 RELEASE_PROFILES = ("native-window-session-net", "native-window-session-hidpi")
-LEGACY_INPUTS = (*RECORDS, "sdk/examples/compositor/", "ui/native/src/desktop.rs", "ui/native/src/session.rs")
+LEGACY_INPUTS = (*RECORDS, "sdk/examples/compositor/", "ui/native/src/desktop.rs")
 
 
 def dep_inputs(depinfo: Path, root: Path = ROOT) -> set[str]:
