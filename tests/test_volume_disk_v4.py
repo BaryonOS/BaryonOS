@@ -323,10 +323,6 @@ class GrantScope(unittest.TestCase):
                 vd.analyse(bytes(stray))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SettingsFeatureList(unittest.TestCase):
     def test_settings_features_match_the_kernel_manifest(self):
         """Every kernel feature that enables the settings service gets the 676-sector grant."""
@@ -341,3 +337,7 @@ class SettingsFeatureList(unittest.TestCase):
         expected = {name for name in features
                     if name != "native-window-session-settings" and enables(name)}
         self.assertEqual(set(vd.SETTINGS_FEATURES), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
