@@ -46,6 +46,31 @@ class RegistryRules(unittest.TestCase):
             with self.assertRaisesRegex(rr.RegistryError, "append-only"):
                 rr.check(head, base)
 
+    def test_an_append_cannot_change_a_base_line_without_a_final_newline(self):
+        # Review finding: "version = 5" + appended "00\n" would read as version 500.
+        base = HEADER + f'\n[[release]]\nartifact_sha256 = "{A}"\nversion = 5'
+        self.assertEqual(rr.entries(base), [(5, A)])
+        head = base + "00\n" + release(501, B)
+        self.assertEqual(rr.entries(head), [(500, A), (501, B)])
+        with self.assertRaisesRegex(rr.RegistryError, "canonical"):
+            rr.check(head, base)
+        self.assertEqual(rr.check(base + release(6, B), base), [(5, A), (6, B)])
+
+    def test_non_canonical_appends_are_refused(self):
+        base = HEADER + release(1, A)
+        for added in (f'\n[[release]]\nversion = 0x2\nartifact_sha256 = "{B}"\n',
+                      f'\n[[release]]\nversion = +2\nartifact_sha256 = "{B}"\n',
+                      f'\n[[release]]\nartifact_sha256 = "{B}"\nversion = 2\n',
+                      release(2, B) + "# note\n",
+                      release(2, B).replace("\n", "\r\n")):
+            with self.assertRaisesRegex(rr.RegistryError, "canonical", msg=added):
+                rr.check(base + added, base)
+
+    def test_a_line_ending_rewrite_of_the_base_is_refused(self):
+        base = HEADER + release(1, A)
+        with self.assertRaisesRegex(rr.RegistryError, "append-only"):
+            rr.check(base.replace("\n", "\r\n") + release(2, B), base)
+
     def test_deleting_the_registry_is_refused(self):
         with self.assertRaisesRegex(rr.RegistryError, "deleted"):
             rr.check(None, HEADER)
@@ -79,7 +104,7 @@ class RegistryAtRevisions(unittest.TestCase):
 
     def setUp(self):
         self.repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.git("init", "-q")
+        self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "ci@example.invalid")
         self.git("config", "user.name", "ci")
         self.enterContext(unittest.mock.patch.object(rr, "ROOT", self.repo))
@@ -104,18 +129,41 @@ class RegistryAtRevisions(unittest.TestCase):
         head = self.commit(HEADER + release(1, A) + release(2, B))
         self.assertEqual(self.run_cli("check", "--base", base, "--head", head), 0)
         self.assertEqual(self.run_cli("check", "--base", head, "--head", base), 1)  # rollback
-        self.assertEqual(self.run_cli("verify", "--rev", head, "--version", "2", "--sha256", B), 0)
-        self.assertEqual(self.run_cli("verify", "--rev", base, "--version", "2", "--sha256", B), 1)
+        self.assertEqual(self.verify(head, 2, B), 0)
+        self.assertEqual(self.verify(base, 2, B), 1)
+
+    def verify(self, rev, version, digest, trusted="main"):
+        return self.run_cli("verify", "--rev", rev, "--trusted-ref", trusted,
+                            "--version", str(version), "--sha256", digest)
 
     def test_verify_ignores_an_uncommitted_entry(self):
         rev = self.commit(HEADER + release(1, A))
         (self.repo / rr.REGISTRY).write_text(HEADER + release(1, A) + release(2, B), encoding="utf-8")
-        self.assertEqual(self.run_cli("verify", "--rev", rev, "--version", "2", "--sha256", B), 1)
+        self.assertEqual(self.verify(rev, 2, B), 1)
+
+    def test_verify_refuses_an_unmerged_commit_or_a_short_revision(self):
+        merged = self.commit(HEADER + release(1, A))
+        self.git("checkout", "-q", "-b", "side")
+        unmerged = self.commit(HEADER + release(1, A) + release(2, B))
+        self.git("checkout", "-q", "main")
+        self.assertEqual(self.verify(unmerged, 2, B), 1)
+        self.assertEqual(self.verify(merged[:12], 1, A), 1)
+        self.assertEqual(self.verify("main", 1, A), 1)
+        self.assertEqual(self.verify(merged, 1, A), 0)
+
+    def test_verify_ignores_git_replace_objects(self):
+        rev = self.commit(HEADER + release(1, A))
+        old = self.git("rev-parse", f"{rev}:{rr.REGISTRY}")
+        fake = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.repo, check=True,
+                              capture_output=True, text=True,
+                              input=HEADER + release(1, A) + release(2, B)).stdout.strip()
+        self.git("replace", old, fake)
+        self.assertEqual(self.verify(rev, 2, B), 1)
 
     def test_an_unknown_revision_fails_closed(self):
         self.commit(HEADER)
         self.assertEqual(self.run_cli("check", "--base", "0" * 40), 1)
-        self.assertEqual(self.run_cli("verify", "--rev", "no-such-ref", "--version", "1", "--sha256", A), 1)
+        self.assertEqual(self.verify("0" * 40, 1, A), 1)
 
     def test_a_deleted_registry_fails_at_the_head_revision(self):
         base = self.commit(HEADER)
