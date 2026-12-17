@@ -3,8 +3,8 @@
 **Status:** proposed by the Builder on 17 December 2026 for the project owner's
 review. It implements item E and item C of the evening amendment to
 [ADR-OWNER-BUILDER-20261216](ADR-OWNER-BUILDER-20261216.md), and item 6 with
-its afternoon amendment. One question is open for the owner (Open question
-below). This record is a design. It is not evidence that any behaviour exists.
+its afternoon amendment. Three questions are open for the owner (Open
+questions below). This record is a design. It is not evidence that any behaviour exists.
 
 **Context:**
 - B03 has signed updates with a UEFI version floor (`NieuwOsMinVersion`), and
@@ -51,14 +51,18 @@ below). This record is a design. It is not evidence that any behaviour exists.
      version (REL-05 step S9). A recovery image boots only at or above
      max(UEFI floor, compiled-in minimum), so its rollback floor never depends
      on the TPM.
-     - The floor and the recovery image move together. Every release carries
-       a signed recovery image of its own version. The REL-05 step that
-       raises the UEFI floor (finalisation, or selecting a slot) first writes
-       that recovery image to the recovery slot and verifies it by reading it
-       back. Only then does it raise the floor.
-     - If that write or verification fails, the floor is not raised. The
-       previous floor slot and recovery image stay valid. P2 tests this with
-       a power cut after every write.
+     - Invariant: the UEFI floor is raised only after a recovery image at or
+       above the new floor is durably installed and verifies. Every release
+       carries a signed recovery image of its own version.
+     - REL-05 defines no recovery-image slot, so the install mechanism is
+       Open question 3. Proposal: two recovery slots written
+       new-then-switch. The REL-05 step that raises the floor (finalisation,
+       or selecting a slot) first writes the new recovery image to the
+       inactive recovery slot and verifies it by read-back, and only then
+       raises the floor. The previous recovery image stays intact until the
+       raise, so a failed or interrupted write leaves the floor unraised and
+       the old floor slot and recovery image valid. P2 tests this with a
+       power cut after every write.
      - If no recovery image at or above the recovery floor verifies at boot,
        recovery is not available. The loader halts with
        `BOOT:RECOVERY:REQUIRED` and writes nothing (item C).
@@ -214,6 +218,13 @@ below). This record is a design. It is not evidence that any behaviour exists.
    boot. In the one subcase where the PCR 13 extend fails, continuing would
    hand loader-phase NV authority to the kernel (above). This record keeps
    the REL-05 halt there, as a narrow exception for the owner to confirm.
+3. **Recovery image installation.** REL-05 specifies no recovery-image slot.
+   The invariant above (no floor raise without a qualifying recovery image)
+   holds either way. The proposal is two recovery slots written
+   new-then-switch; the alternative, one slot overwritten in place, can be
+   left without a valid recovery image by a power cut. Until the owner
+   decides, recovery counts as available only where a qualifying image is
+   installed (table note).
 
 **Consequences:**
 - Implementation and acceptance:
