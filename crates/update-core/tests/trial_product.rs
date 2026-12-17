@@ -404,17 +404,13 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
     }
     if raises(rel).iter().any(|&v| !ok(v)) {
         // Only the heal of a committed FLOOR survives a held raise, and it
-        // still runs, unless no slot can boot and recovery takes over.
+        // still runs.
         let heal: Vec<Write> = (tpm_floor > c.store.uefi)
             .then_some(Write::UefiFloor(tpm_floor))
             .into_iter()
             .collect();
         let writes: Vec<Write> = plan.writes.iter().copied().collect();
-        let recovery = matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery);
-        assert!(
-            writes == heal || (recovery && writes.is_empty()),
-            "held raise writes: {ctx}"
-        );
+        assert_eq!(writes, heal, "held raise writes: {ctx}");
         // The held confirmation is kept for later, not reported as rejected.
         assert!(
             !plan
@@ -433,8 +429,14 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
     }
     match plan.outcome {
         Outcome::Handover(h) if h.mode == Mode::Recovery => {
-            // No bootable slot after the hold: the recovery image, no write.
-            assert!(plan.writes.is_empty(), "{ctx}");
+            // No bootable slot after the hold: the recovery image; the only
+            // write is the heal of a committed FLOOR.
+            let writes: Vec<Write> = plan.writes.iter().copied().collect();
+            let heal: Vec<Write> = (tpm_floor > c.store.uefi)
+                .then_some(Write::UefiFloor(tpm_floor))
+                .into_iter()
+                .collect();
+            assert_eq!(writes, heal, "recovery writes: {ctx}");
             let sel = select_recovery(&c.recovery, Some(committed), c.min);
             assert!(sel.is_some() && h.version >= committed, "{ctx}");
             assert!(has(plan, Marker::FailNoValidSlot), "{ctx}");
@@ -975,5 +977,20 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
     assert_eq!(
         (h.slot, h.version, h.mode, h.class),
         (0, 1, Mode::Recovery, None)
+    );
+    // The same fallback still heals FLOOR 3 first, as REL-05 does.
+    let store = Store::provisioned(3, 2);
+    let disk: Disk = [None, Some((4, 0))];
+    let obs = observe(&store, &disk, 0, Dev::Verified);
+    assert_eq!(
+        step(&obs, HEALTH_LIST_1).writes.iter().next(),
+        Some(&Write::UefiFloor(3))
+    );
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    let writes: Vec<Write> = plan.writes.iter().copied().collect();
+    assert_eq!(writes, [Write::UefiFloor(3)], "{plan:?}");
+    assert!(has(&plan, Marker::RecoveryNotInstalled(4)), "{plan:?}");
+    assert!(
+        matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery && h.version == 3 && h.class.is_none())
     );
 }

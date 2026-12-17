@@ -1282,7 +1282,7 @@ pub fn product_step(
 /// - a held trial keeps a finalization whose raise is allowed, and starts no
 ///   trial;
 /// - a replan without a bootable slot runs a recovery image that qualifies at
-///   that floor, with no write.
+///   that floor; its only write is the heal.
 ///
 /// The heal restores a committed floor and is never held. Neither is the F2
 /// resume after F1 (UEFI already at the confirmed version): the recovery floor
@@ -1338,6 +1338,9 @@ fn gate(
             recovery,
             minimum,
         );
+        if obs.uefi_floor < committed {
+            plan.writes.push(Write::UefiFloor(committed)); // the heal is never held
+        }
     }
     plan.markers.push(Marker::RecoveryNotInstalled(v));
     plan
