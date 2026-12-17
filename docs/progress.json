@@ -583,12 +583,12 @@
   "delivery_review": {
     "method_version": 1,
     "date": "2026-12-17",
-    "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
-    "scope": "All 27 criteria open at the reviewed main source are reassessed under the owner's progress-stagnation directive of 16 December 2026. Each open row's remaining text has seven parts: implemented, product image (the feature closure of native-window-session-net), native verification, missing, outdated evidence, acceptance blocker and shortest path; 'not checked' marks what this review did not verify. Rows of accepted criteria keep their existing acceptance evidence. Five measures stay separate: implementation (code that exists), native integration (what the ordinary product image contains), verification (native and hosted runs), formal weighted acceptance (49/100 once U03 is accepted; no other open criterion has sufficient evidence at this source) and integrated release readiness (not reached: no installer, no release chain, no physical or human evidence). This inventory assigns no points.",
+    "source_commit": "57786a020a8208a7a7344a229ee56e14d4a8547c",
+    "scope": "All 27 criteria open at the reviewed main source are reassessed under the owner's progress-stagnation directive of 16 December 2026. Each open row's remaining text has seven parts: implemented, product image (the feature closure of native-window-session-net), native verification, missing, outdated evidence, acceptance blocker and shortest path; 'not checked' marks what this review did not verify. Rows of accepted criteria keep their existing acceptance evidence. Five measures stay separate: implementation (code that exists), native integration (what the ordinary product image contains), verification (native and hosted runs), formal weighted acceptance (49/100 since U03 was accepted; no other open criterion has sufficient evidence at this source) and integrated release readiness (not reached: no installer, no release chain, no physical or human evidence). This inventory assigns no points.",
     "criteria": [
       {
         "id": "S09",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: Host bindings R4 (#730), hosted R3 cross-check (#682), monotonic-clock profile (#786), R5 steps 1-3 (#821, #823, #826), native dest-format and loss stages (#840), catalog v2 host rules, oracle and differential (#908, #930, #916, #919, #960), read-only v2 mount W1 (#1026). (2) Product image: no; every stage uses test-volume-dest-format TEST features and no user-facing chain is in native-window-session-net. (3) Native verification: m6e-native-volume job 153779838860 (run 49898832840, c45eb1061): dest-format raw 33, dest-format-red raw 35 as expected, dest-format-revoke and dest-format-closed raw 33. (4) Missing: R4 native N19/N20; R5 dest-export, dest-export-2, grant-once and restore natively; R6 foreign, full, replay, corrupt, scope, sender, nonarchive and cut crash stages; catalog v2 migration and native stages; O1; O12 (draft #806); R7 trusted dialog and portal; R8 independent review. (5) Outdated evidence: the 35-stage M6e gate is now 39 stages (#840); the hosted R3 cross-check (#682) and the monotonic-clock profile (#786) are delivered. (6) Acceptance blocker: no production chain, no trusted dialog and no independent security review. (7) Shortest path: Builder R5 export and restore native stages, then R6; R7 portal with the shell; CI pins the new stages; owner commissions the R8 review.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: Host bindings R4 (#730), hosted R3 cross-check (#682), monotonic-clock profile (#786), R5 steps 1-3 (#821, #823, #826), native dest-format and loss stages (#840), catalog v2 host rules, oracle and differential (#908, #930, #916, #919, #960), read-only v2 mount W1 (#1026). (2) Product image: no; every stage uses test-volume-dest-format TEST features and no user-facing chain is in native-window-session-net. (3) Native verification: m6e-native-volume job 153779838860 (run 49898832840, c45eb1061): dest-format raw 33, dest-format-red raw 35 as expected, dest-format-revoke and dest-format-closed raw 33. (4) Missing: R4 native N19/N20; R5 dest-export, dest-export-2, grant-once and restore natively; R6 foreign, full, replay, corrupt, scope, sender, nonarchive and cut crash stages; catalog v2 migration and native stages; O1; O12 (draft #806); R7 trusted dialog and portal; R8 independent review. (5) Outdated evidence: the 35-stage M6e gate is now 39 stages (#840); the hosted R3 cross-check (#682) and the monotonic-clock profile (#786) are delivered. (6) Acceptance blocker: no production chain, no trusted dialog and no independent security review. (7) Shortest path: Builder R5 export and restore native stages, then R6; R7 portal with the shell; CI pins the new stages; owner commissions the R8 review.",
         "requirements": [
           {
             "description": "Create and verify an independent recovery copy",
@@ -667,7 +667,7 @@
       },
       {
         "id": "H02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: session xHCI HID path (#989, #1101) beside the frozen USB HID transport. (2) Product image: no; session-xhci-hid is outside the closure of native-window-session-net. (3) Native verification: no hosted leg for the session HID handoff (not checked beyond the PR records). (4) Missing: USB-to-input-policy handoff in the product image, a hosted native leg, the named reference PC and its USB controllers, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: physical reference-hardware decision and runs (owner), and no product integration. (7) Shortest path: Builder integrates the session HID handoff into native-window-session-net with a hosted QEMU leg; owner names the reference PC.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: session xHCI HID path (#989, #1101) beside the frozen USB HID transport. (2) Product image: no; session-xhci-hid is outside the closure of native-window-session-net. (3) Native verification: no hosted leg for the session HID handoff (not checked beyond the PR records). (4) Missing: USB-to-input-policy handoff in the product image, a hosted native leg, the named reference PC and its USB controllers, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: physical reference-hardware decision and runs (owner), and no product integration. (7) Shortest path: Builder integrates the session HID handoff into native-window-session-net with a hosted QEMU leg; owner names the reference PC.",
         "requirements": [
           {
             "description": "Common keyboard and mouse input on the documented reference profile",
@@ -721,7 +721,7 @@
       },
       {
         "id": "H03",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: H03-T3b capless ingress (#832, #860, #883, #896) and the AUDIO right (#921) without a PCM path. (2) Product image: no; no audio feature is in the closure of native-window-session-net. (3) Native verification: TEST features and local runs only (hosted not checked). (4) Missing: PCM output broker, K and B exact-head GO, GPU feature-set decision, frame and audio budgets, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: no product audio path and the physical part. (7) Shortest path: H with Builder: output-only PCM broker on the AUDIO right with a native oracle, then product integration; owner decides the GPU feature set.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: H03-T3b capless ingress (#832, #860, #883, #896) and the AUDIO right (#921) without a PCM path. (2) Product image: no; no audio feature is in the closure of native-window-session-net. (3) Native verification: TEST features and local runs only (hosted not checked). (4) Missing: PCM output broker, K and B exact-head GO, GPU feature-set decision, frame and audio budgets, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: no product audio path and the physical part. (7) Shortest path: H with Builder: output-only PCM broker on the AUDIO right with a native oracle, then product integration; owner decides the GPU feature set.",
         "requirements": [
           {
             "description": "Native graphics output",
@@ -783,7 +783,7 @@
       },
       {
         "id": "H04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: H04-TXDOWN (#696, #833) on the native link path. (2) Product image: yes for the link path: native-net-link is in the closure of native-window-session-net. (3) Native verification: hosted pass recorded on the TXDOWN PRs (run ids not rechecked here). (4) Missing: N review of TXDOWN, virtio-net re-initialisation after S3 wake, named NIC, Wi-Fi and Bluetooth scope, physical runs. (5) Outdated evidence: item 1 of the 2 Dec text (TXDOWN not implemented) is outdated. (6) Acceptance blocker: S3 is absent and the physical part needs owner hardware decisions. (7) Shortest path: N reviews TXDOWN; H re-initialises virtio-net after S3 once S3 exists; owner names the NIC.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: H04-TXDOWN (#696, #833) on the native link path. (2) Product image: yes for the link path: native-net-link is in the closure of native-window-session-net. (3) Native verification: hosted pass recorded on the TXDOWN PRs (run ids not rechecked here). (4) Missing: N review of TXDOWN, virtio-net re-initialisation after S3 wake, named NIC, Wi-Fi and Bluetooth scope, physical runs. (5) Outdated evidence: item 1 of the 2 Dec text (TXDOWN not implemented) is outdated. (6) Acceptance blocker: S3 is absent and the physical part needs owner hardware decisions. (7) Shortest path: N reviews TXDOWN; H re-initialises virtio-net after S3 once S3 exists; owner names the NIC.",
         "requirements": [
           {
             "description": "Ethernet on supported hardware",
@@ -834,7 +834,7 @@
       },
       {
         "id": "H05",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: product S5 poweroff (#1015, #1081), opt-in keylock (#1137), authentication latch (#1042). (2) Product image: S5 yes (acpi-s5-core is in the closure); keylock no (native-window-session-apps only). (3) Native verification: native-power workflow push run 49900031827 at 47981c01b passed (S5). (4) Missing: S3 suspend and wake with UNLOCK, the O5 mutation freeze and SUSPEND gate, post-wake remount, physical runs. (5) Outdated evidence: the 2 Dec text predates product S5 (#1015, #1081). (6) Acceptance blocker: no S3 path and the physical part. (7) Shortest path: H with B: O5 freeze then the production SUSPEND gate in QEMU; Builder moves keylock into the product image.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: product S5 poweroff (#1015, #1081), opt-in keylock (#1137), authentication latch (#1042). (2) Product image: S5 yes (acpi-s5-core is in the closure); keylock no (native-window-session-apps only). (3) Native verification: native-power workflow push run 49900031827 at 47981c01b passed (S5). (4) Missing: S3 suspend and wake with UNLOCK, the O5 mutation freeze and SUSPEND gate, post-wake remount, physical runs. (5) Outdated evidence: the 2 Dec text predates product S5 (#1015, #1081). (6) Acceptance blocker: no S3 path and the physical part. (7) Shortest path: H with B: O5 freeze then the production SUSPEND gate in QEMU; Builder moves keylock into the product image.",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -902,7 +902,7 @@
       },
       {
         "id": "H06",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: nothing beyond inventory tooling. (2) Product image: not applicable. (3) Native verification: none; physical only. (4) Missing: named reference configurations, operator and signer, signed sanitised HW-INV runs. (5) Outdated evidence: none found. (6) Acceptance blocker: owner hardware decisions (physical tests deferred by the owner on 9 Dec). (7) Shortest path: owner names the reference configurations; H runs HW-INV.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: nothing beyond inventory tooling. (2) Product image: not applicable. (3) Native verification: none; physical only. (4) Missing: named reference configurations, operator and signer, signed sanitised HW-INV runs. (5) Outdated evidence: none found. (6) Acceptance blocker: owner hardware decisions (physical tests deferred by the owner on 9 Dec). (7) Shortest path: owner names the reference configurations; H runs HW-INV.",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -952,7 +952,7 @@
       },
       {
         "id": "U02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: keyboard, pointer, focus, clipboard and switching; KVM diagnostic protocol (#681) and physical method (#685) frozen; batched SUR1 commit replies (#825). (2) Product image: interaction paths yes (native-window-session is in the closure); no U02 timestamp instrumentation. (3) Native verification: functional only: run 49898832923 at c45eb1061 passed scale1, scale2 and switcher legs; no budget measurement. (4) Missing: a guest timestamp of at least 1 ms resolution (only the 100 Hz monotonic clock exists), compositor first-commit and present timestamps, a frozen memory budget, a measured run, physical RC-1. (5) Outdated evidence: clause 3 no longer starts from zero (#681, #685). (6) Acceptance blocker: physical input-to-display measurement on owner-designated hardware (deferred) and the missing 1 ms timestamp. (7) Shortest path: K adds a 1 ms timestamp TEST feature; Builder adds compositor markers; R freezes the budget; owner designates RC-1.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: keyboard, pointer, focus, clipboard and switching; KVM diagnostic protocol (#681) and physical method (#685) frozen; batched SUR1 commit replies (#825). (2) Product image: interaction paths yes (native-window-session is in the closure); no U02 timestamp instrumentation. (3) Native verification: functional only: run 49898832923 at c45eb1061 passed scale1, scale2 and switcher legs; no budget measurement. (4) Missing: a guest timestamp of at least 1 ms resolution (only the 100 Hz monotonic clock exists), compositor first-commit and present timestamps, a frozen memory budget, a measured run, physical RC-1. (5) Outdated evidence: clause 3 no longer starts from zero (#681, #685). (6) Acceptance blocker: physical input-to-display measurement on owner-designated hardware (deferred) and the missing 1 ms timestamp. (7) Shortest path: K adds a 1 ms timestamp TEST feature; Builder adds compositor markers; R freezes the budget; owner designates RC-1.",
         "requirements": [
           {
             "description": "Native keyboard, pointer and focus operation",
@@ -1083,7 +1083,7 @@
       },
       {
         "id": "U04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: SEM1 codec and producers (#824, #829, host), broker design (#812), ASSIST rights in the capability engine (#928, #1237), contrast setting (#1201), theme and reduced-motion SETs from the shell (#1206). (2) Product image: the settings service and shell client yes (native-window-session-settings, #1230); accessibility broker, event channel, TTS and braille no. (3) Native verification: only app high-contrast phases in native-scale1 (run 49898195691); no native screen-reader, keyboard-only flow or configurable reduced-motion run. (4) Missing: broker and event channel with TTS, audio and braille; native keyboard-only task flows; compact and HiDPI beyond 100 and 200 percent (#630 open); native contrast and reduced motion through the settings service (#1198 open). (5) Outdated evidence: contrast and reduced motion are no longer host-only (#1230); the screen-reader foundation now exists on host and engine. (6) Acceptance blocker: no assistive-technology chain in the product image. (7) Shortest path: Builder lands the settings save and restart chain (#1231, #1235) for native contrast and reduced motion; then the broker and a keyboard-only native flow; H supplies the audio path for TTS.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: SEM1 codec and producers (#824, #829, host), broker design (#812), ASSIST rights in the capability engine (#928, #1237), contrast setting (#1201), theme and reduced-motion SETs from the shell (#1206). (2) Product image: the settings service and shell client yes (native-window-session-settings, #1230); accessibility broker, event channel, TTS and braille no. (3) Native verification: only app high-contrast phases in native-scale1 (run 49898195691); no native screen-reader, keyboard-only flow or configurable reduced-motion run. (4) Missing: broker and event channel with TTS, audio and braille; native keyboard-only task flows; compact and HiDPI beyond 100 and 200 percent (#630 open); native contrast and reduced motion through the settings service (#1198 open). (5) Outdated evidence: contrast and reduced motion are no longer host-only (#1230); the screen-reader foundation now exists on host and engine. (6) Acceptance blocker: no assistive-technology chain in the product image. (7) Shortest path: Builder lands the settings save and restart chain (#1231, #1235) for native contrast and reduced motion; then the broker and a keyboard-only native flow; H supplies the audio path for TTS.",
         "requirements": [
           {
             "description": "Keyboard-only operation and focus",
@@ -1165,7 +1165,7 @@
       },
       {
         "id": "U05",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: content search SEARCH=24 (#982, #1001), settings service, protocol, domain 2 and shell client (#1201, #1204, #1206, #1228, #1230), integrated Settings and Diagnostics (#1138), sign-in-bound principal on host (#844), AUTH_SIGNAL latch (#1042). (2) Product image: settings service yes (#1230); the volume service builds content-search by default, but no product-image run of a search UI was checked; native-window-session-keylock and the account service are outside the closure. (3) Native verification: library cold leg content-search phases (#982 run 48774762918); normal-and-package jobs on -net passed in run 49898832923 (settings assertions not checked). (4) Missing: persistent index and indexed-search UI with revocation; native Settings persistence across cold restart (#1198 open, PRs #1231 and #1235); account service, personal unlock and profile key separation (#564 open); compact panels at 320x240 (#630 open). (5) Outdated evidence: no user-changeable Settings app and fixed quick settings are outdated (#1138, #1206, #1230); S3 has a kernel feature (test-volume-search, #982). (6) Acceptance blocker: #1198 cold-restart persistence and #564 account and unlock. (7) Shortest path: Builder lands #1231 and #1235 (Settings cold restart), then the account and unlock chain with B.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: content search SEARCH=24 (#982, #1001), settings service, protocol, domain 2 and shell client (#1201, #1204, #1206, #1228, #1230), integrated Settings and Diagnostics (#1138), sign-in-bound principal on host (#844), AUTH_SIGNAL latch (#1042). (2) Product image: settings service yes (#1230); the volume service builds content-search by default, but no product-image run of a search UI was checked; native-window-session-keylock and the account service are outside the closure. (3) Native verification: library cold leg content-search phases (#982 run 48774762918); normal-and-package jobs on -net passed in run 49898832923 (settings assertions not checked). (4) Missing: persistent index and indexed-search UI with revocation; native Settings persistence across cold restart (#1198 open, PRs #1231 and #1235); account service, personal unlock and profile key separation (#564 open); compact panels at 320x240 (#630 open). (5) Outdated evidence: no user-changeable Settings app and fixed quick settings are outdated (#1138, #1206, #1230); S3 has a kernel feature (test-volume-search, #982). (6) Acceptance blocker: #1198 cold-restart persistence and #564 account and unlock. (7) Shortest path: Builder lands #1231 and #1235 (Settings cold restart), then the account and unlock chain with B.",
         "requirements": [
           {
             "description": "Native settings work and persist consistently",
@@ -1240,7 +1240,7 @@
       },
       {
         "id": "U06",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: draft study kit (#767). (2) Product image: not applicable. (3) Native verification: none; human evaluation only. (4) Missing: a complete working test OS, the pilot and the final human evaluation. (5) Outdated evidence: none found. (6) Acceptance blocker: the final evaluation is last by owner decision (ADR-USER-RESEARCH-END-20261203). (7) Shortest path: complete the integrated image first; then the owner runs the study.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: draft study kit (#767). (2) Product image: not applicable. (3) Native verification: none; human evaluation only. (4) Missing: a complete working test OS, the pilot and the final human evaluation. (5) Outdated evidence: none found. (6) Acceptance blocker: the final evaluation is last by owner decision (ADR-USER-RESEARCH-END-20261203). (7) Shortest path: complete the integrated image first; then the owner runs the study.",
         "requirements": [
           {
             "description": "Agree and preregister representative core tasks and budgets",
@@ -1388,7 +1388,7 @@
       },
       {
         "id": "N03",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: B1 provider (#834), P3 host (#868), native TLS1 TEST handshake (#946, #1148). (2) Product image: no; the TLS path is outside the closure of native-window-session-net. (3) Native verification: hosted pass of the TLS TEST handshake (net-tls-quality push run 49900031642 at 47981c01b). (4) Missing: trusted time, native negative cases, N review, product integration. (5) Outdated evidence: item 1 of the 2 Dec text (provider not on main) is outdated (#834). (6) Acceptance blocker: no product path and no trusted time. (7) Shortest path: N adds trusted time and native negatives; Builder integrates the TLS service into the product image.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: B1 provider (#834), P3 host (#868), native TLS1 TEST handshake (#946, #1148). (2) Product image: no; the TLS path is outside the closure of native-window-session-net. (3) Native verification: hosted pass of the TLS TEST handshake (net-tls-quality push run 49900031642 at 47981c01b). (4) Missing: trusted time, native negative cases, N review, product integration. (5) Outdated evidence: item 1 of the 2 Dec text (provider not on main) is outdated (#834). (6) Acceptance blocker: no product path and no trusted time. (7) Shortest path: N adds trusted time and native negatives; Builder integrates the TLS service into the product image.",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1458,7 +1458,7 @@
       },
       {
         "id": "N04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: native subgrant and revoke (#972), host model (#956), bounded port sweep (#953). (2) Product image: not checked. (3) Native verification: native subgrant and revoke on the network-service path (#972; hosted run not rechecked). (4) Missing: durable grant store on the B S7 anchor, revocation across a network-service restart, production issuer. (5) Outdated evidence: none found. (6) Acceptance blocker: B's native S7 anchor interface. (7) Shortest path: B delivers the native S7 anchor; N binds the grant store and restart revocation.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: native subgrant and revoke (#972), host model (#956), bounded port sweep (#953). (2) Product image: not checked. (3) Native verification: native subgrant and revoke on the network-service path (#972; hosted run not rechecked). (4) Missing: durable grant store on the B S7 anchor, revocation across a network-service restart, production issuer. (5) Outdated evidence: none found. (6) Acceptance blocker: B's native S7 anchor interface. (7) Shortest path: B delivers the native S7 anchor; N binds the grant store and restart revocation.",
         "requirements": [
           {
             "description": "Per-process and destination permissions enforced natively",
@@ -1615,7 +1615,7 @@
       },
       {
         "id": "B02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: S7 TEST slices (#862, #870, #891, #923), KEY1 host (#1020, #1067, #1061), client (#1051). (2) Product image: native-keyring is in the closure; the S7 anchor and encrypted records are not checked in it. (3) Native verification: revoke and read paths are not in any workflow. (4) Missing: native encrypted Name, ObjectMetadata, VolumeManifest and SearchIndex records with cold reopen; native S7 anchor for domain 1; R2-N. (5) Outdated evidence: none found. (6) Acceptance blocker: no native encrypted record path and no S7 anchor service. (7) Shortest path: B lands the native S7 anchor service; then encrypted records on the native storage path.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: S7 TEST slices (#862, #870, #891, #923), KEY1 host (#1020, #1067, #1061), client (#1051). (2) Product image: native-keyring is in the closure; the S7 anchor and encrypted records are not checked in it. (3) Native verification: revoke and read paths are not in any workflow. (4) Missing: native encrypted Name, ObjectMetadata, VolumeManifest and SearchIndex records with cold reopen; native S7 anchor for domain 1; R2-N. (5) Outdated evidence: none found. (6) Acceptance blocker: no native encrypted record path and no S7 anchor service. (7) Shortest path: B lands the native S7 anchor service; then encrypted records on the native storage path.",
         "requirements": [
           {
             "description": "Native authenticated content persistence and cold reopen",
@@ -1705,7 +1705,7 @@
       },
       {
         "id": "B04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: TEST chain hosted (#971), PCR remap (#820, #1109), evidence (#1191), loader HAUTH check (#975). (2) Product image: TEST chain only; the release chain is not built. (3) Native verification: TEST secure-boot chain hosted (#971). (4) Missing: release firmware-to-loader-to-image chain and keys, rotation runs, reproduction, independent review. (5) Outdated evidence: the 10 Dec note that the hosted Secure Boot job is specification-only needs recheck against #971 (not checked). (6) Acceptance blocker: release keys and signing policy need owner approval. (7) Shortest path: B with CI: release-profile chain with rotation runs on QEMU; owner approves release signing.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: TEST chain hosted (#971), PCR remap (#820, #1109), evidence (#1191), loader HAUTH check (#975). (2) Product image: TEST chain only; the release chain is not built. (3) Native verification: TEST secure-boot chain hosted (#971). (4) Missing: release firmware-to-loader-to-image chain and keys, rotation runs, reproduction, independent review. (5) Outdated evidence: the 10 Dec note that the hosted Secure Boot job is specification-only needs recheck against #971 (not checked). (6) Acceptance blocker: release keys and signing policy need owner approval. (7) Shortest path: B with CI: release-profile chain with rotation runs on QEMU; owner approves release signing.",
         "requirements": [
           {
             "description": "Verified firmware-to-loader and loader-to-image chain",
@@ -1770,7 +1770,7 @@
       },
       {
         "id": "B05",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: review scope (docs/security-review/B05-REVIEW-SCOPE.md); package not sent (#698, #745). (2) Product image: not applicable. (3) Native verification: none; external human review only. (4) Missing: commissioned external review, recorded report, fixed and retested findings. (5) Outdated evidence: none found. (6) Acceptance blocker: owner commissioning (B05 free quotes and OSS route, decision D of 9 Dec). (7) Shortest path: owner commissions the reviewer.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: review scope (docs/security-review/B05-REVIEW-SCOPE.md); package not sent (#698, #745). (2) Product image: not applicable. (3) Native verification: none; external human review only. (4) Missing: commissioned external review, recorded report, fixed and retested findings. (5) Outdated evidence: none found. (6) Acceptance blocker: owner commissioning (B05 free quotes and OSS route, decision D of 9 Dec). (7) Shortest path: owner commissions the reviewer.",
         "requirements": [
           {
             "description": "Kernel/service/DMA/parser/capability examination scope",
@@ -1831,7 +1831,7 @@
       },
       {
         "id": "B06",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: 31-row LP matrix with 30 rows lacking native evidence. (2) Product image: not checked per row. (3) Native verification: none for whole scenarios. (4) Missing: native evidence for every applicable LP row, whole-scenario egress evidence, local AI no-network scenario. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on L01 and product networking. (7) Shortest path: B picks the rows the product image already covers and adds native egress assertions to the product leg.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: 31-row LP matrix with 30 rows lacking native evidence. (2) Product image: not checked per row. (3) Native verification: none for whole scenarios. (4) Missing: native evidence for every applicable LP row, whole-scenario egress evidence, local AI no-network scenario. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on L01 and product networking. (7) Shortest path: B picks the rows the product image already covers and adds native egress assertions to the product leg.",
         "requirements": [
           {
             "description": "Applicable LP scenarios pass natively on independent OS",
@@ -1909,7 +1909,7 @@
       },
       {
         "id": "A02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: host only: revocation fence (#867), registry publish gate and candidate binding (#881, #882), installer block adapters S1 (#944), installer design (#924). (2) Product image: no; no installer service in any kernel feature. (3) Native verification: none. (4) Missing: durable authenticated registry with install-commit reauthorisation, native AppSources anchor domain, one-shot AuthorizedImage launch, native installer service S2-S4 with QEMU cases, native no-authority negatives, independent verification. (5) Outdated evidence: clause 1 is partly advanced (#867, #881, #882); clause 4 has a design and S1. (6) Acceptance blocker: kernel block scope Q5-Q7 and B review; no native path. (7) Shortest path: Builder S2 installer service with kernel Q5; B review; CI hosted install, remove and update job.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: host only: revocation fence (#867), registry publish gate and candidate binding (#881, #882), installer block adapters S1 (#944), installer design (#924). (2) Product image: no; no installer service in any kernel feature. (3) Native verification: none. (4) Missing: durable authenticated registry with install-commit reauthorisation, native AppSources anchor domain, one-shot AuthorizedImage launch, native installer service S2-S4 with QEMU cases, native no-authority negatives, independent verification. (5) Outdated evidence: clause 1 is partly advanced (#867, #881, #882); clause 4 has a design and S1. (6) Acceptance blocker: kernel block scope Q5-Q7 and B review; no native path. (7) Shortest path: Builder S2 installer service with kernel Q5; B review; CI hosted install, remove and update job.",
         "requirements": [
           {
             "description": "Support multiple selected package sources with provenance checks",
@@ -1962,7 +1962,7 @@
       },
       {
         "id": "A03",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: session principal K1c (#687), observer (#790), trusted-dialog route TEST (#841), KS session end TEST (#853), N7a and N9 (#900, #920), principal after sign-in on host (#844). (2) Product image: no; native-task-grant-volume and test features are outside the closure. (3) Native verification: nas-core job 153788892208 (run 49901288687, merge-group head d1351108a) passed task-grant, ask and helper-same-session cases, raw 33; KS hosted not checked. (4) Missing: trusted session flow and real trusted dialog in the product, KS grant retirement in hosted CI, independent verification. (5) Outdated evidence: a principal without session binding is outdated (#687, #841). (6) Acceptance blocker: owner hold: TEST-only until a trusted session-principal source exists in the product. (7) Shortest path: Builder wires the #844 principal into sign-in on -net; CI runs KS cases on main; owner lifts the hold.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: session principal K1c (#687), observer (#790), trusted-dialog route TEST (#841), KS session end TEST (#853), N7a and N9 (#900, #920), principal after sign-in on host (#844). (2) Product image: no; native-task-grant-volume and test features are outside the closure. (3) Native verification: nas-core job 153788892208 (run 49901288687, merge-group head d1351108a) passed task-grant, ask and helper-same-session cases, raw 33; KS hosted not checked. (4) Missing: trusted session flow and real trusted dialog in the product, KS grant retirement in hosted CI, independent verification. (5) Outdated evidence: a principal without session binding is outdated (#687, #841). (6) Acceptance blocker: owner hold: TEST-only until a trusted session-principal source exists in the product. (7) Shortest path: Builder wires the #844 principal into sign-in on -net; CI runs KS cases on main; owner lifts the hold.",
         "requirements": [
           {
             "description": "Native applications use Material objects",
@@ -2019,7 +2019,7 @@
       },
       {
         "id": "A04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: browser desk comparison (#859), interim download portal (#1062), native image viewer (#994) packaged as Photos (#1126), audio client host (#993), no-std PDF renderer host (#1064), save portal host step (#1099). (2) Product image: Photos only in native-window-session-apps, not -net; no browser. (3) Native verification: image viewer and Photos local runs only; hosted not checked. (4) Missing: engine decision on main, native browser with an internet task, native audio, native open and save portal, realistic task evidence. (5) Outdated evidence: image-viewer integration is no longer open (#994, #1126). (6) Acceptance blocker: no native browser or controlled port. (7) Shortest path: owner records the engine decision on main; Builder with N ports the engine; Builder wires the portal; CI adds a hosted Photos leg.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: browser desk comparison (#859), interim download portal (#1062), native image viewer (#994) packaged as Photos (#1126), audio client host (#993), no-std PDF renderer host (#1064), save portal host step (#1099). (2) Product image: Photos only in native-window-session-apps, not -net; no browser. (3) Native verification: image viewer and Photos local runs only; hosted not checked. (4) Missing: engine decision on main, native browser with an internet task, native audio, native open and save portal, realistic task evidence. (5) Outdated evidence: image-viewer integration is no longer open (#994, #1126). (6) Acceptance blocker: no native browser or controlled port. (7) Shortest path: owner records the engine decision on main; Builder with N ports the engine; Builder wires the portal; CI adds a hosted Photos leg.",
         "requirements": [
           {
             "description": "Internet use through a native application or controlled port",
@@ -2094,7 +2094,7 @@
       },
       {
         "id": "P01",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: refusal stages and NAS image (#990), 19 nas-core stages. (2) Product image: the NAS role image is separate from the client product image (not checked further). (3) Native verification: nas-core push run 49900031576 at 47981c01b passed. (4) Missing: authenticated two-OS pairing (N03), client encryption of content, names and manifests (B02), native tampering, capture, crash and rollback tests. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and B02. (7) Shortest path: N03 trusted transport and B02 records first; then P encrypts the chain.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: refusal stages and NAS image (#990), 19 nas-core stages. (2) Product image: the NAS role image is separate from the client product image (not checked further). (3) Native verification: nas-core push run 49900031576 at 47981c01b passed. (4) Missing: authenticated two-OS pairing (N03), client encryption of content, names and manifests (B02), native tampering, capture, crash and rollback tests. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and B02. (7) Shortest path: N03 trusted transport and B02 records first; then P encrypts the chain.",
         "requirements": [
           {
             "description": "Native client and NAS roles pair with verified identity",
@@ -2141,7 +2141,7 @@
       },
       {
         "id": "P02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: queue and sync slices (#1025, #1037, #1073), #653 on host. (2) Product image: not checked. (3) Native verification: not checked. (4) Missing: native queue persistence across restart, authenticated peer transport, LAN and internet transition, native stale-access fix. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and authenticated pairing. (7) Shortest path: P lands queue persistence; N03 supplies the peer transport.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: queue and sync slices (#1025, #1037, #1073), #653 on host. (2) Product image: not checked. (3) Native verification: not checked. (4) Missing: native queue persistence across restart, authenticated peer transport, LAN and internet transition, native stale-access fix. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and authenticated pairing. (7) Shortest path: P lands queue persistence; N03 supplies the peer transport.",
         "requirements": [
           {
             "description": "Previously authorized peers resume automatically",
@@ -2192,7 +2192,7 @@
       },
       {
         "id": "P03",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: no ADR or implementation. (2) Product image: no. (3) Native verification: none. (4) Missing: P03 ADR, device enrolment and revocation, rotation across key generations, recovery without escrow. (5) Outdated evidence: none found. (6) Acceptance blocker: the ADR does not exist. (7) Shortest path: P with B writes the P03 ADR.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: no ADR or implementation. (2) Product image: no. (3) Native verification: none. (4) Missing: P03 ADR, device enrolment and revocation, rotation across key generations, recovery without escrow. (5) Outdated evidence: none found. (6) Acceptance blocker: the ADR does not exist. (7) Shortest path: P with B writes the P03 ADR.",
         "requirements": [
           {
             "description": "Securely add and revoke devices",
@@ -2239,7 +2239,7 @@
       },
       {
         "id": "P04",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: boxes 4 and 5 TEST (#686, #765), fixture identities for box 1 (#815, #843) and box 2 (#865, #831). (2) Product image: not checked. (3) Native verification: TEST features only. (4) Missing: real administrator identity across restart, LP-21 administration screen, remote guest quota, native revoke interruption, LP-25. (5) Outdated evidence: none found. (6) Acceptance blocker: no product administrator identity. (7) Shortest path: P with A and B binds the administrator identity; U builds LP-21.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: boxes 4 and 5 TEST (#686, #765), fixture identities for box 1 (#815, #843) and box 2 (#865, #831). (2) Product image: not checked. (3) Native verification: TEST features only. (4) Missing: real administrator identity across restart, LP-21 administration screen, remote guest quota, native revoke interruption, LP-25. (5) Outdated evidence: none found. (6) Acceptance blocker: no product administrator identity. (7) Shortest path: P with A and B binds the administrator identity; U builds LP-21.",
         "requirements": [
           {
             "description": "Native NAS administrator manages quotas",
@@ -2289,7 +2289,7 @@
       },
       {
         "id": "L01",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: ring-3 fill and loader (#777, #822, #861, #893), weight pool (#966, #1063), synthetic forward pass (#1006), refusals (#758, #835), network-denial stand-in (#905, #955), download design (#918). (2) Product image: no; L01 features are outside the closure of native-window-session-net. (3) Native verification: native decoder fixture and synthetic forward only (hosted not rechecked). (4) Missing: a real validated model, model install steps R7c-e, an inference-principal network denial. (5) Outdated evidence: the 3 Dec text (no fill or block-service loader, no weight pool) is outdated (#777, #966). (6) Acceptance blocker: no real model path. (7) Shortest path: Builder runs a pinned small model through the existing loader and weight pool natively; B adds the network-denial LP scenario.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: ring-3 fill and loader (#777, #822, #861, #893), weight pool (#966, #1063), synthetic forward pass (#1006), refusals (#758, #835), network-denial stand-in (#905, #955), download design (#918). (2) Product image: no; L01 features are outside the closure of native-window-session-net. (3) Native verification: native decoder fixture and synthetic forward only (hosted not rechecked). (4) Missing: a real validated model, model install steps R7c-e, an inference-principal network denial. (5) Outdated evidence: the 3 Dec text (no fill or block-service loader, no weight pool) is outdated (#777, #966). (6) Acceptance blocker: no real model path. (7) Shortest path: Builder runs a pinned small model through the existing loader and weight pool natively; B adds the network-denial LP scenario.",
         "requirements": [
           {
             "description": "Agreed core AI tasks execute locally",
@@ -2364,7 +2364,7 @@
       },
       {
         "id": "R01",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: install-plan crate (#1236), O2 TPM recovery (#1060, #1085, #1080), VM-FR boot (#1216). (2) Product image: no OS installer in any image; the test-volume-install TEST profiles are the S09 L2 volume install stage, not an OS installer. (3) Native verification: VM-FR boot (#1216); installer none. (4) Missing: native installer, integrated upgrade and independent recovery, physical practical test; J lists licence acceptance in the installer (R-5). (5) Outdated evidence: no OS installer exists is outdated in part: the plan crate exists (#1236). (6) Acceptance blocker: owner policy on preserve, wipe and erase; physical part deferred. (7) Shortest path: Builder builds the native installer on #1236 with VM-only install (owner decision of 16 Dec).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: install-plan crate (#1236), O2 TPM recovery (#1060, #1085, #1080), VM-FR boot (#1216). (2) Product image: no OS installer in any image; the test-volume-install TEST profiles are the S09 L2 volume install stage, not an OS installer. (3) Native verification: VM-FR boot (#1216); installer none. (4) Missing: native installer, integrated upgrade and independent recovery, physical practical test; J lists licence acceptance in the installer (R-5). (5) Outdated evidence: no OS installer exists is outdated in part: the plan crate exists (#1236). (6) Acceptance blocker: owner policy on preserve, wipe and erase; physical part deferred. (7) Shortest path: Builder builds the native installer on #1236 with VM-only install (owner decision of 16 Dec).",
         "requirements": [
           {
             "description": "User installs the OS using controlled preserve/wipe choices",
@@ -2417,7 +2417,7 @@
       },
       {
         "id": "R02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: RES (#1021), SAVE:ACK (#1049), soak_check (#1036), runner (#1091), C6 limits (#1057, #1068), C4 local (#1076). (2) Product image: not checked. (3) Native verification: the 100-start KVM cold series of #1134 stopped at start 98 on the host-isolation limit (10.68 percent), a measurement-host noise stop, not a product failure; 97 valid starts; no 24 h soak result is recorded here (not checked further). (4) Missing: a passing 24 h soak on the exact C6 image, guest timestamps, every profile cell, physical reference hardware. (5) Outdated evidence: no stable combined image is outdated in part (C6, #1057). (6) Acceptance blocker: no complete valid cold series or 24 h soak on the exact C6 image, and physical hardware. (7) Shortest path: rerun the cold series on an isolated measurement host under the frozen retry rule, then the C6 24 h soak (owner decision of 9 Dec).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: RES (#1021), SAVE:ACK (#1049), soak_check (#1036), runner (#1091), C6 limits (#1057, #1068), C4 local (#1076). (2) Product image: not checked. (3) Native verification: the 100-start KVM cold series of #1134 stopped at start 98 on the host-isolation limit (10.68 percent), a measurement-host noise stop, not a product failure; 97 valid starts; no 24 h soak result is recorded here (not checked further). (4) Missing: a passing 24 h soak on the exact C6 image, guest timestamps, every profile cell, physical reference hardware. (5) Outdated evidence: no stable combined image is outdated in part (C6, #1057). (6) Acceptance blocker: no complete valid cold series or 24 h soak on the exact C6 image, and physical hardware. (7) Shortest path: rerun the cold series on an isolated measurement host under the frozen retry rule, then the C6 24 h soak (owner decision of 9 Dec).",
         "requirements": [
           {
             "description": "Predefine duration, workload, energy, memory and latency budgets",
@@ -2474,7 +2474,7 @@
       },
       {
         "id": "R03",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: SBOM (#940, #1211), repro checker (#1116), image checks (#1226), licensing ADR (#1200). (2) Product image: not applicable (release process). (3) Native verification: same-host default-profile reproduction matches; independent reproduction not run. (4) Missing: independent-environment and release-image reproduction, release-bound SBOM, notices (#1233 merged, #1246 open), release and patch policy, EAA and CRA obligations. (5) Outdated evidence: SBOM no longer missing (#940, #1211). (6) Acceptance blocker: no independent reproduction and no release policy. (7) Shortest path: CI lands the hosted cross-runner repro gate (#1251); J finishes notices and policy.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: SBOM (#940, #1211), repro checker (#1116), image checks (#1226), licensing ADR (#1200). (2) Product image: not applicable (release process). (3) Native verification: same-host default-profile reproduction matches; independent reproduction not run. (4) Missing: independent-environment and release-image reproduction, release-bound SBOM, notices (#1233 merged, #1246 open), release and patch policy, EAA and CRA obligations. (5) Outdated evidence: SBOM no longer missing (#940, #1211). (6) Acceptance blocker: no independent reproduction and no release policy. (7) Shortest path: CI lands the hosted cross-runner repro gate (#1251); J finishes notices and policy.",
         "requirements": [
           {
             "description": "Independent reproducible release build",

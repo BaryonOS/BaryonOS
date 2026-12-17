@@ -1,7 +1,7 @@
 # Current overview
 
 Updated 17 December 2026. Reviewed main source:
-`b7352617f102058cb2febb19c65cc201e2a9b67b`. The acceptance score is **49/100** once U03 is accepted
+`57786a020a8208a7a7344a229ee56e14d4a8547c`. The acceptance score is **49/100** since U03 was accepted
 ([#1249](https://github.com/BaryonOS/BaryonOS/pull/1249)); it was 46 from
 3 December until then. Read the [current handoff](PROJECT-STATE.md) for source
 mappings and continuation, and the delivery review in [progress.json](progress.json)
@@ -24,7 +24,7 @@ Closest whole native chains for the Builder, in order:
 | Settings saved across a cold restart | U05, U04 | Land #1231 and #1235 (issue #1198). |
 | Native installer on the install-plan crate | R01, A02 | Build the installer service on #1236; VM-only install. |
 | Valid cold series and 24-hour soak on the exact C6 image | R02 | #1134 stopped at start 98 on the host-isolation limit; rerun on an isolated host. |
-| M6b completion and timeout race | queue stability | #1250 in the merge queue. |
+| M6b completion and timeout race | queue stability | Fixed by #1250 (merged); label follow-up open. |
 
 Owner levers that block acceptance regardless of engineering: physical
 reference hardware (H02, H03, H04, H05, H06, U02, R02), the external security
