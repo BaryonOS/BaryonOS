@@ -21,8 +21,10 @@ Afterwards a read-only hygiene report lists open pull requests that miss a
 per-PR integrity duty of docs/handoffs/README.md (labels, milestone, issue link,
 D3 assessment file), and open issues that miss labels, a milestone or a Priority.
 Both kinds also need an assignee and a project item with Status, Subsystem and
-Work Type (owner governance decision of 17 December 2026). It only reports: it never changes the exit code, and it
-prints pull request numbers and fixed rule names, never PR text.
+Work Type (owner governance decision of 17 December 2026). It only reports: it
+never changes the exit code, and it prints issue and pull request numbers and fixed
+rule names, never their text. A list cut off by a GraphQL page limit reports the
+affected rule as unknown, never as missing.
 """
 
 import argparse
@@ -190,7 +192,7 @@ query($owner: String!, $name: String!, $cursor: String) {
           totalCount
           nodes {
             project { number }
-            fieldValues(first: 30) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
+            fieldValues(first: 30) { totalCount nodes { ... on ProjectV2ItemFieldSingleSelectValue {
               name field { ... on ProjectV2SingleSelectField { name } } } } }
           }
         }
@@ -210,14 +212,14 @@ query($owner: String!, $name: String!, $cursor: String) {
         author { __typename }
         milestone { number }
         labels(first: 50) { totalCount nodes { name } }
-        issueFieldValues(first: 20) { nodes { ... on IssueFieldSingleSelectValue {
+        issueFieldValues(first: 20) { totalCount nodes { ... on IssueFieldSingleSelectValue {
           name field { ... on IssueFieldSingleSelect { name } } } } }
         assignees { totalCount }
         projectItems(first: 20) {
           totalCount
           nodes {
             project { number }
-            fieldValues(first: 30) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
+            fieldValues(first: 30) { totalCount nodes { ... on ProjectV2ItemFieldSingleSelectValue {
               name field { ... on ProjectV2SingleSelectField { name } } } } }
           }
         }
@@ -388,9 +390,13 @@ def board_hygiene(node, project):
     if item is None:
         (unknown if items.get("totalCount", 0) > len(nodes) else missing).append("project")
         return missing, unknown
-    values = {(v.get("field") or {}).get("name") for v in
-              (item.get("fieldValues") or {}).get("nodes") or [] if v and v.get("name")}
-    missing += [rule for field, rule in BOARD_FIELDS if field not in values]
+    field_values = item.get("fieldValues") or {}
+    nodes = [v for v in field_values.get("nodes") or [] if v]
+    values = {(v.get("field") or {}).get("name") for v in nodes if v.get("name")}
+    cut = field_values.get("totalCount", 0) > len(nodes)  # a cut list: unknown, not missing
+    for field, rule in BOARD_FIELDS:
+        if field not in values:
+            (unknown if cut else missing).append(rule)
     return missing, unknown
 
 
@@ -405,10 +411,12 @@ def issue_hygiene(node, project):
     missing = [] if (node.get("labels") or {}).get("totalCount") else ["labels"]
     if not node.get("milestone"):
         missing.append("milestone")
-    if not any((v.get("field") or {}).get("name") == "Priority" and v.get("name")
-               for v in (node.get("issueFieldValues") or {}).get("nodes") or [] if v):
-        missing.append("priority")
+    field_values = node.get("issueFieldValues") or {}
+    nodes = [v for v in field_values.get("nodes") or [] if v]
     board_missing, unknown = board_hygiene(node, project)
+    if not any((v.get("field") or {}).get("name") == "Priority" and v.get("name") for v in nodes):
+        cut = field_values.get("totalCount", 0) > len(nodes)
+        (unknown if cut else missing).append("priority")
     return missing + board_missing, unknown
 
 

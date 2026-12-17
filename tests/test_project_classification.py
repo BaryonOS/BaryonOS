@@ -578,6 +578,30 @@ class BoardHygieneTests(unittest.TestCase):
                          ([], ["project"]))
         self.assertEqual(pc.board_hygiene(pull(), 5), (["assignee", "project"], []))
 
+    def test_cut_field_value_lists_are_unknown(self):
+        node = on_board(pull(), fields=("Status",))
+        node["projectItems"]["nodes"][0]["fieldValues"]["totalCount"] = 40
+        self.assertEqual(pc.board_hygiene(node, 5), ([], ["subsystem", "work-type"]))
+        node = on_board(open_issue(priority=None))
+        node["issueFieldValues"]["totalCount"] = 25
+        self.assertEqual(pc.issue_hygiene(node, 5), ([], ["priority"]))
+
+    def test_a_failing_issue_pass_keeps_the_pull_request_pass(self):
+        fake = FakeGitHub([], [], [on_board(pull(number=4))])
+        calls = []
+
+        def flaky(token, query, variables):
+            calls.append(query)
+            if "issues(" in query:
+                raise RuntimeError("no access")
+            return fake(token, query, variables)
+        out = io.StringIO()
+        with mock.patch.object(pc, "graphql", flaky), contextlib.redirect_stdout(out):
+            pc.report_hygiene("token", "BaryonOS/BaryonOS", 5)
+        self.assertEqual(out.getvalue().splitlines()[-1],
+                         "::warning::Issue hygiene report skipped (RuntimeError).")
+        self.assertIn("PR hygiene: 0 of 1", out.getvalue())
+
     def test_issue_duties(self):
         node = on_board(open_issue(labels=(), milestone=False, priority=None))
         self.assertEqual(pc.issue_hygiene(node, 5), (["labels", "milestone", "priority"], []))
