@@ -107,12 +107,5 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         reserved: [0; 3],
     };
     result.validate().map_err(|_| b"GOP_GEOMETRY" as Failure)?;
-    // Gates assert the selected mode, so a fallback can never pass silently.
-    crate::serial::init();
-    crate::serial::write(b"\nBOOT:GOP_MODE:");
-    crate::serial::decimal(u64::from(result.width));
-    crate::serial::write(b"x");
-    crate::serial::decimal(u64::from(result.height));
-    crate::serial::write(b"\n");
     Ok(result)
 }

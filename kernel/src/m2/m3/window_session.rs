@@ -650,6 +650,14 @@ fn construct_group(s: &State) {
     let display = e.create_display(comp).unwrap();
     let input = e.create_input(source).unwrap();
     let geometry = crate::framebuffer::descriptor();
+    // The product gate asserts the loader's selected mode, so a fallback to
+    // another approved mode can never pass silently. Printed here, after the
+    // boot handoff, because runners refuse loader output before it.
+    #[cfg(feature = "native-window-session-net")]
+    {
+        print_number(b"WINDOW:DISPLAY:WIDTH:", u64::from(geometry.width));
+        print_number(b"WINDOW:DISPLAY:HEIGHT:", u64::from(geometry.height));
+    }
     // shortcut: the 200% preference comes from the hidpi profile; it moves to
     // the user's display setting once Settings stores one.
     let preferred = if cfg!(feature = "native-window-session-hidpi") {

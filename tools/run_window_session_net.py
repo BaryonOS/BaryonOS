@@ -84,10 +84,11 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
 # Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
 # The settings service answered the compositor, so the volume mounted (#1198):
 # without it a volume that never mounts would still pass the boot smoke.
-# The loader's selected display mode; desktop-mode falls back to 800x600 only
-# when the display lacks 1280x720, which this gate must never accept silently.
-GOP_MODE = re.compile(rb"BOOT:GOP_MODE:([0-9]+x[0-9]+)\r?\n")
-PRODUCT_GOP_MODE = b"1280x720"
+# The loader's selected display mode, as the kernel reports it after the boot
+# handoff; desktop-mode falls back to 800x600 only when the display lacks
+# 1280x720, which this gate must never accept silently.
+DISPLAY_MODE = re.compile(rb"WINDOW:DISPLAY:WIDTH:([0-9]{20})\r?\nWINDOW:DISPLAY:HEIGHT:([0-9]{20})\r?\n")
+PRODUCT_DISPLAY_MODE = (1280, 720)
 SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
@@ -254,9 +255,9 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Every product case boots the same image on the same volume disk.
     if not SETTINGS_SERVED.search(serial):
         return False, "settings service never served the compositor"
-    modes = GOP_MODE.findall(serial)
-    if modes != [PRODUCT_GOP_MODE]:
-        return False, f"loader display modes {modes}, expected one {PRODUCT_GOP_MODE!r}"
+    modes = [(int(width), int(height)) for width, height in DISPLAY_MODE.findall(serial)]
+    if modes != [PRODUCT_DISPLAY_MODE]:
+        return False, f"display modes {modes}, expected one {PRODUCT_DISPLAY_MODE}"
     try:
         tpm_outcome(serial, tpm_option)
     except ValueError as error:
