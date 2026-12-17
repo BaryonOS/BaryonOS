@@ -85,7 +85,11 @@ quotation outcome stands and applies again if they return.
   survives in the recorded revision, or the surviving text is cleared by its
   authors. Restoring a record means removing its entry from the exclusion
   register and re-running the corpus build, with the evidence recorded in a new
-  verification directory.
+  verification directory. The build takes the newest revision in the supplied
+  dump, so the dump must end at the cleared revision (its revision ID and text
+  hash must match the register entry); a newer revision needs its own clearance
+  before it is admitted. The restoring change also re-adds the record to
+  `pagina-index.md` and refreshes the line ranges of the affected entries.
 - **Development impact.** The excluded records were reference material for AI
   sessions; no OS build or shipped file reads the skill corpus (only the
   skill's own validator and tests do). Design
