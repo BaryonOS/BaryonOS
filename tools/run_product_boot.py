@@ -16,11 +16,10 @@ import argparse
 from datetime import datetime, timezone
 import shutil
 import struct
-import subprocess
 import sys
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, sha256, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
 import run_tpm
 import run_update as ru
 import tpm_seed
