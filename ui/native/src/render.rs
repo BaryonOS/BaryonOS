@@ -6,7 +6,7 @@ use crate::{
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::dark;
-use nieuw_os_graphics::{Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
+use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
@@ -1278,19 +1278,7 @@ impl<'a> Frame<'a> {
         }) {
             // Pointer uses physical pixels and contrasting outline, independent
             // of control color. A native compositor can own this in its layer.
-            for dy in 0..14 {
-                for dx in 0..=dy / 2 {
-                    paint.pixel(
-                        i64::from(x + dx),
-                        i64::from(y + dy),
-                        if dx == 0 || dx == dy / 2 || dy == 13 {
-                            p.surface
-                        } else {
-                            p.text
-                        },
-                    );
-                }
-            }
+            paint.pointer(Some((x, y)));
         }
         Ok(rect)
     }
@@ -2844,22 +2832,16 @@ impl Paint<'_> {
         );
     }
     fn pointer(&mut self, cursor: Option<(u32, u32)>) {
+        let Some((x, y)) = cursor else { return };
         let p = self.palette;
-        if let Some((x, y)) = cursor {
-            for dy in 0..14 {
-                for dx in 0..=dy / 2 {
-                    self.pixel(
-                        i64::from(x + dx),
-                        i64::from(y + dy),
-                        if dx == 0 || dx == dy / 2 || dy == 13 {
-                            p.surface
-                        } else {
-                            p.text
-                        },
-                    );
-                }
-            }
-        }
+        let style = cursor::Style {
+            ink: p.text,
+            halo: p.surface,
+        };
+        let scale = self.scale.factor() * cursor::SCALE_ONE;
+        let hotspot = (x.min(i32::MAX as u32) as i32, y.min(i32::MAX as u32) as i32);
+        self.canvas()
+            .cursor(cursor::Role::Default, scale, hotspot, style);
     }
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.palette;
