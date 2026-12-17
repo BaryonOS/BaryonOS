@@ -50,7 +50,7 @@
    | 12 | all-scroll | 26 | zoom-in | 40 | autoscroll-ne |
    | 13 | not-allowed | 27 | zoom-out | 41 | hidden |
 
-   `ui/graphics::cursor` maps the codes with an explicit match in both directions, and a host test pins every pair.
+   `ui/graphics::cursor` maps codes to roles with an explicit table, never by enum order, and a host test pins every pair with literal numbers. Only the compositor maps; apps send the numeric code.
 
 4. **Unknown and compositor-owned codes.**
    - An unknown code is stored as `default`, so a newer app degrades on an older compositor.
