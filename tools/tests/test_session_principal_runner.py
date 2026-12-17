@@ -59,6 +59,32 @@ class SessionVerdictTests(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 runner.evaluate(GOOD + line + "\n", 33)
 
+    def test_assist_case_requires_its_marker_before_principal(self):
+        assist = transcript(
+            "SESSION:MANIFEST:PASS",
+            "SESSION:RETIRE:KILLED=1",
+            "SESSION:ASSIST:PASS",
+            "SESSION:CLEANUP:PASS",
+            "SESSION:PRINCIPAL:PASS",
+        )
+        self.assertIn("SESSION:ASSIST:PASS", runner.evaluate(assist, 33, "assist"))
+        # After PRINCIPAL but still before the kernel's M1 end marker.
+        late = assist.replace("SESSION:ASSIST:PASS\n", "").replace(
+            "SESSION:PRINCIPAL:PASS\n", "SESSION:PRINCIPAL:PASS\nSESSION:ASSIST:PASS\n")
+        self.assertLess(late.index("SESSION:PRINCIPAL:PASS"), late.index("SESSION:ASSIST:PASS"))
+        self.assertLess(late.index("SESSION:ASSIST:PASS"), late.index("M1:PASS"))
+        for bad in (GOOD, late):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.evaluate(bad, 33, "assist")
+        # The plain profile must never claim the assist evidence.
+        with self.assertRaises(ValueError):
+            runner.evaluate(assist, 33)
+        census = assist.replace("SESSION:ASSIST:PASS", "SESSION:CENSUS:PASS")
+        self.assertIn("SESSION:CENSUS:PASS", runner.evaluate(census, 33, "census"))
+        for case, bad in (("census", assist), ("assist", census), ("normal", census)):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                runner.evaluate(bad, 33, case)
+
     def test_wrong_or_malformed_exit_is_refused(self):
         for raw_exit in (35, 0, 1, None, True, "33", 33.0):
             with self.subTest(raw_exit=raw_exit), self.assertRaises(ValueError):

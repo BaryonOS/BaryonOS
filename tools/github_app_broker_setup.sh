@@ -14,7 +14,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 # sha256 of the reviewed files; tools/tests/test_github_app_broker.py keeps them in step.
 EXPECTED_SHA256=(
-  "github_app_broker.py bb7492badcda4671f59e66d44dacd4ff3bcc5d3e0edba6e5b70c3e8c9939a9f4"
+  "github_app_broker.py 6f05080453f9835431cb8218a0eb282abf58b00cf1068b6313f6b6aa0fb43b87"
   "github_app_token.py 5c2bd03d437347baab0cf802026fd1733797aa0090dd51d0da3364a36d6f4957"
   "baryonos-ghapp.service fd086bc20462bf389795e5f9c6251604021df82e6a8e1208f707ff4ecb6756f5"
 )
