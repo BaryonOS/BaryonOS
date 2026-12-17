@@ -12,7 +12,7 @@ mod serial;
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
 mod tpm_hauth;
-#[cfg(feature = "tpm-loader-probe-test")]
+#[cfg(any(feature = "tpm-loader-probe-test", feature = "product-boot-test"))]
 mod tpm_probe;
 
 use boot_protocol::{
