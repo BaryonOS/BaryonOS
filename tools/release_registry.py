@@ -139,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     check_cmd = sub.add_parser("check")
     check_cmd.add_argument("--base", required=True, help="trusted base revision")
-    check_cmd.add_argument("--head", help="revision to check (default: the working tree)")
+    # Committed blobs only: a working-tree read follows symlinked directories and checkout filters.
+    check_cmd.add_argument("--head", required=True, help="revision to check")
     verify_cmd = sub.add_parser("verify")
     verify_cmd.add_argument("--rev", required=True, help="full commit SHA to read the registry from")
     verify_cmd.add_argument("--trusted-ref", default="refs/remotes/origin/main",
@@ -149,14 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
-            if args.head:
-                head = blob(resolve(args.head))
-            else:
-                path = ROOT / REGISTRY
-                if path.is_symlink() or (path.exists() and not path.is_file()):
-                    raise RegistryError(f"{REGISTRY} must be a regular file")
-                head = decode(path.read_bytes()) if path.exists() else None
-            rows = check(head, blob(resolve(args.base)))
+            rows = check(blob(resolve(args.head)), blob(resolve(args.base)))
             print(f"release registry: {len(rows)} release(s), append-only against {args.base}")
         else:
             if not COMMIT.fullmatch(args.rev):
