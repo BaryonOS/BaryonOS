@@ -115,6 +115,13 @@ before binding terms are published.
 | E-8 | Operating systems for consumer general-purpose computers must be accessible. | Dir. (EU) 2019/882; Warenwetbesluit toegankelijkheidsvoorschriften 2024 art. 2(1)(a) | `checked` (register C-9) | The compatibility check and the licence acquisition, import, reissue and recovery flows work with the keyboard and a screen reader. |
 | E-9 | Manufacturers may not use contractual clauses or hardware or software techniques that impede repair of goods covered by its Annex II, unless justified, including by intellectual property. It applies from 31 July 2026. | Dir. (EU) 2024/1799 Art. 5(6), Art. 22 | `checked` | Not directly applicable: desktop and laptop computers are not Annex II goods, and the OS publisher is not the goods manufacturer (`judgement`). Reassess if Baryon OS is ever supplied preinstalled on Annex II goods. The component rules of Decision item 3 already go beyond this rule. |
 
+**Owner decision T-1b (17 December 2026).** The bounds of
+TEMPORARILY_UNVERIFIABLE are N = 100 degraded boots and T = 30 calendar days,
+whichever is reached first. The owner approved these parameters for the
+LIC-17 to LIC-32 harness. This is not acceptance of the whole ADR, which still
+awaits the owner's review of the complete design, its security architecture
+and J's legal assessment.
+
 **Limits stated openly.**
 - The source code is public, so anyone can build an unofficial image without
   the gate; the licence terms, not the code, govern that use.
