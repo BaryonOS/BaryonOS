@@ -93,9 +93,12 @@ def compare_packages(packages: dict[str, list], expected_commit: str, built: dic
     inputs: dict[str, dict[str, str]] = {}
     if len(packages) < 2:
         errors.append("need packages from at least two hosts")
+    # A digest that differed across builds is already an error of compare(); report it once, not per package.
+    errors += [f"no reproduced {name} digest to check packages against" for name in PACKAGE_ESP if not built.get(name)]
     for host, records in sorted(packages.items()):
         if len(records) < 2:
             errors.append(f"{host}: fewer than two packages")
+        host_archives = set()
         for index, record in enumerate(records):
             key = f"{host}/{index}"
             files = record.get("files") if isinstance(record, dict) else None
@@ -109,17 +112,20 @@ def compare_packages(packages: dict[str, list], expected_commit: str, built: dic
             if missing:
                 errors.append(f"{key}: package lacks {missing}")
             for name, entry in PACKAGE_ESP.items():
-                if entry in files and files[entry]["sha256"] != built.get(name):
+                if built.get(name) and entry in files and files[entry]["sha256"] != built[name]:
                     errors.append(f"{key}: {entry} is not the reproduced {name}")
             archives[key] = record["sha256"]
+            host_archives.add(record["sha256"])
             entries[key] = {name: entry["sha256"] for name, entry in files.items() if name not in RUNNER_INPUTS}
             inputs[key] = {name: files[name]["sha256"] for name in RUNNER_INPUTS if name in files}
-        if len({archives.get(f"{host}/{index}") for index in range(len(records))}) != 1:
+        # Missing or malformed records already carry their own error; compare only the valid archives.
+        if len(host_archives) > 1:
             errors.append(f"{host}: package archives differ between builds")
     if len({json.dumps(value, sort_keys=True) for value in entries.values()}) > 1:
         errors.append("package entries differ across builds")
+    # Like archive_sha256 and runner_inputs, entries is keyed by host/build on success and failure alike.
     return {"passed": not errors, "archive_sha256": archives, "runner_inputs": inputs, "errors": errors,
-            "entries": next(iter(entries.values())) if len(entries) and not errors else entries}
+            "entries": entries}
 
 
 def load(path: str):

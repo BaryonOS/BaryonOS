@@ -83,7 +83,27 @@ class PackageTests(unittest.TestCase):
         result = self.compare([package(), package()], [package(archive="6" * 64, ovmf="7" * 64)] * 2)
         self.assertTrue(result["passed"], result["errors"])
         self.assertEqual(result["runner_inputs"]["ubuntu-26.04/1"]["OVMF_CODE.fd"], "7" * 64)
-        self.assertNotIn("OVMF_CODE.fd", result["entries"])
+        self.assertEqual(sorted(result["entries"]), ["ubuntu-24.04/0", "ubuntu-24.04/1", "ubuntu-26.04/0", "ubuntu-26.04/1"])
+        for key, entries in result["entries"].items():
+            for name in repro_compare.RUNNER_INPUTS:
+                self.assertNotIn(name, entries, key)
+
+    def test_entries_keep_one_shape_on_failure(self):
+        result = self.compare([package()] * 2, [package(**{"volume.empty.img": "6" * 64})] * 2)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["entries"]["ubuntu-26.04/0"]["volume.empty.img"], "6" * 64)
+
+    def test_a_missing_or_malformed_record_is_not_reported_as_differing_archives(self):
+        for name, other in {"missing record": [package(), None], "malformed record": [package(), package(archive="x")],
+                            "no records": []}.items():
+            with self.subTest(name):
+                errors = self.compare([package()] * 2, other)["errors"]
+                self.assertTrue(errors)
+                self.assertFalse([error for error in errors if "archives differ" in error], errors)
+
+    def test_a_disputed_artifact_digest_is_reported_once_not_per_package(self):
+        errors = self.compare([package()] * 2, [package()] * 2, {"loader": L})["errors"]
+        self.assertEqual(errors, ["no reproduced kernel digest to check packages against"])
 
     def test_each_failure_is_rejected(self):
         cases = {
