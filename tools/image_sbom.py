@@ -32,8 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import crate_notices  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
 
-# Kept equal to tools/sbom.py by a test. Not imported: sbom.py reads MPL-2.0-FILES.txt, which the
-# native window-session job must not reach (tests/test_ci_workflows.py core-only closure).
+# Kept equal to the repository SBOM tool's constants by a unit test; not imported, because that tool
+# reads the frozen MPL register, which the native window-session job must not depend on.
 PROJECT_LICENCE = "LicenseRef-BaryonOS-Proprietary"
 MPL_CUT_OFF = "2c53478dc7b848691790038eb6771e018308fd38"
 
