@@ -151,7 +151,9 @@ fn hidden_shows_only_while_keep_pointer_visible_is_off() {
     scene.set_pointer_role(Role::Hidden, &mut damage);
     assert_eq!(scene.pointer_role(), Role::Default);
     // Turning the setting on while hidden restores the pointer on the next
-    // frame, without the app sending a new role.
+    // frame, without the app sending a new role: every frame the compositor
+    // re-applies the recipient's unchanged stored role (main.rs, ADR item 7),
+    // which the second `set_pointer_role(Hidden)` below models.
     let (mut scene, mut damage) = fresh();
     scene.set_pointer_role(Role::Hidden, &mut damage);
     while damage.next_tile().is_some() {}
