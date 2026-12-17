@@ -70,21 +70,40 @@ record is a design. It is not evidence that any behaviour exists.
          newer image is already written; after the raise the old image is
          below the floor and the new one is the only qualifying slot. The
          floor raise is thus the single commit point, and no other selector
-         exists.
-         After an NVRAM reset the recovery floor falls back to the compiled-in
-         minimum (the limit stated under the restricted recovery environment),
-         so a leftover older image at or above that minimum can then be
-         selected.
+         exists. Retire below removes the old image after the commit, so an
+         NVRAM reset cannot bring it back.
        - **Install.** The REL-05 step that raises the floor (finalisation of
          §7.3, or selecting a slot) first writes the new recovery image to the
          slot that is not selected. It never writes the selected slot.
+         - The new security version must be strictly greater than the
+           selected image's version; an equal or lower version is refused.
+           The release version registry (Owner decisions, item 1) makes this
+           the only legitimate case.
+         - If no slot qualifies (first install, or both slots fail), the
+           target is the lower-index slot that does not qualify; there is no
+           good image to preserve.
        - **Verify.** After the write and a flush, the loader reads the slot
          back and applies the qualifying checks with the security version at
          or above the floor about to be set. A failure stops the raise; the
          floor and the selected image are unchanged.
        - **Activate.** Only then does it raise the floor in the REL-05 §7.3
          order: F1, the UEFI floor (`NieuwOsMinVersion`), is the commit point;
-         F2, the TPM `FLOOR` record, follows where a Verified TPM exists.
+         F2, the TPM `FLOOR` record, and F3, `TRIAL = IDLE`, follow where a
+         Verified TPM exists.
+       - **Retire.** After the commit (after F1, or after F3 where it
+         applies), the loader erases the old slot's header and reads it back.
+         The new image already qualifies, so this is safe, and an NVRAM reset
+         can no longer select the older image.
+         - A slot that verifies but whose version is below the UEFI floor is a
+           retire left unfinished. The next boot erases it before handover.
+           That is the only recovery-slot write outside a floor raise. It is
+           idempotent and never touches a qualifying slot.
+         - Residual, stated plainly: a power cut after F1 and before Retire,
+           followed by an NVRAM reset before the next boot and with no
+           Verified TPM, still leaves the older image selectable. This is a
+           compound fault of two independent events, the recovery floor is
+           then the compiled-in minimum, and the boot reports
+           `BOOT:FAIL:UEFI_FLOOR_MISSING`.
        - **Power loss.**
          - During the write, or after it and before F1: the old image is still
            selected and the floor unchanged. The written slot is either
@@ -92,16 +111,20 @@ record is a design. It is not evidence that any behaviour exists.
          - Between F1 and F2: the UEFI floor is raised, so the new image is the
            only qualifying slot; the next boot resumes at F2 under REL-05 §7.3
            with the raised floor kept (rollback protection holds).
-         - After F2: done.
+         - Between F2 and F3: REL-05 §7.3 resumes at F3.
+         - After the commit and before Retire: the new image is selected (the
+           old one is below the floor); the next boot completes Retire.
+         - After Retire: done.
          - No stage lowers a floor, selects an image below it, or leaves no
            qualifying recovery image.
        - **Interrupted install.** The next floor-raising attempt starts again
          at Install. The unselected slot is rewritten, which is idempotent and
          never touches the selected image.
        - P2 tests this with a power cut after every write.
-     - If no recovery image at or above the recovery floor verifies at boot,
-       recovery is not available. The loader halts with
-       `BOOT:RECOVERY:REQUIRED` and writes nothing (item C).
+     - If recovery is needed (a restricted or recovery row of the table
+       below) and no recovery image qualifies, recovery is not available. The
+       loader halts with `BOOT:RECOVERY:REQUIRED` and writes nothing
+       (item C). A boot that needs no recovery is not affected.
    - **PCR 13 at handover.** Wherever TCG2 is present, the loader extends
      PCR 13 before handover: with `OPEN` or `CLOSED` per REL-05 when the class
      is Verified, and with `CLOSED` in every other class.
@@ -202,7 +225,9 @@ record is a design. It is not evidence that any behaviour exists.
 7. **Slices, each ending in a native QEMU and swtpm chain on the product
    image.** All of this is emulated evidence, not hardware.
    - **P1:** the product loader classifies the TPM, writes nothing, and
-     boots the floor slot or the recovery image per the table.
+     boots the floor slot or the recovery image per the table. The boot-time
+     completion of an unfinished Retire is a write, so it arrives with P2,
+     which is also the first slice that installs recovery images.
      - First, `update-core::trial` gains a product mode beside its TEST mode.
        Today its `Fault` class assumes that no kernel runs (`trial.rs`). The
        product mode adds the rows above and the PCR 13 rule, with the same
@@ -231,7 +256,15 @@ record is a design. It is not evidence that any behaviour exists.
      belong to P2.
    - **P2:** REL-05 S6 and S7 in the product loader and kernel: trial start,
      confirmation and finalization, including the recovery-image write
-     before each floor raise, with a power cut after every write.
+     before each floor raise, with a power cut after every write. Explicit
+     cases:
+     - lowest-qualifying selection with a newer image written but not
+       committed;
+     - a cut between F1 and F2 on the recovery slots;
+     - a cut after the commit and before Retire, then the next boot
+       completes it;
+     - an NVRAM reset after Retire never selects the older image;
+     - an install with an equal or lower version is refused.
    - **P3:** the update service and the desktop notice. Verified updates are
      staged and held in every non-verified class.
    - **P4:** authenticated recovery and enrolment (S3b, U13c).
