@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "c45eb1061204eafcbed02dc9405e446a3d346681",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-main-no-cancel",
+  "task": "Progress-stagnation correction (owner, 16 Dec 2026): stop later merges from cancelling native main runs, so every main commit can carry complete native acceptance evidence.",
+  "previous_score": 46,
+  "summary": "Since 14 December, later merges cancelled 27 of 39 completed native-window-session main push runs and 9 to 21 of about 39 for twelve other native workflows, so most main commits had no complete native evidence to bind a formal acceptance to. 24 cancelling workflows now give each pushed commit its own concurrency group, as milestone-acceptance and CodeQL already do under the owner decision of 16 December; pull request and merge-queue groups are unchanged, so superseded PR heads are still cancelled. A regression test covers every cancelling workflow with a push trigger. CI-only change; no criterion changes; the score stays 46."
+}
