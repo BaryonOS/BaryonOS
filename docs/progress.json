@@ -2417,7 +2417,7 @@
       },
       {
         "id": "R02",
-        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: RES (#1021), SAVE:ACK (#1049), soak_check (#1036), runner (#1091), C6 limits (#1057, #1068), C4 local (#1076). (2) Product image: not checked. (3) Native verification: the 24 h soak #1134 failed at 98 percent. (4) Missing: a passing 24 h soak on the exact C6 image, guest timestamps, every profile cell, physical reference hardware. (5) Outdated evidence: no stable combined image is outdated in part (C6, #1057). (6) Acceptance blocker: 24 h soak failure and physical hardware. (7) Shortest path: Builder diagnoses the #1134 failure and reruns the C6 24 h soak.",
+        "remaining": "updated 2026-12-17 @b7352617f: (1) Implemented: RES (#1021), SAVE:ACK (#1049), soak_check (#1036), runner (#1091), C6 limits (#1057, #1068), C4 local (#1076). (2) Product image: not checked. (3) Native verification: the 100-start KVM cold series of #1134 stopped at start 98 on the host-isolation limit (10.68 percent), a measurement-host noise stop, not a product failure; 97 valid starts; no 24 h soak result is recorded here (not checked further). (4) Missing: a passing 24 h soak on the exact C6 image, guest timestamps, every profile cell, physical reference hardware. (5) Outdated evidence: no stable combined image is outdated in part (C6, #1057). (6) Acceptance blocker: no complete valid cold series or 24 h soak on the exact C6 image, and physical hardware. (7) Shortest path: rerun the cold series on an isolated measurement host under the frozen retry rule, then the C6 24 h soak (owner decision of 9 Dec).",
         "requirements": [
           {
             "description": "Predefine duration, workload, energy, memory and latency budgets",

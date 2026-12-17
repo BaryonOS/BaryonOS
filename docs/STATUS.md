@@ -23,7 +23,7 @@ Closest whole native chains for the Builder, in order:
 |---|---|---|
 | Settings saved across a cold restart | U05, U04 | Land #1231 and #1235 (issue #1198). |
 | Native installer on the install-plan crate | R01, A02 | Build the installer service on #1236; VM-only install. |
-| 24-hour soak on the exact C6 image | R02 | Diagnose the #1134 failure and rerun. |
+| Valid cold series and 24-hour soak on the exact C6 image | R02 | #1134 stopped at start 98 on the host-isolation limit; rerun on an isolated host. |
 | M6b completion and timeout race | queue stability | #1250 in the merge queue. |
 
 Owner levers that block acceptance regardless of engineering: physical
