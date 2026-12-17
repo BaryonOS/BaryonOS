@@ -9,7 +9,8 @@ tracked product tree and counts, per file and rule:
   prototype-consumer  a product file that reads the frozen legacy source ui/prototype/**
   legacy-palette      a colour that exists only in the legacy palette ui/prototype/tokens.css
   legacy-font         the legacy Segoe UI font stack outside the canonical design source
-  native-colour       a raw 0xRRGGBB colour literal in native UI Rust outside tokens.rs
+  legacy-symbol       a use of the hand-written legacy palettes MATERIAAL or HIGH_CONTRAST in Rust
+  native-colour       a raw 0xRRGGBB or 0xAARRGGBB literal in native UI Rust outside tokens.rs
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
 a new file fails: that is a reintroduction. A lower count also fails until the baseline
@@ -38,10 +39,14 @@ CANONICAL = {CANONICAL_SOURCE, "ui/design/system/tokens.css", "ui/graphics/src/t
 PRODUCT = ("boot/", "crates/", "drivers/", "kernel/", "sdk/", "services/", "ui/", "userspace/")
 RECORDS = ("ui/prototype/", "ui/design/concepts/")
 TEXT = (".rs", ".toml", ".py", ".svg", ".css", ".html", ".js", ".mjs", ".json", ".txt")
-NATIVE_UI = re.compile(r"^(ui/(?!prototype/)[^/]+/src/|sdk/examples/[^/]+/src/).*\.rs$")
+NATIVE_UI = re.compile(r"^(ui/(?!prototype/)[^/]+/src/|sdk/examples/[^/]+/src/|crates/ui-core/src/).*\.rs$")
 
 HEX = re.compile(r"(?:#|0x(?:ff_?)?)([0-9a-f]{2})_?([0-9a-f]{2})_?([0-9a-f]{2})(?![0-9a-f_])", re.I)
-RAW_COLOUR = re.compile(r"\b0x[0-9a-fA-F]{6}\b")
+RAW_COLOUR = re.compile(r"\b0x[0-9a-fA-F]{2}(?:_?[0-9a-fA-F]{2}){2,3}\b")
+# A colour written as three byte arguments, e.g. Color::new(0xF4, 0xF5, 0xF1).
+TRIPLE = re.compile(r"\(\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-f]{2})\b", re.I)
+# Not a serial marker such as b"MATERIAAL:FAIL:" (a single colon follows the word there).
+LEGACY_SYMBOL = re.compile(r"\b(?:MATERIAAL|HIGH_CONTRAST)\b(?!:(?!:))")
 
 
 def colours(text: str) -> set[str]:
@@ -71,7 +76,9 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             continue
         counts = {
             "prototype-consumer": len(re.findall(r"prototype/tokens\.css|ui/prototype/", text)),
-            "legacy-palette": sum(1 for m in HEX.finditer(text) if "".join(m.groups()).lower() in legacy_only),
+            "legacy-palette": sum(1 for rx in (HEX, TRIPLE) for m in rx.finditer(text)
+                                  if "".join(m.groups()).lower() in legacy_only),
+            "legacy-symbol": len(LEGACY_SYMBOL.findall(text)) if path.endswith(".rs") else 0,
             "legacy-font": 0 if path in CANONICAL else text.count("Segoe"),
             "native-colour": len(RAW_COLOUR.findall(text)) if NATIVE_UI.match(path) and path not in CANONICAL else 0,
         }
