@@ -8,24 +8,54 @@
 //! becomes `floor(a * 255 + 0.5)`, i.e. rounded half up (`.5` -> `0x80`); `transparent` is
 //! `0x0000_0000`. A two-stop `linear-gradient` without stop positions becomes `<NAME>_START`
 //! and `<NAME>_END`; a solid fill of such a token in another theme repeats its colour under
-//! both names. Lengths are integral CSS px as `u32`. Every other value (shadows,
-//! `var()`, other gradients, durations, fonts, weights, percentages) is skipped and listed.
+//! both names. Lengths are integral CSS px as `u32`; unitless integers (font weights) are
+//! `u32`; durations are `<NAME>_MS: u32` and percentages `<NAME>_PERCENT: u32`. Easings are
+//! cubic-bezier control points `[x1, y1, x2, y2]` in thousandths; the keywords `linear` and
+//! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
+//! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
+//! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
+//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! geometry of each component in CSS px. Every other value (`var()`, other gradients) is
+//! skipped and listed.
 
-// Theme-independent lengths (`:root`).
+/// One `box-shadow` layer: offsets, blur and spread in CSS px, colour `0xAARRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shadow {
+    pub x: i32,
+    pub y: i32,
+    pub blur: u32,
+    pub spread: i32,
+    pub color: u32,
+    pub inset: bool,
+}
+
+// Theme-independent tokens (`:root`).
+pub const FONT_FAMILY_UI: &[&str] = &["Inter", "system-ui", "sans-serif"];
+pub const FONT_FEATURES_UI: &[&str] = &["cv05", "cv08", "ss01"];
+pub const FONT_NUMERIC_DIGITS: &str = "tabular-nums";
+pub const FONT_WEIGHT_REGULAR: u32 = 400;
+pub const FONT_WEIGHT_STRONG: u32 = 600;
 pub const TYPE_CAPTION_SIZE: u32 = 13;
 pub const TYPE_CAPTION_LINE: u32 = 18;
+pub const TYPE_CAPTION_WEIGHT: u32 = 400;
 pub const TYPE_BODY_SIZE: u32 = 15;
 pub const TYPE_BODY_LINE: u32 = 22;
+pub const TYPE_BODY_WEIGHT: u32 = 400;
 pub const TYPE_BODY_DENSE_SIZE: u32 = 15;
 pub const TYPE_BODY_DENSE_LINE: u32 = 20;
+pub const TYPE_BODY_DENSE_WEIGHT: u32 = 400;
 pub const TYPE_BODY_STRONG_SIZE: u32 = 15;
 pub const TYPE_BODY_STRONG_LINE: u32 = 22;
+pub const TYPE_BODY_STRONG_WEIGHT: u32 = 600;
 pub const TYPE_READING_SIZE: u32 = 16;
 pub const TYPE_READING_LINE: u32 = 26;
+pub const TYPE_READING_WEIGHT: u32 = 400;
 pub const TYPE_TITLE_SIZE: u32 = 22;
 pub const TYPE_TITLE_LINE: u32 = 28;
+pub const TYPE_TITLE_WEIGHT: u32 = 600;
 pub const TYPE_DISPLAY_SIZE: u32 = 48;
 pub const TYPE_DISPLAY_LINE: u32 = 56;
+pub const TYPE_DISPLAY_WEIGHT: u32 = 400;
 pub const SPACE_1: u32 = 4;
 pub const SPACE_2: u32 = 8;
 pub const SPACE_3: u32 = 12;
@@ -35,7 +65,7 @@ pub const SPACE_6: u32 = 24;
 pub const SPACE_8: u32 = 32;
 pub const SPACE_10: u32 = 40;
 pub const SPACE_TARGET_MIN: u32 = 24;
-pub const SPACE_CONTROL_HEIGHT: u32 = 32;
+pub const SPACE_CONTROL_HEIGHT: u32 = 36;
 pub const SPACE_CONTROL_INSET: u32 = 12;
 pub const SPACE_GAP: u32 = 8;
 pub const SPACE_PANEL: u32 = 16;
@@ -53,14 +83,115 @@ pub const RADIUS_TRUSTED: u32 = 20;
 pub const RADIUS_ORBIT: u32 = 22;
 pub const RADIUS_LAUNCHER: u32 = 24;
 pub const RADIUS_PILL: u32 = 999;
-// Skipped: --font-family-ui, --font-features-ui, --font-numeric-digits, --font-weight-regular,
-// --font-weight-strong, --type-caption-weight, --type-body-weight, --type-body-dense-weight,
-// --type-body-strong-weight, --type-reading-weight, --type-title-weight, --type-display-weight,
-// --radius-round, --motion-ease-orbital-out, --motion-ease-halo, --motion-ease-linear,
-// --motion-ease-in-out, --motion-duration-fast, --motion-duration-selection,
-// --motion-duration-base, --motion-duration-ask, --motion-duration-focus, --motion-duration-slow,
-// --motion-duration-boot, --motion-duration-loader, --motion-duration-halo,
-// --motion-duration-loader-pulse, --motion-duration-stagger
+pub const RADIUS_ROUND_PERCENT: u32 = 50;
+pub const MOTION_EASE_ORBITAL_OUT: [u16; 4] = [160, 840, 240, 1000];
+pub const MOTION_EASE_HALO: [u16; 4] = [200, 700, 200, 1000];
+pub const MOTION_EASE_LINEAR: [u16; 4] = [0, 0, 1000, 1000];
+pub const MOTION_EASE_IN_OUT: [u16; 4] = [420, 0, 580, 1000];
+pub const MOTION_DURATION_FAST_MS: u32 = 140;
+pub const MOTION_DURATION_SELECTION_MS: u32 = 160;
+pub const MOTION_DURATION_BASE_MS: u32 = 220;
+pub const MOTION_DURATION_ASK_MS: u32 = 240;
+pub const MOTION_DURATION_FOCUS_MS: u32 = 260;
+pub const MOTION_DURATION_SLOW_MS: u32 = 320;
+pub const MOTION_DURATION_BOOT_MS: u32 = 1400;
+pub const MOTION_DURATION_LOADER_MS: u32 = 1400;
+pub const MOTION_DURATION_HALO_MS: u32 = 2400;
+pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 2800;
+pub const MOTION_DURATION_STAGGER_MS: u32 = 80;
+
+/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): every
+/// duration is 0 ms; nothing moves.
+pub mod motion_reduce {
+    pub const MOTION_DURATION_FAST_MS: u32 = 0;
+    pub const MOTION_DURATION_SELECTION_MS: u32 = 0;
+    pub const MOTION_DURATION_BASE_MS: u32 = 0;
+    pub const MOTION_DURATION_ASK_MS: u32 = 0;
+    pub const MOTION_DURATION_FOCUS_MS: u32 = 0;
+    pub const MOTION_DURATION_SLOW_MS: u32 = 0;
+    pub const MOTION_DURATION_BOOT_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_MS: u32 = 0;
+    pub const MOTION_DURATION_HALO_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 0;
+    pub const MOTION_DURATION_STAGGER_MS: u32 = 0;
+}
+
+/// Orbital v2 component geometry in CSS px (`ui/design/concepts/orbitaal-v2/index.html`).
+pub mod component {
+    /// Board `.btn, .btn .ic`.
+    pub mod button {
+        pub const HEIGHT: u32 = 36;
+        pub const INSET: u32 = 14;
+        pub const RADIUS: u32 = super::super::RADIUS_CONTROL;
+        pub const GAP: u32 = 8;
+        pub const ICON: u32 = 18;
+    }
+
+    /// Board `.btn.lg (gap and icon inherited from .btn)`.
+    pub mod button_large {
+        pub const HEIGHT: u32 = 44;
+        pub const INSET: u32 = 18;
+        pub const RADIUS: u32 = super::super::RADIUS_CONTROL_LARGE;
+        pub const GAP: u32 = 8;
+        pub const ICON: u32 = 18;
+    }
+
+    /// Board `.inp, .inp .ic, .inp.err`.
+    pub mod field {
+        pub const HEIGHT: u32 = 36;
+        pub const INSET: u32 = 12;
+        pub const RADIUS: u32 = super::super::RADIUS_CONTROL;
+        pub const GAP: u32 = 8;
+        pub const ICON: u32 = 18;
+        pub const BORDER: u32 = 1;
+        pub const BORDER_ERROR: u32 = 2;
+    }
+
+    /// Board `.row`.
+    pub mod row {
+        pub const HEIGHT: u32 = 44;
+        pub const INSET: u32 = 12;
+        pub const RADIUS: u32 = super::super::RADIUS_ROW;
+        pub const GAP: u32 = 12;
+    }
+
+    /// Board `.win, .bar, .wc, .wc button, .wc .ic`.
+    pub mod window {
+        pub const RADIUS: u32 = super::super::RADIUS_WINDOW;
+        pub const BAR_HEIGHT: u32 = 52;
+        pub const BAR_INSET_START: u32 = 14;
+        pub const BAR_INSET_END: u32 = 8;
+        pub const BAR_GAP: u32 = 10;
+        pub const CAPTION_BUTTON_WIDTH: u32 = 40;
+        pub const CAPTION_BUTTON_HEIGHT: u32 = 32;
+        pub const CAPTION_BUTTON_RADIUS: u32 = super::super::RADIUS_ROW;
+        pub const CAPTION_BUTTON_GAP: u32 = 2;
+        pub const CAPTION_BUTTON_ICON: u32 = 16;
+    }
+
+    /// Board `.plate-g`.
+    pub mod plate {
+        pub const RADIUS: u32 = super::super::RADIUS_WINDOW;
+        pub const INSET_TOP: u32 = 14;
+        pub const INSET_INLINE: u32 = 16;
+        pub const INSET_BOTTOM: u32 = 10;
+        pub const MARGIN_TOP: u32 = 22;
+    }
+
+    /// Board `.orbit, .ob, .ob .ic, .sep`.
+    pub mod orbit {
+        pub const HEIGHT: u32 = 64;
+        pub const PADDING: u32 = 8;
+        pub const GAP: u32 = 4;
+        pub const RADIUS: u32 = super::super::RADIUS_ORBIT;
+        pub const OFFSET_BOTTOM: u32 = 22;
+        pub const ITEM_SIZE: u32 = 48;
+        pub const ITEM_RADIUS: u32 = super::super::RADIUS_CARD;
+        pub const ITEM_ICON: u32 = 24;
+        pub const SEPARATOR_HEIGHT: u32 = 28;
+        pub const SEPARATOR_INSET: u32 = 4;
+    }
+}
 
 /// `:root, [data-theme="dark"]` theme.
 pub mod dark {
@@ -117,7 +248,101 @@ pub mod dark {
     pub const MATERIAL_ORBIT_BG_START: u32 = 0xBD202644; // rgba(32,38,68,.74)
     pub const MATERIAL_ORBIT_BG_END: u32 = 0xD60D101F; // rgba(13,16,31,.84)
     pub const MATERIAL_TILE_FG: u32 = 0xFFDCE3F0;
+    pub const MATERIAL_TILE_SH: &[super::Shadow] = &[super::Shadow {
+        x: 0,
+        y: 4,
+        blur: 10,
+        spread: 0,
+        color: 0x47000000,
+        inset: false,
+    }];
     pub const MATERIAL_TILE_PC: u32 = 0xFFE6EBF5;
+    pub const ELEV_WINDOW: &[super::Shadow] = &[
+        super::Shadow {
+            x: 22,
+            y: 36,
+            blur: 64,
+            spread: 0,
+            color: 0x94000000,
+            inset: false,
+        },
+        super::Shadow {
+            x: 6,
+            y: 12,
+            blur: 28,
+            spread: 0,
+            color: 0x6B000000,
+            inset: false,
+        },
+    ];
+    pub const ELEV_WINDOW_INACTIVE: &[super::Shadow] = &[super::Shadow {
+        x: 14,
+        y: 24,
+        blur: 48,
+        spread: 0,
+        color: 0x73000000,
+        inset: false,
+    }];
+    pub const ELEV_ORBIT: &[super::Shadow] = &[
+        super::Shadow {
+            x: 0,
+            y: 18,
+            blur: 44,
+            spread: 0,
+            color: 0x8C000000,
+            inset: false,
+        },
+        super::Shadow {
+            x: 0,
+            y: 2,
+            blur: 0,
+            spread: 0,
+            color: 0x4D000000,
+            inset: false,
+        },
+    ];
+    pub const ELEV_PLATE: &[super::Shadow] = &[super::Shadow {
+        x: 0,
+        y: 18,
+        blur: 48,
+        spread: 0,
+        color: 0x47000000,
+        inset: false,
+    }];
+    pub const ELEV_LAUNCHER: &[super::Shadow] = &[super::Shadow {
+        x: 22,
+        y: 36,
+        blur: 64,
+        spread: 0,
+        color: 0x99000000,
+        inset: false,
+    }];
+    pub const ELEV_INSPECTOR: &[super::Shadow] = &[super::Shadow {
+        x: -14,
+        y: 18,
+        blur: 40,
+        spread: 0,
+        color: 0x6B000000,
+        inset: false,
+    }];
+    pub const ELEV_TRUSTED: &[super::Shadow] = &[
+        super::Shadow {
+            x: 0,
+            y: 34,
+            blur: 64,
+            spread: 0,
+            color: 0x6B060A1A,
+            inset: false,
+        },
+        super::Shadow {
+            x: 0,
+            y: 10,
+            blur: 24,
+            spread: 0,
+            color: 0x4D060A1A,
+            inset: false,
+        },
+    ];
     pub const COLOR_NEUTRAL_SURROUND: u32 = 0xFF090909;
     pub const COLOR_NEUTRAL_SURFACE_PANEL: u32 = 0xFF111111;
     pub const COLOR_NEUTRAL_SURFACE: u32 = 0xFF171717;
@@ -142,12 +367,35 @@ pub mod dark {
     pub const COLOR_NEUTRAL_BUTTON_PRIMARY_TEXT: u32 = 0xFF0E0E0E;
     pub const COLOR_NEUTRAL_BUTTON_SECONDARY_BG: u32 = 0x14E5E5E5; // rgba(229,229,229,.08)
     pub const COLOR_NEUTRAL_PILL_BG: u32 = 0x0FE5E5E5; // rgba(229,229,229,.06)
+    pub const ELEV_NEUTRAL_WINDOW: &[super::Shadow] = &[
+        super::Shadow {
+            x: 22,
+            y: 36,
+            blur: 64,
+            spread: 0,
+            color: 0x94000000,
+            inset: false,
+        },
+        super::Shadow {
+            x: 6,
+            y: 12,
+            blur: 28,
+            spread: 0,
+            color: 0x6B000000,
+            inset: false,
+        },
+    ];
+    pub const ELEV_NEUTRAL_WINDOW_INACTIVE: &[super::Shadow] = &[super::Shadow {
+        x: 14,
+        y: 24,
+        blur: 48,
+        spread: 0,
+        color: 0x73000000,
+        inset: false,
+    }];
     pub const COLOR_NEUTRAL_FOCUS: u32 = 0xFFF1F1F1;
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFFF1F1F1;
-    // Skipped: --material-kern-rim, --material-insp-bg, --material-tile-bg, --material-tile-rim,
-    // --material-tile-sh, --elev-window, --elev-window-inactive, --elev-orbit, --elev-plate,
-    // --elev-launcher, --elev-inspector, --elev-trusted, --elev-neutral-window,
-    // --elev-neutral-window-inactive
+    // Skipped: --material-kern-rim, --material-insp-bg, --material-tile-bg, --material-tile-rim
 
     /// `[data-contrast="increased"]` overrides of this theme.
     pub mod contrast_increased {
@@ -233,7 +481,101 @@ pub mod light {
     pub const MATERIAL_ORBIT_BG_START: u32 = 0xCCFFFFFF; // rgba(255,255,255,.80)
     pub const MATERIAL_ORBIT_BG_END: u32 = 0xDBF0F3FA; // rgba(240,243,250,.86)
     pub const MATERIAL_TILE_FG: u32 = 0xFFDCE3F0;
+    pub const MATERIAL_TILE_SH: &[super::Shadow] = &[super::Shadow {
+        x: 0,
+        y: 4,
+        blur: 10,
+        spread: 0,
+        color: 0x47000000,
+        inset: false,
+    }];
     pub const MATERIAL_TILE_PC: u32 = 0xFFE6EBF5;
+    pub const ELEV_WINDOW: &[super::Shadow] = &[
+        super::Shadow {
+            x: 22,
+            y: 36,
+            blur: 64,
+            spread: 0,
+            color: 0x3824366C,
+            inset: false,
+        },
+        super::Shadow {
+            x: 6,
+            y: 12,
+            blur: 28,
+            spread: 0,
+            color: 0x2424366C,
+            inset: false,
+        },
+    ];
+    pub const ELEV_WINDOW_INACTIVE: &[super::Shadow] = &[super::Shadow {
+        x: 14,
+        y: 24,
+        blur: 48,
+        spread: 0,
+        color: 0x2924366C,
+        inset: false,
+    }];
+    pub const ELEV_ORBIT: &[super::Shadow] = &[
+        super::Shadow {
+            x: 0,
+            y: 18,
+            blur: 44,
+            spread: 0,
+            color: 0x3324366C,
+            inset: false,
+        },
+        super::Shadow {
+            x: 0,
+            y: 1,
+            blur: 0,
+            spread: 0,
+            color: 0xE6FFFFFF,
+            inset: true,
+        },
+    ];
+    pub const ELEV_PLATE: &[super::Shadow] = &[super::Shadow {
+        x: 0,
+        y: 18,
+        blur: 48,
+        spread: 0,
+        color: 0x2924366C,
+        inset: false,
+    }];
+    pub const ELEV_LAUNCHER: &[super::Shadow] = &[super::Shadow {
+        x: 22,
+        y: 36,
+        blur: 64,
+        spread: 0,
+        color: 0x3824366C,
+        inset: false,
+    }];
+    pub const ELEV_INSPECTOR: &[super::Shadow] = &[super::Shadow {
+        x: -14,
+        y: 18,
+        blur: 40,
+        spread: 0,
+        color: 0x2924366C,
+        inset: false,
+    }];
+    pub const ELEV_TRUSTED: &[super::Shadow] = &[
+        super::Shadow {
+            x: 0,
+            y: 34,
+            blur: 64,
+            spread: 0,
+            color: 0x6B060A1A,
+            inset: false,
+        },
+        super::Shadow {
+            x: 0,
+            y: 10,
+            blur: 24,
+            spread: 0,
+            color: 0x4D060A1A,
+            inset: false,
+        },
+    ];
     pub const COLOR_NEUTRAL_SURROUND: u32 = 0xFF777777;
     pub const COLOR_NEUTRAL_SURFACE_PANEL: u32 = 0xFFF0F0F0;
     pub const COLOR_NEUTRAL_SURFACE: u32 = 0xFFFCFCFC;
@@ -258,11 +600,35 @@ pub mod light {
     pub const COLOR_NEUTRAL_BUTTON_PRIMARY_TEXT: u32 = 0xFFFFFFFF;
     pub const COLOR_NEUTRAL_BUTTON_SECONDARY_BG: u32 = 0xFFFFFFFF;
     pub const COLOR_NEUTRAL_PILL_BG: u32 = 0xFFFFFFFF;
+    pub const ELEV_NEUTRAL_WINDOW: &[super::Shadow] = &[
+        super::Shadow {
+            x: 22,
+            y: 36,
+            blur: 64,
+            spread: 0,
+            color: 0x38393939,
+            inset: false,
+        },
+        super::Shadow {
+            x: 6,
+            y: 12,
+            blur: 28,
+            spread: 0,
+            color: 0x24393939,
+            inset: false,
+        },
+    ];
+    pub const ELEV_NEUTRAL_WINDOW_INACTIVE: &[super::Shadow] = &[super::Shadow {
+        x: 14,
+        y: 24,
+        blur: 48,
+        spread: 0,
+        color: 0x29393939,
+        inset: false,
+    }];
     pub const COLOR_NEUTRAL_FOCUS: u32 = 0xFF171717;
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFF171717;
-    // Skipped: --material-kern-rim, --material-tile-bg, --material-tile-rim, --material-tile-sh,
-    // --elev-window, --elev-window-inactive, --elev-orbit, --elev-plate, --elev-launcher,
-    // --elev-inspector, --elev-trusted, --elev-neutral-window, --elev-neutral-window-inactive
+    // Skipped: --material-kern-rim, --material-tile-bg, --material-tile-rim
 
     /// `[data-contrast="increased"]` overrides of this theme.
     pub mod contrast_increased {
@@ -350,7 +716,15 @@ pub mod contrast {
     pub const MATERIAL_ORBIT_BG_END: u32 = 0xFF000000;
     pub const MATERIAL_TILE_BG: u32 = 0xFF000000;
     pub const MATERIAL_TILE_FG: u32 = 0xFFFFFFFF;
+    pub const MATERIAL_TILE_SH: &[super::Shadow] = &[];
     pub const MATERIAL_TILE_PC: u32 = 0xFFFFFFFF;
+    pub const ELEV_WINDOW: &[super::Shadow] = &[];
+    pub const ELEV_WINDOW_INACTIVE: &[super::Shadow] = &[];
+    pub const ELEV_ORBIT: &[super::Shadow] = &[];
+    pub const ELEV_PLATE: &[super::Shadow] = &[];
+    pub const ELEV_LAUNCHER: &[super::Shadow] = &[];
+    pub const ELEV_INSPECTOR: &[super::Shadow] = &[];
+    pub const ELEV_TRUSTED: &[super::Shadow] = &[];
     pub const COLOR_NEUTRAL_SURROUND: u32 = 0xFF000000;
     pub const COLOR_NEUTRAL_SURFACE_PANEL: u32 = 0xFF000000;
     pub const COLOR_NEUTRAL_SURFACE: u32 = 0xFF000000;
@@ -375,9 +749,9 @@ pub mod contrast {
     pub const COLOR_NEUTRAL_BUTTON_PRIMARY_TEXT: u32 = 0xFF000000;
     pub const COLOR_NEUTRAL_BUTTON_SECONDARY_BG: u32 = 0xFF000000;
     pub const COLOR_NEUTRAL_PILL_BG: u32 = 0xFF000000;
+    pub const ELEV_NEUTRAL_WINDOW: &[super::Shadow] = &[];
+    pub const ELEV_NEUTRAL_WINDOW_INACTIVE: &[super::Shadow] = &[];
     pub const COLOR_NEUTRAL_FOCUS: u32 = 0xFFFFE34D;
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFFFFFFFF;
-    // Skipped: --material-tile-rim, --material-tile-sh, --elev-window, --elev-window-inactive,
-    // --elev-orbit, --elev-plate, --elev-launcher, --elev-inspector, --elev-trusted,
-    // --elev-neutral-window, --elev-neutral-window-inactive
+    // Skipped: --material-tile-rim
 }

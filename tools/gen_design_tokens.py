@@ -61,6 +61,16 @@ STOP = r"(#[0-9A-Fa-f]{3,6}|rgba?\([^()]*\))"
 GRADIENT_RE = re.compile(rf"linear-gradient\(\s*\d+deg\s*,\s*{STOP}\s*,\s*{STOP}\s*\)\Z")
 PX_RE = re.compile(r"(\d+)px\Z")
 PLACEHOLDER_RE = re.compile(r"\{\{(--[a-z0-9-]+)(?:/([01]))?\}\}")
+INT_RE = re.compile(r"(\d+)\Z")
+MS_RE = re.compile(r"(\d+)ms\Z")
+PERCENT_RE = re.compile(r"(\d+)%\Z")
+BEZIER_RE = re.compile(r"cubic-bezier\(([^()]*)\)\Z")
+# CSS Easing Functions Level 1: the keyword easings as their cubic-bezier control points.
+KEYWORD_EASINGS = {"linear": "0, 0, 1, 1", "ease-in-out": ".42, 0, .58, 1"}
+LENGTH = r"(0|-?\d+px)"
+SHADOW_RE = re.compile(rf"{LENGTH}\s+{LENGTH}(?:\s+{LENGTH})?(?:\s+{LENGTH})?\s+{STOP}(\s+inset)?\Z")
+FONT_ITEM_RE = re.compile(r'"([^"]+)"|([a-z][a-z0-9-]*)\Z')
+COMPONENT_KEY_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
 RUST_HEADER = """\
 //! Orbitaal design tokens (ds-1.1) for the native shells.
 //!
@@ -72,8 +82,26 @@ RUST_HEADER = """\
 //! becomes `floor(a * 255 + 0.5)`, i.e. rounded half up (`.5` -> `0x80`); `transparent` is
 //! `0x0000_0000`. A two-stop `linear-gradient` without stop positions becomes `<NAME>_START`
 //! and `<NAME>_END`; a solid fill of such a token in another theme repeats its colour under
-//! both names. Lengths are integral CSS px as `u32`. Every other value (shadows,
-//! `var()`, other gradients, durations, fonts, weights, percentages) is skipped and listed.
+//! both names. Lengths are integral CSS px as `u32`; unitless integers (font weights) are
+//! `u32`; durations are `<NAME>_MS: u32` and percentages `<NAME>_PERCENT: u32`. Easings are
+//! cubic-bezier control points `[x1, y1, x2, y2]` in thousandths; the keywords `linear` and
+//! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
+//! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
+//! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
+//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! geometry of each component in CSS px. Every other value (`var()`, other gradients) is
+//! skipped and listed.
+
+/// One `box-shadow` layer: offsets, blur and spread in CSS px, colour `0xAARRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shadow {
+    pub x: i32,
+    pub y: i32,
+    pub blur: u32,
+    pub spread: i32,
+    pub color: u32,
+    pub inset: bool,
+}
 """
 
 
@@ -141,7 +169,32 @@ def validate(source: dict) -> dict[str, dict[str, str]]:
                             raise SourceError(f"{where}: unknown token {name}")
     if not any(n.startswith(MOTION_PREFIX) for n in blocks[":root"]):
         raise SourceError("base: :root defines no motion durations")
+    _validate_components(source["components"]["items"], blocks[":root"])
     return blocks
+
+
+def _validate_components(items: list, root: dict[str, str]) -> None:
+    names = set()
+    for item in items:
+        name = item["name"]
+        if not COMPONENT_KEY_RE.match(name) or name in names:
+            raise SourceError(f"component: invalid or duplicate name {name!r}")
+        names.add(name)
+        if not isinstance(item["board"], str) or not item["board"].startswith("."):
+            raise SourceError(f"component {name}: board must cite a board selector")
+        if not item["geometry"]:
+            raise SourceError(f"component {name}: empty geometry")
+        for key, value in item["geometry"].items():
+            where = f"component {name}.{key}"
+            if not COMPONENT_KEY_RE.match(key):
+                raise SourceError(f"{where}: invalid key")
+            if isinstance(value, dict):
+                token, px = value["token"], value["px"]
+                match = PX_RE.match(root.get(token, "").strip())
+                if match is None or int(match[1]) != px:
+                    raise SourceError(f"{where}: {px}px does not equal :root {token}")
+            elif type(value) is not int or not 0 <= value <= 4096:
+                raise SourceError(f"{where}: {value!r} is not a px length")
 
 
 def _decl_lines(lines: list) -> list[str]:
@@ -207,20 +260,96 @@ def argb(value: str) -> int | None:
     return None
 
 
+def _length(text: str) -> int:
+    return int(text.removesuffix("px"))
+
+
+def shadows(token: str, value: str) -> list[list[tuple[str, str]]]:
+    """A shadow token as `Shadow` fields, one list per layer; raises on any unparsed layer."""
+    if value == "none":
+        return []
+    layers = []
+    for layer in re.split(r",(?![^()]*\))", value):
+        match = SHADOW_RE.match(layer.strip())
+        if match is None or (colour := argb(match[5])) is None:
+            raise SourceError(f"rust: unparsed shadow layer {layer.strip()!r} in {token}")
+        x, y, blur, spread = (_length(part or "0") for part in match.group(1, 2, 3, 4))
+        if blur < 0:
+            raise SourceError(f"rust: negative blur in {token}")
+        layers.append([("x", str(x)), ("y", str(y)), ("blur", str(blur)), ("spread", str(spread)),
+                       ("color", f"0x{colour:08X}"), ("inset", "true" if match[6] else "false")])
+    return layers
+
+
+def bezier(token: str, value: str) -> str:
+    """An easing as `[x1, y1, x2, y2]` in thousandths; raises when not exact or negative."""
+    text = f"cubic-bezier({KEYWORD_EASINGS[value]})" if value in KEYWORD_EASINGS else value
+    match = BEZIER_RE.match(text)
+    if match is None:
+        raise SourceError(f"rust: unparsed easing {value!r} in {token}")
+    points = [Decimal(part.strip()) * 1000 for part in match[1].split(",")]
+    if len(points) != 4 or any(p != p.to_integral_value() or not 0 <= p <= 0xFFFF for p in points):
+        raise SourceError(f"rust: easing {value!r} in {token} is not four exact thousandths in u16")
+    return "[" + ", ".join(str(int(p)) for p in points) + "]"
+
+
+def font_items(token: str, value: str) -> list[str]:
+    items = []
+    for part in value.split(","):
+        if (match := FONT_ITEM_RE.match(part.strip())) is None:
+            raise SourceError(f"rust: unparsed font value {value!r} in {token}")
+        items.append(match[1] or match[2])
+    return items
+
+
 def _rust_items(decls: dict[str, str], indent: str, paired: set[str]) -> list[str]:
     out, skipped, names = [], [], set()
 
-    def const(name: str, literal: str, note: str | None = None) -> None:
+    def const(name: str, literal: str, note: str | None = None, ty: str = "u32") -> None:
         if name in names:
             raise SourceError(f"rust: duplicate constant {name}")
         names.add(name)
-        out.append(f"{indent}pub const {name}: u32 = {literal};" + (f" // {note}" if note else ""))
+        out.append(f"{indent}pub const {name}: {ty} = {literal};" + (f" // {note}" if note else ""))
 
     for token, value in decls.items():
         value = value.strip()
         name = token[2:].upper().replace("-", "_")
         note = None if value.startswith("#") else value
-        if (colour := argb(value)) is not None and token in paired:
+        if token.startswith("--elev-") or token.endswith("-sh"):
+            layers = shadows(token, value)
+            shadow = "super::" * (len(indent) // 4) + "Shadow"  # the struct lives at the module root
+            if name in names:
+                raise SourceError(f"rust: duplicate constant {name}")
+            names.add(name)
+            if not layers:
+                out.append(f"{indent}pub const {name}: &[{shadow}] = &[];")
+            elif len(layers) == 1:
+                out.append(f"{indent}pub const {name}: &[{shadow}] = &[{shadow} {{")
+                out += [f"{indent}    {field}: {literal}," for field, literal in layers[0]]
+                out.append(f"{indent}}}];")
+            else:
+                out.append(f"{indent}pub const {name}: &[{shadow}] = &[")
+                for layer in layers:
+                    # rustfmt's shapes (one layer folds into the slice), so `cargo fmt --check` passes.
+                    out.append(f"{indent}    {shadow} {{")
+                    out += [f"{indent}        {field}: {literal}," for field, literal in layer]
+                    out.append(f"{indent}    }},")
+                out.append(f"{indent}];")
+        elif token.startswith("--motion-ease-"):
+            const(name, bezier(token, value), None, "[u16; 4]")
+        elif token.startswith("--font-") and not INT_RE.match(value):
+            items = font_items(token, value)
+            if "," in value:
+                const(name, "&[" + ", ".join(f'"{item}"' for item in items) + "]", None, "&[&str]")
+            else:
+                const(name, f'"{items[0]}"', None, "&str")
+        elif match := MS_RE.match(value):
+            const(f"{name}_MS", match[1])
+        elif match := PERCENT_RE.match(value):
+            const(f"{name}_PERCENT", match[1])
+        elif match := INT_RE.match(value):
+            const(name, match[1])
+        elif (colour := argb(value)) is not None and token in paired:
             # A solid fill where another theme has a gradient keeps the _START/_END names.
             const(f"{name}_START", f"0x{colour:08X}", note)
             const(f"{name}_END", f"0x{colour:08X}", note)
@@ -250,8 +379,25 @@ def render_rust(source: dict) -> str:
         for name, value in blocks[selector].items()
         if GRADIENT_RE.match(value.strip())
     }
-    out = [RUST_HEADER, "// Theme-independent lengths (`:root`)."]
+    out = [RUST_HEADER, "// Theme-independent tokens (`:root`)."]
     out += _rust_items(blocks[":root"], "", paired)
+    durations = [n for n in blocks[":root"] if n.startswith(MOTION_PREFIX)]
+    out += ["", '/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): every',
+            "/// duration is 0 ms; nothing moves.", "pub mod motion_reduce {"]
+    out += _rust_items({n: "0ms" for n in durations}, "    ", paired) + ["}"]
+    components = source["components"]
+    out += ["", "/// Orbital v2 component geometry in CSS px (`ui/design/concepts/orbitaal-v2/index.html`).",
+            "pub mod component {"]
+    for index, item in enumerate(components["items"]):
+        if index:
+            out.append("")
+        out += [f"    /// Board `{item['board']}`.", f"    pub mod {item['name']} {{"]
+        for key, value in item["geometry"].items():
+            literal = (f"super::super::{value['token'][2:].upper().replace('-', '_')}"
+                       if isinstance(value, dict) else str(value))
+            out.append(f"        pub const {key.upper()}: u32 = {literal};")
+        out.append("    }")
+    out.append("}")
     for theme, selector in THEME_SELECTORS.items():
         out += ["", f"/// `{selector}` theme.", f"pub mod {theme} {{"]
         out += _rust_items(blocks[selector], "    ", paired)
