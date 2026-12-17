@@ -181,8 +181,11 @@ state.
   decision). CPU, GPU, RAM, storage, PSU, cooling, network and firmware
   changes alter neither LK nor E1/E2 on a discrete-TPM board, so they need no
   prompt (LIC-08).
-- **Integrity of the binding record.** The binding record is signed by LK, so
-  tampering is detected while the TPM is available.
+- **Integrity of the binding record.** The binding record is signed by LK. A
+  verifier checks it against the LK public key in the vendor-signed licence,
+  which needs no TPM. Only a new signature needs the TPM, so without a TPM
+  nobody can create a new record. An older valid record can be replayed;
+  item 4 bounds that.
 
 **3. Installer gate (with the R01 installer chain).**
 1. Acquisition. Without a licence the installer offers the compatibility check,
@@ -229,26 +232,78 @@ deleted.
 
 Updates never pass through the installer gate (E-7).
 
-**4. Failed check on an installed system: the floor.**
-- **TPM absent or faulty.** The OS keeps running, and only TPM-dependent
-  operations fail closed (ADR-OWNER-BUILDER-20261216 item 6). The licence
-  state becomes "re-binding needed".
-- **Guaranteed in every licence state:**
-  - reading and exporting the user's own data;
-  - recovery;
-  - security updates, installed without a feature update;
-  - sign-in;
-  - the licence flows.
-- **Never done in any licence state:**
-  - deleting, encrypting away or hiding user data;
-  - blocking recovery;
-  - withholding security updates.
-- **Open decision T-1 (owner).** The restriction for an already installed
-  device after a failed check is the owner's decision. Two options:
-  - a persistent notice only;
-  - also limiting non-security feature updates.
+**4. Licence states on an installed system (owner decision T-1).**
 
-  This design does not decide it. Neither option may cut into the floor above.
+The service reports exactly one of four states. It separates a technical
+failure from a demonstrably invalid licence, and the two are tested apart.
+
+- **VALID.** A licence with a valid signature for this edition, an unrevoked
+  key, a successful TPM possession proof of LK and matching board evidence (or
+  a completed re-binding of item 5). Legitimate licences have no expiry date:
+  a clock far in the future does not change this state.
+- **TEMPORARILY_UNVERIFIABLE.** A technical failure prevents the check, but
+  there is trustworthy evidence that this device held a valid licence before.
+  - Technical failures: TPM absent, faulty or timing out, or a TPM command
+    error. A storage error is not one of them: the binding record is the
+    evidence itself (see the no-evidence case under INVALID).
+  - Trustworthy evidence, all three required:
+    - a binding record whose LK signature verifies against the LK public key
+      in the vendor-signed licence (this needs no TPM);
+    - an epoch in that record that is not older than the degraded-state
+      anchor below;
+    - an E2 that matches this board. With the TPM absent, E1 cannot be read,
+      so E2 is the only board evidence, and it is unauthenticated. This state
+      therefore grants only time-bounded continuity, never a new binding.
+  - The full environment stays available, but the state is bounded by a number
+    of boots and a time since the last VALID check, whichever comes first.
+    - **Degraded-state anchor.** The count and the high-water marks live in a
+      UEFI non-volatile variable of the project vendor GUID, the same storage
+      class as the B03 update floor. They are not on the disk. Restoring an
+      older binding record or disk image therefore does not reset the bound.
+      The service uses the stricter of the variable and the record.
+    - A system clock earlier than the stored time high-water mark never
+      extends the bound.
+    - Only a VALID check (a TPM possession proof) resets the count.
+    - **Limit, stated plainly.** Clearing the firmware's non-volatile storage
+      (a CMOS or NVRAM reset), together with an older disk image, resets the
+      bound. This is the same class as T7 of the B03 threat model, and it is
+      not defended. Such a reset also wipes the B03 update floor, and it
+      grants nothing beyond one further bounded period. The bound is a
+      consumer-fair limit on a temporary failure, not a security boundary.
+  - The two limit values are open owner decision T-1b.
+  - When the bound is reached, the device enters the recovery environment
+    below. It shows the repair route (fix the TPM, re-bind under item 5, or
+    the conformity reissue of item 7) and never deletes anything.
+- **INVALID.** The licence is demonstrably invalid, or there is no trustworthy
+  evidence of prior validity:
+  - a forged or tampered record, a revoked key or an edition mismatch;
+  - a failed possession proof of LK while the TPM works;
+  - hardware mismatch: E1 and E2 both differ with a working TPM, unless a
+    re-binding of item 5 applies; or E2 differs while the TPM is absent or
+    faulty;
+  - no evidence: the licence file or the binding record is missing,
+    unreadable or older than the degraded-state anchor. The system keeps two
+    copies of the binding record, on the system volume and on the ESP. A
+    storage error in one copy uses the other, so only a loss of both lands
+    here. The repair route is a re-import of the licence (item 3, import
+    steps) or the conformity reissue of item 7. Both restore every
+    entitlement.
+- **UNLICENSED.** A device that never had a licence: a new installation does
+  not complete (item 3).
+
+**Recovery environment (INVALID, and TEMPORARILY_UNVERIFIABLE past its
+bound).** There is no unrestricted production environment. The following
+always stays available:
+- reading and exporting the user's own data;
+- licence acquisition and import;
+- recovery;
+- accessibility;
+- the necessary security functions, including installing security updates;
+- sign-in.
+
+No licence state ever deletes, encrypts away or hides user data, blocks
+recovery or withholds security updates. The licence check is not a security
+boundary, and the Security Floor is identical in every state.
 
 **5. Re-binding after a TPM reset or firmware-TPM change on the same board.**
 - **Discrete TPM after TPM2_Clear.** The LK blob no longer loads, but E1 still
@@ -348,6 +403,37 @@ emulated; physical cases stay deferred.
   - Moving A's disk alone to B's swtpm needs re-binding, and is refused
     offline beyond the epoch limit.
 - **QEMU with swtpm:** LIC-11, LIC-13, LIC-15 and LIC-16.
+- **T-1 states (proposed rows for CI to number):**
+  - **T1-a, technical failure:** stop or remove the swtpm after a VALID boot.
+    The state becomes TEMPORARILY_UNVERIFIABLE, the full environment stays,
+    and the boot counter advances.
+  - **T1-b, bound:** start at the boot limit, and separately set the clock
+    back and then forward. The device enters the recovery environment, and the
+    clock rollback does not extend the bound.
+  - **T1-c, demonstrably invalid:** a forged signature, a revoked key, an
+    edition mismatch, and both swtpm state and SMBIOS replaced. Each gives
+    INVALID and the recovery environment.
+    - Data export, licence import, an accessibility setting and the
+      installation of a security update each succeed.
+    - Launching a production application is refused with a marker.
+  - **T1-d, separation:** fault injection on every TPM command never yields
+    INVALID, and every invalid input with a working TPM never yields
+    TEMPORARILY_UNVERIFIABLE.
+  - **T1-e, missing:** delete the licence file on an installed system. The
+    state is INVALID, with the recovery environment.
+  - **T1-f, no expiry:** with a working TPM, set the clock decades ahead. The
+    state stays VALID.
+  - **T1-g, record rollback:** after degraded boots, restore an older but
+    validly signed binding record, or the whole disk image. The count and the
+    deadline continue from the UEFI variable, and the bound is not reset.
+  - **T1-h, board mismatch without a TPM:** remove the swtpm and change the
+    SMBIOS fields. The state is INVALID, never TEMPORARILY_UNVERIFIABLE.
+  - **T1-i, one copy lost:** corrupt the binding record on the system volume
+    only. The state is unchanged, read from the ESP copy. Corrupting both
+    copies gives INVALID with the re-import route.
+  - **T1-j, limit record:** clear OVMF_VARS together with an older disk image.
+    The bound restarts once. This row documents the stated limit; it is not a
+    defence.
 - **QEMU with simulated component and SMBIOS changes:** LIC-08 (emulated part).
 - **Physical boards:** LIC-07 and the physical part of LIC-08 stay deferred
   until physical testing is authorised.
