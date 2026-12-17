@@ -2772,11 +2772,12 @@ class MilestoneAcceptanceLegTests(unittest.TestCase):
         job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
             encoding="utf-8"))["jobs"]["milestone-acceptance"]
         self.assertEqual(job["strategy"]["matrix"]["gate"],
-                         ["kernel", "device", "journal", "catalog", "isolation"])
+                         ["kernel", "device", "journal", "catalog", "isolation", "writable"])
         self.assertFalse(job["strategy"]["fail-fast"])
         driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
         for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
-                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py")):
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py"),
+                             ("writable", "tools/test_m6.py")):
             self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
         self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
         # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.

@@ -722,6 +722,7 @@ variant = [
   { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
   { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
   { id = "isolation", check_name = "milestone-acceptance (isolation)", matrix = { gate = "isolation" }, evidence = ["milestone-isolation-evidence"] },
+  { id = "writable", check_name = "milestone-acceptance (writable)", matrix = { gate = "writable" }, evidence = ["milestone-writable-evidence"] },
 ]
 
 [[workflow]]
@@ -1559,6 +1560,41 @@ class = "operational"
 activation = "schedule"
 timeout_minutes = 10
 evidence = []
+
+[[workflow]]
+path = ".github/workflows/reproducibility.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "pull_request", "push"]
+obligation = [{ cite = "tools/repro_compare.py:2", anchor = "Compare tools/repro_check.py reports from separate hosts" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = [".github/workflows/reproducibility.yml", "tools/repro_check.py", "tools/repro_compare.py"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+
+[[workflow.job]]
+id = "build-ubuntu-24-04"
+name = "reproducibility build (ubuntu-24.04)"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 40
+evidence = ["reproducibility-ubuntu-24-04"]
+
+[[workflow.job]]
+id = "build-ubuntu-26-04"
+name = "reproducibility build (ubuntu-26.04)"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 40
+evidence = ["reproducibility-ubuntu-26-04"]
+
+[[workflow.job]]
+id = "compare"
+name = "reproducibility compare"
+class = "advisory"
+activation = "automatic"
+needs = ["build-ubuntu-24-04", "build-ubuntu-26-04"]
+condition = "${{ !cancelled() }}"
+timeout_minutes = 10
+evidence = ["reproducibility-comparison"]
 
 [[workflow]]
 path = ".github/workflows/resource-pressure.yml"

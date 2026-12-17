@@ -11716,22 +11716,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AHuntnb%2FList&oldid=1
 See Linux's [http://lxr.free-electrons.com/source/include/linux/list.h list.h] or FreeBSD's [http://akaros.cs.berkeley.edu/lxr/#akaros/kern/include/sys/queue.h queue.h] for tried-and-true production implementations.
 ````
 
-<a id="w003661"></a>
-
-## W003661 — Strings do not work
-
-Bron-ID: W003661
-Namespace: Main (0)
-Revisie: 25273 | Datum: 2020-10-28T20:10:00Z
-Bron: https://wiki.osdev.org/Strings_do_not_work
-Revisie-URL: https://wiki.osdev.org/index.php?title=Strings_do_not_work&oldid=25273
-Doorverwijzing: Bran's Kernel Development Tutorial Known Bugs
-
-````text
-#REDIRECT [[Bran's_Kernel_Development_Tutorial_Known_Bugs#As soon as I add strings, things go wrong.]]
-[[Category:FAQ]]
-````
-
 <a id="w003662"></a>
 
 ## W003662 — User:Lisovy
@@ -13359,135 +13343,6 @@ Doorverwijzing: Talk:Raspberry Pi Bare Bones
 #REDIRECT [[Talk:Raspberry Pi Bare Bones]]
 ````
 
-<a id="w003683"></a>
-
-## W003683 — User:Combuster/Frankenstein's MSVC
-
-Bron-ID: W003683
-Namespace: User (2)
-Revisie: 17335 | Datum: 2014-12-07T20:25:45Z
-Bron: https://wiki.osdev.org/User:Combuster/Frankenstein%27s_MSVC
-Revisie-URL: https://wiki.osdev.org/index.php?title=User%3ACombuster%2FFrankenstein%27s_MSVC&oldid=17335
-
-````text
-{{Lovecraftian}}
-
-Salvaged black magic rituals nobody seems to have tried in three years. Needs some cleanup; use at your own risk.
-
-= Introduction =
-
-Have you ever dreamt of using Microsoft C/C++ Optimizing Compiler on Linux? Did you have trouble programming in an unfamiliar GCC environment? This article is the answer to configuring the build environment that you dreamt of; it will solve any problems that you had with GCC!
-
-= Configuration =
-There are many ways that you can utilise Visual C++ (Microsoft C/C++ Optimizing Compiler) for OS development. Firstly, you could simply use Visual C++ on Windows with all Microsoft's tools. But, this poses a lot of problems. For example: Microsoft Linker (link.exe) does not support linker scripts. Since it may be critical that you can 'model' the final executable image, this may pose a problem. The available solutions are not too great in number:
-# Use GCC and Binutils on Cygwin (don't use VC++ at all).
-# Use Binutils with COFF support to link COFF object files created by '''cl.exe''' (ditch VC++ linker).
-
-It's the second solution that is interesting. You may ask "why not try it the other way around?", but that would remove the benefit of having linker scripts, although it would offer you GCC's 'style'. If you were aiming for the latter, then it may be best for you to just build a [[GCC_Cross-Compiler|GCC cross-compiler]].
-
-== Prerequisites ==
-* Windows system - In order to legally do this, you must have a valid Windows licence (this is due to the 'winetricks' procedure).
-** Visual Studio (C++) - You need to have Visual C++ installed on your Windows system in order to get the compilers from it. If you don't, you can download an Express version from the Microsoft website.
-
-* Linux system (or any other compatible system)
-** Basic build environment - used to build [[Binutils]].
-** Wine - used to run Microsoft C/C++ Optimizing Compiler on Linux.
-
-Last but not least, having an X Window system on your Linux box is recommended to make your life easier while doing the 'winetricks' procedure, but not required. You may also want to check the [http://appdb.winehq.org/ Wine Database] to see what versions of Wine run which versions of the compiler.
-
-== Running Microsoft C/C++ Optimizing Compiler on Linux ==
-# Go to your Visual C++ binary directory (ex: C:\Program Files (x86)\Microsoft Visual Studio 9.0\VC\bin).
-# Copy all files into your Linux system (use FTP, SFTP, SMB or any equivalent file transfer methods). Tip: make sure to copy 1033 directory. 1033\clui.dll is used by cl.exe and must exist under (cl.exe Directory Path)\1033. If you are only willing to build i386 program, only copy the files in the binary directory and 1033 directory (you don't need to copy the files under x86_amd64, x86_ia64).
-# Copy mspdb**.dll from your Visual Studio Common7 directory to Wine system32 directory (ex: C:\Program Files (x86)\Microsoft Visual Studio 9.0\Common7\IDE\mspdb80.dll to ~/.wine/drive_c/windows/system32).
-# Try to run cl.exe and see if it works (ex: wine cl.exe). If it displays an error message (that is caused by a runtime DLL), do the following steps, otherwise skip to step 4.
-## cd ~/.wine
-## wget http://www.kegel.com/wine/winetricks (or any equivalent methods to download the specified file from the web.)
-## sh winetricks corefonts vcrun6 vcrun2003 vcrun2005 vcrun2008 (install the runtime version that you need. see http://wiki.winehq.org/winetricks for more information.) Tip: make sure that you run this command under X-Window. Otherwise, you will not see the EULA user acceptance window.
-## Go back to the directory where you saved the Microsoft C/C++ Optimizing Compiler executable files and try running cl.exe. It should work in this time. If it does not, make sure that you copied all required files from Visual Studio directory and 'winetricks' ran without any error messages.
-# Enjoy
-
-== Configuring Binutils for Microsoft C/C++ Optimizing Compiler ==
-# Download the latest version of Binutils source code
-# Unzip (or untar, unxz, whatever) the source code
-# mkdir&cd (Binutils Directory Name)-(Major Target BFD) (In this example, we will use i386-elf)
-# ../(Binutils Directory Name)/configure --target=i386-elf --enable-targets=i386-coff (see (Binutils Directory Name)/ld/configure.tgt for other architecture)
-# make all (check any errors and fix them.)
-# make install
-
-= Building an OS image =
-Now, if you've followed all steps with no errors, you can build your Hello World image!
-
-----
-Test.cpp
-<source lang="cpp">
-char *VideoMemory = (char *)0xB8000;
- 
-extern "C" void Main()
-{
-    const char *HelloWorldMessage = "Hello World!";
-
-    while (*HelloWorldMessage != '\0')
-        VideoMemory++ = HelloWorldMessage++;
-}
-</source>
-----
-TestLS.ld
- ENTRY(_Main)
- 
- BASEADDRESS = 0x100000;
- 
- SECTIONS
- {
-     . = BASEADDRESS;
- 
-     .text : AT(ADDR(.text) - BASEADDRESS)
-     {
-         *(.text)
-     }
- 
-     .data : AT(ADDR(.data) - BASEADDRESS)
-     {
-         *(.data)
-     }
- }
-----
-# Register the Microsoft C/C++ Optimizing Compiler executable file path in the PATH environment variable.
-# Give x permission to all executable files (will automatically be run by Wine).
-# cl.exe /Gd /Zl /Od /GS- /X /FAcs /FaTest.lst /FoTest.obj /c Test.cpp
-# i386-elf-ld --format coff-i386 --oformat binary -o Test.x -T TestLS.ld -nostdlib Test.obj (Tip: --oformat can be anything you want; as long as the binutils that you built supports it, for ex: elf32-i386).
-# Write a loader that loads the image file in Protected Mode at 0x100000 and run it!
-
-= FAQ =
-=== I've never heard of the Microsoft C/C++ Optimizing Compiler. What is it? ===
-That's not true. You've always been hearing about it. It's the compiler that the Visual C++ IDE uses as default (comes with the C++ component of Visual Studio).
-
-=== Why use it on Linux when there is GCC to do the job? ===
-It's mainly because of one's preference. GCC has its own style, and so does Microsoft C/C++ Optimizing Compiler. If you like it, you might want to use it on Linux as well. In addition, if you have been using it for years, it's not strange to have a preference over another.
-````
-
-<a id="w003684"></a>
-
-## W003684 — User talk:Combuster/Frankenstein's MSVC
-
-Bron-ID: W003684
-Namespace: User talk (3)
-Revisie: 17183 | Datum: 2014-12-01T20:45:24Z
-Bron: https://wiki.osdev.org/User_talk:Combuster/Frankenstein%27s_MSVC
-Revisie-URL: https://wiki.osdev.org/index.php?title=User_talk%3ACombuster%2FFrankenstein%27s_MSVC&oldid=17183
-
-````text
-== A couple of notes ==
-# In "Building an OS image", the file Test.cpp AFAIK does an invalid write to video memory; the color attribute byte used in video memory (of which each cell is a '''word''') is overwritten with the next character of the word. You may want to fix that to set a standard color.
-# I think it may be handy if you also posted the versions of Wine and Visual C++ you used with this article. AFAIK not all versions of Wine work with each version of the VC++ compiler equally well.
-
-[[User:Creature|Creature]] 09:57, 30 July 2010 (UTC)
-
-== Optimizing Compiler? ==
-
-I don't like this article as it indirectly suggests that all other compilers are *not* optimizing. Additionally, "Microsoft C/C++ Optimizing Compiler" is *not* the name of the compiler, though I forgot what the official name is. "Microsoft C Compiler", "Visual Studio", "Visual C Compiler"? Anyways, probably a good idea to rename this article. --[[User:Sortie|Sortie]] 13:14, 4 November 2013 (CST)
-:Oh god. I deleted this article once and it didn't take! --[[User:Sortie|Sortie]] 14:45, 1 December 2014 (CST)
-````
-
 <a id="w003685"></a>
 
 ## W003685 — Microsoft C/C++ Optimizing Compiler Build Environment on Linux
@@ -14462,28 +14317,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=User%3AKazinsal%2FVMWare_SVG
 '''Readers: Do not take these notes as fact. These are my musings and such attributable to my downward spiral into insanity while working on the VMWare SVGA research. Proceed at your own risk.'''
 
 * Quick skim of the [http://sourceforge.net/p/vmware-svga/git/ci/master/tree/doc/svga_interface.txt interface spec] says that this is waaaay easier to work with than the VBoxVideo HGSMI system. Modesetting is just as straightforward as in BGA/VBoxVideo.
-````
-
-<a id="w003702"></a>
-
-## W003702 — Talk:GCC Cross-Compiler on Gentoo Linux
-
-Bron-ID: W003702
-Namespace: Talk (1)
-Revisie: 7705 | Datum: 2009-04-19T12:57:40Z
-Bron: https://wiki.osdev.org/Talk:GCC_Cross-Compiler_on_Gentoo_Linux
-Revisie-URL: https://wiki.osdev.org/index.php?title=Talk%3AGCC_Cross-Compiler_on_Gentoo_Linux&oldid=7705
-
-````text
-I just rolled back [http://wiki.osdev.org/index.php?title=GCC_Cross-Compiler_on_Gentoo_Linux&diff=7694&oldid=5670 this edit] by [Imate900]. I can't test it right now, but the crossdev --help says:
-
-<pre>Stage Options:
-    -s0, --stage0         Build just binutils
-    -s1, --stage1         Also build a C compiler (no libc/C++)
-    -s2, --stage2         Also build kernel headers</pre>
-
-If --stage1 only builds binutils for you, that'd be a crossdev bug... are you really sure? -- [[User:Solar|Solar]] 13:46, 17 April 2009 (UTC)
-: Silly me... [[User:Imate900|Imate900]] 12:57, 19 April 2009 (UTC)
 ````
 
 <a id="w003704"></a>

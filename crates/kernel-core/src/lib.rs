@@ -21,6 +21,7 @@ pub mod auth_signal;
 pub mod cycle;
 pub mod dest_scope;
 pub mod device_execution;
+pub mod display;
 pub mod user;
 pub mod weights;
 

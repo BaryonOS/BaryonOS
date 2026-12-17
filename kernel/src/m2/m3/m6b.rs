@@ -38,6 +38,7 @@ struct Runtime {
     reset_acks: u64,
     masked_ack_seen: bool,
     timeouts: u64,
+    late_completions: u64,
     // Which path produced the pending -16 in `error`, and the last -16 each
     // caller actually received: (pid, MUTATING_*). The diagnostic names it.
     error_cause: u64,
@@ -109,6 +110,7 @@ static mut RUNTIME: Runtime = Runtime {
     reset_acks: 0,
     masked_ack_seen: false,
     timeouts: 0,
+    late_completions: 0,
     error_cause: 0,
     mutating_failure: (0, 0),
     cancellations: 0,
@@ -728,30 +730,6 @@ fn advance(s: &State) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
-        r.timeouts += 1;
-        if matches!(case(), 9..=11) {
-            assert!(r.injected && now >= request.deadline && now > r.held_tick);
-            assert!(r.pending_polls > r.held_pending_polls);
-            assert!((1..3).all(|slot| word(s, slot, 8) > r.held_counters[slot - 1]));
-            serial::write(if matches!(request.operation, Operation::Write { .. }) {
-                b"M6B:DEADLINE:WRITE_TIMEOUT\n"
-            } else {
-                b"M6B:DEADLINE:FLUSH_TIMEOUT\n"
-            });
-        }
-        r.error = Some((
-            request,
-            if request.operation.is_mutating() {
-                -16
-            } else {
-                -13
-            },
-        ));
-        r.error_cause = MUTATING_TIMEOUT;
-        reset(r, now);
-        return;
-    }
     let injection = if !r.injected
         && r.ready
         && (case() == 7 && matches!(request.operation, Operation::Write { .. })
@@ -761,7 +739,42 @@ fn advance(s: &State) {
     } else {
         0
     };
+    // The errors case also leaves its first request unpolled until the deadline
+    // has passed: the completion then waiting in the used ring must be taken.
+    if case() == 2 && r.late_completions == 0 && now < request.deadline {
+        return;
+    }
+    // Poll before judging the deadline: ticks advance in batches, so a
+    // completion already in the used ring must not be counted as a timeout.
     let outcome = r.device.as_mut().unwrap().poll(injection);
+    if matches!(outcome, Ok(None)) {
+        if r.policy.timeout(now) {
+            r.timeouts += 1;
+            if matches!(case(), 9..=11) {
+                assert!(r.injected && now >= request.deadline && now > r.held_tick);
+                assert!(r.pending_polls > r.held_pending_polls);
+                assert!((1..3).all(|slot| word(s, slot, 8) > r.held_counters[slot - 1]));
+                serial::write(if matches!(request.operation, Operation::Write { .. }) {
+                    b"M6B:DEADLINE:WRITE_TIMEOUT\n"
+                } else {
+                    b"M6B:DEADLINE:FLUSH_TIMEOUT\n"
+                });
+            }
+            r.error = Some((
+                request,
+                if request.operation.is_mutating() {
+                    -16
+                } else {
+                    -13
+                },
+            ));
+            r.error_cause = MUTATING_TIMEOUT;
+            reset(r, now);
+            return;
+        }
+    } else if now >= request.deadline {
+        r.late_completions += 1;
+    }
     if injection != 0 && matches!(outcome, Ok(Some(_))) {
         // Device::poll changes only its local status/length snapshot, after a
         // real used-index advance. This is not an IOERR from the QEMU backend;
@@ -1166,6 +1179,7 @@ fn diagnostic(s: &State, slot: usize) {
     number(b"M6B:RUN_TIMEOUTS:", r.timeouts);
     number(b"M6B:RUN_IO_ERRORS:", r.io_errors.iter().sum());
     number(b"M6B:RUN_RESET_REQUESTS:", r.reset_requests);
+    number(b"M6B:RUN_LATE_COMPLETIONS:", r.late_completions);
 }
 pub fn observe_exit(s: &mut State, slot: usize) {
     diagnostic(s, slot);
@@ -1337,6 +1351,8 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             serial::write(b"M6B:OUTCOME:UNKNOWN\nM6B:NO_REPLAY:PASS\nM6B:NO_STALE_READ:PASS\n");
         } else {
             assert!(r.ready && r.get_replies >= if case() == 1 { 0 } else { 2 });
+            assert_eq!(r.timeouts, 0);
+            assert!(case() != 2 || r.late_completions >= 1);
             assert_eq!(r.ack_sent, r.ack_received);
             assert_eq!(r.publications, r.completions);
             assert_eq!(r.publications, [128, r.ack_received, r.ack_received + 1]);
@@ -1381,6 +1397,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             print_objects(current);
             number(b"M6B:ACKS:", r.ack_received);
             number(b"M6B:REJECTED_NO_IO:", r.rejected);
+            number(b"M6B:LATE_COMPLETIONS:", r.late_completions);
         }
         assert_eq!(
             r.policy.phase(),
