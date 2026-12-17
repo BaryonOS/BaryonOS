@@ -26,7 +26,8 @@ def record(**fields: int) -> bytes:
 TPM_CHECKS = b"TPMCRB:BOUNDS:PASS\nTPMCRB:MAPPING:PASS\n"
 TPM_ABSENT = TPM_CHECKS + b"TPMCRB:ABSENT\n"
 # Every product fixture boots without a TPM unless a test attaches one.
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT
+DESKTOP_MODE = b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + TPM_ABSENT
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
           b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
@@ -63,6 +64,18 @@ class Verdict(unittest.TestCase):
             with self.subTest(markers=markers):
                 self.assertFalse(runner.evaluate_product("default", base + markers)[0])
         self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
+
+    def test_product_requires_exactly_the_desktop_display_mode(self):
+        tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
+        for modes in (b"", b"WINDOW:DISPLAY:WIDTH:00000000000000000800\nWINDOW:DISPLAY:HEIGHT:00000000000000000600\n", b"WINDOW:DISPLAY:WIDTH:00000000000000001920\nWINDOW:DISPLAY:HEIGHT:00000000000000001080\n",
+                      DESKTOP_MODE * 2, b"WINDOW:DISPLAY:WIDTH:00000000000000001280\n",
+                      DESKTOP_MODE + b"WINDOW:DISPLAY:HEIGHT:00000000000000000720\n"):
+            with self.subTest(modes=modes):
+                self.assertFalse(runner.evaluate_product("default", modes + tail)[0])
+        self.assertEqual(runner.evaluate_product("default", b"WINDOW:DISPLAY:WIDTH:00000000000000001280\r\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\r\n" + tail),
+                         (True, None))
+        interleaved = b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nCPU1:LINE\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
+        self.assertEqual(runner.evaluate_product("default", interleaved + tail), (True, None))
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
@@ -287,7 +300,7 @@ class ProductCases(unittest.TestCase):
         family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
         ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
         unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
-        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n%s" + SERVED + NO_NIC
+        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + b"%s" + SERVED + NO_NIC
 
         def verdict(tpm, option):
             return runner.evaluate_product("no-nic", boot % tpm, tpm_option=option)[0]
