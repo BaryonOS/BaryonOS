@@ -1257,7 +1257,7 @@ def analyse_v3(image: bytes, opaque=frozenset()):
         raise ValueError("image size changed")
     first, count = volume_disk.FIRST, volume_disk.VOLUME_SECTORS
     outside = [i for i in range(volume_disk.IMAGE_SECTORS)
-               if not first <= i < first + count and image[i * SECTOR:(i + 1) * SECTOR] != volume_disk.canary(i)]
+               if not first <= i < first + count and image[i * SECTOR:(i + 1) * SECTOR] != volume_disk.outside(i)]
     if outside:
         raise ValueError(f"sectors outside the granted scope changed: {outside[:8]}")
     volume = image[first * SECTOR:(first + count) * SECTOR]

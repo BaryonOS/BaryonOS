@@ -66,6 +66,7 @@ struct Runtime {
     client_reply: [u64; 2],
     calls: u64,
     observer_denials: u64,
+    invalid_calls: u64,
     publications: [u64; 3],
     completions: [u64; 3],
     published_at: u64,
@@ -125,6 +126,7 @@ static mut RUNTIME: Runtime = Runtime {
     client_reply: [0; 2],
     calls: 0,
     observer_denials: 0,
+    invalid_calls: 0,
     publications: [0; 3],
     completions: [0; 3],
     published_at: 0,
@@ -384,8 +386,14 @@ pub fn syscall(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> (i64, u64) {
         (false, 0, false)
     };
     let mut terminal = slot == 0 && matches!(n, 0x42 | 0x43) && !uncertain_before && !live_request;
+    let before = io_view(runtime());
     let result = device_call(s, slot, n, a, &mut terminal);
     let r = runtime();
+    if observer_case() && slot == 0 && result.is_err() && !(n == 0x41 && result == Err(-8)) {
+        // Every injected rejection leaves I/O accounting and the live ticket intact.
+        assert_eq!(io_view(r), before);
+        r.invalid_calls += 1;
+    }
     if slot == 0 && !uncertain_before && r.observer_denials == denials_before {
         r.calls += 1;
     }
@@ -418,6 +426,13 @@ pub fn syscall(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> (i64, u64) {
             (code, 0)
         }
     }
+}
+fn io_view(r: &Runtime) -> ([u64; 3], [u64; 3], Option<u64>) {
+    (
+        r.publications,
+        r.completions,
+        r.policy.request().map(|request| request.ticket),
+    )
 }
 fn reject_observer(r: &mut Runtime) -> Result<u64, i64> {
     r.observer_denials += 1;
@@ -1354,7 +1369,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             assert!(r.app_ipc_denials.iter().all(|count| *count >= 3));
             assert_eq!(r.stale_denials, [1, 1]);
             let requests = match case() {
-                0 => 16,
+                0 | 16..=21 => 16,
                 1 => 3,
                 2 => 53,
                 3 => 23,
@@ -1370,7 +1385,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             );
             let current = r.current.as_ref().unwrap();
             match case() {
-                0 | 2 => {
+                0 | 2 | 16..=21 => {
                     assert_eq!((current.sequence(), r.ack_received), (10, 10));
                     assert_eq!(r.catalog_replies, 10);
                     for object in 0..4 {
@@ -1386,6 +1401,19 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
                         assert_eq!(word(s, 0, 328), 1);
                         assert_eq!(word(s, 0, 336), 1);
                         assert_eq!(IoSnapshot::read(r), r.uncertain.unwrap());
+                    }
+                    if observer_case() {
+                        let expected = match case() {
+                            16 => (2, 2),
+                            17 | 18 => (1, 1),
+                            19 => (0, 2),
+                            _ => (0, 3),
+                        };
+                        assert_eq!((r.observer_denials, r.invalid_calls), expected);
+                        assert!(r.uncertain.is_none());
+                        // Probe progress words: 352 first FLUSH submitted, 320 idle injection.
+                        assert_eq!(word(s, 0, 352), 1);
+                        assert_eq!(word(s, 0, 320), u64::from(case() <= 18));
                     }
                 }
                 1 => {
@@ -1416,6 +1444,11 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
                 b"M6C:DOMAIN1:REVISION:",
                 current.catalog(1).unwrap().generation,
             );
+            if observer_case() {
+                number(b"M6C:OBSERVER:DENIALS:", r.observer_denials);
+                number(b"M6C:OBSERVER:INVALID_CALLS:", r.invalid_calls);
+                serial::write(b"M6C:OBSERVER:INVALID_NO_IO:PASS\n");
+            }
         }
         assert_eq!(
             r.policy.phase(),
@@ -1473,6 +1506,10 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
 fn fault_case() -> bool {
     (8..=15).contains(&case())
 }
+/// #1305: the service injects rejected block syscalls; the scenario stays normal.
+fn observer_case() -> bool {
+    (16..=21).contains(&case())
+}
 fn fault_target(r: &Runtime) -> bool {
     fault_case()
         && r.current
@@ -1528,6 +1565,18 @@ fn case() -> u8 {
         14
     } else if cfg!(feature = "test-m6c-used-flush") {
         15
+    } else if cfg!(feature = "test-m6c-observer-order") {
+        16
+    } else if cfg!(feature = "test-m6c-observer-repeat-write") {
+        17
+    } else if cfg!(feature = "test-m6c-observer-repeat-flush") {
+        18
+    } else if cfg!(feature = "test-m6c-observer-busy") {
+        19
+    } else if cfg!(feature = "test-m6c-observer-abi") {
+        20
+    } else if cfg!(feature = "test-m6c-observer-get-abi") {
+        21
     } else {
         0
     }
@@ -1548,6 +1597,12 @@ fn marker() -> &'static [u8] {
         13 => b"M6C:CASE:BAD_DESCRIPTOR:PASS\n",
         14 => b"M6C:CASE:USED_WRITE:PASS\n",
         15 => b"M6C:CASE:USED_FLUSH:PASS\n",
+        16 => b"M6C:CASE:OBSERVER_ORDER:PASS\n",
+        17 => b"M6C:CASE:OBSERVER_REPEAT_WRITE:PASS\n",
+        18 => b"M6C:CASE:OBSERVER_REPEAT_FLUSH:PASS\n",
+        19 => b"M6C:CASE:OBSERVER_BUSY:PASS\n",
+        20 => b"M6C:CASE:OBSERVER_ABI:PASS\n",
+        21 => b"M6C:CASE:OBSERVER_GET_ABI:PASS\n",
         _ => b"M6C:FAIL:CRASH_NOT_OBSERVED\n",
     }
 }

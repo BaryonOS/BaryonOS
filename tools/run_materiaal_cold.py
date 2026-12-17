@@ -43,7 +43,13 @@ FIRMWARE_FILES = {
     OVMF_ONLY: ("licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
     LEGACY_SEABIOS: ("bios-256k.bin", "VGA.rom"),
 }
-VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=16,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
+# The VGA device each bundle format's own launcher passes. The current launcher pins 4 MiB so
+# the adaptive product loader keeps the packaged 1280x720 desktop (#1209 slice 1); legacy
+# SeaBIOS-format bundles such as C6 carry 16 MiB and the desktop-mode loader.
+VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=4,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
+# Bundles built before #1209 slice 1 carry desktop-mode for every product profile.
+PRODUCT_LOADERS = {"native-window-session-net": ("desktop-mode", "desktop-product"),
+                   "native-window-session-apps": ("desktop-mode", "desktop-product")}
 PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
 # Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
 # the SET1 value of the record its shell shows from a service reply, with these flags.
@@ -93,7 +99,7 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
             or not isinstance(manifest.get("source_sha256"), str)
             or re.fullmatch(r"[0-9a-f]{64}", manifest["source_sha256"]) is None
             or manifest.get("kernel_feature") not in PRODUCT_FEATURES
-            or manifest.get("loader_feature") != "desktop-mode"):
+            or manifest.get("loader_feature") not in PRODUCT_LOADERS.get(manifest["kernel_feature"], ("desktop-mode",))):
         raise ValueError("Product source/profile contract differs (probe builds are forbidden)")
     session, qemu = manifest.get("session"), manifest.get("qemu")
     if (not isinstance(session, dict) or type(session.get("width")) is not int

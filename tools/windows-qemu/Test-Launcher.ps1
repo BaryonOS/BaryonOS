@@ -129,6 +129,7 @@ try {
     $passed++
     $manifest.session.authentication_integrated = $false
     $manifest.kernel_feature = "native-window-session-apps"
+    $manifest.loader_feature = "desktop-product"
     $manifest.session.initial_processes = 12
     $manifest.session.app_count = 5
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -163,6 +164,7 @@ try {
     }
     foreach ($profile in @("native-system-materiaal", "native-window-session", "native-window-session-apps")) {
         $manifest.kernel_feature = $profile
+        $manifest.loader_feature = if ($profile -eq "native-window-session-apps") { "desktop-product" } else { "desktop-mode" }
         $notices = $notoNotices
         if ($profile -eq "native-window-session-apps") {
             $manifest.session.initial_processes = 12

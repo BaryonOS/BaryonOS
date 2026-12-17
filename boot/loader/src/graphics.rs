@@ -29,6 +29,8 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     }
     let preferences: &[(u32, u32)] = if cfg!(feature = "desktop-hidpi") {
         &boot_protocol::graphics::HIDPI_MODES
+    } else if cfg!(feature = "desktop-product") {
+        &boot_protocol::graphics::PRODUCT_MODES
     } else if cfg!(feature = "desktop-mode") {
         &boot_protocol::graphics::DESKTOP_MODES
     } else {
