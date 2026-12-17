@@ -558,6 +558,14 @@ pub fn session_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
     session_record(0xD0, observe, pid)
 }
 
+/// U04 S3b `0xD5`: the record `[assist_mask, key, state, unlock_epoch,
+/// switch_epoch]` of `pid`'s bound session, read with a `SESSION_OBSERVE`
+/// handle. The mask holds only `ASSIST_READ`/`ASSIST_ACT`. Only the
+/// `test-session-assist` profile has it; others answer ENOSYS (-2).
+pub fn assist_of(observe: u64, pid: u64) -> Result<[u64; 5], Error> {
+    session_record(0xD5, observe, pid)
+}
+
 /// The record `[key, user_id, state, unlock_epoch, switch_epoch]` of a live
 /// session `key`.
 pub fn session_query(observe: u64, key: u64) -> Result<[u64; 5], Error> {
