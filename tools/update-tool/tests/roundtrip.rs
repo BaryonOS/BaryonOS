@@ -407,3 +407,130 @@ fn policy_test_envelope_carries_the_revocation_under_the_test_root() {
     assert!(!missing.status.success());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn policy_lineage_and_bindings_round_trip_under_the_test_root() {
+    use update_core::policy_envelope::{validate_successor, verify_policy, PolicyReject};
+    use update_core::{test_policy, Reject};
+    let dir = scratch("lineage");
+    let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../update-keys");
+    let path = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let ok = |args: &[&str]| {
+        let run = tool(args);
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+    };
+    ok(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST",
+        "--version",
+        "1",
+        "--out",
+        &path("v1.bin"),
+    ]);
+    ok(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST:revoked,TEST-next",
+        "--version",
+        "2",
+        "--predecessor",
+        &path("v1.bin"),
+        "--out",
+        &path("v2.bin"),
+    ]);
+    let image = vec![0x5a; 4096];
+    fs::write(dir.join("k.elf"), &image).unwrap();
+    ok(&[
+        "sign",
+        "--keys",
+        keys,
+        "--label",
+        "TEST-next",
+        "--image",
+        &path("k.elf"),
+        "--version",
+        "1",
+        "--out",
+        &path("m.bin"),
+    ]);
+    ok(&[
+        "binding-test",
+        "--keys",
+        keys,
+        "--label",
+        "TEST-next",
+        "--policy",
+        &path("v2.bin"),
+        "--manifest",
+        &path("m.bin"),
+        "--out",
+        &path("bind-v2.bin"),
+    ]);
+    ok(&[
+        "binding-test",
+        "--keys",
+        keys,
+        "--label",
+        "TEST-next",
+        "--policy",
+        &path("v1.bin"),
+        "--manifest",
+        &path("m.bin"),
+        "--out",
+        &path("bind-v1.bin"),
+    ]);
+    let (v1, v2) = (
+        fs::read(dir.join("v1.bin")).unwrap(),
+        fs::read(dir.join("v2.bin")).unwrap(),
+    );
+    let v1 = verify_policy(&v1, &test_policy::POLICY_ROOT).unwrap();
+    let v2 = verify_policy(&v2, &test_policy::POLICY_ROOT).unwrap();
+    // The tool's v1 is exactly the pinned bootstrap policy of the B04 loader.
+    assert_eq!(v1.digest(), test_policy::BOOTSTRAP_POLICY_DIGEST);
+    assert_eq!(v2.predecessor_digest(), v1.digest());
+    validate_successor(&v1, &v2).unwrap();
+    let manifest: [u8; MANIFEST_LEN] = fs::read(dir.join("m.bin")).unwrap().try_into().unwrap();
+    let bound = fs::read(dir.join("bind-v2.bin")).unwrap();
+    assert_eq!(
+        v2.verify_bound_image(&bound, &manifest, &image, 1)
+            .unwrap()
+            .version,
+        1
+    );
+    // A binding to the predecessor policy does not bind the image to v2.
+    let stale = fs::read(dir.join("bind-v1.bin")).unwrap();
+    assert_eq!(
+        v2.verify_bound_image(&stale, &manifest, &image, 1),
+        Err(PolicyReject::Binding)
+    );
+    // Under v1 the TEST-next pair is unknown, even with its own binding.
+    assert_eq!(
+        v1.verify_bound_image(&stale, &manifest, &image, 1),
+        Err(PolicyReject::Core(Reject::UnknownKey))
+    );
+    // A predecessor that is not an authenticated policy is refused.
+    let bad = tool(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST",
+        "--version",
+        "2",
+        "--predecessor",
+        &path("m.bin"),
+        "--out",
+        &path("x.bin"),
+    ]);
+    assert!(!bad.status.success());
+    fs::remove_dir_all(dir).unwrap();
+}

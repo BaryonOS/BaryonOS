@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """B04 TEST policy ingress, native: the `policy-ingress-test` loader takes its
 signer table from a root-signed `\\policy.bin` on the ESP (synthetic TEST
-root), refuses a policy below the stored policy floor and fails closed on a
-missing, altered or unsigned envelope.
+root) and decides it against the stored policy anchor `NieuwOsPolicyAnchor`
+(version + body digest): without an anchor only the pinned bootstrap policy
+v1; an older version, a same-version different body, or a newer version that
+is not a `validate_successor` transition from the anchored predecessor
+(`\\policy-prev.bin`) is refused. The chosen image must be bound to the
+policy (`\\bind-a.bin`, `verify_bound_image`).
 
 One chained variable store: `accept-v1` (policy v1 = {TEST}) boots a
-TEST-signed slot and raises the policy floor to 1; `rotate-v2` (policy v2 =
-{TEST revoked, TEST-next}) boots a TEST-next-signed slot and raises it to 2.
-Every refusal case starts from a copy of the rotate-v2 store (`revoked-first`:
-of the accept-v1 store, the moment v2 first arrives) and must leave the slot
-store and both floor variables unchanged with no handover. The same
-TEST-signed slot that boots under v1 is the positive control for both revoked
-cases.
+TEST-signed slot and anchors v1; `rotate-v2` (policy v2 = {TEST revoked,
+TEST-next}, predecessor v1) boots a TEST-next-signed slot and anchors v2.
+Every refusal case starts from a copy of the rotate-v2 store (`revoked-first`
+and `broken-lineage`: of the accept-v1 store; `bootstrap-v2`: of the empty
+template) and must leave the slot store and every floor and anchor variable
+unchanged with no handover. The same TEST-signed slot that boots under v1 is
+the positive control for both revoked cases.
 Public TEST keys only; QEMU/TCG only; no TPM."""
 from __future__ import annotations
 import argparse
@@ -28,11 +32,17 @@ import update_disk as disk
 OUT = BUILD / "run" / "policy-ingress"
 TIMEOUT = 300
 LOADER = "policy-ingress-test"
-POLICY_FLOOR_NAME = "NieuwOsPolicyFloor\0".encode("utf-16-le")
+POLICY_ANCHOR_NAME = "NieuwOsPolicyAnchor\0".encode("utf-16-le")
 SIGNATURES = 64 + 3309  # Ed25519 + ML-DSA-65 envelope tail
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
-POLICIES = {"v1": ("TEST", 1), "v2": ("TEST:revoked,TEST-next", 2)}
+# name: (signers, version, predecessor policy). v1 is the loader's pinned
+# bootstrap policy; v2-alt is a second, validly signed version-2 body; v2-broken
+# names v1-alt instead of v1 as its predecessor.
+POLICIES = {"v1": ("TEST", 1, None), "v2": ("TEST:revoked,TEST-next", 2, "v1"),
+            "v2-alt": ("TEST-next", 2, "v1"), "v1-alt": ("TEST-next", 1, None),
+            "v2-broken": ("TEST:revoked,TEST-next", 2, "v1-alt")}
 MANIFESTS = {"old": "TEST", "next": "TEST-next"}
+BINDINGS = ("old-v1", "old-v2", "next-v1", "next-v2")  # <manifest>-<policy>
 
 
 def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
@@ -40,15 +50,17 @@ def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
 
 
 # policy: ESP envelope (None = absent); mutate: host change to the envelope;
-# slot: which signed manifest is in slot A; after: expected (image, policy)
-# floors afterwards; lines: exact loader lines; boots: healthy kernel runs;
-# start: whose resulting variable store a refusal starts from (default rotate-v2).
+# prev: ESP predecessor envelope; slot: which signed manifest is in slot A;
+# binding: slot A binding (default <slot>-<policy>, None = absent); after:
+# expected (image floor, anchored policy version) afterwards; lines: exact
+# loader lines; boots: healthy kernel runs; start: whose resulting variable
+# store a refusal starts from (default rotate-v2, "template" = empty).
 CASES = {
     "accept-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 1), boots=True,
                       lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:1")),
-    "rotate-v2": dict(policy="v2", mutate=None, slot="next", after=(1, 2), boots=True,
+    "rotate-v2": dict(policy="v2", prev="v1", mutate=None, slot="next", after=(1, 2), boots=True,
                       lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:2")),
-    "revoked-first": dict(policy="v2", mutate=None, slot="old", after=(1, 1), boots=False, start="accept-v1",
+    "revoked-first": dict(policy="v2", prev="v1", mutate=None, slot="old", after=(1, 1), boots=False, start="accept-v1",
                           lines=(*accepted(2, 1, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                                  "BOOT:FAIL:NO_VALID_SLOT")),
     "revoked": dict(policy="v2", mutate=None, slot="old", after=(1, 2), boots=False,
@@ -64,6 +76,20 @@ CASES = {
                      lines=("BOOT:POLICY:REJECTED:SIGNATURE", "BOOT:FAIL:POLICY_INVALID")),
     "oversize": dict(policy="v2", mutate="append", slot="next", after=(1, 2), boots=False,
                      lines=("BOOT:POLICY:REJECTED:FORMAT", "BOOT:FAIL:POLICY_INVALID")),
+    "equivocation": dict(policy="v2-alt", mutate=None, slot="next", after=(1, 2), boots=False,
+                         lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:POLICY_EQUIVOCATION")),
+    "broken-lineage": dict(policy="v2-broken", prev="v1", mutate=None, slot="next", after=(1, 1), boots=False,
+                           start="accept-v1",
+                           lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:1", "BOOT:POLICY:LINEAGE:SUCCESSOR",
+                                  "BOOT:FAIL:POLICY_LINEAGE")),
+    "bootstrap-v2": dict(policy="v2", prev="v1", mutate=None, slot="next", after=(None, None), boots=False,
+                         start="template",
+                         lines=("BOOT:POLICY:VERSION:2", "BOOT:POLICY:FLOOR:0", "BOOT:FAIL:POLICY_BOOTSTRAP")),
+    "unbound": dict(policy="v2", mutate=None, slot="next", binding=None, after=(1, 2), boots=False,
+                    lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:UNBOUND", EMPTY_B, "BOOT:FAIL:NO_VALID_SLOT")),
+    "stale-binding": dict(policy="v2", mutate=None, slot="next", binding="next-v1", after=(1, 2), boots=False,
+                          lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:BINDING:BINDING", EMPTY_B,
+                                 "BOOT:FAIL:NO_VALID_SLOT")),
 }
 SEQUENCE = ("accept-v1", "rotate-v2")
 
@@ -97,18 +123,37 @@ def prepare(env) -> None:
     for name, label in MANIFESTS.items():
         ru.update_tool(env, "sign", "--keys", keys, "--label", label, "--image", str(OUT / "k1.elf"),
                        "--version", "1", "--out", str(OUT / f"m-{name}.bin"))
-    for name, (signers, version) in POLICIES.items():
+    for name, (signers, version, predecessor) in POLICIES.items():  # predecessors come first
+        extra = ("--predecessor", str(OUT / f"policy-{predecessor}.bin")) if predecessor else ()
         ru.update_tool(env, "policy-test", "--keys", keys, "--signers", signers, "--version", str(version),
-                       "--out", str(OUT / f"policy-{name}.bin"))
+                       *extra, "--out", str(OUT / f"policy-{name}.bin"))
+    for binding in BINDINGS:
+        manifest, policy = binding.split("-", 1)
+        ru.update_tool(env, "binding-test", "--keys", keys, "--label", MANIFESTS[manifest],
+                       "--policy", str(OUT / f"policy-{policy}.bin"), "--manifest", str(OUT / f"m-{manifest}.bin"),
+                       "--out", str(OUT / f"bind-{binding}.bin"))
+
+
+def anchor(variables: bytes) -> tuple[int, str] | None:
+    """(policy version, body digest hex) of the live 120-byte policy anchor."""
+    live = [data for state, _, data in rpb.floor_records(variables, POLICY_ANCHOR_NAME) if state == rpb.VAR_ADDED]
+    if len(live) > 1:
+        raise ValueError("more than one live policy anchor record")
+    if not live:
+        return None
+    if len(live[0]) != 120 or live[0][:8] != b"B03ANC01":
+        raise ValueError("malformed policy anchor")
+    return int.from_bytes(live[0][40:48], "little"), live[0][56:88].hex()
 
 
 def floors(variables: bytes) -> tuple[int | None, int | None]:
-    return rpb.live_floor(variables), rpb.live_floor(variables, POLICY_FLOOR_NAME)
+    stored = anchor(variables)
+    return rpb.live_floor(variables), stored[0] if stored else None
 
 
 def records(variables: bytes) -> list:
     return [[[s, a, d.hex()] for s, a, d in rpb.floor_records(variables, name)]
-            for name in (rpb.FLOOR_NAME, POLICY_FLOOR_NAME)]
+            for name in (rpb.FLOOR_NAME, POLICY_ANCHOR_NAME)]
 
 
 def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
@@ -123,6 +168,11 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
     if case["policy"] is not None:
         envelope = mutate((OUT / f"policy-{case['policy']}.bin").read_bytes(), case["mutate"])
         (run_dir / "esp/policy.bin").write_bytes(envelope)
+    if case.get("prev"):
+        shutil.copy2(OUT / f"policy-{case['prev']}.bin", run_dir / "esp/policy-prev.bin")
+    binding = case.get("binding", f"{case['slot']}-{case['policy']}")
+    if binding is not None and (OUT / f"bind-{binding}.bin").exists():
+        shutil.copy2(OUT / f"bind-{binding}.bin", run_dir / "esp/bind-a.bin")
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
     vars_path = state_dir / "OVMF_VARS.fd"
     vars_path.write_bytes(vars_before)
@@ -147,7 +197,11 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
         if floors(vars_after) != case["after"]:
             raise ValueError(f"floors {floors(vars_after)}, expected {case['after']}")
         if not case["boots"] and records(vars_after) != records(vars_before):
-            raise ValueError("a refused boot wrote a floor variable")
+            raise ValueError("a refused boot wrote a floor or anchor variable")
+        if case["boots"]:
+            body = (OUT / f"policy-{case['policy']}.bin").read_bytes()[:-SIGNATURES]
+            if anchor(vars_after)[1] != disk.sha256(body):
+                raise ValueError("the anchored digest is not the accepted policy body")
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
@@ -183,7 +237,8 @@ def main() -> int:
             if not report["passed"]:
                 break
         else:
-            results += [run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)[0]
+            states["template"] = template
+        results += [run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)[0]
                         for name, case in CASES.items() if name not in SEQUENCE]
     finally:
         from build import build

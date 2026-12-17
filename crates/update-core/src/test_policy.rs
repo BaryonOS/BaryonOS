@@ -52,6 +52,16 @@ pub const POLICY_ROOT: TrustAnchors = TrustAnchors {
     mldsa65: *include_bytes!("policy_envelope/probe-fixtures/root-mldsa65.bin"),
 };
 
+/// B04 TEST: body digest of the one pinned initial policy (version 1, zero
+/// predecessor, minimum image 1, signer table {TEST [1, MAX]}). With no stored
+/// policy anchor the loader accepts only this policy; a zero predecessor alone
+/// grants no enrolment right.
+#[cfg(feature = "experimental-policy-test")]
+pub const BOOTSTRAP_POLICY_DIGEST: [u8; 32] = [
+    0x0f, 0xcc, 0xa5, 0x6c, 0x00, 0x0c, 0x88, 0x7f, 0x53, 0x18, 0xb7, 0xfb, 0x49, 0x19, 0xfe, 0xc4,
+    0xd7, 0xcb, 0xbc, 0x7d, 0x72, 0xa9, 0xfa, 0x5e, 0xb3, 0xde, 0xd0, 0xa2, 0x31, 0x4e, 0x77, 0xd3,
+];
+
 #[cfg(all(test, feature = "experimental-policy-test"))]
 mod tests {
     #[test]
@@ -60,5 +70,18 @@ mod tests {
             crate::policy_envelope::fixtures::test_root().anchors(),
             super::POLICY_ROOT
         );
+    }
+
+    #[test]
+    fn bootstrap_digest_is_the_pinned_v1_fixture() {
+        use crate::policy_envelope::{fixtures, verify_policy, MAX_POLICY_ENVELOPE_LEN};
+        let root = fixtures::test_root();
+        let mut bytes = [0u8; MAX_POLICY_ENVELOPE_LEN];
+        let length =
+            fixtures::encode_policy(1, 1, &[0; 32], &super::SIGNERS[..1], &root, &mut bytes)
+                .unwrap();
+        let policy = verify_policy(&bytes[..length], &super::POLICY_ROOT).unwrap();
+        assert_eq!(policy.predecessor_digest(), [0; 32]);
+        assert_eq!(policy.digest(), super::BOOTSTRAP_POLICY_DIGEST);
     }
 }
