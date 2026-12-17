@@ -87,7 +87,9 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
 # The loader's selected display mode, as the kernel reports it after the boot
 # handoff; desktop-mode falls back to 800x600 only when the display lacks
 # 1280x720, which this gate must never accept silently.
-DISPLAY_MODE = re.compile(rb"WINDOW:DISPLAY:WIDTH:([0-9]{20})\r?\nWINDOW:DISPLAY:HEIGHT:([0-9]{20})\r?\n")
+# Matched per line: a line from another CPU may fall between the two.
+DISPLAY_WIDTH = re.compile(rb"WINDOW:DISPLAY:WIDTH:([0-9]{20})\r?\n")
+DISPLAY_HEIGHT = re.compile(rb"WINDOW:DISPLAY:HEIGHT:([0-9]{20})\r?\n")
 PRODUCT_DISPLAY_MODE = (1280, 720)
 SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
@@ -255,7 +257,9 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Every product case boots the same image on the same volume disk.
     if not SETTINGS_SERVED.search(serial):
         return False, "settings service never served the compositor"
-    modes = [(int(width), int(height)) for width, height in DISPLAY_MODE.findall(serial)]
+    widths = [int(width) for width in DISPLAY_WIDTH.findall(serial)]
+    heights = [int(height) for height in DISPLAY_HEIGHT.findall(serial)]
+    modes = list(zip(widths, heights)) if len(widths) == len(heights) else [(widths, heights)]
     if modes != [PRODUCT_DISPLAY_MODE]:
         return False, f"display modes {modes}, expected one {PRODUCT_DISPLAY_MODE}"
     try:

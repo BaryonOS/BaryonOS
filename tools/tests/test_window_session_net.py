@@ -67,11 +67,14 @@ class Verdict(unittest.TestCase):
     def test_product_requires_exactly_the_desktop_display_mode(self):
         tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
         for modes in (b"", b"WINDOW:DISPLAY:WIDTH:00000000000000000800\nWINDOW:DISPLAY:HEIGHT:00000000000000000600\n", b"WINDOW:DISPLAY:WIDTH:00000000000000001920\nWINDOW:DISPLAY:HEIGHT:00000000000000001080\n",
-                      DESKTOP_MODE * 2):
+                      DESKTOP_MODE * 2, b"WINDOW:DISPLAY:WIDTH:00000000000000001280\n",
+                      DESKTOP_MODE + b"WINDOW:DISPLAY:HEIGHT:00000000000000000720\n"):
             with self.subTest(modes=modes):
                 self.assertFalse(runner.evaluate_product("default", modes + tail)[0])
         self.assertEqual(runner.evaluate_product("default", b"WINDOW:DISPLAY:WIDTH:00000000000000001280\r\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\r\n" + tail),
                          (True, None))
+        interleaved = b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nCPU1:LINE\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
+        self.assertEqual(runner.evaluate_product("default", interleaved + tail), (True, None))
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
