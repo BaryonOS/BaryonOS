@@ -138,6 +138,10 @@ for this firmware configuration is still open.
 
 OVMF-COPYRIGHT is the Debian copyright file, kept for completeness; the OpenSSL part is under Apache-2.0, see OVMF-OpenSSL-LICENSE.txt
 
+`licenses\THIRD-PARTY-CRATES.txt` lists every third-party Rust crate compiled into the loader, the kernel
+and the embedded applications, with the licence the project uses for each and the full licence texts.
+It is checked by the packager against the same notice set.
+
 The source of the project code is the public repository https://github.com/BaryonOS/BaryonOS at the
 commit recorded as `source_commit` in `manifest.json`.
 

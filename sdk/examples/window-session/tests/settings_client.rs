@@ -393,6 +393,106 @@ fn reduced_motion_toggles_on_and_off_through_the_service() {
     }
 }
 
+/// The exact keys tools/run_materiaal_cold.py sends (QMP qcodes f3, i, n, s,
+/// ret, tab x9, ret, tab x5, ret) after the boot GET found no saved record:
+/// language-independent Tab/Enter navigation to Accessibility, then Motion.
+#[test]
+fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
+    let mut shell = Shell::new(false);
+    assert_eq!(shell.settings_report(), 0);
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    assert_eq!(
+        shell.settings_report(),
+        0,
+        "nothing is shown before a reply"
+    );
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(
+        &mut shell,
+        &frame,
+        DEFAULTED,
+        encode(proto::defaults())
+    ));
+    assert_eq!(
+        shell.settings_report(),
+        encode(proto::defaults()) | settings::SHOWN | settings::SHOWN_DEFAULTED
+    );
+    let tab = |n| core::iter::repeat_n(PhysicalKey::Tab, n);
+    let keys = [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+    ]
+    .into_iter()
+    .chain([PhysicalKey::Enter])
+    .chain(tab(9))
+    .chain([PhysicalKey::Enter])
+    .chain(tab(5))
+    .chain([PhysicalKey::Enter]);
+    for k in keys {
+        key(&mut shell, k);
+    }
+    let (set, frame) = request(&mut shell);
+    // The shell has no System theme: the default record is written as Dark.
+    let off = record(RecordTheme::Dark, 100, false, Contrast::Standard);
+    assert_eq!((set.op, set.value), (proto::OP_SET, off));
+    assert!(shell.reduced_motion, "not before COMMITTED");
+    assert!(deliver(&mut shell, &frame, COMMITTED, off));
+    assert!(!shell.reduced_motion);
+    assert_eq!(shell.settings_report(), off | settings::SHOWN);
+    // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
+    // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
+    // to its last row, Restart. Only the final Enter issues a command; init
+    // turns it into a machine reset, not a group reconstruction.
+    let restart = [
+        PhysicalKey::Escape,
+        PhysicalKey::Menu,
+        PhysicalKey::Up,
+        PhysicalKey::Enter,
+    ];
+    let commands = restart.map(|k| {
+        let event = KeyboardEvent {
+            key: k,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        shell.key(event, D.0, D.1, D.2).command
+    });
+    assert_eq!(
+        commands,
+        [
+            Command::None,
+            Command::None,
+            Command::None,
+            Command::Restart
+        ]
+    );
+    assert_eq!(shell.page(), Page::Session);
+    assert!(
+        shell.take_settings_request().is_none(),
+        "restart writes nothing"
+    );
+}
+
+#[test]
+fn failed_or_foreign_replies_never_change_the_report() {
+    let mut shell = connected(COMMITTED, committed_light());
+    let shown = committed_light() | settings::SHOWN;
+    assert_eq!(shell.settings_report(), shown);
+    for status in [FAILED, REJECTED, UNAVAILABLE] {
+        click_motion(&mut shell);
+        let (_, frame) = request(&mut shell);
+        assert!(!shell.settings_reply(PID + 1, 0, proto::TAG, &reply(&frame, COMMITTED, 0)));
+        assert!(deliver(&mut shell, &frame, status, committed_light()));
+        assert_eq!(shell.settings_report(), shown, "{status}");
+        if let Some(frame) = shell.take_settings_request() {
+            assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+        }
+    }
+    assert_eq!(shell.settings_report(), shown);
+}
+
 #[test]
 fn without_a_confirmed_record_a_change_refreshes_instead_of_overwriting() {
     let mut shell = connected(UNAVAILABLE, 0);

@@ -51,11 +51,14 @@ PACKAGE_FILES = (
     ("tools/windows-qemu/README.md", "README.md"),
 )
 # OVMF-only bundle (docs/legal/j20-d2-distribution-repair.md): no SeaBIOS bytes, so the
-# edk2 and OpenSSL licence texts are the firmware notices. Each must match the notice set.
+# edk2 and OpenSSL licence texts are the firmware notices. The crate notices cover every third-party
+# Rust crate linked into the loader, kernel and embedded user ELFs (tools/crate_notices.py checks
+# that inventory against the link sets). Each text must match its sha256 in the notice set.
 NOTICE_SET = "docs/legal/j20-d2-notice-set.json"
-OVMF_NOTICES = (
+LEGAL_NOTICES = (
     ("j20-ovmf-edk2-License.txt", "licenses/OVMF-edk2-License.txt"),
     ("j20-ovmf-openssl-LICENSE.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
+    ("j20-crate-notices.txt", "licenses/THIRD-PARTY-CRATES.txt"),
 )
 GRAPHICS_FILES = (
     ("ui/graphics/THIRD-PARTY.md", "licenses/OpenSans-NOTICE.md"),
@@ -196,18 +199,18 @@ def validate_font_provenance() -> dict:
     return provenance
 
 
-def ovmf_notices() -> dict[str, bytes]:
-    """The OVMF licence texts, each bound to its sha256 in the legal notice set (fail closed)."""
+def legal_notices() -> dict[str, bytes]:
+    """The legal notice texts, each bound to its sha256 in the legal notice set (fail closed)."""
     notices = load_json(ROOT / NOTICE_SET, "notice set").get("notices")
     if not isinstance(notices, dict):
         raise ValueError("Notice set has no notices object")
     result = {}
-    for key, package_name in OVMF_NOTICES:
+    for key, package_name in LEGAL_NOTICES:
         record = notices.get(key)
         expected = record.get("sha256") if isinstance(record, dict) else None
-        data = regular_file(ROOT / "docs/legal" / key, f"OVMF notice {key}", MAX_LICENSE_BYTES).read_bytes()
+        data = regular_file(ROOT / "docs/legal" / key, f"Legal notice {key}", MAX_LICENSE_BYTES).read_bytes()
         if not isinstance(expected, str) or not HEX.fullmatch(expected) or hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError(f"OVMF notice differs from the notice set: {key}")
+            raise ValueError(f"Legal notice differs from the notice set: {key}")
         result[package_name] = data
     return result
 
@@ -243,7 +246,7 @@ def package_bundle(
 ) -> dict:
     build, manifest = validate_build(build_directory, verify_source=verify_source)
     font = validate_font_provenance()
-    notices = ovmf_notices()
+    notices = legal_notices()
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite existing package: {output}")
     parent = Path(os.path.abspath(output.parent))
