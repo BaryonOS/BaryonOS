@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "49866b193c3bf556c1dc355a4de117f518f2ac48",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/m6a-flush-deadline",
+  "task": "Fix the hosted M6a milestone-acceptance (writable) panic with the same bounded FLUSH deadline as M6b (owner decision 17 Dec 2026, option A).",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. Cause: M6a gave every operation one 20-tick (200 ms) deadline, and a FLUSH on the writeback volume waits for the host fdatasync. Hosted runs failed with M2:PANIC_LINE 967 (the -16 timeout assertion in kernel/src/m2/m3/m6.rs) on a PR run and on a merge-queue run of main. An injected 300 ms fdatasync delay reproduced that exact signature in local QEMU TCG (pc-q35-8.2); QEMU calls fdatasync only for FLUSH on cache=writeback. FLUSH now has FLUSH_TIMEOUT = 200 ticks, as in M6b. Read, write and reset deadlines, the fault cases and the oracles are unchanged, and case 7 (a FLUSH that never completes) now asserts that it timed out only after FLUSH_TIMEOUT. Local: normal passes with 300 ms (twice) and 1 s delays and without delay; flush-timeout, write-timeout, reset-timeout and used-flush pass. Hosted evidence is the milestone-acceptance (writable) run on this branch."
+}
