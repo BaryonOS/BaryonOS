@@ -2,8 +2,9 @@
 """Cold reopen of ordinary Materiaal, or opt-in packaged product UI persistence.
 
 Settings profiles (676-sector volume grant, #1198 part D) also turn reduced
-motion off through the ordinary Settings UI in boot 1 and require boot 2's
-shell to show that record, read back by the settings service from domain 2."""
+motion off and select the Contrast theme through the ordinary Settings UI in
+boot 1, and require boot 2's shell to show that record, read back by the
+settings service from domain 2, and to paint its Settings panel in contrast."""
 from __future__ import annotations
 
 import argparse
@@ -59,11 +60,26 @@ SETTINGS_OBJECTS = tuple(volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + sl
 # and the record the Motion control then saves: the shell has no System theme, so Dark.
 SETTINGS_DEFAULT = settings_oracle.settings_value(0, True, 100)
 SETTINGS_MOTION_OFF = settings_oracle.settings_value(2, False, 100)
-SETTINGS_BOOT_1 = (SETTINGS_DEFAULT | SETTINGS_SHOWN | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF | SETTINGS_SHOWN)
-SETTINGS_BOOT_2 = (SETTINGS_MOTION_OFF | SETTINGS_SHOWN,)
-# Desktop F3 search "ins" opens Settings; Tab/Enter reach Accessibility, then its Motion control
-# (pinned by sdk/examples/window-session/tests/settings_client.rs).
-SETTINGS_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 5, "ret")
+# The Theme control then cycles Dark -> Light -> Contrast; Contrast is stored as Dark + high contrast.
+SETTINGS_LIGHT = settings_oracle.settings_value(1, False, 100)
+SETTINGS_CONTRAST = settings_oracle.settings_value(2, False, 100, 1)
+SETTINGS_BOOT_1 = tuple(word | SETTINGS_SHOWN for word in (
+    SETTINGS_DEFAULT | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF, SETTINGS_LIGHT, SETTINGS_CONTRAST))
+SETTINGS_BOOT_2 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
+# Desktop F3 search "ins" opens Settings; Tab/Enter reach Accessibility, then its Motion control;
+# Up focuses Theme and each Enter advances it once (pinned by
+# sdk/examples/window-session/tests/settings_client.rs). Boot 2 reopens Accessibility only.
+SETTINGS_REOPEN_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret")
+SETTINGS_KEYS = (*SETTINGS_REOPEN_KEYS, *("tab",) * 5, "ret")
+SETTINGS_THEME_KEYS = (("up", "ret"), ("ret",))
+# Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
+# dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white). The box
+# around the untouched default pointer at (640,360) is excluded.
+SETTINGS_PANEL = (160, 44, 1120, 720)
+SETTINGS_POINTER = (600, 320, 720, 460)
+# A pane column right of every control: a partial repaint leaves app pixels in it.
+SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
+DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
 
 
@@ -328,6 +344,38 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False) ->
             "editor_observed": editor, "editor_text_ink_pixels": ink}
 
 
+def product_settings_frame(raw: bytes, *, contrast: bool) -> dict:
+    """Observe which palette the shell paints its Settings panel in. Black alone is not
+    contrast (a blank frame is black too): contrast needs white ink and no dark surface,
+    dark needs its token surfaces and no black. Palette state, not visual acceptance."""
+    result = preview.verify_frame(raw, (1280, 720))
+    width, _, pixels = preview.ppm(raw)
+    left, top, right, bottom = SETTINGS_PANEL
+    counts = {"black": 0, "white": 0, "dark": 0, "total": 0}
+    for y in range(top, bottom):
+        row = pixels[(y * width + left) * 3:(y * width + right) * 3]
+        for x in range(left, right):
+            if SETTINGS_POINTER[0] <= x < SETTINGS_POINTER[2] and SETTINGS_POINTER[1] <= y < SETTINGS_POINTER[3]:
+                continue
+            color = row[(x - left) * 3:(x - left) * 3 + 3]
+            counts["total"] += 1
+            counts["black"] += color == b"\0\0\0"
+            counts["white"] += color == b"\xff\xff\xff"
+            counts["dark"] += color in DARK_SURFACES
+    pane = b"\0\0\0" if contrast else b"\x12\x16\x2a"
+    at = SETTINGS_PANE_COLUMN * 3
+    if any(pixels[y * width * 3 + at:y * width * 3 + at + 3] != pane for y in range(*SETTINGS_PANE_ROWS)):
+        raise ValueError("Product Settings panel is not painted completely")
+    if contrast:
+        if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
+            raise ValueError("Product Settings panel is not painted in the contrast theme")
+    elif counts["dark"] * 10 < counts["total"] * 6 or counts["black"] * 100 > counts["total"]:
+        raise ValueError("Product Settings panel is not painted in the dark theme")
+    return {**result, "settings_contrast": contrast, "settings_panel_pixels": counts["total"],
+            "settings_black_pixels": counts["black"], "settings_white_pixels": counts["white"],
+            "settings_dark_surface_pixels": counts["dark"]}
+
+
 def product_search_frame(raw: bytes, *, matched: bool) -> dict:
     """Observe the actual product result area before any Enter/open action.
 
@@ -406,9 +454,10 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
         scope = volume_disk.scope_for(manifest["kernel_feature"])
         settings = scope == volume_disk.VOLUME_SECTORS_V4
-        report["settings_scope"] = ("Settings profile: boot 1 turns reduced motion off through the ordinary "
-                                    "Settings UI and the service saves it in volume domain 2; boot 2's shell "
-                                    "shows that record before input" if settings else "No settings service")
+        report["settings_scope"] = ("Settings profile: boot 1 turns reduced motion off and selects the Contrast "
+                                    "theme through the ordinary Settings UI and the service saves it in volume "
+                                    "domain 2; boot 2's shell shows that record before input and paints its "
+                                    "Settings panel in contrast" if settings else "No settings service")
         report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
@@ -505,7 +554,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                               "sha256": digest, "qmp_index": len(control.trace), "elapsed_s": time.monotonic() - start}
                     entry["stages"].append(record)
                     try:
-                        if stage in ("search-empty", "search-match"):
+                        if stage.startswith("settings-"):
+                            record.update(product_settings_frame(raw, contrast=stage != "settings-dark"))
+                        elif stage in ("search-empty", "search-match"):
                             record.update(product_search_frame(raw, matched=stage == "search-match"))
                         else:
                             record.update(product_frame(raw, editor=stage != "ready", content=stage in ("reopened", "saved")))
@@ -581,13 +632,26 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         if settings_progress(observe(), SETTINGS_BOOT_1) != 1:
                             raise ValueError("Product settings changed before the settings input")
                         entry["settings_input_s"] = time.monotonic() - start
-                        for code in SETTINGS_KEYS:
-                            keys(code)
-                        while (settings_progress(observe(), SETTINGS_BOOT_1) < 2
-                               or settings_markers(observe())[1] <= served):
-                            pause(0.05)
-                        entry["settings_confirmed_s"] = time.monotonic() - start
+                        # Each Enter waits for its confirmed reply: a change while a SET is in
+                        # flight would be dropped.
+                        for step, codes in enumerate((SETTINGS_KEYS, *SETTINGS_THEME_KEYS), 2):
+                            for code in codes:
+                                keys(code)
+                            while (settings_progress(observe(), SETTINGS_BOOT_1) < step
+                                   or settings_markers(observe())[1] <= served):
+                                pause(0.05)
+                            served = settings_markers(observe())[1]
+                            if step == 2:
+                                entry["settings_confirmed_s"] = time.monotonic() - start
+                                screenshot("settings-dark")
+                        entry["settings_contrast_confirmed_s"] = time.monotonic() - start
+                        screenshot("settings-contrast")
                         pause(0.25)
+                    if settings and boot_number == 2:
+                        # The read-back record must also be applied: reopen it without a change.
+                        for code in SETTINGS_REOPEN_KEYS:
+                            keys(code)
+                        screenshot("settings-reopened")
                     control.command("quit")
                     entry["raw_qemu_exit"] = process.wait(timeout=max(0.1, deadline - time.monotonic()))
                 if entry["raw_qemu_exit"] != 0 or time.monotonic() >= deadline:
@@ -606,7 +670,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 previous = verify_product_disk(disk, previous, acks[0], expected, scope)
                 preview.publish_json(boot / "disk-check.json", previous)
                 if settings:
-                    entry["settings_disk"] = verify_settings_disk(previous, SETTINGS_MOTION_OFF, settings_state)
+                    entry["settings_disk"] = verify_settings_disk(previous, SETTINGS_CONTRAST, settings_state)
                     entry["settings_shown"] = list(expected_shown)
                     settings_state = previous
                 entry.update(passed=True, save_ack=acks[0], disk_after_sha256=hashlib.sha256(disk).hexdigest(),
