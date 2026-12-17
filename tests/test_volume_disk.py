@@ -401,6 +401,8 @@ class VolumeOracleTests(unittest.TestCase):
         lvm2 = {sector for name, signature in vd.FOREIGN_SIGNATURES.items() if name.startswith("lvm2")
                 for sector, offset, magic in signature if (offset, magic) == (0, b"LABELONE")}
         self.assertEqual(lvm2, {0, 1, 2, 3})
+        # The runner looks up the reported head word for every fixture it can serve.
+        self.assertEqual(set(vd.FOREIGN_SIGNATURES) - set(vd.HEAD_CODES), set())
 
 
 if __name__ == "__main__":
