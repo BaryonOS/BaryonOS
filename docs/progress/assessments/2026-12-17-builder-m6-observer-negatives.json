@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "8129863ad78e352b59a0c6c5cab8b5fe3aca0ec3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/m6-observer-negatives",
+  "task": "Native negative block-observer cases for M6b and M6c (#1305)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. Twelve TEST-only native cases (six each for M6b and M6c) inject block syscalls from the object or catalog service while idle or beside its own live WRITE or FLUSH; the kernel must reject them without I/O (asserted per call against publications, completions and the live ticket) and report exact denial and rejected-call counts, and the normal scenario must still finish with a disk image identical to the normal case. Local evidence: all 12 observer cases plus normal and errors for both milestones passed natively with raw exit 33 and matching source hashes, CI's M6c smoke and the document-session step passed, and the M6b, M6c and M6d host suites passed. Limits: order, repeat-write and repeat-flush reach only the observer's no-active-request branch, which the errors case already reaches; the in-request order and repeat checks of the archived design remain uncovered; the cases are not yet in any hosted gate; no clippy job covers the kernel or probes."
+}

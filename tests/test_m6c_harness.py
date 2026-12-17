@@ -5,6 +5,7 @@ import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from run_m6c import BOOT, case_markers, execute, normal_success, unique_markers
+from m6_observer import OBSERVER_CASES
 
 
 class NativeHarness(unittest.TestCase):
@@ -18,6 +19,20 @@ class NativeHarness(unittest.TestCase):
         source = ('import sys,time,os; sys.stdout.write('+repr(output)+'); '
                   'sys.stdout.flush(); time.sleep('+repr(hold)+'); os._exit('+repr(status)+')')
         return execute([sys.executable,'-u','-c',source],dict(os.environ),cut=cut,timeout=timeout)
+
+    def test_observer_cases_require_exact_counts_and_no_io_marker(self):
+        for case, (denials, calls) in OBSERVER_CASES.items():
+            output = '\n'.join(case_markers(case)) + '\n'
+            self.assertTrue(normal_success(33, output, False, case), case)
+            proof = 'M6C:OBSERVER:INVALID_NO_IO:PASS\n'
+            for bad in (output.replace(proof, ''), output + proof,
+                        output.replace(f'M6C:OBSERVER:DENIALS:{denials}\n', f'M6C:OBSERVER:DENIALS:{denials + 1}\n'),
+                        output.replace(f'M6C:OBSERVER:INVALID_CALLS:{calls}\n', 'M6C:OBSERVER:INVALID_CALLS:0\n')):
+                self.assertFalse(normal_success(33, bad, False, case), case)
+            self.assertFalse(normal_success(0, output, False, case))
+            for other in ('normal', 'errors', *OBSERVER_CASES):
+                if other != case:
+                    self.assertFalse(normal_success(33, output, False, other), (case, other))
 
     def test_normal_requires_exact_order_exit_and_no_failure(self):
         output='\n'.join(case_markers('normal'))+'\n'
