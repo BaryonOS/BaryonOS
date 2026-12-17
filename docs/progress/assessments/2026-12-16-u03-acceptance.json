@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/u03-acceptance",
+  "task": "Builder: formal acceptance of U03 (Material from open to save) on hosted native evidence",
+  "previous_score": 46,
+  "summary": "49/100, +3: U03 accepted. Every element of the U03 acceptance text has hosted native evidence on main 4fe367e9 (native-window-session.yml push run 49891903876, job 153754846614): the write (11 phases), cold reopen (6), read-only service refusal (9) and client read-only mode (6) legs each pass with raw exit 33 on one disk lineage. The client read-only mode leg (#889, #902) closes the one element the 3 December pack left at host level, the read-only state visible before an action. Both read-only legs use TEST kernel features, and the ordinary product image does not yet offer a read-only document or share. Human understanding stays with U06. All evidence is emulated QEMU TCG; no physical or human evidence is claimed."
+}

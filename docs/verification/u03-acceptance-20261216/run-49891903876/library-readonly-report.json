@@ -1,0 +1,4392 @@
+{
+  "schema_version": 1,
+  "av_devices": false,
+  "passed": true,
+  "native_gate": false,
+  "smoke_only": false,
+  "recovery_handshake_only": false,
+  "clipboard_requested": false,
+  "clipboard_gate": false,
+  "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+  "workspace_requested": false,
+  "workspace_gate": false,
+  "leaf_loss_requested": false,
+  "leaf_loss_gate": false,
+  "document_tools_gate": false,
+  "document_menu_gate": false,
+  "pointer_leave_gate": false,
+  "app_high_contrast_gate": false,
+  "keyboard_window_move_gate": false,
+  "notification_panel_gate": false,
+  "window_states_gate": false,
+  "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
+  "source_fingerprint_version": 3,
+  "kernel_feature": "test-window-session-readonly",
+  "manifest": {
+    "schema_version": 1,
+    "profile": "test-window-session-readonly",
+    "kernel_feature": "test-window-session-readonly",
+    "loader_feature": "desktop-mode",
+    "source_fingerprint_version": 3,
+    "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+    "loader": {
+      "sha256": "ff8c46eb135f3b3c010fb4f2f53c4e1567d39576331b2c44fc6664adff8b83fe",
+      "format": "AMD64 PE32+",
+      "subsystem": "EFI_APPLICATION",
+      "imports": 0
+    },
+    "kernel": {
+      "sha256": "e03ce6d7accea64cf4e391eee0c989a48b1f2b27a8dfd6aa5311c618498877b1",
+      "entry": 33554432,
+      "segments": [
+        {
+          "flags": 5,
+          "offset": 4096,
+          "address": 33554432,
+          "filesz": 211247,
+          "memsz": 211247,
+          "page_start": 33554432,
+          "page_end": 33767424
+        },
+        {
+          "flags": 4,
+          "offset": 217088,
+          "address": 33767424,
+          "filesz": 2249019,
+          "memsz": 2249019,
+          "page_start": 33767424,
+          "page_end": 36020224
+        },
+        {
+          "flags": 6,
+          "offset": 2469888,
+          "address": 36020224,
+          "filesz": 1725584,
+          "memsz": 5481160,
+          "page_start": 36020224,
+          "page_end": 41504768
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": 0,
+          "flags": 0,
+          "size": 0
+        },
+        {
+          "name": ".text",
+          "type": 1,
+          "flags": 6,
+          "size": 211247
+        },
+        {
+          "name": ".rodata",
+          "type": 1,
+          "flags": 50,
+          "size": 2249019
+        },
+        {
+          "name": ".data",
+          "type": 1,
+          "flags": 3,
+          "size": 1725584
+        },
+        {
+          "name": ".bss",
+          "type": 8,
+          "flags": 3,
+          "size": 3752648
+        },
+        {
+          "name": ".symtab",
+          "type": 2,
+          "flags": 0,
+          "size": 10992
+        },
+        {
+          "name": ".shstrtab",
+          "type": 3,
+          "flags": 0,
+          "size": 52
+        },
+        {
+          "name": ".strtab",
+          "type": 3,
+          "flags": 0,
+          "size": 27237
+        }
+      ]
+    },
+    "sdk_runtime": false,
+    "document_session": false,
+    "materiaal": {
+      "passed": true,
+      "native_runtime_performed": false,
+      "probe_controller": false,
+      "apps": [
+        {
+          "name": "keyring-service",
+          "sha256": "c9159b58ed893070ccd1aa92ac52b42807d9f620bb64f53dfda5759894ccaa78",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1144,
+                "memsz": 1144,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073889280,
+                "offset": 12288,
+                "filesz": 2107,
+                "memsz": 2107,
+                "page_start": 1073889280,
+                "page_end": 1073893376
+              },
+              {
+                "flags": 5,
+                "address": 1073938432,
+                "offset": 16384,
+                "filesz": 78531,
+                "memsz": 78531,
+                "page_start": 1073938432,
+                "page_end": 1074020352
+              }
+            ]
+          }
+        },
+        {
+          "name": "volume-service",
+          "sha256": "37a45d6b0f833a7f7fa1f52b72d5b385778ce7e01d19ca15766c95c9ee691be6",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 54933,
+                "memsz": 54933,
+                "page_start": 1073741824,
+                "page_end": 1073799168
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 61440,
+                "filesz": 1096,
+                "memsz": 1096,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073889280,
+                "offset": 65536,
+                "filesz": 27760,
+                "memsz": 27760,
+                "page_start": 1073889280,
+                "page_end": 1073917952
+              }
+            ]
+          }
+        },
+        {
+          "name": "materiaal-app",
+          "sha256": "72f8dacb340ef9f6f921fa83dd88d4b6fe1a4984827767f4d31a6383f35f4f91",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 19,
+                "memsz": 19,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 421156,
+                "memsz": 421156,
+                "page_start": 1073938432,
+                "page_end": 1074360320
+              },
+              {
+                "flags": 6,
+                "address": 1074462720,
+                "offset": 434176,
+                "filesz": 200,
+                "memsz": 215704,
+                "page_start": 1074462720,
+                "page_end": 1074679808
+              },
+              {
+                "flags": 5,
+                "address": 1074724864,
+                "offset": 438272,
+                "filesz": 177923,
+                "memsz": 177923,
+                "page_start": 1074724864,
+                "page_end": 1074905088
+              }
+            ]
+          }
+        },
+        {
+          "name": "input-source",
+          "sha256": "c26a98599346a005e6829d01798c542211a84a2bdabfec686d6093900a70f62d",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1088,
+                "memsz": 1088,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 1395,
+                "memsz": 1395,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 5,
+                "address": 1074069504,
+                "offset": 16384,
+                "filesz": 13029,
+                "memsz": 13029,
+                "page_start": 1074069504,
+                "page_end": 1074085888
+              }
+            ]
+          }
+        },
+        {
+          "name": "input-policy",
+          "sha256": "a50804c2aa0aac8c302062df845b6cc567cd0a6138095f7111ebf1a7cdc2847e",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1152,
+                "memsz": 1152,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 3748,
+                "memsz": 3748,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 5,
+                "address": 1074069504,
+                "offset": 16384,
+                "filesz": 28419,
+                "memsz": 28419,
+                "page_start": 1074069504,
+                "page_end": 1074098176
+              }
+            ]
+          }
+        },
+        {
+          "name": "window-init",
+          "sha256": "c76dec67609277c4cb4f1c865e8b8684a49f1b78491d620b23b5f86cc15a77a8",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 1184,
+                "memsz": 1184,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 16384,
+                "filesz": 56,
+                "memsz": 56,
+                "page_start": 1074790400,
+                "page_end": 1074794496
+              },
+              {
+                "flags": 5,
+                "address": 1090519040,
+                "offset": 20480,
+                "filesz": 15701,
+                "memsz": 15701,
+                "page_start": 1090519040,
+                "page_end": 1090535424
+              }
+            ]
+          }
+        },
+        {
+          "name": "window-compositor",
+          "sha256": "58e05c04c6f9fb0c05df65f82e537f8b6838b4071e7c0758828c33a3d152b7c7",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 464812,
+                "memsz": 464812,
+                "page_start": 1073938432,
+                "page_end": 1074405376
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 479232,
+                "filesz": 192,
+                "memsz": 7000196,
+                "page_start": 1074790400,
+                "page_end": 1081794560
+              },
+              {
+                "flags": 5,
+                "address": 1090519040,
+                "offset": 483328,
+                "filesz": 159251,
+                "memsz": 159251,
+                "page_start": 1090519040,
+                "page_end": 1090678784
+              }
+            ]
+          }
+        },
+        {
+          "name": "calculator-app",
+          "sha256": "7801faf7960c3d88bab728c247af5015b9d2546ef29556abd5eb6bb79666dd3c",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 19,
+                "memsz": 19,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 344640,
+                "memsz": 344640,
+                "page_start": 1073938432,
+                "page_end": 1074286592
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 360448,
+                "filesz": 208,
+                "memsz": 208,
+                "page_start": 1074790400,
+                "page_end": 1074794496
+              },
+              {
+                "flags": 5,
+                "address": 1075052544,
+                "offset": 364544,
+                "filesz": 86934,
+                "memsz": 86934,
+                "page_start": 1075052544,
+                "page_end": 1075142656
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "command": [
+    "/usr/bin/qemu-system-x86_64",
+    "-L",
+    ".",
+    "-machine",
+    "pc-q35-8.2",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "qemu64",
+    "-smp",
+    "1",
+    "-m",
+    "256M",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "file:serial.txt",
+    "-nic",
+    "none",
+    "-no-reboot",
+    "-device",
+    "VGA,vgamem_mb=16,romfile=VGA.rom",
+    "-qmp",
+    "stdio",
+    "-device",
+    "isa-debug-exit,iobase=0xf4,iosize=0x04",
+    "-drive",
+    "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+    "-drive",
+    "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+    "-drive",
+    "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+    "-object",
+    "rng-random,id=rng0,filename=/dev/urandom",
+    "-device",
+    "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+    "-drive",
+    "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+    "-device",
+    "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
+  ],
+  "switcher_requested": false,
+  "switcher_gate": false,
+  "scale": 1,
+  "viewport": [
+    1280,
+    720
+  ],
+  "session_route_requested": false,
+  "session_route_gate": false,
+  "library_requested": false,
+  "library_gate": false,
+  "library_cold": false,
+  "readonly_requested": true,
+  "readonly_gate": true,
+  "readonly_mode_requested": false,
+  "library_parent": null,
+  "readonly_parent": {
+    "volume_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+    "report_sha256": "026988599f9fefad587f2e5d852a85d6d4751f636fc21d87ceb0c945d24f588a",
+    "directory": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library/run/window-be7b8bfedc6b4141a424343d7b5925fb",
+    "qemu_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+    "qemu_implementation_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+    "command": [
+      "/usr/bin/qemu-system-x86_64",
+      "-L",
+      ".",
+      "-machine",
+      "pc-q35-8.2",
+      "-accel",
+      "tcg,thread=single",
+      "-cpu",
+      "qemu64",
+      "-smp",
+      "1",
+      "-m",
+      "256M",
+      "-nodefaults",
+      "-display",
+      "none",
+      "-monitor",
+      "none",
+      "-serial",
+      "file:serial.txt",
+      "-nic",
+      "none",
+      "-no-reboot",
+      "-device",
+      "VGA,vgamem_mb=16,romfile=VGA.rom",
+      "-qmp",
+      "stdio",
+      "-device",
+      "isa-debug-exit,iobase=0xf4,iosize=0x04",
+      "-drive",
+      "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+      "-drive",
+      "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+      "-drive",
+      "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+      "-object",
+      "rng-random,id=rng0,filename=/dev/urandom",
+      "-device",
+      "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+      "-drive",
+      "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+      "-device",
+      "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
+    ]
+  },
+  "native_scale200_gate": false,
+  "trusted_lock_gate": false,
+  "locked_f7_gate": false,
+  "run_directory": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1",
+  "qemu_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+  "immutable": {
+    "VGA.rom": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+    "OVMF_CODE.fd": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+    "bios-256k.bin": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+    "OVMF_VARS.template.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+    "esp/kernel.elf": "e03ce6d7accea64cf4e391eee0c989a48b1f2b27a8dfd6aa5311c618498877b1",
+    "esp/EFI/BOOT/BOOTX64.EFI": "ff8c46eb135f3b3c010fb4f2f53c4e1567d39576331b2c44fc6664adff8b83fe"
+  },
+  "phases": {
+    "readonly-list": {
+      "seconds": 12.125968166999996,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 3,
+          "FRAMES": 1,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 1,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 0,
+          "DRAFT_SUM": 0,
+          "OBJECT": 18446744073709551615,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "38cd5841eb72c39eef2bedd96e0e715704641eb48dbc0daa6cbaa8e5cab38138",
+      "oracle": "readonly-list",
+      "last_input_to_verified_app_image_s": 0.07667931100002079,
+      "last_input_kind": "pointer",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-opened": {
+      "seconds": 17.934735545999956,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 9,
+          "FRAMES": 2,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "6ef9739ae8398fd2f9086e235976f3dcde3425062301fa591227b720e6638e55",
+      "oracle": "readonly-opened",
+      "last_input_to_verified_app_image_s": 4.863927219000004,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-organize-denied": {
+      "seconds": 24.077163574999986,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 15,
+          "FRAMES": 3,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 5,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 1,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "13b8998f2d80cdc4682132dfa1e1fd13edeb048f7ef603014a1a1b2dc13d7ea4",
+      "oracle": "readonly-organize-denied",
+      "last_input_to_verified_app_image_s": 5.602348745000029,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-edited": {
+      "seconds": 29.220820062999962,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 18,
+          "FRAMES": 4,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 1,
+          "DRAFT_BYTES": 1,
+          "DRAFT_SUM": 12638214688346347271,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 1,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "0438b4c60478db6e2244f39da83420c62014c286a3dc80a533615306ae42483a",
+      "oracle": "readonly-edited",
+      "last_input_to_verified_app_image_s": 4.750584199000002,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-save-denied": {
+      "seconds": 31.80358567600001,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 19,
+          "FRAMES": 5,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 1,
+          "DRAFT_BYTES": 1,
+          "DRAFT_SUM": 12638214688346347271,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 2,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "c5cc8ce7e29e9b372111b0413f48b2e5d4ea4a79df6b766aa186ce88950c6862",
+      "oracle": "readonly-save-denied",
+      "last_input_to_verified_app_image_s": 2.581280579999998,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-restored": {
+      "seconds": 53.271811568999965,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 119,
+          "FRAMES": 6,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 2,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "17da64d113cdc48e1331074c84fd3bd9377a1b6ac3946a033f60f9bca88a9e50",
+      "oracle": "readonly-restored",
+      "last_input_to_verified_app_image_s": 1.3400082869999892,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-renamed": {
+      "seconds": 55.973665659000005,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 129,
+          "FRAMES": 7,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 1,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 2,
+          "PROBES": 3,
+          "BATCH_TICKS": 4
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "859b2078985d1a86401ec11ec41586f2e44d5ef893ff6613f078e327ab411be5",
+      "oracle": "readonly-renamed",
+      "last_input_to_verified_app_image_s": 1.7680379739999807,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-rename-save-denied": {
+      "seconds": 58.55310642799998,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 130,
+          "FRAMES": 8,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 1,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 3,
+          "PROBES": 3,
+          "BATCH_TICKS": 4
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "4da0a5c1def79e9b4ef1d5dfb57f0e196474a8aba460f7e167b53d6a7493a8be",
+      "oracle": "readonly-rename-save-denied",
+      "last_input_to_verified_app_image_s": 2.575560494000001,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-rename-restored": {
+      "seconds": 61.04389243099996,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 143,
+          "FRAMES": 9,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 3,
+          "PROBES": 3,
+          "BATCH_TICKS": 5
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "17da64d113cdc48e1331074c84fd3bd9377a1b6ac3946a033f60f9bca88a9e50",
+      "oracle": "readonly-rename-restored",
+      "last_input_to_verified_app_image_s": 1.1896075090000409,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    }
+  },
+  "boot_milestone_observations": {
+    "firmware_exit": {
+      "first_observed_seconds": 1.773894074999987,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "kernel_entry": {
+      "first_observed_seconds": 1.7738998819999665,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "kernel_memory_ready": {
+      "first_observed_seconds": 2.1190597529999877,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "process_manifest_ready": {
+      "first_observed_seconds": 2.627083870999968,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "required_services_ready": {
+      "first_observed_seconds": 3.72642652899998,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "calculator_complete_frame": {
+      "first_observed_seconds": 7.840755772999955,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "material_complete_frame": {
+      "first_observed_seconds": 11.198709065000003,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    }
+  },
+  "qemu_implementation": {
+    "path": "/usr/bin/qemu-system-x86_64",
+    "sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854"
+  },
+  "raw_qemu_exit": 33,
+  "volume_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+  "readonly_oracle": {
+    "counters": {
+      "WINDOW:BLOCK:FLUSHES": 0,
+      "WINDOW:BLOCK:WRITES": 0,
+      "WINDOW:VOLUME:COMMITS": 0,
+      "WINDOW:VOLUME:READ_ONLY": 1,
+      "WINDOW:VOLUME:REJECTED": 3,
+      "WINDOW:VOLUME:UNCERTAIN": 0,
+      "WINDOW:VOLUME:UNKNOWN": 0
+    },
+    "disk_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+    "denied_errors": 3
+  },
+  "oracle": {
+    "kind": "host-rendered real Controller/Frame oracle; not native execution",
+    "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+    "source_fingerprint_version": 3,
+    "generator_command": [
+      "cargo",
+      "+1.100.0",
+      "test",
+      "--offline",
+      "--locked",
+      "--manifest-path",
+      "/home/runner/work/BaryonOS/BaryonOS/ui/native/Cargo.toml",
+      "--test",
+      "library_native_fixture",
+      "--",
+      "native_readonly_refusal_oracles",
+      "--nocapture"
+    ],
+    "generator_commands": [
+      [
+        "cargo",
+        "+1.100.0",
+        "test",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "/home/runner/work/BaryonOS/BaryonOS/ui/native/Cargo.toml",
+        "--test",
+        "library_native_fixture",
+        "--",
+        "native_readonly_refusal_oracles",
+        "--nocapture"
+      ]
+    ],
+    "clipboard_oracles": false,
+    "library_oracles": false,
+    "readonly_oracles": true,
+    "readonly_mode_oracles": false,
+    "workspace_regions": {},
+    "window_move_offsets": {},
+    "scale": 1,
+    "viewport": [
+      1280,
+      720
+    ],
+    "generator_exit": 0,
+    "files_sha256": {
+      "880x510-readonly-list.ppm": "b7050bc59bbcf78e0bbd0995db6ade232817b53544f7198a90c21a3c3e5352bf",
+      "880x510-readonly-opened.ppm": "686a8bfe86c8eb9c807dbbb95a526dc11006144bfbed0ccab6bbc6469cdca953",
+      "880x510-readonly-organize-denied.ppm": "e6a976e0f6791e30573190aad4197569fb47554925b0f9548e2f6c24d5334e28",
+      "880x510-readonly-edited.ppm": "be8b5a570b40fc6d742687ce7c121c056da73a8a34f36ef83d1d00c24a0a5cc6",
+      "880x510-readonly-save-denied.ppm": "4b2366eec9e7c31e708561d793f99419afa7214f979917c0222fcbe0c3b0019a",
+      "880x510-readonly-restored.ppm": "4373ed837d02049b229adf70c2a0b3ad2ca9d3c282f56f4d95148db4f09d80b9",
+      "880x510-readonly-renamed.ppm": "ffbf295844dbae48d4a85df3affd80f5e8a215fcf4021a4c288eb5f40dfd9abe",
+      "880x510-readonly-rename-save-denied.ppm": "a8ead2eeda192428b792d6c7d461abbec4319b2f8336386e55b27021c492dfe3",
+      "880x510-readonly-rename-restored.ppm": "4373ed837d02049b229adf70c2a0b3ad2ca9d3c282f56f4d95148db4f09d80b9"
+    }
+  },
+  "duration_s": 61.666841309999995,
+  "serial_sha256": "811e1ce8f7ecb6fcbf3c5e2a90e0355fef062f5a8c58a618a2bfafd6ec8b119d",
+  "qmp_trace": [
+    {
+      "request": {
+        "execute": "qmp_capabilities",
+        "id": 1
+      },
+      "response": {
+        "return": {},
+        "id": 1
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 2,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            },
+            {
+              "type": "rel",
+              "data": {
+                "axis": "y",
+                "value": 50
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 2
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 3,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 3
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 4,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 4
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 5,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 5
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 6,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 6
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 7,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 7
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 8,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 8
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 9,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 9
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 10,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 10
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 11,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 11
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 12,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 12
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 13,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 13
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 14,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 14
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 15,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 12
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 15
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 16,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 16
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 17,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "f"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 17
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 18,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 18
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 19,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 19
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 20,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 20
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 21,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 21
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 22,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 22
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 23,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 23
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 24,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "g"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 24
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 25,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "shift"
+            },
+            {
+              "type": "qcode",
+              "data": "w"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 25
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 26,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 26
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 27,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 27
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 28,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "k"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 28
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 29,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 29
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 30,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 30
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 31,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "esc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 31
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 32,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 32
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 33,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "x"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 33
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 34,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 34
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 35,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 35
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 36,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 36
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 37,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 37
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 38,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 38
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 39,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 39
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 40,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 40
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 41,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 41
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 42,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "w"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 42
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 43,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 43
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 44,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 44
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 45,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "k"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 45
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 46,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 46
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 47,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 47
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 48,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 48
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 49,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 49
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 50,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 50
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 51,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "d"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 51
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 52,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 52
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 53,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 53
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 54,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "k"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 54
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 55,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "u"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 55
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 56,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 56
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 57,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 57
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 58,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 58
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 59,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 59
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 60,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "w"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 60
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 61,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 61
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 62,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 62
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 63,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 63
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 64,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 64
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 65,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 65
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 66,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "z"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 66
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 67,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 67
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 68,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 68
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 69,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 69
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 70,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "m"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 70
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 71,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 71
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 72,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 72
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 73,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 73
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 74,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "d"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 74
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 75,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 75
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 76,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 76
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 77,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 77
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 78,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 78
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 79,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 79
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 80,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 80
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 81,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 81
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 82,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 82
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 83,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 83
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 84,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 84
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 85,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 85
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 86,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 86
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 87,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 87
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 88,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 88
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 89,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 89
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 90,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 90
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 91,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 91
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 92,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 92
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 93,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 93
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 94,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "d"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 94
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 95,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "o"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 95
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 96,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "o"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 96
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 97,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 97
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 98,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 98
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 99,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "d"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 99
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 100,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 100
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 101,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 101
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 102,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "d"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 102
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 103,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "u"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 103
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 104,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 104
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 105,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 105
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 106,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 106
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 107,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 107
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 108,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 108
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 109,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "h"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 109
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 110,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 110
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 111,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 111
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 112,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 112
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 113,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "h"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 113
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 114,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "u"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 114
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 115,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 115
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 116,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 116
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 117,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "j"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 117
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 118,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 118
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 119,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 119
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 120,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "l"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 120
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 121,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 121
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 122,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "g"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 122
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 123,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 123
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 124,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 124
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 125,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "v"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 125
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 126,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "l"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 126
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 127,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 127
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 128,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "k"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 128
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 129,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 129
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 130,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "b"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 130
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 131,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 131
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 132,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "j"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 132
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 133,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "spc"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 133
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 134,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "z"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 134
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 135,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 135
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 136,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 136
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 137,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 137
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 138,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f2"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 138
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 139,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "shift"
+            },
+            {
+              "type": "qcode",
+              "data": "v"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 139
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 140,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 140
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 141,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "k"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 141
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 142,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 142
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 143,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "n"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 143
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 144,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "t"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 144
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 145,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 145
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 146,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 146
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 147,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 147
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 148,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 148
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 149,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 149
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 150,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 150
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 151,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f2"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 151
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 152,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "shift"
+            },
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 152
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 153,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 153
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 154,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 154
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 155,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 155
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 156,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "v"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 156
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 157,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 157
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 158,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 158
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 159,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 159
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 160,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "l"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 160
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 161,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "a"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 161
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 162,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "g"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 162
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 163,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 163
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 164,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly/run/window-6d7f97aac2b047a18ad453387906c6b1/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 164
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 165,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f10"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 165
+      }
+    }
+  ],
+  "material_max_batch_ticks": 5,
+  "qemu_host_cpu": {
+    "user_seconds": 61.14999999999999,
+    "system_seconds": 0.5499999999999999,
+    "scope": "POSIX reaped child CPU during this QEMU invocation; excludes host fixture generation, not guest CPU cycles or scanout latency"
+  }
+}

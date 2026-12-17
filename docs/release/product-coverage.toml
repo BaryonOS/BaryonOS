@@ -39,59 +39,57 @@ note = "the unchanged M1 driver; run_guest checks kernel and loader hashes, not 
 
 [[row]]
 criterion = "K02"
-scope = "partial"
-workflow = ".github/workflows/native-system.yml"
-job = "native-system"
-check = "native-system"
-runner = "tools/test_memory_system.py"
-kernel_feature = "native-memory"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m2"
 loader_feature = "none"
-feature_source = "tools/run_memory.py"
-machine_source = "tools/run_memory.py"
-manifest_checked = true
-machine = "pc-q35-8.2"
-cpu = "qemu64"
-smp = 1
-# The schema holds one size per row: run_memory.py also runs its "oom" case at 128 MiB.
-memory_mib = 256
-note = "the single-CPU M2 suite is not in CI; native-smp also runs milestone-m2 through test_smp.py"
-
-[[row]]
-criterion = "K03"
-scope = "partial"
-workflow = ".github/workflows/native-smp.yml"
-job = "experimental-m3-m4-smp"
-check = "experimental-m3-m4-smp"
-runner = "tools/test_smp.py"
-# test_smp.py runs the M3 isolation gate cases on milestone-m3 at 1 vCPU; its SMP stages are K06 work.
-kernel_feature = "milestone-m3"
-loader_feature = "none"
-feature_source = "tools/test_smp.py"
+feature_source = "tools/test_milestones.py"
 machine_source = "tools/run.py"
 manifest_checked = false
 machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = 1
 memory_mib = 256
-note = "the gate-case stages check kernel and loader hashes, not the manifest feature"
+note = "the full M2 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
+
+[[row]]
+criterion = "K03"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m3"
+loader_feature = "none"
+feature_source = "tools/test_milestones.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the full M3 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
 
 [[row]]
 criterion = "K04"
-scope = "partial"
-workflow = ".github/workflows/native-smp.yml"
-job = "experimental-m3-m4-smp"
-check = "experimental-m3-m4-smp"
-runner = "tools/test_smp.py"
-kernel_feature = "native-smp-m4"
-loader_feature = "smp-handoff"
-feature_source = "tools/test_smp.py"
-machine_source = "tools/run_smp_legacy.py"
-manifest_checked = true
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m4"
+loader_feature = "none"
+feature_source = "tools/test_milestones.py"
+machine_source = "tools/run.py"
+manifest_checked = false
 machine = "pc-q35-8.2"
 cpu = "qemu64"
-smp = 2
+smp = 1
 memory_mib = 256
-note = "test-m4-copy, wire, snapshot, handles and rights are not in CI"
+note = "the full M4 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
 
 [[row]]
 criterion = "K05"
@@ -321,6 +319,23 @@ cpu = "qemu64"
 smp = 1
 memory_mib = 256
 note = "normal-and-package boots the product profile itself, but only as a startup smoke"
+
+[[row]]
+criterion = "U03"
+scope = "full"
+workflow = ".github/workflows/native-window-session.yml"
+job = "native-window-session"
+check = "native-window-session (library)"
+runner = "tools/run_window_session.py"
+kernel_feature = "native-window-session-probe"
+loader_feature = "desktop-mode"
+machine_source = "tools/run_window_session.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "write and cold legs boot the probe; the two read-only legs build test-window-session-readonly and test-window-session-readonly-mode on top of it"
 
 [[row]]
 criterion = "N01"
