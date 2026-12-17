@@ -37,6 +37,14 @@ the service follows the carrier through syscall 0x74 (FR-R02 link cycle,
 one cycle only). no-nic: QEMU without any NIC (`-nic none`); the service must
 degrade instead of exiting (B C2 on #998): only the all-zero NIC=0 status
 record, no failure marker and QEMU still running after a 10 s settle.
+
+`--case relink` (#1198 part D, TEST kernel feature test-window-session-net-relink:
+the product net profile with the fault-injection compositor) is runner-stopped
+like the default case. Once the shell showed a settings reply, one QMP F12
+makes the compositor execute ud2 (FAULT_SLOT 4, vector 6); init rebuilds the
+group (RESTART_GENERATION 2) and the kernel relinks the surviving settings
+service to the new compositor, which must show the service record again from a
+new GET without any input. It is not the product image.
 """
 from __future__ import annotations
 import argparse
@@ -60,7 +68,8 @@ from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
-from run_net_link import check_qmp
+from run_net_link import LinkControl, check_qmp
+from run_settings import settings_value
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
@@ -68,9 +77,12 @@ from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, eva
 FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
-         "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
+         "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
+         "relink": ("test-window-session-net-relink",)}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
+# Runner-stopped like PRODUCT, but on a TEST image.
+STOPPED = (*PRODUCT, "relink")
 MODES = {"resolve": 16, "link": 12}
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
@@ -130,6 +142,11 @@ OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496,
            536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
 FIELD = re.compile(rb"WINDOWNET:(SERVICE|APP_A|APP_B):([0-9]{20}):([0-9]{20})\n")
 END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
+# relink: the compositor slot, ud2's vector, and the record its shell shows from the
+# empty disposable volume: service defaults with SHOWN|DEFAULTED (window-session settings::REPORT).
+RELINK_SLOT, RELINK_VECTOR, RELINK_GENERATION = 4, 6, 2
+RELINK_SHOWN = settings_value(0, True, 100) | 1 << 40 | 1 << 41
+RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b"NETLINK:EVENT:UP:%020d" % 3]
 
 
@@ -183,6 +200,55 @@ def link_order(serial: bytes) -> None:
     down, up = (serial.index(event) for event in LINK_EVENTS[1:])
     if not starts[0] < down < starts[1] < up < starts[2]:
         raise ValueError("status records and link edges are out of order")
+
+
+def relink_order(serial: bytes) -> None:
+    """One compositor fault after the shell showed the service record, one group
+    restart, then the surviving service serves the new compositor, whose shell
+    shows that record again. Only lines after RESTART_GENERATION count for it."""
+    lines = normalise_serial(serial).split(b"\n")[:-1]
+    marks = [(i, m[1].decode(), int(m[2])) for i, line in enumerate(lines)
+             if (m := RELINK_LINE.fullmatch(line))]
+
+    def values(name, lo=0, hi=len(lines)):
+        return [v for i, n, v in marks if n == "WINDOW:" + name and lo <= i < hi]
+
+    def first(name, value):
+        return next(i for i, n, v in marks if n == "WINDOW:" + name and v == value)
+
+    if values("FAULT_SLOT") != [RELINK_SLOT] or values("FAULT_VECTOR") != [RELINK_VECTOR]:
+        raise ValueError("expected exactly one compositor ud2 fault")
+    if values("RESTART_GENERATION") != [RELINK_GENERATION]:
+        raise ValueError("expected exactly one group restart")
+    if values("EXIT_SLOT") or values("INVALID_RETURN_SLOT") or values("SETTINGS:ENDED"):
+        raise ValueError("a process other than the compositor ended (the settings service must survive)")
+    restart, fault = first("RESTART_GENERATION", RELINK_GENERATION), first("FAULT_SLOT", RELINK_SLOT)
+    before, after = values("SETTINGS:SHOWN", 0, restart), values("SETTINGS:SHOWN", restart + 1)
+    if not set(before) | set(after) <= {0, RELINK_SHOWN}:
+        raise ValueError("a shell showed a record other than the service's")
+    if RELINK_SHOWN not in before or first("SETTINGS:SHOWN", RELINK_SHOWN) > fault:
+        raise ValueError("the fault preceded the first shown service record")
+    if RELINK_SHOWN not in after:
+        raise ValueError("the restarted compositor never showed the service record")
+    served = values("SETTINGS:SERVED", 0, restart)
+    if not served or max(values("SETTINGS:SERVED", restart + 1), default=0) <= served[-1]:
+        raise ValueError("the service served no request after the restart")
+    serving = values("SETTINGS:SERVING")
+    if 1 not in serving or any(v != 1 for v in serving[serving.index(1):]) \
+            or values("SETTINGS:SERVING", restart + 1) == []:
+        raise ValueError("the settings service did not keep serving across the restart")
+
+
+def check_fault(control: dict | None) -> None:
+    """Exactly one runner F12 through the private QMP socket, nothing else."""
+    if not isinstance(control, dict) or len(control.get("actions") or []) != 1:
+        raise ValueError("no single QMP F12 evidence")
+    trace = control.get("trace") or []
+    exchanges = [(entry["request"].get("execute"), entry["request"].get("arguments"), entry["response"].get("return"))
+                 for entry in trace]
+    key = {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1}
+    if [e[0] for e in exchanges] != ["qmp_capabilities", "send-key"] or exchanges[1][1:] != (key, {}):
+        raise ValueError("QMP trace differs from one F12")
 
 
 def apps_ready(serial: bytes) -> bool:
@@ -254,7 +320,13 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         tpm_outcome(serial, tpm_option)
     except ValueError as error:
         return False, str(error)
-    if case == "default":
+    if case == "relink":
+        try:
+            check_fault(link_control)
+            relink_order(serial)
+        except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
+            return False, f"{type(error).__name__}: {error}"
+    if case in ("default", "relink"):
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
@@ -423,17 +495,17 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                            + "serial=NOS-SYSTEM-TEST")]
-    if case in ("default", "product-link"):
+    if case in ("default", "product-link", "relink"):
         command += NETWORK
     elif case == "no-nic":
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", "product-link"):
+    if case in ("link", "product-link", "relink"):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
-    if case not in PRODUCT:
+    if case not in STOPPED:
         return run_case(case, command, directory, env, timeout, parent_namespaces,
                         dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
                              machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
@@ -443,10 +515,12 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
                   machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
-                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC}[case],
-                  scope=PRODUCT_SCOPES[case], error=None, records=[], raw_qemu_exit=None)
+                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
+                            "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN}}[case],
+                  scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    control = ProductLinkHandshake(directory, time.monotonic() + timeout) if case == "product-link" else None
+    control = {"product-link": ProductLinkHandshake, "relink": RelinkFault}.get(case)
+    control = control(directory, time.monotonic() + timeout) if control else None
     start = time.monotonic()
     deadline = start + timeout
     settled = None
@@ -554,6 +628,40 @@ class ProductLinkHandshake(LinkHandshake):
             self.phase = "done"
 
 
+class RelinkFault:
+    """relink poll hook: one QMP F12 once a shell showed the service record;
+    only the fault-injection compositor turns it into ud2."""
+
+    def __init__(self, run_dir, deadline, connect=None):
+        self.run_dir, self.deadline = run_dir, deadline
+        self.connect = connect or LinkControl._connect
+        self.qmp = self.directory = None
+        self.actions, self.started = [], time.monotonic()
+
+    def __call__(self, serial, process):
+        shown = re.search(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % RELINK_SHOWN, serial, re.M)
+        if self.actions or shown is None:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        reply = self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
+        if reply != {}:
+            raise RuntimeError(f"unexpected send-key reply {reply!r}")
+        self.actions.append(dict(key="f12", completed_s=round(time.monotonic() - self.started, 3)))
+
+    def close(self):
+        try:
+            if self.qmp is not None:
+                self.qmp.close()
+        finally:
+            if self.directory is not None:
+                os.close(self.directory)
+                self.directory = None
+
+    def evidence(self):
+        return dict(kind="QMP send-key F12; private unix socket in the run directory",
+                    trace=list(self.qmp.trace) if self.qmp is not None else [], actions=list(self.actions))
+
+
 SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profile network service and two IPC-only "
                      "clients on libslirp in a private loopback-only namespace; one positive and two uncached NXDOMAIN "
                      "resolution through the scripted resolver, one refused client; kernel-ended (raw exit 33); "
@@ -561,7 +669,11 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
           "link": "C4 TEST profile: the resolve profile plus one QMP set_link down/up of the libslirp netdev "
                   "(N02 box 6 client mode 12: withdrawal, re-lease, fresh resolution, one HTTP exchange to the "
                   "host-loopback oracle); kernel-ended (raw exit 33); no product image, no internet, no Wi-Fi, "
-                  "no hardware"}
+                  "no hardware",
+          "relink": "#1198 part D TEST profile: the product net session with the fault-injection compositor; "
+                    "one QMP F12 (ud2) after the shell showed the settings record, one group restart, the "
+                    "surviving settings service relinked to the new compositor, whose shell shows the record "
+                    "again from a new GET without input; runner-stopped; no product image, no hardware"}
 
 
 def run_case(case: str, command: list[str], directory: Path, env: dict, timeout: int,
@@ -631,7 +743,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
-                             "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
+                             "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
+                             "TEST compositor fault and settings relink, runner-stopped")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",

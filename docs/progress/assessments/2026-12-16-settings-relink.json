@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "54c1bb5692d9a48b4e3448ca589ea2913c99cb9e",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/settings-restart-1198",
+  "task": "Native evidence that the settings service is relinked to a new compositor after a compositor fault and group restart (#1198 part D, slice 3c).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. A TEST kernel profile test-window-session-net-relink builds the product net profile with the fault-injection compositor; the new relink case of run_window_session_net.py sends one F12 after the shell showed the settings service's reply and requires exactly one compositor fault and group restart, the settings service staying alive (SERVING 1, no ENDED), SERVED increasing after the restart and the new compositor showing the service record again without input. In local QEMU (TCG, pc-q35-8.2) at this commit the relink case passed in an independent lead run and in five worker runs, and the product default case still passed. It covers the defaults record on an empty disposable volume only, not a saved record, the product image or the warm reset of the ordinary-UI Restart; hosted CI has no relink leg yet."
+}
