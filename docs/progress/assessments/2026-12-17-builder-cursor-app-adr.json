@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
-  "source_commit": "64ec36e47605ce021fab47d940d9a83880aa73e8",
+  "source_commit": "505a7b360e36616393096497dc84b7a199fc694c",
   "assessment_basis": "parent_commit",
   "branch": "claude/cursor-app-adr",
-  "task": "Orbital v2 cursor slice 3: proposed ADR for app-requested cursor roles (#1286)",
+  "task": "Orbital v2 cursor slice 3: ADR for app-requested cursor roles, accepted with amendments and reviewed (#1286)",
   "previous_score": 49,
-  "summary": "No criterion changes and the score stays 49. Design only: a proposed ADR for one bounded SUR1 Cursor operation, with sender binding, surface-scoped application, compositor-owned roles and required negative tests. Nothing is implemented; it waits for the project owner's acceptance and an independent review."
+  "summary": "No criterion changes and the score stays 49. Design only: the project owner accepted ADR-CURSOR-APP-ROLE-20261217 with nine amendments, and an independent review's findings are incorporated (receiver opt-in, strict refusal semantics, per-pass scene-state precedence, damage ordering against floods, hidden drawn as default until slice 4). The implementation is a separate change; native evidence stays in slice 6."
 }
