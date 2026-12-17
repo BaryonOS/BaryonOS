@@ -106,17 +106,21 @@ def resolve(revision: str) -> str:
         if found.returncode or not COMMIT.fullmatch(found.stdout.strip()):
             raise RegistryError(f"{revision} does not exist")
         revision = found.stdout.strip()
-    subprocess.run([*GIT, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
-                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    return revision
+    peeled = subprocess.run([*GIT, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+                            cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    if not COMMIT.fullmatch(peeled):
+        raise RegistryError(f"{revision} is not a commit")
+    return peeled
 
 
 def blob(revision: str) -> str | None:
     """The registry at a resolved commit; None only when the commit lacks the file."""
-    present = subprocess.run([*GIT, "cat-file", "-e", f"{revision}:{REGISTRY}"], cwd=ROOT,
-                             stderr=subprocess.DEVNULL)
-    if present.returncode:
+    entry = subprocess.run([*GIT, "ls-tree", "--full-tree", revision, "--", REGISTRY], cwd=ROOT,
+                           check=True, capture_output=True, text=True).stdout.split()
+    if not entry:
         return None
+    if entry[0] != "100644" or entry[1] != "blob":  # a symlink's blob is its target text
+        raise RegistryError(f"{REGISTRY} must be a regular file, not mode {entry[0]}")
     data = subprocess.run([*GIT, "cat-file", "blob", f"{revision}:{REGISTRY}"], cwd=ROOT,
                           check=True, capture_output=True).stdout
     return decode(data)
@@ -149,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
                 head = blob(resolve(args.head))
             else:
                 path = ROOT / REGISTRY
+                if path.is_symlink() or (path.exists() and not path.is_file()):
+                    raise RegistryError(f"{REGISTRY} must be a regular file")
                 head = decode(path.read_bytes()) if path.exists() else None
             rows = check(head, blob(resolve(args.base)))
             print(f"release registry: {len(rows)} release(s), append-only against {args.base}")

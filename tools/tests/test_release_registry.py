@@ -195,6 +195,27 @@ class RegistryAtRevisions(unittest.TestCase):
         self.assertEqual(self.run_cli("check", "--base", "refs/heads/main"), 0)
         self.assertEqual(self.run_cli("check", "--base", base, "--head", "HEAD"), 1)
 
+    def test_a_symlinked_registry_is_refused(self):
+        # Fourth review: a symlink's blob is its target name, which can hold forged TOML.
+        base = self.commit(HEADER)
+        forged = HEADER + release(1, C)
+        (self.repo / "docs/release" / forged).write_text(HEADER, encoding="utf-8")
+        path = self.repo / rr.REGISTRY
+        path.unlink()
+        path.symlink_to(forged)
+        self.assertEqual(self.run_cli("check", "--base", base), 1)  # working tree
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "link")
+        self.assertEqual(self.run_cli("check", "--base", base, "--head", "refs/heads/main"), 1)
+        self.assertEqual(self.verify(self.git("rev-parse", "HEAD"), 1, C), 1)
+
+    def test_a_tag_object_resolves_to_its_commit(self):
+        rev = self.commit(HEADER + release(1, A))
+        self.git("tag", "-a", "-m", "t", "annotated", rev)
+        tag_object = self.git("rev-parse", "refs/tags/annotated")
+        self.assertNotEqual(tag_object, rev)
+        self.assertEqual(rr.resolve(tag_object), rev)
+
     def test_verify_refuses_an_entry_changed_before_the_merge(self):
         self.commit(HEADER)
         self.git("checkout", "-q", "-b", "pr")
