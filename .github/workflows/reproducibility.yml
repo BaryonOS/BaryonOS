@@ -61,6 +61,7 @@ jobs:
         uses: ./.github/actions/preserve-evidence
         with:
           job-status: ${{ job.status }}
+          full-evidence: "false"
           name: reproducibility-ubuntu-24-04
           path: build/reproducibility-ubuntu-24-04/
           required-paths: |
@@ -98,6 +99,7 @@ jobs:
         uses: ./.github/actions/preserve-evidence
         with:
           job-status: ${{ job.status }}
+          full-evidence: "false"
           name: reproducibility-ubuntu-26-04
           path: build/reproducibility-ubuntu-26-04/
           required-paths: |
@@ -139,6 +141,7 @@ jobs:
         uses: ./.github/actions/preserve-evidence
         with:
           job-status: ${{ job.status }}
+          full-evidence: "false"
           name: reproducibility-comparison
           path: build/reproducibility-comparison/
           required-paths: build/reproducibility-comparison/comparison.json
