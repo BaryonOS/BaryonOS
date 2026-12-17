@@ -27,14 +27,15 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     if count == 0 || count > 128 {
         return Err(b"GOP_MODE_COUNT");
     }
-    let (requested_width, requested_height) = if cfg!(feature = "desktop-hidpi") {
-        (1920, 1080)
+    let preferences: &[(u32, u32)] = if cfg!(feature = "desktop-hidpi") {
+        &boot_protocol::graphics::HIDPI_MODES
     } else if cfg!(feature = "desktop-mode") {
-        (1280, 720)
+        &boot_protocol::graphics::DESKTOP_MODES
     } else {
-        (800, 600)
+        &[(800, 600)]
     };
-    let mut selected = None;
+    // (rank, mode number) of the best approved mode seen so far.
+    let mut selected: Option<(usize, u32)> = None;
     for number in 0..count {
         let mut size = 0;
         let mut information = ptr::null_mut();
@@ -56,16 +57,24 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             unsafe { (fw.services().free_pool)(information.cast()) },
             b"GOP_FREE",
         )?;
-        if copy.version == 0
-            && copy.horizontal_resolution == requested_width
-            && copy.vertical_resolution == requested_height
-            && copy.pixel_format <= 1
-        {
-            selected = Some(number);
-            break;
+        if copy.version != 0 || copy.pixel_format > 1 {
+            continue;
+        }
+        let rank = boot_protocol::graphics::mode_rank(
+            preferences,
+            copy.horizontal_resolution,
+            copy.vertical_resolution,
+        );
+        if let Some(rank) = rank {
+            if selected.is_none_or(|(best, _)| rank < best) {
+                selected = Some((rank, number));
+            }
+            if rank == 0 {
+                break;
+            }
         }
     }
-    let selected = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
+    let (_, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
     // SAFETY: Mode came from bounded QueryMode, still before final map capture.
     check(
         unsafe { ((*protocol).set_mode)(protocol, selected) },

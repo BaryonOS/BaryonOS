@@ -119,9 +119,40 @@ impl FramebufferInfo {
     }
 }
 
+/// Owner-approved display modes (16 Dec 2026), best first. The first entry of
+/// each list is the mode the profile always used, so a display that offers it
+/// gets the same mode as before; one that lacks it boots in a smaller mode
+/// instead of failing. Larger modes need tested kernel buffers first.
+pub const DESKTOP_MODES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
+pub const HIDPI_MODES: [(u32, u32); 3] = [(1920, 1080), (1280, 720), (800, 600)];
+
+/// Rank of a firmware mode in `preferences` (0 is best), or `None` when the
+/// mode is not in the list. The loader keeps the lowest rank it sees.
+pub fn mode_rank(preferences: &[(u32, u32)], width: u32, height: u32) -> Option<usize> {
+    preferences.iter().position(|&mode| mode == (width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode_rank_prefers_the_profile_mode_and_falls_back_in_order() {
+        assert_eq!(mode_rank(&DESKTOP_MODES, 1280, 720), Some(0));
+        assert_eq!(mode_rank(&DESKTOP_MODES, 800, 600), Some(1));
+        assert_eq!(
+            mode_rank(&DESKTOP_MODES, 1920, 1080),
+            None,
+            "never above the profile mode"
+        );
+        assert_eq!(mode_rank(&HIDPI_MODES, 1920, 1080), Some(0));
+        assert_eq!(mode_rank(&HIDPI_MODES, 800, 600), Some(2));
+        assert_eq!(mode_rank(&HIDPI_MODES, 1024, 768), None);
+        // Every approved mode fits the framebuffer window at 4 bytes per pixel.
+        for &(w, h) in HIDPI_MODES.iter().chain(DESKTOP_MODES.iter()) {
+            assert!(u64::from(w) * u64::from(h) * 4 <= MAX_FRAMEBUFFER);
+        }
+    }
     fn header() -> BootInfo {
         BootInfo {
             magic: crate::MAGIC,
