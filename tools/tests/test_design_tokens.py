@@ -2,6 +2,7 @@
 reproducible from tracked source."""
 import copy
 import hashlib
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
 
-PINNED_SHA256 = "d4198e2202f6585c6a2bd01c5296392e10f5e298d3140f75eb218f345ebe2231"
+PINNED_SHA256 = "99846d9444b2be099b552bf1c9d217669c042197b8e88d4dbd0bff20b9392a7d"
 
 
 class DesignTokenGenerator(unittest.TestCase):
@@ -89,6 +90,24 @@ class DesignTokenGenerator(unittest.TestCase):
             stale.write_text(text.replace("0xFF070912", "0xFF070913"), encoding="utf-8")
             with mock.patch.object(gen, "RUST_OUTPUT", stale):
                 self.assertEqual(gen.main(["--check"]), 1)
+
+    def test_brand_colours_form_a_separate_group_per_theme_and_match_the_brand_mark(self):
+        text = gen.render_rust(self.source)
+        for theme, red in (("dark", "0xFFFF4A3D"), ("light", "0xFFD9342A"), ("contrast", "0xFFFF4A3D")):
+            module = text.split(f"pub mod {theme} {{", 1)[1].split("\n}\n", 1)[0]
+            semantic, brand = module.split("    pub mod brand {", 1)
+            self.assertNotIn("BRAND", semantic)  # no flat brand names beside the semantic roles
+            self.assertIn(f"        pub const NODE_RED: u32 = {red};", brand)
+            self.assertNotIn("PLACE_", brand.split("    }", 1)[0])
+        # The tokens are the mark's own colours: the generated SVGs and the token source agree.
+        blocks = gen.validate(self.source)
+        brand = {theme: {v.upper() for n, v in blocks[sel].items() if n.startswith(gen.BRAND_PREFIX)}
+                 for theme, sel in gen.THEME_SELECTORS.items()}
+        svg = gen.ROOT / "ui/design/brand"
+        hexes = lambda name: {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}", (svg / name).read_text())}
+        self.assertEqual(brand["dark"], hexes("mark-primary.svg"))
+        # mark-light.svg also holds its ground and an unused silver gradient; its bond is the ink.
+        self.assertEqual(brand["light"], hexes("mark-light.svg") - {"#F3F5F8", "#F4F6F9", "#D7DCE3", "#A7B0BC"})
 
     def test_rust_colour_conversion_rounds_alpha_half_up_and_skips_non_colours(self):
         self.assertEqual(gen.argb("#000"), 0xFF000000)

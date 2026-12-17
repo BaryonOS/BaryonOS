@@ -397,6 +397,16 @@ pub mod dark {
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFFF1F1F1;
     // Skipped: --material-kern-rim, --material-insp-bg, --material-tile-bg, --material-tile-rim
 
+    /// Brand identity colours: never a place, status or network signal.
+    pub mod brand {
+        pub const NODE_RED: u32 = 0xFFFF4A3D;
+        pub const NODE_GREEN: u32 = 0xFF33C46B;
+        pub const NODE_BLUE: u32 = 0xFF2585FF;
+        pub const BOND_HI: u32 = 0xFFF4F6F9;
+        pub const BOND_MID: u32 = 0xFFD7DCE3;
+        pub const BOND_LO: u32 = 0xFFA7B0BC;
+    }
+
     /// `[data-contrast="increased"]` overrides of this theme.
     pub mod contrast_increased {
         pub const COLOR_TEXT: u32 = 0xFFFFFFFF;
@@ -630,6 +640,16 @@ pub mod light {
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFF171717;
     // Skipped: --material-kern-rim, --material-tile-bg, --material-tile-rim
 
+    /// Brand identity colours: never a place, status or network signal.
+    pub mod brand {
+        pub const NODE_RED: u32 = 0xFFD9342A;
+        pub const NODE_GREEN: u32 = 0xFF14894A;
+        pub const NODE_BLUE: u32 = 0xFF1061D6;
+        pub const BOND_HI: u32 = 0xFF1A1F27;
+        pub const BOND_MID: u32 = 0xFF1A1F27;
+        pub const BOND_LO: u32 = 0xFF1A1F27;
+    }
+
     /// `[data-contrast="increased"]` overrides of this theme.
     pub mod contrast_increased {
         pub const COLOR_TEXT: u32 = 0xFF05080F;
@@ -754,4 +774,14 @@ pub mod contrast {
     pub const COLOR_NEUTRAL_FOCUS: u32 = 0xFFFFE34D;
     pub const COLOR_NEUTRAL_BLADE: u32 = 0xFFFFFFFF;
     // Skipped: --material-tile-rim
+
+    /// Brand identity colours: never a place, status or network signal.
+    pub mod brand {
+        pub const NODE_RED: u32 = 0xFFFF4A3D;
+        pub const NODE_GREEN: u32 = 0xFF33C46B;
+        pub const NODE_BLUE: u32 = 0xFF2585FF;
+        pub const BOND_HI: u32 = 0xFFF4F6F9;
+        pub const BOND_MID: u32 = 0xFFD7DCE3;
+        pub const BOND_LO: u32 = 0xFFA7B0BC;
+    }
 }

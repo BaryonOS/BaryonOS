@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "ee86086702d06b356082b94bcd61f90f49c2cc57",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-brand-colours",
+  "task": "B-ORBITAL-BRAND: formalise the project-owner decision of 17 December 2026 that separates brand identity colours from semantic system colours in Orbital v2, with brand tokens per theme, design-system section 22, ADR-ORBITAL-BRAND-COLOURS-20261217 and two Design Integrity Gate rules.",
+  "previous_score": 49,
+  "summary": "The token source gains a separate brand group per theme (generated into tokens.css and a brand module per theme in tokens.rs), DESIGN-SYSTEM.md section 22 defines the two colour groups with computed non-text contrast of at least 3.39:1, and the integrity gate gains brand-colour and brand-semantic rules with no baseline entries; every existing rule and count is unchanged. This is design-system and gate work without native screen evidence, so no criterion gains evidence and the score is unchanged."
+}

@@ -13,6 +13,9 @@ tracked product tree and counts, per file and rule:
   font-fallback       a Cargo.toml that links ui/graphics without its inter-atlas feature (the legacy
                       Open Sans atlas instead of the Orbital Inter face)
   native-colour       a raw 0xRRGGBB or 0xAARRGGBB literal in native UI Rust outside tokens.rs
+  brand-colour        a brand identity token (--brand-*, brand::, BRAND_*) outside the brand surfaces
+  brand-semantic      a semantic place, status or network colour token on a brand surface
+                      (ADR-ORBITAL-BRAND-COLOURS-20261217; DESIGN-SYSTEM.md section 22)
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
 a new file fails: that is a reintroduction. A lower count also fails until the baseline
@@ -50,6 +53,22 @@ TRIPLE = re.compile(r"\(\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-
 # Not a serial marker such as b"MATERIAAL:FAIL:" (a single colon follows the word there).
 GRAPHICS_DEP = re.compile(r'^[^#\n]*path\s*=\s*"[^"]*ui/graphics"[^\n]*$', re.M)
 LEGACY_SYMBOL = re.compile(r"\b(?:MATERIAAL|HIGH_CONTRAST)\b(?!:(?!:))")
+# Brand surfaces: exact files, or a directory that holds nothing but the mark or the cursor. Extending
+# this list is a reviewed gate change; the generated token files define both groups and are exempt.
+BRAND_SURFACES = (
+    "ui/design/brand/",
+    "ui/design/cursor/",
+    "ui/graphics/src/cursor.rs",
+    "ui/graphics/src/cursor_geometry.rs",
+    "ui/graphics/src/mark.rs",
+)
+BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|\bBRAND_[A-Z0-9]")
+SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
+                            r"|\b(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|\bCOLOR_(?:SUCCESS|WARNING|DANGER)\b")
+
+
+def brand_surface(path: str) -> bool:
+    return any(path.startswith(s) if s.endswith("/") else path == s for s in BRAND_SURFACES)
 
 
 def colours(text: str) -> set[str]:
@@ -86,6 +105,8 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             "legacy-symbol": len(LEGACY_SYMBOL.findall(text)) if path.endswith(".rs") else 0,
             "legacy-font": 0 if path in CANONICAL else text.count("Segoe"),
             "native-colour": len(RAW_COLOUR.findall(text)) if NATIVE_UI.match(path) and path not in CANONICAL else 0,
+            "brand-colour": 0 if path in CANONICAL or brand_surface(path) else len(BRAND_TOKEN.findall(text)),
+            "brand-semantic": len(SEMANTIC_TOKEN.findall(text)) if brand_surface(path) else 0,
         }
         for rule, n in counts.items():
             if n:

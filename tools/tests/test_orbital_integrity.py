@@ -51,6 +51,52 @@ class Scan(unittest.TestCase):
         self.assertEqual(found, {})
 
 
+class BrandColour(unittest.TestCase):
+    """Brand identity colours stay on brand surfaces; semantic colours stay off them."""
+
+    def found(self, files):
+        paths, read = tree(files)
+        return gate.scan(paths, read)
+
+    def test_a_brand_token_outside_the_brand_surfaces_fails(self):
+        found = self.found({
+            "ui/native/src/shell.rs": "let c = tokens::dark::brand::NODE_RED;",
+            "ui/design/system/components.css": ".ok { color: var(--brand-node-green); }",
+            "ui/graphics/src/cursor_theme.rs": "BRAND_NODE_BLUE",  # exact paths: not cursor*
+            "ui/design/brandx/a.svg": "var(--brand-bond-hi)",  # a directory entry is not a prefix match
+        })
+        self.assertEqual(found, {"brand-colour": {
+            "ui/native/src/shell.rs": 1, "ui/design/system/components.css": 1,
+            "ui/graphics/src/cursor_theme.rs": 1, "ui/design/brandx/a.svg": 1}})
+        self.assertEqual(len(gate.compare(found, {})), 4)
+
+    def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
+        self.assertEqual(self.found({
+            "ui/graphics/src/cursor.rs": "use crate::tokens::dark::brand; let r = brand::NODE_RED;",
+            "ui/graphics/src/cursor_geometry.rs": "// brand::BOND_HI",
+            "ui/graphics/src/mark.rs": "brand::NODE_GREEN",
+            "ui/design/cursor/generate_cursor.py": "fill = 'var(--brand-node-blue)'",
+            "ui/design/brand/mark.svg": "var(--brand-bond-lo)",
+            "ui/graphics/src/tokens.rs": "pub mod brand { pub const NODE_RED: u32 = 0; } PLACE_NAS",
+            "ui/design/system/tokens.css": "--brand-node-red: x; --place-nas: y;",
+        }), {})
+
+    def test_a_place_token_where_a_brand_token_would_go_is_not_a_brand_finding(self):
+        self.assertEqual(self.found({
+            "ui/native/src/files.rs": "let c = tokens::dark::PLACE_NAS; let d = COLOR_SUCCESS;",
+            "ui/design/system/components.css": ".nas { color: var(--place-nas); }",
+        }), {})
+
+    def test_a_semantic_token_on_a_brand_surface_fails_so_the_cursor_cannot_imply_place_or_status(self):
+        found = self.found({
+            "ui/graphics/src/cursor.rs": "let c = tokens::dark::PLACE_INTERNET; let s = COLOR_SUCCESS;",
+            "ui/graphics/src/mark.rs": "STATUS_BUSY NETWORK_ACTIVE",
+            "ui/design/cursor/a.svg": "var(--place-device) var(--color-danger) var(--network-line)",
+        })
+        self.assertEqual(found, {"brand-semantic": {
+            "ui/graphics/src/cursor.rs": 2, "ui/graphics/src/mark.rs": 2, "ui/design/cursor/a.svg": 3}})
+
+
 class Ratchet(unittest.TestCase):
     BASE = {"native-colour": {"a.rs": 3}, "legacy-font": {"b.svg": 1}}
 

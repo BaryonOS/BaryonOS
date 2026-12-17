@@ -125,6 +125,13 @@
   --place-nas: #5AA2FF;
   --place-internet: #FF5C50;
   --place-internet-line: rgba(255,93,80,.5);
+  /* Brand identity (not semantic; DESIGN-SYSTEM.md section 22): the three particles and the bond of the canonical full-colour mark. Never a signal for place, status, network, danger or success; always the bonded triad, never one particle alone. */
+  --brand-node-red: #FF4A3D;
+  --brand-node-green: #33C46B;
+  --brand-node-blue: #2585FF;
+  --brand-bond-hi: #F4F6F9;
+  --brand-bond-mid: #D7DCE3;
+  --brand-bond-lo: #A7B0BC;
   /* Materials: Kern (trusted surface; a trusted surface takes the OPPOSITE theme via data-theme, MF1), glass, launcher, inspector, Orbit, app tiles (MF9) */
   --material-kern-bg: #0B0E1B;
   --material-kern-tx: #EEF1F8;
@@ -224,6 +231,13 @@
   --place-nas: #1061D6;
   --place-internet: #CC3328;
   --place-internet-line: rgba(217,52,42,.5);
+  /* Brand identity (not semantic; DESIGN-SYSTEM.md section 22): the three particles and the bond of the canonical full-colour mark. Never a signal for place, status, network, danger or success; always the bonded triad, never one particle alone. */
+  --brand-node-red: #D9342A;
+  --brand-node-green: #14894A;
+  --brand-node-blue: #1061D6;
+  --brand-bond-hi: #1A1F27;
+  --brand-bond-mid: #1A1F27;
+  --brand-bond-lo: #1A1F27;
   /* Materials: Kern (trusted surface; a trusted surface takes the OPPOSITE theme via data-theme, MF1), glass, launcher, inspector, Orbit, app tiles (MF9) */
   --material-kern-bg: #EEF1F5;
   --material-kern-tx: #111726;
@@ -323,6 +337,13 @@
   --place-nas: #8EC5FF;
   --place-internet: #FF8A80;
   --place-internet-line: #FF8A80;
+  /* Brand identity (not semantic; DESIGN-SYSTEM.md section 22): the three particles and the bond of the canonical full-colour mark. Never a signal for place, status, network, danger or success; always the bonded triad, never one particle alone. */
+  --brand-node-red: #FF4A3D;
+  --brand-node-green: #33C46B;
+  --brand-node-blue: #2585FF;
+  --brand-bond-hi: #F4F6F9;
+  --brand-bond-mid: #D7DCE3;
+  --brand-bond-lo: #A7B0BC;
   /* Materials: Kern (trusted surface; a trusted surface takes the OPPOSITE theme via data-theme, MF1), glass, launcher, inspector, Orbit, app tiles (MF9) */
   --material-kern-bg: #000000;
   --material-kern-tx: #FFFFFF;

@@ -120,10 +120,14 @@ Open items from the review:
   interface heading.
 - Native: the wordmark is not part of the text atlas. A native lockup needs an
   outlined or pre-rendered asset per size.
-- The mark's node colours (`#FF4A3D`, `#33C46B`, `#2585FF`) differ from
-  Orbitaal's place colours (`#FF5C50`, `#42D27F`, `#5AA2FF`), where colour
-  means place. Whether the mark is exempt from that rule is a design-system
-  decision.
+- Resolved (17 December 2026): the mark's node colours (`#FF4A3D`,
+  `#33C46B`, `#2585FF`) differ from Orbitaal's place colours (`#FF5C50`,
+  `#42D27F`, `#5AA2FF`), where colour means place. The project owner decided
+  that the mark's colours are brand identity colours, a group separate from
+  the semantic colours: they never signal place, status or network and always
+  appear as the bonded triad
+  ([ADR-ORBITAL-BRAND-COLOURS-20261217](../decisions/ADR-ORBITAL-BRAND-COLOURS-20261217.md),
+  [DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours)).
 
 ## 5. How the mark informs the system
 
@@ -140,11 +144,16 @@ The interface takes a grammar from the mark rather than copies of it.
   focus rings and status dots a visible gap from their surface.
 - **Icon logic.** System icons are drawn on a 24-unit grid with round joins.
   Where an icon needs an accent it uses a single node-dot, never the full
-  triangle. The full mark is reserved for BaryonOS itself.
-- **Colour.** Red, green and blue are accents for highlights, focus, motion,
-  trusted indicators and differentiation between apps or workspaces. They are
-  never large fills, and they never carry meaning alone: every coloured state
-  also has a label, shape or position.
+  triangle. The full mark is reserved for BaryonOS itself. Such a node-dot
+  takes a neutral or place colour under the icon rules, never a brand colour
+  ([DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours)).
+- **Colour.** Superseded on 17 December 2026 by
+  [DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours):
+  the mark's red, green and blue are brand identity colours, used only on the
+  mark, brand surfaces and the pointer, always as the bonded triad. They are
+  not accents for focus, states or trusted indicators. The original text
+  (accents for highlights, focus, motion, trusted indicators and
+  differentiation between apps or workspaces) remains in Git history.
 - **Motion.** In the convergence animation the three nodes arrive from three
   orbits, the bond draws, and the blades sweep once (see the design system,
   motion tokens). Loading states reuse the three nodes as a small orbit. Under
