@@ -140,7 +140,7 @@ impl<T: Transport> Storage for VolumeStorage<T> {
 
 fn read_error(status: Status) -> Error {
     match status {
-        Status::Access => Error::Denied,
+        Status::Access | Status::Foreign => Error::Denied,
         Status::Stale => Error::Conflict,
         Status::NotFound => Error::NotFound,
         Status::Full => Error::Full,

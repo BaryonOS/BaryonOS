@@ -26,7 +26,8 @@ fn from_volume(status: volume_core::Status) -> Status {
         volume_core::Status::Invalid => Status::Invalid,
         volume_core::Status::NoSys => Status::NoSys,
         volume_core::Status::Range => Status::Range,
-        volume_core::Status::Access => Status::Access,
+        // #1209: a foreign device refuses changes like a denied access.
+        volume_core::Status::Access | volume_core::Status::Foreign => Status::Access,
         volume_core::Status::Stale => Status::Stale,
         volume_core::Status::Io => Status::Io,
         volume_core::Status::Timeout => Status::Timeout,

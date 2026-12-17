@@ -2,6 +2,9 @@
 compile_error!(
     "signed-boot requires an explicit signing policy; TEST anchors require signed-boot-test"
 );
+// Without this the product loader would fall back to the floor-raising TEST selection.
+#[cfg(feature = "product-boot-test")]
+compile_error!("product-boot-test has no SMP handoff loader");
 
 
 #[cfg(feature = "framebuffer")]

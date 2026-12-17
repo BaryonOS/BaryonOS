@@ -229,7 +229,6 @@ test-system-random-unknown = ["native-system-random"]
 test-system-random-wrong-caller = ["native-system-random"]
 native-system-images = ["native-system", "process-memory", "fpu-context"]
 native-system-clock = ["native-system", "monotonic-clock", "dep:nieuw-os-rtc"]
-native-system-net-clock = ["native-system-net", "monotonic-clock"]
 # Eager per-process x87/SSE state. The fixture is separate from the mechanism.
 fpu-context = ["milestone-m3"]
 native-fpu = ["fpu-context", "monotonic-clock"]
@@ -366,6 +365,10 @@ native-system-lock = ["native-system-power", "keyring-lock-core"]
 # Internal gate shared by the standalone S5 profile and the window init.
 keyring-lock-core = ["native-system"]
 native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
+# U04 S3 (#1309): TEST leaf. A FIXTURE session (INIT issuer) binds the resident
+# `window-assist` broker with a manifest ASSIST_READ; the compositor is the
+# single SESSION_OBSERVE holder and checks the broker with 0xD5 assist_of.
+test-window-session-assist = ["native-window-session-keylock"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.
@@ -662,6 +665,11 @@ test-volume-dest-format-red = ["test-volume-dest-format"]
 # S09 R5 check-1a native negatives (K reservation): separate TEST-only boots.
 test-volume-dest-format-revoke = ["test-volume-dest-format"]
 test-volume-dest-format-closed = ["test-volume-dest-format"]
+# S09 R5 N32 (S09-DESTINATION-SERVICE.md 2.1, O13): the dest-format flow, then
+# a kernel census of grants for eight poll rounds after both dest exits; the
+# red twin re-creates the grant on the live owner and must end with raw 35.
+test-volume-dest-grant-once = ["test-volume-dest-format"]
+test-volume-dest-grant-once-red = ["test-volume-dest-grant-once"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

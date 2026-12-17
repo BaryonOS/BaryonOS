@@ -33,6 +33,14 @@ FEATURE = "native-window-session-probe"
 KEYLOCK_FEATURE = "native-window-session-keylock"
 AUTH_FEATURE = "native-window-session-auth"
 AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
+# U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
+ASSIST_FEATURE = "test-window-session-assist"
+ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
+                     for case in ("BROKER", "SELF", "APP", "ABSENT", "INVALID", "BAD_HANDLE",
+                                  "FOREIGN_CALLER"))
+# The broker is the last boot slot; boot slots get consecutive PIDs from init's.
+# Compile-time asserted as ASSIST_SLOT in kernel/src/m2/m3/window_session.rs.
+ASSIST_SLOT = 8
 XHCI_SESSION_FEATURE = "session-xhci-hid"
 READONLY_FEATURE = window_library.READONLY_FEATURE
 READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
@@ -561,6 +569,29 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
         raise ValueError("Missing, repeated or out-of-order AUTH epoch query")
 
 
+def check_assist_shutdown(raw: bytes, status: int) -> None:
+    """Require every kernel-judged 0xD5 case before LOCK and the broker's end by
+    session retirement before cleanup. Never the mask, key or broker PID (C5)."""
+    check_keylock_shutdown(raw, status)
+    lines = raw.split(b"\n")[:-1]
+    expected = (b"WINDOW:MANIFEST:PASS", b"WINDOW:ASSIST:MANIFEST:PASS", *ASSIST_CASES,
+                b"SYSTEM:LOCK:LOCKED", b"WINDOW:ASSIST:RETIRE:PASS", b"WINDOW:CLEANUP:PASS")
+    if tuple(line for line in lines if line in expected) != expected:
+        raise ValueError("Missing, repeated or out-of-order ASSIST evidence")
+    init = set(numbers(raw, "WINDOW:INIT_PID"))
+    if len(init) != 1:
+        raise ValueError("The boot PID order cannot be derived")
+    broker = init.pop() + ASSIST_SLOT
+    after = lines[lines.index(b"WINDOW:MANIFEST:PASS") + 1:]
+    for line in after:
+        named = re.fullmatch(rb"[A-Z0-9_:]*PID:([0-9]{20})", line)
+        resource = line.split(b":") if line.startswith(b"RES:") else []
+        if (named and int(named[1]) == broker
+                or len(resource) > 5 and (resource[4] == str(ASSIST_SLOT).encode()
+                                          or resource[5] == str(broker).encode())):
+            raise ValueError("The ASSIST broker PID reached the serial log")
+
+
 def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
     switcher_geometry(scale)
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
@@ -569,7 +600,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
-    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE):
+    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE, ASSIST_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
         loader = "desktop-mode"
@@ -585,7 +616,8 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                          f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
-    expected_apps = NAMES | {"window-auth"} if feature == AUTH_FEATURE else NAMES
+    expected_apps = (NAMES | {"window-auth"} if feature == AUTH_FEATURE else
+                     NAMES | {"window-assist"} if feature == ASSIST_FEATURE else NAMES)
     if len(apps) != len(expected_apps) or {a["name"] for a in apps} != expected_apps:
         raise ValueError("Wrong native app set")
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
@@ -622,17 +654,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
-        auth_shutdown: bool = False, foreign_disk: str | None = None,
+        auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
         foreign_marked: bool = False) -> dict:
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
                                      or xhci_session or readonly or library
-                                     or keylock_shutdown or auth_shutdown):
+                                     or keylock_shutdown or auth_shutdown or assist_shutdown):
         raise ValueError("--foreign-disk is a plain smoke leg with a known foreign signature")
     if foreign_marked and foreign_disk is None:
         raise ValueError("--foreign-marked needs --foreign-disk")
-    if auth_shutdown and keylock_shutdown:
+    if keylock_shutdown + auth_shutdown + assist_shutdown > 1:
         raise ValueError("Choose exactly one shutdown profile")
-    keylock_shutdown = keylock_shutdown or auth_shutdown
+    keylock_shutdown = keylock_shutdown or auth_shutdown or assist_shutdown
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -668,7 +700,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (AUTH_FEATURE if auth_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
@@ -704,6 +736,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
+    volume_drive = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
+    if foreign_disk in volume_disk.READ_ERROR_SECTORS:
+        # #1209 Unreadable: QEMU blkdebug fails every read of this sector with EIO.
+        (directory / "read-error.conf").write_text(
+            '[inject-error]\nevent = "none"\niotype = "read"\nerrno = "5"\n'
+            f'sector = "{volume_disk.READ_ERROR_SECTORS[foreign_disk]}"\n', encoding="ascii")
+        volume_drive = ("if=none,id=volume,format=raw,cache=writeback,file.driver=blkdebug,"
+                        "file.config=read-error.conf,file.image.driver=file,file.image.filename=volume.img")
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
@@ -715,7 +755,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+               "-drive", volume_drive,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
@@ -989,29 +1029,45 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 control.command("quit")
             elif keylock_shutdown:
                 raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK")
-                              and (not auth_shutdown or AUTH_QUERY + b"\n" in raw))
+                              and (not auth_shutdown or AUTH_QUERY + b"\n" in raw)
+                              and (not assist_shutdown or all(case + b"\n" in raw for case in ASSIST_CASES)))
                 if b"SYSTEM:LOCK:LOCKED" in raw or b"POWER:S5:WRITE" in raw:
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
                 if foreign_disk and foreign_marked:
                     # The volume serves the marked scope as ours (probe outcome 0).
-                    observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
-                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True}
+                    raw = observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
+                    if numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]:
+                        raise ValueError("Marked volume head was not classified as its fixture")
+                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True,
+                                              "head": volume_disk.HEAD_CODES[foreign_disk]}
                 elif foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
                     # submitted no write or flush. The kernel keeps requiring that
-                    # on every poll, so three more snapshots must pass before quit;
+                    # on every poll, so three more polls must pass before quit;
                     # the image is compared after exit.
                     pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
+                    scope_codes = [volume_disk.SCOPE_CODES[foreign_disk]] if foreign_disk in volume_disk.SCOPE_CODES else []
                     raw = observe("foreign refusal", lambda raw: pass_line in raw)
                     if (numbers(raw, "WINDOW:VOLUME:FOREIGN") != [1]
+                            or numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]
+                            or numbers(raw, "WINDOW:VOLUME:SCOPE") != scope_codes
                             or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
                             or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
                         raise ValueError("Foreign device report is not a single zero-write refusal")
-                    raw = observe("foreign refusal held", lambda raw: raw.count(
-                        b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
-                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0}
+                    # Snapshots only follow compositor activity and the startup commits
+                    # end on their own, so three acknowledged pointer steps force three
+                    # more polls (each re-checks zero writes) instead of racing that burst.
+                    for _ in range(3):
+                        before = comp(raw).get("INPUT", 0)
+                        control.command("input-send-event", {"events": [
+                            {"type": "rel", "data": {"axis": "x", "value": 1}}]})
+                        raw = observe("foreign refusal held",
+                                      lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
+                                      timeout_s=30)
+                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
+                                              "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1800,6 +1856,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if auth_shutdown:
                     check_auth_shutdown(raw, process.returncode)
                     report["auth_epoch_query"] = True
+                elif assist_shutdown:
+                    check_assist_shutdown(raw, process.returncode)
+                    report["assist_query"] = True
                 else:
                     check_keylock_shutdown(raw, process.returncode)
                 report["keylock_shutdown"] = True
@@ -1834,6 +1893,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
                     raise ValueError("Foreign disk image changed")
                 report["foreign_disk"]["image_unchanged"] = True
+            else:
+                # The zero head of the disposable image must read as blank; a leg
+                # whose volume never served reports no head.
+                heads = numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:HEAD")
+                if not set(heads) <= {volume_disk.BLANK_HEAD}:
+                    raise ValueError("Blank test image head was not classified blank")
+                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:SCOPE"):
+                    raise ValueError("Blank test image reported an unclaimed scope")
+                report["volume_head"] = heads
             current_manifest = validate_build(frozen, feature, scale)
             if source_hash() != frozen or current_manifest != manifest or sha256(qemu) != qemu_hash:
                 raise ValueError("Source/build/QEMU changed during run")
@@ -1918,6 +1986,8 @@ if __name__ == "__main__":
                         help="With --foreign-disk: the scope also carries the Baryon format marker; the volume must serve")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
+    parser.add_argument("--assist-shutdown", action="store_true",
+                        help="With --smoke-only, require the kernel-judged 0xD5 ASSIST cases and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
                         help="With --smoke-only, require LOCK and F10 guest shutdown in native-window-session-keylock")
     parser.add_argument("--recovery-handshake-only", action="store_true")
@@ -1955,4 +2025,5 @@ if __name__ == "__main__":
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
                             auth_shutdown=args.auth_shutdown,
+                            assist_shutdown=args.assist_shutdown,
                             foreign_disk=args.foreign_disk, foreign_marked=args.foreign_marked)["passed"] else 1)

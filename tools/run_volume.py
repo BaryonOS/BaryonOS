@@ -60,7 +60,7 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
                "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
-               "dest-format-revoke", "dest-format-closed")}}
+               "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red")}}
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
@@ -80,20 +80,24 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "l2-corrupt": "L2_CORRUPT", "l2-used": "L2_USED", "recover-l2-cut": "RECOVER_L2_CUT",
                "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
                "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
-               "dest-format-closed": "DEST_FORMAT_CLOSED"}
+               "dest-format-closed": "DEST_FORMAT_CLOSED", "dest-grant-once": "DEST_GRANT_ONCE"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
          "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
-         "dest-format-revoke", "dest-format-closed")
+         "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red")
 # Red controls (K reservation, GOLF-2): the stage passes only when the guest
 # fails as specified; a raw exit 33 there is a failure.
 # dest-format-red (B R1 on #840): the D1 bypass lets INFO read the canary at
 # disk-1 absolute sector 0, so the dialog's first reply is not NotFound:
 # DIALOG_FAILURE 32 (Status at step 0), before FORMAT writes anything.
 RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
-                           "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT")}
+                           "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT"),
+       # N32 kill: the grant re-created on the live owner after both dest
+       # exits is one more block object and handle in the census.
+       "dest-grant-once-red": ("DEST:GRANT:OBJECTS=00000000000000000001",
+                               "DEST:GRANT:HANDLES=00000000000000000001", "VOLUME:FAIL:DEST_GRANT_ONCE")}
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -299,7 +303,7 @@ def expected_markers(case: str) -> tuple[str, ...]:
     if case in CUT_MARKER:
         return BOOT + ("VOLUME:MANIFEST:PASS", CUT_MARKER[case])
     # The destination stage reports its own case line (S09-R5-DEST-FORMAT.md 6).
-    case_line = f"DEST:CASE:{case}:PASS" if case.startswith("dest-format") else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
+    case_line = f"DEST:CASE:{case}:PASS" if case.startswith("dest-") else f"VOLUME:CASE:{CASE_MARKER[case]}:PASS"
     return BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", case_line,
                    "VOLUME:RESOURCES:PASS", "VOLUME:PASS", "M1:PASS")
 
@@ -437,7 +441,8 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
-    elif case in ("dest-format", "dest-format-red", "dest-format-revoke", "dest-format-closed"):
+    elif case in ("dest-format", "dest-format-red", "dest-format-revoke", "dest-format-closed",
+                  "dest-grant-once", "dest-grant-once-red"):
         # Disk 1: canaries around the blank destination scope FORMAT requires.
         blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
         lo = dest_format_check.SCOPE_FIRST * SECTOR
@@ -562,6 +567,14 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                 if failures:
                     raise ValueError("; ".join(failures))
                 oracle = {"dest": dest_format_check.markers(out)[0], "volume": volume_disk.analyse(image.read_bytes())}
+            elif case == "dest-grant-once":
+                failures = dest_format_check.check_grant_once(out, rc, disk1, archive_image.read_bytes())
+                if after != before:
+                    failures.append("disk 0 changed during dest-grant-once")
+                if failures:
+                    raise ValueError("; ".join(failures))
+                oracle = {"grant_once": dest_format_check.markers(out)[0],
+                          "volume": volume_disk.analyse(image.read_bytes())}
             elif case in ("dest-format-revoke", "dest-format-closed"):
                 failures = dest_format_check.check_loss(case, out, rc, disk1, archive_image.read_bytes())
                 if after != before:
@@ -671,9 +684,14 @@ def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes
     if rc != 35 or timed_out:
         raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
     missing = [line for line in RED[case] if line not in lines]
-    if missing or "DEST:CASE:dest-format:PASS" in lines or "VOLUME:PASS" in lines:
+    if missing or any(line.startswith("DEST:CASE:") for line in lines) or "VOLUME:PASS" in lines:
         raise ValueError(f"red control: missing {missing} or a pass marker present")
-    if disk1_after != disk1_before:
+    if case == "dest-grant-once-red":
+        # The N32 kill fires after a complete FORMAT: disk 1 is a valid format.
+        problems = dest_format_check.check_image(disk1_before, disk1_after)
+        if problems:
+            raise ValueError("red control: " + "; ".join(problems))
+    elif disk1_after != disk1_before:
         raise ValueError("red control: disk 1 changed although the dialog stops before FORMAT")
     return {"red": list(RED[case])}
 
