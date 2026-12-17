@@ -82,7 +82,18 @@ rollback_install() {
 }
 cleanup() {
   rm -rf "$stage"
-  rollback_install
+  rollback_install && return 0
+  # A failed stop or disable leaves this run's files in place; a retry refuses to overwrite them.
+  local kept=()
+  ((made_unit)) && kept+=("$UNIT")
+  ((made_lib)) && kept+=("$LIB")
+  ((made_conf)) && kept+=("$CONF")
+  ((made_state)) && kept+=("$STATE")
+  echo "setup: rollback incomplete: baryonos-ghapp.service could not be stopped or disabled." >&2
+  echo "Recovery: systemctl stop baryonos-ghapp.service; systemctl disable baryonos-ghapp.service;" >&2
+  echo "  confirm it is inactive, remove only these paths from this run: ${kept[*]};" >&2
+  echo "  run systemctl daemon-reload, then retry setup. Both input keys were left untouched." >&2
+  return 1
 }
 trap cleanup EXIT
 as_operator() { runuser -u "$operator" -- "$@"; }

@@ -395,6 +395,23 @@ rollback_install
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["calls", "original", "replacement"])
             self.assertEqual((root / "calls").read_text().splitlines(), ["stop", "stop", "daemon-reload"])
 
+    def test_failed_rollback_names_the_recovery_and_this_runs_paths(self):
+        script = (TOOLS / "github_app_broker_setup.sh").read_text()
+        start = script.index("rollback_install() {")
+        functions = script[start:script.index("\ntrap cleanup EXIT", start)]
+        body = """
+STATE=/s LIB=/l CONF=/c UNIT=/u stage=$(mktemp -d)
+made_state=1 made_conf=0 made_lib=1 made_unit=1 started=1 enabling=0 committed=0
+systemctl() { return 1; }
+cleanup
+"""
+        done = subprocess.run(["bash", "-eu", "-c", functions + body], capture_output=True, text=True,
+                              check=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("rollback incomplete", done.stderr)
+        self.assertIn("remove only these paths from this run: /u /l /s;", done.stderr)
+        self.assertIn("input keys were left untouched", done.stderr)
+
     def test_partial_cleanup_reports_remaining_steps_without_reinstall(self):
         script = (TOOLS / "github_app_broker_setup.sh").read_text()
         start = script.index("finish_install() {")
