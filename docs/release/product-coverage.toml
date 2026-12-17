@@ -323,6 +323,23 @@ memory_mib = 256
 note = "normal-and-package boots the product profile itself, but only as a startup smoke"
 
 [[row]]
+criterion = "U03"
+scope = "full"
+workflow = ".github/workflows/native-window-session.yml"
+job = "native-window-session"
+check = "native-window-session (library)"
+runner = "tools/run_window_session.py"
+kernel_feature = "native-window-session-probe"
+loader_feature = "desktop-mode"
+machine_source = "tools/run_window_session.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "write and cold legs boot the probe; the two read-only legs build test-window-session-readonly and test-window-session-readonly-mode on top of it"
+
+[[row]]
 criterion = "N01"
 scope = "full"
 workflow = ".github/workflows/net-broker-quality.yml"

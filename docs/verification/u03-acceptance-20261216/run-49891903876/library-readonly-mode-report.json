@@ -1,0 +1,1697 @@
+{
+  "schema_version": 1,
+  "av_devices": false,
+  "passed": true,
+  "native_gate": false,
+  "smoke_only": false,
+  "recovery_handshake_only": false,
+  "clipboard_requested": false,
+  "clipboard_gate": false,
+  "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+  "workspace_requested": false,
+  "workspace_gate": false,
+  "leaf_loss_requested": false,
+  "leaf_loss_gate": false,
+  "document_tools_gate": false,
+  "document_menu_gate": false,
+  "pointer_leave_gate": false,
+  "app_high_contrast_gate": false,
+  "keyboard_window_move_gate": false,
+  "notification_panel_gate": false,
+  "window_states_gate": false,
+  "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
+  "source_fingerprint_version": 3,
+  "kernel_feature": "test-window-session-readonly-mode",
+  "manifest": {
+    "schema_version": 1,
+    "profile": "test-window-session-readonly-mode",
+    "kernel_feature": "test-window-session-readonly-mode",
+    "loader_feature": "desktop-mode",
+    "source_fingerprint_version": 3,
+    "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+    "loader": {
+      "sha256": "ff8c46eb135f3b3c010fb4f2f53c4e1567d39576331b2c44fc6664adff8b83fe",
+      "format": "AMD64 PE32+",
+      "subsystem": "EFI_APPLICATION",
+      "imports": 0
+    },
+    "kernel": {
+      "sha256": "7a0e08ccae8c76103099e764dccf33f9c931768af02bb5bd600f998c73a6c977",
+      "entry": 33554432,
+      "segments": [
+        {
+          "flags": 5,
+          "offset": 4096,
+          "address": 33554432,
+          "filesz": 211983,
+          "memsz": 211983,
+          "page_start": 33554432,
+          "page_end": 33767424
+        },
+        {
+          "flags": 4,
+          "offset": 217088,
+          "address": 33767424,
+          "filesz": 2249227,
+          "memsz": 2249227,
+          "page_start": 33767424,
+          "page_end": 36020224
+        },
+        {
+          "flags": 6,
+          "offset": 2469888,
+          "address": 36020224,
+          "filesz": 1725584,
+          "memsz": 5481160,
+          "page_start": 36020224,
+          "page_end": 41504768
+        }
+      ],
+      "sections": [
+        {
+          "name": "",
+          "type": 0,
+          "flags": 0,
+          "size": 0
+        },
+        {
+          "name": ".text",
+          "type": 1,
+          "flags": 6,
+          "size": 211983
+        },
+        {
+          "name": ".rodata",
+          "type": 1,
+          "flags": 50,
+          "size": 2249227
+        },
+        {
+          "name": ".data",
+          "type": 1,
+          "flags": 3,
+          "size": 1725584
+        },
+        {
+          "name": ".bss",
+          "type": 8,
+          "flags": 3,
+          "size": 3752648
+        },
+        {
+          "name": ".symtab",
+          "type": 2,
+          "flags": 0,
+          "size": 10992
+        },
+        {
+          "name": ".shstrtab",
+          "type": 3,
+          "flags": 0,
+          "size": 52
+        },
+        {
+          "name": ".strtab",
+          "type": 3,
+          "flags": 0,
+          "size": 27237
+        }
+      ]
+    },
+    "sdk_runtime": false,
+    "document_session": false,
+    "materiaal": {
+      "passed": true,
+      "native_runtime_performed": false,
+      "probe_controller": false,
+      "apps": [
+        {
+          "name": "keyring-service",
+          "sha256": "c9159b58ed893070ccd1aa92ac52b42807d9f620bb64f53dfda5759894ccaa78",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1144,
+                "memsz": 1144,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073889280,
+                "offset": 12288,
+                "filesz": 2107,
+                "memsz": 2107,
+                "page_start": 1073889280,
+                "page_end": 1073893376
+              },
+              {
+                "flags": 5,
+                "address": 1073938432,
+                "offset": 16384,
+                "filesz": 78531,
+                "memsz": 78531,
+                "page_start": 1073938432,
+                "page_end": 1074020352
+              }
+            ]
+          }
+        },
+        {
+          "name": "volume-service",
+          "sha256": "37a45d6b0f833a7f7fa1f52b72d5b385778ce7e01d19ca15766c95c9ee691be6",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 54933,
+                "memsz": 54933,
+                "page_start": 1073741824,
+                "page_end": 1073799168
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 61440,
+                "filesz": 1096,
+                "memsz": 1096,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073889280,
+                "offset": 65536,
+                "filesz": 27760,
+                "memsz": 27760,
+                "page_start": 1073889280,
+                "page_end": 1073917952
+              }
+            ]
+          }
+        },
+        {
+          "name": "materiaal-app",
+          "sha256": "72f8dacb340ef9f6f921fa83dd88d4b6fe1a4984827767f4d31a6383f35f4f91",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 19,
+                "memsz": 19,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 421156,
+                "memsz": 421156,
+                "page_start": 1073938432,
+                "page_end": 1074360320
+              },
+              {
+                "flags": 6,
+                "address": 1074462720,
+                "offset": 434176,
+                "filesz": 200,
+                "memsz": 215704,
+                "page_start": 1074462720,
+                "page_end": 1074679808
+              },
+              {
+                "flags": 5,
+                "address": 1074724864,
+                "offset": 438272,
+                "filesz": 177923,
+                "memsz": 177923,
+                "page_start": 1074724864,
+                "page_end": 1074905088
+              }
+            ]
+          }
+        },
+        {
+          "name": "input-source",
+          "sha256": "c26a98599346a005e6829d01798c542211a84a2bdabfec686d6093900a70f62d",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1088,
+                "memsz": 1088,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 1395,
+                "memsz": 1395,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 5,
+                "address": 1074069504,
+                "offset": 16384,
+                "filesz": 13029,
+                "memsz": 13029,
+                "page_start": 1074069504,
+                "page_end": 1074085888
+              }
+            ]
+          }
+        },
+        {
+          "name": "input-policy",
+          "sha256": "a50804c2aa0aac8c302062df845b6cc567cd0a6138095f7111ebf1a7cdc2847e",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1152,
+                "memsz": 1152,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 3748,
+                "memsz": 3748,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 5,
+                "address": 1074069504,
+                "offset": 16384,
+                "filesz": 28419,
+                "memsz": 28419,
+                "page_start": 1074069504,
+                "page_end": 1074098176
+              }
+            ]
+          }
+        },
+        {
+          "name": "window-init",
+          "sha256": "c76dec67609277c4cb4f1c865e8b8684a49f1b78491d620b23b5f86cc15a77a8",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 1184,
+                "memsz": 1184,
+                "page_start": 1073938432,
+                "page_end": 1073942528
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 16384,
+                "filesz": 56,
+                "memsz": 56,
+                "page_start": 1074790400,
+                "page_end": 1074794496
+              },
+              {
+                "flags": 5,
+                "address": 1090519040,
+                "offset": 20480,
+                "filesz": 15701,
+                "memsz": 15701,
+                "page_start": 1090519040,
+                "page_end": 1090535424
+              }
+            ]
+          }
+        },
+        {
+          "name": "window-compositor",
+          "sha256": "58e05c04c6f9fb0c05df65f82e537f8b6838b4071e7c0758828c33a3d152b7c7",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 6,
+                "memsz": 6,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 464812,
+                "memsz": 464812,
+                "page_start": 1073938432,
+                "page_end": 1074405376
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 479232,
+                "filesz": 192,
+                "memsz": 7000196,
+                "page_start": 1074790400,
+                "page_end": 1081794560
+              },
+              {
+                "flags": 5,
+                "address": 1090519040,
+                "offset": 483328,
+                "filesz": 159251,
+                "memsz": 159251,
+                "page_start": 1090519040,
+                "page_end": 1090678784
+              }
+            ]
+          }
+        },
+        {
+          "name": "calculator-app",
+          "sha256": "7801faf7960c3d88bab728c247af5015b9d2546ef29556abd5eb6bb79666dd3c",
+          "elf": {
+            "entry": 1073741824,
+            "segments": [
+              {
+                "flags": 5,
+                "address": 1073741824,
+                "offset": 4096,
+                "filesz": 19,
+                "memsz": 19,
+                "page_start": 1073741824,
+                "page_end": 1073745920
+              },
+              {
+                "flags": 6,
+                "address": 1073872896,
+                "offset": 8192,
+                "filesz": 1024,
+                "memsz": 1024,
+                "page_start": 1073872896,
+                "page_end": 1073876992
+              },
+              {
+                "flags": 4,
+                "address": 1073938432,
+                "offset": 12288,
+                "filesz": 344640,
+                "memsz": 344640,
+                "page_start": 1073938432,
+                "page_end": 1074286592
+              },
+              {
+                "flags": 6,
+                "address": 1074790400,
+                "offset": 360448,
+                "filesz": 208,
+                "memsz": 208,
+                "page_start": 1074790400,
+                "page_end": 1074794496
+              },
+              {
+                "flags": 5,
+                "address": 1075052544,
+                "offset": 364544,
+                "filesz": 86934,
+                "memsz": 86934,
+                "page_start": 1075052544,
+                "page_end": 1075142656
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "command": [
+    "/usr/bin/qemu-system-x86_64",
+    "-L",
+    ".",
+    "-machine",
+    "pc-q35-8.2",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "qemu64",
+    "-smp",
+    "1",
+    "-m",
+    "256M",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "file:serial.txt",
+    "-nic",
+    "none",
+    "-no-reboot",
+    "-device",
+    "VGA,vgamem_mb=16,romfile=VGA.rom",
+    "-qmp",
+    "stdio",
+    "-device",
+    "isa-debug-exit,iobase=0xf4,iosize=0x04",
+    "-drive",
+    "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+    "-drive",
+    "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+    "-drive",
+    "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+    "-object",
+    "rng-random,id=rng0,filename=/dev/urandom",
+    "-device",
+    "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+    "-drive",
+    "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+    "-device",
+    "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
+  ],
+  "switcher_requested": false,
+  "switcher_gate": false,
+  "scale": 1,
+  "viewport": [
+    1280,
+    720
+  ],
+  "session_route_requested": false,
+  "session_route_gate": false,
+  "library_requested": false,
+  "library_gate": false,
+  "library_cold": false,
+  "readonly_requested": true,
+  "readonly_gate": true,
+  "readonly_mode_requested": true,
+  "library_parent": null,
+  "readonly_parent": {
+    "volume_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+    "report_sha256": "026988599f9fefad587f2e5d852a85d6d4751f636fc21d87ceb0c945d24f588a",
+    "directory": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library/run/window-be7b8bfedc6b4141a424343d7b5925fb",
+    "qemu_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+    "qemu_implementation_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+    "command": [
+      "/usr/bin/qemu-system-x86_64",
+      "-L",
+      ".",
+      "-machine",
+      "pc-q35-8.2",
+      "-accel",
+      "tcg,thread=single",
+      "-cpu",
+      "qemu64",
+      "-smp",
+      "1",
+      "-m",
+      "256M",
+      "-nodefaults",
+      "-display",
+      "none",
+      "-monitor",
+      "none",
+      "-serial",
+      "file:serial.txt",
+      "-nic",
+      "none",
+      "-no-reboot",
+      "-device",
+      "VGA,vgamem_mb=16,romfile=VGA.rom",
+      "-qmp",
+      "stdio",
+      "-device",
+      "isa-debug-exit,iobase=0xf4,iosize=0x04",
+      "-drive",
+      "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+      "-drive",
+      "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+      "-drive",
+      "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+      "-object",
+      "rng-random,id=rng0,filename=/dev/urandom",
+      "-device",
+      "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+      "-drive",
+      "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+      "-device",
+      "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
+    ]
+  },
+  "native_scale200_gate": false,
+  "trusted_lock_gate": false,
+  "locked_f7_gate": false,
+  "run_directory": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64",
+  "qemu_sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854",
+  "immutable": {
+    "VGA.rom": "4eecd8e752efc02c6c0fe87eb92bf66934cb9ea67b0e1bc41e86f8430c8bf8a0",
+    "OVMF_CODE.fd": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+    "bios-256k.bin": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+    "OVMF_VARS.template.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+    "esp/kernel.elf": "7a0e08ccae8c76103099e764dccf33f9c931768af02bb5bd600f998c73a6c977",
+    "esp/EFI/BOOT/BOOTX64.EFI": "ff8c46eb135f3b3c010fb4f2f53c4e1567d39576331b2c44fc6664adff8b83fe"
+  },
+  "phases": {
+    "readonly-mode-list": {
+      "seconds": 12.365707376999978,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 3,
+          "FRAMES": 1,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 1,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 0,
+          "DRAFT_SUM": 0,
+          "OBJECT": 18446744073709551615,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "1f00d5156dd5b32ddaa8bcd7473acaadb748b7ab8b0791a3445932bf12a92558",
+      "oracle": "readonly-mode-list",
+      "last_input_to_verified_app_image_s": 0.0773758500000099,
+      "last_input_kind": "pointer",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-mode-opened": {
+      "seconds": 18.157552433999967,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 9,
+          "FRAMES": 2,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "a16596697d7fa20f14046311160a00647010fea7a6ad01949b9a4033ac0ff5fa",
+      "oracle": "readonly-mode-opened",
+      "last_input_to_verified_app_image_s": 4.827477236999982,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-mode-typing-refused": {
+      "seconds": 19.879551178999975,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 10,
+          "FRAMES": 3,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 1,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "8ff20b126c1cdc87e871aab4c028ecd3ccd3317bbe2a5b7b494e78fdd8bcb749",
+      "oracle": "readonly-mode-typing-refused",
+      "last_input_to_verified_app_image_s": 1.7209978230000047,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-mode-save-refused": {
+      "seconds": 21.522840062,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 11,
+          "FRAMES": 4,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 2,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "8ff20b126c1cdc87e871aab4c028ecd3ccd3317bbe2a5b7b494e78fdd8bcb749",
+      "oracle": "readonly-mode-save-refused",
+      "last_input_to_verified_app_image_s": 1.6422206180000103,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-mode-rename-refused": {
+      "seconds": 23.119282143999953,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 12,
+          "FRAMES": 5,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 3,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "8ff20b126c1cdc87e871aab4c028ecd3ccd3317bbe2a5b7b494e78fdd8bcb749",
+      "oracle": "readonly-mode-rename-refused",
+      "last_input_to_verified_app_image_s": 1.5946444699999915,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    },
+    "readonly-mode-organize-refused": {
+      "seconds": 24.781674944999963,
+      "state": {
+        "MATERIAL": {
+          "PID": 4,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 13,
+          "FRAMES": 6,
+          "SAVE_ACKS": 0,
+          "REVISION": 0,
+          "SAVED_BYTES": 0,
+          "SAVED_SUM": 0,
+          "SCREEN": 2,
+          "DIRTY": 0,
+          "DRAFT_BYTES": 99,
+          "DRAFT_SUM": 17011967729038350790,
+          "OBJECT": 0,
+          "SCALE": 1,
+          "ERRORS": 4,
+          "PROBES": 3,
+          "BATCH_TICKS": 3
+        },
+        "CALCULATOR": {
+          "PID": 8,
+          "SERVICE_GENERATION": 1,
+          "SURFACE_EPOCH": 6004795838121902081,
+          "INPUT_EPOCH": 5282247373882392577,
+          "READY": 1,
+          "GEN": 1,
+          "FRAMES": 1,
+          "EVALUATIONS": 0,
+          "FAILURES": 0,
+          "EXPRESSION_BYTES": 0,
+          "EXPRESSION_SUM": 14695981039346656037,
+          "CURRENT": 0,
+          "CARET": 0,
+          "ACTIVE": 0,
+          "ANSWER_LOW": 0,
+          "ANSWER_HIGH": 0,
+          "HAS_ANSWER": 0,
+          "SCALE": 1,
+          "ERRORS": 0,
+          "PROBES": 3
+        }
+      },
+      "frame_sha256": "8ff20b126c1cdc87e871aab4c028ecd3ccd3317bbe2a5b7b494e78fdd8bcb749",
+      "oracle": "readonly-mode-organize-refused",
+      "last_input_to_verified_app_image_s": 1.661156850999987,
+      "last_input_kind": "key",
+      "latency_scope": "Host/QMP/observation/capture interval from the start of the last injected QMP input (key, pointer or button, including pointer parking) to exact full app-body oracle; not whole-screen/guest/scanout latency or U02 budget acceptance."
+    }
+  },
+  "boot_milestone_observations": {
+    "firmware_exit": {
+      "first_observed_seconds": 1.6269737289999853,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "kernel_entry": {
+      "first_observed_seconds": 1.626977930999999,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "kernel_memory_ready": {
+      "first_observed_seconds": 1.9720977079999784,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "process_manifest_ready": {
+      "first_observed_seconds": 2.4800828059999844,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "required_services_ready": {
+      "first_observed_seconds": 3.5786813949999896,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "calculator_complete_frame": {
+      "first_observed_seconds": 7.685762735999958,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    },
+    "material_complete_frame": {
+      "first_observed_seconds": 11.34775691599998,
+      "scope": "host monotonic polling bound; not exact guest duration"
+    }
+  },
+  "qemu_implementation": {
+    "path": "/usr/bin/qemu-system-x86_64",
+    "sha256": "8a35ccba41582fc6c38b9df85fc9e35fa1d42f414d2d7d8090ee9b2f5e7c0854"
+  },
+  "raw_qemu_exit": 33,
+  "volume_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+  "readonly_oracle": {
+    "counters": {
+      "WINDOW:BLOCK:FLUSHES": 0,
+      "WINDOW:BLOCK:READS": 684,
+      "WINDOW:BLOCK:WRITES": 0,
+      "WINDOW:CLIENT_MODE:MATERIAL_READ_ONLY": 1,
+      "WINDOW:CLIENT_MODE:SERVICE_READ_ONLY": 1,
+      "WINDOW:VOLUME:COMMITS": 0,
+      "WINDOW:VOLUME:READ_ONLY": 1,
+      "WINDOW:VOLUME:REJECTED": 0,
+      "WINDOW:VOLUME:UNCERTAIN": 0,
+      "WINDOW:VOLUME:UNKNOWN": 0
+    },
+    "disk_sha256": "a44c3dc714a43ce505d49524fabbb06ff2e5342bb9adfc35ca746bc664c6f9e2",
+    "denied_errors": 0
+  },
+  "oracle": {
+    "kind": "host-rendered real Controller/Frame oracle; not native execution",
+    "source_sha256": "1cbe8814dd3022edaabbdc384db6402ef713258803f64ad68ece5defef46373c",
+    "source_fingerprint_version": 3,
+    "generator_command": [
+      "cargo",
+      "+1.100.0",
+      "test",
+      "--offline",
+      "--locked",
+      "--manifest-path",
+      "/home/runner/work/BaryonOS/BaryonOS/ui/native/Cargo.toml",
+      "--test",
+      "library_native_fixture",
+      "--",
+      "native_readonly_mode_oracles",
+      "--nocapture"
+    ],
+    "generator_commands": [
+      [
+        "cargo",
+        "+1.100.0",
+        "test",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "/home/runner/work/BaryonOS/BaryonOS/ui/native/Cargo.toml",
+        "--test",
+        "library_native_fixture",
+        "--",
+        "native_readonly_mode_oracles",
+        "--nocapture"
+      ]
+    ],
+    "clipboard_oracles": false,
+    "library_oracles": false,
+    "readonly_oracles": true,
+    "readonly_mode_oracles": true,
+    "workspace_regions": {},
+    "window_move_offsets": {},
+    "scale": 1,
+    "viewport": [
+      1280,
+      720
+    ],
+    "generator_exit": 0,
+    "files_sha256": {
+      "880x510-readonly-mode-list.ppm": "67394a7f8f9fc8ffa02eba6ddee8f9392226d12b6fcac556e784d10c4c7397aa",
+      "880x510-readonly-mode-opened.ppm": "4ebaefc1f3ca1c91341bafa012d0d6af1be29e8e2725b87226cb66ecbbb2eb16",
+      "880x510-readonly-mode-typing-refused.ppm": "5f83072891d2b28d07c593ff63845fe66bd58aba685c216368ddc84bc9d1b5f6",
+      "880x510-readonly-mode-save-refused.ppm": "5f83072891d2b28d07c593ff63845fe66bd58aba685c216368ddc84bc9d1b5f6",
+      "880x510-readonly-mode-rename-refused.ppm": "5f83072891d2b28d07c593ff63845fe66bd58aba685c216368ddc84bc9d1b5f6",
+      "880x510-readonly-mode-organize-refused.ppm": "5f83072891d2b28d07c593ff63845fe66bd58aba685c216368ddc84bc9d1b5f6"
+    }
+  },
+  "duration_s": 25.38094080999997,
+  "serial_sha256": "b88c4759efb103cbe2d1dd63959419e3811215374187fc8c2cfcb2ca680ae891",
+  "qmp_trace": [
+    {
+      "request": {
+        "execute": "qmp_capabilities",
+        "id": 1
+      },
+      "response": {
+        "return": {},
+        "id": 1
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 2,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            },
+            {
+              "type": "rel",
+              "data": {
+                "axis": "y",
+                "value": 50
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 2
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 3,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 3
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 4,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 4
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 5,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 5
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 6,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 6
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 7,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 7
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 8,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 8
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 9,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 9
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 10,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 10
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 11,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 11
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 12,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 12
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 13,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 13
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 14,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 96
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 14
+      }
+    },
+    {
+      "request": {
+        "execute": "input-send-event",
+        "id": 15,
+        "arguments": {
+          "events": [
+            {
+              "type": "rel",
+              "data": {
+                "axis": "x",
+                "value": 12
+              }
+            }
+          ]
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 15
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 16,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 16
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 17,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "f"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 17
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 18,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "r"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 18
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 19,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "e"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 19
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 20,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "i"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 20
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 21,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 21
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 22,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ret"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 22
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 23,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 23
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 24,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "x"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 24
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 25,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 25
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 26,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "s"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 26
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 27,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 27
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 28,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f2"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 28
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 29,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 29
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 30,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "ctrl"
+            },
+            {
+              "type": "qcode",
+              "data": "g"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 30
+      }
+    },
+    {
+      "request": {
+        "execute": "screendump",
+        "id": 31,
+        "arguments": {
+          "filename": "/home/runner/work/BaryonOS/BaryonOS/build/window-session-ci/library-readonly-mode/run/window-fb708c3e5ee249099f299d0db3934e64/candidate.ppm"
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 31
+      }
+    },
+    {
+      "request": {
+        "execute": "send-key",
+        "id": 32,
+        "arguments": {
+          "keys": [
+            {
+              "type": "qcode",
+              "data": "f10"
+            }
+          ],
+          "hold-time": 1
+        }
+      },
+      "response": {
+        "return": {},
+        "id": 32
+      }
+    }
+  ],
+  "material_max_batch_ticks": 3,
+  "qemu_host_cpu": {
+    "user_seconds": 24.94,
+    "system_seconds": 0.2400000000000001,
+    "scope": "POSIX reaped child CPU during this QEMU invocation; excludes host fixture generation, not guest CPU cycles or scanout latency"
+  }
+}
