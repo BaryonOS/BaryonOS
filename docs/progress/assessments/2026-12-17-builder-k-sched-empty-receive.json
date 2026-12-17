@@ -1,6 +1,6 @@
 {
   "date": "2026-12-17",
-  "source_commit": "8129863ad",
+  "source_commit": "8129863ad78e352b59a0c6c5cab8b5fe3aca0ec3",
   "assessment_basis": "parent_commit",
   "branch": "claude/k-sched-empty-receive",
   "task": "Port the M4 empty-receive fast path (archived f2ccf4709) to current main",
