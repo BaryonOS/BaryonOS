@@ -576,6 +576,12 @@ class RunnerTimeoutTests(unittest.TestCase):
                 self.assertEqual(runner.main(), expected_exit)
                 receipt, = (root / "docs/verification/sm-smp").glob("*.json")
                 summary = json.loads(receipt.read_text())
+                # Committed evidence must carry no host path or environment value (#713).
+                invocation = json.dumps(summary["invocation"])
+                self.assertNotIn("/", invocation.replace("tools/test_smp.py", ""))
+                self.assertTrue(all(isinstance(value, bool) for value in
+                                    [*summary["invocation"]["environment_set"].values(),
+                                     *summary["invocation"]["tools_found"].values()]))
                 self.assertEqual(host.call_args.kwargs["timeout"], 600)
                 self.assertEqual(build.call_count, expected_stages)
                 self.assertEqual(len(summary["stages"]), expected_stages)

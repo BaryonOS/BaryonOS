@@ -34,17 +34,18 @@ def main() -> int:
             ["git", "branch", "--show-current"], cwd=ROOT, text=True
         ).strip(),
         "invocation": {
-            "command": [sys.executable, "-B", "tools/test_smp.py"],
-            "environment": {
-                name: os.environ.get(name)
+            "command": ["python3", "-B", "tools/test_smp.py"],
+            # Committed evidence records only whether a host setting was present, never its path (#713).
+            "environment_set": {
+                name: name in os.environ
                 for name in (
                     "LD_LIBRARY_PATH",
                     "OS_OVMF_CODE",
                     "OS_OVMF_VARS",
                 )
             },
-            "tool_paths": {
-                name: shutil.which(command)
+            "tools_found": {
+                name: shutil.which(command) is not None
                 for name, command in (
                     ("cargo", "cargo"),
                     ("rustc", "rustc"),
