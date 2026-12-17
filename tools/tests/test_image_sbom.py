@@ -9,9 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stderr
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -44,8 +44,8 @@ class ImageSbomTests(unittest.TestCase):
         }
         self.calls = []
         self.linked = set(KNOWN)
-        self.enterContext(mock.patch.object(image_sbom, "bound_commit", lambda root, source: COMMIT))
-        self.enterContext(mock.patch.object(crate_notices, "tree",
+        self.enterContext(unittest.mock.patch.object(image_sbom, "bound_commit", lambda root, source: COMMIT))
+        self.enterContext(unittest.mock.patch.object(crate_notices, "tree",
                                             lambda args, root: self.calls.append(args) or set(self.linked)))
 
     def run_build(self):
@@ -123,10 +123,11 @@ class ImageSbomTests(unittest.TestCase):
 
     def test_an_elf_recorded_outside_the_mapped_places_stops_the_sbom(self):
         # tools/build.py files probe and test ELFs under other top-level keys (keyring, system, ...).
-        self.manifest["keyring"] = {"service": {"sha256": "3" * 64}}
-        with self.assertRaisesRegex(image_sbom.ImageSbomError, "keyring"):
-            self.run_build()
-        del self.manifest["keyring"]
+        for section in ("keyring", "system", "network_service"):
+            self.manifest[section] = {"service": {"sha256": "3" * 64}}
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, section):
+                self.run_build()
+            del self.manifest[section]
         # A differently shaped record inside materiaal is not skipped either.
         self.manifest["materiaal"]["qsim_job"] = {"job": {"sha256": "4" * 64}}
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "qsim_job"):
