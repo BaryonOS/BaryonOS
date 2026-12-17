@@ -51,7 +51,7 @@ const POLL_LIMIT: usize = 200_000;
 const TAG: u64 = 1;
 /// Private, zeroed 64 KiB RW/NX heap the kernel maps for every process
 /// before entry; the service's only use is the archive verifier's scratch.
-const HEAP: usize = 0x6000_0000;
+const HEAP: usize = 0x6000 << 16;
 const _: () = assert!(volume_core::MAX_LENGTH == 0x10000);
 
 fn stop(code: i64) -> ! {
