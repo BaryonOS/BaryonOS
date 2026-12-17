@@ -82,6 +82,44 @@ class ImageSbomTests(unittest.TestCase):
         # keyring-service -> keyring, calculator-app -> calculator, plus the two services; nothing else.
         self.assertEqual(scanned, ["calculator", "keyring", "network-service", "settings-volume"])
 
+    def font_image(self, *assets):
+        kernel = b"\x7fELF kernel" + b"".join((ROOT / image_sbom.ASSETS / a).read_bytes() for a in assets)
+        (self.esp / "kernel.elf").write_bytes(kernel)
+        self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
+        return [c for c in self.run_build()["components"] if c["bom-ref"].startswith("font:")]
+
+    def test_fonts_are_listed_only_when_their_exact_bytes_are_in_the_image(self):
+        self.assertEqual(self.font_image(), [])
+        inter, = self.font_image("inter-atlas.rle")
+        self.assertEqual((inter["bom-ref"], inter["licenses"]), ("font:inter-atlas.rle", [{"expression": "OFL-1.1"}]))
+        self.assertEqual(inter["hashes"][0]["content"],
+                         hashlib.sha256((ROOT / image_sbom.ASSETS / "inter-atlas.rle").read_bytes()).hexdigest())
+        self.assertIn({"name": "baryonos:embedded-in", "value": "kernel.elf"}, inter["properties"])
+        both = self.font_image("open-sans-atlas.rle", "inter-atlas.rle")
+        self.assertEqual({c["licenses"][0]["expression"] for c in both}, {"Apache-2.0", "OFL-1.1"})
+
+    def test_an_unclassified_asset_stops_the_sbom(self):
+        listing = [ROOT / image_sbom.ASSETS / name for name in ["new-font.rle", *image_sbom.FIRST_PARTY_ASSETS]]
+        with unittest.mock.patch.object(Path, "iterdir", lambda self: iter(listing)):
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "new-font.rle"):
+                self.run_build()
+
+    def test_every_asset_file_is_classified_and_fonts_are_compiled_in_verbatim(self):
+        present = {p.name for p in (ROOT / image_sbom.ASSETS).iterdir() if p.suffix != ".json"}
+        self.assertEqual(present, set(image_sbom.FONT_ASSETS) | image_sbom.FIRST_PARTY_ASSETS)
+        # The byte search finds a font only while its file is a verbatim static; a compile-time
+        # transformation would hide it, so the include form is pinned.
+        sources = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "ui/graphics/src").glob("*.rs"))
+        for asset in image_sbom.FONT_ASSETS:
+            self.assertIn(f'pub static DATA: &[u8] = include_bytes!("../assets/{asset}");', sources)
+
+    def test_a_font_data_crate_carries_its_glyph_licence(self):
+        noto = next(c for c in NOTICES if c["name"] == "noto-sans-mono-bitmap")
+        self.linked = set(KNOWN) | {(noto["name"], noto["version"])}
+        crate, = [c for c in self.run_build()["components"] if c.get("name") == "noto-sans-mono-bitmap"]
+        self.assertEqual(crate["licenses"], [{"expression": noto["upstream_licence"]}])
+        self.assertIn({"name": "baryonos:font-data-licence", "value": "OFL-1.1"}, crate["properties"])
+
     def test_the_licence_constants_match_the_repository_sbom(self):
         import sbom
         self.assertEqual((image_sbom.PROJECT_LICENCE, image_sbom.MPL_CUT_OFF), (sbom.PROJECT_LICENCE, sbom.MPL_CUT_OFF))
