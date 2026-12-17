@@ -47,6 +47,27 @@ already covers several of them:
 | (l) | Alternative to biometric identification | Not yet specified: **gap** for sign-in |
 | Section I point 1, Section II | Accessible instructions and product information, in more than one sensory channel and in formats usable for assistive output | Documentation work before release |
 
+### A.2.1 Pointer (cursor) classification (`j-observed`, 17 December 2026)
+
+An AI legal assessment, not qualified counsel, for the native pointer
+(`docs/design/CURSOR-SYSTEM.md`):
+
+- **EAA:** Annex I Section I point 2 (c), (f) and (j) applies to the operating
+  system as a whole. The Directive prescribes no pointer size, contrast ratio or
+  shape. Adjustable pointer size and contrast help close the (c)/(f) gap in A.2;
+  pointer animation must respect (j).
+- **EN 301 549 v3.2.1 clause 11:** guidance. It is the harmonised standard under
+  Directive (EU) 2016/2102; whether it or a successor is cited under the EAA is
+  *to verify* (A.1). Clause 11.1.4.11 is a design target for pointer contrast;
+  clause 11.5.2 reaches the pointer only through the U04 broker (position and
+  role changes).
+- **WCAG 2.2:** guidance, applied by analogy (WCAG2ICT). SC 1.4.11 fits the
+  pointer outline and contrast; SC 2.5.8 concerns hit targets and hotspots, not
+  pointer size, and is not in EN 301 549 v3.2.1 (based on WCAG 2.1); SC 2.3.3
+  is Level AAA.
+- **Not checked:** the current Official Journal list of EAA harmonised
+  standards, and the Dutch implementing act. Q-13 stays open.
+
 ### A.3 Proposed actions
 
 1. Owner decision **S-6:** treat the EAA as applying from the first Public
