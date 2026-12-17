@@ -12,6 +12,10 @@ The Rust module gives the native shells (``ui/graphics``) the same values as ``p
 items: per theme, plus the ds-1.1 ``contrast=increased`` and ``transparency=opaque`` overrides.
 Values that are not one colour or one integral px length are skipped and listed in the module.
 
+Static design illustrations (``*.svg.in`` templates, see ``SVG_TEMPLATES``) take every colour,
+font and type size from the dark theme through ``{{--token}}`` placeholders; ``{{--token/0}}``
+and ``{{--token/1}}`` name the stops of a two-stop gradient token.
+
 Usage: ``python3 -B tools/gen_design_tokens.py --check`` (default) or ``--write``.
 """
 
@@ -29,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "ui/design/system/tokens.source.json"
 OUTPUT = ROOT / "ui/design/system/tokens.css"
 RUST_OUTPUT = ROOT / "ui/graphics/src/tokens.rs"
+SVG_TEMPLATES = {ROOT / "ui/design/save-recovery.svg": ROOT / "ui/design/save-recovery.svg.in"}
 FORMAT = "baryon-design-tokens-source/1"
 
 SCOPES = {
@@ -55,6 +60,7 @@ RGBA_RE = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\
 STOP = r"(#[0-9A-Fa-f]{3,6}|rgba?\([^()]*\))"
 GRADIENT_RE = re.compile(rf"linear-gradient\(\s*\d+deg\s*,\s*{STOP}\s*,\s*{STOP}\s*\)\Z")
 PX_RE = re.compile(r"(\d+)px\Z")
+PLACEHOLDER_RE = re.compile(r"\{\{(--[a-z0-9-]+)(?:/([01]))?\}\}")
 RUST_HEADER = """\
 //! Orbitaal design tokens (ds-1.1) for the native shells.
 //!
@@ -268,6 +274,28 @@ def render_rust(source: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def render_svg(source: dict, template: str) -> str:
+    """Fill a design illustration template from the dark (default) theme and ``:root``."""
+    blocks = validate(source)
+    values = {**blocks[":root"], **blocks[THEME_SELECTORS["dark"]]}
+
+    def value(match: re.Match) -> str:
+        token, stop = match.groups()
+        if token not in values:
+            raise SourceError(f"svg: unknown token {token}")
+        text = values[token].strip()
+        if stop is None:
+            return text
+        if not (gradient := GRADIENT_RE.match(text)):
+            raise SourceError(f"svg: {token} is not a two-stop gradient")
+        return gradient[int(stop) + 1]
+
+    out = PLACEHOLDER_RE.sub(value, template)
+    if "{{" in out or "}}" in out:
+        raise SourceError("svg: malformed placeholder")
+    return out
+
+
 def load(path: Path = SOURCE) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -276,12 +304,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="fail when an output differs (default)")
-    mode.add_argument("--write", action="store_true", help="rewrite tokens.css and tokens.rs from the source")
+    mode.add_argument("--write", action="store_true", help="rewrite tokens.css, tokens.rs and the SVG illustrations from the source")
     args = parser.parse_args(argv)
     try:
         source = load()
         outputs = {OUTPUT: render(source), RUST_OUTPUT: render_rust(source)}
-    except (SourceError, KeyError, TypeError, ValueError) as exc:
+        for path, template in SVG_TEMPLATES.items():
+            outputs[path] = render_svg(source, template.read_text(encoding="utf-8"))
+    except (SourceError, KeyError, TypeError, ValueError, OSError) as exc:
         print(f"gen_design_tokens: source invalid: {exc}", file=sys.stderr)
         return 2
     status = 0
