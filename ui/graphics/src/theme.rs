@@ -250,13 +250,15 @@ mod tests {
 
     #[test]
     fn contrast_wallpaper_is_one_opaque_colour_and_respects_clipping() {
-        let mut pixels = [0x0012_3456; 64];
+        // Any value the contrast fill cannot produce.
+        let sentinel = u32::MAX;
+        let mut pixels = [sentinel; 64];
         let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut pixels).unwrap();
         wallpaper(&mut canvas, Rect::new(0, 0, 8, 4), ORBITAAL_CONTRAST);
         assert!(pixels[..32]
             .iter()
             .all(|p| *p == ORBITAAL_CONTRAST.desktop_start));
-        assert!(pixels[32..].iter().all(|p| *p == 0x0012_3456));
+        assert!(pixels[32..].iter().all(|p| *p == sentinel));
         // The dark wallpaper is not a flat fill.
         let mut dark = [0; 64];
         let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut dark).unwrap();

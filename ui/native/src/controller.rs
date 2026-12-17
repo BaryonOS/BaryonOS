@@ -2815,19 +2815,20 @@ impl<'a, T: Transport> Controller<'a, T> {
         if envelope.sequence == 0 || envelope.generation == 0 {
             return Err(Error::InvalidInput);
         }
-        // Presentation state, not input: no focus, sequence or status change.
-        if let Event::Appearance { high_contrast } = envelope.event {
-            return self.system_appearance(high_contrast);
-        }
         if let Event::Mouse { x, y, .. } = envelope.event {
             if x >= self.viewport.width() || y >= self.viewport.height() {
                 return Err(Error::InvalidInput);
             }
         }
+        // A replayed older envelope must not revert the contrast either.
         if envelope.sequence <= self.last_input {
             return Err(Error::StaleInput);
         }
         self.last_input = envelope.sequence;
+        // Presentation state, not input: no focus or status change.
+        if let Event::Appearance { high_contrast } = envelope.event {
+            return self.system_appearance(high_contrast);
+        }
         if let Event::Cancel(reason) = envelope.event {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {

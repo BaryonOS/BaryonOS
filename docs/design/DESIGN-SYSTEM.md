@@ -55,6 +55,19 @@ scope, no status hue), D2 (densities, 24 × 24 targets), D3 (neutral surfaces;
 values PROVISIONAL), D4 (region names) and D9 (single-pointer selection). S0
 values marked PROVISIONAL stay provisional here.
 
+**Binding: single source and design integrity (17 December 2026).** Under
+[ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217](../decisions/ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217.md),
+Orbital v2 is the exclusive design system of Baryon OS. The only
+authoritative token source is `ui/design/system/tokens.source.json`, with
+`tools/gen_design_tokens.py` as its only generator; whatever it does not yet
+cover (typography, geometry and spacing, component metrics, motion, high
+contrast, reduced motion, scaling, cursor parameters) is added there, never in
+a second file. Every native consumer derives from it. The legacy
+NieuwOS/Materiaal presentation is rejected, is removed after verified
+replacement and is never restored from recovered work. The Orbital Design
+Integrity Gate (`tools/check_orbital_integrity.py`) and independently
+reviewed native reference renders enforce this.
+
 ## 1. Purpose, scope and evidence level
 
 ds-1.0 is the shared visual and interaction vocabulary for the BaryonOS shell
@@ -71,7 +84,9 @@ rules, and the trust indicators that only the shell may draw.
 **Not part of ds-1.0:** `ui/prototype/tokens.css` is the frozen Materiaal P02
 token file compiled into `ui/native/src/design.rs`
 (`docs/design/NATIVE-FEASIBILITY.md` §2). ds-1.0 does not read, extend or
-replace it.
+replace it. Under ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217 this is the
+legacy runtime path to be migrated and removed; the file itself stays frozen as
+a non-runtime historical record.
 
 | Evidence level | What exists for ds-1.0 | Where |
 |---|---|---|

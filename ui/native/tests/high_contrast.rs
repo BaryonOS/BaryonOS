@@ -1174,3 +1174,31 @@ fn system_contrast_wins_on_change_and_keeps_a_local_toggle_on_repeats() {
         );
     });
 }
+
+#[test]
+fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
+    scenario(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let appearance = |sequence, high_contrast| InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence,
+            generation: 1,
+            event: Event::Appearance { high_contrast },
+        };
+        ui.deliver(appearance(1, false)).unwrap();
+        ui.deliver(appearance(2, true)).unwrap();
+        assert!(ui.view().high_contrast);
+        assert_eq!(ui.deliver(appearance(1, false)), Err(Error::StaleInput));
+        assert!(ui.view().high_contrast);
+    });
+}

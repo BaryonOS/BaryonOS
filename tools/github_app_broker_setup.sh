@@ -82,7 +82,23 @@ rollback_install() {
 }
 cleanup() {
   rm -rf "$stage"
-  rollback_install
+  # A committed install is the result, not a leftover.
+  ((committed)) && return 0
+  local status=0 kept=() path
+  rollback_install || status=$?
+  # A retry refuses to overwrite leftovers, so name exactly the ones this run created and left.
+  ((made_unit)) && kept+=("$UNIT")
+  ((made_lib)) && kept+=("$LIB")
+  ((made_conf)) && kept+=("$CONF")
+  ((made_state)) && kept+=("$STATE")
+  local left=()
+  for path in "${kept[@]}"; do [[ -e $path || -L $path ]] && left+=("$path"); done
+  ((status == 0 && ${#left[@]} == 0)) && return 0
+  echo "setup: rollback incomplete: a stop, disable, removal or daemon-reload failed." >&2
+  echo "Recovery: systemctl stop baryonos-ghapp.service; systemctl disable baryonos-ghapp.service;" >&2
+  echo "  confirm it is inactive, remove only these paths from this run: ${left[*]:-none};" >&2
+  echo "  run systemctl daemon-reload, then retry setup. Both input keys were left untouched." >&2
+  return 1
 }
 trap cleanup EXIT
 as_operator() { runuser -u "$operator" -- "$@"; }

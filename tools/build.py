@@ -44,9 +44,9 @@ VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
 VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
-VOLUME_DEST_RED_CASES = ("dest-format-red",)
+VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red")
 VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
-VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
+VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
@@ -96,7 +96,8 @@ IMAGE_FEATURES = ("native-system-images",)
 DEST_PROFILE_PREFIX = "test-volume-dest-"
 DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
                                     "test-volume-dest-format-revoke",
-                                    "test-volume-dest-format-closed"))
+                                    "test-volume-dest-format-closed",
+                                    "test-volume-dest-grant-once-red"))
 
 
 def validate_dest_negative_profile(kernel_feature):
@@ -191,8 +192,6 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
                    "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
-                   "native-smp-m4-revoke",
-                   "native-smp-m3-exit",
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
                    "milestone-m6b", *(f"test-m6b-{case}" for case in M6B_CASES),
