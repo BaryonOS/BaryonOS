@@ -400,17 +400,38 @@ rollback_install
         start = script.index("rollback_install() {")
         functions = script[start:script.index("\ntrap cleanup EXIT", start)]
         body = """
-STATE=/s LIB=/l CONF=/c UNIT=/u stage=$(mktemp -d)
+STATE=s LIB=l CONF=c UNIT=u stage=$(mktemp -d)
 made_state=1 made_conf=0 made_lib=1 made_unit=1 started=1 enabling=0 committed=0
-systemctl() { return 1; }
+systemctl() { [ "$1" = daemon-reload ] && return "$reload"; return "$stop"; }
+stop=$1 reload=$2
 cleanup
 """
-        done = subprocess.run(["bash", "-eu", "-c", functions + body], capture_output=True, text=True,
-                              check=False)
+        def attempt(stop, reload, make_paths=True):
+            with tempfile.TemporaryDirectory() as tmp:
+                for name in ("u", "l", "s", "c"):
+                    if make_paths:
+                        (Path(tmp) / name).mkdir()
+                return subprocess.run(["bash", "-eu", "-c", functions + body, "t", str(stop), str(reload)],
+                                      cwd=tmp, capture_output=True, text=True, check=False)
+        # A failed stop leaves everything this run created; c was not created by this run.
+        done = attempt(1, 0)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("rollback incomplete", done.stderr)
-        self.assertIn("remove only these paths from this run: /u /l /s;", done.stderr)
+        self.assertIn("remove only these paths from this run: u l s;", done.stderr)
         self.assertIn("input keys were left untouched", done.stderr)
+        # Removal succeeded but daemon-reload failed: still reported, with no stale paths listed.
+        done = attempt(0, 1, make_paths=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("remove only these paths from this run: none;", done.stderr)
+        # A failed rmdir (non-empty directory) is no longer reported as success.
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "l").mkdir()
+            (Path(tmp) / "l" / "extra").write_text("x")
+            done = subprocess.run(["bash", "-u", "-c", functions + body, "t", "0", "0"], cwd=tmp,
+                                  capture_output=True, text=True, check=False)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("remove only these paths from this run: l;", done.stderr)
+        self.assertEqual(attempt(0, 0, make_paths=False).returncode, 0)
 
     def test_partial_cleanup_reports_remaining_steps_without_reinstall(self):
         script = (TOOLS / "github_app_broker_setup.sh").read_text()
