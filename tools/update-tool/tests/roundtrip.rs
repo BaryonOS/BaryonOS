@@ -356,3 +356,54 @@ fn pinned_policy_cli_distinguishes_valid_signatures_from_authority() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn policy_test_envelope_carries_the_revocation_under_the_test_root() {
+    use update_core::{policy_envelope::verify_policy, test_policy};
+    let dir = scratch("policy");
+    let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../update-keys");
+    let out = dir.join("policy-v2.bin");
+    let run = tool(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST:revoked,TEST-next",
+        "--version",
+        "2",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let bytes = fs::read(&out).unwrap();
+    let policy = verify_policy(&bytes, &test_policy::POLICY_ROOT).unwrap();
+    assert_eq!(policy.version(), 2);
+    let old = test_policy::SIGNERS[0].anchors;
+    let next = test_policy::SIGNERS[1].anchors;
+    let old_entry = policy
+        .signer_for(&old.ed25519_key_id(), &old.mldsa_key_id())
+        .unwrap();
+    assert!(old_entry.revoked);
+    let next_entry = policy
+        .signer_for(&next.ed25519_key_id(), &next.mldsa_key_id())
+        .unwrap();
+    assert!(!next_entry.revoked);
+    // A label without seeds is refused, not silently skipped.
+    let missing = tool(&[
+        "policy-test",
+        "--keys",
+        keys,
+        "--signers",
+        "TEST,NO-SUCH-LABEL",
+        "--version",
+        "1",
+        "--out",
+        dir.join("x.bin").to_str().unwrap(),
+    ]);
+    assert!(!missing.status.success());
+    fs::remove_dir_all(dir).unwrap();
+}

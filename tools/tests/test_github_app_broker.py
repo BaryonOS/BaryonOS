@@ -395,6 +395,55 @@ rollback_install
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["calls", "original", "replacement"])
             self.assertEqual((root / "calls").read_text().splitlines(), ["stop", "stop", "daemon-reload"])
 
+    def test_failed_rollback_names_the_recovery_and_this_runs_paths(self):
+        script = (TOOLS / "github_app_broker_setup.sh").read_text()
+        start = script.index("rollback_install() {")
+        functions = script[start:script.index("\ntrap cleanup EXIT", start)]
+        body = """
+STATE=s LIB=l CONF=c UNIT=u stage=$(mktemp -d)
+made_state=1 made_conf=0 made_lib=1 made_unit=1 started=1 enabling=0 committed=0
+systemctl() { [ "$1" = daemon-reload ] && return "$reload"; return "$stop"; }
+stop=$1 reload=$2
+cleanup
+"""
+        def attempt(stop, reload, make_paths=True):
+            with tempfile.TemporaryDirectory() as tmp:
+                for name in ("u", "l", "s", "c"):
+                    if make_paths:
+                        (Path(tmp) / name).mkdir()
+                done = subprocess.run(["bash", "-eu", "-c", functions + body, "t", str(stop), str(reload)],
+                                      cwd=tmp, capture_output=True, text=True, check=False)
+                done.kept_conf = (Path(tmp) / "c").is_dir()
+                return done
+        # A failed stop leaves everything this run created; c was not created by this run.
+        done = attempt(1, 0)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertTrue(done.kept_conf)
+        self.assertIn("rollback incomplete", done.stderr)
+        self.assertIn("remove only these paths from this run: u l s;", done.stderr)
+        self.assertIn("input keys were left untouched", done.stderr)
+        # Removal succeeded but daemon-reload failed: still reported, with no stale paths listed.
+        done = attempt(0, 1, make_paths=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("remove only these paths from this run: none;", done.stderr)
+        # A failed rmdir (non-empty directory) is no longer reported as success.
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "l").mkdir()
+            (Path(tmp) / "l" / "extra").write_text("x")
+            done = subprocess.run(["bash", "-u", "-c", functions + body, "t", "0", "0"], cwd=tmp,
+                                  capture_output=True, text=True, check=False)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("remove only these paths from this run: l;", done.stderr)
+        self.assertEqual(attempt(0, 0, make_paths=False).returncode, 0)
+        # A committed install keeps its paths and is reported as success, not as a leftover.
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("u", "l", "s"):
+                (Path(tmp) / name).mkdir()
+            done = subprocess.run(["bash", "-eu", "-c", functions + body.replace("committed=0", "committed=1"),
+                                   "t", "1", "1"], cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertTrue((Path(tmp) / "u").is_dir())
+
     def test_partial_cleanup_reports_remaining_steps_without_reinstall(self):
         script = (TOOLS / "github_app_broker_setup.sh").read_text()
         start = script.index("finish_install() {")

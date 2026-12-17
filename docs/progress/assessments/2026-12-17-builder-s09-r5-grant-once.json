@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "bbceca86af4808a7ee119a36af02c02846e12bf7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-r5-native",
+  "task": "S09 R5 N32: native dest-grant-once stage and its red twin in the M6e volume gate",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49; S09 stays open. N32 runs natively: dest-grant-once passes (raw 33) with every grant object, node and handle back to the pre-grant baseline after both destination exits, and the red twin that re-creates the grant fails as required (raw 35, DEST_GRANT_ONCE). The full M6e gate passes with 41 stages. Still open for S09: dest-export, dest-export-2 and dest-restore (need a portal process and export grants), R4 N19/N20, R6 stages, catalog v2, O1, O12, R7 trusted dialog and portal, R8 independent review."
+}

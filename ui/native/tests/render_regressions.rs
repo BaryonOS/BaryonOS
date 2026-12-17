@@ -760,6 +760,7 @@ fn failures() -> impl Iterator<Item = Status> {
         StorageError::Service(V::Quota),
         StorageError::Service(V::Io),
         StorageError::Service(V::Access),
+        StorageError::Service(V::Foreign),
     ]
     .map(|error| Status::Failed(UiError::Storage(error)))
     .into_iter()
@@ -1068,6 +1069,7 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
         compact(StorageError::Service(V::Quota)),
         compact(StorageError::Service(V::Io)),
         compact(StorageError::Service(V::Access)),
+        compact(StorageError::Service(V::Foreign)),
         compact(StorageError::Uncertain),
         compact(StorageError::Conflict),
     ];

@@ -17,19 +17,6 @@ use ui_core::{EditResult, Geometry, KeyCode, Keyboard, PixelFormat, TextLine, MA
 static INPUT_READY: AtomicBool = AtomicBool::new(false);
 static mut ROW: [u8; MAX_ROW_BYTES] = [0; MAX_ROW_BYTES];
 
-pub(crate) fn number(mut value: u64) {
-    let mut digits = [0u8; 20];
-    let mut at = digits.len();
-    loop {
-        at -= 1;
-        digits[at] = b'0' + (value % 10) as u8;
-        value /= 10;
-        if value == 0 {
-            break;
-        }
-    }
-    serial::write(&digits[at..]);
-}
 fn redraw(geometry: Geometry, line: &TextLine<48>, rows: core::ops::Range<u32>) {
     // SAFETY: Exactly one IF0 kernel thread owns ROW for this synchronous draw.
     // No callback, interrupt or user can access it, and it is ordinary RAM.
@@ -156,13 +143,13 @@ pub fn run() -> ! {
     };
     let geometry = Geometry::new(f.width, f.height, f.stride, f.byte_len as usize, format).unwrap();
     serial::write(b"G0:FRAMEBUFFER:");
-    number(u64::from(f.width));
+    serial::decimal(u64::from(f.width));
     serial::write(b":");
-    number(u64::from(f.height));
+    serial::decimal(u64::from(f.height));
     serial::write(b":");
-    number(u64::from(f.stride));
+    serial::decimal(u64::from(f.stride));
     serial::write(b":");
-    number(u64::from(f.pixel_format));
+    serial::decimal(u64::from(f.pixel_format));
     serial::write(b"\nG0:MAPPINGS:PASS\n");
     let mut line = TextLine::<48>::new();
     let mut keyboard = Keyboard::new();
@@ -186,7 +173,7 @@ pub fn run() -> ! {
             if line.apply(event) == EditResult::Changed {
                 redraw(geometry, &line, ui_core::INPUT_ROWS);
                 serial::write(b"G0:INPUT:");
-                number(line.len() as u64);
+                serial::decimal(line.len() as u64);
                 serial::write(b"\n");
             }
         }

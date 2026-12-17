@@ -176,3 +176,26 @@ fn rejected_authority_never_becomes_an_install_or_boot_choice() {
             .is_none());
     }
 }
+
+#[test]
+fn rotated_table_revokes_the_previous_pair_for_every_release_version() {
+    // Post-rotation table: the previous TEST pair is tombstoned, TEST-next is
+    // the only active authority. Validly signed old-pair releases must fail.
+    let previous = Signer {
+        revoked: true,
+        ..test_policy::SIGNERS[0]
+    };
+    let rotated = [previous, test_policy::SIGNERS[1]];
+    let policy = TrustPolicy::new(&rotated).unwrap();
+    for version in [1, 2, u64::MAX] {
+        let (bytes, _) = signed(0, version);
+        assert!(verify_manifest(&bytes, &keys(0).anchors()).is_ok());
+        assert_eq!(policy.verify_manifest(&bytes), Err(Reject::KeyRevoked));
+    }
+    let (next, manifest) = signed(1, 2);
+    assert_eq!(policy.verify_manifest(&next), Ok(manifest));
+    // Dropping the tombstone does not restore authority; the pair is unknown.
+    let dropped = TrustPolicy::new(&rotated[1..]).unwrap();
+    let (old, _) = signed(0, 2);
+    assert_eq!(dropped.verify_manifest(&old), Err(Reject::UnknownKey));
+}
