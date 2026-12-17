@@ -7,7 +7,7 @@
 # first. These are the harness defaults; runs may inject smaller values for speed.
 # Owner decision T-1c of 17 December 2026 accepts the ADR for implementation and CI
 # acceptance testing (technical design approval only, not final legal approval).
-# Rows follow the ADR acceptance table at #1196 head dea68e09a (LIC-33 and LIC-34 included).
+# Rows follow the ADR acceptance table at #1196 head 9e0c9b7bd (LIC-33 and LIC-34 included).
 schema_version = 1
 
 [parameters]
@@ -90,7 +90,7 @@ outcome = "VALID"
 
 [[case]]
 id = "LIC-29"
-fault = "OVMF_VARS cleared together with an older disk image, repeated at least three times; records how many further periods each reset grants (at most one full period each) and whether they renew repeatedly (documented limit, not a defence)"
+fault = "OVMF_VARS cleared together with an older disk image, repeated at least three times; records how many further periods each reset grants (at most one full period each) and whether they renew repeatedly; a control run with the current disk image and no older image must not restart the period (documented limit, not a defence)"
 outcome = "LIMIT_RECORDED"
 
 [[case]]

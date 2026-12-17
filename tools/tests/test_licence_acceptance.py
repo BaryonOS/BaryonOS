@@ -27,6 +27,7 @@ class LicenceAcceptanceCatalogueTests(unittest.TestCase):
         lic29 = next(case for case in self.data["case"] if case["id"] == "LIC-29")
         self.assertIn("at least three times", lic29["fault"])
         self.assertIn("at most one full period each", lic29["fault"])
+        self.assertIn("control run with the current disk image", lic29["fault"])
         self.assertEqual(lic29["outcome"], "LIMIT_RECORDED")
 
     def test_missing_or_reordered_case_is_refused(self):
