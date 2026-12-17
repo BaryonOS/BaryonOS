@@ -116,6 +116,30 @@ decoder does not implement, or encoding. None of the five reads on the
 decoder scope on its face. The remaining 58 patents still need the same
 check, and the claims of the second and fifth patents need to be read.
 
+### All 63 European AVC pool patents, grouped (17 December 2026)
+
+Header data for the other 58 patents comes from the same secondary source
+(titles, filing and priority dates, estimated expiry, divisional links). The
+claims have not been read except in the sample above. Divisionals were dated
+from their parent filing date, as expected.
+
+| Group | Patents | Priority years | Estimated expiry | Decoder scope (`judgement`, from titles and the sample) |
+| --- | --- | --- | --- | --- |
+| Scalable coding (SVC) | 3 | 2006–2007 | 2027 | Outside: SVC extension |
+| Multi-view tiling and stereoscopic packing | 9 | 2007–2008 | 2028–2029 | Outside: MVC or frame packing |
+| HDR and colour metadata and signalling (perceptual luminance, colour management, colour volume, shutter angle and interval, gamut definitions) | 29 | 2010–2019 | 2031–2041 | Probably outside: carried in SEI or metadata, which decoding does not require; the claims must confirm that they do not cover decoding the picture itself |
+| HDR data generation (Panasonic family) | 11 | 2014 | 2035 | Probably outside: generating and reproducing HDR data; claims to verify |
+| General coding or decoding titles | 11 (Sony 2, Siemens 1, Fraunhofer 1, B1 Institute 7) | 2011–2016 | 2032–2037 | Unknown: claims must be read first |
+
+`judgement`: the European part of the AVC pool contains no patent from the
+original 2003 coding tools. What remains covers extensions, metadata and
+later signalling, plus 11 patents with general titles. A decoder limited to
+Baseline, Main and High that ignores the optional SEI and metadata messages
+appears to avoid the first four groups. The 11 general patents are the open
+risk, and the next step is to read their claims. This is a technical
+classification, not a legal clearance; Q-21 still applies, and AAC (386
+European patents) has not been classified yet.
+
 ### Method for the remaining work
 
 1. For each listed EP patent: record the filing date (or parent filing date),
