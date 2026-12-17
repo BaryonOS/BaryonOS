@@ -42,9 +42,31 @@ class PolicyIngressRunner(unittest.TestCase):
             with self.subTest(name):
                 if case["boots"]:
                     self.assertIn(name, rpi.SEQUENCE)
-                else:
-                    self.assertTrue(case["lines"][-1].startswith("BOOT:FAIL:"))
-                    self.assertNotIn("BOOT:SIGNED:OK", rpb.expected_lines(case["lines"], False))
+                    continue
+                lines = case["lines"]
+                self.assertTrue(lines[-1].startswith("BOOT:FAIL:"))
+                self.assertEqual([line for line in lines if line.startswith("BOOT:FAIL:")], [lines[-1]])
+                expected = rpb.expected_lines(lines, False)
+                self.assertNotIn("BOOT:SIGNED:OK", expected)
+                self.assertFalse([line for line in expected if line.startswith("M1:")], expected)
+
+    def test_refusals_are_judged_on_the_exact_observed_output(self):
+        case = rpi.CASES["revoked"]
+        good = "\n".join(rpb.expected_lines(case["lines"], False)) + "\n"
+        self.assertEqual(rpb.evaluate(case["lines"], False, good, 35, False), list(case["lines"]))
+        for bad, rc in ((good + "BOOT:SIGNED:OK\n", 35), (good.replace("KEY_REVOKED", "SIGNATURE"), 35), (good, 33)):
+            with self.subTest(bad=bad[-40:], rc=rc), self.assertRaises(ValueError):
+                rpb.evaluate(case["lines"], False, bad, rc, False)
+
+    def test_a_refused_revocation_still_raises_the_policy_floor_and_blocks_replay(self):
+        first, replay = rpi.CASES["revoked-first"], rpi.CASES["replay-v1"]
+        self.assertIn("BOOT:POLICY:FLOOR_RAISED:2", first["lines"])
+        self.assertEqual(first["after"], (1, 2))
+        self.assertEqual(replay["start"], "revoked-first")
+        self.assertIn("revoked-first", rpi.CHAINED)
+        self.assertEqual(replay["lines"][-1], "BOOT:FAIL:POLICY_ROLLBACK")
+        names = list(rpi.CASES)
+        self.assertLess(names.index("revoked-first"), names.index("replay-v1"))
 
 
 if __name__ == "__main__":

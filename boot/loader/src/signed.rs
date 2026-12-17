@@ -411,14 +411,6 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                 if manifest.version > floor {
                     raise_floor(fw, FLOOR_NAME, manifest.version)?;
                 }
-                // Only after a verified, loadable image under this policy.
-                #[cfg(feature = "policy-ingress-test")]
-                if policy.version > policy.floor {
-                    raise_floor(fw, POLICY_FLOOR_NAME, policy.version)?;
-                    serial::write(b"BOOT:POLICY:FLOOR_RAISED:");
-                    serial::decimal(policy.version);
-                    serial::write(b"\n");
-                }
                 serial::write(b"BOOT:SIGNED:OK\n");
                 return Ok(length);
             }
@@ -522,20 +514,18 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     }
 }
 
-/// The authenticated signer table and versions of one B04 TEST policy.
+/// The authenticated signer table and image floor of one B04 TEST policy.
 #[cfg(feature = "policy-ingress-test")]
 struct Ingress {
     table: [update_core::policy::Signer; update_core::policy::MAX_SIGNERS],
     count: usize,
-    version: u64,
-    floor: u64,
     min_image: u64,
 }
 
 /// B04 TEST ingress: read `\policy.bin` from the boot volume into the file
 /// buffer, authenticate it with the pinned synthetic TEST root and refuse a
-/// version below the stored policy floor. Writes nothing; every refusal stops
-/// the boot with its own `BOOT:FAIL:*`. The signers are copied out, so the
+/// version below the stored policy floor. Its only write raises that floor to a
+/// newer authenticated version; every refusal stops the boot with its own `BOOT:FAIL:*`. The signers are copied out, so the
 /// file buffer is free for the image afterwards.
 #[cfg(feature = "policy-ingress-test")]
 fn ingress(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<Ingress> {
@@ -580,6 +570,15 @@ fn ingress(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<Ingress> {
     if policy.version() < floor {
         fail(b"POLICY_ROLLBACK");
     }
+    // A root-signed newer policy is authoritative on sight, before any slot is
+    // tried: raising the floor only after a bootable image would let a refused
+    // revocation boot be undone by replaying the older envelope.
+    if policy.version() > floor {
+        raise_floor(fw, POLICY_FLOOR_NAME, policy.version())?;
+        serial::write(b"BOOT:POLICY:FLOOR_RAISED:");
+        serial::decimal(policy.version());
+        serial::write(b"\n");
+    }
     // verify_policy guarantees 1..=MAX_SIGNERS entries.
     let first = policy
         .signer(0)
@@ -593,8 +592,6 @@ fn ingress(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<Ingress> {
     Ok(Ingress {
         table,
         count: policy.signer_count(),
-        version: policy.version(),
-        floor,
         min_image: policy.minimum_image_version(),
     })
 }

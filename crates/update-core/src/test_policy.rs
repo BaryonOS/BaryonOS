@@ -61,4 +61,21 @@ mod tests {
             super::POLICY_ROOT
         );
     }
+
+    /// The loader trusts exactly `POLICY_ROOT`: an envelope signed by the fixture
+    /// root verifies against it, and the same table under another root does not.
+    #[test]
+    fn policy_root_accepts_only_fixture_root_envelopes() {
+        use crate::policy_envelope::{fixtures, verify_policy, MAX_POLICY_ENVELOPE_LEN};
+        let signers = [super::SIGNERS[0]];
+        let mut bytes = [0u8; MAX_POLICY_ENVELOPE_LEN];
+        let length =
+            fixtures::encode_policy(3, 1, &[0; 32], &signers, &fixtures::test_root(), &mut bytes)
+                .unwrap();
+        let policy = verify_policy(&bytes[..length], &super::POLICY_ROOT).unwrap();
+        assert_eq!((policy.version(), policy.signer_count()), (3, 1));
+        let other = crate::SigningKeys::from_seeds(&[0x11; 32], &[0x12; 32]);
+        let length = fixtures::encode_policy(3, 1, &[0; 32], &signers, &other, &mut bytes).unwrap();
+        assert!(verify_policy(&bytes[..length], &super::POLICY_ROOT).is_err());
+    }
 }

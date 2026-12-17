@@ -7,9 +7,12 @@ missing, altered or unsigned envelope.
 One chained variable store: `accept-v1` (policy v1 = {TEST}) boots a
 TEST-signed slot and raises the policy floor to 1; `rotate-v2` (policy v2 =
 {TEST revoked, TEST-next}) boots a TEST-next-signed slot and raises it to 2.
-Every refusal case starts from a copy of the rotate-v2 store (`revoked-first`:
-of the accept-v1 store, the moment v2 first arrives) and must leave the slot
-store and both floor variables unchanged with no handover. The same
+Every refusal case starts from a copy of the rotate-v2 store and must leave
+the slot store and both floor variables unchanged with no handover. Exception:
+`revoked-first` starts from the accept-v1 store, the moment v2 first arrives;
+the authenticated newer policy raises the policy floor to 2 even though its
+revocation leaves no bootable slot, and `replay-v1` then starts from that
+store to prove the old v1 envelope is refused as a rollback. The same
 TEST-signed slot that boots under v1 is the positive control for both revoked
 cases.
 Public TEST keys only; QEMU/TCG only; no TPM."""
@@ -36,7 +39,8 @@ MANIFESTS = {"old": "TEST", "next": "TEST-next"}
 
 
 def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
-    return (f"BOOT:POLICY:VERSION:{version}", f"BOOT:POLICY:FLOOR:{floor}", f"BOOT:FLOOR:{image_floor}")
+    raised = (f"BOOT:POLICY:FLOOR_RAISED:{version}",) if version > floor else ()
+    return (f"BOOT:POLICY:VERSION:{version}", f"BOOT:POLICY:FLOOR:{floor}", *raised, f"BOOT:FLOOR:{image_floor}")
 
 
 # policy: ESP envelope (None = absent); mutate: host change to the envelope;
@@ -45,12 +49,15 @@ def accepted(version: int, floor: int, image_floor: int) -> tuple[str, ...]:
 # start: whose resulting variable store a refusal starts from (default rotate-v2).
 CASES = {
     "accept-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 1), boots=True,
-                      lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:1")),
+                      lines=(*accepted(1, 0, 0), EMPTY_B, "BOOT:SLOT:A:VERSION:1")),
     "rotate-v2": dict(policy="v2", mutate=None, slot="next", after=(1, 2), boots=True,
-                      lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1", "BOOT:POLICY:FLOOR_RAISED:2")),
-    "revoked-first": dict(policy="v2", mutate=None, slot="old", after=(1, 1), boots=False, start="accept-v1",
+                      lines=(*accepted(2, 1, 1), EMPTY_B, "BOOT:SLOT:A:VERSION:1")),
+    "revoked-first": dict(policy="v2", mutate=None, slot="old", after=(1, 2), boots=False, start="accept-v1",
                           lines=(*accepted(2, 1, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                                  "BOOT:FAIL:NO_VALID_SLOT")),
+    # The revocation stays in force after the refused boot: v1 is now a rollback.
+    "replay-v1": dict(policy="v1", mutate=None, slot="old", after=(1, 2), boots=False, start="revoked-first",
+                      lines=("BOOT:POLICY:VERSION:1", "BOOT:POLICY:FLOOR:2", "BOOT:FAIL:POLICY_ROLLBACK")),
     "revoked": dict(policy="v2", mutate=None, slot="old", after=(1, 2), boots=False,
                     lines=(*accepted(2, 2, 1), "BOOT:SLOT:A:REJECTED:KEY_REVOKED", EMPTY_B,
                            "BOOT:FAIL:NO_VALID_SLOT")),
@@ -66,6 +73,8 @@ CASES = {
                      lines=("BOOT:POLICY:REJECTED:FORMAT", "BOOT:FAIL:POLICY_INVALID")),
 }
 SEQUENCE = ("accept-v1", "rotate-v2")
+# Refusal cases whose end state another refusal starts from.
+CHAINED = ("revoked-first",)
 
 
 def mutate(envelope: bytes, change: str | None) -> bytes:
@@ -146,7 +155,7 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
             raise ValueError("the slot store changed")
         if floors(vars_after) != case["after"]:
             raise ValueError(f"floors {floors(vars_after)}, expected {case['after']}")
-        if not case["boots"] and records(vars_after) != records(vars_before):
+        if not case["boots"] and case["after"] == floors(vars_before) and records(vars_after) != records(vars_before):
             raise ValueError("a refused boot wrote a floor variable")
         report["passed"] = source_hash() == frozen
     except Exception as error:
@@ -183,8 +192,12 @@ def main() -> int:
             if not report["passed"]:
                 break
         else:
-            results += [run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)[0]
-                        for name, case in CASES.items() if name not in SEQUENCE]
+            for name, case in CASES.items():
+                if name not in SEQUENCE:
+                    report, after = run_case(name, env, qemu, states[case.get("start", "rotate-v2")], frozen)
+                    if name in CHAINED:
+                        states[name] = after
+                    results.append(report)
     finally:
         from build import build
         try:
