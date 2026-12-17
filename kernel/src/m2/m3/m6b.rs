@@ -772,7 +772,7 @@ fn advance(s: &State) {
             reset(r, now);
             return;
         }
-    } else if now >= request.deadline {
+    } else if matches!(outcome, Ok(Some((_, Completion::Success)))) && now >= request.deadline {
         r.late_completions += 1;
     }
     if injection != 0 && matches!(outcome, Ok(Some(_))) {

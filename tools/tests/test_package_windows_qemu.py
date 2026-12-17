@@ -157,7 +157,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             (native / name).write_text("synthetic native notice: " + name)
         # The OVMF notices are hash-bound to the legal notice set, so copy the real files.
         (repo / "docs/legal").mkdir(parents=True)
-        for name in (package.NOTICE_SET, *("docs/legal/" + key for key, _ in package.OVMF_NOTICES)):
+        for name in (package.NOTICE_SET, *("docs/legal/" + key for key, _ in package.LEGAL_NOTICES)):
             (repo / name).write_bytes((package.ROOT / name).read_bytes())
 
     def test_window_profile_requires_eight_ordered_real_embedded_elves(self):
@@ -612,7 +612,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             names = set(archive.namelist())
             manifest = json.loads(archive.read("manifest.json"))
-            for key, name in package.OVMF_NOTICES:
+            for key, name in package.LEGAL_NOTICES:
                 with self.subTest(notice=name):
                     digest = hashlib.sha256(archive.read(name)).hexdigest()
                     self.assertEqual(digest, notices[key]["sha256"])
@@ -631,7 +631,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         for source, _ in package.PACKAGE_FILES:
             (repo / source).parent.mkdir(parents=True, exist_ok=True)
             (repo / source).write_bytes((package.ROOT / source).read_bytes())
-        notice = repo / "docs/legal" / package.OVMF_NOTICES[1][0]
+        notice = repo / "docs/legal" / package.LEGAL_NOTICES[1][0]
         original = notice.read_bytes()
         with patch.object(package, "ROOT", repo):
             self.package_to(self.root / "accepted.zip")
@@ -644,7 +644,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
             notice.write_bytes(original)
             notice_set = repo / package.NOTICE_SET
             recorded = json.loads(notice_set.read_text())
-            recorded["notices"][package.OVMF_NOTICES[0][0]]["sha256"] = "0" * 64
+            recorded["notices"][package.LEGAL_NOTICES[0][0]]["sha256"] = "0" * 64
             notice_set.write_text(json.dumps(recorded))
             with self.assertRaisesRegex(ValueError, "notice set"):
                 self.package_to(self.root / "changed-set.zip")
@@ -660,7 +660,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 self.assertNotIn("bios-256k.bin", text)
                 self.assertNotIn("VGA.rom", text)
                 self.assertNotIn("SeaBIOS", text)
-                for _, notice in package.OVMF_NOTICES:
+                for _, notice in package.LEGAL_NOTICES:
                     self.assertIn(f'"{notice}"', text)
         launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
         base = launcher[launcher.index("$arguments = @("):launcher.index("$configuration = [ordered]@{")]
