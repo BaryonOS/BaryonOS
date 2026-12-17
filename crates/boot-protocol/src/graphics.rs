@@ -124,7 +124,10 @@ impl FramebufferInfo {
 /// gets the same mode as before; one that lacks it boots in a smaller mode
 /// instead of failing. Larger modes need tested kernel buffers first.
 pub const DESKTOP_MODES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
-pub const HIDPI_MODES: [(u32, u32); 3] = [(1920, 1080), (1280, 720), (800, 600)];
+// shortcut: the hidpi probe still assumes 1920x1080 at scale 2 (smaller modes
+// end in WINDOW:FAIL:APP_EXIT); add 1280x720 and 800x600 once the runtime
+// scale of #1243 is integrated.
+pub const HIDPI_MODES: [(u32, u32); 1] = [(1920, 1080)];
 
 /// Rank of a firmware mode in `preferences` (0 is best), or `None` when the
 /// mode is not in the list. The loader keeps the lowest rank it sees.
@@ -146,7 +149,7 @@ mod tests {
             "never above the profile mode"
         );
         assert_eq!(mode_rank(&HIDPI_MODES, 1920, 1080), Some(0));
-        assert_eq!(mode_rank(&HIDPI_MODES, 800, 600), Some(2));
+        assert_eq!(mode_rank(&HIDPI_MODES, 800, 600), None);
         assert_eq!(mode_rank(&HIDPI_MODES, 1024, 768), None);
         // Every approved mode fits the framebuffer window at 4 bytes per pixel.
         for &(w, h) in HIDPI_MODES.iter().chain(DESKTOP_MODES.iter()) {

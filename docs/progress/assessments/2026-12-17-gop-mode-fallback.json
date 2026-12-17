@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
   "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
-  "assessment_basis": "tested_branch_commit",
+  "assessment_basis": "parent_commit",
   "branch": "claude/gop-mode-fallback",
   "task": "Builder: loader display-mode fallback through the owner-approved modes (#1209 hidpi gap, owner decision of 16 December 2026)",
-  "previous_score": 49,
-  "summary": "49/100 unchanged. The UEFI loader ranks the owner-approved modes per profile and selects the best mode the firmware offers instead of failing when the exact mode is missing. Local TCG on pc-q35-8.2: the product image boots unchanged; with 2 MiB of VGA memory, where 1280x720 is unavailable, the previous loader stops with GOP_REQUESTED_MODE (raw exit 35) and the new one boots and passes the product smoke; the 200 percent switcher gate and the M1 acceptance groups pass. No selected-mode marker exists yet, no physical display was used and no criterion changes."
+  "previous_score": 46,
+  "summary": "46/100 unchanged. The UEFI loader ranks the owner-approved modes per profile: desktop-mode 1280x720 then 800x600; hidpi stays 1920x1080 only, because the hidpi probe at scale 2 ends in WINDOW:FAIL:APP_EXIT in smaller modes until the runtime scale of #1243 is integrated. The loader prints BOOT:GOP_MODE and the product runner accepts only 1280x720 exactly once, so a fallback never passes the product gate silently. Local TCG on pc-q35-8.2: product smoke passes; with 2 MiB of VGA memory the previous loader stops with GOP_REQUESTED_MODE (raw exit 35), while this one boots at 800x600 and the runner rejects it by mode; the 200 percent switcher gate and the M1 acceptance groups pass. No physical display and no criterion change."
 }

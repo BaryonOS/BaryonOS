@@ -22,7 +22,7 @@ def record(**fields: int) -> bytes:
     return b"NET:STATUS:BEGIN\n" + body + b"NET:STATUS:END\n"
 
 
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+MANIFESTS = b"BOOT:GOP_MODE:1280x720\nNET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
           b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
@@ -59,6 +59,15 @@ class Verdict(unittest.TestCase):
             with self.subTest(markers=markers):
                 self.assertFalse(runner.evaluate_product("default", base + markers)[0])
         self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
+
+    def test_product_requires_exactly_the_desktop_display_mode(self):
+        tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + record() + SERVED
+        for modes in (b"", b"BOOT:GOP_MODE:800x600\n", b"BOOT:GOP_MODE:1920x1080\n",
+                      b"BOOT:GOP_MODE:1280x720\n" * 2):
+            with self.subTest(modes=modes):
+                self.assertFalse(runner.evaluate_product("default", modes + tail)[0])
+        self.assertEqual(runner.evaluate_product("default", b"BOOT:GOP_MODE:1280x720\r\n" + tail),
+                         (True, None))
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
