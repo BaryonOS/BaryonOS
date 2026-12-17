@@ -1419,13 +1419,15 @@ pub(super) fn poll(s: &mut State) {
     // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
     // the final counts show the unmarked volume was never flushed or written.
     // A mount that failed at startup (word 192 = 9) reports no outcome, and
-    // then nothing was served, so the device must not have been written.
+    // then nothing was served, so the device must not have been written. A
+    // mount flush carries no data and may have been submitted before the
+    // failure.
     let foreign = word(s, VOLUME, 224);
     if word(s, VOLUME, 192) != 9 || foreign != 0 {
         require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
         foreign_evidence(foreign, submitted);
     } else {
-        require(submitted[1..] == [0, 0], b"UNMOUNTED_DEVICE_WRITTEN");
+        require(submitted[1] == 0, b"UNMOUNTED_DEVICE_WRITTEN");
     }
     // Read the volume evidence words before the service is torn down.
     #[cfg(any(
