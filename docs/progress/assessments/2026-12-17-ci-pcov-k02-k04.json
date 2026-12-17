@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "b7352617f102058cb2febb19c65cc201e2a9b67b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-pcov-k02-k04",
+  "task": "CI-PCOV: map K02, K03 and K04 to the milestone-acceptance isolation leg (test_milestones.py --through=m4) in the product coverage table.",
+  "previous_score": 46,
+  "summary": "Table update only. K02, K03 and K04 move from partial rows (native-system and native-smp subsets) to full rows: the isolation leg re-runs the complete M2, M3 and M4 suites, and on main b7352617f it passed 8, 23 and 12 groups (43) in 2 min 42 s. The rows stay on a milestone profile, not the product profile, and not on the VM-FR machine shape. No criterion is accepted, reopened or rescored; the score stays 46."
+}
