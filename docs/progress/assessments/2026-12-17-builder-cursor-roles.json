@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "4bbd0e46c0100a12a6b8e11791b3c8e30a3fe41f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-roles",
+  "task": "Orbital v2 cursor slice 2, first part: fifteen more roles with centre hotspots and holes (#1286)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. ui/graphics gains fifteen cursor roles (text, vertical text, crosshair, cell, four resize pairs, column and row splitters, move, all-scroll, not-allowed, static busy, background progress) as multi-contour geometry filled by nonzero winding, with tip and centre hotspot classes. Host evidence only: per-role hotspot, centring, crisp-stroke, hole, bounds and tiling tests at eight scales (25 passed; two mutations each fail two tests), ui/native 221 and window-session 278 tests passed, materiaal .text 179,395 of 180,224 bytes. No draw site uses the new roles yet (slice 3), so there is no native, hosted, physical or human evidence."
+}
