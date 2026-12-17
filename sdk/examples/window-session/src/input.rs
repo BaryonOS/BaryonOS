@@ -99,10 +99,10 @@ impl Queue {
         // Cancellation discards input, not presentation state: an unacknowledged
         // system appearance is delivered again after the cancel.
         let appearance = (0..self.length)
+            .rev()
             .filter_map(|n| self.items[(self.head + n) % CAPACITY])
             .map(|item| item.event)
-            .filter(|event| matches!(event, Event::Appearance { .. }))
-            .last();
+            .find(|event| matches!(event, Event::Appearance { .. }));
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;

@@ -81,6 +81,24 @@ SETTINGS_POINTER = (600, 320, 720, 460)
 SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
 DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
+# Escape closes Settings back to the desktop with both app windows (shell Page::Settings).
+SETTINGS_CLOSE_KEYS = ("esc",)
+# Fixed product-layout colors the Files observations use: Orbitaal dark tokens, and the
+# app's high-contrast palette once the shell delivers the system setting (ui/native render.rs).
+APP_COLORS = {
+    False: {"pane": b"\x0d\x10\x20", "surface": b"\x12\x16\x2a", "bar": b"\xee\xf1\xf8", "row_line": b"\x23\x2a\x47"},
+    True: {"pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\xff", "row_line": b"\xff\xff\xff"},
+}
+# System contrast oracle at 1280x720, scale 1: shell header, two desktop strips outside every
+# window, the dock clock, and the Files and Calculator window title bars and bodies. Each must be
+# mostly black with no dark-token surface; regions that carry text also need white ink. The
+# dark palette has no black there, and a blank frame has no ink.
+CONTRAST_REGIONS = {
+    "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
+    "desktop-left": ((0, 640, 428, 720), 1.0, 0), "dock-clock": ((726, 652, 840, 708), 0.8, 50),
+    "files-title": ((70, 64, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
+    "calculator-title": ((970, 90, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
+}
 
 
 def bundle_firmware(names) -> str:
@@ -310,7 +328,7 @@ def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes,
     return state
 
 
-def product_frame(raw: bytes, *, editor: bool = False, content: bool = False) -> dict:
+def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, contrast: bool = False) -> dict:
     result = preview.verify_frame(raw, (1280, 720))
     width, _, pixels = preview.ppm(raw)
     # INITMASK is bootstrap readiness, not app paint. The default product layout
@@ -330,12 +348,13 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False) ->
         at = (y * width + x) * 3
         return pixels[at:at + 3]
 
-    # Default Orbitaal palette and Layout::new in ui/native/src/render.rs.
+    # Orbitaal palette (or the app's high-contrast one) and Layout::new in ui/native/src/render.rs.
     # These are state/paint observations, not visual acceptance or ignored pixels.
-    if any(pixel(x, 615) != b"\x0d\x10\x20" for x in (60, 884)):
+    app = APP_COLORS[contrast]
+    if any(pixel(x, 615) != app["pane"] for x in (60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
-    if editor and (any(pixel(x, 148) != b"\xee\xf1\xf8" for x in (780, 870))
-                   or pixel(300, 350) != b"\x12\x16\x2a"):
+    if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
+                   or pixel(300, 350) != app["surface"]):
         raise ValueError("Product editor controls/body are not observable yet")
     ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232))
     if content and ink < 100:
@@ -376,7 +395,7 @@ def product_settings_frame(raw: bytes, *, contrast: bool) -> dict:
             "settings_dark_surface_pixels": counts["dark"]}
 
 
-def product_search_frame(raw: bytes, *, matched: bool) -> dict:
+def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -> dict:
     """Observe the actual product result area before any Enter/open action.
 
     Layout::new at 880x510 places the first row at desktop (220,318),
@@ -385,8 +404,9 @@ def product_search_frame(raw: bytes, *, matched: bool) -> dict:
     pointer at (640,360). They establish these two result states, not visual
     design acceptance or OCR of arbitrary user content.
     """
-    result = product_frame(raw)
+    result = product_frame(raw, contrast=contrast)
     width, _, pixels = preview.ppm(raw)
+    app = APP_COLORS[contrast]
 
     def pixel(x: int, y: int) -> bytes:
         at = (y * width + x) * 3
@@ -399,17 +419,40 @@ def product_search_frame(raw: bytes, *, matched: bool) -> dict:
     empty_title_ink = ink(272, 358, 328, 28)
     empty_body_ink = ink(272, 390, 328, 24)
     if matched:
-        if (any(pixel(x, y) != b"\x12\x16\x2a" for x, y in ((228, 322), (580, 322), (580, 381)))
-                or pixel(580, 382) != b"\x23\x2a\x47" or row_ink < 100):
+        if (any(pixel(x, y) != app["surface"] for x, y in ((228, 322), (580, 322), (580, 381)))
+                or pixel(580, 382) != app["row_line"] or row_ink < 100):
             raise ValueError("Product search match row has not painted")
     else:
-        clear = all(pixels[(y * width + 276) * 3:(y * width + 600) * 3] == b"\x0d\x10\x20" * 324
+        clear = all(pixels[(y * width + 276) * 3:(y * width + 600) * 3] == app["pane"] * 324
                     for y in range(324, 348))
-        if (not clear or any(pixel(x, y) != b"\x0d\x10\x20" for x, y in ((228, 322), (580, 322), (580, 382)))
+        if (not clear or any(pixel(x, y) != app["pane"] for x, y in ((228, 322), (580, 322), (580, 382)))
                 or empty_title_ink < 100 or empty_body_ink < 100):
             raise ValueError("Product search empty-result banner has not painted or a result row remains")
     return {**result, "search_result_rows_observed": int(matched), "search_row_ink_pixels": row_ink,
             "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
+
+
+def product_contrast_frame(raw: bytes) -> dict:
+    """Observe that the shell, desktop, dock and both app windows paint the system contrast
+    setting: every region mostly black, no Orbitaal dark surface, white ink where text lives.
+    Palette state, not visual acceptance."""
+    result = preview.verify_frame(raw, (1280, 720))
+    width, _, pixels = preview.ppm(raw)
+    observed = {}
+    for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
+        black = white = dark = 0
+        for y in range(top, bottom):
+            row = pixels[(y * width + left) * 3:(y * width + right) * 3]
+            for at in range(0, len(row), 3):
+                color = row[at:at + 3]
+                black += color == b"\0\0\0"
+                white += color == b"\xff\xff\xff"
+                dark += color in DARK_SURFACES
+        total = (right - left) * (bottom - top)
+        if black < total * share or white < ink or dark:
+            raise ValueError(f"Product {name} is not painted in the system contrast theme")
+        observed[name] = {"pixels": total, "black": black, "white": white}
+    return {**result, "system_contrast_regions": observed}
 
 
 def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: str,
@@ -456,8 +499,10 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         settings = scope == volume_disk.VOLUME_SECTORS_V4
         report["settings_scope"] = ("Settings profile: boot 1 turns reduced motion off and selects the Contrast "
                                     "theme through the ordinary Settings UI and the service saves it in volume "
-                                    "domain 2; boot 2's shell shows that record before input and paints its "
-                                    "Settings panel in contrast" if settings else "No settings service")
+                                    "domain 2; after leaving Settings the shell header, desktop, dock and both app "
+                                    "windows paint it; boot 2's shell shows that record before input and every "
+                                    "boot-2 frame and its reopened Settings panel paint it" if settings
+                                    else "No settings service")
         report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
@@ -553,13 +598,18 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     record = {"stage": stage, "file": str(path.relative_to(directory)),
                               "sha256": digest, "qmp_index": len(control.trace), "elapsed_s": time.monotonic() - start}
                     entry["stages"].append(record)
+                    # After the contrast change every frame must show it system-wide.
+                    contrast = settings and (boot_number == 2 or stage == "desktop-contrast")
                     try:
                         if stage.startswith("settings-"):
                             record.update(product_settings_frame(raw, contrast=stage != "settings-dark"))
                         elif stage in ("search-empty", "search-match"):
-                            record.update(product_search_frame(raw, matched=stage == "search-match"))
+                            record.update(product_search_frame(raw, matched=stage == "search-match", contrast=contrast))
                         else:
-                            record.update(product_frame(raw, editor=stage != "ready", content=stage in ("reopened", "saved")))
+                            record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
+                                                        content=stage in ("reopened", "saved"), contrast=contrast))
+                        if contrast:
+                            record.update(product_contrast_frame(raw))
                         return digest
                     except ValueError as error:
                         record["unready"] = str(error)
@@ -583,12 +633,12 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         pause(0.05)
                     if product_acks(observe()):
                         raise ValueError("Product reported a save before user input")
-                    screenshot("ready")
                     if settings and boot_number == 2:
                         # Read back from domain 2 before any input; defaults fail.
                         while not settings_progress(observe(), SETTINGS_BOOT_2):
                             pause(0.05)
                         entry["settings_shown_s"] = time.monotonic() - start
+                    screenshot("ready")
                     if boot_number == 1:
                         keys("ret")
                         pause(0.5)
@@ -646,6 +696,12 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                                 screenshot("settings-dark")
                         entry["settings_contrast_confirmed_s"] = time.monotonic() - start
                         screenshot("settings-contrast")
+                        # Leave Settings: the desktop, dock and both app windows follow at once.
+                        for code in SETTINGS_CLOSE_KEYS:
+                            keys(code)
+                        screenshot("desktop-contrast")
+                        if product_acks(observe()) != acks:
+                            raise ValueError("Product saved again while leaving Settings")
                         pause(0.25)
                     if settings and boot_number == 2:
                         # The read-back record must also be applied: reopen it without a change.
