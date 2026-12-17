@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
 
-PINNED_SHA256 = "c4513523d43435c64691749d7d8b9771c3657fa8db9cdcb01835aa08fe96ee39"
+PINNED_SHA256 = "d4198e2202f6585c6a2bd01c5296392e10f5e298d3140f75eb218f345ebe2231"
 
 
 class DesignTokenGenerator(unittest.TestCase):
@@ -160,6 +160,11 @@ class DesignTokenGenerator(unittest.TestCase):
         self.assertIn("    pub mod button {\n        pub const HEIGHT: u32 = 36;", text)
         self.assertIn("        pub const RADIUS: u32 = super::super::RADIUS_CONTROL;", text)
         self.assertIn("    pub mod orbit {\n        pub const HEIGHT: u32 = 64;", text)
+        # One control height: the board's button and field equal --space-control-height.
+        self.assertIn("pub const SPACE_CONTROL_HEIGHT: u32 = 36;", text)
+        for name in ("button", "field"):
+            self.assertEqual(self.component(self.source, name)["geometry"]["height"], 36)
+        self.assertIn("pub const CAPTION_BUTTON_HEIGHT: u32 = 32;", text)
         source = copy.deepcopy(self.source)
         self.component(source, "button")["geometry"]["radius"]["px"] = 12
         self.assert_rejected(source, "does not equal :root --radius-control")

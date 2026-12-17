@@ -65,7 +65,7 @@ pub const SPACE_6: u32 = 24;
 pub const SPACE_8: u32 = 32;
 pub const SPACE_10: u32 = 40;
 pub const SPACE_TARGET_MIN: u32 = 24;
-pub const SPACE_CONTROL_HEIGHT: u32 = 32;
+pub const SPACE_CONTROL_HEIGHT: u32 = 36;
 pub const SPACE_CONTROL_INSET: u32 = 12;
 pub const SPACE_GAP: u32 = 8;
 pub const SPACE_PANEL: u32 = 16;
@@ -162,11 +162,11 @@ pub mod component {
         pub const BAR_INSET_START: u32 = 14;
         pub const BAR_INSET_END: u32 = 8;
         pub const BAR_GAP: u32 = 10;
-        pub const CONTROL_WIDTH: u32 = 40;
-        pub const CONTROL_HEIGHT: u32 = 32;
-        pub const CONTROL_RADIUS: u32 = super::super::RADIUS_ROW;
-        pub const CONTROL_GAP: u32 = 2;
-        pub const CONTROL_ICON: u32 = 16;
+        pub const CAPTION_BUTTON_WIDTH: u32 = 40;
+        pub const CAPTION_BUTTON_HEIGHT: u32 = 32;
+        pub const CAPTION_BUTTON_RADIUS: u32 = super::super::RADIUS_ROW;
+        pub const CAPTION_BUTTON_GAP: u32 = 2;
+        pub const CAPTION_BUTTON_ICON: u32 = 16;
     }
 
     /// Board `.plate-g`.

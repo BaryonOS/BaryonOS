@@ -47,7 +47,7 @@
   "  --space-10: 40px;    /* [.cap padding 0 40px; .head padding 18px 40px 22px] */",
   "  /* Density (S0 D2, values PROVISIONAL): standard here, compact under [data-density=\"compact\"] */",
   "  --space-target-min: 24px;",
-  "  --space-control-height: 32px;",
+  "  --space-control-height: 36px;",
   "  --space-control-inset: 12px;",
   "  --space-gap: 8px;",
   "  --space-panel: 16px;",
@@ -1390,14 +1390,14 @@
      "bar_inset_start": 14,
      "bar_inset_end": 8,
      "bar_gap": 10,
-     "control_width": 40,
-     "control_height": 32,
-     "control_radius": {
+     "caption_button_width": 40,
+     "caption_button_height": 32,
+     "caption_button_radius": {
       "px": 10,
       "token": "--radius-row"
      },
-     "control_gap": 2,
-     "control_icon": 16
+     "caption_button_gap": 2,
+     "caption_button_icon": 16
     }
    },
    {
