@@ -231,14 +231,37 @@ PYTHON_DYNAMIC_NAMES = {
 }
 
 
+def _bound_names(node: ast.AST) -> tuple | None:
+    """Names a node binds syntactically; None for a star import, which can bind any name."""
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        return (node.id,)
+    if isinstance(node, ast.arg):
+        return (node.arg,)
+    if isinstance(node, ast.alias):
+        return None if node.name == "*" else (node.asname or node.name.split(".")[0],)
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                         ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return (node.name,)
+    if isinstance(node, ast.MatchMapping):
+        return (node.rest,)
+    if isinstance(node, (ast.Global, ast.Nonlocal)):
+        return tuple(node.names)
+    if type(node).__name__ in ("TypeVar", "ParamSpec", "TypeVarTuple"):
+        return (node.name,)
+    return ()
+
+
 def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]]]:
     """Exact name spans that satisfy the conservative Python syntax exception.
 
-    Parse the whole blob so comments and multiline strings cannot impersonate code. Only a
-    simple assignment to `serial` with an Add expression qualifies. Its first name must have
-    one module-level literal marker buffer binding and no other syntactic binding of that
-    name anywhere in the blob.
-    Visible dynamic namespace access, including aliases and passed references, cancels it.
+    Parse the whole blob so comments and multiline strings cannot impersonate code. Two forms
+    qualify. First, a simple assignment to `serial` with an Add expression: its first name must
+    have one module-level literal marker buffer binding and no other syntactic binding of that
+    name anywhere in the blob. Second, a bare loaded name passed as the `serial` keyword argument
+    of a call: that name must be bound in the blob by an assignment statement target or a
+    function argument, and by no other kind of binding.
+    Visible dynamic namespace access, including aliases and passed references, cancels both.
+    The one exception is the attribute `re.compile` while `re` is bound only by `import re`.
     Standalone opaque values and unsupported syntax/encoding retain the ordinary text scan.
     """
     if not path.endswith(".py"):
@@ -252,46 +275,58 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
     if any(char in source for char in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
         return {}
     lines = source.splitlines()
+    nodes = list(ast.walk(tree))
     declarations = {node.targets[0].id: node for node in tree.body
                     if isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and _literal_console_buffer(node.value)}
-    for node in ast.walk(tree):
+    # `re.compile` is the regular-expression constructor only while nothing but `import re` binds `re`.
+    plain_re = {alias for node in nodes if isinstance(node, ast.Import)
+                for alias in node.names if alias.name == "re" and alias.asname is None}
+    static_re = all(node in plain_re or (bound := _bound_names(node)) is not None and "re" not in bound
+                    for node in nodes)
+    assigned = {target for node in nodes if isinstance(node, ast.Assign)
+                for root in node.targets for target in ast.walk(root)}
+    assigned |= {node.target for node in nodes if isinstance(node, ast.AnnAssign) and node.value is not None}
+    plain, other = set(), set()
+    for node in nodes:
         names = ()
         if isinstance(node, ast.Name):
             names = (node.id,)
         elif isinstance(node, ast.Attribute):
-            names = (node.attr,)
+            if not (static_re and node.attr == "compile" and isinstance(node.ctx, ast.Load)
+                    and isinstance(node.value, ast.Name) and node.value.id == "re"):
+                names = (node.attr,)
         elif isinstance(node, ast.alias):
             names = (*node.name.split("."), node.asname)
         elif isinstance(node, ast.ImportFrom):
             names = (node.module or "").split(".")
         if any(name in PYTHON_DYNAMIC_NAMES for name in names):
             return {}
-        rebound = ()
-        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            declaration = declarations.get(node.id)
-            if declaration is not None and node is declaration.targets[0]:
-                continue
-            rebound = (node.id,)
-        elif isinstance(node, ast.arg):
-            rebound = (node.arg,)
-        elif isinstance(node, ast.alias):
-            if node.name == "*":
-                return {}  # A star import can bind any name.
-            rebound = (node.asname or node.name.split(".")[0],)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
-                               ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
-            rebound = (node.name,)
-        elif isinstance(node, ast.MatchMapping):
-            rebound = (node.rest,)
-        elif isinstance(node, (ast.Global, ast.Nonlocal)):
-            rebound = node.names
-        elif type(node).__name__ in ("TypeVar", "ParamSpec", "TypeVarTuple"):
-            rebound = (node.name,)
+        rebound = _bound_names(node)
+        if rebound is None:
+            return {}  # A star import can bind any name.
+        (plain if node in assigned or isinstance(node, ast.arg) else other).update(rebound)
+        declaration = declarations.get(node.id) if isinstance(node, ast.Name) else None
+        if declaration is not None and node is declaration.targets[0]:
+            continue
         for name in rebound:
             declarations.pop(name, None)
     spans = {}
-    for node in ast.walk(tree):
+
+    def add(name: ast.Name) -> None:
+        # AST columns count UTF-8 bytes; regex spans count Unicode characters.
+        line = lines[name.lineno - 1].encode("utf-8")
+        start = len(line[:name.col_offset].decode("utf-8"))
+        end = len(line[:name.end_col_offset].decode("utf-8"))
+        spans.setdefault(name.lineno, set()).add((start, end))
+
+    for node in nodes:
+        if isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                value = keyword.value
+                if (keyword.arg == "serial" and isinstance(value, ast.Name) and isinstance(value.ctx, ast.Load)
+                        and value.id in plain and value.id not in other):
+                    add(value)
         if not (isinstance(node, ast.Assign) and len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "serial"
                 and isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Add)):
@@ -304,11 +339,7 @@ def python_serial_names(path: str, data: bytes) -> dict[int, set[tuple[int, int]
         declaration = declarations.get(first.id) if isinstance(first, ast.Name) else None
         if declaration is None or declaration.lineno >= node.lineno:
             continue
-        # AST columns count UTF-8 bytes; regex spans count Unicode characters.
-        line = lines[first.lineno - 1].encode("utf-8")
-        start = len(line[:first.col_offset].decode("utf-8"))
-        end = len(line[:first.end_col_offset].decode("utf-8"))
-        spans.setdefault(first.lineno, set()).add((start, end))
+        add(first)
     return spans
 
 

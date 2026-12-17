@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "1d9a48602dbaa5409d9d475cb4be951c16c1ee38",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/privacy-scan-re-compile",
+  "task": "Privacy diff scan: exempt a bound Python name passed as the serial keyword argument of a call, and treat re.compile as non-dynamic while re is bound only by import re",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Tooling change to tools/privacy_diff_scan.py with host unit tests; no criterion is affected. The new keyword form exempts only the exact span of a loaded name that the blob binds by an assignment statement target or a function argument and by no other kind of binding; literal, unbound and otherwise bound values, the same text outside .py files, and any other visible dynamic name keep the finding. Not resolved: the historical finding in tools/run_window_session_net.py at 5a90a143a remains, because that file also uses the dynamic-listed names trace and stack."
+}

@@ -246,6 +246,39 @@ class PythonSerialExpressions(unittest.TestCase):
                 self.assertEqual(self.source_rules(body), ["serial-field"])
 
 
+class PythonSerialKeywords(unittest.TestCase):
+    KEY = "ser" + "ial"
+    VALUE = "ABC" + "12345"
+    BOUND = (f"import re\nPATTERN = re.compile(r'x')\n\ndef read_state():\n    {KEY} = read()\n"
+             f"    return dict({KEY}={KEY},\n                other=1)\n")
+
+    def source_rules(self, body, path="tools/probe.py"):
+        return PythonSerialExpressions.source_rules(self, body, path, prelude="")
+
+    def test_a_bound_keyword_name_beside_re_compile_passes(self):
+        self.assertEqual(self.source_rules(self.BOUND), [])
+        self.assertEqual(self.source_rules(f"def check({self.KEY}):\n    record({self.KEY}={self.KEY})\n"), [])
+        self.assertEqual(self.source_rules(f"{self.KEY} = read()\nnote = 'λ'; record({self.KEY}={self.KEY})\n"),
+                         [])
+
+    def test_literal_unbound_or_otherwise_bound_values_keep_the_finding(self):
+        for body in (f"foo({self.KEY}={self.VALUE})\n", f'foo({self.KEY}="{self.VALUE}")\n',
+                     f"for {self.KEY} in items:\n    foo({self.KEY}={self.KEY})\n",
+                     f"{self.KEY} = read()\n{self.KEY} += suffix\nfoo({self.KEY}={self.KEY})\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self.source_rules(body), ["serial-field"])
+        self.assertEqual(self.source_rules(self.BOUND, path="docs/probe.txt"), ["serial-field"])
+
+    def test_dynamic_compile_or_a_rebound_re_disables_the_keyword_form(self):
+        for prefix in ("compile('1', 'x', 'eval')\n", "import re as x\nx.compile(r'y')\n",
+                       "re = something\nre.compile(r'y')\n", "import builtins\nbuiltins.compile('1', 'x', 'eval')\n",
+                       "alias = re\nalias.compile(r'y')\n", "from helpers import re\n", "import helpers as re\n",
+                       "def check(re):\n    pass\n", "def re():\n    pass\n", "class re:\n    pass\n",
+                       "def check():\n    global re\n", "del re\n", "re.compile = factory\n"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(self.source_rules(prefix + self.BOUND), ["serial-field"])
+
+
 class PatternGaps(unittest.TestCase):
     def test_variants_found_by_the_D2_review(self):
         user = "Zq" + "synth"
