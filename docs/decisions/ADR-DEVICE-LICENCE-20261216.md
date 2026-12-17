@@ -297,7 +297,8 @@ failure from a demonstrably invalid licence, and the two are tested apart.
       not defended. Such a reset also wipes the B03 update floor, and it
       grants nothing beyond one further bounded period. The bound is a
       consumer-fair limit on a temporary failure, not a security boundary.
-  - The two limit values are open owner decision T-1b.
+  - Owner decision T-1b sets the limits: 100 degraded boots or 30 calendar
+    days since the last VALID check, whichever comes first.
   - When the bound is reached, the device enters the recovery environment
     below. It shows the repair route (fix the TPM, re-bind under item 5, or
     the conformity reissue of item 7) and never deletes anything.
