@@ -75,6 +75,8 @@ WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDO
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
+# U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
+WINDOW_FEATURES += ("test-window-session-assist",)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -438,6 +440,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
             auth=kernel_feature == "native-window-session-auth",
+            assist=kernel_feature == "test-window-session-assist",
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()

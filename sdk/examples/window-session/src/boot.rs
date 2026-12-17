@@ -34,6 +34,16 @@ pub struct SettingsLink {
     pub epoch: u64,
 }
 const SETTINGS_AT: usize = 160 + MAX_APPS * 64;
+/// U04 S3 TEST leaf (#1309), boot-page bytes 704..720, right after the
+/// settings link. Either both words are zero (no broker) or both are set.
+///  - 704: this compositor's `SESSION_OBSERVE` handle (raw; only `0xD5` uses it)
+///  - 712: the assistive broker's PID. Never logged or forwarded (ADR C5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AssistLink {
+    pub observe: u64,
+    pub broker: u64,
+}
+const ASSIST_AT: usize = SETTINGS_AT + 32;
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
     pub generation: u64,
@@ -53,6 +63,7 @@ pub struct Bootstrap {
     pub apps: [App; MAX_APPS],
     pub app_count: usize,
     pub settings: Option<SettingsLink>,
+    pub assist: Option<AssistLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -95,7 +106,7 @@ impl Bootstrap {
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
                 .any(|v| *v != 0)
-            || words[SETTINGS_AT / 8 + 4..].iter().any(|v| *v != 0)
+            || words[ASSIST_AT / 8 + 2..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -147,6 +158,14 @@ impl Bootstrap {
             }),
             _ => return Err(Invalid),
         };
+        let assist = match [w(ASSIST_AT), w(ASSIST_AT + 8)] {
+            [0, 0] => None,
+            [observe, broker] if observe != 0 && broker != 0 => {
+                handle(observe)?;
+                Some(AssistLink { observe, broker })
+            }
+            _ => return Err(Invalid),
+        };
         let b = Self {
             generation: w(40),
             display: DisplaySource::from_handle(handle(w(48))?),
@@ -164,14 +183,25 @@ impl Bootstrap {
             apps,
             app_count,
             settings,
+            assist,
         };
-        let mut pids = [0; 4 + MAX_APPS];
+        let mut pids = [0; 5 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
         for (index, app) in b.active_apps().iter().enumerate() {
             pids[index + 3] = app.pid;
         }
-        pids[3 + app_count] = b.settings.map_or(0, |link| link.pid);
-        let pids = &pids[..3 + app_count + usize::from(b.settings.is_some())];
+        let mut extra = 3 + app_count;
+        for pid in [
+            b.settings.map(|link| link.pid),
+            b.assist.map(|link| link.broker),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            pids[extra] = pid;
+            extra += 1;
+        }
+        let pids = &pids[..extra];
         if pids.contains(&0)
             || pids.iter().enumerate().any(|(i, p)| pids[..i].contains(p))
             || b.active_apps()
@@ -185,8 +215,8 @@ impl Bootstrap {
         {
             return Err(Invalid);
         }
-        let mut handles = [0; 9 + 2 * MAX_APPS];
-        handles[..9].copy_from_slice(&[
+        let mut handles = [0; 10 + 2 * MAX_APPS];
+        handles[..10].copy_from_slice(&[
             w(48),
             w(56),
             w(64),
@@ -196,12 +226,13 @@ impl Bootstrap {
             w(112),
             w(SETTINGS_AT),
             w(SETTINGS_AT + 8),
+            w(ASSIST_AT),
         ]);
         for index in 0..app_count {
-            handles[9 + 2 * index] = w(168 + index * 64);
-            handles[10 + 2 * index] = w(176 + index * 64);
+            handles[10 + 2 * index] = w(168 + index * 64);
+            handles[11 + 2 * index] = w(176 + index * 64);
         }
-        let handles = &handles[..9 + 2 * app_count];
+        let handles = &handles[..10 + 2 * app_count];
         if handles
             .iter()
             .enumerate()

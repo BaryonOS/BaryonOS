@@ -14,13 +14,13 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
-use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{decode_return, native, Error, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, APP_CLOSE_REQUEST},
     apps::MAX_APPS,
-    boot::{AppEnd, Bootstrap, CONTROL},
+    boot::{AppEnd, AssistLink, Bootstrap, CONTROL},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -86,6 +86,49 @@ fn retire_rejected(
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
+}
+/// U04 S3 TEST leaf (#1309): one `0xD5` query of the broker plus four
+/// refusals. The kernel judges every outcome itself; this process stops on a
+/// wrong one and never logs or forwards the mask or the broker PID (ADR C5).
+fn check_assist(link: AssistLink, boot: &Bootstrap) {
+    const ASSIST_READ: u64 = 1 << 22;
+    const ACTIVE: u64 = 1;
+    const ABSENT_PID: u64 = 0xFFFF;
+    const INVALID: i64 = -1;
+    const TYPE: i64 = -6;
+    const CLOSED: i64 = -9;
+    let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
+    if record[0] != ASSIST_READ || record[2] != ACTIVE {
+        fail(44);
+    }
+    for (pid, code) in [
+        (boot.self_pid, TYPE),
+        (boot.apps[1].pid, TYPE),
+        (ABSENT_PID, CLOSED),
+    ] {
+        if native::assist_of(link.observe, pid).err() != Some(Error::Kernel(code)) {
+            fail(45);
+        }
+    }
+    // A nonzero unused argument is refused before the output is validated.
+    if raw_call(0xD5, [link.observe, link.broker, 0, 0, 1, 0]) != Err(Error::Kernel(INVALID)) {
+        fail(46);
+    }
+}
+// Kept local like session-probe's: the SDK has no raw adapter, and the typed
+// wrapper cannot pass a nonzero unused argument. Same int80 contract.
+fn raw_call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
+    let mut primary = number;
+    let mut secondary = args[2];
+    // SAFETY: Same int80 register/memory contract as SDK `native::call`: the
+    // kernel preserves every GPR except RAX/RDX. No pointer is passed here.
+    unsafe {
+        core::arch::asm!("int 0x80", inout("rax") primary,
+            in("rdi") args[0], in("rsi") args[1], inout("rdx") secondary,
+            in("r10") args[3], in("r8") args[4], in("r9") args[5],
+            options(nostack));
+    }
+    decode_return(primary as i64, secondary)
 }
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(2))
@@ -287,6 +330,9 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
     let words = core::array::from_fn(|i| support::word(i as u64 * 8));
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    if let Some(link) = boot.assist {
+        check_assist(link, &boot);
+    }
     let mut display = DisplayClient::new(NativeTransport, boot.display);
     let geometry = display.geometry().unwrap_or_else(|_| fail(8));
     let epochs = boot.apps.map(|a| a.surface_epoch);

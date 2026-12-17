@@ -609,3 +609,36 @@ fn palette_rows_paint_the_approved_symbol_for_the_same_hit_target() {
         }
     }
 }
+
+#[test]
+fn the_assist_link_is_both_words_or_none_and_never_aliases_a_pid_or_handle() {
+    // U04 S3 (#1309): word 704 = SESSION_OBSERVE handle, 712 = broker PID.
+    let plain = startup(2, false);
+    assert_eq!(Bootstrap::decode(&plain).unwrap().assist, None);
+    let mut linked = plain;
+    linked[704 / 8] = (1 << 32) | 20;
+    linked[712 / 8] = 9;
+    let link = Bootstrap::decode(&linked).unwrap().assist.unwrap();
+    assert_eq!((link.observe, link.broker), ((1 << 32) | 20, 9));
+    for (offset, value) in [
+        // Only one of the two words.
+        (704, 0),
+        (712, 0),
+        // Not a handle.
+        (704, (1 << 32) | 256),
+        // The observe handle may not alias another startup handle.
+        (704, plain[48 / 8]),
+        (704, plain[168 / 8]),
+        // The broker is never the compositor, init, policy or an app.
+        (712, plain[128 / 8]),
+        (712, plain[120 / 8]),
+        (712, plain[80 / 8]),
+        (712, plain[160 / 8]),
+        // Nothing follows the link.
+        (720, 1),
+    ] {
+        let mut words = linked;
+        words[offset / 8] = value;
+        assert!(Bootstrap::decode(&words).is_err(), "{offset}/{value}");
+    }
+}

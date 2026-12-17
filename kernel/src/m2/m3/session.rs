@@ -18,9 +18,11 @@
 //! other slot still gets `NoSys`, counted per slot here in every profile.
 //!
 //! `0xD5 assist_of` (U04 S3b, ADR-U04-ASSIST-RIGHTS-20261209 item 5) exists
-//! only in `test-session-assist`; every other profile answers `NoSys` before
-//! argument validation. It is not counted in `CALLS`/`NOSYS`, whose shape
-//! other profiles read.
+//! only in `test-session-assist` and the window-session TEST leaf
+//! `test-window-session-assist` (#1309); every other profile answers `NoSys`
+//! before argument validation. It is not counted in `CALLS`/`NOSYS`, whose
+//! shape other profiles read. In the window leaf no issuer record is set, so
+//! `0xD2`-`0xD4` answer `NoSys` there too.
 use super::*;
 use capability_core::{
     Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, SESSION_OBSERVE, TRANSFER,
@@ -159,6 +161,8 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         Err(error) => (error.code(), 0),
     };
     count(slot, number, rax);
+    #[cfg(feature = "test-window-session-assist")]
+    super::window_session::assist_seen(state, slot, number, args, rax, record);
     #[cfg(feature = "test-task-grant-volume-ask")]
     super::system::n7_count(state, slot, number, args, rax);
     #[cfg(any(
@@ -191,15 +195,22 @@ fn call(
     // P04 box 1: the NAS profile has the same two calls (K1).
     if cfg!(any(
         feature = "native-task-grant-volume",
-        feature = "native-system-nas-probe"
+        feature = "native-system-nas-probe",
+        feature = "test-window-session-assist"
     )) && !matches!(number, SESSION_OF | SESSION_QUERY)
+        && !(cfg!(feature = "test-window-session-assist") && number == ASSIST_OF)
         && !issuer
     {
         return Err(Error::NoSys);
     }
     // ADR item 5: 0xD5 stays under SESSION_OBSERVE only in a profile whose
     // census allows exactly one holder (the window session in the product).
-    if number == ASSIST_OF && !cfg!(feature = "test-session-assist") {
+    if number == ASSIST_OF
+        && !cfg!(any(
+            feature = "test-session-assist",
+            feature = "test-window-session-assist"
+        ))
+    {
         return Err(Error::NoSys);
     }
     let used = match number {
