@@ -2572,6 +2572,36 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertNotIn("CI_EVIDENCE_DIR/image-sbom.cdx", sbom["run"])
         self.assertNotIn("upload", sbom["run"])
 
+    def test_reproducibility_rebuilds_and_packages_the_product_image_on_both_runners(self):
+        """R03: the packaged product image is built twice per runner and compared within and across runners."""
+        workflow = self.workflows[".github/workflows/reproducibility.yml"]
+        product_env = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["env"]
+        self.assertIn("'native-window-session-net'", product_env["NOS_WINDOW_NORMAL_FEATURE"])  # same profile as packaged
+        for host in ("24-04", "26-04"):
+            with self.subTest(host=host):
+                steps = workflow["jobs"][f"build-ubuntu-{host}"]["steps"]
+                names = [step.get("name", "") for step in steps]
+                firmware = names.index("Pinned OVMF for the product package")
+                self.assertEqual(steps[firmware]["uses"], "./.github/actions/setup-qemu")
+                product = steps[firmware + 1]
+                self.assertEqual(product["name"], "Two isolated product-image builds and packages")
+                self.assertNotIn("continue-on-error", product)
+                self.assertNotIn("if", product)
+                self.assertIn("--kernel-feature native-window-session-net", product["run"])
+                self.assertIn('--canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA"', product["run"])
+                self.assertIn("tools/package_windows_qemu.py", product["run"])
+                self.assertTrue(product["run"].rstrip().endswith(
+                    'cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"'))
+        compare = workflow["jobs"]["compare"]
+        self.assertEqual(compare["if"], "${{ !cancelled() }}")
+        run = next(step["run"] for step in compare["steps"] if step.get("name") == "Compare builds across runners")
+        for host in ("24-04", "26-04"):
+            label = "ubuntu-" + host.replace("-", ".")
+            self.assertIn(f"{label}=build/reproducibility-ubuntu-{host}/product-report.json", run)
+            for index in (0, 1):
+                self.assertIn(f"--package {label}=build/reproducibility-ubuntu-{host}/package-{index}.json", run)
+        self.assertTrue(run.rstrip().endswith('exit "$status"'))  # both comparisons are written, either fails
+
     def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
         """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
         job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
