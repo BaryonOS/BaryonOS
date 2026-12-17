@@ -91,7 +91,10 @@ jobs:
       - name: TEST policy authentication in loader and native update service
         run: python3 -B -u tools/test_policy_envelopes.py --timeout 900
       - name: B04 TEST policy ingress in the loader (root-signed policy, floor, rotation, revocation)
-        run: python3 -B -u tools/run_policy_ingress.py
+        # The runner clears build/run/policy-ingress, so its console log sits beside it.
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -108,6 +111,7 @@ jobs:
             build/run/policy-envelopes-*/result.json
             build/run/policy-envelopes-*/serial.txt
             build/run/policy-envelopes-*/stderr.txt
+            build/policy-ingress.txt
             build/run/policy-ingress/*.json
             build/run/policy-ingress/run/*/serial.txt
 
