@@ -901,6 +901,11 @@ class SettingsFailurePaths(unittest.TestCase):
 
     def test_the_injected_failure_is_refused_reported_and_resynced(self):
         self.assertEqual(self.verdict("settings-write-fail", WRITE_FAIL, MOTION_CONTROL), (True, None))
+        # The kernel reports SERVING 0 until the service first serves; a later 0 is a stop.
+        early = window("SETTINGS:SERVING", 0)
+        self.assertEqual(self.verdict("settings-write-fail", MANIFESTS + early + WRITE_FAIL[len(MANIFESTS):],
+                                      MOTION_CONTROL), (True, None))
+        self.assertFalse(self.verdict("settings-write-fail", WRITE_FAIL + served(0, 3), MOTION_CONTROL)[0])
         unmarked = WRITE_FAIL.replace(served(2, 2), trio(2)).replace(served(2, 3), trio(3))
         saved = WRITE_FAIL.replace(window("SETTINGS:SHOWN", FAILED_FLAGGED),
                                    window("SETTINGS:SHOWN", runner.settings_value(1, True, 100) | runner.SHOWN))
@@ -939,13 +944,14 @@ class SettingsFailurePaths(unittest.TestCase):
             digest = runner.hashlib.sha256(elf.read_bytes()).hexdigest()
 
             def manifest(features, sha=digest):
-                return {"materiaal": {"settings_service": {"features": features, "sha256": sha}}}
+                record = {"sha256": sha, **({} if features is None else {"test_features": features})}
+                return {"materiaal": {"settings_service": record}}
 
-            plain, faulty = ["native"], ["native", "test-write-fault"]
+            plain, faulty = None, ["test-write-fault"]
             runner.check_settings_service(manifest(plain), "settings-unavailable", kernel)
             runner.check_settings_service(manifest(faulty), "settings-write-fail", kernel)
             for features, case in ((faulty, "default"), (faulty, "settings-corrupt"), (plain, "settings-write-fail"),
-                                   (None, "default")):
+                                   ([], "default"), (["other"], "settings-write-fail")):
                 with self.subTest(features=features, case=case), self.assertRaises(ValueError):
                     runner.check_settings_service(manifest(features), case, kernel)
             with self.assertRaises(ValueError):

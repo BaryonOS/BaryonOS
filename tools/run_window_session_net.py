@@ -261,8 +261,8 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
     if shown != SETTINGS_SHOWN[case]:
         raise ValueError(f"the shell showed {shown}, expected {SETTINGS_SHOWN[case]}")
     serving = []
-    for name, value in marks:
-        if name == "WINDOW:SETTINGS:SERVING" and (not serving or serving[-1] != value):
+    for name, value in marks:  # the kernel reports SERVING 0 until the service first serves
+        if name == "WINDOW:SETTINGS:SERVING" and (value or serving) and (not serving or serving[-1] != value):
             serving.append(value)
     if serving != ([1, SERVING_FAULT] if case == "settings-write-fail" else [1]):
         raise ValueError(f"settings service SERVING {serving}")
@@ -515,11 +515,11 @@ def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
 
 def check_settings_service(manifest: dict, case: str, kernel: bytes) -> None:
     """Only settings-write-fail may run the TEST write-fault settings service, and it
-    must: the recorded feature set and the embedded ELF both decide."""
+    must: the recorded TEST feature set and the embedded ELF both decide."""
     recorded = (manifest.get("materiaal") or {}).get("settings_service") or {}
-    expected = ["native", "test-write-fault"] if case == "settings-write-fail" else ["native"]
-    if recorded.get("features") != expected:
-        raise ValueError(f"settings service features {recorded.get('features')}, expected {expected}")
+    expected = ["test-write-fault"] if case == "settings-write-fail" else None
+    if recorded.get("test_features") != expected:
+        raise ValueError(f"settings service TEST features {recorded.get('test_features')}, expected {expected}")
     settings = private_path(BUILD / "users/settings-service/settings-service.elf", regular=True).read_bytes()
     if hashlib.sha256(settings).hexdigest() != recorded.get("sha256") or settings not in kernel:
         raise ValueError("The recorded settings service ELF is not embedded in this kernel")

@@ -463,8 +463,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             write_fault = kernel_feature == WINDOW_SETTINGS_FAULT_FEATURE
             settings = build_settings_service(write_fault)
             extra_env["NOS_SETTINGS_SERVICE_ELF"] = str(settings.resolve())
+            # The product record stays {sha256, elf} (package_windows_qemu.py checks it exactly);
+            # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
-                                               "features": ["native", *(["test-write-fault"] if write_fault else [])]}
+                                               **({"test_features": ["test-write-fault"]} if write_fault else {})}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()
