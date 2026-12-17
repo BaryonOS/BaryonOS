@@ -150,10 +150,8 @@ The interface takes a grammar from the mark rather than copies of it.
 - **Colour.** Superseded on 17 December 2026 by
   [DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours):
   the mark's red, green and blue are brand identity colours, used only on the
-  mark, brand surfaces and the pointer, always as the bonded triad. They are
-  not accents for focus, states or trusted indicators. The original text
-  (accents for highlights, focus, motion, trusted indicators and
-  differentiation between apps or workspaces) remains in Git history.
+  mark, brand surfaces and the pointer, always as the bonded triad, and never
+  carry meaning. The earlier text of this item remains in Git history.
 - **Motion.** In the convergence animation the three nodes arrive from three
   orbits, the bond draws, and the blades sweep once (see the design system,
   motion tokens). Loading states reuse the three nodes as a small orbit. Under

@@ -14,7 +14,7 @@ tracked product tree and counts, per file and rule:
                       Open Sans atlas instead of the Orbital Inter face)
   native-colour       a raw 0xRRGGBB or 0xAARRGGBB literal in native UI Rust outside tokens.rs
   brand-colour        a brand identity token (--brand-*, brand::, BRAND_*) outside the brand surfaces
-  brand-semantic      a semantic place, status or network colour token on a brand surface
+  brand-semantic      a semantic place, status, warning or network colour token on a brand surface
                       (ADR-ORBITAL-BRAND-COLOURS-20261217; DESIGN-SYSTEM.md section 22)
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
@@ -62,8 +62,11 @@ BRAND_SURFACES = (
     "ui/graphics/src/cursor_geometry.rs",
     "ui/graphics/src/mark.rs",
 )
-BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|\bBRAND_[A-Z0-9]")
+# shortcut: a constant re-exported under another name from a brand surface is not traced; review
+# catches that until the gate resolves Rust paths.
+BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|\bbrand\s+as\b|\bBRAND_[A-Z0-9]")
 SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
+                            r"|--material-kern-warn-|\bMATERIAL_KERN_WARN_"
                             r"|\b(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|\bCOLOR_(?:SUCCESS|WARNING|DANGER)\b")
 
 

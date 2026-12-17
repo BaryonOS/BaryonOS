@@ -93,14 +93,15 @@ class DesignTokenGenerator(unittest.TestCase):
 
     def test_brand_colours_form_a_separate_group_per_theme_and_match_the_brand_mark(self):
         text = gen.render_rust(self.source)
-        for theme, red in (("dark", "0xFFFF4A3D"), ("light", "0xFFD9342A"), ("contrast", "0xFFFF4A3D")):
+        blocks = gen.validate(self.source)
+        for theme, selector in gen.THEME_SELECTORS.items():
             module = text.split(f"pub mod {theme} {{", 1)[1].split("\n}\n", 1)[0]
             semantic, brand = module.split("    pub mod brand {", 1)
             self.assertNotIn("BRAND", semantic)  # no flat brand names beside the semantic roles
-            self.assertIn(f"        pub const NODE_RED: u32 = {red};", brand)
+            red = gen.argb(blocks[selector]["--brand-node-red"].strip())
+            self.assertIn(f"        pub const NODE_RED: u32 = 0x{red:08X};", brand)
             self.assertNotIn("PLACE_", brand.split("    }", 1)[0])
         # The tokens are the mark's own colours: the generated SVGs and the token source agree.
-        blocks = gen.validate(self.source)
         brand = {theme: {v.upper() for n, v in blocks[sel].items() if n.startswith(gen.BRAND_PREFIX)}
                  for theme, sel in gen.THEME_SELECTORS.items()}
         svg = gen.ROOT / "ui/design/brand"

@@ -43,8 +43,9 @@ reuse a brand value as a signal.
    internet), network activity or system status, and never mark danger,
    success or any other state. They appear only on the mark and logo, on brand
    surfaces (splash, boot, lock, About, installer) and in the pointer, and
-   always as the bonded triad, never as a single particle. Brand surfaces take
-   no semantic colour.
+   always as the bonded triad, never as a single particle. The mark, the
+   pointer and the other brand surfaces take no place, status, warning or
+   network colour.
 5. **Colour is never the only carrier of meaning.** The triad carries no
    meaning; particles are told apart by position and form. Light, dark,
    high-contrast, colour-perception and reduced-motion adaptations are
@@ -52,8 +53,8 @@ reuse a brand value as a signal.
    3:1 non-text contrast.
 6. **Enforcement.** The Orbital Design Integrity Gate gains two rules without
    baseline entries: `brand-colour` (a brand token outside an exact list of
-   brand surfaces) and `brand-semantic` (a place, status or network colour
-   token on a brand surface). Every existing rule and count stays as it was.
+   brand surfaces) and `brand-semantic` (a place, status, warning or network
+   colour token on a brand surface). Every existing rule and count stays as it was.
 
 The values, the contrast table and the adaptations are in
 `docs/design/DESIGN-SYSTEM.md` §22.

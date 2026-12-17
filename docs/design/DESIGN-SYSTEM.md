@@ -2242,8 +2242,9 @@ change under §18; like the ds-1.1 repairs, it is recorded in ds-1.1.
 
 - **Semantic system colours** carry meaning: the neutral roles and status
   aliases (`--color-*`, including `--color-success`, `--color-warning`,
-  `--color-danger`) and the place colours (`--place-device`, `--place-nas`,
-  `--place-internet`). Any future status or network colour is semantic too.
+  `--color-danger`, and the Kern warning colours `--material-kern-warn-*`)
+  and the place colours (`--place-device`, `--place-nas`, `--place-internet`).
+  Any future status or network colour is semantic too.
   Their rules are §4, §11 and §21.
 - **Brand identity colours** carry identity only: the three particle colours
   and the bond of the canonical full-colour Baryon OS mark
@@ -2271,12 +2272,12 @@ change under §18; like the ds-1.1 repairs, it is recorded in ds-1.1.
 - as a single particle on its own: brand colours always appear as the
   bonded triad (all three particles in their fixed positions, with the bond
   or the cursor geometry that joins them), so no single hue can read as a
-  place or a status;
-- as a large fill, a text colour or a control colour.
+  place or a status.
 
-Conversely, a brand surface never takes a semantic colour: the pointer, the
-mark and the brand surfaces use no `--place-*`, status or network token, so
-they cannot imply a storage place, network activity or system status. The
+Conversely, the mark, the pointer and the other brand surfaces take no place,
+status, warning or network colour token, so they cannot imply a storage place,
+network activity or system status. Neutral roles (text, lines, surfaces) stay
+available to brand surfaces. The
 pointer's role (busy, progress, not allowed and so on) is carried by its
 shape under [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md),
 never by a brand colour.
@@ -2298,8 +2299,10 @@ meaning at all; the particles are told apart by position and form.
   `#1A1F27`; its three bond tokens are equal).
 - **High contrast.** The contrast theme keeps the full-colour particles and
   the silver bond: on its black surfaces every brand value exceeds 3:1
-  (table below). Where a surface cannot hold 3:1, the one-colour mark
-  (`mark-mono-ink.svg`, `mark-mono-silver.svg`) is allowed instead; meaning is
+  (table below). Where a surface cannot hold 3:1, the one-colour mark is
+  allowed instead: silver (`mark-mono-silver.svg`, 15.24:1 or more on black)
+  on dark and black surfaces, ink (`mark-mono-ink.svg`, 13.58:1 on the light
+  ground) on light surfaces; ink on black (1.27:1) is not allowed. Meaning is
   carried by form either way. Increased contrast (`data-contrast`) needs no
   override, since every pair already exceeds 3:1.
 - **Colour perception.** No re-mapping: the brand colours carry no meaning, so
@@ -2313,29 +2316,36 @@ meaning at all; the particles are told apart by position and form.
 
 ### 22.5 Contrast (non-text, WCAG 2.x relative luminance)
 
-Measured on the theme ground (`--color-bg`) and on one panel surface (dark
-`--color-surface-raised`, light `--color-surface`; every contrast-theme surface
-is black), at full and at dimmed (x 0.85) output. These are surface-on-ground
-values for the mark and brand surfaces; a pointer over arbitrary content
-depends on its own outline and is not covered by this table.
+Each value is the lowest ratio against every surface of its theme
+(`--color-bg` and every `--color-surface*`), at full and at dimmed (x 0.85)
+output. These are surface-on-ground values for the mark and brand surfaces; a
+pointer over arbitrary content depends on its own outline and is not covered
+by this table.
 
-| Theme | Token | Value | On ground | On panel | Ground, dimmed |
-|---|---|---|---|---|---|
-| Dark | `--brand-node-red` | `#FF4A3D` | 5.96:1 (`#070912`) | 4.86:1 (`#1A1F38`) | 4.49:1 |
-| Dark | `--brand-node-green` | `#33C46B` | 8.75:1 | 7.13:1 | 6.44:1 |
-| Dark | `--brand-node-blue` | `#2585FF` | 5.56:1 | 4.53:1 | 4.22:1 |
-| Dark | `--brand-bond-hi` / `-mid` / `-lo` | `#F4F6F9` / `#D7DCE3` / `#A7B0BC` | 18.35 / 14.42 / 9.06:1 | 14.95 / 11.75 / 7.39:1 | 13.11 / 10.39 / 6.67:1 |
-| Light | `--brand-node-red` | `#D9342A` | 3.85:1 (`#E4E9F2`) | 4.57:1 (`#FBFCFE`) | 3.57:1 |
-| Light | `--brand-node-green` | `#14894A` | 3.66:1 | 4.35:1 | 3.39:1 |
-| Light | `--brand-node-blue` | `#1061D6` | 4.65:1 | 5.52:1 | 4.21:1 |
-| Light | `--brand-bond-*` (ink) | `#1A1F27` | 13.58:1 | 16.12:1 | 10.15:1 |
-| Contrast | `--brand-node-red` | `#FF4A3D` | 6.30:1 (`#000000`) | 6.30:1 | 4.70:1 |
-| Contrast | `--brand-node-green` | `#33C46B` | 9.25:1 | 9.25:1 | 6.75:1 |
-| Contrast | `--brand-node-blue` | `#2585FF` | 5.88:1 | 5.88:1 | 4.42:1 |
-| Contrast | `--brand-bond-hi` / `-mid` / `-lo` | `#F4F6F9` / `#D7DCE3` / `#A7B0BC` | 19.40 / 15.24 / 9.58:1 | same | 13.74 / 10.89 / 6.99:1 |
+| Theme | Token | Value | Lowest, full output | Lowest, dimmed (x 0.85) |
+|---|---|---|---|---|
+| Dark | `--brand-node-red` | `#FF4A3D` | 4.86:1 (`--color-surface-raised`) | 3.83:1 |
+| Dark | `--brand-node-green` | `#33C46B` | 7.13:1 (`--color-surface-raised`) | 5.50:1 |
+| Dark | `--brand-node-blue` | `#2585FF` | 4.53:1 (`--color-surface-raised`) | 3.60:1 |
+| Dark | `--brand-bond-hi` | `#F4F6F9` | 14.95:1 (`--color-surface-raised`) | 11.20:1 |
+| Dark | `--brand-bond-mid` | `#D7DCE3` | 11.75:1 (`--color-surface-raised`) | 8.87:1 |
+| Dark | `--brand-bond-lo` | `#A7B0BC` | 7.39:1 (`--color-surface-raised`) | 5.70:1 |
+| Light | `--brand-node-red` | `#D9342A` | 3.82:1 (`--color-surface-raised`) | 3.53:1 |
+| Light | `--brand-node-green` | `#14894A` | 3.63:1 (`--color-surface-raised`) | 3.36:1 |
+| Light | `--brand-node-blue` | `#1061D6` | 4.61:1 (`--color-surface-raised`) | 4.17:1 |
+| Light | `--brand-bond-hi` | `#1A1F27` | 13.46:1 (`--color-surface-raised`) | 10.06:1 |
+| Light | `--brand-bond-mid` | `#1A1F27` | 13.46:1 (`--color-surface-raised`) | 10.06:1 |
+| Light | `--brand-bond-lo` | `#1A1F27` | 13.46:1 (`--color-surface-raised`) | 10.06:1 |
+| Contrast | `--brand-node-red` | `#FF4A3D` | 6.30:1 (`--color-bg`) | 4.70:1 |
+| Contrast | `--brand-node-green` | `#33C46B` | 9.25:1 (`--color-bg`) | 6.75:1 |
+| Contrast | `--brand-node-blue` | `#2585FF` | 5.88:1 (`--color-bg`) | 4.42:1 |
+| Contrast | `--brand-bond-hi` | `#F4F6F9` | 19.40:1 (`--color-bg`) | 13.74:1 |
+| Contrast | `--brand-bond-mid` | `#D7DCE3` | 15.24:1 (`--color-bg`) | 10.89:1 |
+| Contrast | `--brand-bond-lo` | `#A7B0BC` | 9.58:1 (`--color-bg`) | 6.99:1 |
 
-The lowest value is 3.39:1 (light green, dimmed), above the 3:1 non-text
-threshold. These are computed ratios, not native screen measurements.
+The lowest value is 3.36:1 (light green on `--color-surface-raised`, dimmed),
+above the 3:1 non-text threshold. These are computed ratios, not native screen
+measurements.
 
 ### 22.6 Enforcement
 
@@ -2344,8 +2354,8 @@ rules for this section, both without baseline entries:
 
 - `brand-colour`: a brand token (`--brand-*`, `brand::`, `BRAND_*`) outside the
   brand surfaces fails;
-- `brand-semantic`: a place, status or network colour token on a brand surface
-  fails.
+- `brand-semantic`: a place, status, warning or network colour token on a
+  brand surface fails.
 
 The brand surfaces are an exact list in the gate: `ui/design/brand/`,
 `ui/design/cursor/`, `ui/graphics/src/cursor.rs`,

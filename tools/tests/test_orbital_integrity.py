@@ -64,11 +64,12 @@ class BrandColour(unittest.TestCase):
             "ui/design/system/components.css": ".ok { color: var(--brand-node-green); }",
             "ui/graphics/src/cursor_theme.rs": "BRAND_NODE_BLUE",  # exact paths: not cursor*
             "ui/design/brandx/a.svg": "var(--brand-bond-hi)",  # a directory entry is not a prefix match
+            "ui/native/src/lock.rs": "use crate::tokens::light::brand as b;",  # an alias is still a brand use
         })
         self.assertEqual(found, {"brand-colour": {
             "ui/native/src/shell.rs": 1, "ui/design/system/components.css": 1,
-            "ui/graphics/src/cursor_theme.rs": 1, "ui/design/brandx/a.svg": 1}})
-        self.assertEqual(len(gate.compare(found, {})), 4)
+            "ui/graphics/src/cursor_theme.rs": 1, "ui/design/brandx/a.svg": 1, "ui/native/src/lock.rs": 1}})
+        self.assertEqual(len(gate.compare(found, {})), 5)
 
     def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
         self.assertEqual(self.found({
@@ -92,9 +93,12 @@ class BrandColour(unittest.TestCase):
             "ui/graphics/src/cursor.rs": "let c = tokens::dark::PLACE_INTERNET; let s = COLOR_SUCCESS;",
             "ui/graphics/src/mark.rs": "STATUS_BUSY NETWORK_ACTIVE",
             "ui/design/cursor/a.svg": "var(--place-device) var(--color-danger) var(--network-line)",
+            "ui/graphics/src/cursor_geometry.rs": "tokens::dark::MATERIAL_KERN_WARN_IC",
+            "ui/design/brand/x.svg": "var(--material-kern-warn-line)",
         })
         self.assertEqual(found, {"brand-semantic": {
-            "ui/graphics/src/cursor.rs": 2, "ui/graphics/src/mark.rs": 2, "ui/design/cursor/a.svg": 3}})
+            "ui/graphics/src/cursor.rs": 2, "ui/graphics/src/mark.rs": 2, "ui/design/cursor/a.svg": 3,
+            "ui/graphics/src/cursor_geometry.rs": 1, "ui/design/brand/x.svg": 1}})
 
 
 class Ratchet(unittest.TestCase):
