@@ -11,10 +11,12 @@
 use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
 use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
+#[cfg(not(feature = "product-boot-test"))]
+use update_core::{choose, Choice};
 use update_core::{
-    choose, image_sector, image_sectors, manifest_sector, test_policy::verify_manifest,
-    verify_image, Choice, Header, Manifest, Reject, SlotResult, HEADER_SECTOR, MANIFEST_LEN,
-    MANIFEST_SECTORS, SECTOR, STORE_MAGIC, STORE_SECTORS,
+    image_sector, image_sectors, manifest_sector, test_policy::verify_manifest, verify_image,
+    Header, Manifest, Reject, SlotResult, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
+    STORE_MAGIC, STORE_SECTORS,
 };
 
 const MAX_HANDLES: usize = 32;
@@ -146,6 +148,7 @@ fn floor(fw: &Firmware) -> Result<u64> {
     Ok(u64::from_le_bytes(value))
 }
 
+#[cfg(not(feature = "product-boot-test"))]
 fn raise_floor(fw: &Firmware, version: u64) -> Result<()> {
     let mut name = FLOOR_NAME;
     let mut guid = FLOOR_GUID;
@@ -161,6 +164,19 @@ fn raise_floor(fw: &Firmware, version: u64) -> Result<()> {
         )
     };
     check(status, b"FLOOR_WRITE")
+}
+
+/// The store header is a hint only; a bad one reads as slot A first.
+fn header(scratch: u64) -> Header {
+    // SAFETY: `locate` left the matching header sector in the scratch page.
+    let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
+    Header::decode(header_bytes).unwrap_or_else(|_| {
+        serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
+        Header {
+            active: 0,
+            generation: 0,
+        }
+    })
 }
 
 fn manifest(store: &Store, slot: u8, scratch: u64) -> SlotResult {
@@ -250,7 +266,11 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let context = unsafe { &mut *context };
     // SAFETY: The firmware handle outlives `load`; no other reference is live.
     let fw = unsafe { &*context.fw };
-    context.result = select(fw, context.scratch, context.file_address);
+    #[cfg(not(feature = "product-boot-test"))]
+    let selected = select(fw, context.scratch, context.file_address);
+    #[cfg(feature = "product-boot-test")]
+    let selected = product(fw, context.scratch, context.file_address);
+    context.result = selected;
 }
 
 /// `Ok(len)`: a verified, loadable image of `len` bytes is in the file
@@ -290,6 +310,7 @@ pub fn load(fw: &Firmware, file_address: u64) -> Result<usize> {
     context.result
 }
 
+#[cfg(not(feature = "product-boot-test"))]
 fn select(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     serial::init();
     #[cfg(feature = "signed-policy-probe-test")]
@@ -311,18 +332,7 @@ fn select(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
         // An unsigned ESP kernel is never an alternative for this loader.
         fail(b"NO_STORE");
     };
-    // SAFETY: `locate` left the matching header sector in the scratch page.
-    let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
-    let header = match Header::decode(header_bytes) {
-        Ok(header) => header,
-        Err(_) => {
-            serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
-            Header {
-                active: 0,
-                generation: 0,
-            }
-        }
-    };
+    let header = header(scratch);
     let floor = floor(fw)?;
     serial::write(b"BOOT:FLOOR:");
     serial::decimal(floor);
@@ -360,5 +370,97 @@ fn select(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
                 slots[usize::from(slot)] = Err(reject);
             }
         }
+    }
+}
+
+/// B03 P1 (ADR-B03-PRODUCT-TPM-20261217 item 7): classify the TPM, decide with
+/// `trial::product_step` and run only what it plans. This loader writes
+/// nothing: no UEFI floor (it has no `SetVariable` call), no TPM NV and no
+/// store. Its only TPM change is the PCR 13 `CLOSED` extend the plan requires
+/// before handover; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
+/// Recovery slots arrive with P2: both are `None`, so every restricted row
+/// halts with `BOOT:RECOVERY:REQUIRED` and the compiled-in minimum is unused.
+#[cfg(feature = "product-boot-test")]
+fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
+    use core::fmt::Write;
+    use update_core::trial::{
+        product_step, Handover, Mode, Observation, Outcome, Phase, SlotView, HEALTH_LIST_1,
+    };
+    struct Serial;
+    impl Write for Serial {
+        fn write_str(&mut self, text: &str) -> core::fmt::Result {
+            serial::write(text.as_bytes());
+            Ok(())
+        }
+    }
+
+    serial::init();
+    let Some(store) = locate(fw, scratch)? else {
+        fail(b"NO_STORE");
+    };
+    let header = header(scratch);
+    let uefi_floor = floor(fw)?;
+    let (tpm, tcg2) = super::tpm_probe::classify(fw);
+    // `SlotView` means manifest and image verified, so verify both images.
+    let mut manifests = [None; 2];
+    let mut printed = [false; 2];
+    for slot in 0..2u8 {
+        let verified = manifest(&store, slot, scratch)
+            .and_then(|m| image(&store, slot, &m, file_address).map(|_| m));
+        match verified {
+            Ok(m) => manifests[usize::from(slot)] = Some(m),
+            Err(reject) => report(slot, reject, &mut printed),
+        }
+    }
+    loop {
+        let observation = Observation {
+            tpm,
+            uefi_floor,
+            slots: manifests.map(|m| m.as_ref().map(SlotView::of)),
+            hint: header.active,
+        };
+        let mut plan = product_step(&observation, HEALTH_LIST_1, false, &[None, None], 0);
+        if !plan.writes.is_empty() {
+            fail(b"PRODUCT_WRITE"); // unreachable without a verified identity
+        }
+        let mut length = 0;
+        if let Outcome::Handover(Handover {
+            slot, mode, extend, ..
+        }) = plan.outcome
+        {
+            if mode != Mode::KnownGood {
+                fail(b"PRODUCT_MODE"); // trials and recovery images arrive with P2
+            }
+            let Some(m) = manifests[usize::from(slot)] else {
+                fail(b"PRODUCT_SLOT");
+            };
+            // The file buffer holds the last slot verified: read and verify again.
+            match image(&store, slot, &m, file_address) {
+                Ok(len) => length = len,
+                Err(reject) => {
+                    report(slot, reject, &mut printed);
+                    manifests[usize::from(slot)] = None;
+                    continue;
+                }
+            }
+            let closed = match extend {
+                None => true,
+                Some(Phase::Closed) if !cfg!(feature = "product-tpm-fault-test") => {
+                    tcg2.is_some_and(|p| super::tpm_probe::extend_closed(p).is_ok())
+                }
+                Some(_) => false,
+            };
+            if !closed {
+                plan.extend_failed();
+            }
+        }
+        for marker in plan.markers.iter() {
+            let _ = writeln!(Serial, "{marker}");
+        }
+        if let Outcome::Halt(_) = plan.outcome {
+            serial::exit(0x11);
+        }
+        serial::write(b"BOOT:SIGNED:OK\n");
+        return Ok(length);
     }
 }

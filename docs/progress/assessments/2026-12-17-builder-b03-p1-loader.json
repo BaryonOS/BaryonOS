@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "6f7a7446555253a11a0bc51ef2434ec9ecf703a1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/b03-p1-loader",
+  "task": "B03 P1 slice 1a: product-mode loader that classifies the TPM read-only, plans with update_core::trial::product_step and boots only the floor slot without any write (ADR-B03-PRODUCT-TPM-20261217)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. B03 is already accepted under REL-05; this slice is the first native product-mode loader for the dual-slot ADR P1. Native evidence: six product cases (absent, 25 Nov regression, floor slot lost, NVRAM reset, extend failure, unenrolled) pass with unchanged store bytes and floor records; the B03 18-stage gate, the floor characterisation and three TPM loader regressions pass. Not proven: the real PCR 13 CLOSED extend on success, the Verified and Enrolled-absent rows (need the ENROLL reader and the S3b identity proof), and no hosted gate runs the new runner yet."
+}

@@ -67,7 +67,10 @@ pub fn bytes_hex(bytes: &[u8]) {
 }
 
 /// Decimal without leading zeros; evidence lines carry plain versions.
-#[cfg_attr(not(feature = "signed-boot"), allow(dead_code))]
+#[cfg_attr(
+    any(not(feature = "signed-boot"), feature = "product-boot-test"),
+    allow(dead_code)
+)]
 pub fn decimal(mut value: u64) {
     let mut digits = [b'0'; 20];
     let mut index = digits.len();
