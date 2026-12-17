@@ -51,6 +51,17 @@ below). This record is a design. It is not evidence that any behaviour exists.
      version (REL-05 step S9). A recovery image boots only at or above
      max(UEFI floor, compiled-in minimum), so its rollback floor never depends
      on the TPM.
+     - The floor and the recovery image move together. Every release carries
+       a signed recovery image of its own version. The REL-05 step that
+       raises the UEFI floor (finalisation, or selecting a slot) first writes
+       that recovery image to the recovery slot and verifies it by reading it
+       back. Only then does it raise the floor.
+     - If that write or verification fails, the floor is not raised. The
+       previous floor slot and recovery image stay valid. P2 tests this with
+       a power cut after every write.
+     - If no recovery image at or above the recovery floor verifies at boot,
+       recovery is not available. The loader halts with
+       `BOOT:RECOVERY:REQUIRED` and writes nothing (item C).
    - **PCR 13 at handover.** Wherever TCG2 is present, the loader extends
      PCR 13 before handover: with `OPEN` or `CLOSED` per REL-05 when the class
      is Verified, and with `CLOSED` in every other class.
@@ -70,15 +81,20 @@ below). This record is a design. It is not evidence that any behaviour exists.
    | Class (REL-05 detection) | Boot | Start or apply an update | Trial confirmation | Recovery |
    |---|---|---|---|---|
    | Verified (identity proof, anchor intact) | REL-05 unchanged | REL-05 trial | REL-05 | REL-05 §10.5 |
-   | Missing (`ABSENT`), UEFI floor present and non-zero, floor slot verifies | Floor slot only, full environment, marker `BOOT:TPM:ABSENT` | Fails closed: verified updates are staged, not applied (Open question 1) | Not applicable | Available |
+   | Missing (`ABSENT`), UEFI floor present and non-zero, floor slot verifies | Floor slot only, full environment, marker `BOOT:TPM:ABSENT` | Fails closed: verified updates are staged, not applied (Open question 1) | Not applicable | Available, if a recovery image qualifies (note) |
    | Missing, UEFI floor absent or zero (NVRAM reset, or never set) | Restricted recovery environment at or above the recovery floor; otherwise halt `BOOT:FAIL:UEFI_FLOOR_MISSING`, `BOOT:RECOVERY:REQUIRED`, no write | Refused | Not applicable | Authenticated recovery |
    | Missing, floor slot absent, corrupt or unverifiable | As the row above, with `BOOT:FAIL:NO_VALID_SLOT` | Refused | Not applicable | Authenticated recovery |
-   | Malfunctioning (`FAULT`: a command or NV error, or PCR 13 dirty), `CLOSED` extend succeeded | As Missing (same three rows), marker `BOOT:TPM:FAULT[:…]` | Fails closed, as Missing | A trial in progress is not confirmed. The next boot with a Verified TPM resolves it under REL-05 §7.4 | Available |
+   | Malfunctioning (`FAULT`: a command or NV error, or PCR 13 dirty), `CLOSED` extend succeeded | As Missing (same three rows), marker `BOOT:TPM:FAULT[:…]` | Fails closed, as Missing | A trial in progress is not confirmed. The next boot with a Verified TPM resolves it under REL-05 §7.4 | Available, if a recovery image qualifies (note) |
    | Malfunctioning, the extend failed | Halt `BOOT:FAIL:TPM_EXTEND`, no write (Open question 2) | Not applicable | Not applicable | Power cycle or TPM service |
    | Unknown identity (`UNENROLLED`) | Restricted recovery environment | Refused | Refused | Authenticated enrolment only (signed `ENROLL`, S3b), never automatic |
    | Replaced (`MISMATCH`) | Restricted recovery environment | Refused | Refused | Authenticated recovery, REL-05 §10.5 |
    | Reset (clear that keeps the EK; `ANCHOR_LOST`) | Restricted recovery environment | Refused | Refused | Authenticated recovery; a matching EK alone never re-provisions |
    | Unverifiable (`ANCHOR_BEHIND`, or identity unprovable) | Restricted recovery environment | Refused | Refused | Authenticated recovery |
+
+   Note: every Recovery cell and every restricted recovery environment above
+   needs a recovery image that verifies at or above the recovery floor.
+   Without one, the loader halts with `BOOT:RECOVERY:REQUIRED` and writes
+   nothing.
 
    - **The floor slot alone.**
      - Without a Verified TPM, the loader boots only the floor slot, and never
@@ -174,7 +190,8 @@ below). This record is a design. It is not evidence that any behaviour exists.
      image of P1. Power loss, an NV-write failure and TPM loss in mid-update
      belong to P2.
    - **P2:** REL-05 S6 and S7 in the product loader and kernel: trial start,
-     confirmation and finalization, with a power cut after every write.
+     confirmation and finalization, including the recovery-image write
+     before each floor raise, with a power cut after every write.
    - **P3:** the update service and the desktop notice. Verified updates are
      staged and held in every non-verified class.
    - **P4:** authenticated recovery and enrolment (S3b, U13c).
