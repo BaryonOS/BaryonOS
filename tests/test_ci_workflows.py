@@ -2907,6 +2907,24 @@ WINDOW_STEP_RULES = {
 }
 
 
+class CrateNoticeGateTests(unittest.TestCase):
+    """The package's crate notices are checked against the real link sets before packaging."""
+
+    def test_the_check_runs_before_packaging_and_can_fail_it(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/windows-qemu-test-version.yml").read_text())
+        (job,) = workflow["jobs"].values()
+        names = [step.get("name") for step in job["steps"]]
+        check = names.index("Crate notices cover every linked third-party crate")
+        self.assertLess(check, names.index("Package the Windows QEMU test version"))
+        step = job["steps"][check]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
+        self.assertTrue(step["run"].rstrip().endswith("python3 -B tools/crate_notices.py"))
+        tests = job["steps"][names.index("Packager and preview verifier host tests")]["run"]
+        self.assertIn("tools.tests.test_crate_notices", tests)
+
+
 def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
