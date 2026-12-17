@@ -668,7 +668,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
         launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
         base = launcher[launcher.index("$arguments = @("):launcher.index("$configuration = [ordered]@{")]
         self.assertNotIn('"-bios"', base)
-        self.assertIn('"-device", "VGA,vgamem_mb=16,romfile=",', base)
+        # 4 MiB keeps the adaptive product loader at the packaged 1280x720 desktop (#1209 slice 1).
+        self.assertIn('"-device", "VGA,vgamem_mb=4,romfile=",', base)
         self.assertIn('"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",', base)
 
 
