@@ -85,8 +85,8 @@ class Release(unittest.TestCase):
 
     def image(self, inputs, profile="native-window-session-net", bytes_on_disk=None):
         target = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        elves = {"loader": ("x86_64-unknown-uefi", "os-loader.efi", []),
-                 "kernel": ("x86_64-unknown-none", "os-kernel", []),
+        elves = {"loader": ("x86_64-unknown-uefi", "os-loader.efi", [str(gate.ROOT / "boot/loader/src/main.rs")]),
+                 "kernel": ("x86_64-unknown-none", "os-kernel", [str(gate.ROOT / "kernel/src/main.rs")]),
                  **{name: (f"materiaal-x/x86_64-unknown-none", name, deps) for name, deps in inputs.items()}}
         manifest = {"schema_version": 1, "kernel_feature": profile, "materiaal": {"apps": []}}
         for name, (triple, output, deps) in elves.items():
@@ -126,6 +126,10 @@ class Release(unittest.TestCase):
     def test_an_elf_without_bound_dep_info_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "no cargo dep-info"):
             gate.release_scan(*self.image({"calculator-app": [self.RAW]}, bytes_on_disk=b"rebuilt"))
+
+    def test_dep_info_from_another_checkout_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "no file of this checkout"):
+            gate.release_scan(*self.image({"calculator-app": ["/elsewhere/ui/prototype/tokens.css"]}))
 
     def test_a_test_only_profile_is_refused_not_judged(self):
         with self.assertRaisesRegex(ValueError, "not a product image"):

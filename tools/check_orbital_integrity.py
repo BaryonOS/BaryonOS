@@ -187,6 +187,8 @@ def release_scan(manifest_path: Path, target: Path, root: Path = ROOT) -> dict[s
             raise ValueError(f"{name}: no cargo dep-info beside an output with the manifest's SHA-256"
                              " under the target directory, so its build inputs cannot be checked")
         inputs = set().union(*(dep_inputs(depinfo, root) for depinfo in index[sha]))
+        if not inputs:  # e.g. a build from another checkout: an empty set would hide every input
+            raise ValueError(f"{name}: its dep-info lists no file of this checkout, so its build inputs cannot be checked")
         for path in sorted(p for p in inputs if p.startswith(LEGACY_INPUTS)):
             found.setdefault(name, {})[path] = 1
     return found
