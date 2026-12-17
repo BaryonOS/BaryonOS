@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
-  "source_commit": "957c85eb454a23eb2e9bfb191e055a96f46a0011",
+  "source_commit": "763f1ef413b11c246009c863a7d99fa4cf9a8688",
   "assessment_basis": "parent_commit",
   "branch": "claude/ci-image-sbom",
   "task": "R03 item 3: a per-image CycloneDX SBOM bound to the build manifest, licences from the J crate-notice inventory, private local output (A-R6).",
   "previous_score": 49,
-  "summary": "tools/image_sbom.py writes a CycloneDX 1.5 SBOM of one built image, fail-closed: clean checkout with the manifest's source hash, the ESP holds exactly the loader and kernel with the manifest's SHA-256, every sha256 record in the manifest maps to an SDK package, materiaal keys are an allowlist, unknown manifest sections and profiles with unrecorded ELFs (m3-m6c) are refused, and every linked third-party crate must appear in docs/legal/j20-crate-notices.json. Locally the product image (native-window-session-net) gives 48 components (10 embedded ELFs) and the default image 3; the score is unchanged because R03 also needs reproduction and the release policy."
+  "summary": "tools/image_sbom.py writes a CycloneDX 1.5 SBOM of one built image, fail-closed: clean checkout with the manifest's source hash, the ESP holds exactly the loader and kernel with the manifest's SHA-256, every embedded ELF maps to its SDK package, and every linked third-party crate must appear in docs/legal/j20-crate-notices.json. Locally the default image gives the loader, the kernel and r-efi 7.2.0, which matches cargo tree; the product profile (native-window-session-net) gives the loader, the kernel, 10 embedded ELFs and 36 crates, all in the J notices, identical across two builds. Fonts, firmware and model data are not covered (R03 item 2). R03 stays open: it also needs independent reproduction, a release, patch and support policy, and accessibility and privacy obligations. No criterion is accepted; the score stays 49."
 }
