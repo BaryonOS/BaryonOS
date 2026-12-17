@@ -168,6 +168,20 @@ for counsel (Q-21), not a clearance: it does not cover implementation
 details claimed later, and the remaining 374 patents are unclassified.
 Several patents near the bottom of the list expire during 2026 and 2027.
 
+A second sample took the lowest-numbered European patent of each remaining
+licensor entry (11 patents, the same secondary source). Their priorities run
+from 2006 to 2010, with estimated expiry from 2026 to 2031. The titles cover
+subband filter banks, complex-prediction stereo, high-frequency generation,
+binaural spatialisation, spatial downmix, and speech and audio coding
+switching (unified speech and audio coding). One patent (EP 1,999,999) is
+already marked expired. No licensor's lowest European patent predates 2005,
+so the earliest right of every licensor entry is younger than AAC-LC.
+`judgement`: the AAC pool's European rights appear to target extensions
+(HE-AAC, MPEG Surround, unified speech and audio coding) rather than AAC-LC.
+This is the strongest technical finding so far for D-17. Counsel must still
+confirm it (Q-21), and implementation-level claims could still read on an
+AAC-LC decoder.
+
 ### Method for the remaining work
 
 1. For each listed EP patent: record the filing date (or parent filing date),
