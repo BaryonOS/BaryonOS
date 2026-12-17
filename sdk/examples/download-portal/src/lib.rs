@@ -472,7 +472,7 @@ impl App {
             canvas,
             scale: self.scale,
             palette: if self.high_contrast {
-                theme::HIGH_CONTRAST
+                theme::ORBITAAL_CONTRAST
             } else {
                 theme::MATERIAAL
             },
@@ -504,8 +504,6 @@ impl App {
         let height = u32::from(self.geometry.assigned.height) / self.scale;
         let inner = self.inner_width();
         let palette = p.palette;
-        // High contrast: black text on the cyan band, like Calculator's selection.
-        let on_band = |color| if self.high_contrast { 0 } else { color };
         p.canvas.clear(palette.background);
         p.fill(0, 0, width, HEADER, palette.surface);
         p.text(
@@ -525,7 +523,7 @@ impl App {
             "Geen browser",
             Size::Body,
             Weight::Semibold,
-            on_band(palette.text),
+            palette.text,
         );
         p.text(
             PAD,
@@ -533,7 +531,7 @@ impl App {
             "Toont geen pagina's; slaat alleen op.",
             Size::Small,
             Weight::Regular,
-            on_band(palette.muted),
+            palette.muted,
         );
         p.text(
             PAD,

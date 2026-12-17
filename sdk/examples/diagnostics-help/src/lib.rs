@@ -713,7 +713,7 @@ impl App {
             canvas,
             scale: self.scale,
             palette: if self.high_contrast {
-                theme::HIGH_CONTRAST
+                theme::ORBITAAL_CONTRAST
             } else {
                 theme::MATERIAAL
             },
@@ -843,12 +843,7 @@ impl App {
                         topic.title,
                         Size::Body,
                         Weight::Regular,
-                        // High contrast: black text on the cyan selection, like Calculator.
-                        if self.high_contrast && row == self.topic {
-                            0
-                        } else {
-                            palette.text
-                        },
+                        palette.text,
                     );
                 }
             }
