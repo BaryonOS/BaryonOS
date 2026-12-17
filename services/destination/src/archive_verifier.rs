@@ -85,24 +85,39 @@ impl Default for VolumeVerifier {
 
 impl Verifier for VolumeVerifier {
     fn verify(&mut self, source: &mut dyn Source) -> Result<Summary, Status> {
-        let mut stream = Stream {
-            source,
-            error: None,
-        };
-        let result = archive::verify(&mut stream, &mut self.scratch);
-        // A source error ends the walk; whatever `verify` made of it, the
-        // caller sees the source's own status (2.3).
-        if let Some(status) = stream.error {
-            return Err(status);
-        }
-        match result {
-            Ok(summary) => Ok(Summary {
-                generation: summary.generation,
-                objects: summary.objects as u64,
-            }),
-            // `verify` never answers Ok as an error; keep it fail-closed.
-            Err(volume_core::Status::Ok) => Err(Status::Corrupt),
-            Err(status) => Err(from_volume(status)),
-        }
+        verify_with(&mut self.scratch, source)
+    }
+}
+
+/// The same verifier over a borrowed 64 KiB scratch, for a ring-3 build whose
+/// data segment cannot hold [`VolumeVerifier`] (the native service passes its
+/// private heap page range).
+pub struct ScratchVerifier<'a>(pub &'a mut [u8; MAX_LENGTH]);
+
+impl Verifier for ScratchVerifier<'_> {
+    fn verify(&mut self, source: &mut dyn Source) -> Result<Summary, Status> {
+        verify_with(self.0, source)
+    }
+}
+
+fn verify_with(scratch: &mut [u8; MAX_LENGTH], source: &mut dyn Source) -> Result<Summary, Status> {
+    let mut stream = Stream {
+        source,
+        error: None,
+    };
+    let result = archive::verify(&mut stream, scratch);
+    // A source error ends the walk; whatever `verify` made of it, the
+    // caller sees the source's own status (2.3).
+    if let Some(status) = stream.error {
+        return Err(status);
+    }
+    match result {
+        Ok(summary) => Ok(Summary {
+            generation: summary.generation,
+            objects: summary.objects as u64,
+        }),
+        // `verify` never answers Ok as an error; keep it fail-closed.
+        Err(volume_core::Status::Ok) => Err(Status::Corrupt),
+        Err(status) => Err(from_volume(status)),
     }
 }
