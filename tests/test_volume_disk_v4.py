@@ -308,9 +308,19 @@ class GrantScope(unittest.TestCase):
         self.assertEqual(image[end * vd.SECTOR:(end + 1) * vd.SECTOR], vd.canary(end))
         self.assertEqual(vd.empty_image_bytes(), vd.empty_image_bytes(vd.VOLUME_SECTORS))
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_device_head_is_zero_and_still_guarded(self):
+        # #1209: the volume service classifies device sectors 0 to FIRST - 1;
+        # a fresh disposable disk is blank there, as a new disk is.
+        image = bytearray(vd.empty_image_bytes())
+        self.assertFalse(any(image[:vd.FIRST * vd.SECTOR]))
+        self.assertEqual(vd.outside(vd.FIRST - 1), bytes(vd.SECTOR))
+        self.assertEqual(vd.outside(vd.FIRST + vd.VOLUME_SECTORS), vd.canary(vd.FIRST + vd.VOLUME_SECTORS))
+        vd.analyse(bytes(image))
+        for sector in range(vd.FIRST):
+            stray = bytearray(image)
+            stray[sector * vd.SECTOR + 7] = 1
+            with self.assertRaisesRegex(ValueError, "outside the granted scope"):
+                vd.analyse(bytes(stray))
 
 
 class SettingsFeatureList(unittest.TestCase):
@@ -327,3 +337,7 @@ class SettingsFeatureList(unittest.TestCase):
         expected = {name for name in features
                     if name != "native-window-session-settings" and enables(name)}
         self.assertEqual(set(vd.SETTINGS_FEATURES), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

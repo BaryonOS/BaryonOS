@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import volume_disk as vd  # noqa: E402
 
 FIXTURE = ROOT / "services/volume/tests/fixtures/seeded-read/table.txt"
-SHA256 = "204ae9cd6e9dea28dceedc8e6a97923d5595b6de06dbe3211ec243d11ed54420"
+SHA256 = "25167ca3e99e3e37baa4a81cedf90c02ac5028291d75a6f3e62256a517503978"  # zero device head since #1209
 
 
 def table_runs() -> str:

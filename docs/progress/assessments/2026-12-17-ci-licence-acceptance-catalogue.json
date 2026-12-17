@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "57786a020a8208a7a7344a229ee56e14d4a8547c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-licence-acceptance-catalogue",
+  "task": "CI: prepare the device-licence acceptance cases LIC-17 to LIC-34 with the owner's T-1b parameters (100 degraded boots, 30 calendar days, whichever comes first).",
+  "previous_score": 49,
+  "summary": "A case catalogue lists LIC-17 to LIC-34 from the device-licence ADR (#1196), the injected fault and expected state per case, the T-1b parameters and the mapping of every owner condition to at least one case. A host check pins the parameters, the case order and the condition coverage. This is preparation, not evidence: no licence service exists yet, no case has run, and the owner has not accepted the ADR. No criterion is accepted, reopened or rescored; the score stays 49."
+}
