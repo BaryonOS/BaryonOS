@@ -755,6 +755,11 @@ fn advance(s: &State) {
     } else {
         0
     };
+    // The timeout diagnostic asks whether the guest ran while the request was
+    // published, so every advance counts, including the withheld polls below.
+    r.observations += 1;
+    r.largest_step = r.largest_step.max(now.saturating_sub(r.observed_tick));
+    r.observed_tick = now;
     // The errors case also leaves its first request unpolled until the deadline
     // has passed: the completion then waiting in the used ring must be taken.
     if case() == 2 && r.late_completions == 0 && now < request.deadline {
@@ -763,9 +768,6 @@ fn advance(s: &State) {
     // Poll before judging the deadline: ticks advance in batches, so a
     // completion already in the used ring must not be counted as a timeout.
     let outcome = r.device.as_mut().unwrap().poll(injection);
-    r.observations += 1;
-    r.largest_step = r.largest_step.max(now.saturating_sub(r.observed_tick));
-    r.observed_tick = now;
     if matches!(outcome, Ok(None)) {
         if r.policy.timeout(now) {
             r.timeouts += 1;
@@ -1526,14 +1528,13 @@ fn marker() -> &'static [u8] {
 /// One line set per timeout: which request, how long it was published and
 /// whether the guest observed it over time or jumped past the deadline.
 fn timeout_diagnostic(r: &Runtime, request: &Request, now: u64) {
-    number(
-        b"M6B:TIMEOUT:OP:",
-        match request.operation {
-            Operation::Read { .. } => 0,
-            Operation::Write { .. } => 1,
-            _ => 2,
-        },
-    );
+    serial::write(match request.operation {
+        Operation::Read { .. } => b"M6B:TIMEOUT:OP:READ\n".as_slice(),
+        Operation::Write { .. } => b"M6B:TIMEOUT:OP:WRITE\n",
+        Operation::Flush => b"M6B:TIMEOUT:OP:FLUSH\n",
+    });
+    number(b"M6B:TIMEOUT:TICKET:", request.ticket);
+    number(b"M6B:TIMEOUT:EPOCH:", request.epoch);
     number(b"M6B:TIMEOUT:SECTOR:", request.sector);
     number(
         b"M6B:TIMEOUT:WAITED_TICKS:",
