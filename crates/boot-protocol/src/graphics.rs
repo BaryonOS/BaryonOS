@@ -124,9 +124,9 @@ impl FramebufferInfo {
 /// gets the same mode as before; one that lacks it boots in a smaller mode
 /// instead of failing. Larger modes need tested kernel buffers first.
 pub const DESKTOP_MODES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
-// shortcut: the hidpi probe still assumes 1920x1080 at scale 2 (smaller modes
-// end in WINDOW:FAIL:APP_EXIT); add 1280x720 and 800x600 once the runtime
-// scale of #1243 is integrated.
+// shortcut: the hidpi probe requires scale 2, which only 1920x1080 holds
+// (#1243 clamps smaller modes to scale 1); add 1280x720 and 800x600 once the
+// probe accepts the scale the live framebuffer allows.
 pub const HIDPI_MODES: [(u32, u32); 1] = [(1920, 1080)];
 
 /// Rank of a firmware mode in `preferences` (0 is best), or `None` when the
