@@ -4,7 +4,9 @@
 //! Callers still need an authorised loader-only ingress, durable atomic compare-and-swap,
 //! independent readback and native cut/replay evidence.
 
-use crate::policy_envelope::EXPERIMENTAL_TARGET;
+use crate::policy_envelope::{
+    validate_successor, PolicyReject, VerifiedPolicy, EXPERIMENTAL_TARGET,
+};
 use crate::MAX_IMAGE_LEN;
 use sha2::{Digest, Sha256};
 
@@ -257,6 +259,32 @@ pub fn classify_readback(
 
 fn u64_at(bytes: &[u8], offset: usize) -> u64 {
     u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
+}
+
+/// Why a candidate policy does not succeed the anchored policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineageReject {
+    /// The supplied predecessor is not the anchored policy (version or body digest).
+    Anchor,
+    /// The predecessor is the anchored policy but `validate_successor` refuses.
+    Policy(PolicyReject),
+}
+
+/// Accept `candidate` only as a successor of the exact anchored policy.
+///
+/// `previous` must be the policy the anchor names, so tombstones and the
+/// predecessor digest are checked against what was actually committed, not
+/// against a policy chosen by whoever supplies the predecessor file.
+pub fn validate_anchored_successor(
+    anchor: &PolicyAnchor,
+    previous: &VerifiedPolicy<'_>,
+    candidate: &VerifiedPolicy<'_>,
+) -> Result<(), LineageReject> {
+    if previous.digest() != anchor.policy_digest() || previous.version() != anchor.policy_version()
+    {
+        return Err(LineageReject::Anchor);
+    }
+    validate_successor(previous, candidate).map_err(LineageReject::Policy)
 }
 
 #[cfg(test)]

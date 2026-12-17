@@ -782,7 +782,8 @@ fn lineage(
     anchor: &update_core::policy_anchor::PolicyAnchor,
     policy: &update_core::policy_envelope::VerifiedPolicy<'_>,
 ) -> Result<()> {
-    use update_core::policy_envelope::{validate_successor, verify_policy};
+    use update_core::policy_anchor::{validate_anchored_successor, LineageReject};
+    use update_core::policy_envelope::verify_policy;
     let reason: Option<&[u8]> = match esp_file(fw, device, PREDECESSOR_PATH, buffer)? {
         EspFile::Missing => Some(b"MISSING"),
         EspFile::Unreadable => Some(b"READ"),
@@ -792,15 +793,11 @@ fn lineage(
             let bytes = unsafe { core::slice::from_raw_parts(buffer as *const u8, length) };
             match verify_policy(bytes, &update_core::test_policy::POLICY_ROOT) {
                 Err(reject) => Some(policy_reject_name(reject)),
-                Ok(previous)
-                    if previous.digest() != anchor.policy_digest()
-                        || previous.version() != anchor.policy_version() =>
-                {
-                    Some(b"ANCHOR")
-                }
-                Ok(previous) => validate_successor(&previous, policy)
-                    .err()
-                    .map(policy_reject_name),
+                Ok(previous) => match validate_anchored_successor(anchor, &previous, policy) {
+                    Ok(()) => None,
+                    Err(LineageReject::Anchor) => Some(b"ANCHOR"),
+                    Err(LineageReject::Policy(reject)) => Some(policy_reject_name(reject)),
+                },
             }
         }
     };
