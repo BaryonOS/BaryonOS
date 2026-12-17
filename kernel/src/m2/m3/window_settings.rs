@@ -94,12 +94,8 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
         put(s, SLOT, at, value);
     }
     state().0 = [from, to];
-    // TEST relink evidence: each compositor's report is printed at least
-    // once, even when it equals its predecessor's (product output unchanged).
-    #[cfg(feature = "test-window-session-net-relink")]
-    {
-        state().2 = u64::MAX;
-    }
+    // A new compositor reports its own first SHOWN, even if equal to its predecessor's.
+    state().2 = u64::MAX;
     least_privilege(e, settings, &[from, to]);
 }
 
