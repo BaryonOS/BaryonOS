@@ -287,11 +287,15 @@ def bezier(token: str, value: str) -> str:
     return "[" + ", ".join(str(int(p)) for p in points) + "]"
 
 
-def font_items(token: str, value: str) -> list[str]:
+def font_items(token: str, value: str) -> list[str] | None:
+    """The family names of a font stack, or None when the value is not one (a size or ratio)."""
+    if "\\" in value:
+        # A CSS escape would be copied into a Rust string literal: fail closed.
+        raise SourceError(f"rust: escaped font value {value!r} in {token}")
     items = []
     for part in value.split(","):
         if (match := FONT_ITEM_RE.match(part.strip())) is None:
-            raise SourceError(f"rust: unparsed font value {value!r} in {token}")
+            return None
         items.append(match[1] or match[2])
     return items
 
@@ -331,8 +335,7 @@ def _rust_items(decls: dict[str, str], indent: str, paired: set[str]) -> list[st
                 out.append(f"{indent}];")
         elif token.startswith("--motion-ease-"):
             const(name, bezier(token, value), None, "[u16; 4]")
-        elif token.startswith("--font-") and not INT_RE.match(value):
-            items = font_items(token, value)
+        elif token.startswith("--font-") and (items := font_items(token, value)) is not None:
             if "," in value:
                 const(name, "&[" + ", ".join(f'"{item}"' for item in items) + "]", None, "&[&str]")
             else:
