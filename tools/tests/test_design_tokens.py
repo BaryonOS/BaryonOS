@@ -136,6 +136,18 @@ class DesignTokenGenerator(unittest.TestCase):
         self.assertIn('pub const FONT_NUMERIC_DIGITS: &str = "tabular-nums";', text)
         self.assertIn("pub const RADIUS_ROUND_PERCENT: u32 = 50;", text)
 
+    def test_font_tokens_that_are_not_a_font_stack_fall_through_and_escapes_fail_closed(self):
+        self.assertIsNone(gen.font_items("--font-size-x", "14px"))
+        self.assertIsNone(gen.font_items("--font-leading-x", "1.5"))
+        self.assertEqual(gen.font_items("--font-family-x", '"Inter", sans-serif'), ["Inter", "sans-serif"])
+        source = copy.deepcopy(self.source)
+        root = source["base_css"]
+        index = next(i for i, line in enumerate(root) if "--font-weight-regular:" in line)
+        root.insert(index + 1, "  --font-size-probe: 14px;")
+        self.assertIn("pub const FONT_SIZE_PROBE: u32 = 14;", gen.render_rust(source))
+        with self.assertRaises(gen.SourceError):
+            gen.font_items("--font-family-x", '"In\\"ter", sans-serif')
+
     def test_motion_durations_easings_and_reduced_motion_are_derived(self):
         text = gen.render_rust(self.source)
         self.assertIn("pub const MOTION_DURATION_FAST_MS: u32 = 140;", text)
