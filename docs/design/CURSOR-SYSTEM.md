@@ -112,16 +112,16 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
 
-## 5. App interface (open, slice 3)
+## 5. App interface (proposed, slice 3)
 
-The design is a bounded `CursorRole` value in a surface-protocol request:
+The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE-20261217.md), proposed and awaiting the project owner's acceptance. In short:
 
-- unknown values decode to `default`;
-- no app-supplied bitmaps;
-- the compositor applies a role only while the pointer is over that app's surface;
-- busy, background-progress, not-allowed over system UI and `none` over system UI are compositor-owned.
+- one SUR1 `Cursor` operation carries a role code with a stable wire value, and unknown values become `default`;
+- no app-supplied bitmaps or hotspots;
+- the request is bound to the receiver's peer, and the compositor applies a surface's role only while the pointer is over that surface's body and no compositor surface covers it;
+- `busy` and `background-progress` are compositor-owned, and `hidden` applies only over the focused surface's body, never over system UI.
 
-Negative tests are required for out-of-range values, requests from unfocused surfaces, and attempts to set compositor-owned roles. This widens an app-to-compositor interface, so it needs its own ADR before implementation.
+The ADR lists the required negative tests. Nothing in this section is implemented.
 
 ## 6. Open questions and limits
 
