@@ -11,7 +11,8 @@ R-3  The package carries third-party notices covering what it ships: OVMF
      terms; the notice text itself is reviewed by Specialist J.
 R-4  No QEMU or SeaBIOS anywhere in the package; no OVMF inside the OS image.
 
-Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding.
+Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding;
+a missing or empty --esp always fails.
 shortcut: byte-pattern scans, not ELF/PE section parsing; a section-level parser
 is worth it once R-1 blocks a release (it would also catch stripped name tables).
 """
@@ -115,8 +116,11 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = ()):
 def check_esp(esp: Path) -> list[dict]:
     if not esp.is_dir():
         raise ValueError("--esp is not a directory")  # a mistyped path must not pass as a clean image
+    files = sorted(p for p in esp.rglob("*") if p.is_file())
+    if not files:
+        raise ValueError("--esp holds no files")  # an empty image must not pass as a clean one
     found = []
-    for path in sorted(p for p in esp.rglob("*") if p.is_file()):
+    for path in files:
         name = "esp/" + path.relative_to(esp).as_posix()
         seen = scan(name, lambda path=path: path.open("rb"), found)
         # Marker bytes count only in binary content: documentation may name both strings.
