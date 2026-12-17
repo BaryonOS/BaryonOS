@@ -82,6 +82,8 @@ rollback_install() {
 }
 cleanup() {
   rm -rf "$stage"
+  # A committed install is the result, not a leftover.
+  ((committed)) && return 0
   local status=0 kept=() path
   rollback_install || status=$?
   # A retry refuses to overwrite leftovers, so name exactly the ones this run created and left.

@@ -432,6 +432,14 @@ cleanup
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("remove only these paths from this run: l;", done.stderr)
         self.assertEqual(attempt(0, 0, make_paths=False).returncode, 0)
+        # A committed install keeps its paths and is reported as success, not as a leftover.
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("u", "l", "s"):
+                (Path(tmp) / name).mkdir()
+            done = subprocess.run(["bash", "-eu", "-c", functions + body.replace("committed=0", "committed=1"),
+                                   "t", "1", "1"], cwd=tmp, capture_output=True, text=True, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertTrue((Path(tmp) / "u").is_dir())
 
     def test_partial_cleanup_reports_remaining_steps_without_reinstall(self):
         script = (TOOLS / "github_app_broker_setup.sh").read_text()
