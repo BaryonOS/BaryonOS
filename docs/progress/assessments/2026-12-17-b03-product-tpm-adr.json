@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "57786a020a8208a7a7344a229ee56e14d4a8547c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/adr-b03-product-tpm",
+  "task": "Builder: ADR for the update trust anchor as the first product TPM consumer (owner amendment items C, D and E of 16 December 2026)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A proposed design record only: the product behaviour per TPM class for the B03 update trust anchor, reusing the REL-05 model, constants and codecs, with four native QEMU and swtpm slices. No code, no test run and no criterion change; B03 and REL-05 stay open."
+}
