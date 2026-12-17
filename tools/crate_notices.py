@@ -2,8 +2,9 @@
 """Fail when the Windows QEMU package links a crate the crate notices do not name.
 
 Profile A is every build the packager accepts: the loader with the feature it
-requires, each accepted kernel profile, and every SDK user ELF that
-tools/build_materiaal.py can embed. Profile B adds the loader's signed-boot
+requires, each accepted kernel profile, every SDK user ELF that
+tools/build_materiaal.py can embed, and the network and settings services that
+tools/build.py embeds in a packaged window-net profile. Profile B adds the loader's signed-boot
 feature. Both link sets come from `cargo tree -e normal` per target, so build and
 dev dependencies stay out; proc-macro lines do not match and are skipped (their own
 dependencies may still be counted, which over-reports, the safe direction). Each SDK
@@ -22,6 +23,7 @@ listed crate on a "name version" line and carry each of its copyright lines; a g
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import re
 import tomllib
@@ -31,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import build as builder  # noqa: E402
 import package_windows_qemu as packager  # noqa: E402
 
 NOTICES = "docs/legal/j20-crate-notices.json"
@@ -44,10 +47,21 @@ SIGNED_FEATURE = "signed-boot"
 LINE = re.compile(r"^(?P<name>\S+) v(?P<version>\S+)(?: \((?P<path>/[^)]*)\))?(?: \(\*\))? \|")
 
 
+def service_packages() -> list[str]:
+    """SDK examples tools/build.py builds for a WINDOW_NET_FEATURES profile, when the packager accepts one."""
+    profiles = {packager.PROFILE, packager.SESSION_PROFILE, *packager.WINDOW_PROFILES}
+    if not profiles & set(builder.WINDOW_NET_FEATURES):
+        return []
+    source = inspect.getsource(builder.build_network_service) + inspect.getsource(builder.build_settings_service)
+    return sorted(set(re.findall(r"sdk/examples/([a-z0-9-]+)/build\.py", source)))
+
+
 def sdk_packages(root: Path = ROOT) -> list[str]:
-    """Every SDK example build_materiaal.py names in a ("package", "elf", "NOS_..._ELF") specification."""
+    """Every SDK example build_materiaal.py names in a ("package", "elf", "NOS_..._ELF") specification,
+    plus the services tools/build.py embeds in a packaged window-net profile."""
     text = (root / "tools/build_materiaal.py").read_text(encoding="utf-8")
-    return sorted(set(re.findall(r'\(\s*"([a-z0-9-]+)",\s*"[a-z0-9-]+",\s*"NOS_[A-Z0-9_]+_ELF"\s*\)', text)))
+    materiaal = set(re.findall(r'\(\s*"([a-z0-9-]+)",\s*"[a-z0-9-]+",\s*"NOS_[A-Z0-9_]+_ELF"\s*\)', text))
+    return sorted(materiaal | set(service_packages())) if materiaal else []
 
 
 def build_features(package: str, root: Path = ROOT) -> str:

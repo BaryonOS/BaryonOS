@@ -1,5 +1,6 @@
 import json
 import sys
+import re
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -56,6 +57,21 @@ class CrateNoticeTests(unittest.TestCase):
             self.assertIn(package, packages)
         for package in packages:
             self.assertTrue((crate_notices.ROOT / "sdk/examples" / package / "Cargo.toml").is_file(), package)
+
+    def test_the_window_net_services_are_scanned(self):
+        # native-window-session-net (packaged) embeds the network and settings services through tools/build.py.
+        self.assertEqual(crate_notices.service_packages(), ["network-service", "settings-volume"])
+        for package in ("network-service", "settings-volume"):
+            self.assertIn(package, crate_notices.sdk_packages())
+            self.assertEqual(crate_notices.build_features(package), "native")
+        # The WINDOW_NET_FEATURES block of tools/build.py must embed nothing beyond these two builders.
+        source = (crate_notices.ROOT / "tools/build.py").read_text(encoding="utf-8")
+        start = source.index("        if kernel_feature in WINDOW_NET_FEATURES:\n")
+        block = source[start:].splitlines()[1:]
+        body = "\n".join(next(iter([block[:i] for i, line in enumerate(block)
+                                     if line.strip() and len(line) - len(line.lstrip()) <= 8]), block))
+        self.assertEqual(sorted(set(re.findall(r"\b(build_[a-z_]+)\(", body))),
+                         ["build_network_service", "build_settings_service"])
 
     def test_sdk_elves_are_scanned_with_the_features_their_build_passes(self):
         # image-viewer links its heap allocator only under `native`; without it a crate escapes the check.
