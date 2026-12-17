@@ -491,7 +491,7 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
 }
 
 #[test]
-fn failed_or_foreign_replies_never_change_the_report() {
+fn failed_replies_keep_the_record_and_flag_it_not_saved() {
     let mut shell = connected(COMMITTED, committed_light());
     let shown = committed_light() | settings::SHOWN;
     assert_eq!(shell.settings_report(), shown);
@@ -500,12 +500,22 @@ fn failed_or_foreign_replies_never_change_the_report() {
         let (_, frame) = request(&mut shell);
         assert!(!shell.settings_reply(PID + 1, 0, proto::TAG, &reply(&frame, COMMITTED, 0)));
         assert!(deliver(&mut shell, &frame, status, committed_light()));
-        assert_eq!(shell.settings_report(), shown, "{status}");
+        // The record stays; only the not-saved flag reports the failure.
+        assert_eq!(
+            shell.settings_report(),
+            shown | settings::NOT_SAVED,
+            "{status}"
+        );
         if let Some(frame) = shell.take_settings_request() {
             assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
         }
     }
-    assert_eq!(shell.settings_report(), shown);
+    assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
+    // A confirmed change clears the flag.
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
 }
 
 #[test]

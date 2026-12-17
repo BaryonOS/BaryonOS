@@ -45,11 +45,19 @@ makes the compositor execute ud2 (FAULT_SLOT 4, vector 6); init rebuilds the
 group (RESTART_GENERATION 2) and the kernel relinks the surviving settings
 service to the new compositor, which must show the service record again from a
 new GET without any input. It is not the product image.
+
+`--case settings-corrupt` and `--case settings-fallback` (#1198 recovery) boot
+the product image on a host-seeded v4 disk whose domain-2 settings records are
+damaged (run_settings.damaged). corrupt: the shell shows the service defaults;
+the ordinary-UI Motion change is refused and reported as not saved (NOT_SAVED).
+fallback: the older valid copy is shown without input. Both are runner-stopped
+and require the stopped disk to equal the seed byte for byte.
 """
 from __future__ import annotations
 import argparse
 from contextlib import ExitStack
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import os
@@ -69,6 +77,7 @@ import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
 from run_net_link import LinkControl, check_qmp
+import run_settings
 from run_settings import settings_value
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
@@ -78,11 +87,14 @@ FEATURES = ("native-window-session-net", "native-window-session-apps", "native-w
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
-         "relink": ("test-window-session-net-relink",)}
+         "relink": ("test-window-session-net-relink",),
+         "settings-corrupt": FEATURES, "settings-fallback": FEATURES}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
-# Runner-stopped like PRODUCT, but on a TEST image.
-STOPPED = (*PRODUCT, "relink")
+# #1198 recovery: product images on a host-damaged domain-2 settings store, runner-stopped.
+SETTINGS_CASES = ("settings-corrupt", "settings-fallback")
+# Runner-stopped like PRODUCT, but on a TEST image or a seeded disk.
+STOPPED = (*PRODUCT, "relink", *SETTINGS_CASES)
 MODES = {"resolve": 16, "link": 12}
 # #1209 slice 1: product images carry the adaptive loader; TEST cases keep the fixed one.
 LOADER = "desktop-product"
@@ -159,8 +171,68 @@ END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
 # relink: the compositor slot, ud2's vector, and the record its shell shows from the
 # empty disposable volume: service defaults with SHOWN|DEFAULTED (window-session settings::REPORT).
 RELINK_SLOT, RELINK_VECTOR, RELINK_GENERATION = 4, 6, 2
-RELINK_SHOWN = settings_value(0, True, 100) | 1 << 40 | 1 << 41
+SHOWN, DEFAULTED, NOT_SAVED = 1 << 56, 1 << 57, 1 << 58
+RELINK_SHOWN = settings_value(0, True, 100) | SHOWN | DEFAULTED
 RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
+# Settings recovery (window-session settings::REPORT flags). settings-corrupt: the only
+# domain-2 record fails its digest, so the service reports DEFAULTED; the ordinary-UI
+# Motion change is refused (FAILED: corrupt storage is never reformatted) and the shell
+# adds NOT_SAVED. settings-fallback: the newer copy fails its digest and the older valid
+# record (Light, reduced motion off) is shown without input.
+SETTINGS_DAMAGED = settings_value(2, False, 100)
+SETTINGS_OLDER = settings_value(1, False, 100)
+SETTINGS_SHOWN = {"settings-corrupt": [RELINK_SHOWN, RELINK_SHOWN | NOT_SAVED],
+                  "settings-fallback": [SETTINGS_OLDER | SHOWN]}
+
+
+def settings_seed(case: str) -> bytes:
+    """The disposable volume of a settings recovery case: a v4 table whose domain-2
+    settings slots hold host-damaged records (run_settings.damaged flips one bit)."""
+    first, second = run_settings.SLOT_OBJECTS_SYSTEM
+    encode, damaged = run_settings.encode_record, run_settings.damaged
+    if case == "settings-corrupt":
+        return run_settings.system_image((first, damaged(encode(1, SETTINGS_DAMAGED, None))))
+    return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)),
+                                     (second, damaged(encode(2, SETTINGS_DAMAGED, SETTINGS_OLDER))))
+
+
+def settings_order(case: str, serial: bytes, control: dict | None) -> None:
+    """The shell shows exactly the expected records in order, the service keeps
+    serving and never ends, and settings-corrupt answers the input's SET and its
+    resync GET (SERVED +2 after the defaults were shown)."""
+    lines = normalise_serial(serial).split(b"\n")[:-1]
+    marks = [(m[1].decode(), int(m[2])) for line in lines if (m := RELINK_LINE.fullmatch(line))]
+    names = {name for name, _ in marks}
+    if names & {"WINDOW:SETTINGS:ENDED", "WINDOW:FAULT_SLOT", "WINDOW:EXIT_SLOT", "WINDOW:INVALID_RETURN_SLOT",
+                "WINDOW:RESTART_GENERATION"}:
+        raise ValueError("a session process ended or restarted")
+    shown = []
+    for name, value in marks:
+        if name == "WINDOW:SETTINGS:SHOWN" and value and (not shown or shown[-1] != value):
+            shown.append(value)
+    if shown != SETTINGS_SHOWN[case]:
+        raise ValueError(f"the shell showed {shown}, expected {SETTINGS_SHOWN[case]}")
+    if case == "settings-fallback":
+        if control is not None:
+            raise ValueError("settings-fallback takes no input")
+        return
+    served, before = 0, None
+    for name, value in marks:
+        if name == "WINDOW:SETTINGS:SERVED":
+            served = value
+        elif name == "WINDOW:SETTINGS:SHOWN" and value == RELINK_SHOWN and before is None:
+            before = served
+    if before is None or served < before + 2:
+        raise ValueError("the service did not answer the change and its resync")
+    if not isinstance(control, dict) or [a.get("keys") for a in control.get("actions") or []] \
+            != [list(run_settings.MOTION_KEYS)]:
+        raise ValueError("no QMP evidence of the ordinary-UI Motion change")
+    exchanges = [(e["request"].get("execute"), e["request"].get("arguments"), e["response"].get("return"))
+                 for e in control.get("trace") or []]
+    keys = [("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30}, {})
+            for key in run_settings.MOTION_KEYS]
+    if exchanges != [("qmp_capabilities", None, {}), *keys]:
+        raise ValueError("QMP trace differs from the Motion key path")
 LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b"NETLINK:EVENT:UP:%020d" % 3]
 
 
@@ -351,7 +423,12 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
             relink_order(serial)
         except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
             return False, f"{type(error).__name__}: {error}"
-    if case in ("default", "relink"):
+    if case in SETTINGS_CASES:
+        try:
+            settings_order(case, serial, link_control)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            return False, f"{type(error).__name__}: {error}"
+    if case in ("default", "relink", *SETTINGS_CASES):
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
@@ -377,7 +454,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
 
 def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
     feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
-    return feature + [name for name, expected in (("loader_feature", LOADER if case in PRODUCT else TEST_LOADER),
+    return feature + [name for name, expected in (("loader_feature", LOADER if case in (*PRODUCT, *SETTINGS_CASES) else TEST_LOADER),
                                                   ("source_sha256", frozen),
                                                   ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
 
@@ -509,7 +586,12 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
+    seed = None
+    if case in SETTINGS_CASES:
+        seed = settings_seed(case)
+        publish(directory / "volume.img", seed)
+    else:
+        volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
                "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
@@ -522,13 +604,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                            + "serial=NOS-SYSTEM-TEST")]
-    if case in ("default", "product-link", "relink"):
+    if case in ("default", "product-link", "relink", *SETTINGS_CASES):
         command += NETWORK
     elif case == "no-nic":
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", "product-link", "relink"):
+    if case in ("link", "product-link", "relink", "settings-corrupt"):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
@@ -543,10 +625,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
-                            "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN}}[case],
+                            "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
+                            **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
+                               for name in SETTINGS_CASES}}[case],
                   scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    control = {"product-link": ProductLinkHandshake, "relink": RelinkFault}.get(case)
+    control = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
+               "settings-corrupt": SettingsInput}.get(case)
     control = control(directory, time.monotonic() + timeout) if control else None
     start = time.monotonic()
     deadline = start + timeout
@@ -610,6 +695,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                                      tpm_option=tpm_option, display_memory=display_memory)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
+    if seed is not None:
+        # Read only after QEMU stopped: a damaged store is never reformatted or rewritten.
+        after = private_path(directory / "volume.img", regular=True).read_bytes()
+        report.update(seed_sha256=hashlib.sha256(seed).hexdigest(), disk_after_sha256=hashlib.sha256(after).hexdigest(),
+                      disk_unchanged=after == seed)
+        if passed and after != seed:
+            passed, error = False, "the damaged settings store changed on disk"
     if passed and not (alive and settle_completed):
         passed = False
         error = ("The run ended before the lease settled" if alive
@@ -690,6 +782,27 @@ class RelinkFault:
                     trace=list(self.qmp.trace) if self.qmp is not None else [], actions=list(self.actions))
 
 
+class SettingsInput(RelinkFault):
+    """settings-corrupt poll hook: once the shell showed the service defaults, the
+    ordinary-UI Motion change (run_settings.MOTION_KEYS), one QMP send-key per key."""
+
+    def __call__(self, serial, process):
+        shown = re.search(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % RELINK_SHOWN, serial, re.M)
+        if self.actions or shown is None:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        for key in run_settings.MOTION_KEYS:
+            reply = self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
+            if reply != {}:
+                raise RuntimeError(f"unexpected send-key reply {reply!r}")
+            time.sleep(0.2)
+        self.actions.append(dict(keys=list(run_settings.MOTION_KEYS),
+                                 completed_s=round(time.monotonic() - self.started, 3)))
+
+    def evidence(self):
+        return dict(super().evidence(), kind="QMP send-key Motion path; private unix socket in the run directory")
+
+
 SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profile network service and two IPC-only "
                      "clients on libslirp in a private loopback-only namespace; one positive and two uncached NXDOMAIN "
                      "resolution through the scripted resolver, one refused client; kernel-ended (raw exit 33); "
@@ -701,7 +814,15 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
           "relink": "#1198 part D TEST profile: the product net session with the fault-injection compositor; "
                     "one QMP F12 (ud2) after the shell showed the settings record, one group restart, the "
                     "surviving settings service relinked to the new compositor, whose shell shows the record "
-                    "again from a new GET without input; runner-stopped; no product image, no hardware"}
+                    "again from a new GET without input; runner-stopped; no product image, no hardware",
+          "settings-corrupt": "#1198 recovery, product image on a host-seeded v4 disk whose only domain-2 settings "
+                              "record fails its digest: the shell shows the service defaults (DEFAULTED), the "
+                              "ordinary-UI Motion change is refused (FAILED) and reported as not saved; the stopped "
+                              "disk is byte-identical to the seed (no reformat); runner-stopped; no write-path "
+                              "fault injection, no pixel check of the notice, no hardware",
+          "settings-fallback": "#1198 recovery, product image on a host-seeded v4 disk whose newer domain-2 settings "
+                               "copy fails its digest: the shell shows the older valid record without input; the "
+                               "stopped disk is byte-identical to the seed; runner-stopped; no hardware"}
 
 
 def run_case(case: str, command: list[str], directory: Path, env: dict, timeout: int,
@@ -772,7 +893,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
-                             "TEST compositor fault and settings relink, runner-stopped")
+                             "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
+                             "settings-fallback: product image on a damaged settings store, runner-stopped")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",

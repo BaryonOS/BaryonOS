@@ -53,7 +53,7 @@ PRODUCT_LOADERS = {"native-window-session-net": ("desktop-mode", "desktop-produc
 PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
 # Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
 # the SET1 value of the record its shell shows from a service reply, with these flags.
-SETTINGS_SHOWN, SETTINGS_DEFAULTED = 1 << 40, 1 << 41
+SETTINGS_SHOWN, SETTINGS_DEFAULTED = 1 << 56, 1 << 57
 SETTINGS_OBJECTS = tuple(volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + slot for slot in range(2))
 # Service defaults (System theme, 100 %, reduced motion on) shown from a blank domain 2,
 # and the record the Motion control then saves: the shell has no System theme, so Dark.

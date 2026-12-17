@@ -702,7 +702,7 @@ class Relink(unittest.TestCase):
         return runner.evaluate_product("relink", serial, control, feature="test-window-session-net-relink")
 
     def test_the_relinked_shell_shows_the_service_record_again(self):
-        self.assertEqual(SHOWN, 0x30000640100)
+        self.assertEqual(SHOWN, 0x300000000640100)
         self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + AFTER), (True, None))
         # The kernel may print no 0 for the new compositor before its reply.
         self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + trio(2) + window("SETTINGS:SHOWN", SHOWN)),
@@ -739,7 +739,7 @@ class Relink(unittest.TestCase):
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + restarted + window("SETTINGS:SHOWN", SHOWN))[0])
 
     def test_defaults_other_than_the_service_record_or_a_premature_fault_fail(self):
-        other = runner.settings_value(2, False, 100) | 1 << 40
+        other = runner.settings_value(2, False, 100) | runner.SHOWN
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + window("SETTINGS:SHOWN", other))[0])
         early = MANIFESTS + record() + trio(1) + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + AFTER
         self.assertFalse(self.verdict(early)[0])
@@ -778,6 +778,83 @@ class Relink(unittest.TestCase):
 
     def test_the_default_case_ignores_relink_markers(self):
         self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
+
+
+MOTION = [{"type": "qcode", "data": key} for key in runner.run_settings.MOTION_KEYS]
+MOTION_CONTROL = {"actions": [{"keys": list(runner.run_settings.MOTION_KEYS)}], "trace": [
+    {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    *({"request": {"execute": "send-key", "arguments": {"keys": [key], "hold-time": 30}, "id": index},
+       "response": {"return": {}, "id": index}} for index, key in enumerate(MOTION, 2))]}
+NOT_SAVED = SHOWN | runner.NOT_SAVED
+REFUSED = BEFORE + trio(2) + window("SETTINGS:SHOWN", NOT_SAVED) + trio(3)
+OLDER = runner.SETTINGS_OLDER | runner.SHOWN
+
+
+class SettingsRecovery(unittest.TestCase):
+    """#1198 recovery verdicts and seeds: host tests only, no native evidence."""
+
+    def verdict(self, case, serial, control=None):
+        return runner.evaluate_product(case, serial, control)
+
+    def test_the_seeds_are_valid_v4_volumes_with_damaged_settings_records(self):
+        settings, disk = runner.run_settings, runner.volume_disk
+        for case, status, kinds in (("settings-corrupt", (0, 0, settings.CORRUPT), ["bad", "blank"]),
+                                    ("settings-fallback", (1, runner.SETTINGS_OLDER, 0), ["good", "bad"])):
+            with self.subTest(case=case):
+                oracle = disk.analyse(runner.settings_seed(case), settings.OPAQUE | set(settings.SLOT_OBJECTS_SYSTEM),
+                                      disk.VOLUME_SECTORS_V4)
+                slots = [settings.slot_bytes(oracle, obj) for obj in settings.SLOT_OBJECTS_SYSTEM]
+                self.assertEqual(settings.expected_recovery(slots), status)
+                self.assertEqual([settings.decode_record(raw)[0] for raw in slots], kinds)
+                self.assertFalse(any(item["present"] for item in oracle["objects"][:disk.OBJECTS]))
+
+    def test_a_refused_change_is_reported_and_answered_twice(self):
+        self.assertEqual(self.verdict("settings-corrupt", REFUSED, MOTION_CONTROL), (True, None))
+
+    def test_a_saved_or_unreported_change_fails(self):
+        saved = BEFORE + trio(2) + window("SETTINGS:SHOWN", runner.settings_value(2, False, 100) | runner.SHOWN)
+        for log in (BEFORE + trio(3), saved, REFUSED + window("SETTINGS:SHOWN", SHOWN),
+                    BEFORE + window("SETTINGS:SHOWN", NOT_SAVED) + trio(2)):
+            with self.subTest(log=log):
+                self.assertFalse(self.verdict("settings-corrupt", log, MOTION_CONTROL)[0])
+
+    def test_the_change_needs_the_exact_qmp_motion_path(self):
+        other = deepcopy(MOTION_CONTROL)
+        other["trace"][-1]["request"]["arguments"]["keys"] = [{"type": "qcode", "data": "spc"}]
+        for control in (None, {}, dict(MOTION_CONTROL, actions=[]), other):
+            with self.subTest(control=control):
+                self.assertFalse(self.verdict("settings-corrupt", REFUSED, control)[0])
+
+    def test_the_fallback_shows_the_older_record_without_input(self):
+        log = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", OLDER)
+        self.assertEqual(self.verdict("settings-fallback", log), (True, None))
+        for bad in (BEFORE, log + window("SETTINGS:SHOWN", SHOWN), log + window("SETTINGS:ENDED", 7)):
+            with self.subTest(bad=bad):
+                self.assertFalse(self.verdict("settings-fallback", bad)[0])
+        self.assertFalse(self.verdict("settings-fallback", log, MOTION_CONTROL)[0])
+
+    def test_the_hook_sends_the_motion_path_once_after_the_defaults(self):
+        sent = []
+
+        class Fake:
+            trace = []
+
+            def command(self, name, arguments):
+                sent.append((name, arguments))
+                return {}
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
+            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
+            self.assertEqual(sent, [])
+            hook(BEFORE, None)
+            hook(REFUSED, None)
+            hook.close()
+        self.assertEqual([arguments["keys"] for _, arguments in sent], [[key] for key in MOTION])
+        self.assertEqual(len(hook.evidence()["actions"]), 1)
 
 
 class NamespaceWrapper(unittest.TestCase):

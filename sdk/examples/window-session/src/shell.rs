@@ -268,6 +268,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// The value of the last SET, until a reply or resync settles it.
     wanted: Option<(settings::Theme, bool)>,
+    /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
+    unsaved: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -321,6 +323,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             wanted: None,
+            unsaved: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -372,7 +375,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
-        self.service.as_ref().map_or(0, settings::Client::report)
+        let report = self.service.as_ref().map_or(0, settings::Client::report);
+        if report != 0 && self.unsaved {
+            report | settings::NOT_SAVED
+        } else {
+            report
+        }
     }
     /// The frame to send to the service, at most once per request.
     pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
@@ -432,15 +440,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .wanted
                     .take()
                     .is_some_and(|w| w != (theme, reduced_motion));
-                if defaulted {
-                    self.set_settings_notice(UI.settings_defaulted);
-                } else if unsaved {
+                // A failed change outranks "defaults in use": the resync GET
+                // after a refused write to a corrupt store answers DEFAULTED.
+                self.unsaved = unsaved;
+                if unsaved {
                     self.set_settings_notice(UI.settings_not_saved);
+                } else if defaulted {
+                    self.set_settings_notice(UI.settings_defaulted);
                 } else if !self.countdown {
                     self.notice.clear();
                 }
             }
             Outcome::Failed(Kind::Set) => {
+                self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved);
                 // A timed-out SET may still have committed: resync from the service.
                 if let Some(client) = self.service.as_mut() {
@@ -448,9 +460,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
+                self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved);
             }
-            Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
+            Outcome::Failed(Kind::Get) => {
+                self.unsaved = false;
+                self.set_settings_notice(UI.no_settings);
+            }
         }
         true
     }
@@ -475,6 +491,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Some((Kind::Get, frame)) => {
                 self.service_out = Some(frame);
+                self.unsaved = true;
                 self.notice.set(UI.settings_not_saved);
             }
             None => {}
