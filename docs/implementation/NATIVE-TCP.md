@@ -38,7 +38,7 @@ provenance, licence, no_std code, build script and checksum:
 | Crate | Version | Licence | SHA-256 of .crate |
 |---|---|---|---|
 | smoltcp | 0.14.0 | 0BSD | b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f |
-| heapless | 0.9.3 | MIT OR Apache-2.0 | 25ba4bd83f9415b58b4ed8dc5714c76e626a105be4646c02630ad730ad3b5aa4 |
+| heapless | 0.9.4 | MIT OR Apache-2.0 | 411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2 |
 | managed | 0.8.0 | 0BSD | 0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d |
 | byteorder | 1.5.0 | Unlicense OR MIT | 1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b |
 | bitflags | 1.3.2 | MIT OR Apache-2.0 | bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a |
