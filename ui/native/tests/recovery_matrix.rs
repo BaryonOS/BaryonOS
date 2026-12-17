@@ -426,6 +426,7 @@ fn sr11_compact_200_percent_failure_status_is_not_clipped() {
     let width = viewport.logical_width() - 2 * design::PAD;
     for error in [
         StorageError::Service(VolumeStatus::Access),
+        StorageError::Service(VolumeStatus::Foreign),
         StorageError::Uncertain,
         StorageError::Conflict,
         StorageError::Service(VolumeStatus::Full),

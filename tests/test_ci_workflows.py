@@ -3267,14 +3267,16 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
-        command, = (shlex.split(line.split("|")[0]) for line in lines if "scene-host.txt" in line)
-        cargo = command.index("cargo")
-        settings = dict(arg.split("=", 1) for arg in command[:cargo])
-        self.assertEqual(settings, CHECKED_HOST_PROFILE)
-        self.assertEqual(command[cargo:], [
-            "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-            "sdk/examples/window-session/Cargo.toml", "2>&1",
-        ])
+        # The U04 assist link decode is tested with its feature on, under the same profile.
+        for evidence, features in (("scene-host.txt", []), ("scene-host-assist.txt", ["--features", "assist-link"])):
+            command, = (shlex.split(line.split("|")[0]) for line in lines if evidence in line)
+            cargo = command.index("cargo")
+            settings = dict(arg.split("=", 1) for arg in command[:cargo])
+            self.assertEqual(settings, CHECKED_HOST_PROFILE)
+            self.assertEqual(command[cargo:], [
+                "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                "sdk/examples/window-session/Cargo.toml", *features, "2>&1",
+            ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
         leaf = self.step("native-window-session", "--leaf-loss")
@@ -3282,7 +3284,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 4 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 5 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

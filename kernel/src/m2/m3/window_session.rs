@@ -21,6 +21,9 @@ mod settings;
     feature = "native-hid-input-probe"
 ))]
 compile_error!("the settings service runs only in the product window session");
+#[cfg(feature = "test-window-session-assist")]
+#[path = "window_assist.rs"]
+mod assist;
 #[path = "window_retirement.rs"]
 mod retirement;
 
@@ -65,7 +68,35 @@ pub(super) const SLOTS: usize = BASE
     + EXTRA_APPS
     + cfg!(feature = "native-auth-signal") as usize
     + 2 * cfg!(feature = "native-window-session-qsim") as usize
-    + cfg!(feature = "native-window-session-settings") as usize;
+    + cfg!(feature = "native-window-session-settings") as usize
+    + cfg!(feature = "test-window-session-assist") as usize;
+/// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
+/// its PID is the highest in the boot manifest. `usize::MAX` matches no slot.
+const ASSIST_SLOT: usize = if cfg!(feature = "test-window-session-assist") {
+    SLOTS - 1
+} else {
+    usize::MAX
+};
+// tools/run_window_session.py ASSIST_SLOT hard-codes this slot for its PID-leak scan.
+#[cfg(feature = "test-window-session-assist")]
+const _: () = assert!(ASSIST_SLOT == 8);
+// session.rs is single-CPU (synchronous reap) and probe_log would record the
+// 0xD5 record, so the leaf excludes SMP and every probe-logging profile.
+#[cfg(all(
+    feature = "test-window-session-assist",
+    any(
+        feature = "native-auth-signal",
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "native-window-session-net",
+        feature = "native-hid-input-probe",
+        feature = "native-smp",
+        feature = "test-session-principal",
+        feature = "native-task-grant-volume",
+        feature = "native-system-nas-probe"
+    )
+))]
+compile_error!("the ASSIST broker requires its dedicated window-session TEST leaf");
 const APP_COUNT: usize = 2 + EXTRA_APPS;
 const APPS: [usize; APP_COUNT] = {
     let mut apps = [MATERIAL; APP_COUNT];
@@ -105,12 +136,18 @@ static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
 /// broker has submitted no write and no flush so far. After the report every
 /// poll and the teardown keep requiring zero writes and flushes.
 #[cfg(not(feature = "native-hid-input-probe"))]
-fn foreign_evidence(foreign: u64, submitted: [u64; 3]) {
+fn foreign_evidence(foreign: u64, report: u64, submitted: [u64; 3]) {
     if FOREIGN_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
         if foreign == 1 {
             require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
         }
         return;
+    }
+    // HEAD and SCOPE first: the harness reads them once FOREIGN has appeared.
+    print_number(b"WINDOW:VOLUME:HEAD:", (report >> 8) & 0xffff);
+    let scope = (report >> 24) & 0xffff;
+    if scope != 0 {
+        print_number(b"WINDOW:VOLUME:SCOPE:", scope);
     }
     print_number(b"WINDOW:VOLUME:FOREIGN:", u64::from(foreign == 1));
     if foreign == 1 {
@@ -134,7 +171,8 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // channels (two endpoints) and at most eight nodes; the settings link adds two
 // channels (window_settings.rs).
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
-const GROUP_NODES: usize = 48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK;
+const GROUP_NODES: usize =
+    48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK + cfg!(feature = "test-window-session-assist") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
@@ -304,6 +342,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         #[cfg(feature = "native-auth-signal")]
         AUTH_SLOT => include_bytes!(env!("NOS_WINDOW_AUTH_ELF")),
+        #[cfg(feature = "test-window-session-assist")]
+        ASSIST_SLOT => assist::ELF,
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
         VOLUME => VOLUME_SERVICE_ELF,
@@ -348,6 +388,14 @@ fn channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
     e.close(owner, root).unwrap();
     (rx, tx)
 }
+/// ADR-U04-ASSIST-RIGHTS C5: the broker's PID never reaches the serial log.
+fn shown_pid(s: &State, slot: usize) -> u64 {
+    if slot == ASSIST_SLOT {
+        0
+    } else {
+        s.processes[slot].pid
+    }
+}
 fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
     match e.close(pid, handle) {
         Ok(()) | Err(Error::BadHandle) => {}
@@ -367,10 +415,13 @@ pub(super) fn manifest(s: &mut State) {
     let e = m4::engine();
     // Engine identities are monotonic. Register the whole boot manifest in
     // slot/PID order before any role-specific grants, including NET before
-    // additional apps and the optional C4 clients.
-    for p in &s.processes[..SLOTS] {
+    // additional apps and the optional C4 clients. The ASSIST broker (last,
+    // highest PID) registers into its FIXTURE session instead.
+    for p in &s.processes[..SLOTS - usize::from(ASSIST_SLOT < SLOTS)] {
         e.register(p.pid).unwrap();
     }
+    #[cfg(feature = "test-window-session-assist")]
+    assist::manifest(s, e);
     let pids = APPS.map(|slot| s.processes[slot].pid);
     runtime().app_pids = pids;
     let registry_root = e.create_endpoint(init).unwrap();
@@ -654,6 +705,8 @@ pub(super) fn manifest(s: &mut State) {
     #[cfg(feature = "tpm-crb-core")]
     super::tpm_fixture::manifest(s);
     serial::write(b"WINDOW:MANIFEST:PASS\n");
+    #[cfg(feature = "test-window-session-assist")]
+    assist::verify(s);
     #[cfg(feature = "native-hid-input-probe")]
     serial::write(b"HID:SYNTHETIC_REPORTS:ACTUAL_IPC\n");
 }
@@ -798,6 +851,8 @@ fn construct_group(s: &State) {
     }
     #[cfg(feature = "native-window-session-settings")]
     settings::link(s, comp, r.generation);
+    #[cfg(feature = "test-window-session-assist")]
+    assist::link(s, e, comp);
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NOSISRC1")),
         (40, r.generation),
@@ -1011,9 +1066,21 @@ fn record_app_end(_s: &State, slot: usize, kind: u8) {
     }
 }
 
+/// U04 S3: session.rs reports every dispatched session call here.
+#[cfg(feature = "test-window-session-assist")]
+pub(super) fn assist_seen(
+    s: &State,
+    slot: usize,
+    number: u64,
+    args: [u64; 6],
+    rax: i64,
+    record: [u64; 5],
+) {
+    assist::seen(s, slot, number, args, rax, record);
+}
 pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_SLOT:", slot as u64);
-    print_number(b"WINDOW:EXIT_PID:", s.processes[slot].pid);
+    print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
     #[cfg(any(
@@ -1064,7 +1131,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
     print_number(b"WINDOW:FAULT_SLOT:", slot as u64);
-    print_number(b"WINDOW:FAULT_PID:", s.processes[slot].pid);
+    print_number(b"WINDOW:FAULT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:FAULT_VECTOR:", context[15]);
     print_number(b"WINDOW:FAULT_RIP:", context[17]);
     // ProcessStatus::Faulted carries the vector, not the exception error code.
@@ -1102,7 +1169,7 @@ fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
 /// ABI, while the distinct diagnostic identifies that no CPU exception ran.
 pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     print_number(b"WINDOW:INVALID_RETURN_SLOT:", slot as u64);
-    print_number(b"WINDOW:INVALID_RETURN_PID:", s.processes[slot].pid);
+    print_number(b"WINDOW:INVALID_RETURN_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
     require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
@@ -1327,9 +1394,10 @@ pub(super) fn poll(s: &mut State) {
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
         if word(s, VOLUME, 192) == 1 {
-            let foreign = word(s, VOLUME, 224);
+            let report = word(s, VOLUME, 224);
+            let foreign = report & 0xff;
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-            foreign_evidence(foreign, m5::broker_summary().0);
+            foreign_evidence(foreign, report, m5::broker_summary().0);
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
@@ -1366,7 +1434,8 @@ pub(super) fn poll(s: &mut State) {
             // need a hook in every Frames allocate/release path.
             let free = s.free_count() as u64;
             for (slot, p) in s.processes[..s.amount].iter().enumerate() {
-                if p.status == Status::Dead {
+                // C5: no resource line names the ASSIST broker.
+                if p.status == Status::Dead || slot == ASSIST_SLOT {
                     continue;
                 }
                 // Same per-process slot count that sums to WINDOW:LIVE_HANDLES.
@@ -1432,10 +1501,13 @@ pub(super) fn poll(s: &mut State) {
     // then nothing was served, so the device must not have been written. A
     // mount flush carries no data and may have been submitted before the
     // failure.
-    let foreign = word(s, VOLUME, 224);
+    // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
+    // classification, reported as given.
+    let report = word(s, VOLUME, 224);
+    let foreign = report & 0xff;
     if word(s, VOLUME, 192) != 9 || foreign != 0 {
         require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-        foreign_evidence(foreign, submitted);
+        foreign_evidence(foreign, report, submitted);
     } else {
         require(submitted[1] == 0, b"UNMOUNTED_DEVICE_WRITTEN");
     }
@@ -1486,6 +1558,8 @@ pub(super) fn poll(s: &mut State) {
     qsim::finish(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::finish(s);
+    #[cfg(feature = "test-window-session-assist")]
+    assist::finish(s);
     for role in [
         COMP,
         SOURCE,
