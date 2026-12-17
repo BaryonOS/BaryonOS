@@ -183,7 +183,7 @@ jobs:
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 8
       matrix:
         include:
           - leg: native-scale1
@@ -232,6 +232,12 @@ jobs:
             probe_feature: native-window-session-qsim
             proof: native-window-qsim-proof
             timeout: 30 # 900 s harness + 15 min (FR-L04 desktop launcher, #1197)
+          - leg: session-route
+            mode: session-route
+            scale: 1
+            probe_feature: native-session-route
+            proof: native-window-session-route-proof
+            timeout: 45 # 1800 s harness + 15 min (U04 keyboard-only route; 28 s on local TCG, #1306)
     env:
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}
@@ -370,6 +376,21 @@ jobs:
           assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           assert report["scale"] == 1
+          PY
+      - name: Keyboard-only public session route (U04)
+        id: session-route-gate
+        if: ${{ matrix.mode == 'session-route' }}
+        run: |
+          python3 -B -u tools/run_window_session.py --session-route --timeout 1800 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/session-route-gate.txt"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json").read_text())
+          # This diagnostic mode reports native_gate false by design; its own two gates carry it.
+          assert report["passed"] is True and report["session_route_requested"] is True
+          assert report["session_route_gate"] is True and report["keyboard_only_task_gate"] is True
+          assert report["raw_qemu_exit"] == 33
+          assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           PY
       - name: Two local simulator jobs from the native desktop launcher (FR-L04)
         id: qsim-gate
@@ -570,11 +591,14 @@ jobs:
                    "switcher-scale1": {"primary": (1, "switcher")},
                    "switcher-scale2": {"primary": (2, "switcher")},
                    "leaf-loss": {"primary": (1, "leaf-loss")},
-                   "qsim": {"primary": (1, "qsim")}}[leg]
+                   "qsim": {"primary": (1, "qsim")},
+                   "session-route": {"primary": (1, "session-route")}}[leg]
           if any(expected_scale != scale for expected_scale, _ in plans.values()):
               raise SystemExit("Leg scale differs from its proof plan: " + leg)
           def mode(report):
               # The FR-L04 harness writes its own report: no scale or commit, a source fingerprint instead.
+              if report.get("session_route_requested") is True:
+                  return "session-route"
               if report.get("kernel_feature") == "native-window-session-qsim":
                   return "qsim"
               if report.get("leaf_loss_requested") is True:
@@ -1084,6 +1108,23 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
           wait "$resolve_pid"
           exit "$smoke_status"
+      - name: Relink the settings service after a compositor fault (#1198 part D TEST profile)
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 12
+        # Own build tree, like C4 resolve. The runner stops QEMU itself and
+        # passes only on the relink order and the shown settings record.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
+          python3 -B -u tools/run_window_session_net.py --case relink \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1244,6 +1285,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/window-session-net-relink-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}
@@ -1259,4 +1302,9 @@ jobs:
             build/window-session-ci/net-resolve/run/*/serial.txt
             build/window-session-ci/net-resolve/run/*/stderr.txt
             build/window-session-ci/net-resolve/run/*/slirp.pcap
+            build/window-session-ci/net-relink/manifest.json
+            build/window-session-ci/net-relink/window-session-net-relink-report.json
+            build/window-session-ci/net-relink/run/*/serial.txt
+            build/window-session-ci/net-relink/run/*/stderr.txt
+            build/window-session-ci/net-relink/run/*/slirp.pcap
             build/window-session-ci/normal/product-cold/

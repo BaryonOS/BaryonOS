@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "90c27259fe46058a3420290ba3e1add453fbb438",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-roles-2",
+  "task": "Orbital v2 cursor slice 2, second part: the remaining 26 roles from a generated table (#1286)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. ui/graphics gains link, help, context-menu, grab, grabbing, five drag badges, zoom-in and zoom-out, rotate, pen, eraser, eyedropper, autoscroll in nine forms and hidden, looked up from a generated table. Host evidence only: ui/graphics 62, ui/native 221 and window-session 278 tests passed; three mutations (table order in the generator, a hand-edited table, the hand as tip class) are each caught; materiaal .text 179,411 of 180,224 bytes. drag-multiple stays open, and no draw site uses the new roles yet (slice 3), so there is no native, hosted, physical or human evidence."
+}

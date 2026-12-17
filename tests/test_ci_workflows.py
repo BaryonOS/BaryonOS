@@ -675,6 +675,29 @@ class WorkflowContractTests(unittest.TestCase):
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 
+    def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
+        """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["privacy-commits"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        check = steps[names.index("Check the release version registry with the base copy of the checker")]
+        self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
+        self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
+                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}",
+                                        "GIT_DIR": "${{ github.workspace }}/.git"})
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("${{", check["run"])
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
+        lines = [line.strip() for line in check["run"].splitlines()]
+        guard = lines.index('if ! git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"; then')
+        # An unreadable base checker must stop the step, not just print a message.
+        self.assertIn("exit 1", lines[guard + 1:lines.index("fi", guard)])
+        self.assertEqual(check["if"], "${{ !cancelled() && steps.base.outcome == 'success' }}")
+        # Exact last line: an appended "|| true" or second command must fail the test.
+        self.assertEqual(check["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"')
+        checkout = steps[names.index("Checkout")]
+        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+
     def test_ci_rust_install_clears_a_partial_toolchain_first(self):
         # A partial preinstalled 1.100.0 broke rustup recovery on hosted VMs (bin/cargo-clippy conflict).
         for job_id, job in self.workflows[".github/workflows/ci.yml"]["jobs"].items():
@@ -748,7 +771,8 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"],
+                 "session-route": ["session-route"]}[combination["mode"]]
         fingerprint = "b" * 64
         expected = {}
         reports = {}
@@ -770,6 +794,7 @@ class WorkflowContractTests(unittest.TestCase):
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
                           switcher_requested=role == "switcher", passed=True,
+                          session_route_requested=role == "session-route",
                           source_sha256=fingerprint,
                           **({"kernel_feature": "native-window-session-qsim"} if role == "qsim" else {}),
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
@@ -784,7 +809,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role not in ("native", "leaf-loss", "qsim"):
+            if role not in ("native", "leaf-loss", "qsim", "session-route"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -992,6 +1017,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "net-relink/manifest.json",
+            prefix + "net-relink/window-session-net-relink-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -2697,7 +2724,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertRegex(commands, rf"python3 -B -m unittest[^\n]*\b{re.escape(module)}\b")
 
     def test_settings_native_gate_and_search_compile_keep_separate_evidence(self):
-        """Settings has a six-boot gate; search is still an S2 target binary."""
+        """Settings has a six-boot gate; search case 37 boots natively from its own build."""
         job = self.workflows[".github/workflows/native-display-input.yml"]["jobs"][
             "native-display-input"
         ]
@@ -2710,7 +2737,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertIn('"--bin", "search-app"', commands)
         self.assertIn('"--target", "x86_64-unknown-none"', commands)
         self.assertIn('sdk/examples/volume-docs/linker.ld', commands)
-        self.assertNotIn('tools/run_search.py', commands)
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search', commands)
+        self.assertIn('tools/run_search.py --build "$NOS_BUILD_DIR/search"', commands)
+        self.assertIn('logs/search-native.txt', commands)
 
     def test_readonly_window_profile_has_a_separate_compile_only_step(self):
         """The new cfg path compiles without claiming a service-refusal run."""
@@ -2976,10 +3005,12 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
     "native-window-leaf-loss-proof", "native-window-qsim-proof",
+    "native-window-session-route-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
 WINDOW_INVOCATIONS = {
+    frozenset({"--session-route"} | ROMS),
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
     frozenset({"--library", "--library-cold-parent"} | ROMS),
@@ -2997,6 +3028,7 @@ WINDOW_LEGS = {
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
     "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
+    "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
@@ -4036,6 +4068,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
         self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
+
+    def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
+        """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
+        steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
+        self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"')
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"', step["run"])
 
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""

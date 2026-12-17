@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "8129863ad78e352b59a0c6c5cab8b5fe3aca0ec3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/k-sched-empty-receive",
+  "task": "Port the M4 empty-receive fast path (archived f2ccf4709) to current main",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49; R02 stays open. A receive on an empty queue whose arguments, endpoint rights and writable 320-byte output all validate now returns the existing Again result without the full authority snapshot, using the same check functions as dispatch; every other case and the test-m4-snapshot build keep full dispatch. A capability-core host test pins that the readiness answer equals receive's result without state change, and new M4 rows cover Fault (null, read-only, unmapped crossing), MessageSize 319, own-endpoint Access and closed or zero BadHandle on an empty queue. Local evidence only: all 12 M4 groups passed (37 QEMU runs with expected raw exits), M4 smoke and SMP m4-quotas-four raw 33, and one local net-link normal run went from 41.8 s to 7.8 s guest time on the same build setup. An AI security review approved with findings (no runtime differential oracle; the contract is now documented in both functions). Hosted CI, net-link nostatus and storm, the network gates and K's preregistered hosted measurements are not run, so no performance criterion is claimed."
+}

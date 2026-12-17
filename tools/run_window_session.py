@@ -454,6 +454,18 @@ def serial(path: Path) -> bytes:
     return raw
 
 
+def keyboard_only_inputs(trace: list) -> bool:
+    """U04: every QMP input request was a key event, and there was at least one."""
+    inputs = [entry["request"] for entry in trace
+              if entry["request"].get("execute") in ("send-key", "input-send-event")]
+    def keys_only(request):
+        arguments = request.get("arguments", {})
+        if request["execute"] == "send-key":
+            return bool(arguments.get("keys")) and all(k.get("type") == "qcode" for k in arguments["keys"])
+        return bool(arguments.get("events")) and all(e.get("type") == "key" for e in arguments["events"])
+    return bool(inputs) and all(keys_only(r) for r in inputs)
+
+
 def snapshots(raw: bytes, role: str) -> list[dict]:
     if role not in SNAPSHOT_FIELDS:
         raise ValueError("Unknown native role")
@@ -726,7 +738,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   leaf_loss_requested=leaf_loss, leaf_loss_gate=False,
                   document_tools_gate=False, document_menu_gate=False, pointer_leave_gate=False,
                   app_high_contrast_gate=False,
-                  keyboard_window_move_gate=False,
+                  keyboard_window_move_gate=False, keyboard_only_task_gate=False,
                   notification_panel_gate=False,
                   window_states_gate=False,
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -945,6 +957,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("calculator", 4)
                 if comp(observed_serial()).get("FOCUSED") != 1:
                     raise ValueError("Search did not activate the correct native app")
+                # U04 keyboard-only task: compute in the app that search launched.
+                computed = (snapshots(observed_serial(), "CALCULATOR") or [{}])[-1].get("EVALUATIONS", 0) + 1
+                for code in ("7", "slash", "2", "ret"):
+                    shell_key(code)
+                observe("keyboard-only calculation", lambda raw: (snapshots(raw, "CALCULATOR") or [{}])[-1].get(
+                    "EVALUATIONS") == computed and snapshots(raw, "CALCULATOR")[-1].get("ANSWER_LOW") == 3_500_000_000)
                 shell_key("compose"); shell_page("session-menu", 7)
                 shell_key("tab"); shell_key("tab"); shell_key("ret"); shell_page("settings", 6)
                 shell_key("esc"); shell_page("desktop-again", 4)
@@ -1790,7 +1808,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             elif session_route:
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
                     raise ValueError("Public session route did not shut down with verified cleanup")
-                report["session_route_gate"] = True
+                if not keyboard_only_inputs(control.trace):
+                    raise ValueError("The keyboard-only route sent a pointer event")
+                report["session_route_gate"] = report["keyboard_only_task_gate"] = True
             elif keylock_shutdown:
                 if auth_shutdown:
                     check_auth_shutdown(raw, process.returncode)

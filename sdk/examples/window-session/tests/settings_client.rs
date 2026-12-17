@@ -3,7 +3,7 @@
 //! (kernel window_settings.rs) has its own runs; nothing here demonstrates
 //! persistence on the running OS.
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_settings_core::{Contrast, Settings as Record, Theme as RecordTheme};
+use nieuw_os_settings_core::{Contrast, PointerSize, Settings as Record, Theme as RecordTheme};
 use nieuw_os_settings_volume_example::{
     encode,
     proto::{self, Request, COMMITTED, DEFAULTED, FAILED, REJECTED, UNAVAILABLE},
@@ -187,6 +187,21 @@ fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
     assert!(shell.settings_send_failed());
     assert!(shell.take_settings_request().is_none());
     assert!(shell.reduced_motion);
+}
+
+#[test]
+fn a_theme_change_keeps_the_stored_pointer_settings() {
+    let stored = encode(
+        Record::new(RecordTheme::Light, 125, false)
+            .unwrap()
+            .with_pointer(PointerSize::ExtraLarge, true),
+    );
+    let mut shell = connected(COMMITTED, stored);
+    click_theme(&mut shell);
+    let (set, _) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::ExtraLarge);
+    assert!(wanted.keep_pointer_visible());
 }
 
 #[test]

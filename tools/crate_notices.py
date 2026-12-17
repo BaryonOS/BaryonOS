@@ -41,7 +41,7 @@ TEXT = "docs/legal/j20-crate-notices.txt"
 LOADER_TARGET = "x86_64-unknown-uefi"
 KERNEL_TARGET = "x86_64-unknown-none"
 # The packager accepts exactly these loader features (package_windows_qemu.py, expected_loader).
-LOADER_FEATURES = ("framebuffer", "desktop-mode")
+LOADER_FEATURES = ("framebuffer", "desktop-mode", "desktop-product")
 SIGNED_FEATURE = "signed-boot"
 # `name vX.Y.Z (path)? | licence`; cargo marks repeated subtrees with "(*)".
 LINE = re.compile(r"^(?P<name>\S+) v(?P<version>\S+)(?: \((?P<path>/[^)]*)\))?(?: \(\*\))? \|")

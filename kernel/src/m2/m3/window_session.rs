@@ -615,6 +615,16 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    // The product gate asserts the loader's selected mode, so a fallback to
+    // another approved mode can never pass silently. Printed once here, after
+    // the boot handoff (runners refuse loader output before it) and outside
+    // construct_group, which a compositor restart runs again.
+    #[cfg(feature = "native-window-session-net")]
+    {
+        let geometry = crate::framebuffer::descriptor();
+        print_number(b"WINDOW:DISPLAY:WIDTH:", u64::from(geometry.width));
+        print_number(b"WINDOW:DISPLAY:HEIGHT:", u64::from(geometry.height));
+    }
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
     net::manifest(s);

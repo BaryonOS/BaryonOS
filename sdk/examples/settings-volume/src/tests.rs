@@ -189,6 +189,7 @@ mod service {
     use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
+    use nieuw_os_settings_core::PointerSize;
 
     const PEER: u64 = 42;
 
@@ -213,9 +214,19 @@ mod service {
 
     #[test]
     fn decode_round_trips_and_is_strict() {
-        for settings in [first(0), first(1), second(0), second(1), defaults()] {
+        let pointer = first(1).with_pointer(PointerSize::ExtraLarge, true);
+        for settings in [
+            first(0),
+            first(1),
+            second(0),
+            second(1),
+            defaults(),
+            pointer,
+        ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
+        // The value word is the stored settings bytes, little-endian.
+        assert_eq!(encode(pointer), 125 << 16 | 1 << 32 | 2 << 40 | 1 << 48);
         let good = encode(first(0));
         for bad in [
             good | 3,               // theme
@@ -223,7 +234,9 @@ mod service {
             good & !(0xffff << 16), // scale 0
             good & !(0xffff << 16) | 301 << 16,
             good | 1 << 33, // unused high bit
-            good | 1 << 40,
+            good | 3 << 40, // pointer size
+            good | 2 << 48, // keep visible
+            good | 1 << 56,
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
         }
