@@ -115,6 +115,9 @@ jobs:
       - name: Rust 1.100.0 and targets
         shell: bash
         run: |
+          # Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
+          # rustup's recovery fail (runs 50051351337, 50053720480); start from a clean slate.
+          rustup toolchain uninstall 1.100.0 || true
           rustup toolchain install 1.100.0 --profile minimal
           rustup component add --toolchain 1.100.0 rustfmt clippy llvm-tools
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
@@ -503,6 +506,9 @@ jobs:
       - name: Rust 1.100.0 and targets
         shell: bash
         run: |
+          # Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
+          # rustup's recovery fail (runs 50051351337, 50053720480); start from a clean slate.
+          rustup toolchain uninstall 1.100.0 || true
           rustup toolchain install 1.100.0 --profile minimal
           rustup component add --toolchain 1.100.0 rustfmt clippy
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi

@@ -12,6 +12,8 @@ mod atlas;
 #[rustfmt::skip]
 #[path = "atlas_inter.rs"]
 mod atlas;
+pub mod cursor;
+mod cursor_geometry;
 pub mod icon;
 pub mod mark;
 mod mark_geometry;
