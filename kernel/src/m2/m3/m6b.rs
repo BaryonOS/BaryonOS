@@ -7,6 +7,13 @@ use object_core::{journal, wire};
 use virtio_blk_driver::{Device, Discovery, DmaPool};
 use virtio_core::{Binding, Completion, Operation, Phase, Policy, Request};
 const TIMEOUT: u64 = 20;
+/// FLUSH waits for the host's durable write (fdatasync on the writeback
+/// volume), whose latency is storage-bound: hosted runners exceeded TIMEOUT
+/// (200 ms) while the guest kept running, and an injected 1 s fdatasync delay
+/// reproduced that failure. 200 ticks (2 s) keeps a 2x margin over that
+/// delay and stays bounded, so a FLUSH that never completes (case 10) still
+/// times out. Owner decision 17 Dec 2026: a separate FLUSH deadline.
+const FLUSH_TIMEOUT: u64 = 200;
 const RESET_TIMEOUT: u64 = 10;
 struct Active {
     header: wire::Header,
@@ -52,6 +59,17 @@ struct Runtime {
     held_tick: u64,
     held_counters: [u64; 2],
     held_pending_polls: u64,
+    // Timeout diagnostic for the published request: the tick it was
+    // published, how often `advance` observed it pending, the last observed
+    // tick and the largest tick step between two observations. A step of
+    // TIMEOUT or more means the guest itself did not run, not the device.
+    published_tick: u64,
+    observations: u64,
+    observed_tick: u64,
+    largest_step: u64,
+    // Longest ticks from FLUSH publication to its completion: measured
+    // headroom against FLUSH_TIMEOUT on hosted runners.
+    flush_max_ticks: u64,
     now: u64,
     roots: [u64; 2],
     replies: [u64; 2],
@@ -125,6 +143,11 @@ static mut RUNTIME: Runtime = Runtime {
     held_tick: 0,
     held_counters: [0; 2],
     held_pending_polls: 0,
+    published_tick: 0,
+    observations: 0,
+    observed_tick: 0,
+    largest_step: 0,
+    flush_max_ticks: 0,
     now: 0,
     roots: [0; 2],
     replies: [0; 2],
@@ -574,7 +597,17 @@ fn device_call(
     }
     let request = r
         .policy
-        .prepare(binding, op, capacity, s.ticks, TIMEOUT)
+        .prepare(
+            binding,
+            op,
+            capacity,
+            s.ticks,
+            if op == Operation::Flush {
+                FLUSH_TIMEOUT
+            } else {
+                TIMEOUT
+            },
+        )
         .map_err(err)?;
     if let Err(error) = r
         .device
@@ -599,6 +632,10 @@ fn device_call(
         .publish_prepared(suppress)
         .unwrap();
     r.publications[operation_index(op)] += 1;
+    r.published_tick = s.ticks;
+    r.observed_tick = s.ticks;
+    r.observations = 0;
+    r.largest_step = 0;
     if suppress {
         r.injected = true;
         r.held_pool = Some(pool_fingerprint(r.pool));
@@ -739,6 +776,11 @@ fn advance(s: &State) {
     } else {
         0
     };
+    // The timeout diagnostic asks whether the guest ran while the request was
+    // published, so every advance counts, including the withheld polls below.
+    r.observations += 1;
+    r.largest_step = r.largest_step.max(now.saturating_sub(r.observed_tick));
+    r.observed_tick = now;
     // The errors case also leaves its first request unpolled until the deadline
     // has passed: the completion then waiting in the used ring must be taken.
     if case() == 2 && r.late_completions == 0 && now < request.deadline {
@@ -750,6 +792,7 @@ fn advance(s: &State) {
     if matches!(outcome, Ok(None)) {
         if r.policy.timeout(now) {
             r.timeouts += 1;
+            timeout_diagnostic(r, &request, now);
             if matches!(case(), 9..=11) {
                 assert!(r.injected && now >= request.deadline && now > r.held_tick);
                 assert!(r.pending_polls > r.held_pending_polls);
@@ -772,8 +815,13 @@ fn advance(s: &State) {
             reset(r, now);
             return;
         }
-    } else if now >= request.deadline {
-        r.late_completions += 1;
+    } else if matches!(outcome, Ok(Some((_, Completion::Success)))) {
+        if request.operation == Operation::Flush {
+            r.flush_max_ticks = r.flush_max_ticks.max(now.saturating_sub(r.published_tick));
+        }
+        if now >= request.deadline {
+            r.late_completions += 1;
+        }
     }
     if injection != 0 && matches!(outcome, Ok(Some(_))) {
         // Device::poll changes only its local status/length snapshot, after a
@@ -1180,6 +1228,7 @@ fn diagnostic(s: &State, slot: usize) {
     number(b"M6B:RUN_IO_ERRORS:", r.io_errors.iter().sum());
     number(b"M6B:RUN_RESET_REQUESTS:", r.reset_requests);
     number(b"M6B:RUN_LATE_COMPLETIONS:", r.late_completions);
+    number(b"M6B:RUN_FLUSH_MAX_TICKS:", r.flush_max_ticks);
 }
 pub fn observe_exit(s: &mut State, slot: usize) {
     diagnostic(s, slot);
@@ -1398,6 +1447,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             number(b"M6B:ACKS:", r.ack_received);
             number(b"M6B:REJECTED_NO_IO:", r.rejected);
             number(b"M6B:LATE_COMPLETIONS:", r.late_completions);
+            number(b"M6B:FLUSH_MAX_TICKS:", r.flush_max_ticks);
         }
         assert_eq!(
             r.policy.phase(),
@@ -1502,6 +1552,24 @@ fn marker() -> &'static [u8] {
         13 => b"M6B:CASE:FLUSH_POLL_LIMIT:PASS\n",
         _ => b"M6B:FAIL:CRASH_NOT_OBSERVED\n",
     }
+}
+/// One line set per timeout: which request, how long it was published and
+/// whether the guest observed it over time or jumped past the deadline.
+fn timeout_diagnostic(r: &Runtime, request: &Request, now: u64) {
+    serial::write(match request.operation {
+        Operation::Read { .. } => b"M6B:TIMEOUT:OP:READ\n".as_slice(),
+        Operation::Write { .. } => b"M6B:TIMEOUT:OP:WRITE\n",
+        Operation::Flush => b"M6B:TIMEOUT:OP:FLUSH\n",
+    });
+    number(b"M6B:TIMEOUT:TICKET:", request.ticket);
+    number(b"M6B:TIMEOUT:EPOCH:", request.epoch);
+    number(b"M6B:TIMEOUT:SECTOR:", request.sector);
+    number(
+        b"M6B:TIMEOUT:WAITED_TICKS:",
+        now.saturating_sub(r.published_tick),
+    );
+    number(b"M6B:TIMEOUT:OBSERVATIONS:", r.observations);
+    number(b"M6B:TIMEOUT:LARGEST_STEP:", r.largest_step);
 }
 fn number(label: &[u8], mut value: u64) {
     let mut digits = [b'0'; 20];

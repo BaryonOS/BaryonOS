@@ -6,6 +6,8 @@ name: Milestone acceptance regression
 #   kernel     tools/test.py      K01-K04 (regression-m6b FINAL-ACCEPTANCE, 10 groups)
 #   device     tools/test_m5.py   H01 (M5 virtio block path, 25 groups)
 #   journal    tools/test_m6b.py  S01, S02 (M6b, 32 groups)
+#   writable   tools/test_m6.py   S01 (M6a guarded writable volumes and host crash cuts, 54 groups,
+#              then the M1 regression)
 #   catalog    tools/test_m6c.py  S03 (M6c, 35 groups)
 #   isolation  tools/test_milestones.py --through=m4  K02-K04 (M2, M3 and M4 suites, 43 groups:
 #              every memory, process and capability gate case)
@@ -72,13 +74,13 @@ jobs:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
-    # Local: kernel 76 s, device 82 s, journal 135 s, catalog 166 s, isolation 113 s; TCG on hosted runners is
+    # Local: kernel 76 s, device 82 s, journal 135 s, catalog 166 s, isolation 113 s, writable 222 s; TCG on hosted runners is
     # about 2-3x slower, plus about 3 min setup.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        gate: [kernel, device, journal, catalog, isolation]
+        gate: [kernel, device, journal, catalog, isolation, writable]
     env:
       NOS_QEMU_MACHINE: pc-q35-8.2
       NOS_BUILD_DIR: ${{ github.workspace }}/build/milestone-${{ matrix.gate }}
@@ -86,7 +88,7 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/milestone-${{ matrix.gate }}-host
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
-      GATE_DRIVER: ${{ matrix.gate == 'kernel' && 'tools/test.py' || matrix.gate == 'device' && 'tools/test_m5.py' || matrix.gate == 'journal' && 'tools/test_m6b.py' || matrix.gate == 'isolation' && 'tools/test_milestones.py' || 'tools/test_m6c.py' }}
+      GATE_DRIVER: ${{ matrix.gate == 'kernel' && 'tools/test.py' || matrix.gate == 'device' && 'tools/test_m5.py' || matrix.gate == 'journal' && 'tools/test_m6b.py' || matrix.gate == 'isolation' && 'tools/test_milestones.py' || matrix.gate == 'writable' && 'tools/test_m6.py' || 'tools/test_m6c.py' }}
       GATE_ARGS: ${{ matrix.gate == 'isolation' && '--through=m4' || '' }}
     steps:
       - name: Checkout

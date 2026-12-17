@@ -54,7 +54,7 @@ def test_m6():
         record("external-volume-and-crash-harness-tests", True, "build/logs/m6a-harness-tests.stdout.txt", ["M6A-EVIDENCE", "M6A-IMAGE-BOUNDARY"])
         build(kernel_feature="milestone-m6a", label="m6a")
         run_logged([sys.executable, "-B", "-X", "utf8", "userspace/tests/test_m6_probe.py",
-                    "--elf", "build/users/m6_probe.elf"], "m6a-user-artifact-tests")
+                    "--elf", str(BUILD / "users" / "m6_probe.elf")], "m6a-user-artifact-tests")
         record("m6-user-artifact-tests", True, "build/logs/m6a-user-artifact-tests.stderr.txt", ["M6A-USER-ELF"])
         normals = []
         for suffix in ("a", "b"):

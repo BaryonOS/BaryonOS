@@ -6,7 +6,12 @@
 use nieuw_os_graphics::blur::frost_scratch_len_downsampled;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::tokens::dark::MATERIAL_GLASS;
-use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
+use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
+/// Orbital ink with a white contrast halo, unchanged from the previous pointer.
+const POINTER_STYLE: cursor::Style = cursor::Style {
+    ink: 0x172a3a,
+    halo: 0xffffff,
+};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -1790,13 +1795,14 @@ impl Scene {
 
     /// Return the physical-pixel bounds that the pointer renderer can affect.
     pub fn pointer_bounds(&self) -> Rect {
-        let pad = 4 * self.scale as i32;
-        Rect::new(
-            self.pointer.0 as i32 - pad,
-            self.pointer.1 as i32 - pad,
-            24 * self.scale,
-            28 * self.scale,
+        cursor::bounds(
+            cursor::Role::Default,
+            self.scale * cursor::SCALE_ONE,
+            self.pointer_hotspot(),
         )
+    }
+    fn pointer_hotspot(&self) -> (i32, i32) {
+        (self.pointer.0 as i32, self.pointer.1 as i32)
     }
     /// Mouse policy receives the already decoded global position. Only a
     /// trusted title bar starts movement; application pixels cannot start it.
@@ -2418,11 +2424,12 @@ impl Scene {
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
-        let s = self.scale;
-        let (x, y) = (self.pointer.0 as i32, self.pointer.1 as i32);
-        c.line(x, y, x, y + 18 * s as i32, 3 * s, 0xffffff);
-        c.line(x, y, x + 12 * s as i32, y + 12 * s as i32, 3 * s, 0xffffff);
-        c.line(x, y, x + 3 * s as i32, y + 15 * s as i32, s, 0x172a3a);
+        c.cursor(
+            cursor::Role::Default,
+            self.scale * cursor::SCALE_ONE,
+            self.pointer_hotspot(),
+            POINTER_STYLE,
+        );
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {
         if !self.switcher_is_open() || !self.switcher_bounds().intersects(c.bounds()) {

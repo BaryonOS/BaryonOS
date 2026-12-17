@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "c45eb1061204eafcbed02dc9405e446a3d346681",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-repro-cross-runner",
+  "task": "Add a hosted cross-runner reproduction gate for B04 item (4) and the R03 independent-environment reproduction: two default-profile builds on each of ubuntu-24.04 and ubuntu-26.04, compared across runners.",
+  "previous_score": 46,
+  "summary": "R03 and B04 stay open and the score is unchanged. The new advisory workflow is not yet run on GitHub; tools/repro_compare.py has unit tests only. Even when it passes it covers the default profile's ESP payload manifest on one checkout path, not the release image, a FAT disk image or path-independent reproduction."
+}

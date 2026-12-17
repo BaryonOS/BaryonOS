@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "57786a020a8208a7a7344a229ee56e14d4a8547c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-k06-weekly-soak",
+  "task": "CI-PCOV: re-run the accepted K06 evidence (the 50-run SMP soak and the case matrix) weekly on main instead of only on manual dispatch.",
+  "previous_score": 49,
+  "summary": "native-smp.yml gains a weekly schedule on a standard runner (public repository, no billable minutes). On schedule it runs the same full-matrix jobs as a manual full_matrix dispatch and skips the per-PR jobs; full archive uploads stay off as under D1. The K06 product-coverage row stays partial, because the per-PR native-smp job still re-runs only part of the evidence; its note now names the weekly backstop. No criterion is accepted, reopened or rescored; the score stays 49."
+}

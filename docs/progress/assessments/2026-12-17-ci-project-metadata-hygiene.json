@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "a430dac8fe5eacbe5079cac9f71f8bc6ce041bbc",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-project-metadata-hygiene",
+  "task": "Project governance (owner decision of 17 December 2026): extend the daily report-only hygiene report of tools/project_classification.py to the full Project #5 metadata duties.",
+  "previous_score": 49,
+  "summary": "Tooling only. The existing daily report now also checks the assignee and the Project #5 item with Status, Subsystem and Work Type on open pull requests, and checks open issues for labels, milestone, Priority (an organisation issue field) and the same board duties. It reports numbers and fixed rule names only, never changes metadata and never fails the run. A read-only run against the live repository on 17 December flagged 15 of 16 open pull requests and 30 of 32 open issues. No criterion is accepted, reopened or rescored; the score stays 49."
+}

@@ -1,30 +1,36 @@
 # Current overview
 
-Updated 24 November 2026. Verified prior-main baseline:
-`c3afc04ac2bc92228f2201af02ab69148c47e596` ([#478](https://github.com/BaryonOS/BaryonOS/pull/478)).
-The final UI/input contribution is included in this source. The acceptance score
-remains **41/100**; criterion states, weights and accepted evidence are unchanged.
-Read the [current handoff](PROJECT-STATE.md) for source mappings and continuation.
+Updated 17 December 2026. Reviewed main source:
+`57786a020a8208a7a7344a229ee56e14d4a8547c`. The acceptance score is **49/100** since U03 was accepted
+([#1249](https://github.com/BaryonOS/BaryonOS/pull/1249)); it was 46 from
+3 December until then. Read the [current handoff](PROJECT-STATE.md) for source
+mappings and continuation, and the delivery review in [progress.json](progress.json)
+for the seven-part assessment of every open criterion.
 
-| Area | Incorporated source PRs | Evidence boundary |
+Five measures are reported separately and are not interchangeable.
+
+| Measure | State at this source |
+|---|---|
+| Implementation | Code exists for most tracks, often on host or behind TEST kernel features. |
+| Native integration | The ordinary product image (`native-window-session-net`, loader `desktop-mode`) contains the window session, settings service, keyring, volume, network link and TCP, S5 poweroff and the TPM CRB core. It contains no installer, no TLS service, no audio path, no accessibility broker, no local model and no application installer. |
+| Verification | Native QEMU TCG runs pass in hosted CI for the product legs and many TEST legs. No physical-hardware or human evidence exists. |
+| Formal weighted acceptance | 49/100. No other open criterion has sufficient evidence at this source. |
+| Integrated release readiness | Not reached: no installer, no release signing chain, no independent reproduction, no external security review. |
+
+Closest whole native chains for the Builder, in order:
+
+| Chain | Criteria | Next step |
 |---|---|---|
-| Security and boot — #476 | #427, #457, #470, #456, #434 | B01/B04 evidence remains source-bound; ordinary B03 CI does not establish B04 trusted-boot acceptance. |
-| Governance — #479 | #452, #473, #465 | Delegated PR completion and manual-session repair; merge-group support is preparation, not an operational queue. |
-| Volume and restore — #477 | #407, #408, #411, #459, #462, #413, #414 | Explicit recovery across INSTALL; uncertain COMMIT/collection replies can hide durable changes. The final batch passed its native volume and NAS gates. |
-| Network — #478 | #426, #440, #428, #431, #444, #468, #474, #445 | Final native extension and baseline gates passed. #380's failed prototype is replaced by the separate bounded full-port-sweep successor. |
-| UI, settings and input — included here | #436, #441, #455, #463, #469, #472, #461 | Exact-head native acceptance is recorded on the containing integration PR. Search S3 and the read-only service-refusal walkthrough remain separate work. |
+| Settings saved across a cold restart | U05, U04 | Land #1231 and #1235 (issue #1198). |
+| Native installer on the install-plan crate | R01, A02 | Build the installer service on #1236; VM-only install. |
+| Valid cold series and 24-hour soak on the exact C6 image | R02 | #1134 stopped at start 98 on the host-isolation limit; rerun on an isolated host. |
+| M6b completion and timeout race | queue stability | Fixed by #1250 (merged); label follow-up open. |
 
-The issue-driven controller remains disabled under `EXECUTION_HOLD`. Queue
-activation still requires verified predecessor-rerun handling, ruleset/check
-assumptions and actual operation. Manual-session repair does not activate either.
+Owner levers that block acceptance regardless of engineering: physical
+reference hardware (H02, H03, H04, H05, H06, U02, R02), the external security
+review (B05), the final human evaluation (U06), release signing (B04) and the
+A03 session-principal hold.
 
-Five UI cases remain explicitly ignored: four new defect specifications from
-#472 and the inherited History reading-order case. #472 delivers its test matrix;
-it does not implement those production fixes. Physical hardware, human task
-studies and accessibility acceptance also remain open.
-
-Start from freshly fetched main, AGENTS.md and the current handoff. Compare old
-branches with current files, preserve child deltas across squash merges, and use
-one writer per branch or shared file. Continue independent work while PR checks
-run, or construct a deliberate dependent branch. Historical handoffs describe
-their original sources and do not reserve ownership. Proposals remain proposals.
+Start from freshly fetched main, AGENTS.md and the current handoff. Use one
+writer per branch or shared file and continue independent work while checks run.
+Proposals remain proposals; emulation is not physical evidence.

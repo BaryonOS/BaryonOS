@@ -675,6 +675,40 @@ class WorkflowContractTests(unittest.TestCase):
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 
+    def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
+        """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["privacy-commits"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        check = steps[names.index("Check the release version registry with the base copy of the checker")]
+        self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
+        self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
+                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}",
+                                        "GIT_DIR": "${{ github.workspace }}/.git"})
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("${{", check["run"])
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
+        lines = [line.strip() for line in check["run"].splitlines()]
+        guard = lines.index('if ! git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"; then')
+        # An unreadable base checker must stop the step, not just print a message.
+        self.assertIn("exit 1", lines[guard + 1:lines.index("fi", guard)])
+        self.assertEqual(check["if"], "${{ !cancelled() && steps.base.outcome == 'success' }}")
+        # Exact last line: an appended "|| true" or second command must fail the test.
+        self.assertEqual(check["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"')
+        checkout = steps[names.index("Checkout")]
+        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+
+    def test_ci_rust_install_clears_a_partial_toolchain_first(self):
+        # A partial preinstalled 1.100.0 broke rustup recovery on hosted VMs (bin/cargo-clippy conflict).
+        for job_id, job in self.workflows[".github/workflows/ci.yml"]["jobs"].items():
+            for step in job.get("steps", []):
+                run = step.get("run", "")
+                if "rustup toolchain install 1.100.0" in run:
+                    lines = [line.strip() for line in run.splitlines()]
+                    with self.subTest(job=job_id):
+                        self.assertLess(lines.index("rustup toolchain uninstall 1.100.0 || true"),
+                                        lines.index("rustup toolchain install 1.100.0 --profile minimal"))
+
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
@@ -981,6 +1015,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "net-relink/manifest.json",
+            prefix + "net-relink/window-session-net-relink-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -2519,6 +2555,42 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
+        """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        sbom = steps[names.index("Per-image SBOM of the product image (R03 item 3)")]
+        self.assertGreater(names.index(sbom["name"]),
+                           names.index("Release-image gate R-1, R-2 and R-4 on the product ESP"))
+        self.assertEqual(sbom["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", sbom)  # fail-closed in every event
+        self.assertIn('--output "$sbom"', sbom["run"])
+        self.assertIn('sbom="$RUNNER_TEMP/', sbom["run"])
+        # A-R6: only the digest reaches the uploaded evidence, never the SBOM itself.
+        self.assertNotIn("CI_EVIDENCE_DIR/image-sbom.cdx", sbom["run"])
+        self.assertNotIn("upload", sbom["run"])
+
+    def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
+        """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        build = names.index("Build the normal window session after the host and read-only gates")
+        gate = names.index("Release-image gate R-1, R-2 and R-4 on the product ESP")
+        self.assertEqual(gate, build + 1)
+        step = job["steps"][gate]
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("shell", step)  # the job default (bash: -e -o pipefail) keeps the tee pipe failing
+        self.assertEqual(step["run"], (
+            "enforce=()\n"
+            'if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi\n'
+            'python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}"'
+            ' | tee "$CI_EVIDENCE_DIR/release-image-gate.md"\n'))
+        self.assertEqual(self.workflows[".github/workflows/native-window-session.yml"]["defaults"],
+                         {"run": {"shell": "bash"}})
+        self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
+                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
+
     def test_window_matrix_requires_package_only_for_scale_one(self):
         """Scale two must retain evidence without requiring or colliding on a scale-one bundle."""
         workflow = self.workflows[".github/workflows/native-window-session.yml"]
@@ -2650,7 +2722,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertRegex(commands, rf"python3 -B -m unittest[^\n]*\b{re.escape(module)}\b")
 
     def test_settings_native_gate_and_search_compile_keep_separate_evidence(self):
-        """Settings has a six-boot gate; search is still an S2 target binary."""
+        """Settings has a six-boot gate; search case 37 boots natively from its own build."""
         job = self.workflows[".github/workflows/native-display-input.yml"]["jobs"][
             "native-display-input"
         ]
@@ -2663,7 +2735,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertIn('"--bin", "search-app"', commands)
         self.assertIn('"--target", "x86_64-unknown-none"', commands)
         self.assertIn('sdk/examples/volume-docs/linker.ld', commands)
-        self.assertNotIn('tools/run_search.py', commands)
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search', commands)
+        self.assertIn('tools/run_search.py --build "$NOS_BUILD_DIR/search"', commands)
+        self.assertIn('logs/search-native.txt', commands)
 
     def test_readonly_window_profile_has_a_separate_compile_only_step(self):
         """The new cfg path compiles without claiming a service-refusal run."""
@@ -2772,11 +2846,12 @@ class MilestoneAcceptanceLegTests(unittest.TestCase):
         job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
             encoding="utf-8"))["jobs"]["milestone-acceptance"]
         self.assertEqual(job["strategy"]["matrix"]["gate"],
-                         ["kernel", "device", "journal", "catalog", "isolation"])
+                         ["kernel", "device", "journal", "catalog", "isolation", "writable"])
         self.assertFalse(job["strategy"]["fail-fast"])
         driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
         for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
-                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py")):
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py"),
+                             ("writable", "tools/test_m6.py")):
             self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
         self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
         # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.
@@ -2883,6 +2958,24 @@ WINDOW_STEP_RULES = {
     ),
     "gate_timeout=1800": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
+
+
+class CrateNoticeGateTests(unittest.TestCase):
+    """The package's crate notices are checked against the real link sets before packaging."""
+
+    def test_the_check_runs_before_packaging_and_can_fail_it(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/windows-qemu-test-version.yml").read_text())
+        (job,) = workflow["jobs"].values()
+        names = [step.get("name") for step in job["steps"]]
+        check = names.index("Crate notices cover every linked third-party crate")
+        self.assertLess(check, names.index("Package the Windows QEMU test version"))
+        step = job["steps"][check]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
+        self.assertTrue(step["run"].rstrip().endswith("python3 -B tools/crate_notices.py"))
+        tests = job["steps"][names.index("Packager and preview verifier host tests")]["run"]
+        self.assertIn("tools.tests.test_crate_notices", tests)
 
 
 def window_step_problems(jobs):
@@ -3970,6 +4063,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
         self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
+
+    def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
+        """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
+        steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
+        self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"')
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"', step["run"])
 
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""

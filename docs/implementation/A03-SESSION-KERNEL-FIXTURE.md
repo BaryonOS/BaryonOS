@@ -44,6 +44,31 @@ Runtime wrappers (`sdk/runtime/src/native.rs`, behind no feature):
 `session_retire(issue: u64, key: u64) -> Result<u64, Error>`.
 Older profiles return `NoSys` -2.
 
+### `0xD5 assist_of` (`test-session-assist` only; U04 S3b)
+
+`0xD5 assist_of(observe_handle, pid, out_ptr)` implements item 5 of
+ADR-U04-ASSIST-RIGHTS-20261209. It writes five words, `[assist_mask, key,
+state, unlock_epoch, switch_epoch]`. The mask holds only `ASSIST_READ` and
+`ASSIST_ACT`, and the record never carries the user ID. Argument rules and
+refusals are those of `0xD0`. After the engine has accepted the handle and
+PID, the kernel also answers `Access` -5 unless exactly one `SESSION_OBSERVE`
+holder with one node exists. This is the native census of item 5, and only a
+valid observer learns its result. The `test-session-assist` manifest grants A one
+`ASSIST_READ`, and O checks the record in steps 3, 5 and 6 (Active, Locked,
+the new epoch after unlock, and `Closed` after retire). A checks that neither
+a forged handle nor its own ASSIST handle is accepted as `SESSION_OBSERVE`.
+Every other profile routes `0xD5` to the reserved range, which answers `NoSys`
+-2 before argument validation. The plain `test-session-principal` probe
+asserts that answer, for malformed calls as well. The kernel's session
+`CALLS` and `NOSYS` counters do not count `0xD5` yet (open item F5).
+`test-session-assist-census`
+also gives S a second `SESSION_OBSERVE`. There O expects `Access`, with
+nothing written, for every otherwise valid query, and the runner case
+`census` requires `SESSION:CENSUS:PASS`. Runtime wrapper:
+`assist_of(observe: u64, pid: u64) -> Result<[u64; 5], Error>`. Runner:
+`tools/run_session_principal.py --case assist`, which also requires
+`SESSION:ASSIST:PASS`.
+
 ## Fixture manifest (`kernel/src/m2/m3/session_fixture.rs`)
 
 Four processes from one probe ELF (`session-probe`), role in DATA word 0:
