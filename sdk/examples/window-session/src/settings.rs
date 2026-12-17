@@ -707,6 +707,10 @@ impl Client {
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    /// The service has confirmed a record: its choices are kept across a restart.
+    pub const fn persistent(&self) -> bool {
+        self.committed.is_some()
+    }
     pub fn set(
         &mut self,
         now: u64,

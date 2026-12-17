@@ -675,6 +675,10 @@ fn the_restart_label_follows_the_settings_service() {
     assert_eq!(shell.detail(), UI.temporary);
     let shell = connected(COMMITTED, committed_light());
     assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
 }
 
 #[test]

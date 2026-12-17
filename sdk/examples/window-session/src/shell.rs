@@ -558,7 +558,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             reduced_motion: self.reduced_motion,
             app_count: self.app_count,
             network_detail: self.network_detail(),
-            persistent: self.service.is_some(),
+            persistent: self
+                .service
+                .as_ref()
+                .is_some_and(settings::Client::persistent),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -803,7 +806,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings if self.settings.category() == 2 && self.query().is_empty() => {
                 self.network_detail()
             }
-            Page::Settings => self.settings.detail(self.query(), self.service.is_some()),
+            Page::Settings => self.settings.detail(
+                self.query(),
+                self.service
+                    .as_ref()
+                    .is_some_and(settings::Client::persistent),
+            ),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
             Page::Launcher if self.quantum_retired => UI.quantum_failed,
