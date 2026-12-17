@@ -7,6 +7,7 @@ from common import ROOT, BUILD, run_logged, save_json, sha256, source_hash
 from build import build, M6B_FAULT_CASES
 from run import run_guest
 from run_m6b import run_m6b
+from m6_observer import OBSERVER_CASES
 
 
 def test_sources():
@@ -75,10 +76,11 @@ def test_m6b():
         save_json(BUILD/'logs/m6b-two-image-check.json',comparison)
         record('same-binary-two-canary-images',comparison['passed'],BUILD/'logs/m6b-two-image-check.json',
                ['M6B-EXTERNAL-DISK-ORACLE'])
-        for case in ('errors','full','corrupt','vm-cut-before-ack','vm-cut-after-flush') + M6B_FAULT_CASES:
+        for case in ('errors','full','corrupt','vm-cut-before-ack','vm-cut-after-flush') + M6B_FAULT_CASES + tuple(OBSERVER_CASES):
             build(kernel_feature='test-m6b-'+case,label='m6b-'+case)
             result,volume=guest(case,case)
-            if case!='corrupt': recovery(result,volume,case+'-cold-recovery')
+            # Observer cases end in the normal journal state, whose cold recovery normal-a/b already prove.
+            if case!='corrupt' and case not in OBSERVER_CASES: recovery(result,volume,case+'-cold-recovery')
         baseline=build()
         regression=run_guest('m1-after-m6b',
             expected_kernel_sha256=baseline['kernel']['sha256'],
