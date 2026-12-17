@@ -36,6 +36,10 @@ class WikiFloor(unittest.TestCase):
         with self.assertRaises(ValueError):
             vs.check_wiki_floor(ids(2000), [{"source_id": "W009999", "reason": "r"}] * 2)
 
+    def test_exclusion_without_a_reason_fails(self):
+        with self.assertRaises(ValueError):
+            vs.check_wiki_floor(ids(1810), [{"source_id": i, "reason": ""} for i in ids(1244, 5000)])
+
     def test_count_shortfall_fails(self):
         with self.assertRaises(ValueError):
             vs.check_wiki_floor(ids(1600), [{"source_id": i, "reason": "r"} for i in ids(100, 5000)])
