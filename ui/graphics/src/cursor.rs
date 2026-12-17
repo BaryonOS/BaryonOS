@@ -92,6 +92,10 @@ fn clamp(scale: u32) -> i64 {
 
 /// Physical pixels the cursor can touch when its hotspot is at `hotspot`.
 pub fn bounds(role: Role, scale: u32, hotspot: (i32, i32)) -> Rect {
+    if shape(role).contours.iter().all(|c| c.is_empty()) {
+        // Nothing is drawn, so nothing needs repainting.
+        return Rect::new(hotspot.0, hotspot.1, 0, 0);
+    }
     let s = clamp(scale);
     let (mut lo, mut hi) = ((0, 0), (0, 0));
     for &(x, y) in shape(role).contours.iter().copied().flatten() {
@@ -377,6 +381,8 @@ mod tests {
             assert_eq!(upper, name);
         }
         assert!(touched(Role::Hidden, 256, (0, 0)).is_empty());
+        let r = bounds(Role::Hidden, 256, (7, 9));
+        assert_eq!((r.width, r.height), (0, 0));
     }
 
     fn touched(role: Role, scale: u32, hotspot: (i32, i32)) -> Vec<(i32, i32, u32, u8)> {
