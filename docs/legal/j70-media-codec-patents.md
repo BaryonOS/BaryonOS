@@ -74,7 +74,7 @@ the standard performs the claimed decoding steps whoever wrote the code.
 | Item | H.264/AVC | AAC |
 | --- | --- | --- |
 | Pool list read | Via LA "AVC Attachment 1", dated 1 November 2026, 22 pages | Via LA "AAC Patent License Agreement Patent List", 2026 Q3 edition |
-| European patents listed | 63 distinct EP publication numbers, from EP 2,005,607 to EP 4,618,543 | 386 distinct EP publication numbers from 25 licensors, from EP 1,789,954 to EP 4,661,001 |
+| European patents listed | 63 distinct EP publication numbers, from EP 2,005,607 to EP 4,618,543 | 386 distinct EP publication numbers from 17 licensor entries (25 licensors across all countries), from EP 1,789,954 to EP 4,661,001 |
 | Profile mapping | None: the list does not say which patents read on which profile or tool | None: the list covers the whole licensed AAC family, not AAC-LC alone |
 | Expiry data | Not in the list | Not in the list; the pool licence runs for renewable five-year terms |
 
@@ -148,7 +148,7 @@ European patents) has not been classified yet.
 
 ### AAC pool sample (17 December 2026)
 
-The 386 European patents in the AAC list come from 17 licensor entries,
+The 386 European patents in the AAC list come from 17 licensor entries (some joint),
 mostly Dolby (179) and Fraunhofer (129). The lowest EP number is
 EP 1,789,954. A secondary-source header check of the 12 lowest numbers
 (Google Patents; estimates, to be confirmed in the register) found:
