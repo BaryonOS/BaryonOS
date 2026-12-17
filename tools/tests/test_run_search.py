@@ -49,7 +49,7 @@ def words(**override):
         values.update({f"VOLUME:{slot}:DOCS:": 2, f"VOLUME:{slot}:DIGEST:": chained(domain),
                        f"VOLUME:{slot}:REQUESTS:": 60, f"VOLUME:{slot}:RECOVERED_REVISION:": 2,
                        f"VOLUME:{slot}:RECOVERED_COLLECTION:": 0, f"VOLUME:{slot}:RECOVERED_SECOND:": 0xFFF})
-    values["VOLUME:SERVICE:REJECTED:"] = 4
+    values["VOLUME:SERVICE:REJECTED:"] = 6
     values.update(override)
     return values
 
@@ -118,8 +118,8 @@ class VerdictTests(unittest.TestCase):
     def test_incomplete_negatives_requests_or_rejections_fail(self):
         for key, value, pattern in (("VOLUME:B:RECOVERED_SECOND:", 0x7FF, "negative"),
                                     ("VOLUME:A:REQUESTS:", 47, "requests"),
-                                    ("VOLUME:SERVICE:REJECTED:", 5, "rejected"),
-                                    ("VOLUME:SERVICE:REJECTED:", 3, "rejected")):
+                                    ("VOLUME:SERVICE:REJECTED:", 7, "rejected"),
+                                    ("VOLUME:SERVICE:REJECTED:", 5, "rejected")):
             with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, pattern):
                 search.verdict(transcript(values=words(**{key: value})), 33, False, image_view())
 

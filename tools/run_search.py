@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""U05-T3 native local search runner (case 37 only; draft from step S2).
+"""U05-T3 native local search runner (case 37 only; step S3).
 
 One cold QEMU boot of a test-volume-search build on a blank disposable volume
 image. Both app slots run sdk/examples/search-volume's search-app over their
@@ -11,12 +11,11 @@ own volume domain. A pass needs all of the following:
 - the report words of both slots equal to the values that the independent
   oracle (tests/test_search_oracle.py) recomputes from that image;
 - the negative-check mask complete, at least MIN_REQUESTS requests per slot,
-  and exactly the two foreign probes per slot in SERVICE:REJECTED.
+  and exactly the REJECTED_PROBES refusals per slot in SERVICE:REJECTED.
 
-The runner is NOT runnable before the S3 wiring exists (kernel feature, case 37
-in volume.rs including slot B's words in finish(), and the tools/build.py
-override). It also reuses the QEMU launcher of tools/run_settings.py (#436).
-Without these it exits non-zero before any boot. Evidence is local QEMU only;
+It needs a test-volume-search build (kernel case 37, tools/build.py search
+override) and reuses the QEMU launcher of tools/run_settings.py (#436); without
+a build it exits non-zero before any boot. CI runs it in native-display-input.yml. Evidence is local QEMU only;
 see sdk/examples/search-volume/README.md for the limits.
 """
 from __future__ import annotations
@@ -41,7 +40,9 @@ TOKENS = ("alpha", "beta")  # own token of domain 0 and domain 1
 # Fixed query set of search-app, in its order; the last entry is the other domain's token.
 COMMON = ("notes", "final", "draft", "budget", "archive", "projects")
 ALL_NEGATIVES = (1 << 12) - 1
-FOREIGN_PROBES = 2  # foreign STAT + LIST per slot; the only requests the service rejects
+# Per slot: foreign STAT and LIST (Access, N10) and the stale-revision RENAME
+# (Stale, N11); the only requests the service rejects.
+REJECTED_PROBES = 3
 # Lower bound, not an exact count: 6 forced operations (each one mutation plus
 # a LIST, 4 COLLECTION_STAT and a LIST), 3 uploads (BEGIN, APPEND, COMMIT),
 # rename, delete, stale rename and the foreign probes.
@@ -130,8 +131,8 @@ def verdict(stdout: str, raw_exit: int | None, timed_out: bool, image_view: dict
         reported[slot] = dict(docs=docs, digest=digest, own_hits=own, other_hits=other,
                               negatives=mask, requests=requests)
     rejected = evidence.get("VOLUME:SERVICE:REJECTED:")
-    if rejected != FOREIGN_PROBES * volume_disk.DOMAINS:
-        raise ValueError(f"service rejected {rejected}, expected {FOREIGN_PROBES * volume_disk.DOMAINS}")
+    if rejected != REJECTED_PROBES * volume_disk.DOMAINS:
+        raise ValueError(f"service rejected {rejected}, expected {REJECTED_PROBES * volume_disk.DOMAINS}")
     return dict(evidence=evidence, reported=reported)
 
 

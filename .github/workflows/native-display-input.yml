@@ -149,7 +149,7 @@ jobs:
         # remains a separate acceptance step.
         run: python3 -B -m unittest tests.test_settings_oracle tests.test_search_oracle tools.tests.test_run_search
       - name: Cross-build and lint the search app (S2, no native execution)
-        # S3 has no kernel case yet. Match the documented S2 user ELF flags;
+        # Clippy for the app that case 37 below runs natively. Match the documented S2 user ELF flags;
         # never inherit the kernel linker script for this userspace binary.
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/display-input-ci-search
@@ -212,6 +212,12 @@ jobs:
             --settings-build "$NOS_BUILD_DIR/settings" \
             --recover-build "$NOS_BUILD_DIR/settings-recover" \
             --timeout 120 2>&1 | tee "$NOS_BUILD_DIR/logs/settings-native.txt"
+      - name: Native content search over both volume domains (U05-T3 S3, case 37)
+        # One cold boot; tools/run_search.py judges markers, the after-image and both
+        # slots' report words against its independent oracle.
+        run: |
+          NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search
+          python3 -B -u tools/run_search.py --build "$NOS_BUILD_DIR/search" --timeout 120 2>&1 | tee "$NOS_BUILD_DIR/logs/search-native.txt"
       - name: Preserve clean tracked sources and standalone output paths
         run: |
           git diff --exit-code

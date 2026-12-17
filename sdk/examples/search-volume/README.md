@@ -3,8 +3,8 @@
 This `no_std` library drives `sdk/search-index` from replies of
 `volume_core::client::Client`. It indexes the names and collection labels of
 the caller's own volume domain. The library evidence level is host tests.
-Step S2 adds the native `search-app` binary (`src/main.rs`). Its evidence level
-is a cross-build only, because no kernel case runs it yet (step S3).
+Step S2 adds the native `search-app` binary (`src/main.rs`). Step S3 runs it
+as kernel case 37 in one local QEMU boot (`tools/run_search.py`).
 
 It is a standalone workspace with its own `Cargo.lock`, and it is not a member
 of `sdk/Cargo.toml`. The checks are the following:
@@ -43,10 +43,10 @@ The lead decisions B1–B4 define this contract.
   label can each hold at most 16 tokens. With B = 64, the byte bound is always
   reached before T, so `TokensFull` cannot occur.
 
-## Native app (S2, cross-build only)
+## Native app (S3, kernel case 37)
 
 `search-app` runs as both app slots of the `native-volume` broker profile, one
-per volume domain. It is planned as kernel case 37 (`test-volume-search`; case 25 is an S09 archive case on main, marker
+per volume domain. It runs as kernel case 37 (`test-volume-search`, marker
 `VOLUME:CASE:SEARCH:PASS`). Case 26 (cold-restart recovery) is deferred (lead
 decision m5). The app does the following:
 
@@ -91,9 +91,8 @@ The app reports these startup words:
 - the exact scripted volume state;
 - the complete mask;
 - at least 48 requests per slot;
-- exactly 4 `SERVICE:REJECTED`, which are the foreign probes.
-
-The runner exits before booting until the S3 wiring exists.
+- exactly 6 `SERVICE:REJECTED`: per slot the foreign STAT and LIST and the
+  stale-revision RENAME.
 
 `src/main.rs` reuses `../volume-docs/src/support.rs` through `#[path]`; that
 file is byte-identical to the settings-volume copy. `build.py` and `linker.ld`

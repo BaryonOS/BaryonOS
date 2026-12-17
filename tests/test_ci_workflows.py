@@ -2720,7 +2720,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertRegex(commands, rf"python3 -B -m unittest[^\n]*\b{re.escape(module)}\b")
 
     def test_settings_native_gate_and_search_compile_keep_separate_evidence(self):
-        """Settings has a six-boot gate; search is still an S2 target binary."""
+        """Settings has a six-boot gate; search case 37 boots natively from its own build."""
         job = self.workflows[".github/workflows/native-display-input.yml"]["jobs"][
             "native-display-input"
         ]
@@ -2733,7 +2733,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertIn('"--bin", "search-app"', commands)
         self.assertIn('"--target", "x86_64-unknown-none"', commands)
         self.assertIn('sdk/examples/volume-docs/linker.ld', commands)
-        self.assertNotIn('tools/run_search.py', commands)
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search', commands)
+        self.assertIn('tools/run_search.py --build "$NOS_BUILD_DIR/search"', commands)
+        self.assertIn('logs/search-native.txt', commands)
 
     def test_readonly_window_profile_has_a_separate_compile_only_step(self):
         """The new cfg path compiles without claiming a service-refusal run."""
