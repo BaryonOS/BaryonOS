@@ -675,6 +675,23 @@ class WorkflowContractTests(unittest.TestCase):
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 
+    def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
+        """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["privacy-commits"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        check = steps[names.index("Check the release version registry with the base copy of the checker")]
+        self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
+        self.assertEqual(check["if"], "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}")
+        self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
+                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}"})
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("${{", check["run"])
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
+        self.assertIn("failing closed", check["run"])
+        self.assertIn('python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"', check["run"])
+        checkout = steps[names.index("Checkout")]
+        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]

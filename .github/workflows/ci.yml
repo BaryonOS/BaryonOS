@@ -67,6 +67,23 @@ jobs:
             exit 1
           fi
           python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"
+      - name: Check the release version registry with the base copy of the checker
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        # #1269 option A: append-only against the trusted base. On the merge-queue
+        # commit this serialises concurrent releases: two queued pull requests that
+        # both took the next version fail the strictly-increasing rule.
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base-sha }}
+          TESTED_SHA: ${{ steps.base.outputs.tested-sha }}
+        run: |
+          set -euo pipefail
+          checker=build/registry-base/tools/release_registry.py
+          mkdir -p "${checker%/*}"
+          if ! git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"; then
+            echo "::error::The base commit has no tools/release_registry.py; failing closed."
+            exit 1
+          fi
+          python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"
 
   host-quality:
     name: host-quality
