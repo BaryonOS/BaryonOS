@@ -675,6 +675,16 @@ class WorkflowContractTests(unittest.TestCase):
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 
+    def test_ci_rust_install_clears_a_partial_toolchain_first(self):
+        # A partial preinstalled 1.100.0 broke rustup recovery on hosted VMs (bin/cargo-clippy conflict).
+        for job_id, job in self.workflows[".github/workflows/ci.yml"]["jobs"].items():
+            for step in job.get("steps", []):
+                run = step.get("run", "")
+                if "rustup toolchain install 1.100.0" in run:
+                    with self.subTest(job=job_id):
+                        self.assertLess(run.index("rustup toolchain uninstall 1.100.0"),
+                                        run.index("rustup toolchain install 1.100.0"))
+
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
