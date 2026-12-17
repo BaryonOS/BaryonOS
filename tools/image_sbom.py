@@ -31,7 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import crate_notices  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
-from sbom import MPL_CUT_OFF, PROJECT_LICENCE  # noqa: E402
+
+# Kept equal to tools/sbom.py by a test. Not imported: sbom.py reads MPL-2.0-FILES.txt, which the
+# native window-session job must not reach (tests/test_ci_workflows.py core-only closure).
+PROJECT_LICENCE = "LicenseRef-BaryonOS-Proprietary"
+MPL_CUT_OFF = "2c53478dc7b848691790038eb6771e018308fd38"
 
 ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
 # Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.

@@ -82,6 +82,10 @@ class ImageSbomTests(unittest.TestCase):
         # keyring-service -> keyring, calculator-app -> calculator, plus the two services; nothing else.
         self.assertEqual(scanned, ["calculator", "keyring", "network-service", "settings-volume"])
 
+    def test_the_licence_constants_match_the_repository_sbom(self):
+        import sbom
+        self.assertEqual((image_sbom.PROJECT_LICENCE, image_sbom.MPL_CUT_OFF), (sbom.PROJECT_LICENCE, sbom.MPL_CUT_OFF))
+
     def test_the_default_profile_scans_default_features(self):
         # tools/build.py records null features for the default image and builds without --features.
         self.manifest.update(profile="normal", kernel_feature=None, loader_feature=None)
