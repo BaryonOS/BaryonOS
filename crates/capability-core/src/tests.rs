@@ -2878,6 +2878,8 @@ fn invariants_refuse_an_assist_object_outside_the_grant_rules() {
     broken(|e| {
         let (_issue, _observe, _key) = session_fixture(e);
         e.register(5).unwrap();
+        // Each case holds the invariants until its one bypassing step.
+        assert!(e.check_invariants());
         e.create_console_source(5, ASSIST_READ).unwrap();
         assert!(!e.check_invariants(), "unbound holder");
     });
@@ -2885,6 +2887,7 @@ fn invariants_refuse_an_assist_object_outside_the_grant_rules() {
         let (issue, _observe, key) = session_fixture(e);
         e.register_in_session(5, 1, issue, key).unwrap();
         e.create_console_source(3, ASSIST_READ).unwrap();
+        assert!(e.check_invariants());
         e.create_console_source(5, ASSIST_READ).unwrap();
         assert!(!e.check_invariants(), "two READ objects in one session");
     });
@@ -2892,6 +2895,7 @@ fn invariants_refuse_an_assist_object_outside_the_grant_rules() {
         let (issue, _observe, key) = session_fixture(e);
         e.register_in_session(5, 1, issue, key).unwrap();
         e.create_console_source(3, ASSIST_READ).unwrap();
+        assert!(e.check_invariants());
         e.create_console_source(5, ASSIST_ACT).unwrap();
         assert!(!e.check_invariants(), "READ and ACT split across holders");
     });
