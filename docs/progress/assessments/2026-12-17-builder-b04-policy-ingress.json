@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
-  "source_commit": "78ced7a127afd8acf7496de9215bec1ecb64123d",
+  "source_commit": "daf4b5fd7dbf0b8eb9a050c3dab84affcee72cb3",
   "assessment_basis": "parent_commit",
   "branch": "claude/b04-policy-ingress",
   "task": "B04 TEST policy ingress: the signed-boot TEST loader takes its signer table from a root-signed ESP policy envelope, refuses policy rollback below a stored policy floor and fails closed on a missing, altered or unsigned envelope",
   "previous_score": 49,
-  "summary": "Score unchanged at 49. B04 stays open. Native QEMU evidence with TEST keys only: eight policy-ingress cases pass (accept v1, rotate to v2 with the old pair revoked, the same old-pair slot refused as KEY_REVOKED, policy rollback refused, missing, altered, unsigned and oversized envelopes refused) with unchanged store bytes and floor records on every refusal; the B03 18-stage gate and the six B03 P1 product cases still pass. Not proven: image-to-policy bindings and successor-lineage checks are host-only, the policy floor is a version-only UEFI variable without digest pinning, Secure Boot PK/KEK/db/dbx rotation, release-profile keys and independent review remain open, and no hosted gate runs the new runner yet."
+  "summary": "Score unchanged at 49. B04 stays open. Native QEMU evidence with TEST keys only: nine policy-ingress cases pass (accept v1, rotate to v2 with the old pair revoked, the same old-pair slot refused as KEY_REVOKED both when v2 first arrives and after rotation, policy rollback refused, missing, altered, unsigned and oversized envelopes refused) with unchanged store bytes and floor records on every refusal; the B03 18-stage gate and the six B03 P1 product cases still pass. Not proven: image-to-policy bindings and successor-lineage checks are host-only, the policy floor is a version-only UEFI variable without digest pinning, Secure Boot PK/KEK/db/dbx rotation, release-profile keys and independent review remain open, and no hosted gate runs the new runner yet."
 }
