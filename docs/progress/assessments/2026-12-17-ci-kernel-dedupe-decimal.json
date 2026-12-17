@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "0ec72b9257932747ead6771868758de8df8b6e1a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/kernel-dedupe-decimal",
+  "task": "Kernel simplification: share one variable-width decimal serial writer instead of six local copies.",
+  "previous_score": 49,
+  "summary": "The kernel had six local copies of the same unpadded decimal loop (G0 graphics, DISPI through it, native SMP, legacy SMP, virtio-snd, RTC and HW-INV). They now use one serial helper; the snd label wrapper and the RTC sign wrapper stay. A host check showed identical output bytes for the old and new code, and the affected native profiles were re-run. The fixed-width 20-digit writers and the M6, M6b, M6c and volume copies are unchanged. This is a refactor without new behaviour: no criterion is accepted, reopened or rescored, and the score stays 49."
+}
