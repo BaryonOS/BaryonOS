@@ -105,6 +105,7 @@ struct Host {
     closed: Vec<u64>,
     drop_input: bool,
     drop_blit: bool,
+    cursors: Vec<u32>,
     drop_final_blit: bool,
     fail_blit: bool,
     fail_close: bool,
@@ -171,6 +172,7 @@ impl Host {
             closed: vec![],
             drop_input: false,
             drop_blit: false,
+            cursors: Vec::new(),
             drop_final_blit: false,
             fail_blit: false,
             fail_close: false,
@@ -302,7 +304,9 @@ impl Host {
                 .unwrap()
             {
                 surface::Action::Staged => None,
-                surface::Action::Info(reply) | surface::Action::Cursor(_, reply) => {
+                surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
+                surface::Action::Cursor(code, reply) => {
+                    self.cursors.push(code);
                     Some(reply.bytes().to_vec())
                 }
                 surface::Action::Retain(reply) => {
@@ -535,6 +539,44 @@ fn keys(h: &Rc<RefCell<Host>>, a: &mut App<Port, Port>, bytes: &[u8]) {
         a.step().unwrap();
     }
 }
+#[test]
+fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() {
+    use nieuw_os_calculator::render::{Layout, Viewport};
+    let g = geometry();
+    let layout = Layout::new(
+        Viewport::new(u32::from(g.assigned.width), u32::from(g.assigned.height), 1).unwrap(),
+    );
+    let field = (
+        g.assigned.x + layout.expression.x + 8,
+        g.assigned.y + layout.expression.y + 4,
+    );
+    let outside = (
+        g.assigned.x + 2,
+        g.assigned.y + g.assigned.height as u32 - 2,
+    );
+    // Without the window-session opt-in nothing is sent.
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    finish(&mut a);
+    h.borrow_mut().mouse(field.0, field.1, 0);
+    finish(&mut a);
+    assert!(h.borrow().cursors.is_empty());
+    // With it: text over the field, default elsewhere, each sent once.
+    let h = Host::new();
+    h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_retained().unwrap();
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    for (x, y) in [field, (field.0 + 4, field.1), outside, field] {
+        h.borrow_mut().mouse(x, y, 0);
+        finish(&mut a);
+    }
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
+    assert!(h.borrow().engine.check_invariants());
+}
+
 #[test]
 fn proportional_expression_click_and_drag_use_actual_input_pipeline() {
     use nieuw_os_calculator::render::{Layout, Viewport};

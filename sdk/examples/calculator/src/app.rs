@@ -28,6 +28,9 @@ pub enum Error {
     Surface(nieuw_os_surface_protocol::client::Error),
     Cleanup(nieuw_os_sdk_runtime::Error),
 }
+/// SUR1 cursor wire codes (`ui/graphics::cursor` WIRE table).
+const CURSOR_DEFAULT: u32 = 0;
+const CURSOR_TEXT: u32 = 1;
 fn increment(n: &mut u64) -> Result<(), Error> {
     *n = n.checked_add(1).ok_or(Error::Counter)?;
     Ok(())
@@ -48,6 +51,8 @@ pub struct App<I: Transport, S: Transport> {
     next_tile: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
+    /// Wanted SUR1 cursor wire code; `None` until `enable_cursor`.
+    cursor: Option<u32>,
 }
 impl<I: Transport, S: Transport> App<I, S> {
     pub fn new(
@@ -92,6 +97,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             next_tile: 0,
             clipboard_enabled: false,
             retained_enabled: false,
+            cursor: None,
         })
     }
     pub fn model(&self) -> &Model {
@@ -105,6 +111,13 @@ impl<I: Transport, S: Transport> App<I, S> {
     pub fn enable_retained(&mut self) -> Result<(), Error> {
         self.surface.enable_retained().map_err(Error::Surface)?;
         self.retained_enabled = true;
+        Ok(())
+    }
+    /// ADR-CURSOR-APP-ROLE-20261217: only under the window-session profile,
+    /// which ships with this app in one image.
+    pub fn enable_cursor(&mut self) -> Result<(), Error> {
+        self.surface.enable_cursor().map_err(Error::Surface)?;
+        self.cursor = Some(CURSOR_DEFAULT);
         Ok(())
     }
     pub fn surface_counts(&self) -> nieuw_os_surface_protocol::client::SurfaceCounts {
@@ -222,7 +235,10 @@ impl<I: Transport, S: Transport> App<I, S> {
                     self.model.keyboard(key);
                 }
                 Event::Cancel(_) => self.model.cancel_focus(),
-                Event::PointerLeave => self.model.cancel_pointer(),
+                Event::PointerLeave => {
+                    self.model.cancel_pointer();
+                    self.want_cursor(CURSOR_DEFAULT);
+                }
                 Event::Mouse { input, x, y } => {
                     increment(&mut self.evidence.mice)?;
                     self.model.focus_gained();
@@ -235,12 +251,19 @@ impl<I: Transport, S: Transport> App<I, S> {
                         || y - r.y >= u32::from(r.height)
                     {
                         self.model.cancel_pointer();
+                        self.want_cursor(CURSOR_DEFAULT);
                     } else {
                         let (x, y) = (
                             (x - r.x) / self.viewport.scale(),
                             (y - r.y) / self.viewport.scale(),
                         );
                         let layout = Layout::new(self.viewport);
+                        // The editable expression shows the text pointer.
+                        self.want_cursor(if layout.expression.contains(x, y) {
+                            CURSOR_TEXT
+                        } else {
+                            CURSOR_DEFAULT
+                        });
                         let (down, up) = (
                             input.changed.left() && input.buttons.left(),
                             input.changed.left() && !input.buttons.left(),
@@ -286,7 +309,23 @@ impl<I: Transport, S: Transport> App<I, S> {
                 }
             }
         }
+        // After the acks: `set_cursor` waits for its reply and sends only on change.
+        if let Some(code) = self.cursor {
+            if let Err(error) = self.surface.set_cursor(code) {
+                self.surface_failed = true;
+                self.evidence.ready = false;
+                let _ = self.input.close();
+                self.model.cancel_focus();
+                increment(&mut self.evidence.errors)?;
+                return Err(Error::Surface(error));
+            }
+        }
         Ok(())
+    }
+    fn want_cursor(&mut self, code: u32) {
+        if self.cursor.is_some() {
+            self.cursor = Some(code);
+        }
     }
     fn paint_tile(&mut self) -> Result<(), Error> {
         if self.surface_failed || self.model.generation() == self.evidence.presented_generation {
@@ -441,6 +480,14 @@ impl<I: Transport, S: Transport> App<I, S> {
                 let _ = surface.close();
                 return Err(Error::Surface(error));
             }
+        }
+        if self.cursor.is_some() {
+            if let Err(error) = surface.enable_cursor() {
+                let _ = input.close();
+                let _ = surface.close();
+                return Err(Error::Surface(error));
+            }
+            self.cursor = Some(CURSOR_DEFAULT);
         }
         self.model.force_full_repaint();
         self.input = input;
