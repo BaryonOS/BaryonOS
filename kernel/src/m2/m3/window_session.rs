@@ -96,7 +96,8 @@ const GROUP_IMAGE: u32 = 0x5749_4e31;
 )))]
 const INIT_RESTART_INTENT: u64 = 544;
 
-static FOREIGN_REPORTED: AtomicBool = AtomicBool::new(false);
+static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 /// #1209 evidence: a foreign device was detected and the block broker has
 /// submitted no write and no flush for this session.
@@ -1302,11 +1303,11 @@ pub(super) fn poll(s: &mut State) {
         save_ack(s);
         // #1209: once the volume serves a foreign device, show that its
         // mount wrote and flushed nothing (printed once, foreign case only).
-        if !FOREIGN_REPORTED.load(Ordering::Relaxed)
+        if !FOREIGN_REPORTED.load(core::sync::atomic::Ordering::Relaxed)
             && word(s, VOLUME, 192) == 1
             && word(s, VOLUME, 224) == 1
         {
-            FOREIGN_REPORTED.store(true, Ordering::Relaxed);
+            FOREIGN_REPORTED.store(true, core::sync::atomic::Ordering::Relaxed);
             foreign_evidence(m5::broker_summary().0);
         }
         #[cfg(feature = "native-window-session-qsim")]
