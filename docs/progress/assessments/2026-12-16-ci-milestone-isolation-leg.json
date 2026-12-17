@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-milestone-capability-leg",
+  "task": "CI-PCOV: add an isolation leg to milestone-acceptance.yml that re-runs the original M2, M3 and M4 gate suites (tools/test_milestones.py --through=m4) for K02-K04 on every pull request, queue commit and main push.",
+  "previous_score": 46,
+  "summary": "Fifth parallel leg runs the unchanged driver on its own build directory; ci-impact catalogue and candidate list the leg so merge-hold selects it; a workflow pin test fails if a leg or its driver is dropped. Local TCG on the parent commit: M2 8, M3 23 and M4 12 groups pass in 113 s, including the test-m4 copy, wire, snapshot, handles and rights cases that no workflow ran before. Regression protection for accepted criteria; no criterion changes; the score stays 46."
+}

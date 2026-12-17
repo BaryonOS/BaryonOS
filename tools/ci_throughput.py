@@ -37,7 +37,7 @@ REPO = "BaryonOS/BaryonOS"
 RUNS_CAP = 1000
 FINISHED = ("success", "failure")
 
-# TCG job name -> KVM job name. The first pair is CI's advisory twin in the same
+# TCG job name -> KVM job name. The first pair is CI's required KVM twin in the same
 # run; the others come from the manual KVM pilot on the same main commit.
 DEFAULT_PAIRS = (
     ("native-window-session (native-scale2)", "native-window-session-kvm (native-scale2)"),
