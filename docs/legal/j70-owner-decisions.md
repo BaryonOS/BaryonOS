@@ -82,6 +82,17 @@ Recorded by J. Personal matters stay outside the repository.
 | #1196 | Rewrite this branch into one clean commit with a private recovery point; update outdated licensing assumptions. No repository split is authorised. | Done in this pull request. |
 | #1232, #1233 | Proceed through the protected merge queue after reviews, checks, privacy verification and CI's independent verification. | Verified by CI and queued on 16 December 2026. |
 
+## Owner decisions of 17 December 2026
+
+Recorded by J.
+
+| ID | Owner decision | J status and next step |
+|---|---|---|
+| A-MAP | Add the *new* checks of the [legal acceptance mapping](j70-legal-acceptance-mapping.md) as sub-checks of the named FR criteria, with no new criteria or weights. | CI and Builder track them per FR criterion; the binding matrix is edited by its owners. |
+| A-GATE | The release-image gate for R-1, R-2 and R-4 (`tools/release_image_gate.py`) becomes blocking for the release image. | CI owns the change; ordinary pull-request checks are not affected. |
+| A-R6 | The non-public SBOM and build record of each preview build (R-6) are kept in private local storage outside the public repository. | No new service and no cost. CI produces them; the owner keeps them. |
+| T-1 (open) | What an installed device loses after a failed licence check: a persistent notice only, or also non-security feature updates ([ADR](../decisions/ADR-DEVICE-LICENCE-20261216.md), Technical design item 4). | `judgement`: J recommends a notice only. A failed check can be wrongful (hardware fault, re-binding limit), and the owner promises lifetime compatible updates (S-4, O-1 to O-4); withholding feature updates from a lawfully bought device risks a lack of conformity (register B-3). Either option keeps the floor. Counsel question Q-5 covers the wording. |
+
 ## Questions for qualified legal review
 
 | ID | Question |

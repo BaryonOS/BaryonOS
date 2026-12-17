@@ -1,9 +1,9 @@
 # J-70 legal obligations mapped to release acceptance
 
-Status: **draft for an owner decision**. This document does not change the
+Status: **approved by the owner on 17 December 2026** (decisions A-MAP, A-GATE and A-R6 in the [owner decisions](j70-owner-decisions.md)). This document does not change the
 binding matrix in [FULL-TEST-RELEASE.md](../FULL-TEST-RELEASE.md) or the
-criterion register in `docs/progress.json`. Criteria marked *new* take effect
-only after a versioned owner decision adds them.
+criterion register in `docs/progress.json`. Checks marked *new* are sub-checks
+of the named FR criteria under decision A-MAP; they add no criteria or weights.
 
 Sources: the [legal requirements register](j70-legal-requirements-register.md),
 the [binary preview assessment](j70-binary-preview-distribution.md) (R-1 to R-6),
@@ -77,7 +77,10 @@ puts accessibility there as well); **Commercial** means the paid release.
 | B-6 | Licensor identity and contact before a paid sale | process, counsel | Depends on owner decision D-2 | Owner | Commercial |
 | C-10 | Export classification (Category 5 Part 2) | process, counsel | Classification before distribution outside the EU | J, counsel | Before export |
 
-## 7. Decisions requested from the owner
+## 7. Owner decisions (17 December 2026)
+
+All three were decided on 17 December 2026: the *new* checks become sub-checks of the named FR criteria (A-MAP); the R-1, R-2 and R-4 gate becomes blocking for the release image (A-GATE); R-6 records are kept in private local storage (A-R6). The original questions were:
+
 
 1. Approve this mapping and decide whether the *new* checks become sub-checks of
    the named FR criteria (no new weights) or separate criteria.
