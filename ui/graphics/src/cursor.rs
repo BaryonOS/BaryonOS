@@ -275,21 +275,19 @@ mod tests {
         // window session draws ORBITAL; ui/native draws each theme's text on
         // surface, so every shipped palette must meet the same rule.
         use crate::theme;
-        let pairs = [ORBITAL]
-            .into_iter()
-            .chain(
-                [
-                    theme::MATERIAAL,
-                    theme::HIGH_CONTRAST,
-                    theme::ORBITAAL_DARK,
-                    theme::ORBITAAL_LIGHT,
-                    theme::ORBITAAL_CONTRAST,
-                ]
-                .map(|p| Style {
-                    ink: p.text,
-                    halo: p.surface,
-                }),
-            );
+        let pairs = [ORBITAL].into_iter().chain(
+            [
+                theme::MATERIAAL,
+                theme::HIGH_CONTRAST,
+                theme::ORBITAAL_DARK,
+                theme::ORBITAAL_LIGHT,
+                theme::ORBITAAL_CONTRAST,
+            ]
+            .map(|p| Style {
+                ink: p.text,
+                halo: p.surface,
+            }),
+        );
         for style in pairs {
             for v in 0..=255u32 {
                 for back in [v * 0x010101, v << 16, v << 8, v] {

@@ -1,9 +1,9 @@
 {
   "date": "2026-12-17",
-  "source_commit": "1ace017d5d591830225abda588105040ff217b0c",
+  "source_commit": "b36b2ed301cd66818ed9bcbb697a253e25c4a999",
   "assessment_basis": "tested_branch_commit",
   "branch": "claude/m6b-flush-deadline",
   "task": "Fix the hosted M6b journal flake with a separate bounded FLUSH deadline (owner decision 17 Dec 2026, option A; PR #1289, stacked on the #1285 diagnostic).",
   "previous_score": 49,
-  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. Cause: M6b gave every operation one 20-tick (200 ms) deadline, and a FLUSH on the writeback volume waits for the host fdatasync, which on hosted runners can exceed 200 ms. An injected 300 ms or 1 s fdatasync delay reproduced the hosted signature 6 of 6 times in local QEMU TCG (pc-q35-8.2). FLUSH now has FLUSH_TIMEOUT = 200 ticks; read, write, reset, poll budgets, fault cases 9 to 13 and the oracles are unchanged. Locally, normal passes with a 1 s delay (FLUSH_MAX_TICKS 100 to 101), a 3 s delay still times out, and case 10 (a FLUSH that never completes) still passes on DEADLINE:FLUSH_TIMEOUT. Hosted evidence is the merge-group milestone-acceptance (journal) run, not yet available; its FLUSH_MAX_TICKS on passing runs is the measured margin to record."
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. Cause: M6b gave every operation one 20-tick (200 ms) deadline, and a FLUSH on the writeback volume waits for the host fdatasync, which on hosted runners can exceed 200 ms. An injected 300 ms or 1 s fdatasync delay reproduced the hosted signature 6 of 6 times in local QEMU TCG (pc-q35-8.2). FLUSH now has FLUSH_TIMEOUT = 200 ticks; read, write, reset, poll budgets, fault cases 9 to 13 and the oracles are unchanged. Local runs were on this source commit (before later merges of main and of #1285 review fixes into the branch): normal passes with a 1 s delay (FLUSH_MAX_TICKS 100 to 101), a 3 s delay still times out, and case 10 (a FLUSH that never completes) still passes on DEADLINE:FLUSH_TIMEOUT. Hosted evidence is the merge-group milestone-acceptance (journal) run, not yet available; its FLUSH_MAX_TICKS on passing runs is the measured margin to record."
 }
