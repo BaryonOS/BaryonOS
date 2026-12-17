@@ -2436,7 +2436,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         trigger = workflow["on"]["workflow_run"]
         self.assertEqual(set(trigger), {"workflows", "types", "branches-ignore"})
         self.assertEqual(trigger["types"], ["in_progress", "completed"])
-        self.assertEqual(trigger["branches-ignore"], ["main"])
+        self.assertEqual(trigger["branches-ignore"], ["main", "gh-readonly-queue/**"])
         self.assertEqual(sorted(trigger["workflows"]), sorted({self.workflows[item]["name"] for item in triggers}))
         self.assertEqual(len(trigger["workflows"]), len(triggers))
         self.assertNotIn(workflow["name"], trigger["workflows"])
