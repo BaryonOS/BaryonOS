@@ -145,7 +145,7 @@ def require_wiring(root: Path = ROOT) -> None:
     missing = [what for what, ok in (
         (f"kernel/Cargo.toml feature {FEATURE}", f'{FEATURE} = ["native-volume"]' in cargo),
         ("kernel/src/m2/m3/volume.rs case 37 with marker VOLUME:CASE:SEARCH:PASS",
-         "VOLUME:CASE:SEARCH:PASS" in volume),
+         '37 => b"VOLUME:CASE:SEARCH:PASS' in volume),
         ("kernel/src/m2/m3/volume.rs finish() printing slot B's words for case 37",
          "VOLUME:B:RECOVERED_SECOND:" in volume),
         ("tools/build.py VOLUME_SEARCH_CASES and the search-app override",

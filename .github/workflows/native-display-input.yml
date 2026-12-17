@@ -148,7 +148,7 @@ jobs:
         # Host models and runner counterexamples only; search S3 native wiring
         # remains a separate acceptance step.
         run: python3 -B -m unittest tests.test_settings_oracle tests.test_search_oracle tools.tests.test_run_search
-      - name: Cross-build and lint the search app (S2, no native execution)
+      - name: Cross-build and lint the search app (S2; case 37 runs it natively below)
         # Clippy for the app that case 37 below runs natively. Match the documented S2 user ELF flags;
         # never inherit the kernel linker script for this userspace binary.
         env:

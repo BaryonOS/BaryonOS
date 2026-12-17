@@ -138,6 +138,15 @@ class WiringTests(unittest.TestCase):
         for part in ("test-volume-search", "VOLUME:CASE:SEARCH:PASS", "VOLUME_SEARCH_CASES", "run_settings"):
             self.assertIn(part, message)
 
+    def test_marker_on_another_case_refuses(self):
+        with tempfile.TemporaryDirectory() as root:
+            volume = Path(root, "kernel/src/m2/m3/volume.rs")
+            volume.parent.mkdir(parents=True)
+            volume.write_text('25 => b"VOLUME:CASE:SEARCH:PASS\\n",\n', encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                search.require_wiring(Path(root))
+        self.assertIn("case 37", str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
