@@ -34,7 +34,7 @@ bench = false
 [[bin]]
 name = "dest-portal"
 path = "src/portal.rs"
-required-features = ["native"]
+required-features = ["native", "export-test"]
 test = false
 bench = false
 

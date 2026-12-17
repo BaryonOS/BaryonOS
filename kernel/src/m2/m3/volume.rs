@@ -1024,13 +1024,13 @@ mod dest_test {
             // A continued case-39 data run adds no nibble.
             Some(None) => {}
             Some(Some(nibble)) if ORDER_LEN.load(Relaxed) < ORDER_MAX => {
-                let length = ORDER_LEN.fetch_add(1, Relaxed);
                 #[cfg(not(feature = "test-volume-dest-export"))]
-                let _ = length;
-                #[cfg(not(feature = "test-volume-dest-export"))]
-                ORDER.store(ORDER.load(Relaxed) << 4 | nibble, Relaxed);
+                {
+                    ORDER_LEN.fetch_add(1, Relaxed);
+                    ORDER.store(ORDER.load(Relaxed) << 4 | nibble, Relaxed);
+                }
                 #[cfg(feature = "test-volume-dest-export")]
-                export::push(nibble, length);
+                export::push(nibble, ORDER_LEN.fetch_add(1, Relaxed));
             }
             _ => {
                 ORDER_BAD.store(1, Relaxed);

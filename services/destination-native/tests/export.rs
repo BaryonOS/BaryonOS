@@ -310,3 +310,16 @@ fn a_reply_echo_mismatch_latches_the_upload() {
     assert_eq!(upload.put(&[1; 200]), Err(Status::Protocol));
     assert_eq!(upload.put(&[1; 200]), Err(Status::Protocol));
 }
+
+#[test]
+fn a_label_longer_than_one_request_is_refused_before_encoding() {
+    struct Unreached;
+    impl Lane for Unreached {
+        fn call(&mut self, _: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
+            panic!("an over-long label reached the lane");
+        }
+    }
+    let label = [b'a'; wire::DATA + 1];
+    let result = Upload::create(Unreached, GENERATION, &label);
+    assert_eq!(result.err(), Some(Status::Invalid));
+}
