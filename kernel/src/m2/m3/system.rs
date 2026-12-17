@@ -1084,16 +1084,26 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _counter: u64) {
         if slot == INIT {
             print_number(b"SYSTEM:ERROR:DETAIL:", word(s, INIT, 248));
         }
-        for at in [352, 368, 376] {
-            print_number(b"SYSTEM:ERROR:VOLUME_WORD:", word(s, VOLUME, at));
+        for (label, at) in [
+            (b"SYSTEM:ERROR:VOLUME_WORD_352:".as_slice(), 352),
+            (b"SYSTEM:ERROR:VOLUME_WORD_368:", 368),
+            (b"SYSTEM:ERROR:VOLUME_WORD_376:", 376),
+        ] {
+            print_number(label, word(s, VOLUME, at));
         }
-        // Reads, writes and flushes, in that order.
         let (submitted, completed, _) = m5::broker_summary();
-        for value in submitted {
-            print_number(b"SYSTEM:ERROR:BLOCK_SUBMITTED:", value);
-        }
-        for value in completed {
-            print_number(b"SYSTEM:ERROR:BLOCK_COMPLETED:", value);
+        for (label, value) in [
+            (
+                b"SYSTEM:ERROR:BLOCK_SUBMITTED_READ:".as_slice(),
+                submitted[0],
+            ),
+            (b"SYSTEM:ERROR:BLOCK_SUBMITTED_WRITE:", submitted[1]),
+            (b"SYSTEM:ERROR:BLOCK_SUBMITTED_FLUSH:", submitted[2]),
+            (b"SYSTEM:ERROR:BLOCK_COMPLETED_READ:", completed[0]),
+            (b"SYSTEM:ERROR:BLOCK_COMPLETED_WRITE:", completed[1]),
+            (b"SYSTEM:ERROR:BLOCK_COMPLETED_FLUSH:", completed[2]),
+        ] {
+            print_number(label, value);
         }
         fail(b"APP_OR_INIT_RESULT");
     }
