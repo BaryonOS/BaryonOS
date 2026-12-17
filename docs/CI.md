@@ -102,8 +102,10 @@ OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
 OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
 ```
 
-TCG and disposable images remain the regular test baseline; KVM or a
-dedicated server is not a prerequisite. The SMP profiles retain their own
+TCG and disposable images remain the regular test baseline; a dedicated server
+is not a prerequisite. The only required KVM use is the native-scale2 twin, which
+runs beside its TCG leg on the standard hosted runner (owner decision of 16 December
+2026). The SMP profiles retain their own
 CPU counts and substantive checks. The existing guest and job time limits
 are retained; any capacity problems must first be measured on the current run.
 

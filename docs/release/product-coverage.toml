@@ -20,7 +20,22 @@ memory_mib = 8192
 
 [[row]]
 criterion = "K01"
-unmapped = "no current CI gate: tools/test.py (M1 suite) is not run by any workflow"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (kernel)"
+runner = "tools/test.py"
+kernel_feature = "default"
+loader_feature = "none"
+feature_source = "tools/test.py"
+feature_text = ["normal = build()"]
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M1 driver; run_guest checks kernel and loader hashes, not the manifest feature"
 
 [[row]]
 criterion = "K02"
@@ -132,28 +147,57 @@ note = "the test-m4-quotas leg runs through a gate case that does not check the 
 
 [[row]]
 criterion = "S01"
-unmapped = "no current CI gate: test_m6b.py, run_m6b.py and run_m6.py are not run by any workflow"
+scope = "partial"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (journal)"
+runner = "tools/test_m6b.py"
+kernel_feature = "milestone-m6b"
+loader_feature = "none"
+feature_source = "tools/test_m6b.py"
+machine_source = "tools/run_m6b.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the M6b driver; the M6a run_m6.py evidence is not re-run"
 
 [[row]]
 criterion = "S02"
-unmapped = "no current CI gate: test_m6b.py, run_m6b.py and run_m6.py are not run by any workflow"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (journal)"
+runner = "tools/test_m6b.py"
+kernel_feature = "milestone-m6b"
+loader_feature = "none"
+feature_source = "tools/test_m6b.py"
+machine_source = "tools/run_m6b.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M6b driver, including its fault cases and the M1 regression boot"
 
 [[row]]
 criterion = "S03"
-scope = "partial"
-workflow = ".github/workflows/ci.yml"
-job = "qemu-smoke"
-check = "qemu-smoke"
-runner = "tools/run_m6c.py"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (catalog)"
+runner = "tools/test_m6c.py"
 kernel_feature = "milestone-m6c"
 loader_feature = "none"
+feature_source = "tools/test_m6c.py"
 machine_source = "tools/run_m6c.py"
 manifest_checked = true
 machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = 1
 memory_mib = 256
-note = "normal case only; the rename-cut cases and test_m6c.py are not run"
+note = "the unchanged M6c driver, including the rename-cut cases; qemu-smoke still runs the normal case"
 
 [[row]]
 criterion = "S04"
@@ -191,7 +235,7 @@ memory_mib = 256
 
 [[row]]
 criterion = "S06"
-scope = "partial"
+scope = "full"
 workflow = ".github/workflows/volume-acceptance.yml"
 job = "m6e"
 check = "m6e-native-volume"
@@ -205,11 +249,11 @@ machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = 1
 memory_mib = 256
-note = "mutate_volume.py and capture_volume.py from the evidence are not run"
+note = "also runs mutate_volume.py (all mutants caught) and capture_volume.py (#1227)"
 
 [[row]]
 criterion = "S07"
-scope = "partial"
+scope = "full"
 workflow = ".github/workflows/storage-resilience.yml"
 job = "s08"
 check = "s08-native-resilience"
@@ -224,7 +268,7 @@ machine = "pc-q35-8.2"
 cpu = "qemu64"
 smp = 1
 memory_mib = 256
-note = "5 of 8 fault cases; bad-descriptor, used-write, used-flush and the M6b regression are not run"
+note = "all 8 M6c fault cases and the M6b regression gate (#1227)"
 
 [[row]]
 criterion = "S08"
@@ -245,7 +289,21 @@ memory_mib = 256
 
 [[row]]
 criterion = "H01"
-unmapped = "no current CI gate: milestone-m5 is not built by any workflow"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (device)"
+runner = "tools/test_m5.py"
+kernel_feature = "milestone-m5"
+loader_feature = "none"
+feature_source = "tools/test_m5.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M5 driver; run_guest checks markers and exits, not the manifest feature"
 
 [[row]]
 criterion = "U01"
@@ -263,6 +321,23 @@ cpu = "qemu64"
 smp = 1
 memory_mib = 256
 note = "normal-and-package boots the product profile itself, but only as a startup smoke"
+
+[[row]]
+criterion = "U03"
+scope = "full"
+workflow = ".github/workflows/native-window-session.yml"
+job = "native-window-session"
+check = "native-window-session (library)"
+runner = "tools/run_window_session.py"
+kernel_feature = "native-window-session-probe"
+loader_feature = "desktop-mode"
+machine_source = "tools/run_window_session.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "write and cold legs boot the probe; the two read-only legs build test-window-session-readonly and test-window-session-readonly-mode on top of it"
 
 [[row]]
 criterion = "N01"
