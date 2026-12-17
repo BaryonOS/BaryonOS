@@ -17,9 +17,11 @@ project are added (bounded per run). Nothing is added when the project scan was
 truncated, so the dry-run and apply outputs stay exact. No issue, PR, label or
 milestone is modified.
 
-Afterwards a read-only PR hygiene report lists open pull requests that miss a
+Afterwards a read-only hygiene report lists open pull requests that miss a
 per-PR integrity duty of docs/handoffs/README.md (labels, milestone, issue link,
-D3 assessment file). It only reports: it never changes the exit code, and it
+D3 assessment file), and open issues that miss labels, a milestone or a Priority.
+Both kinds also need an assignee and a project item with Status, Subsystem and
+Work Type (owner governance decision of 17 December 2026). It only reports: it never changes the exit code, and it
 prints pull request numbers and fixed rule names, never PR text.
 """
 
@@ -183,11 +185,49 @@ query($owner: String!, $name: String!, $cursor: String) {
         milestone { number }
         labels(first: 50) { totalCount nodes { name } }
         files(first: 100) { totalCount nodes { path } }
+        assignees { totalCount }
+        projectItems(first: 20) {
+          totalCount
+          nodes {
+            project { number }
+            fieldValues(first: 30) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
+              name field { ... on ProjectV2SingleSelectField { name } } } } }
+          }
+        }
       }
     }
   }
 }
 """
+ISSUE_HYGIENE_QUERY = """
+query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    %s(states: OPEN, first: 50, after: $cursor) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id number title
+        author { __typename }
+        milestone { number }
+        labels(first: 50) { totalCount nodes { name } }
+        issueFieldValues(first: 20) { nodes { ... on IssueFieldSingleSelectValue {
+          name field { ... on IssueFieldSingleSelect { name } } } } }
+        assignees { totalCount }
+        projectItems(first: 20) {
+          totalCount
+          nodes {
+            project { number }
+            fieldValues(first: 30) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
+              name field { ... on ProjectV2SingleSelectField { name } } } } }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+# Project #5 board duties (owner governance decision of 17 December 2026).
+BOARD_FIELDS = (("Status", "status"), ("Subsystem", "subsystem"), ("Work Type", "work-type"))
 # Per-PR integrity duties 2, 4 and 7 (docs/handoffs/README.md); Closes/Fixes/Resolves also link.
 LINK_PATTERN = re.compile(
     r"\b(?:refs|part of|closes|fixes|resolves)\s+(?:[\w.-]+/[\w.-]+)?#\d+", re.IGNORECASE)
@@ -334,11 +374,50 @@ def missing_content(project_content_ids, open_items):
     return missing
 
 
-def pr_hygiene(node):
+def board_hygiene(node, project):
+    """Board duties for one issue or PR: (missing, unknown) rule names.
+
+    An item list cut off before the project leaves "project" unknown, never missing.
+    """
+    missing, unknown = [], []
+    if not (node.get("assignees") or {}).get("totalCount"):
+        missing.append("assignee")
+    items = node.get("projectItems") or {}
+    nodes = [n for n in items.get("nodes") or [] if n]
+    item = next((n for n in nodes if (n.get("project") or {}).get("number") == project), None)
+    if item is None:
+        (unknown if items.get("totalCount", 0) > len(nodes) else missing).append("project")
+        return missing, unknown
+    values = {(v.get("field") or {}).get("name") for v in
+              (item.get("fieldValues") or {}).get("nodes") or [] if v and v.get("name")}
+    missing += [rule for field, rule in BOARD_FIELDS if field not in values]
+    return missing, unknown
+
+
+def issue_hygiene(node, project):
+    """Duties an open issue misses: (missing, unknown). Bot issues are exempt.
+
+    Priority is an organisation issue field, so it is checked on issues only; a pull
+    request takes its priority from its linked issue.
+    """
+    if (node.get("author") or {}).get("__typename") == "Bot":
+        return [], []
+    missing = [] if (node.get("labels") or {}).get("totalCount") else ["labels"]
+    if not node.get("milestone"):
+        missing.append("milestone")
+    if not any((v.get("field") or {}).get("name") == "Priority" and v.get("name")
+               for v in (node.get("issueFieldValues") or {}).get("nodes") or [] if v):
+        missing.append("priority")
+    board_missing, unknown = board_hygiene(node, project)
+    return missing + board_missing, unknown
+
+
+def pr_hygiene(node, project=None):
     """Per-PR duties an open pull request misses: (missing rule names, unknown rule names).
 
     Bot pull requests are exempt. CI pull requests (a ``ci`` title type or the CI/CD
     subsystem) need no milestone. A cut-off file list leaves the assessment unknown.
+    With a project number the board duties of board_hygiene() also apply.
     """
     if (node.get("author") or {}).get("__typename") == "Bot":
         return [], []
@@ -362,26 +441,47 @@ def pr_hygiene(node):
         missing.append("assessment")
     elif not found:  # the file list was cut off or not returned
         unknown.append("assessment")
+    if project is not None:
+        board_missing, board_unknown = board_hygiene(node, project)
+        missing += board_missing
+        unknown += board_unknown
     return missing, unknown
 
 
-def report_hygiene(token, repo):
-    """Print the PR hygiene report; any failure becomes one warning, never an exit code."""
+def print_hygiene(kind, nodes, check):
+    flagged = 0
+    for node in sorted(nodes, key=lambda n: n["number"]):
+        missing, unknown = check(node)
+        if missing or unknown:
+            flagged += bool(missing)
+            draft = " (draft)" if node.get("isDraft") else ""
+            parts = [f"missing {', '.join(missing)}"] if missing else []
+            parts += [f"unknown {', '.join(unknown)}"] if unknown else []
+            print(f"{kind} hygiene #{int(node['number'])}{draft}: {'; '.join(parts)}")
+    return flagged
+
+
+def report_hygiene(token, repo, project=None):
+    """Print the hygiene report; any failure becomes one warning, never an exit code.
+
+    With a project number, open issues are checked too and both kinds get the board duties.
+    """
     try:
         nodes = list(open_content(token, repo, "pullRequests", HYGIENE_QUERY))
-        flagged = 0
-        for node in sorted(nodes, key=lambda n: n["number"]):
-            missing, unknown = pr_hygiene(node)
-            if missing or unknown:
-                flagged += bool(missing)
-                draft = " (draft)" if node.get("isDraft") else ""
-                parts = [f"missing {', '.join(missing)}"] if missing else []
-                parts += [f"unknown {', '.join(unknown)}"] if unknown else []
-                print(f"PR hygiene #{int(node['number'])}{draft}: {'; '.join(parts)}")
+        flagged = print_hygiene("PR", nodes, lambda n: pr_hygiene(n, project))
         print(f"::warning::PR hygiene: {flagged} of {len(nodes)} open pull requests miss a "
               "per-PR duty (report only; docs/handoffs/README.md).")
     except Exception as exc:  # report only: never fail the classification run
         print(f"::warning::PR hygiene report skipped ({type(exc).__name__}).")
+    if project is None:
+        return
+    try:
+        nodes = list(open_content(token, repo, "issues", ISSUE_HYGIENE_QUERY))
+        flagged = print_hygiene("Issue", nodes, lambda n: issue_hygiene(n, project))
+        print(f"::warning::Issue hygiene: {flagged} of {len(nodes)} open issues miss a "
+              "metadata duty (report only; Project governance of 17 December 2026).")
+    except Exception as exc:  # report only: never fail the classification run
+        print(f"::warning::Issue hygiene report skipped ({type(exc).__name__}).")
 
 
 def graphql(token, query, variables):
@@ -572,7 +672,7 @@ def main():
     except (RuntimeError, error.URLError, KeyError, TypeError) as exc:
         print(f"Project classification failed: {exc}", file=sys.stderr)
         code = 1
-    report_hygiene(token, args.repository)
+    report_hygiene(token, args.repository, args.project)
     return code
 
 
