@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Cold reopen of ordinary Materiaal, or opt-in packaged product UI persistence."""
+"""Cold reopen of ordinary Materiaal, or opt-in packaged product UI persistence.
+
+Settings profiles (676-sector volume grant, #1198 part D) also turn reduced
+motion off through the ordinary Settings UI in boot 1 and require boot 2's
+shell to show that record, read back by the settings service from domain 2."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +21,7 @@ import uuid
 import materiaal_cold as cold
 from product_serial import normalise_serial
 import run_materiaal_preview as preview
+import run_settings as settings_oracle
 from soak_check import soak_check
 import volume_disk
 
@@ -26,10 +31,47 @@ PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "nativ
 PRODUCT_TEXT = b"baryon 2026"
 PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
 PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
-PRODUCT_INPUTS = (
+PRODUCT_BASE = (
     "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "OVMF_CODE.fd",
-    "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom", "volume.empty.img",
+    "OVMF_VARS.template.fd", "volume.empty.img",
 )
+# Two bundle formats, recognised only by their complete marker sets; anything else fails closed.
+# The SeaBIOS format predates the OVMF-only package (docs/legal/j20-d2-distribution-repair.md). It is
+# accepted here only to evaluate an existing candidate locally (FR-R02 C6), never to build or ship one.
+OVMF_ONLY, LEGACY_SEABIOS = "ovmf-only", "legacy-seabios"
+FIRMWARE_FILES = {
+    OVMF_ONLY: ("licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt"),
+    LEGACY_SEABIOS: ("bios-256k.bin", "VGA.rom"),
+}
+VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=16,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
+PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
+# Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
+# the SET1 value of the record its shell shows from a service reply, with these flags.
+SETTINGS_SHOWN, SETTINGS_DEFAULTED = 1 << 40, 1 << 41
+SETTINGS_OBJECTS = tuple(volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + slot for slot in range(2))
+# Service defaults (System theme, 100 %, reduced motion on) shown from a blank domain 2,
+# and the record the Motion control then saves: the shell has no System theme, so Dark.
+SETTINGS_DEFAULT = settings_oracle.settings_value(0, True, 100)
+SETTINGS_MOTION_OFF = settings_oracle.settings_value(2, False, 100)
+SETTINGS_BOOT_1 = (SETTINGS_DEFAULT | SETTINGS_SHOWN | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF | SETTINGS_SHOWN)
+SETTINGS_BOOT_2 = (SETTINGS_MOTION_OFF | SETTINGS_SHOWN,)
+# Desktop F3 search "ins" opens Settings; Tab/Enter reach Accessibility, then its Motion control
+# (pinned by sdk/examples/window-session/tests/settings_client.rs).
+SETTINGS_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 5, "ret")
+SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
+
+
+def bundle_firmware(names) -> str:
+    """The one firmware format whose markers are all present while no marker of the other format is."""
+    names = set(names)
+    markers = {fmt: names & set(files) for fmt, files in FIRMWARE_FILES.items()}
+    if "licenses/SeaBIOS-COPYRIGHT" in names:
+        markers[LEGACY_SEABIOS].add("licenses/SeaBIOS-COPYRIGHT")
+    matches = [fmt for fmt, files in FIRMWARE_FILES.items()
+               if markers[fmt] >= set(files) and not any(markers[other] for other in markers if other != fmt)]
+    if len(matches) != 1:
+        raise ValueError("Product bundle firmware format is unknown, incomplete or mixed")
+    return matches[0]
 
 
 def validate_product_bundle(directory: Path, *, expected_source: str, manifest_sha256: str,
@@ -70,11 +112,14 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
         raise ValueError("Five-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
     files = manifest.get("files")
-    if not isinstance(files, dict) or not set(PRODUCT_INPUTS) <= files.keys() or not 7 <= len(files) <= 256:
+    if not isinstance(files, dict):
+        raise ValueError("Product manifest lacks a bounded file inventory")
+    required = PRODUCT_BASE + FIRMWARE_FILES[bundle_firmware(files)]
+    if not set(required) <= files.keys() or not len(required) <= len(files) <= 256:
         raise ValueError("Product manifest lacks a bounded file inventory")
     if manifest["kernel_feature"] == "native-window-session-apps" and "licenses/image-codec-NOTICE.md" not in files:
         raise ValueError("Photos requires the image-codec notice")
-    if {name for name in files if name.startswith("esp/")} != set(PRODUCT_INPUTS[:2]):
+    if {name for name in files if name.startswith("esp/")} != set(PRODUCT_BASE[:2]):
         raise ValueError("Product ESP contains an unreviewed loadable path")
     names, total = set(), 0
     for relative, item in files.items():
@@ -104,7 +149,8 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     if (files["esp/kernel.elf"]["sha256"] != kernel_sha256
             or files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"] != loader_sha256):
         raise ValueError("Product executable differs from its explicit pin")
-    if (directory / "volume.empty.img").read_bytes() != volume_disk.empty_image_bytes():
+    if ((directory / "volume.empty.img").read_bytes()
+            != volume_disk.empty_image_bytes(volume_disk.scope_for(manifest["kernel_feature"]))):
         raise ValueError("Product volume is not the canonical empty disposable image")
     return manifest
 
@@ -183,12 +229,57 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
 
 
-def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes) -> dict:
+def settings_markers(raw: bytes) -> tuple[list[int], int]:
+    """(SHOWN words in order, last SERVED count) from complete serial lines."""
+    text = _product_serial(raw).decode("utf-8", "strict")
+    shown, served = [], 0
+    for line in text.split("\n")[:-1]:
+        match = SETTINGS_LINE.fullmatch(line.removesuffix("\r"))
+        if match and match[1] == "SHOWN":
+            shown.append(int(match[2]))
+        elif match:
+            served = int(match[2])
+    return shown, served
+
+
+def settings_progress(raw: bytes, expected: tuple[int, ...]) -> int:
+    """How many `expected` records the shell has shown, in order. Zero (not yet answered,
+    or a restarted compositor) and repeats are ignored; any other record fails."""
+    seen = []
+    for word in settings_markers(raw)[0]:
+        if word and (not seen or seen[-1] != word):
+            seen.append(word)
+    if seen != list(expected[:len(seen)]):
+        raise ValueError("Product shell showed an unexpected settings record (defaults are not a read-back)")
+    return len(seen)
+
+
+def verify_settings_disk(state: dict, expected: int, previous: dict | None = None) -> dict:
+    """Domain 2 of a soak_check state: one settings-core record pair holding `expected`,
+    no other domain-2 object, and (given the previous boot's state) no change at all."""
+    objects = state["objects"]
+    if len(objects) != volume_disk.ALL_OBJECTS:
+        raise ValueError("Product disk has no v4 table with domain 2")
+    system = objects[volume_disk.OBJECTS:]
+    if any(item["present"] for item in system if item["object"] not in SETTINGS_OBJECTS):
+        raise ValueError("Product domain 2 holds an object other than the settings slots")
+    slots = [settings_oracle.slot_bytes(state, obj) for obj in SETTINGS_OBJECTS]
+    generation, value, status = settings_oracle.expected_recovery(slots)
+    if status or value != expected:
+        raise ValueError("Product domain-2 settings record differs from the confirmed UI change")
+    if previous is not None and system != previous["objects"][volume_disk.OBJECTS:]:
+        raise ValueError("Product domain-2 settings changed without a settings change")
+    return {"objects": list(SETTINGS_OBJECTS), "record_generation": generation, "value": value,
+            "slots": [settings_oracle.decode_record(raw)[0] for raw in slots]}
+
+
+def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes,
+                        scope: int = volume_disk.VOLUME_SECTORS) -> dict:
     if (not isinstance(ack, dict) or any(type(value) is not int for value in ack.values())
             or ack != {"count": 1, "object": 0, "length": len(expected)}):
         raise ValueError("Product ACK does not describe the ordinary UI save")
     state = soak_check(raw, previous, [{"object": 0, "length": len(expected),
-                                       "content_sum": volume_disk.fnv(expected)}])
+                                       "content_sum": volume_disk.fnv(expected)}], scope)
     item = state["objects"][0]
     if (bytes.fromhex(item["versions"][0]["content_hex"]) != expected
             or item["revision"] <= previous["objects"][0]["revision"]
@@ -307,6 +398,12 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
     try:
         manifest = validate_product_bundle(bundle, **pins)
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
+        scope = volume_disk.scope_for(manifest["kernel_feature"])
+        settings = scope == volume_disk.VOLUME_SECTORS_V4
+        report["settings_scope"] = ("Settings profile: boot 1 turns reduced motion off through the ordinary "
+                                    "Settings UI and the service saves it in volume domain 2; boot 2's shell "
+                                    "shows that record before input" if settings else "No settings service")
+        report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
         for name, digest in frozen.items():
@@ -338,11 +435,13 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10).strip(),
             runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
                 "run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
-                "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py")},
+                "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
+                "run_settings.py", "run_volume.py")},
         )
         empty = (directory / "volume.empty.img").read_bytes()
         preview.publish(directory / "volume.img", empty)
-        previous = soak_check(empty, None, [])
+        previous = soak_check(empty, None, [], scope)
+        settings_state = None
         implementation_hash = None
         for boot_number, expected in ((1, PRODUCT_TEXT), (2, PRODUCT_TEXT + b"x")):
             boot = directory / f"boot-{boot_number}"
@@ -357,7 +456,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 qemu, "-L", ".", "-machine", report["machine"], "-accel", "tcg,thread=single",
                 "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none",
                 "-monitor", "none", "-serial", f"file:boot-{boot_number}/serial.txt", "-nic", "none",
-                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom", "-qmp", "stdio",
+                "-no-reboot", "-device", VGA_DEVICE[firmware], "-qmp", "stdio",
                 "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
                 "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
@@ -428,6 +527,11 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     if product_acks(observe()):
                         raise ValueError("Product reported a save before user input")
                     screenshot("ready")
+                    if settings and boot_number == 2:
+                        # Read back from domain 2 before any input; defaults fail.
+                        while not settings_progress(observe(), SETTINGS_BOOT_2):
+                            pause(0.05)
+                        entry["settings_shown_s"] = time.monotonic() - start
                     if boot_number == 1:
                         keys("ret")
                         pause(0.5)
@@ -463,6 +567,21 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     entry["confirmed_s"] = time.monotonic() - start
                     pause(0.25)
                     screenshot("saved")
+                    if settings and boot_number == 1:
+                        # A change while the boot GET is in flight would be dropped.
+                        while settings_progress(observe(), SETTINGS_BOOT_1) < 1:
+                            pause(0.05)
+                        served = settings_markers(observe())[1]
+                        if settings_progress(observe(), SETTINGS_BOOT_1) != 1:
+                            raise ValueError("Product settings changed before the settings input")
+                        entry["settings_input_s"] = time.monotonic() - start
+                        for code in SETTINGS_KEYS:
+                            keys(code)
+                        while (settings_progress(observe(), SETTINGS_BOOT_1) < 2
+                               or settings_markers(observe())[1] <= served):
+                            pause(0.05)
+                        entry["settings_confirmed_s"] = time.monotonic() - start
+                        pause(0.25)
                     control.command("quit")
                     entry["raw_qemu_exit"] = process.wait(timeout=max(0.1, deadline - time.monotonic()))
                 if entry["raw_qemu_exit"] != 0 or time.monotonic() >= deadline:
@@ -470,13 +589,20 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 serial = preview.read_serial(boot / "serial.txt")
                 if not product_ready(serial, viewer=viewer) or product_acks(serial, final=True) != acks:
                     raise ValueError("Product final serial changed readiness or confirmed saves")
+                expected_shown = SETTINGS_BOOT_1 if boot_number == 1 else SETTINGS_BOOT_2
+                if settings and settings_progress(serial, expected_shown) != len(expected_shown):
+                    raise ValueError("Product final serial lacks the shown settings record")
                 disk_path = preview.private_path(directory / "volume.img", regular=True)
                 if disk_path.stat().st_size != len(empty):
                     raise ValueError("Product writable disk size changed")
                 disk = disk_path.read_bytes()  # Never read the mutable image while QEMU is running.
                 preview.publish(boot / "volume.after.img", disk)
-                previous = verify_product_disk(disk, previous, acks[0], expected)
+                previous = verify_product_disk(disk, previous, acks[0], expected, scope)
                 preview.publish_json(boot / "disk-check.json", previous)
+                if settings:
+                    entry["settings_disk"] = verify_settings_disk(previous, SETTINGS_MOTION_OFF, settings_state)
+                    entry["settings_shown"] = list(expected_shown)
+                    settings_state = previous
                 entry.update(passed=True, save_ack=acks[0], disk_after_sha256=hashlib.sha256(disk).hexdigest(),
                              content_sha256=hashlib.sha256(expected).hexdigest(), exact_content_hex=expected.hex(),
                              generation=previous["generation"], unrelated_objects_unchanged=True)
@@ -512,7 +638,8 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
             raise ValueError("Product bundle, runner, emulator or cold disk binding changed")
         if time.monotonic() >= deadline:
             raise TimeoutError("Product final verification exceeded the shared deadline")
-        report.update(passed=True, independent_disk_verification=True, ordinary_ui_reopen_verified=True)
+        report.update(passed=True, independent_disk_verification=True, ordinary_ui_reopen_verified=True,
+                      settings_domain2_verified=settings)
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
         raise

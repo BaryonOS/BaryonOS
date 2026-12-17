@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -22,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-window-session-${{ github.ref }}
+  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
+  group: native-window-session-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -182,7 +183,7 @@ jobs:
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 7
       matrix:
         include:
           - leg: native-scale1
@@ -219,6 +220,18 @@ jobs:
             probe_feature: native-window-session-hidpi-probe
             proof: native-window-switcher-scale2-proof
             timeout: 45 # 1800 s harness + 15 min
+          - leg: leaf-loss
+            mode: leaf-loss
+            scale: 1
+            probe_feature: native-window-session-probe
+            proof: native-window-leaf-loss-proof
+            timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback; 96.4 s on local TCG, #1195)
+          - leg: qsim
+            mode: qsim
+            scale: 1
+            probe_feature: native-window-session-qsim
+            proof: native-window-qsim-proof
+            timeout: 30 # 900 s harness + 15 min (FR-L04 desktop launcher, #1197)
     env:
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}
@@ -335,6 +348,42 @@ jobs:
               digest = hashlib.file_digest(image, "sha256").hexdigest()
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "native-volume.sha256").write_text(
               digest + "  " + volume.relative_to(Path.cwd()).as_posix() + "\n")
+          PY
+      - name: Lost-reply leaf fallback, peer input and lock/unlock (#589)
+        id: leaf-loss-gate
+        if: ${{ matrix.mode == 'leaf-loss' }}
+        # Same cargo pixel oracles as the native gate (--clipboard --workspace); scale 1 only.
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
+        run: |
+          python3 -B -u tools/run_window_session.py --clipboard --workspace --leaf-loss --scale "$NOS_WINDOW_SCALE" --timeout 1800 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/leaf-loss-gate.txt"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json").read_text())
+          assert report["passed"] is True and report["native_gate"] is True
+          assert report["leaf_loss_requested"] is True and report["leaf_loss_gate"] is True
+          assert report["clipboard_requested"] is True and report["workspace_requested"] is True
+          assert report["trusted_lock_gate"] is True
+          assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
+          assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
+          assert report["scale"] == 1
+          PY
+      - name: Two local simulator jobs from the native desktop launcher (FR-L04)
+        id: qsim-gate
+        if: ${{ matrix.mode == 'qsim' }}
+        run: |
+          python3 -B -u tools/run_window_qsim.py --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/qsim-gate.txt"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "native-window-qsim-result.json").read_text())
+          # This harness ends with LOCK and an S5 power-off, so QEMU exits 0 (check_keylock_shutdown).
+          assert report["passed"] is True and report["raw_qemu_exit"] == 0
+          assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"
+          assert len(report["observed"]) == 2
           PY
       - name: Native material names, collections, search and revision recovery
         # Library walkthrough and cold parent are 100%-profile gates.
@@ -519,10 +568,17 @@ jobs:
                                "library-readonly": (1, "library-readonly"),
                                "library-readonly-mode": (1, "library-readonly-mode")},
                    "switcher-scale1": {"primary": (1, "switcher")},
-                   "switcher-scale2": {"primary": (2, "switcher")}}[leg]
+                   "switcher-scale2": {"primary": (2, "switcher")},
+                   "leaf-loss": {"primary": (1, "leaf-loss")},
+                   "qsim": {"primary": (1, "qsim")}}[leg]
           if any(expected_scale != scale for expected_scale, _ in plans.values()):
               raise SystemExit("Leg scale differs from its proof plan: " + leg)
           def mode(report):
+              # The FR-L04 harness writes its own report: no scale or commit, a source fingerprint instead.
+              if report.get("kernel_feature") == "native-window-session-qsim":
+                  return "qsim"
+              if report.get("leaf_loss_requested") is True:
+                  return "leaf-loss"
               if report.get("readonly_requested") is True:
                   # A client-mode run also requests read-only; tell the two leaves apart.
                   if report.get("readonly_mode_requested") is True:
@@ -543,15 +599,25 @@ jobs:
                            if expected_mode.startswith("library-readonly") else leg)
               for path in sorted((root / "build/window-session-ci" / directory / "run").glob("window-*/result.json")):
                   if (path.is_symlink() or path.parent.is_symlink()
-                          or not re.fullmatch(r"window-[0-9a-f]{32}", path.parent.name)
+                          or not re.fullmatch(r"window-(qsim-)?[0-9a-f]{32}", path.parent.name)
                           or not path.resolve().is_relative_to(root)
                           or path.stat().st_size > 4 * 1024 * 1024):
                       raise SystemExit("Unsafe or oversized native proof path: " + str(path))
                   report = json.loads(path.read_text())
-                  if mode(report) != expected_mode or report.get("scale") != expected_scale:
+                  if mode(report) != expected_mode:
                       continue
-                  if (report.get("source_commit") != os.environ["GITHUB_SHA"]
-                          or Path(report["run_directory"]).resolve() != path.parent.resolve()):
+                  if expected_mode == "qsim":
+                      # No commit in this report: bind it through the leg's manifest and the
+                      # checkout's source record, which names GITHUB_SHA.
+                      manifest = json.loads((root / "build/window-session-ci" / leg / "manifest.json").read_text())
+                      source = json.loads((root / "build/window-session-ci/evidence/source.json").read_text())
+                      bound = (source["source_commit"] == os.environ["GITHUB_SHA"]
+                               and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])
+                  elif report.get("scale") != expected_scale:
+                      continue
+                  else:
+                      bound = report.get("source_commit") == os.environ["GITHUB_SHA"]
+                  if not bound or Path(report["run_directory"]).resolve() != path.parent.resolve():
                       raise SystemExit("Native proof source or run directory differs: " + str(path))
                   matches.append(path.parent.relative_to(root).as_posix())
               if len(matches) > 1:
@@ -674,10 +740,11 @@ jobs:
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/generator.log
             build/window-session-ci/${{ matrix.leg }}/window-fixture-*/*.ppm
 
-  # Advisory KVM twin of the native-scale2 leg (PDCA cycle 2, #494; interface agreed with
-  # Specialist R on 2 December 2026). Same invocation, image, harness flags and deadline as the
-  # TCG leg; only the QEMU accelerator (kvm) differs. TCG stays the acceptance gate: this job is not
-  # required, is not a needs of normal-and-package, and its result never replaces native-scale2.
+  # Required KVM twin of the native-scale2 leg (PDCA cycle 2, #494; interface agreed with
+  # Specialist R on 2 December 2026; required by owner decision of 16 December 2026). Same
+  # invocation, image, harness flags and deadline as the TCG leg; only the QEMU accelerator (kvm)
+  # differs. Both run in parallel and merge-hold requires both: TCG stays the authoritative
+  # acceptance gate, this job is not a needs of normal-and-package and never replaces native-scale2.
   # Without a usable /dev/kvm it fails closed as kvm-unavailable, never as a pass or a silent TCG run.
   native-window-session-kvm:
     name: native-window-session-kvm (native-scale2)
@@ -738,7 +805,7 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
         run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
-      - name: Native-scale2 invocation under KVM (advisory)
+      - name: Native-scale2 invocation under KVM (required twin)
         # Only the host pixel oracles use Cargo test here. The guest was built in the previous step.
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: '1'
@@ -870,16 +937,19 @@ jobs:
             build/window-session-ci/readonly-compile/logs/
 
   normal-and-package:
-    # Normal profiles are built and packaged only after every host, native and
-    # read-only gate passed. Packaging reads only this job's normal build
-    # directory; it never sees the fault-injection probe image.
-    needs: [host-checks, native-window-session, readonly-compile]
+    # Normal profiles are built and packaged after the host and read-only gates, in
+    # parallel with the native legs (owner decision 16 Dec 2026, #494): packaging
+    # reads only this job's normal build directory, never the fault-injection probe
+    # image or a leg's output, and package distribution is paused (docs/CI-EVIDENCE.md).
+    # Every native leg stays its own required check, so a failed leg still blocks the merge.
+    needs: [host-checks, readonly-compile]
     # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}
+    if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}
     runs-on: ubuntu-24.04
     # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
     # Main #998 includes the separate C4 resolve gate (600 s) in this budget.
-    # Keep it alongside the product smoke and two-boot cold UI check (180 s).
+    # Keep it alongside the product smoke, two-boot cold UI check (180 s) and the
+    # VM-FR swTPM boot (about 15 s locally; --timeout 300 in an 8-minute step).
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -933,6 +1003,9 @@ jobs:
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          # swTPM backs the VM-FR product boot below.
+          swtpm: 'true'
       - name: Ubuntu emulator package diagnostics
         if: ${{ runner.os == 'Linux' }}
         shell: bash
@@ -950,12 +1023,21 @@ jobs:
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
-      - name: Build the normal window session only after native acceptance
+      - name: Build the normal window session after the host and read-only gates
         env:
           CARGO_NET_OFFLINE: 'true'
         # Separate jobs retain the probe manifest and every tested input.
         # Packaging never substitutes the fault-injection probe image.
         run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_NORMAL_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/normal-build.txt"
+      - name: Release-image gate R-1, R-2 and R-4 on the product ESP
+        if: ${{ success() && matrix.scale == 1 }}
+        # Owner decision A-GATE (17 Dec 2026): blocking for the release image; pull-request runs only report.
+        # --esp runs R-1, R-2 and the OVMF half of R-4 (R-3 and QEMU/SeaBIOS are package checks);
+        # a missing or empty ESP fails in both modes, an unreadable file is a finding that fails when enforced.
+        run: |
+          enforce=()
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
+          python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-image-gate.md"
       - name: Allow unprivileged user namespaces for the network boot smoke
         if: ${{ success() && matrix.scale == 1 }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04
@@ -1002,12 +1084,8 @@ jobs:
             --output "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" \
             --ovmf-code "$OS_OVMF_CODE" \
             --ovmf-vars "$OS_OVMF_VARS" \
-            --seabios-bios /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             --ovmf-license /usr/share/doc/ovmf/copyright \
-            --seabios-license /usr/share/doc/seabios/copyright \
             --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" \
-            --seabios-version "$(dpkg-query -W -f='${Version}' seabios)" \
             2>&1 | tee "$CI_EVIDENCE_DIR/package.json"
           sha256sum "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" > "$CI_EVIDENCE_DIR/package.sha256"
       - name: Cold reopen the packaged product through its ordinary UI
@@ -1117,6 +1195,18 @@ jobs:
                   raise ValueError("Product cold result is missing, unbound or failed")
               print("Packaged product cold UI evidence:", cold_build / "product-cold-result.json")
           PY_PRODUCT_COLD
+      - name: Boot the same product image on the VM-FR machine shape with a swTPM
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 8
+        # CI-PCOV slice 2, after packaging so a flake here cannot block the bundle:
+        # pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB and a CRB TPM on a
+        # fresh swtpm. Emulated, not hardware; 8 GiB waits for measured runner headroom.
+        run: |
+          python3 -B -u tools/run_window_session_net.py --timeout 300 \
+            --machine-shape vm-fr --tpm swtpm-crb \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke-vm-fr.txt"
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -1142,6 +1232,7 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
@@ -1151,6 +1242,7 @@ jobs:
             build/window-session-ci/evidence/
             build/window-session-ci/normal/manifest.json
             build/window-session-ci/normal/window-session-net-report.json
+            build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/net-resolve/manifest.json

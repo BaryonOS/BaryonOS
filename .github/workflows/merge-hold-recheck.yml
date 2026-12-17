@@ -28,6 +28,7 @@ on:
       - FR-I01 joint native system acceptance
       - K05 process management acceptance
       - M6e scalable volume acceptance
+      - Milestone acceptance regression
       - NAS host, target and native normal/cold checks
       - Native ACPI S5 poweroff (H05 step)
       - Native CMOS RTC acceptance
@@ -45,6 +46,7 @@ on:
       - Security alert summary
       - Storage resilience acceptance
       - Windows QEMU native Materiaal test bundle
+      - reproducibility
     types: [in_progress, completed]
     # Main-push activities cannot affect a pull request hold; filter them before
     # GitHub creates a skipped re-check job. Merge-queue refs use gh-readonly-queue/.

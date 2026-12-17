@@ -2,11 +2,11 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Native M6e volume service. It owns exactly one scoped block capability
-//! and two kernel-bound ingress endpoints; the endpoint a request arrives on
-//! is its only domain authority. All volume policy lives in `volume-core`.
+//! and two (three with the system domain) kernel-bound ingress endpoints; the
+//! endpoint a request arrives on is its only domain authority. All volume policy lives in `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("volume-service is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("volume-service is only for the Baryon OS x86_64-unknown-none target");
 
 mod disk;
 mod support;
@@ -90,7 +90,9 @@ use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
     WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
-use volume_core::{service::Service, upload, wire, Status};
+use volume_core::{
+    service::Service, table::Table, upload, wire, Status, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+};
 
 fn evidence(service: &Service) {
     let c = service.counters;
@@ -117,8 +119,15 @@ fn evidence(service: &Service) {
 // they stay on the private stack under every request, and with the S09 L2
 // install session linked in the deepest commit path then overflows it.
 #[inline(never)]
-fn recover(epoch: u64, read_only: bool, disk: &mut NativeDisk) -> Result<Service, Status> {
-    Service::recover(epoch, read_only, disk)
+fn recover(service: &mut Service, disk: &mut NativeDisk, sectors: u64) -> Result<(), Status> {
+    service.mount_scoped(disk, sectors)
+}
+
+// Out of line for the same reason: the empty table argument stays in this
+// short-lived frame instead of the serving frame.
+#[inline(never)]
+fn fresh(epoch: u64, read_only: bool) -> Service {
+    Service::new(epoch, Table::EMPTY, read_only)
 }
 
 fn startup_error(code: Status) -> ! {
@@ -168,34 +177,55 @@ pub extern "C" fn _start() -> ! {
         _ => startup_error(Status::Invalid),
     };
     let device = BlockDevice::from_handle(handle(support::word(48)));
+    // Optional third ingress for the system domain (desktop settings, #1198):
+    // words 144 receive, 152 reply send and 184 client PID, all zero = absent.
+    let system = [support::word(144), support::word(152), support::word(184)];
+    let ingresses = if system == [0; 3] { 2 } else { 3 };
+    // Absent, the second ingress's words fill the unused third entry.
+    let at = |third: u64, second: u64| support::word(if ingresses == 3 { third } else { second });
     let roots = [
         ReceiveEndpoint::from_handle(handle(support::word(56))),
         ReceiveEndpoint::from_handle(handle(support::word(80))),
+        ReceiveEndpoint::from_handle(handle(at(144, 80))),
     ];
     let conditions = roots.map(WaitCondition::receive);
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
+        SendEndpoint::from_handle(handle(at(152, 72))),
     ];
-    let clients = [support::word(160), support::word(168)];
-    if epoch == 0 || clients.contains(&0) || clients[0] == clients[1] {
+    let clients = [support::word(160), support::word(168), at(184, 168)];
+    if epoch == 0
+        || clients.contains(&0)
+        || clients[0] == clients[1]
+        || ingresses == 3 && clients[2] == clients[0]
+        || ingresses == 3 && clients[2] == clients[1]
+    {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
     let mut disk = NativeDisk { device };
-    // Borrow the service inside the Result: moving it out keeps a second
-    // ~20 KiB copy in this frame for the whole life of the process.
-    let mut recovered = recover(epoch, read_only, &mut disk);
-    let service = match &mut recovered {
-        Ok(service) => service,
-        Err(error) => startup_error(*error),
+    // Recover in place: a returned `Service` would cost a second copy of it
+    // on the 64 KiB stack, under every request the process serves.
+    let mut service = fresh(epoch, read_only);
+    // A third ingress means the v4 scope: an unmarked volume must then be
+    // zero through the private pool and the extension too.
+    let sectors = if ingresses == 3 {
+        VOLUME_SECTORS_V4
+    } else {
+        VOLUME_SECTORS
     };
+    if let Err(error) = recover(&mut service, &mut disk, sectors) {
+        startup_error(error);
+    }
+    let service = &mut service;
     serve(
         service,
         &mut disk,
         ServeContext {
             epoch,
             idle_wait,
+            ingresses,
             roots,
             conditions,
             replies,
@@ -208,10 +238,11 @@ pub extern "C" fn _start() -> ! {
 struct ServeContext {
     epoch: u64,
     idle_wait: bool,
-    roots: [ReceiveEndpoint; 2],
-    conditions: [WaitCondition; 2],
-    replies: [SendEndpoint; 2],
-    clients: [u64; 2],
+    ingresses: usize,
+    roots: [ReceiveEndpoint; 3],
+    conditions: [WaitCondition; 3],
+    replies: [SendEndpoint; 3],
+    clients: [u64; 3],
     fault: fault::Arm,
 }
 
@@ -222,6 +253,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
     let ServeContext {
         epoch,
         idle_wait,
+        ingresses,
         roots,
         conditions,
         replies,
@@ -233,7 +265,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
     support::put(192, 1);
     loop {
         let mut received_any = false;
-        for domain in 0..2 {
+        for domain in 0..ingresses {
             tick();
             let message = match native::receive(roots[domain]) {
                 Ok(message) => {
@@ -313,7 +345,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(Status::Protocol));
-            if let Err(error) = native::ipc_wait(&conditions, deadline) {
+            if let Err(error) = native::ipc_wait(&conditions[..ingresses], deadline) {
                 startup_error(status(error));
             }
         } else {

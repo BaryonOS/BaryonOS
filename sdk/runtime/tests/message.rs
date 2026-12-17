@@ -53,6 +53,8 @@ fn known_rights_do_not_allow_unknown_permission_bits() {
     );
     assert_eq!(Rights::ARTIFACT_FILL.bits(), capability_core::ARTIFACT_FILL);
     assert_eq!(Rights::AUDIO.bits(), capability_core::AUDIO);
+    assert_eq!(Rights::ASSIST_READ.bits(), capability_core::ASSIST_READ);
+    assert_eq!(Rights::ASSIST_ACT.bits(), capability_core::ASSIST_ACT);
 }
 
 #[test]

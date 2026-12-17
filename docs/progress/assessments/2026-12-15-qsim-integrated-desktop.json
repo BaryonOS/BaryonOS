@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "42fa46523a415ed21b3daca2197877dfab9ec967",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 native simulator jobs on the integrated desktop",
+  "previous_score": 46,
+  "summary": "Two isolated jobs completed in 84 and 81 ticks. Early exit, failure and expiry each failed normal acceptance and passed the separate retirement check with a live session. The opt-in virtual machine profile does not establish default desktop availability, physical QPU support or full acceptance."
+}

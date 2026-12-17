@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -22,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-power-${{ github.ref }}
+  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
+  group: native-power-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -185,6 +186,43 @@ jobs:
           python3 -B tools/preflight.py --strict
           python3 -B -m unittest discover -s tests -p test_system_harness.py
           python3 -B -u tools/test_power_system.py
+      # The JSON summary alone loses the cause of an intermittent stage failure; the failed
+      # stage's guest serial log carries SYSTEM:ERROR:SLOT/STEP just before SYSTEM:FAIL.
+      - name: Locate the failed stage's guest serial log
+        id: power-failed-serial
+        if: ${{ failure() }}
+        run: |
+          python3 -B - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          runs = (root / "build/power-system-gate/run").resolve()
+          report = Path(os.environ["NOS_BUILD_DIR"]) / "power-system-gate.json"
+          stages = json.loads(report.read_text()).get("stages", []) if report.is_file() else []
+          failed = [stage for stage in stages if stage.get("passed") is not True]
+          recorded = {str(stage.get("run_directory", "")) for stage in stages}
+          if failed:
+              candidates = [Path(str(failed[-1].get("run_directory", "")))]
+          else:
+              # A stage that raised out of run_system (S3 wake/QMP control) is never recorded;
+              # its partial serial.txt sits in the newest unrecorded run directory.
+              candidates = sorted((run for run in runs.glob("system-*") if str(run) not in recorded and not run.is_symlink()),
+                                  key=lambda run: run.stat().st_mtime)[-1:] if runs.is_dir() else []
+          serial = ""
+          for run in candidates:
+              log = run / "serial.txt"
+              # Only a generated run directory of this checkout; never a link or another path.
+              if (re.fullmatch(r"system-[a-z0-9-]+-[0-9a-f]{32}", run.name)
+                      and not run.is_symlink() and not log.is_symlink() and log.is_file()
+                      and log.resolve().parent.parent == runs):
+                  serial = log.resolve().relative_to(root).as_posix()
+          print("failed stage serial log: " + (serial or "none"))
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a") as target:
+              target.write("serial=" + serial + "\n")
+          PY
       - name: Preserve POWER-system gate report
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -192,5 +230,7 @@ jobs:
           job-status: ${{ job.status }}
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
           name: power-system-gate-report
-          path: build/power-system-gate/power-system-gate.json
+          path: |
+            build/power-system-gate/power-system-gate.json
+            ${{ steps.power-failed-serial.outputs.serial }}
           if-no-files-found: error

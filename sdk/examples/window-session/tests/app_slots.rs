@@ -205,6 +205,28 @@ fn key(physical: PhysicalKey, shift: bool) -> KeyboardEvent {
 }
 
 #[test]
+fn initial_backing_matches_the_app_palettes_before_any_tiles_arrive() {
+    use nieuw_os_graphics::theme;
+    let mut backing: Box<[u32; MAX_PIXELS]> =
+        vec![0; MAX_PIXELS].into_boxed_slice().try_into().unwrap();
+    for count in [2, 5] {
+        let scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3, 4, 5][..count]).unwrap();
+        backing.fill(0);
+        scene.initialize_backing(&mut backing);
+        for (index, window) in scene.windows[..count].iter().enumerate() {
+            let end = window.offset + (window.body.width * window.body.height) as usize;
+            let palette = match index {
+                0 | 1 => theme::ORBITAAL_DARK,
+                _ => theme::MATERIAAL,
+            };
+            assert!(backing[window.offset..end]
+                .iter()
+                .all(|&pixel| pixel == palette.background));
+        }
+    }
+}
+
+#[test]
 fn three_apps_have_distinct_owned_backing_at_every_supported_viewport() {
     for (width, height, scale) in DISPLAYS {
         let mut scene = Scene::with_apps(width, height, scale, &[11, 12, 13]).unwrap();

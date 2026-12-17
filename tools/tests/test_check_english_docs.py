@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Regression gate for issue #274: active Markdown stays English."""
 from pathlib import Path
 import os

@@ -1,0 +1,441 @@
+# Which build profile and QEMU machine today's CI gates use for each accepted criterion.
+# Read by tools/product_coverage.py; tools/tests/test_product_coverage.py pins every row
+# against the workflow, feature source and runner text. Declared, not inferred: when a
+# gate changes, update its row. Scope "partial" means the job re-runs only part of the
+# accepted evidence. manifest_checked says whether the runner refuses a build whose
+# manifest kernel_feature differs. feature_text replaces the literal feature check where the
+# source composes the feature name. Open product integration work: issue #1209.
+schema_version = 1
+
+[product]
+kernel_feature = "native-window-session-net"
+loader_feature = "desktop-mode"
+
+# docs/FULL-TEST-RELEASE.md, VM-FR. Devices, disk and GOP modes are not compared here.
+[vm_fr]
+machine = "pc-q35-8.2"
+cpu = "Nehalem-v1"
+smp = 1
+memory_mib = 8192
+
+[[row]]
+criterion = "K01"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (kernel)"
+runner = "tools/test.py"
+kernel_feature = "default"
+loader_feature = "none"
+feature_source = "tools/test.py"
+feature_text = ["normal = build()"]
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M1 driver; run_guest checks kernel and loader hashes, not the manifest feature"
+
+[[row]]
+criterion = "K02"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m2"
+loader_feature = "none"
+feature_source = "tools/test_milestones.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the full M2 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
+
+[[row]]
+criterion = "K03"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m3"
+loader_feature = "none"
+feature_source = "tools/test_milestones.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the full M3 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
+
+[[row]]
+criterion = "K04"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (isolation)"
+runner = "tools/test_milestones.py"
+kernel_feature = "milestone-m4"
+loader_feature = "none"
+feature_source = "tools/test_milestones.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the full M4 suite (test_milestones.py --through=m4); gate cases check kernel and loader hashes, not the manifest feature"
+
+[[row]]
+criterion = "K05"
+scope = "full"
+workflow = ".github/workflows/process-management.yml"
+job = "k05-native-supervisor"
+check = "k05-native-supervisor"
+runner = "tools/test_supervisor.py"
+kernel_feature = "native-supervisor"
+loader_feature = "none"
+feature_source = "tools/run_supervisor.py"
+machine_source = "tools/run_supervisor.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "K06"
+scope = "partial"
+workflow = ".github/workflows/native-smp.yml"
+job = "native-smp"
+check = "native-smp"
+runner = "tools/run_smp.py"
+kernel_feature = "native-smp"
+loader_feature = "none"
+machine_source = "tools/run.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = "1-9"
+memory_mib = 256
+note = "the accepted 50-run soak and case matrix run weekly on main (schedule) and on workflow_dispatch, not per pull request"
+
+[[row]]
+criterion = "K07"
+scope = "full"
+workflow = ".github/workflows/resource-pressure.yml"
+job = "k07-native"
+check = "k07-native"
+runner = "tools/test_resource_pressure.py"
+kernel_feature = "native-qsim,test-m4-quotas"
+loader_feature = "none"
+feature_source = "tools/test_resource_pressure.py"
+machine_source = "tools/run_qsim.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the test-m4-quotas leg runs through a gate case that does not check the manifest feature"
+
+[[row]]
+criterion = "S01"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (journal)"
+runner = "tools/test_m6b.py"
+kernel_feature = "milestone-m6b"
+loader_feature = "none"
+feature_source = "tools/test_m6b.py"
+machine_source = "tools/run_m6b.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the M6b driver; the M6a gate (tools/test_m6.py, 54 groups) re-runs in milestone-acceptance (writable)"
+
+[[row]]
+criterion = "S02"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (journal)"
+runner = "tools/test_m6b.py"
+kernel_feature = "milestone-m6b"
+loader_feature = "none"
+feature_source = "tools/test_m6b.py"
+machine_source = "tools/run_m6b.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M6b driver, including its fault cases and the M1 regression boot"
+
+[[row]]
+criterion = "S03"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (catalog)"
+runner = "tools/test_m6c.py"
+kernel_feature = "milestone-m6c"
+loader_feature = "none"
+feature_source = "tools/test_m6c.py"
+machine_source = "tools/run_m6c.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M6c driver, including the rename-cut cases; qemu-smoke still runs the normal case"
+
+[[row]]
+criterion = "S04"
+scope = "full"
+workflow = ".github/workflows/volume-acceptance.yml"
+job = "m6e"
+check = "m6e-native-volume"
+runner = "tools/test_volume.py"
+kernel_feature = "native-volume"
+loader_feature = "none"
+feature_source = "tools/run_volume.py"
+machine_source = "tools/run_volume.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "S05"
+scope = "full"
+workflow = ".github/workflows/volume-acceptance.yml"
+job = "m6e"
+check = "m6e-native-volume"
+runner = "tools/test_volume.py"
+kernel_feature = "native-volume"
+loader_feature = "none"
+feature_source = "tools/run_volume.py"
+machine_source = "tools/run_volume.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "S06"
+scope = "full"
+workflow = ".github/workflows/volume-acceptance.yml"
+job = "m6e"
+check = "m6e-native-volume"
+runner = "tools/test_volume.py"
+kernel_feature = "native-volume"
+loader_feature = "none"
+feature_source = "tools/run_volume.py"
+machine_source = "tools/run_volume.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "also runs mutate_volume.py (all mutants caught) and capture_volume.py (#1227)"
+
+[[row]]
+criterion = "S07"
+scope = "full"
+workflow = ".github/workflows/storage-resilience.yml"
+job = "s08"
+check = "s08-native-resilience"
+runner = "tools/test_storage_resilience.py"
+kernel_feature = "test-m6c-write-error"
+loader_feature = "none"
+feature_source = "tools/test_storage_resilience.py"
+feature_text = ['kernel_feature=f"test-m6c-{case}"', '"write-error"']
+machine_source = "tools/run_m6c.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "all 8 M6c fault cases and the M6b regression gate (#1227)"
+
+[[row]]
+criterion = "S08"
+scope = "full"
+workflow = ".github/workflows/storage-resilience.yml"
+job = "s08"
+check = "s08-native-resilience"
+runner = "tools/test_storage_resilience.py"
+kernel_feature = "test-m6c-recover"
+loader_feature = "none"
+feature_source = "tools/test_storage_resilience.py"
+machine_source = "tools/run_m6c.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "H01"
+scope = "full"
+workflow = ".github/workflows/milestone-acceptance.yml"
+job = "milestone-acceptance"
+check = "milestone-acceptance (device)"
+runner = "tools/test_m5.py"
+kernel_feature = "milestone-m5"
+loader_feature = "none"
+feature_source = "tools/test_m5.py"
+machine_source = "tools/run.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "the unchanged M5 driver; run_guest checks markers and exits, not the manifest feature"
+
+[[row]]
+criterion = "U01"
+scope = "full"
+workflow = ".github/workflows/native-window-session.yml"
+job = "native-window-session"
+check = "native-window-session (native-scale1)"
+runner = "tools/run_window_session.py"
+kernel_feature = "native-window-session-probe"
+loader_feature = "desktop-mode"
+machine_source = "tools/run_window_session.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "normal-and-package boots the product profile itself, but only as a startup smoke"
+
+[[row]]
+criterion = "U03"
+scope = "full"
+workflow = ".github/workflows/native-window-session.yml"
+job = "native-window-session"
+check = "native-window-session (library)"
+runner = "tools/run_window_session.py"
+kernel_feature = "native-window-session-probe"
+loader_feature = "desktop-mode"
+machine_source = "tools/run_window_session.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "write and cold legs boot the probe; the two read-only legs build test-window-session-readonly and test-window-session-readonly-mode on top of it"
+
+[[row]]
+criterion = "N01"
+scope = "full"
+workflow = ".github/workflows/net-broker-quality.yml"
+job = "native-network-service"
+check = "native-network-service"
+runner = "tools/run_network_service.py"
+kernel_feature = "native-net-service"
+loader_feature = "none"
+feature_source = "tools/run_network_service.py"
+machine_source = "tools/run_network_service.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "N02"
+scope = "full"
+workflow = ".github/workflows/net-broker-quality.yml"
+job = "native-network-slirp-faults"
+check = "native-network-slirp-faults"
+runner = "tools/run_network_dhcp.py"
+kernel_feature = "test-net-service-slirp-timeout"
+loader_feature = "none"
+feature_source = "tools/run_network_dhcp.py"
+feature_text = ['"test-net-service-" + case', 'SLIRP_TIMEOUT = "slirp-timeout"']
+machine_source = "tools/run_network_dhcp.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "advisory class in ci-impact; native-network-internet runs the internet case"
+
+[[row]]
+criterion = "B01"
+scope = "full"
+workflow = ".github/workflows/entropy-keys.yml"
+job = "b01-native-supervisor"
+check = "b01-native-supervisor"
+runner = "tools/test_keyring.py"
+kernel_feature = "native-keyring"
+loader_feature = "none"
+feature_source = "tools/run_keyring.py"
+machine_source = "tools/run_keyring.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "B03"
+scope = "full"
+workflow = ".github/workflows/signed-updates.yml"
+job = "b03-native-update"
+check = "b03-native-update"
+runner = "tools/test_update.py"
+kernel_feature = "native-update"
+loader_feature = "signed-boot-test"
+feature_source = "tools/build.py"
+machine_source = "tools/run_update.py"
+manifest_checked = false
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+note = "run_update.py binds the image by hash, not by manifest feature"
+
+[[row]]
+criterion = "A01"
+scope = "full"
+workflow = ".github/workflows/ci.yml"
+job = "qemu-smoke"
+check = "qemu-smoke"
+runner = "tools/run_sdk_app.py"
+kernel_feature = "native-sdk-app"
+loader_feature = "none"
+machine_source = "tools/run.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256
+
+[[row]]
+criterion = "L02"
+scope = "full"
+workflow = ".github/workflows/ci.yml"
+job = "qemu-smoke"
+check = "qemu-smoke"
+runner = "tools/run_qsim_job.py"
+kernel_feature = "native-qsim-job"
+loader_feature = "none"
+machine_source = "tools/run.py"
+manifest_checked = true
+machine = "pc-q35-8.2"
+cpu = "qemu64"
+smp = 1
+memory_mib = 256

@@ -16,10 +16,15 @@ CASES = (
     "write-timeout",
     "flush-timeout",
     "reset-timeout",
+    "bad-descriptor",
+    "used-write",
+    "used-flush",
     "full",
     "corrupt",
 )
 RECOVERABLE = tuple(case for case in CASES if case != "corrupt")
+# Every M6c fault case (tools/m6c_faults.py) must prove a controlled Unknown outcome.
+UNCERTAIN = tuple(case for case in CASES if case not in ("full", "corrupt"))
 
 
 def require(condition: bool, message: str) -> None:
@@ -50,7 +55,7 @@ def accepted_guest(report: dict, case: str, frozen: str, head: str) -> dict:
     require("M6C:SURVIVOR_PROGRESS:PASS" in stdout, f"{case}: peer progress missing")
     require("M6C:RESOURCES:PASS" in stdout, f"{case}: resource cleanup missing")
     require(report["disk_oracle"].get("passed") is True, f"{case}: disk oracle failed")
-    if case in ("write-error", "flush-error", "write-timeout", "flush-timeout", "reset-timeout"):
+    if case in UNCERTAIN:
         require(report.get("outcome_marker_passed") is True, f"{case}: uncertainty proof failed")
         require("M6C:OUTCOME:UNKNOWN" in stdout, f"{case}: missing Unknown")
         require("M6C:NO_REPLAY:PASS" in stdout, f"{case}: replay detected")
@@ -164,8 +169,8 @@ def main() -> int:
                 )
                 report["recoveries"].append(recovery)
                 save_json(result_path, report)
-        require(report["real_vm_invocations"] == 13, "expected exactly 13 VM invocations")
-        require(len(report["cases"]) == 7 and len(report["recoveries"]) == 6, "case coverage incomplete")
+        require(report["real_vm_invocations"] == 19, "expected exactly 19 VM invocations")
+        require(len(report["cases"]) == 10 and len(report["recoveries"]) == 9, "case coverage incomplete")
         require(git_head() == head and source_hash() == frozen, "source moved after gate")
         report.update(status="completed", passed=True)
     except Exception as exc:

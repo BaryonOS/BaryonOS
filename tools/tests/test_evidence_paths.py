@@ -310,7 +310,7 @@ class TreeAndCli(unittest.TestCase):
             (tree / "0-normal").mkdir(parents=True)
             report = tree / "0-normal" / "result.json"
             report.write_text(json.dumps({"run_directory": LINUX_ROOT + "/build/run/a"}))
-            os.chmod(report, 0o640)
+            os.chmod(report, 0o600)
             link = tree / "link.txt"
             link.symlink_to(outside)
             before = report.read_bytes()
@@ -322,7 +322,7 @@ class TreeAndCli(unittest.TestCase):
             result = ep.scrub_tree(tree, scrubber)
             self.assertEqual(result.changed, ["0-normal/result.json"])
             self.assertEqual(json.loads(report.read_text())["run_directory"], "<repo>/build/run/a")
-            self.assertEqual(report.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(report.stat().st_mode & 0o777, 0o600)
             self.assertEqual(outside.read_text(), LINUX_HOME + "\n")
             link.symlink_to(outside)
             with self.assertRaises(ValueError):

@@ -27,9 +27,13 @@ on:
         description: 'DIAGNOSTIC ONLY: boots per case'
         type: string
         default: '50'
+  # Weekly re-run of the accepted K06 evidence (the 50-run soak and the case matrix) on
+  # main; per pull request only part of it runs. Standard runner, public repository.
+  schedule:
+    - cron: '41 2 * * 0'
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -42,7 +46,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-smp-${{ github.ref }}
+  # A push gets its own group per commit: GitHub keeps one pending run per group, so a shared
+  # main group would still drop a queued main run (#494).
+  group: native-smp-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'schedule' || '' }}
   # Never cancel evidence for an earlier main commit; only superseded PR heads.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -91,7 +97,7 @@ jobs:
 
   native-smp:
     needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}
     runs-on: ubuntu-24.04
     # 16 min 16 s on ed05150; the ADR-082 fixtures add five builds and boots.
     timeout-minutes: 30
@@ -292,7 +298,7 @@ jobs:
 
   smp-environment-probe:
     name: SMP Ubuntu 26.04 and K07 probe
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -351,7 +357,7 @@ jobs:
 
   smp-case-50:
     name: SMP 50/50 (${{ matrix.case }})
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
     needs: smp-environment-probe
     runs-on: ubuntu-26.04
     timeout-minutes: 330
@@ -650,7 +656,7 @@ jobs:
 
   smp-soak-50:
     name: SMP soak 5/50 (shard ${{ matrix.shard }})
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
     needs: smp-environment-probe
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -719,7 +725,7 @@ jobs:
 
   smp-matrix-aggregate:
     name: SMP section 9 aggregate 74x50
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
+    if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
     needs: [smp-case-50, smp-soak-50]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -775,7 +781,7 @@ jobs:
 
   smp-final-gate:
     name: SMP final repository gate
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}
     needs: smp-matrix-aggregate
     runs-on: ubuntu-26.04
     timeout-minutes: 360
@@ -1083,7 +1089,7 @@ jobs:
     name: experimental-m3-m4-smp
     # Same trigger as the ordinary native-smp job; never part of the section 9 matrix.
     needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:

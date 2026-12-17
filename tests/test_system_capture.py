@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import capture_system as capture
+from evidence_paths import Scrubber
 import test_system as system_gate
 from test_system_harness import system_image, transcript
 from test_net_peer import completed_fixture
@@ -158,6 +159,33 @@ class SystemCaptureTests(unittest.TestCase):
         for line in (archive / "SHA256SUMS").read_text().splitlines():
             value, name = line.split("  ", 1)
             self.assertEqual(hashlib.sha256((archive / name).read_bytes()).hexdigest(), value)
+
+    def test_identity_conflict_only_in_final_checksums_stops_publication(self):
+        def inputs():
+            return {p: hashlib.sha256(p.read_bytes()).digest() for p in self.build.rglob("*") if p.is_file()}
+
+        before = inputs()
+        with patch.object(Scrubber, "for_host", return_value=Scrubber(root=str(self.root))):
+            archive = capture.capture(self.destination)
+        checksums = archive / "SHA256SUMS"
+        sums = checksums.read_text()
+        payloads = [p.read_bytes().lower() for p in archive.rglob("*") if p.is_file() and p != checksums]
+        for name in ("capture-validation.json", "final-manifest.json", "system-gate.json"):
+            with self.subTest(name=name):
+                blocked = archive.with_name(f"full-release-blocked-{name}")
+                digest = hashlib.sha256((archive / name).read_bytes()).hexdigest()
+                self.assertIn(f"{digest}  {name}\n", sums)
+                marker = digest[:16]
+                self.assertEqual(sums.count(marker), 1)
+                self.assertFalse(any(marker.encode() in payload for payload in payloads))
+                policy = Scrubber(root=str(self.root), denylist=[marker])
+                with patch.object(Scrubber, "for_host", return_value=policy), \
+                        patch.object(Path, "mkdir", autospec=True, side_effect=Path.mkdir) as mkdir:
+                    with self.assertRaisesRegex(ValueError, "checksum list conflicts with identity policy"):
+                        capture.capture(blocked)
+                self.assertNotIn(blocked, [call.args[0] for call in mkdir.call_args_list])
+                self.assertFalse(blocked.exists())
+                self.assertEqual(inputs(), before)
 
     def test_exact_kvm_acceleration_is_accepted_and_other_values_are_rejected(self):
         command = self.command("normal", self.runs[0])

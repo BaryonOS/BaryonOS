@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-kvm-twin-required",
+  "task": "Owner decision of 16 December 2026: make the KVM twin of native-scale2 a required gate beside the authoritative TCG leg.",
+  "previous_score": 46,
+  "summary": "The twin moves from advisory to rwa in both ci-impact catalogues, so merge-hold blocks on its failure like the TCG legs; TCG stays rwa and authoritative. Measured before the change: 90 of 90 completed twin jobs succeeded over the last 120 workflow runs; median 3.4 min against 13.3 min for the slowest other job, never the slowest in 25 runs, so no added queue lead time. CI-only change; no criterion changes; the score stays 46."
+}

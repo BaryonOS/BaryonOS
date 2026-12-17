@@ -167,6 +167,13 @@ human evidence that U06 requires (ADR-USER-RESEARCH-END-20261203).
 **Not decided here:** the broker's service protocol, event coalescing (N-A9),
 speech (S4, with H) and braille presentation (S5, with H).
 
+**Amendment, 16 December 2026 (project owner, recorded in ADR-OWNER-BUILDER-20261216):**
+- **Co-signers.** Specialists K and B no longer exist. Their co-signing role for S3 passes to the current functional owners of kernel/capabilities and of security/authorisation: the Builder specialist, under the three-specialist structure (Builder, CI, J).
+- **Independent review.** Because one specialist now holds both roles, the S3 kernel change also needs an independent technical review under current governance before it is enqueued. An AI reviewer is not a human audit, and the PR records which kind of review it received.
+- **Free bits.** The S3 change reserves bits that are demonstrably free. On `main` at da217b14d, `KNOWN_RIGHTS` is `(1 << 22) - 1`, ending at `AUDIO = 1 << 21`, so `1 << 22` and `1 << 23` are unallocated. A host test pins that no existing right changes value.
+- **Rights chain.** Testing covers the full rights chain from grant to use to revocation.
+- Item 2's bit values are unchanged.
+
 **Rollback:** revert the commit that adds this file. No code, ABI or persisted
 state depends on a proposed ADR. After acceptance, rolling back means removing the
 two objects and their bits in one kernel change, while no product profile

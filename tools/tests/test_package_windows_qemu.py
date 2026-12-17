@@ -120,12 +120,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
             (self.apps_dir / (name + ".elf")).write_bytes(data)
             apps.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "elf": {"name": name}})
         if feature in (package.WINDOW_NET_PROFILE, "native-window-session-apps"):
-            service = b"network-service"
-            kernel.extend(service)
-            (self.build / "users/network-service").mkdir(parents=True)
-            (self.build / "users/network-service/network-service.elf").write_bytes(service)
-            self.manifest["materiaal"]["network_service"] = {
-                "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": "network-service"}}
+            for key in package.NETWORK_SERVICES:
+                name = key.replace("_", "-")
+                service = name.encode()
+                kernel.extend(service)
+                (self.build / "users" / name).mkdir(parents=True, exist_ok=True)
+                (self.build / "users" / name / f"{name}.elf").write_bytes(service)
+                self.manifest["materiaal"][key] = {
+                    "sha256": hashlib.sha256(service).hexdigest(), "elf": {"name": name}}
         (self.esp / "kernel.elf").write_bytes(kernel)
         self.manifest.update(kernel_feature=feature or package.WINDOW_PROFILE, loader_feature="desktop-mode")
         self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
@@ -153,6 +155,10 @@ class WindowsQemuPackageTests(unittest.TestCase):
         for name in ("THIRD-PARTY.md", "licenses/NotoSansMono-OFL.txt",
                      "licenses/noto-sans-mono-bitmap-MIT.txt"):
             (native / name).write_text("synthetic native notice: " + name)
+        # The OVMF notices are hash-bound to the legal notice set, so copy the real files.
+        (repo / "docs/legal").mkdir(parents=True)
+        for name in (package.NOTICE_SET, *("docs/legal/" + key for key, _ in package.LEGAL_NOTICES)):
+            (repo / name).write_bytes((package.ROOT / name).read_bytes())
 
     def test_window_profile_requires_eight_ordered_real_embedded_elves(self):
         self.window_profile()
@@ -232,22 +238,26 @@ class WindowsQemuPackageTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, reason):
                         package.validate_build(self.build, verify_source=False)
 
-    def test_network_window_profile_requires_its_bound_service(self):
-        expected = {"missing": "exact non-probe", "not-embedded": "Network service ELF",
-                    "foreign-profile": "exact non-probe"}
-        for case in expected:
-            with self.subTest(case=case):
-                self.manifest["materiaal"].pop("network_service", None)
-                service_dir = self.build / "users/network-service"
-                if service_dir.exists():
-                    for child in service_dir.iterdir():
-                        child.unlink()
-                    service_dir.rmdir()
+    def test_network_window_profile_requires_its_bound_services(self):
+        cases = [(key, case) for key in package.NETWORK_SERVICES
+                 for case in ("missing", "not-embedded", "foreign-profile")]
+        for key, case in cases:
+            name = key.replace("_", "-")
+            expected = {"missing": "exact non-probe", "not-embedded": f"{name.replace('-', ' ').capitalize()} ELF",
+                        "foreign-profile": "exact non-probe"}
+            with self.subTest(service=key, case=case):
+                for other in package.NETWORK_SERVICES:
+                    self.manifest["materiaal"].pop(other, None)
+                    service_dir = self.build / "users" / other.replace("_", "-")
+                    if service_dir.exists():
+                        for child in service_dir.iterdir():
+                            child.unlink()
+                        service_dir.rmdir()
                 self.window_profile(package.WINDOW_NET_PROFILE)
                 if case == "missing":
-                    del self.manifest["materiaal"]["network_service"]
+                    del self.manifest["materiaal"][key]
                 elif case == "not-embedded":
-                    kernel = (self.esp / "kernel.elf").read_bytes().replace(b"network-service", b"")
+                    kernel = (self.esp / "kernel.elf").read_bytes().replace(name.encode(), b"")
                     (self.esp / "kernel.elf").write_bytes(kernel)
                     self.manifest["kernel"] = {"sha256": hashlib.sha256(kernel).hexdigest()}
                 else:
@@ -481,12 +491,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
             output=output,
             ovmf_code=firmware,
             ovmf_vars=firmware,
-            seabios_bios=firmware,
-            vga_rom=firmware,
             ovmf_license=firmware,
-            seabios_license=firmware,
             ovmf_version="test-ovmf",
-            seabios_version="test-seabios",
             verify_source=False,
             )
 
@@ -531,10 +537,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         for name, data in {
             "ovmf-code.fd": b"ovmf-code",
             "ovmf-vars.fd": b"ovmf-vars",
-            "seabios.bin": b"bios",
-            "vga.rom": b"vga",
             "ovmf-license": b"ovmf license",
-            "seabios-license": b"seabios license",
         }.items():
             path = source / name
             path.write_bytes(data)
@@ -557,12 +560,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 output=output,
                 ovmf_code=inputs["ovmf-code.fd"],
                 ovmf_vars=inputs["ovmf-vars.fd"],
-                seabios_bios=inputs["seabios.bin"],
-                vga_rom=inputs["vga.rom"],
                 ovmf_license=inputs["ovmf-license"],
-                seabios_license=inputs["seabios-license"],
                 ovmf_version="test-ovmf",
-                seabios_version="test-seabios",
                 verify_source=False,
             )
             with zipfile.ZipFile(output) as archive:
@@ -581,12 +580,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
                     output=output,
                     ovmf_code=inputs["ovmf-code.fd"],
                     ovmf_vars=inputs["ovmf-vars.fd"],
-                    seabios_bios=inputs["seabios.bin"],
-                    vga_rom=inputs["vga.rom"],
                     ovmf_license=inputs["ovmf-license"],
-                    seabios_license=inputs["seabios-license"],
                     ovmf_version="test-ovmf",
-                    seabios_version="test-seabios",
                     verify_source=False,
                 )
             raced_output = self.root / "raced.zip"
@@ -604,15 +599,74 @@ class WindowsQemuPackageTests(unittest.TestCase):
                         output=raced_output,
                         ovmf_code=inputs["ovmf-code.fd"],
                         ovmf_vars=inputs["ovmf-vars.fd"],
-                        seabios_bios=inputs["seabios.bin"],
-                        vga_rom=inputs["vga.rom"],
                         ovmf_license=inputs["ovmf-license"],
-                        seabios_license=inputs["seabios-license"],
                         ovmf_version="test-ovmf",
-                        seabios_version="test-seabios",
                         verify_source=False,
                     )
             self.assertFalse(raced_output.exists())
+
+    def test_bundle_is_ovmf_only_and_carries_the_notice_set_licence_texts(self):
+        output = self.root / "ovmf-only.zip"
+        self.package_to(output)
+        notices = json.loads((package.ROOT / package.NOTICE_SET).read_text())["notices"]
+        with zipfile.ZipFile(output) as archive:
+            names = set(archive.namelist())
+            manifest = json.loads(archive.read("manifest.json"))
+            for key, name in package.LEGAL_NOTICES:
+                with self.subTest(notice=name):
+                    digest = hashlib.sha256(archive.read(name)).hexdigest()
+                    self.assertEqual(digest, notices[key]["sha256"])
+                    self.assertEqual(manifest["files"][name]["sha256"], digest)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertNotIn(name, ("bios-256k.bin", "VGA.rom"))
+                self.assertNotIn("seabios", name.casefold())
+                self.assertFalse(name.casefold().endswith((".rom", ".bin")))
+        self.assertNotIn("seabios", json.dumps(manifest).casefold())
+        self.assertEqual(set(manifest["firmware"]), {"ovmf_package_version"})
+
+    def test_changed_or_missing_ovmf_notice_refuses_the_entire_bundle(self):
+        repo = self.root / "ovmf-notice-fixture"
+        self.graphics_fixture(repo)
+        for source, _ in package.PACKAGE_FILES:
+            (repo / source).parent.mkdir(parents=True, exist_ok=True)
+            (repo / source).write_bytes((package.ROOT / source).read_bytes())
+        notice = repo / "docs/legal" / package.LEGAL_NOTICES[1][0]
+        original = notice.read_bytes()
+        with patch.object(package, "ROOT", repo):
+            self.package_to(self.root / "accepted.zip")
+            for changed in (original + b"\n", original.replace(b"Apache", b"Apachx", 1)):
+                notice.write_bytes(changed)
+                output = self.root / "changed-notice.zip"
+                with self.subTest(size=len(changed)), self.assertRaisesRegex(ValueError, "notice set"):
+                    self.package_to(output)
+                self.assertFalse(output.exists())
+            notice.write_bytes(original)
+            notice_set = repo / package.NOTICE_SET
+            recorded = json.loads(notice_set.read_text())
+            recorded["notices"][package.LEGAL_NOTICES[0][0]]["sha256"] = "0" * 64
+            notice_set.write_text(json.dumps(recorded))
+            with self.assertRaisesRegex(ValueError, "notice set"):
+                self.package_to(self.root / "changed-set.zip")
+            notice_set.unlink()
+            with self.assertRaises(FileNotFoundError):
+                self.package_to(self.root / "missing-set.zip")
+            self.assertFalse((self.root / "missing-set.zip").exists())
+
+    def test_launchers_require_no_seabios_file_and_load_no_vga_option_rom(self):
+        for name in ("Start-BaryonOS.ps1", "Test-Launcher.ps1"):
+            text = (package.ROOT / "tools/windows-qemu" / name).read_text()
+            with self.subTest(launcher=name):
+                self.assertNotIn("bios-256k.bin", text)
+                self.assertNotIn("VGA.rom", text)
+                self.assertNotIn("SeaBIOS", text)
+                for _, notice in package.LEGAL_NOTICES:
+                    self.assertIn(f'"{notice}"', text)
+        launcher = (package.ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text()
+        base = launcher[launcher.index("$arguments = @("):launcher.index("$configuration = [ordered]@{")]
+        self.assertNotIn('"-bios"', base)
+        self.assertIn('"-device", "VGA,vgamem_mb=16,romfile=",', base)
+        self.assertIn('"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",', base)
 
 
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"

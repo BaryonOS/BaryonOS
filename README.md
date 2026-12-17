@@ -58,17 +58,17 @@ The codebase already contains an independent boot chain, process and capability 
 <a id="voortgang-naar-een-volwaardig-zelfstandig-os"></a>
 ## Progress toward a complete independent OS
 
-![Baryon OS: 46% of the fixed product roadmap](docs/assets/progress.svg)
+![Baryon OS: 49% of the fixed product roadmap](docs/assets/progress.svg)
 
-**46/100 weighted acceptance points.** This is a planning metric for demonstrably accepted functionality, not a time estimate, security guarantee, or claim of parity with existing operating systems.
+**49/100 weighted acceptance points.** This is a planning metric for demonstrably accepted functionality, not a time estimate, security guarantee, or claim of parity with existing operating systems.
 
 | View | Recorded result |
 |---|---|
-| Formal acceptance, whole roadmap | **46/100 weighted points** |
-| Implementation, 30 reassessed criteria | **20 implemented**, 75 partial, 17 missing, 1 unknown scoped requirements |
-| Verification, same inventory | **62 requirements with native QEMU evidence**; 26 with host-test evidence; 2 with target-build evidence; 0 with physical-hardware evidence; 0 with human-evaluation evidence |
+| Formal acceptance, whole roadmap | **49/100 weighted points** |
+| Implementation, 30 reassessed criteria | **22 implemented**, 73 partial, 17 missing, 1 unknown scoped requirements |
+| Verification, same inventory | **63 requirements with native QEMU evidence**; 26 with host-test evidence; 1 with target-build evidence; 0 with physical-hardware evidence; 0 with human-evaluation evidence |
 
-Implementation and verification are a descriptive snapshot from **2026-11-24**, source [`2eb1c63`](https://github.com/BaryonOS/BaryonOS/tree/2eb1c63d2afdf658f0e71d31f3542e320a7dd041). Requirements differ in size, and evidence levels can overlap. These counts are not percentages of OS completion or proof that a whole criterion is accepted.
+Implementation and verification are a descriptive snapshot from **2026-12-17**, source [`57786a0`](https://github.com/BaryonOS/BaryonOS/tree/57786a020a8208a7a7344a229ee56e14d4a8547c). Requirements differ in size, and evidence levels can overlap. These counts are not percentages of OS completion or proof that a whole criterion is accepted.
 
 [Implementation, verification and remaining gaps](docs/PROGRESS.md#implementation-and-verification-snapshot) · [Acceptance criteria](docs/PROGRESS.md#fixed-criteria-register) · [Current project status](docs/PROJECT-STATE.md)
 <!-- OS-PROGRESS:END -->
@@ -111,7 +111,7 @@ Do **not** disclose exploitable vulnerability details in a public issue. See [SE
 
 ## License
 
-Project-owned software listed in [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) is made available under the **Mozilla Public License 2.0**. See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md). Third-party code, fonts, and other components retain their own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
+Baryon OS is proprietary, source-available software; see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md). Versions of the project-owned files listed in [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) that were published under the **Mozilla Public License 2.0** before the transition described in LICENSING.md remain available under that licence. Third-party code, fonts, and other components retain their own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
 The **Baryon OS** name, project identity, and any trademark rights are not granted by the software license.
 

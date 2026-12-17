@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Exercise the actual stdio transport, not a mocked method dispatcher."""
 import json
 import os

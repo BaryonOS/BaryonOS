@@ -31,7 +31,7 @@ words, never from the app.
   never claims a commit that is not acknowledged.
 
 Report words written by the app: 480 = generation, 488 = canonical 8-byte
-settings encoding as a little-endian `u64`, 496 = status, then 40 = 1 and exit 0.
+settings encoding as a little-endian `u64` (bit 32 = high contrast), 496 = status, then 40 = 1 and exit 0.
 
 | Status (word 496) | `settings_core::Error` |
 |---|---|
@@ -63,9 +63,9 @@ word 112 selects the case.
   reported in word 496 and is not an app failure. The kernel mounts the image
   read-only and fails on any broker write or flush.
 
-Per-domain values: domain 0 uses S1 = Light/100 %/motion and
-S2 = Dark/150 %/reduced motion. Domain 1 uses S1 = System/125 %/motion and
-S2 = Light/200 %/reduced motion.
+Per-domain values: domain 0 uses S1 = Light/100 %/motion/standard contrast and
+S2 = Dark/150 %/reduced motion/high contrast. Domain 1 uses S1 = System/125 %/
+motion/high contrast and S2 = Light/200 %/reduced motion/standard contrast.
 
 ## Runner and oracle
 
@@ -88,6 +88,7 @@ cargo +1.100.0 clippy --locked --manifest-path sdk/examples/settings-volume/Carg
 cargo +1.100.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
 python3 -B sdk/examples/settings-volume/build.py            # x86_64-unknown-none ELF
 python3 -B sdk/examples/settings-volume/build.py clippy
+python3 -B sdk/examples/settings-volume/build.py --bin settings-service   # resident service ELF
 NOS_BUILD_DIR=build/s python3 -B tools/build.py --kernel-feature test-volume-settings
 NOS_BUILD_DIR=build/r python3 -B tools/build.py --kernel-feature test-volume-settings-recover
 python3 -B tools/run_settings.py --settings-build build/s --recover-build build/r
@@ -106,3 +107,44 @@ are new. Slot B's words 488/496 are printed only for cases 23/24.
 `tools/build.py` adds `VOLUME_SETTINGS_CASES` and the settings-app ELF
 override. `run_settings.py` refuses to run and names the missing edit when any
 part is absent.
+
+## Resident service protocol (SET1)
+
+`settings-service` (`src/service.rs`) is the resident counterpart of
+`settings-app`; `proto` holds its host-tested wire protocol and handler. The
+product window session (kernel feature `native-window-session-settings`, enabled
+by `native-window-session-net`) launches it in the last slot on volume slot 3,
+the system domain of volume table v4 (`kernel/src/m2/m3/window_settings.rs`,
+issue #1198 part D). The kernel rebuilds the compositor link with every group
+construction and changes startup word 192; the service then re-reads words 72,
+80 and 184. The service answers only once the volume has mounted, so the
+compositor re-issues an expired GET until a record is confirmed. An exit, fault
+or invalid return of the service ends only that slot (`WINDOW:SETTINGS:ENDED`):
+the compositor keeps its local defaults and nothing restarts the service.
+Native evidence so far is the compositor's connect GET
+(`WINDOW:SETTINGS:SERVED`) and a local start-up exit injection; no native SET
+on the system domain and no native group restart with the service have run yet.
+
+Messages are 96 bytes (INP1 layout), tag `0x4e4f535345540001`: magic `SET1`,
+version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
+value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
+encoding (theme bits 0-7, reduced motion 8-15, text scale 16-31, contrast bit 32);
+decoding refuses unknown values and any set unused bit.
+
+| Op | Request | Reply |
+|---|---|---|
+| 1 GET | value 0 | status + current value |
+| 2 SET | encoded `Settings` | status + value |
+
+| Status | Meaning |
+|---|---|
+| 0 COMMITTED | `value` is the committed record (SET: confirmed durable) |
+| 1 DEFAULTED | blank or corrupt store; `value` is the defaults (shell shows a notice) |
+| 2 UNAVAILABLE | media read error; `value` 0 |
+| 3 REJECTED | SET value invalid; nothing written |
+| 4 FAILED | SET not confirmed; `value` is the record still reported |
+
+Requests from any sender other than the configured compositor PID, with
+capabilities, or failing any exact check get no reply and change no state; they
+are only counted. A SET on a blank store initializes it; a corrupt store is
+never reformatted.

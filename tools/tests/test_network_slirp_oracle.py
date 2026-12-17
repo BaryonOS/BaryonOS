@@ -478,6 +478,23 @@ class SlirpRunnerTest(unittest.TestCase):
                 "os.environ", {"GITHUB_ACTIONS": "", "RUNNER_ENVIRONMENT": ""}), self.assertRaises(RuntimeError):
             runner.internet_gate(Path(directory))
 
+    def test_egress_positive_probe_retries_only_timeouts(self):
+        replies = iter([(False, "TimeoutError"), (False, "TimeoutError"), (True, "answered")])
+        local = lambda server, wait: next(replies) if server == slirp.INTERNET_PEER else (False, "PermissionError")
+        with patch.object(slirp, "_dns_answered", side_effect=local), \
+                patch.object(slirp, "_tcp_blocked", return_value=(True, "ConnectionRefusedError")):
+            result = slirp.egress_probes()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["results"][0]["detail"], "answered (attempt 3 of 3)")
+        calls = []
+        def peer_once(server, wait):
+            calls.append(server)
+            return (False, "unrelated reply") if server == slirp.INTERNET_PEER else (False, "PermissionError")
+        with patch.object(slirp, "_dns_answered", side_effect=peer_once), \
+                patch.object(slirp, "_tcp_blocked", return_value=(True, "ConnectionRefusedError")):
+            self.assertFalse(slirp.egress_probes()["passed"])
+        self.assertEqual(calls.count(slirp.INTERNET_PEER), 1)  # a wrong reply is never retried
+
     def test_egress_probes_need_every_negative_blocked(self):
         local = lambda server, wait: (True, "answered") if server == slirp.INTERNET_PEER else (False, "PermissionError")
         with patch.object(slirp, "_dns_answered", side_effect=local), \

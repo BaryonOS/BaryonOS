@@ -8,6 +8,7 @@ import sys
 import unittest
 import tempfile
 from contextlib import ExitStack, redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 from unittest import mock
 from unittest.mock import patch
@@ -22,8 +23,13 @@ def record(**fields: int) -> bytes:
     return b"NET:STATUS:BEGIN\n" + body + b"NET:STATUS:END\n"
 
 
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+TPM_CHECKS = b"TPMCRB:BOUNDS:PASS\nTPMCRB:MAPPING:PASS\n"
+TPM_ABSENT = TPM_CHECKS + b"TPMCRB:ABSENT\n"
+# Every product fixture boots without a TPM unless a test attaches one.
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
+SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
+          b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
 
 
 class Verdict(unittest.TestCase):
@@ -50,6 +56,14 @@ class Verdict(unittest.TestCase):
                 self.assertFalse(runner.evaluate_product(
                     "default", transcript, feature="native-window-session-apps")[0])
 
+    def test_default_requires_a_served_settings_request(self):
+        base = MANIFESTS + record()
+        for markers in (b"", b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n" % (0, 0),
+                        b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n" % (1, 0)):
+            with self.subTest(markers=markers):
+                self.assertFalse(runner.evaluate_product("default", base + markers)[0])
+        self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
+
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
                     b"WINDOW:INITMASK:00000000000000000255\r"
@@ -64,7 +78,10 @@ class Verdict(unittest.TestCase):
             b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
-        transcript = MANIFESTS + record() + snapshot
+        transcript = MANIFESTS + record() + SERVED + snapshot
+        self.assertEqual(runner.evaluate_product(
+            "default", MANIFESTS + record() + snapshot, feature="native-window-session-apps"),
+            (False, "settings service never served the compositor"))
         for newline in (b"\r\n", b"\r"):
             with self.subTest(newline=newline):
                 wire = transcript.replace(b"\n", newline)
@@ -194,7 +211,7 @@ def control(toggles=(False, True), phase="done") -> dict:
 EVENT = b"NETLINK:EVENT:%s:%020d\n"
 WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
 RELEASED = record(LEASES=2, WITHDRAWALS=1)
-CYCLE = (MANIFESTS + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
+CYCLE = (MANIFESTS + SERVED + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
          + EVENT % (b"UP", 3) + RELEASED)
 NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
@@ -258,7 +275,48 @@ class ProductCases(unittest.TestCase):
         self.assertIn("FAIL", error)
 
     def test_no_nic_down_record_passes(self):
-        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), (True, None))
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
+
+    def test_every_product_case_requires_the_settings_service(self):
+        unserved = (False, "settings service never served the compositor")
+        self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), unserved)
+        self.assertEqual(runner.evaluate_product("product-link", CYCLE.replace(SERVED, b""),
+                                                 control()), unserved)
+
+    def test_tpm_outcome_must_match_the_attached_device(self):
+        family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
+        ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
+        unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
+        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n%s" + SERVED + NO_NIC
+
+        def verdict(tpm, option):
+            return runner.evaluate_product("no-nic", boot % tpm, tpm_option=option)[0]
+
+        # Accepted: the outcome the attached device implies, desktop still up.
+        self.assertTrue(verdict(TPM_ABSENT, "none"))
+        self.assertTrue(verdict(ready, "swtpm-crb"))
+        self.assertTrue(verdict(unusable, "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_CHECKS + b"TPMCRB:UNAVAILABLE:TPM12\n", "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_ABSENT + b"TPMCRB:MAPPING:PASS\n", "none"))  # restart check
+        for tpm, option in (
+                (ready, "none"),                                     # a TPM where none is attached
+                (TPM_CHECKS + family + b"TPMCRB:ABSENT\n", "none"),  # a family without a TPM
+                (TPM_ABSENT, "swtpm-crb"),                           # silent loss of the TPM
+                (unusable, "swtpm-crb"),                             # a working TPM refused
+                (TPM_CHECKS + b"TPMCRB:READY\n", "swtpm-crb"),       # READY without its family
+                (TPM_CHECKS + b"TPMCRB:READY\n" + family, "swtpm-crb"),
+                (ready, "swtpm12-crb"),                              # a TPM 1.2 used as ready
+                (TPM_ABSENT, "swtpm12-crb"),
+                (TPM_CHECKS, "none"),                                # the probe never decided
+                (TPM_ABSENT + b"TPMCRB:READY\n", "none"),            # two outcomes
+                (b"TPMCRB:MAPPING:PASS\nTPMCRB:ABSENT\n", "none"),   # no bounds check
+                (b"TPMCRB:BOUNDS:PASS\nTPMCRB:ABSENT\n", "none"),    # no mapping check
+                (TPM_ABSENT + b"TPMCRB:FAIL:USER_MAPPING\n", "none"),
+                (TPM_CHECKS + family + unusable[len(TPM_CHECKS):], "swtpm12-crb"),  # a refused TPM 2.0
+                (TPM_CHECKS + family + family + b"TPMCRB:READY\n", "swtpm-crb"),
+                (TPM_CHECKS + b"TPMCRB:FAMILY:00000000000000000001\nTPMCRB:READY\n", "swtpm-crb"),
+                (TPM_ABSENT, "swtpm-tis")):                         # an option this gate does not know
+            self.assertFalse(verdict(tpm, option), (tpm, option))
 
     def test_no_nic_rejects_leases_links_and_failures(self):
         for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),
@@ -347,7 +405,7 @@ class ProductSettleLifecycle(unittest.TestCase):
                     raise ValueError("serial log exceeds size limit")
                 result = MANIFESTS + STARTING
                 if clock[0] >= ready_at:
-                    result += record()
+                    result += record() + SERVED
                 if late_failure and process.returncode is not None:
                     result += b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"
                 return result
@@ -460,7 +518,7 @@ class SmokeLifecycle(unittest.TestCase):
                 transcript = MANIFESTS + STARTING + (rewrite(now[0]) if rewrite else during)
                 transcript += b"".join(data for at, data in snapshots if now[0] >= at)
                 if now[0] >= 0.25:
-                    transcript += record()
+                    transcript += record() + SERVED
                 return transcript + (shutdown_suffix if stopped[0] else b"")
 
             process.poll.side_effect = poll
@@ -578,6 +636,111 @@ class SmokeLifecycle(unittest.TestCase):
                 self.assertFalse(report["passed"])
 
 
+def window(name: str, value: int) -> bytes:
+    return b"WINDOW:%s:%020d\n" % (name.encode(), value)
+
+
+def trio(served: int) -> bytes:
+    return window("SETTINGS:SERVING", 1) + window("SETTINGS:SERVED", served) + window("SETTINGS:DROPPED", 0)
+
+
+SHOWN = runner.RELINK_SHOWN
+FAULT = (window("FAULT_SLOT", 4) + window("FAULT_PID", 30) + window("FAULT_VECTOR", 6)
+         + window("FAULT_RIP", 4096) + window("PRESENTATION_RETIRED", 1))
+RESTART = window("RESTART_GENERATION", 2) + window("COMPOSITOR_PID", 40)
+BEFORE = MANIFESTS + record() + window("SETTINGS:SHOWN", 0) + trio(1) + window("SETTINGS:SHOWN", SHOWN)
+AFTER = window("SETTINGS:SHOWN", 0) + trio(2) + window("SETTINGS:SHOWN", SHOWN)
+F12 = {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1}
+CONTROL = {"actions": [{"key": "f12"}], "trace": [
+    {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    {"request": {"execute": "send-key", "arguments": F12, "id": 2}, "response": {"return": {}, "id": 2}}]}
+
+
+class Relink(unittest.TestCase):
+    """#1198 part D relink verdict: host tests only, no native evidence."""
+
+    def verdict(self, serial, control=CONTROL):
+        return runner.evaluate_product("relink", serial, control, feature="test-window-session-net-relink")
+
+    def test_the_relinked_shell_shows_the_service_record_again(self):
+        self.assertEqual(SHOWN, 0x30000640100)
+        self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + AFTER), (True, None))
+        # The kernel may print no 0 for the new compositor before its reply.
+        self.assertEqual(self.verdict(BEFORE + FAULT + RESTART + trio(2) + window("SETTINGS:SHOWN", SHOWN)),
+                         (True, None))
+
+    def test_no_restart_fails(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + AFTER)[0])
+        self.assertFalse(self.verdict(BEFORE + AFTER + RESTART)[0])
+
+    def test_a_record_shown_only_before_the_restart_fails(self):
+        for log in (BEFORE + FAULT + RESTART + trio(2),
+                       BEFORE + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + trio(2),
+                       BEFORE + FAULT + RESTART + trio(2) + window("SETTINGS:SHOWN", 0)):
+            with self.subTest(log=log):
+                self.assertFalse(self.verdict(log)[0])
+
+    def test_the_settings_slot_must_never_end(self):
+        for end in (window("SETTINGS:ENDED", 7), window("EXIT_SLOT", 12), window("FAULT_SLOT", 12),
+                    window("INVALID_RETURN_SLOT", 12)):
+            with self.subTest(end=end):
+                self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + end + AFTER)[0])
+
+    def test_two_restarts_or_faults_fail(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + FAULT
+                                      + window("RESTART_GENERATION", 3) + AFTER)[0])
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + window("RESTART_GENERATION", 2) + AFTER)[0])
+
+    def test_served_must_increase_after_the_restart(self):
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + window("SETTINGS:SHOWN", SHOWN))[0])
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + trio(1) + window("SETTINGS:SHOWN", SHOWN))[0])
+
+    def test_serving_must_stay_one(self):
+        restarted = window("SETTINGS:SERVING", 0) + window("SETTINGS:SERVED", 2) + window("SETTINGS:DROPPED", 0)
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + restarted + window("SETTINGS:SHOWN", SHOWN))[0])
+
+    def test_defaults_other_than_the_service_record_or_a_premature_fault_fail(self):
+        other = runner.settings_value(2, False, 100) | 1 << 40
+        self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + window("SETTINGS:SHOWN", other))[0])
+        early = MANIFESTS + record() + trio(1) + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + AFTER
+        self.assertFalse(self.verdict(early)[0])
+
+    def test_qmp_evidence_is_exactly_one_f12(self):
+        log = BEFORE + FAULT + RESTART + AFTER
+        twice = dict(CONTROL, actions=[{}, {}])
+        other = deepcopy(CONTROL)
+        other["trace"][1]["request"]["arguments"] = {"keys": [{"type": "qcode", "data": "f11"}], "hold-time": 1}
+        for control in (None, {}, twice, other):
+            with self.subTest(control=control):
+                self.assertFalse(self.verdict(log, control)[0])
+
+    def test_the_hook_sends_one_f12_only_after_the_service_record_is_shown(self):
+        sent = []
+
+        class Fake:
+            trace = []
+
+            def command(self, name, arguments):
+                sent.append((name, arguments))
+                return {}
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temporary:
+            hook = runner.RelinkFault(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
+            self.assertEqual(sent, [])
+            hook(BEFORE, None)
+            hook(BEFORE + FAULT, None)
+            hook.close()
+        self.assertEqual(sent, [("send-key", F12)])
+        self.assertEqual(len(hook.evidence()["actions"]), 1)
+
+    def test_the_default_case_ignores_relink_markers(self):
+        self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
+
+
 class NamespaceWrapper(unittest.TestCase):
     def test_timeout_writes_a_failed_report_for_each_case(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
@@ -609,6 +772,95 @@ class NamespaceWrapper(unittest.TestCase):
                     self.assertEqual(command[-5:], ["--inside", "user", "net", "mount", "pid"])
                     self.assertIn("--kill-child", command)
                     self.assertEqual(child.call_args.kwargs["timeout"], 61)
+
+
+
+class MachineShape(unittest.TestCase):
+    def test_default_shape_is_the_existing_gate_shape(self):
+        with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-8.2"), \
+                mock.patch.object(runner, "qemu_accel", return_value="tcg,thread=single"):
+            self.assertEqual(runner.machine_args("default"),
+                             ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "qemu64",
+                              "-smp", "1", "-m", "256M"])
+            # VM-FR names its machine type explicitly instead of following NOS_QEMU_MACHINE.
+            with mock.patch.object(runner, "qemu_machine", return_value="pc-q35-10.0"):
+                self.assertEqual(runner.machine_args("vm-fr"),
+                                 ["-machine", "pc-q35-8.2", "-accel", "tcg,thread=single", "-cpu", "Nehalem-v1",
+                                  "-smp", "1", "-m", "2048M"])
+
+    def test_tpm_socket_is_relative_to_the_run_directory_and_bounded(self):
+        run = Path("/b/run/window-net-x")
+        self.assertEqual(runner.tpm_args(Path("/b/tpm/abc/ctrl.sock"), run),
+                         ["-chardev", "socket,id=tpmsock,path=../../tpm/abc/ctrl.sock",
+                          "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"])
+        with self.assertRaisesRegex(ValueError, "socket"):
+            runner.tpm_args(Path("/b/" + "x" * 120 + "/ctrl.sock"), run)
+
+    def test_report_name_keeps_default_names_and_separates_shapes(self):
+        self.assertEqual(runner.report_name("default"), "window-session-net-report.json")
+        self.assertEqual(runner.report_name("no-nic"), "window-session-net-no-nic-report.json")
+        self.assertEqual(runner.report_name("default", "vm-fr", "swtpm-crb"),
+                         "window-session-net-vm-fr-swtpm-crb-report.json")
+        self.assertEqual(runner.report_name("default", "vm-fr", "swtpm12-crb"),
+                         "window-session-net-vm-fr-swtpm12-crb-report.json")
+
+    def test_tpm_option_selects_the_swtpm_family(self):
+        import run_tpm
+        for option, tpm2 in (("swtpm-crb", True), ("swtpm12-crb", False)):
+            with self.subTest(option=option), \
+                    mock.patch.object(run_tpm, "backend") as backend, \
+                    mock.patch.object(runner, "require_isolation") as isolated, \
+                    mock.patch.object(runner, "publish_json") as published, \
+                    mock.patch.object(runner, "run_shaped", return_value={"passed": True}):
+                runner.run(1, Path("b"), Path("v"), [], tpm=option)
+                self.assertEqual(backend.call_args.kwargs, {"tpm2": tpm2})
+                isolated.assert_called_once_with([])
+                # Republished after swtpm stopped, under the shape-specific name.
+                self.assertEqual(published.call_args.args[0].name, f"window-session-net-{option}-report.json")
+
+    def test_swtpm_teardown_failure_republishes_a_failed_report(self):
+        import run_tpm
+        from contextlib import contextmanager
+
+        # Any exception type at teardown fails the report; a guest error already set stays first.
+        for failure, guest_error in ((RuntimeError("swtpm failed with exit 1"), None),
+                                     (OSError("control socket gone"), None),
+                                     (OSError("control socket gone"), "guest marker missing")):
+            with self.subTest(failure=type(failure).__name__, guest_error=guest_error):
+                @contextmanager
+                def failing_backend(record, tpm2, failure=failure):
+                    yield Path("ctrl.sock")
+                    raise failure
+
+                guest = {"passed": guest_error is None, "error": guest_error}
+                with mock.patch.object(run_tpm, "backend", failing_backend), \
+                        mock.patch.object(runner, "require_isolation"), \
+                        mock.patch.object(runner, "publish_json") as published, \
+                        mock.patch.object(runner, "run_shaped", return_value=guest):
+                    report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
+                self.assertFalse(report["passed"])
+                self.assertIn(f"swtpm teardown: {type(failure).__name__}", report["error"])
+                if guest_error:
+                    self.assertTrue(report["error"].startswith(guest_error + "; "), report["error"])
+                self.assertFalse(published.call_args.args[1]["passed"])
+
+    def test_wrapper_passes_only_non_default_options(self):
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            build = Path(temporary)
+            stack.enter_context(mock.patch.object(runner, "require_user_namespace"))
+            stack.enter_context(mock.patch.object(runner.slirp, "namespace_ids", return_value=["u", "n", "m", "p"]))
+            child = stack.enter_context(mock.patch.object(
+                runner.subprocess, "run", return_value=runner.subprocess.CompletedProcess([], 0)))
+            roms = ["--bios-rom", str(build / "bios.bin"), "--vga-rom", str(build / "vga.rom")]
+            runner.main(roms)
+            default = child.call_args.args[0]
+            self.assertNotIn("--machine-shape", default)
+            self.assertNotIn("--tpm", default)
+            runner.main([*roms, "--machine-shape", "vm-fr", "--tpm", "swtpm-crb"])
+            shaped = child.call_args.args[0]
+            inside = shaped.index("--inside")
+            self.assertEqual(shaped[inside - 4:inside], ["--machine-shape", "vm-fr", "--tpm", "swtpm-crb"])
+            self.assertEqual(shaped[:inside - 4], default[:default.index("--inside")])
 
 
 if __name__ == "__main__":

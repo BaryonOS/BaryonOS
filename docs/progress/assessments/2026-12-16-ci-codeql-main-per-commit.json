@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "3324e9a6c84bb45640875b6d66e50c564443c198",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-codeql-main-per-commit",
+  "task": "Owner decision 16 Dec (#494 item 4): stop CodeQL scans on main from being dropped; cancel only stale PR runs.",
+  "previous_score": 46,
+  "summary": "9 of the last 30 main push scans were cancelled before any job started: GitHub keeps one pending run per concurrency group, so a third merge drops the queued scan even with cancel-in-progress false. Main pushes now get one group per commit. Pull request and merge-queue behaviour is unchanged. No criterion changes; the score stays 46."
+}

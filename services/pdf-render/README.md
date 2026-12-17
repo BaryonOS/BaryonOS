@@ -154,7 +154,7 @@ Cargo locks the optional `glifo` 0.6.0 dependency of `vello_cpu` through
    features. It replaces the earlier six-crate list: `pic-scale` is optional
    and off, and `simd-adler32` is absent because `miniz_oxide` is built
    without `simd`. `siphasher/std` is enabled upstream and inert:
-   `phf_shared` 0.13.1 asks for plain `siphasher = "1.0"`, and `siphasher`
+   `phf_shared` 0.14.0 asks for plain `siphasher = "1.0"`, and `siphasher`
    has no `cfg(feature = "std")` code outside its tests.
    **Fork invariant (`hayro-syntax` 0.10.0):** with its `unsafe` feature off,
    the only `unsafe` block is `CachedPages::new` in `page.rs`, which extends

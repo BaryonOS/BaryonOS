@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Host tests for preserving workspace configuration during explicit MCP setup."""
 
 from __future__ import annotations

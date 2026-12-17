@@ -420,7 +420,7 @@ impl Paging {
         }
         self.map_device_page(frames, va, pa)
     }
-    #[cfg(feature = "native-tpm-crb")]
+    #[cfg(feature = "tpm-crb-core")]
     pub fn map_tpm_crb(
         &mut self,
         frames: &mut Frames<FRAME_COUNT>,
@@ -541,7 +541,7 @@ impl Paging {
         feature = "milestone-m5",
         feature = "framebuffer",
         feature = "native-keyring",
-        feature = "native-tpm-crb",
+        feature = "tpm-crb-core",
         feature = "native-smp",
         feature = "if0-device-window",
         feature = "native-ai-artifact-load"

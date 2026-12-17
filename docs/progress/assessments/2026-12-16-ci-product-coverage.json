@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "da217b14ddb632439329f36f6b00de0d04d939ab",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-product-coverage",
+  "task": "CI-PCOV slice 1: declare, per accepted criterion, the CI job, build profile and QEMU machine shape that re-verifies it today, and report the relation to the product profile and VM-FR.",
+  "previous_score": 46,
+  "summary": "Report and host test only. Finding: no accepted criterion is re-verified on the product profile or the VM-FR machine shape; four have no current CI gate. No criterion is accepted, reopened or rescored; the score stays 46."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "3324e9a6c84bb45640875b6d66e50c564443c198",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-legacy-acceptance",
+  "task": "CI-PCOV: re-run the original native acceptance gates of K01-K04, H01, S01, S02 and S03 on every pull request, queue commit and main push (milestone-acceptance.yml).",
+  "previous_score": 46,
+  "summary": "New gated workflow with four parallel legs running tools/test.py, test_m5.py, test_m6b.py and test_m6c.py unchanged on isolated build directories; fixes test_m5.py ignoring NOS_BUILD_DIR. Local on current main: all four pass (10, 25, 32 and 35 groups). Regression protection for already accepted criteria; no criterion changes; the score stays 46."
+}

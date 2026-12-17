@@ -69,8 +69,9 @@ if ($windowSession -and (
 }
 $requiredFiles = @(
     "Start-BaryonOS.ps1", "Acceleration.ps1", "VarStore.ps1", "README.md",
-    "OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom",
-    "licenses/OVMF-COPYRIGHT", "licenses/SeaBIOS-COPYRIGHT",
+    "OVMF_CODE.fd", "OVMF_VARS.template.fd",
+    "licenses/OVMF-COPYRIGHT", "licenses/OVMF-edk2-License.txt", "licenses/OVMF-OpenSSL-LICENSE.txt",
+    "licenses/THIRD-PARTY-CRATES.txt",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",
@@ -136,6 +137,7 @@ try {
     }
 
     $acceleratorArgument = if ($selection.Name -eq "whpx") { "whpx" } else { "tcg,thread=single" }
+    # OVMF in pflash provides GOP: no -bios, and romfile= keeps the VGA device without an option ROM.
     $arguments = @(
         "-L", ".",
         "-machine", "pc-q35-8.2",
@@ -147,7 +149,7 @@ try {
         "-display", "sdl",
         "-monitor", "none",
         "-serial", "file:state/serial.txt",
-        "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
+        "-device", "VGA,vgamem_mb=16,romfile=",
         "-object", "rng-builtin,id=rng0",
         "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
         "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",

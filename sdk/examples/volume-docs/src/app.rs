@@ -13,7 +13,7 @@
 //! results are app-reported evidence; the host disk oracle checks the image.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("volume-app is only for the Nieuw OS x86_64-unknown-none target");
+compile_error!("volume-app is only for the Baryon OS x86_64-unknown-none target");
 #[cfg(all(feature = "archive-portal", feature = "l2-portal"))]
 compile_error!("archive-portal and l2-portal are separate portal builds");
 
@@ -38,7 +38,7 @@ use volume_core::{
     checksum_update,
     client::{Client, HistoryInfo, Stat, Transport},
     wire::{self, Header, ListEntry, Manifest, SubOp},
-    Status, CHUNK, COLLECTIONS, FNV_OFFSET, MAX_LENGTH, PER_DOMAIN,
+    Status, CHUNK, COLLECTIONS, FNV_OFFSET, MAX_LENGTH, OBJECTS, PER_DOMAIN,
 };
 #[cfg(feature = "archive-portal")]
 use volume_core::{ustar, Disk, SECTOR};
@@ -404,7 +404,7 @@ impl App {
             let reply = self.raw(&header, &[]);
             check(reply.status == Status::Access as i32, step + offset as u64);
         }
-        let reply = self.raw(&Header::new(wire::STAT, id + 3, epoch, 16), &[]);
+        let reply = self.raw(&Header::new(wire::STAT, id + 3, epoch, OBJECTS as u64), &[]);
         check(reply.status == Status::Range as i32, step + 10);
         let mut write = Header::new(wire::BEGIN, id + 4, epoch, foreign);
         write.aux = 10;

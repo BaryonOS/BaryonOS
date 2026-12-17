@@ -288,6 +288,8 @@ catalog! {
     broker_missing: "Grant access · service unavailable", "Toegang verlenen · dienst niet beschikbaar";
     animations_off: "This view has no animations.", "Deze weergave heeft geen animaties.";
     service_missing: "The system service is unavailable.", "De systeemdienst is niet beschikbaar.";
+    settings_defaulted: "No saved settings found. Defaults are in use.", "Geen opgeslagen instellingen gevonden. Standaardwaarden worden gebruikt.";
+    settings_not_saved: "The setting could not be saved.", "De instelling kon niet worden opgeslagen.";
     welcome: "Welcome to Baryon OS", "Welkom bij Baryon OS";
     product: "Baryon OS", "Baryon OS";
     settings: "Settings", "Instellingen";
@@ -301,6 +303,11 @@ catalog! {
     downloads: "Downloads", "Downloads";
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter · Esc";
+    quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
+    quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
+    quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";
+    quantum_result: "Simulation", "Simulatie";
+    quantum_failed: "Simulation unavailable", "Simulatie niet beschikbaar";
     launcher_hint: "Choose an app or type to search.", "Kies een app of typ om te zoeken.";
     search_empty: "No matches. Try a different name.", "Geen resultaat. Probeer een andere naam.";
     cover_screen: "Cover screen", "Scherm afschermen";

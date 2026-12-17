@@ -11,7 +11,7 @@ use nieuw_os_sdk_runtime::{native, Error, Handle, NetworkSource};
 const REQUEST: &[u8] =
     b"GET /nieuw-os-tcp HTTP/1.1\r\nHost: fixture.invalid\r\nConnection: close\r\n\r\n";
 const RESPONSE: &[u8] =
-    b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nNieuw OS native TCP\n";
+    b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nBaryon OS TCP reply\n";
 const BACKPRESSURE_HEADER: &[u8] = b"POST /nieuw-os-backpressure HTTP/1.1\r\nHost: fixture.invalid\r\nContent-Length: 8088\r\nConnection: close\r\n\r\n";
 const BACKPRESSURE_REQUEST_LEN: usize = 8192;
 const HTTP: u64 = 400;
@@ -22,6 +22,10 @@ const TX: u64 = 432;
 const RX: u64 = 440;
 const TIMEOUT: u64 = 448;
 const BODY_BYTES: u64 = 456;
+/// Body length of RESPONSE (after the blank line), so the counters follow the text.
+const BODY_LEN: u64 = RESPONSE.len() as u64 - HEADER_LEN;
+const HEADER_LEN: u64 = 58;
+const _: () = assert!(RESPONSE[HEADER_LEN as usize - 4] == b'\r' && RESPONSE[HEADER_LEN as usize - 1] == b'\n');
 const START: u64 = 464;
 const END: u64 = 472;
 const CLOSED_CAP: u64 = 480;
@@ -230,7 +234,7 @@ fn exercise(stack: &mut Stack<'_>, client: Client, bridge: &mut Bridge, case: Ca
                         32,
                     );
                     bump(HTTP);
-                    support::put(BODY_BYTES, support::word(BODY_BYTES) + 20);
+                    support::put(BODY_BYTES, support::word(BODY_BYTES) + BODY_LEN);
                     if case == Case::Retransmit {
                         // The peer additionally proves an actual repeated SYN.
                         check(now - start >= 100, 37);
@@ -344,7 +348,7 @@ fn main() -> ! {
             && support::word(RESET) == 1
             && support::word(RETRANSMIT) == 1
             && support::word(TIMEOUT) == 1
-            && support::word(BODY_BYTES) == 40,
+            && support::word(BODY_BYTES) == 2 * BODY_LEN,
         40,
     );
     let end = clock();

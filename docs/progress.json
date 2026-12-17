@@ -2,13 +2,13 @@
   "schema_version": 1,
   "rubric_version": 2,
   "assessment": {
-    "date": "2026-12-03",
-    "source_commit": "1264487b7ae5be32b8f499f7b27cae9b065a1a6e",
+    "date": "2026-12-16",
+    "source_commit": "4fe367e9ce2ca23ac885c105c08ac9f6b2efd07c",
     "assessment_basis": "reviewed_main_commit",
-    "branch": "guard/n02-acceptance-20261203",
-    "task": "PR guard: formal acceptance of N02 (configuration and everyday internet)",
-    "previous_score": 43,
-    "summary": "46/100, +3: N02 accepted. Boxes 1-7 were verified independently on main 1264487b: native DNS timeout, truncated/malformed and stale-reply refusals (#662), Resolve denial without a UDP/53 grant, native HTTP GET to the authorized destination 1.1.1.1:80 with status 301 (#692, #724; merge_group run 47124791779, report sha256 4b05c066...dfa094), link down/up on the libslirp uplink (#701), and the owner decision of 2 Dec that libslirp NAT counts as a real authorized connection (ADR-N02-INTERNET-EGRESS-20261202). Hosted QEMU evidence only; physical NIC, IPv6 and DNS over TCP are out of scope; no human audit."
+    "branch": "claude/u03-acceptance",
+    "task": "Builder: formal acceptance of U03 (Material from open to save) on hosted native evidence",
+    "previous_score": 46,
+    "summary": "49/100, +3: U03 accepted. Every element of the U03 acceptance text has hosted native evidence on main 4fe367e9 (native-window-session.yml push run 49891903876, job 153754846614): the write (11 phases), cold reopen (6), read-only service refusal (9) and client read-only mode (6) legs each pass with raw exit 33 on one disk lineage. The client read-only mode leg (#889, #902) closes the one element the 3 December pack left at host level, the read-only state visible before an action. Both read-only legs use TEST kernel features, and the ordinary product image does not yet offer a read-only document or share. Human understanding stays with U06. All evidence is emulated QEMU TCG; no physical or human evidence is claimed."
   },
   "tracks": [
     {
@@ -301,9 +301,12 @@
           "id": "U03",
           "title": "Material from open to save",
           "points": 3,
-          "status": "open",
+          "status": "accepted",
           "acceptance": "Users open, edit, rename, and organize real native documents; permissions, history, and location remain understandable and correct. 'Understandable' is met by native (N) and verification (V) evidence: specific denial copy, a visible permission and read-only state, correct history and location, and refusals that leave stored data unchanged. Human understanding is measured once in the final evaluation (U06).",
-          "evidence": []
+          "evidence": [
+            "docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md",
+            "docs/verification/u03-acceptance-pack-20261203/README.md"
+          ]
         },
         {
           "id": "U04",
@@ -579,13 +582,13 @@
   ],
   "delivery_review": {
     "method_version": 1,
-    "date": "2026-11-24",
-    "source_commit": "2eb1c63d2afdf658f0e71d31f3542e320a7dd041",
-    "scope": "All 30 criteria open at the reviewed main source are covered below. The 21 previously accepted criteria retain their existing acceptance evidence and are outside this implementation inventory. B01 is accepted by this reassessment; the other 29 remain open. This inventory records delivered slices and remaining clauses, not release readiness or all remaining engineering effort.",
+    "date": "2026-12-17",
+    "source_commit": "57786a020a8208a7a7344a229ee56e14d4a8547c",
+    "scope": "All 27 criteria open at the reviewed main source are reassessed under the owner's progress-stagnation directive of 16 December 2026. Each open row's remaining text has seven parts: implemented, product image (the feature closure of native-window-session-net), native verification, missing, outdated evidence, acceptance blocker and shortest path; 'not checked' marks what this review did not verify. Rows of accepted criteria keep their existing acceptance evidence. Five measures stay separate: implementation (code that exists), native integration (what the ordinary product image contains), verification (native and hosted runs), formal weighted acceptance (49/100 since U03 was accepted; no other open criterion has sufficient evidence at this source) and integrated release readiness (not reached: no installer, no release chain, no physical or human evidence). This inventory assigns no points.",
     "criteria": [
       {
         "id": "S09",
-        "remaining": "updated 2026-12-02 @6d1cfe01: Native test-only copy, verify, restore, export and L2 paths pass in the 35-stage M6e gate, and the destination service core, oracle and catalog v2 codec exist on the host. The user-facing production chain is not connected. Remaining for acceptance: R4 volume read-only/create-only bindings (N19/N20); R5 native destination service in the test-only disk-1 profile, including the hosted R3 cross-check (CI) and the monotonic-clock test profile; R6 native revocation and crash stages; catalog v2 migration, mount integration and native stages; O1 remembered-VERIFY store; O12 owner-binding design with B and U; R7 trusted dialog and portal with U; R8 independent security review of the implementation and the project owner's activation decision. No S09 acceptance increase is justified.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: Host bindings R4 (#730), hosted R3 cross-check (#682), monotonic-clock profile (#786), R5 steps 1-3 (#821, #823, #826), native dest-format and loss stages (#840), catalog v2 host rules, oracle and differential (#908, #930, #916, #919, #960), read-only v2 mount W1 (#1026). (2) Product image: no; every stage uses test-volume-dest-format TEST features and no user-facing chain is in native-window-session-net. (3) Native verification: m6e-native-volume job 153779838860 (run 49898832840, c45eb1061): dest-format raw 33, dest-format-red raw 35 as expected, dest-format-revoke and dest-format-closed raw 33. (4) Missing: R4 native N19/N20; R5 dest-export, dest-export-2, grant-once and restore natively; R6 foreign, full, replay, corrupt, scope, sender, nonarchive and cut crash stages; catalog v2 migration and native stages; O1; O12 (draft #806); R7 trusted dialog and portal; R8 independent review. (5) Outdated evidence: the 35-stage M6e gate is now 39 stages (#840); the hosted R3 cross-check (#682) and the monotonic-clock profile (#786) are delivered. (6) Acceptance blocker: no production chain, no trusted dialog and no independent security review. (7) Shortest path: Builder R5 export and restore native stages, then R6; R7 portal with the shell; CI pins the new stages; owner commissions the R8 review.",
         "requirements": [
           {
             "description": "Create and verify an independent recovery copy",
@@ -664,7 +667,7 @@
       },
       {
         "id": "H02",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) the unfinished USB-to-input-policy integration per NATIVE-USB-HID.md: bounded kernel/device-service completion handoff, long-lived requester lifecycle and a coexistence contract for other DMA consumers, native in QEMU [H with K and U]; (2) owner names the reference PC set and its USB controllers [owner, via the #667 G2 decision package]; (3) H admits the named controller beyond the qemu-xhci allowlist with a QEMU regression [H]; (4) sanitised physical keyboard, mouse and USB runs on each configuration [H + authorised operator]; (5) physical hotplug and invalid-response matrix on that set [H].",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: session xHCI HID path (#989, #1101) beside the frozen USB HID transport. (2) Product image: no; session-xhci-hid is outside the closure of native-window-session-net. (3) Native verification: no hosted leg for the session HID handoff (not checked beyond the PR records). (4) Missing: USB-to-input-policy handoff in the product image, a hosted native leg, the named reference PC and its USB controllers, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: physical reference-hardware decision and runs (owner), and no product integration. (7) Shortest path: Builder integrates the session HID handoff into native-window-session-net with a hosted QEMU leg; owner names the reference PC.",
         "requirements": [
           {
             "description": "Common keyboard and mouse input on the documented reference profile",
@@ -718,7 +721,7 @@
       },
       {
         "id": "H03",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H03-T3b capless ingress on the four VM-SND-1 endpoints: engine admission [B], trusted boot bindings [K], broker and native fixture [H], exact-head GO from K and B; (2) output-only ring-3 audio broker with the AUDIO right and syscall block 0xC0-0xCF, native oracle kept [H, K; B Security Floor review]; (3) required GPU feature set decided [owner, via the #667 G2 decision package]; (4) audio and graphics budgets frozen [H with R]; (5) physical output, latency and usability on the reference PC [H, R, U + operator; capture equipment from the owner].",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: H03-T3b capless ingress (#832, #860, #883, #896) and the AUDIO right (#921) without a PCM path. (2) Product image: no; no audio feature is in the closure of native-window-session-net. (3) Native verification: TEST features and local runs only (hosted not checked). (4) Missing: PCM output broker, K and B exact-head GO, GPU feature-set decision, frame and audio budgets, physical runs. (5) Outdated evidence: none found. (6) Acceptance blocker: no product audio path and the physical part. (7) Shortest path: H with Builder: output-only PCM broker on the AUDIO right with a native oracle, then product integration; owner decides the GPU feature set.",
         "requirements": [
           {
             "description": "Native graphics output",
@@ -780,7 +783,7 @@
       },
       {
         "id": "H04",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H04-TXDOWN (-27) implemented and native-tested per #600 with N review [H, N]; (2) virtio-net re-initialisation after S3 wake, native [H]; (3) reference PC with its wired NIC named [owner, via the #667 G2 decision package]; (4) driver and physical runs for the named NIC [H + operator]; (5) Wi-Fi chipset and agreed Bluetooth scope decided, then implemented and tested [owner, via the #667 G2 decision package], [H].",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: H04-TXDOWN (#696, #833) on the native link path. (2) Product image: yes for the link path: native-net-link is in the closure of native-window-session-net. (3) Native verification: hosted pass recorded on the TXDOWN PRs (run ids not rechecked here). (4) Missing: N review of TXDOWN, virtio-net re-initialisation after S3 wake, named NIC, Wi-Fi and Bluetooth scope, physical runs. (5) Outdated evidence: item 1 of the 2 Dec text (TXDOWN not implemented) is outdated. (6) Acceptance blocker: S3 is absent and the physical part needs owner hardware decisions. (7) Shortest path: N reviews TXDOWN; H re-initialises virtio-net after S3 once S3 exists; owner names the NIC.",
         "requirements": [
           {
             "description": "Ethernet on supported hardware",
@@ -831,7 +834,7 @@
       },
       {
         "id": "H05",
-        "remaining": "QEMU part and physical part (updated 2026-12-02 @6d1cfe01): (1) H05-T5c slices 2-4 and T5e/T5f with B (UNLOCK, authentication) and S (post-wake remount) [B, S, H]; (2) B implements the agreed O5 mutation freeze through export, durable commit and LOCK, then H's production SUSPEND gate (T5d-P) [B, then H]; (3) OQ1 product-S3 lifecycle: sensitive plaintext, derived keys and recovery secrets removed from the relevant processes and services, or a controlled S3 refusal, natively verified [B with H, K, U]; (4) app-level shutdown flow [H with U]; (5) physical power profile (power-button wake decided; battery stays in scope) [owner decided, via the #667 G2 decision package]; (6) physical S5, S3, thermal and battery measurement on the reference PC [H + operator].",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: product S5 poweroff (#1015, #1081), opt-in keylock (#1137), authentication latch (#1042). (2) Product image: S5 yes (acpi-s5-core is in the closure); keylock no (native-window-session-apps only). (3) Native verification: native-power workflow push run 49900031827 at 47981c01b passed (S5). (4) Missing: S3 suspend and wake with UNLOCK, the O5 mutation freeze and SUSPEND gate, post-wake remount, physical runs. (5) Outdated evidence: the 2 Dec text predates product S5 (#1015, #1081). (6) Acceptance blocker: no S3 path and the physical part. (7) Shortest path: H with B: O5 freeze then the production SUSPEND gate in QEMU; Builder moves keylock into the product image.",
         "requirements": [
           {
             "description": "ACPI shutdown and safe flush/recovery",
@@ -899,7 +902,7 @@
       },
       {
         "id": "H06",
-        "remaining": "Physical only (updated 2026-12-02 @6d1cfe01): (1) owner names at least two x86-64 reference configurations, starting with one available controlled machine, plus operator and signer (OD-HW-TARGETS, OD-HW-SIGNERS), R03 install transport (OD-HW-FAMILIES) and capture route [owner, via the #667 G2 decision package]; (2) signed, sanitised HW-INV runs on each configuration against an independent Linux inventory [H + operator]; (3) every applicable hardware-matrix family passes per configuration, including storage (USB mass storage as install transport, NVMe/AHCI) and entropy (RNG) [H]; (4) per-configuration DMA/IOMMU record [H].",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: nothing beyond inventory tooling. (2) Product image: not applicable. (3) Native verification: none; physical only. (4) Missing: named reference configurations, operator and signer, signed sanitised HW-INV runs. (5) Outdated evidence: none found. (6) Acceptance blocker: owner hardware decisions (physical tests deferred by the owner on 9 Dec). (7) Shortest path: owner names the reference configurations; H runs HW-INV.",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -949,7 +952,7 @@
       },
       {
         "id": "U02",
-        "remaining": "updated 2026-12-02 @6d1cfe01. Remaining for acceptance: (1) a guest timestamp source with at least 1 ms resolution (K); (2) a compositor timestamp for the first commit with changed tiles and the present intervals, as the U02 guest measurement points (U, with R); (3) a frozen U02 workload, profile, sample counts (p50 at least 10, p95 at least 20, p99 at least 100) and memory budget, recorded before measuring (R with U); (4) physical reference hardware, refresh rates and an input-to-display method (H; needs the owner decision on the reference PC), because ADR-R02-L1-BUDGETS-20261127 accepts only physical input-to-display measurement as product evidence; (5) a measured run on that profile, for each configuration (native 100 percent, 200 percent HiDPI and the native recommended scale on wide panels), meeting first feedback p50 at most 50 ms, p95 at most 100 ms, p99 at most 200 ms (class a), light completion p95 at most 250 ms (class b), visible feedback and a visible progress indication within 250 ms for an external-I/O action such as save (class c) and frame pacing at the active refresh rate with a 60 Hz base and no cap (class d), under the frozen protocol in R's physical-measurement PR (U with R and H); (6) formal acceptance by the PR guard. Requirements 1 and 2 need no further functional work in their bounded tested slice; VM timings stay diagnostic.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: keyboard, pointer, focus, clipboard and switching; KVM diagnostic protocol (#681) and physical method (#685) frozen; batched SUR1 commit replies (#825). (2) Product image: interaction paths yes (native-window-session is in the closure); no U02 timestamp instrumentation. (3) Native verification: functional only: run 49898832923 at c45eb1061 passed scale1, scale2 and switcher legs; no budget measurement. (4) Missing: a guest timestamp of at least 1 ms resolution (only the 100 Hz monotonic clock exists), compositor first-commit and present timestamps, a frozen memory budget, a measured run, physical RC-1. (5) Outdated evidence: clause 3 no longer starts from zero (#681, #685). (6) Acceptance blocker: physical input-to-display measurement on owner-designated hardware (deferred) and the missing 1 ms timestamp. (7) Shortest path: K adds a 1 ms timestamp TEST feature; Builder adds compositor markers; R freezes the budget; owner designates RC-1.",
         "requirements": [
           {
             "description": "Native keyboard, pointer and focus operation",
@@ -1004,7 +1007,7 @@
       },
       {
         "id": "U03",
-        "remaining": "updated 2026-12-03 @849ff6de (U03-6 pack, #848 landed). Remaining for acceptance: native evidence for the remaining stated limit below (visible read-only mode before an action; decision (a') of G, #585), then formal acceptance by the PR guard with the evidence links. Writable rename of a saved document (stated limit 1) closed by #848, landed as 849ff6de: merge_group run 47194241814 ran write 11, cold 4 and read-only 9 phases with raw exit 33; the committed rename is shown by SAVE_ACKS=3, revision 5 on the stopped disk and the cold reopen under the new name (commit mapping in the pack). Delivered: hosted evidence (U03-4): #719 landed as 1f625139; merge_group run 47180597482 ran the write (10 phases), cold-reopen (4) and read-only (9) legs of native-window-session.yml with raw exit 33 each; the read-only leg is refused with REJECTED=3, COMMITS=0 and zero block writes and flushes, and the disk is unchanged; CI's receipt docs/verification/golf-receipts-20261203/golf-1-u03.json (#845). Evidence level (U03-5): ADR-USER-RESEARCH-END-20261203 (#817, cb05c013). Mapping of every acceptance element to evidence, with stated limits (no native phase shows the read-only mode before a refused action; compact History and collection-name controls assigned to #630 under U05): docs/verification/u03-acceptance-pack-20261203/README.md. Earlier development evidence: #684 deny copy, #702 and the rename-then-save PR (local KVM, docs/verification/u03-readonly-refusal-20261202/, docs/verification/u03-rename-refusal-20261203/); #483 History reading order.",
+        "remaining": "updated 2026-12-16 @4fe367e9: None within the unchanged U03 criterion; formally accepted on hosted native evidence: native-window-session.yml push run 49891903876 on main 4fe367e9, job 153754846614, write (11 phases), cold reopen (6), read-only service refusal (9) and client read-only mode (6) legs, each raw exit 33 on one disk lineage (docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md). The client read-only mode leg (#889, #902) closes the last stated limit of the 3 December pack: the read-only state is visible when the document opens, before any refused action. Stated limits: both read-only legs use TEST kernel features and the ordinary product image does not yet offer a read-only document or share (U05, A03, P04); human understanding is measured in U06; compact History and collection-name controls stay with U05 (#630).",
         "requirements": [
           {
             "description": "Open, edit, rename and organize real native documents",
@@ -1012,8 +1015,8 @@
             "verification": [
               "native"
             ],
-            "observation": "Current #480 library-write gate runs ten phases, then cold-reopen runs four phases with independent disk/image and source binding; standard Materiaal/window evidence also passes.",
-            "remaining": "The demonstrated scope is real native documents in the supported fixture session; it does not confer complete permission or human-understanding acceptance.",
+            "observation": "Current #480 library-write gate runs ten phases, then cold-reopen runs four phases with independent disk/image and source binding; standard Materiaal/window evidence also passes. updated 2026-12-16 @4fe367e9: run 49891903876 at 4fe367e9: write 11 phases including library-renamed-saved, cold reopen 6 phases including content search.",
+            "remaining": "updated 2026-12-16 @4fe367e9: None within this requirement. The evidence ran on the native-window-session-probe profile (the window session plus observation counters), not on the native-window-session-net product image.",
             "evidence": [
               "docs/implementation/NATIVE-MATERIAL-LIBRARY.md",
               "sdk/examples/materiaal/src/main.rs",
@@ -1022,17 +1025,19 @@
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640704/job/138191630466",
               "https://github.com/BaryonOS/BaryonOS/pull/480#issuecomment-7122327749",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/47180597482",
-              "docs/verification/u03-acceptance-pack-20261203/README.md"
+              "docs/verification/u03-acceptance-pack-20261203/README.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/49891903876/job/153754846614",
+              "docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md"
             ]
           },
           {
             "description": "Show and enforce correct understandable document permissions",
-            "implementation": "partial",
+            "implementation": "implemented",
             "verification": [
-              "target"
+              "native"
             ],
-            "observation": "#455/#480 part1 adds the native read-only grant/profile and compiles it in CI. Host tests cover read-only and denied mutations. updated 2026-12-02 @6d1cfe01: the volume service returns Access for every mutating operation while read_only is set, and the test-window-session-readonly profile grants only BLOCK_READ and asserts READ_ONLY=1, COMMITS=0 and zero block writes and flushes at teardown; hosted CI only compiles that profile. #523 adds the client-side ReadOnly refusal for Ctrl+S on a read-only document (local native Materiaal recover probe raw exit 33 at feba6c3b; not hosted). updated 2026-12-02 @a4ee36d7: #684 adds specific read-only deny copy (sr07_deny_has_specific_copy active); #702 executes the read-only profile natively on a local KVM host: organize and save are refused with Access, REJECTED=2, COMMITS=0, WRITES=0 and FLUSHES=0, the disk stays byte-identical, the cold reopen passes and a negative control fails. Hosted CI still only compiles the profile. updated 2026-12-03 @af43d3cb: a rename followed by a save is refused natively under the read-only grant (nine phases, REJECTED=3, COMMITS=0, WRITES=0, FLUSHES=0, disk byte-identical, cold reopen passes; local KVM, not hosted).",
-            "remaining": "updated 2026-12-03 @849ff6de: the hosted run is delivered (#719 at 1f625139, run 47180597482, read-only leg REJECTED=3, COMMITS=0, WRITES=0, FLUSHES=0, disk unchanged; #848 at 849ff6de, run 47194241814, repeats these values). Still open: the stated limit on the visible read-only mode before an action. No native phase shows it yet; it is covered by a host test only, and native evidence follows decision (a') of G (#585). Formal acceptance by the PR guard follows after that (U03-6 pack).",
+            "observation": "#455/#480 part1 adds the native read-only grant/profile and compiles it in CI. Host tests cover read-only and denied mutations. updated 2026-12-02 @6d1cfe01: the volume service returns Access for every mutating operation while read_only is set, and the test-window-session-readonly profile grants only BLOCK_READ and asserts READ_ONLY=1, COMMITS=0 and zero block writes and flushes at teardown; hosted CI only compiles that profile. #523 adds the client-side ReadOnly refusal for Ctrl+S on a read-only document (local native Materiaal recover probe raw exit 33 at feba6c3b; not hosted). updated 2026-12-02 @a4ee36d7: #684 adds specific read-only deny copy (sr07_deny_has_specific_copy active); #702 executes the read-only profile natively on a local KVM host: organize and save are refused with Access, REJECTED=2, COMMITS=0, WRITES=0 and FLUSHES=0, the disk stays byte-identical, the cold reopen passes and a negative control fails. Hosted CI still only compiles the profile. updated 2026-12-03 @af43d3cb: a rename followed by a save is refused natively under the read-only grant (nine phases, REJECTED=3, COMMITS=0, WRITES=0, FLUSHES=0, disk byte-identical, cold reopen passes; local KVM, not hosted). updated 2026-12-16 @4fe367e9: hosted run 49891903876 executes both read-only legs: the service-refusal leg (REJECTED=3, COMMITS=0, WRITES=0, FLUSHES=0) and the client read-only mode leg of test-window-session-readonly-mode (#889, #902): MATERIAL_READ_ONLY=1, the opening frame equals the read-only host image before any action, typing, save, rename and organize are refused locally (REJECTED=0, COMMITS=0, WRITES=0, FLUSHES=0, READS=684), and the stopped disk equals the parent disk.",
+            "remaining": "updated 2026-12-16 @4fe367e9: None within this requirement for U03. The ordinary product image does not yet expose a read-only document or share (U05, A03, P04).",
             "evidence": [
               "kernel/Cargo.toml",
               "kernel/src/m2/m3/window_session.rs",
@@ -1046,17 +1051,20 @@
               "https://github.com/BaryonOS/BaryonOS/blob/de075cf153cddc07c3c64a3dd04ea4ce38468030/docs/verification/u03-readonly-refusal-20261202/record.json",
               "docs/verification/u03-rename-refusal-20261203/record.json",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/47180597482",
-              "docs/verification/u03-acceptance-pack-20261203/README.md"
+              "docs/verification/u03-acceptance-pack-20261203/README.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/49891903876/job/153754846614",
+              "docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md",
+              "ui/native/tests/library_native_fixture.rs"
             ]
           },
           {
             "description": "Keep history and location correct and understandable",
-            "implementation": "partial",
+            "implementation": "implemented",
             "verification": [
               "native"
             ],
-            "observation": "Native library flow exercises actual collections, names, revision history and restoration, backed by cold disk verification. updated 2026-12-02 @6d1cfe01: #483 (7108f138) reads the History dialog in visual order; its test is no longer ignored.",
-            "remaining": "Specific denied copy is delivered by #684 (requirement 2). Compact History and collection-name controls remain open on #630 (U05). updated 2026-12-03 @c672beff: pixel and script checks are the interim N+V evidence under ADR-USER-RESEARCH-END-20261203; human understanding is measured in the final evaluation (U06).",
+            "observation": "Native library flow exercises actual collections, names, revision history and restoration, backed by cold disk verification. updated 2026-12-02 @6d1cfe01: #483 (7108f138) reads the History dialog in visual order; its test is no longer ignored. updated 2026-12-16 @4fe367e9: library-history, library-restored and library-cold-history pass again in run 49891903876.",
+            "remaining": "updated 2026-12-16 @4fe367e9: None within the unchanged U03 criterion. Compact History and collection-name controls at small viewports are U05 work (#630); human understanding is measured in U06. Specific denied copy is delivered by #684 (requirement 2). Compact History and collection-name controls remain open on #630 (U05). updated 2026-12-03 @c672beff: pixel and script checks are the interim N+V evidence under ADR-USER-RESEARCH-END-20261203; human understanding is measured in the final evaluation (U06).",
             "evidence": [
               "docs/implementation/NATIVE-MATERIAL-LIBRARY.md",
               "tools/window_library.py",
@@ -1066,14 +1074,16 @@
               "https://github.com/BaryonOS/BaryonOS/pull/480#issuecomment-7122327749",
               "https://github.com/BaryonOS/BaryonOS/pull/483",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/47180597482",
-              "docs/verification/u03-acceptance-pack-20261203/README.md"
+              "docs/verification/u03-acceptance-pack-20261203/README.md",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/49891903876/job/153754846614",
+              "docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md"
             ]
           }
         ]
       },
       {
         "id": "U04",
-        "remaining": "updated 2026-12-02 @6d1cfe01 (after wave 1; not in progress). Remaining for acceptance: (1) the native accessibility broker and event channel decided by ADR-U-OWNER-20261127, with TTS and audio (H) and braille, and a working screen-reader chain on native task flows (U, H); (2) native keyboard-only evidence across the required task flows; (3) native compact and HiDPI evidence beyond the 100% and 200% window-session profiles, including the #630 compact workspace panels; (4) native high contrast and configurable reduced motion, including compositor propagation (#589, R); (5) updated 2026-12-03 @c672beff: user task tests with assistive technology move to the final evaluation (U06) under ADR-USER-RESEARCH-END-20261203; items 1–4 stay fully required; (6) formal acceptance by the PR guard.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: SEM1 codec and producers (#824, #829, host), broker design (#812), ASSIST rights in the capability engine (#928, #1237), contrast setting (#1201), theme and reduced-motion SETs from the shell (#1206). (2) Product image: the settings service and shell client yes (native-window-session-settings, #1230); accessibility broker, event channel, TTS and braille no. (3) Native verification: only app high-contrast phases in native-scale1 (run 49898195691); no native screen-reader, keyboard-only flow or configurable reduced-motion run. (4) Missing: broker and event channel with TTS, audio and braille; native keyboard-only task flows; compact and HiDPI beyond 100 and 200 percent (#630 open); native contrast and reduced motion through the settings service (#1198 open). (5) Outdated evidence: contrast and reduced motion are no longer host-only (#1230); the screen-reader foundation now exists on host and engine. (6) Acceptance blocker: no assistive-technology chain in the product image. (7) Shortest path: Builder lands the settings save and restart chain (#1231, #1235) for native contrast and reduced motion; then the broker and a keyboard-only native flow; H supplies the audio path for TTS.",
         "requirements": [
           {
             "description": "Keyboard-only operation and focus",
@@ -1155,7 +1165,7 @@
       },
       {
         "id": "U05",
-        "remaining": "updated 2026-12-02 @6d1cfe01 (after wave 1). Remaining for acceptance: (1) Search S3: kernel feature, case and build override, native execution, revocation and an interactive indexed-file search UI (U with S); (2) a user-changeable Settings app with an authenticated per-user scope (U with B); (3) a real account service, personal unlock and profile/key separation (B01-LOCK #564, A03 session principal; U owns the lock and sign-in surface); (4) specific denied copy (delivered for U03 by #684) and the compact workspace panels at 320x240 (#630); (5) native compact evidence beyond the 200% profile; (6) updated 2026-12-03 @c672beff: human acceptance of the error and recovery copy moves to the final evaluation (U06) under ADR-USER-RESEARCH-END-20261203; 'understandable' is met by native and verification evidence; (7) formal acceptance by the PR guard.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: content search SEARCH=24 (#982, #1001), settings service, protocol, domain 2 and shell client (#1201, #1204, #1206, #1228, #1230), integrated Settings and Diagnostics (#1138), sign-in-bound principal on host (#844), AUTH_SIGNAL latch (#1042). (2) Product image: settings service yes (#1230); the volume service builds content-search by default, but no product-image run of a search UI was checked; native-window-session-keylock and the account service are outside the closure. (3) Native verification: library cold leg content-search phases (#982 run 48774762918); normal-and-package jobs on -net passed in run 49898832923 (settings assertions not checked). (4) Missing: persistent index and indexed-search UI with revocation; native Settings persistence across cold restart (#1198 open, PRs #1231 and #1235); account service, personal unlock and profile key separation (#564 open); compact panels at 320x240 (#630 open). (5) Outdated evidence: no user-changeable Settings app and fixed quick settings are outdated (#1138, #1206, #1230); S3 has a kernel feature (test-volume-search, #982). (6) Acceptance blocker: #1198 cold-restart persistence and #564 account and unlock. (7) Shortest path: Builder lands #1231 and #1235 (Settings cold restart), then the account and unlock chain with B.",
         "requirements": [
           {
             "description": "Native settings work and persist consistently",
@@ -1230,7 +1240,7 @@
       },
       {
         "id": "U06",
-        "remaining": "updated 2026-12-03 @c672beff: under ADR-USER-RESEARCH-END-20261203, U06 is the single final human evaluation. Precondition: a complete working test OS exists as one coherent product (the final image that FR-R01 exercises). The study then also covers the assistive-technology tasks (from U04), the understanding of permissions, history and location (from U03) and the error and recovery copy (from U05). The pilot, route validation and recruitment are deferred until the precondition holds. Earlier text: updated 2026-12-02 @6d1cfe01 (owner lever; G prepares). Remaining for acceptance: (1) the study kit decided by ADR-U-OWNER-20261127 and not yet delivered: Dutch consent text, privacy procedure and checks before any recruitment (with B, binding privacy decision of 2 December 2026: raw data stays local, nothing is published without owner approval), a validated Dutch SUS source and a recorded KVM reference profile (U); (2) a frozen candidate bundle and verified task routes under the protocol (U); (3) a pilot with about 5 volunteers followed by a post-pilot preregistration freeze before any counted session (protocol section 10 item 4; U with the owner); (4) real representative participants complete the agreed native tasks (the owner arranges participants under ADR-U-OWNER-20261127); (5) human measurement aggregates, budget comparison and retest closure (U); (6) formal acceptance by the PR guard.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: draft study kit (#767). (2) Product image: not applicable. (3) Native verification: none; human evaluation only. (4) Missing: a complete working test OS, the pilot and the final human evaluation. (5) Outdated evidence: none found. (6) Acceptance blocker: the final evaluation is last by owner decision (ADR-USER-RESEARCH-END-20261203). (7) Shortest path: complete the integrated image first; then the owner runs the study.",
         "requirements": [
           {
             "description": "Agree and preregister representative core tasks and budgets",
@@ -1378,7 +1388,7 @@
       },
       {
         "id": "N03",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) land the ADR-N03-PROVIDER-20261125 B1 provider (ml-kem, verified ed25519-dalek, portable AES-256-GCM and SHA-384) in net-tls; branch codex/n03-b1-provider-20261127 at 76ace875 has host and target-build evidence and is not on main (N); (2) native TLS service and bootstrap ELF with a native handshake against a peer from QEMU (N); (3) native authorized entropy lease for every handshake random value (N with B); (4) trusted calendar time for certificate validity (N with B and K); (5) native peer verification per FR-N03 and ADR-N03-PROVIDER-20261125 P3: repository-public test CA, exact SPKI pins and the fixed test DNS name all checked; pin-only acceptance is limited to labelled development probes and is not N03 evidence (N); (6) native negative handshakes, including the mandatory P3 negatives: wrong name, wrong CA, wrong pin, impostor key, wrong ALPN, wrong suite or group, TLS 1.2, expired and malformed certificate, classical-only peer, no plaintext released (N); (7) independent review of the native provider path (reviewer outside N).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: B1 provider (#834), P3 host (#868), native TLS1 TEST handshake (#946, #1148). (2) Product image: no; the TLS path is outside the closure of native-window-session-net. (3) Native verification: hosted pass of the TLS TEST handshake (net-tls-quality push run 49900031642 at 47981c01b). (4) Missing: trusted time, native negative cases, N review, product integration. (5) Outdated evidence: item 1 of the 2 Dec text (provider not on main) is outdated (#834). (6) Acceptance blocker: no product path and no trusted time. (7) Shortest path: N adds trusted time and native negatives; Builder integrates the TLS service into the product image.",
         "requirements": [
           {
             "description": "Maintained TLS and fixed hybrid profile implemented",
@@ -1448,7 +1458,7 @@
       },
       {
         "id": "N04",
-        "remaining": "updated 2026-12-02 @6d1cfe01: (1) native S5: bind the durable grant store to B's native S7 extend-chain anchor on QEMU and swtpm, with cold reopen, torn write, stale replay, lost reply without another extend, cap exhaustion and launch authority (N; waits on B's native S7 interface and evidence); (2) durable revocation across a network-service restart and generation-bound explicit regrant, native (N); (3) production issuer and user permission route per ADR-NET-ISSUER-20261125 replacing manifest-fixed grants (N; UI with U); (4) positive delegated helper with an attenuated subgrant and descendant revocation, native (N); (5) extend the bounded 16-port UDP sweep to all ports or record why the bounded set suffices (N). Decision 5A stays in force until joint native 5B acceptance with B.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: native subgrant and revoke (#972), host model (#956), bounded port sweep (#953). (2) Product image: not checked. (3) Native verification: native subgrant and revoke on the network-service path (#972; hosted run not rechecked). (4) Missing: durable grant store on the B S7 anchor, revocation across a network-service restart, production issuer. (5) Outdated evidence: none found. (6) Acceptance blocker: B's native S7 anchor interface. (7) Shortest path: B delivers the native S7 anchor; N binds the grant store and restart revocation.",
         "requirements": [
           {
             "description": "Per-process and destination permissions enforced natively",
@@ -1605,7 +1615,7 @@
       },
       {
         "id": "B02",
-        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01. Open items, one checklist box each: (1) native encrypted Name, ObjectMetadata, VolumeManifest and SearchIndex records persisted and cold-reopened on the native storage path; (2) native S7 kernel anchor service (anchor_read/anchor_extend, deferred CRB completion) able to serve storage domain 1 (0x0100B311) under ADR-B02-T3-ANCHOR-20261127; the S7 authority model landed host-only in #649, and native domain-0 TEST slices cover read (#862), compare-and-extend (#870), a fault-injected ambiguous extend (#891, landed as 35b2c3ca) and revocation after submission (b/b02-s7-anchor-revoke-20261209, receipt at merge commit 52c514ba, 2026-12-09, draft PR); domain 1 is not served; (3) B02-T3 wiring: key-state and record generations bound to the domain-1 chain, including the relay-mode cold restart (RESTORE plus secret supply) and a native stale-image replay case; (4) the native negative tests required by ADR-B02-T3-ANCHOR-20261127 items 3 and 5: capability escape in both directions, rollback, replay, cross-domain substitution, lost revocation after a crash cut, unsafe re-initialisation and per-domain budget isolation; (5) remaining tamper cases: true multi-chunk/object swaps, the mutating-case kernel against an unmutated image as causal control and a measured cold-plaintext oracle; (6) KEY1 relay residuals: AEAD restore of the committed generation, red cases for the volume-held, rights and handle-count manifest conditions, and a timeout after the volume transaction began; (7) hosted native evidence for items 1-6 stored and sent to the PR guard.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: S7 TEST slices (#862, #870, #891, #923), KEY1 host (#1020, #1067, #1061), client (#1051). (2) Product image: native-keyring is in the closure; the S7 anchor and encrypted records are not checked in it. (3) Native verification: revoke and read paths are not in any workflow. (4) Missing: native encrypted Name, ObjectMetadata, VolumeManifest and SearchIndex records with cold reopen; native S7 anchor for domain 1; R2-N. (5) Outdated evidence: none found. (6) Acceptance blocker: no native encrypted record path and no S7 anchor service. (7) Shortest path: B lands the native S7 anchor service; then encrypted records on the native storage path.",
         "requirements": [
           {
             "description": "Native authenticated content persistence and cold reopen",
@@ -1695,7 +1705,7 @@
       },
       {
         "id": "B04",
-        "remaining": "Updated 2026-12-10 at main 8504d5d2 (B): #963 (b8f5bfe1) specifies the hosted Secure Boot job for the CI owner under item (2); it is a specification only and the job is not wired, so B04 acceptance is unchanged. #975 (loader ownerAuth = HAUTH check, REL-05 hardening) maps to no criterion. Rechecked 2026-12-02 at main 6d1cfe01. Open items: (1) release-profile firmware-to-loader-to-image chain and enrolment beyond TEST anchors (production keys and ceremonies need separate owner permission); (2) hosted Secure Boot job wired through the protected-workflow request (docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md, CI owner); (3) end-to-end key rotation, revocation and trust-failure execution under the approved D1-D7 direction (synthetic), with custodian and anchor decisions from the owner; (4) release provenance and reproduction across independent environments; (5) independent review of the complete release-profile chain, rotation and provenance.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: TEST chain hosted (#971), PCR remap (#820, #1109), evidence (#1191), loader HAUTH check (#975). (2) Product image: TEST chain only; the release chain is not built. (3) Native verification: TEST secure-boot chain hosted (#971). (4) Missing: release firmware-to-loader-to-image chain and keys, rotation runs, reproduction, independent review. (5) Outdated evidence: the 10 Dec note that the hosted Secure Boot job is specification-only needs recheck against #971 (not checked). (6) Acceptance blocker: release keys and signing policy need owner approval. (7) Shortest path: B with CI: release-profile chain with rotation runs on QEMU; owner approves release signing.",
         "requirements": [
           {
             "description": "Verified firmware-to-loader and loader-to-image chain",
@@ -1760,7 +1770,7 @@
       },
       {
         "id": "B05",
-        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01; no change since 25 Nov. Owner lever: (1) the project owner commissions an external reviewer for the scope in docs/security-review/B05-REVIEW-SCOPE.md; (2) the external report is recorded; (3) blocking findings are resolved and retested; (4) invariants the reviewer selects are machine-checked within stated bounds. AI review does not count.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: review scope (docs/security-review/B05-REVIEW-SCOPE.md); package not sent (#698, #745). (2) Product image: not applicable. (3) Native verification: none; external human review only. (4) Missing: commissioned external review, recorded report, fixed and retested findings. (5) Outdated evidence: none found. (6) Acceptance blocker: owner commissioning (B05 free quotes and OSS route, decision D of 9 Dec). (7) Shortest path: owner commissions the reviewer.",
         "requirements": [
           {
             "description": "Kernel/service/DMA/parser/capability examination scope",
@@ -1821,7 +1831,7 @@
       },
       {
         "id": "B06",
-        "remaining": "Rechecked 2026-12-02 at main 6d1cfe01. Open items: (1) native evidence for every applicable LP scenario of the 31-row matrix (B with the owner of each row); (2) native whole-scenario egress evidence for no telemetry and no silent cloud or relay fallback (B with N); (3) native local AI on a validated pinned model with an LP scenario proving no inference network authority (L01 runtime and model loader, B for the LP scenario); (4) native downloader, app and model install paths with separated permissions and their negatives (A, L and B); (5) refreshed residual-risk publication once items 1-4 land.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: 31-row LP matrix with 30 rows lacking native evidence. (2) Product image: not checked per row. (3) Native verification: none for whole scenarios. (4) Missing: native evidence for every applicable LP row, whole-scenario egress evidence, local AI no-network scenario. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on L01 and product networking. (7) Shortest path: B picks the rows the product image already covers and adds native egress assertions to the product leg.",
         "requirements": [
           {
             "description": "Applicable LP scenarios pass natively on independent OS",
@@ -1899,7 +1909,7 @@
       },
       {
         "id": "A02",
-        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). Host package/installer/provenance core exists; #650 adds a single-source host fixture of the anchored source-registry snapshot (domain 2 per B). Remaining: (1) durable authenticated multi-source registry with exact intent/candidate binding, precise revoke fencing and install-commit reauthorisation (A, B review); (2) native AppSources freshness-anchor domain and grant after B's S7 sequence (B); (3) one-shot AuthorizedImage launch with immutable bytes (A with K, B review); (4) native installer service and persistent store adapter with install/remove/update QEMU cases (A); (5) native negative tests that installation grants no authority (A); (6) independent verification (verifier other than A).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: host only: revocation fence (#867), registry publish gate and candidate binding (#881, #882), installer block adapters S1 (#944), installer design (#924). (2) Product image: no; no installer service in any kernel feature. (3) Native verification: none. (4) Missing: durable authenticated registry with install-commit reauthorisation, native AppSources anchor domain, one-shot AuthorizedImage launch, native installer service S2-S4 with QEMU cases, native no-authority negatives, independent verification. (5) Outdated evidence: clause 1 is partly advanced (#867, #881, #882); clause 4 has a design and S1. (6) Acceptance blocker: kernel block scope Q5-Q7 and B review; no native path. (7) Shortest path: Builder S2 installer service with kernel Q5; B review; CI hosted install, remove and update job.",
         "requirements": [
           {
             "description": "Support multiple selected package sources with provenance checks",
@@ -1952,7 +1962,7 @@
       },
       {
         "id": "A03",
-        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). A native ring-3 broker enforces per-object STAT/READ grants on volume domain 0 and retires them on exit/fault (#531, #535, #583, #593, #635). Owner direction 27 Nov: A03 stays fail-closed TEST-only until a trusted session-principal source exists (#536 issuecomment-7227628903, U issuecomment-7227651173). Remaining: (1) session-principal binding specification with K/U/B GO (A); (2) kernel-issued session identity (session_id, user_id, generation) bound to the capability lifecycle, with native negative tests (K); (3) trusted session flow that creates and retires it (U); (4) object-ownership/scope check before any prompt, zero prompts for another user's object (A, B review); (5) trusted permission dialog replacing the kernel-written fixture (A with U; U/B/K design GO on issuecomment-7219926332); (6) broker grants bound to the session principal and retired with it, native cases in hosted CI (A, CI); (7) independent verification (verifier other than A).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: session principal K1c (#687), observer (#790), trusted-dialog route TEST (#841), KS session end TEST (#853), N7a and N9 (#900, #920), principal after sign-in on host (#844). (2) Product image: no; native-task-grant-volume and test features are outside the closure. (3) Native verification: nas-core job 153788892208 (run 49901288687, merge-group head d1351108a) passed task-grant, ask and helper-same-session cases, raw 33; KS hosted not checked. (4) Missing: trusted session flow and real trusted dialog in the product, KS grant retirement in hosted CI, independent verification. (5) Outdated evidence: a principal without session binding is outdated (#687, #841). (6) Acceptance blocker: owner hold: TEST-only until a trusted session-principal source exists in the product. (7) Shortest path: Builder wires the #844 principal into sign-in on -net; CI runs KS cases on main; owner lifts the hold.",
         "requirements": [
           {
             "description": "Native applications use Material objects",
@@ -2009,7 +2019,7 @@
       },
       {
         "id": "A04",
-        "remaining": "Updated 2026-12-02 @6d1cfe01 (A-owned row, owner decision 27 Nov 12:50Z; score and status unchanged). Document editing is native-proven. Remaining: (1) BR0 Chromium/Gecko comparison and engine choice (A with B, N, G; owner GO 27 Nov); (2) native browser or controlled port with a realistic internet task (A, depends on N01-N04); (3) native media app path (image viewer integration, audio after H03) (A, H); (4) native open/save/export portal for file exchange (A with U, S09); (5) realistic task evidence across the minimum app set (U06 participants, owner lever).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: browser desk comparison (#859), interim download portal (#1062), native image viewer (#994) packaged as Photos (#1126), audio client host (#993), no-std PDF renderer host (#1064), save portal host step (#1099). (2) Product image: Photos only in native-window-session-apps, not -net; no browser. (3) Native verification: image viewer and Photos local runs only; hosted not checked. (4) Missing: engine decision on main, native browser with an internet task, native audio, native open and save portal, realistic task evidence. (5) Outdated evidence: image-viewer integration is no longer open (#994, #1126). (6) Acceptance blocker: no native browser or controlled port. (7) Shortest path: owner records the engine decision on main; Builder with N ports the engine; Builder wires the portal; CI adds a hosted Photos leg.",
         "requirements": [
           {
             "description": "Internet use through a native application or controlled port",
@@ -2084,7 +2094,7 @@
       },
       {
         "id": "P01",
-        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) authenticated two-OS pairing with verified peer identity (P with N, B); (2) client encryption of content, names and manifests with the B02 seal/unseal mapping of the 27 Nov owner decision (P with B); (3) native tampering, administrator-capture, crash and rollback tests on that encrypted chain (P).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: refusal stages and NAS image (#990), 19 nas-core stages. (2) Product image: the NAS role image is separate from the client product image (not checked further). (3) Native verification: nas-core push run 49900031576 at 47981c01b passed. (4) Missing: authenticated two-OS pairing (N03), client encryption of content, names and manifests (B02), native tampering, capture, crash and rollback tests. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and B02. (7) Shortest path: N03 trusted transport and B02 records first; then P encrypts the chain.",
         "requirements": [
           {
             "description": "Native client and NAS roles pair with verified identity",
@@ -2131,7 +2141,7 @@
       },
       {
         "id": "P02",
-        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) native client queue persistence across a guest restart (P02-T3 slice 3, owner GO 27 Nov, P with B); (2) authenticated peer and real transport for resume (P with N); (3) LAN/internet transition with unchanged authority (P with N); (4) #653 replacement-coordinator stale-access fix under B's fail-closed ruling of 2 Dec: P implements it with the variant-1/variant-2 negative tests and the mutation control B requires; a native NAS anchor domain or custodian stays an owner decision.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: queue and sync slices (#1025, #1037, #1073), #653 on host. (2) Product image: not checked. (3) Native verification: not checked. (4) Missing: native queue persistence across restart, authenticated peer transport, LAN and internet transition, native stale-access fix. (5) Outdated evidence: none found. (6) Acceptance blocker: depends on N03 and authenticated pairing. (7) Shortest path: P lands queue persistence; N03 supplies the peer transport.",
         "requirements": [
           {
             "description": "Previously authorized peers resume automatically",
@@ -2182,7 +2192,7 @@
       },
       {
         "id": "P03",
-        "remaining": "updated 2026-12-02 @6d1cfe01: open items: (1) P03 ADR and implementation of device enrollment and revocation under the 27 Nov owner decision (P with B, N); (2) rotation and concurrent writers across key generations (P with B); (3) recovery without escrow, natively exercised (P with B).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: no ADR or implementation. (2) Product image: no. (3) Native verification: none. (4) Missing: P03 ADR, device enrolment and revocation, rotation across key generations, recovery without escrow. (5) Outdated evidence: none found. (6) Acceptance blocker: the ADR does not exist. (7) Shortest path: P with B writes the P03 ADR.",
         "requirements": [
           {
             "description": "Securely add and revoke devices",
@@ -2229,7 +2239,7 @@
       },
       {
         "id": "P04",
-        "remaining": "updated 2026-12-02 @6d1cfe01: open items (GOLF P04 checklist on #667): (1) product NAS administrator identity instead of the manifest PID principal, also across restart (P with A, B); (2) native LP-21 administration screen (U with P); (3) quota management for an authenticated remote guest (P with N); (4) native interruption in the revoke WRITE-to-PURGE window (P, kernel fixture stage with K); (5) LP-25 volume-error path during revoke/evict fails closed (P, fault injection with K or S); (6) revoke and evict of an authenticated remote guest (P with N, B); (7) end-to-end refusal of a revoked remote session across a NAS restart (P with N, B).",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: boxes 4 and 5 TEST (#686, #765), fixture identities for box 1 (#815, #843) and box 2 (#865, #831). (2) Product image: not checked. (3) Native verification: TEST features only. (4) Missing: real administrator identity across restart, LP-21 administration screen, remote guest quota, native revoke interruption, LP-25. (5) Outdated evidence: none found. (6) Acceptance blocker: no product administrator identity. (7) Shortest path: P with A and B binds the administrator identity; U builds LP-21.",
         "requirements": [
           {
             "description": "Native NAS administrator manages quotas",
@@ -2279,7 +2289,7 @@
       },
       {
         "id": "L01",
-        "remaining": "updated 2026-12-03 @1264487b: Host engine and tokenizer, a native SSE2 ring-3 decoder-fixture job with context-limit and cancellation refusals, and a natively activated artifact window whose ring-3 verifier hashes a synthetic artifact itself exist; there is still no ring-3 fill or block-service loader, weight pool, native Qwen inference task, model download/installation path, native network-denial probe or complete native failure-path acceptance. Checklist: https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7341938459.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: ring-3 fill and loader (#777, #822, #861, #893), weight pool (#966, #1063), synthetic forward pass (#1006), refusals (#758, #835), network-denial stand-in (#905, #955), download design (#918). (2) Product image: no; L01 features are outside the closure of native-window-session-net. (3) Native verification: native decoder fixture and synthetic forward only (hosted not rechecked). (4) Missing: a real validated model, model install steps R7c-e, an inference-principal network denial. (5) Outdated evidence: the 3 Dec text (no fill or block-service loader, no weight pool) is outdated (#777, #966). (6) Acceptance blocker: no real model path. (7) Shortest path: Builder runs a pinned small model through the existing loader and weight pool natively; B adds the network-denial LP scenario.",
         "requirements": [
           {
             "description": "Agreed core AI tasks execute locally",
@@ -2354,7 +2364,7 @@
       },
       {
         "id": "R01",
-        "remaining": "No OS installer exists. A native installer, an integrated upgrade and independent-recovery chain and a physical practical test all remain; the physical parts need the reference-hardware and physical-operation owner decisions.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: install-plan crate (#1236), O2 TPM recovery (#1060, #1085, #1080), VM-FR boot (#1216). (2) Product image: no OS installer in any image; the test-volume-install TEST profiles are the S09 L2 volume install stage, not an OS installer. (3) Native verification: VM-FR boot (#1216); installer none. (4) Missing: native installer, integrated upgrade and independent recovery, physical practical test; J lists licence acceptance in the installer (R-5). (5) Outdated evidence: no OS installer exists is outdated in part: the plan crate exists (#1236). (6) Acceptance blocker: owner policy on preserve, wipe and erase; physical part deferred. (7) Shortest path: Builder builds the native installer on #1236 with VM-only install (owner decision of 16 Dec).",
         "requirements": [
           {
             "description": "User installs the OS using controlled preserve/wipe choices",
@@ -2407,7 +2417,7 @@
       },
       {
         "id": "R02",
-        "remaining": "Tier 1 targets are decided (ADR-R02-L1-BUDGETS-20261127) but every profile cell is still open, no guest-side timestamp exists, no stable combined image exists and no physical reference hardware exists. Physical acceptance is an owner lever.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: RES (#1021), SAVE:ACK (#1049), soak_check (#1036), runner (#1091), C6 limits (#1057, #1068), C4 local (#1076). (2) Product image: not checked. (3) Native verification: the 100-start KVM cold series of #1134 stopped at start 98 on the host-isolation limit (10.68 percent), a measurement-host noise stop, not a product failure; 97 valid starts; no 24 h soak result is recorded here (not checked further). (4) Missing: a passing 24 h soak on the exact C6 image, guest timestamps, every profile cell, physical reference hardware. (5) Outdated evidence: no stable combined image is outdated in part (C6, #1057). (6) Acceptance blocker: no complete valid cold series or 24 h soak on the exact C6 image, and physical hardware. (7) Shortest path: rerun the cold series on an isolated measurement host under the frozen retry rule, then the C6 24 h soak (owner decision of 9 Dec).",
         "requirements": [
           {
             "description": "Predefine duration, workload, energy, memory and latency budgets",
@@ -2464,7 +2474,7 @@
       },
       {
         "id": "R03",
-        "remaining": "Same-host default-profile reproduction now matches; independent-environment and release-image reproduction, an SBOM, a supported release and patch policy and concrete accessibility and privacy obligations remain.",
+        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: SBOM (#940, #1211), repro checker (#1116), image checks (#1226), licensing ADR (#1200). (2) Product image: not applicable (release process). (3) Native verification: same-host default-profile reproduction matches; independent reproduction not run. (4) Missing: independent-environment and release-image reproduction, release-bound SBOM, notices (#1233 merged, #1246 open), release and patch policy, EAA and CRA obligations. (5) Outdated evidence: SBOM no longer missing (#940, #1211). (6) Acceptance blocker: no independent reproduction and no release policy. (7) Shortest path: CI lands the hosted cross-runner repro gate (#1251); J finishes notices and policy.",
         "requirements": [
           {
             "description": "Independent reproducible release build",

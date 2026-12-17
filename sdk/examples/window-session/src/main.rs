@@ -15,6 +15,7 @@ use nieuw_os_input_core::{
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, APP_CLOSE_REQUEST},
@@ -25,8 +26,9 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::Queue,
-    network, retirement,
+    network, quantum, retirement,
     scene::{Damage, Scene, MAX_PIXELS},
+    settings,
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
 };
@@ -51,6 +53,8 @@ struct ReplyContext<'a> {
     focused: usize,
 }
 const INPUT_POLL_TICKS: u64 = 2;
+/// Unanswered settings requests count as failed after this many ticks.
+const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
 /// The RTC reading for the status clock. Pixel-oracle gate builds keep
 /// `--:--`: their host oracle frames carry no wall clock.
@@ -176,20 +180,24 @@ fn mark_focus(scene: &Scene, damage: &mut Damage) {
     }
     damage.mark(scene.dock());
 }
-/// Try a validated reply immediately and use exactly the same path for retry.
-/// EAGAIN retains the original deadline and blocks only this app's next RPC.
 // #589 B TEST fixture: F11 makes Materiaal's next surface reply count as
 // expired, so leaf 0 takes the exact lost-reply retirement path below.
 #[cfg(feature = "fault-injection")]
 static EXPIRE_MATERIAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-fn injected_expiry(index: usize) -> bool {
+fn injected_expiry(index: usize, work: &ReplyWork) -> bool {
     #[cfg(feature = "fault-injection")]
-    if index == 0 && EXPIRE_MATERIAL.load(core::sync::atomic::Ordering::Relaxed) {
-        return true;
+    if index == 0 {
+        // Input polling and clipboard replies share this path with SUR1.
+        if let ReplyWork::Message(_, message, _) = work {
+            return message.as_bytes()[8..16] == sur::TAG.to_le_bytes()
+                && EXPIRE_MATERIAL.swap(false, core::sync::atomic::Ordering::Relaxed);
+        }
     }
-    let _ = index;
+    let _ = (index, work);
     false
 }
+/// Try a validated reply immediately and use exactly the same path for retry.
+/// EAGAIN retains the original deadline and blocks only this app's next RPC.
 fn flush_reply(
     index: usize,
     now: u64,
@@ -205,7 +213,7 @@ fn flush_reply(
     let start = match &work {
         ReplyWork::Message(_, _, start) | ReplyWork::Clipboard(_, _, start) => *start,
     };
-    let expired = now.saturating_sub(start) > 200 || injected_expiry(index);
+    let expired = now.saturating_sub(start) > 200 || injected_expiry(index, &work);
     let failed = if expired {
         true
     } else {
@@ -292,10 +300,15 @@ fn run() -> ! {
     // SAFETY: Sole access for this process lifetime; no other reference to the
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
-    backing.fill(0xf2f1ec);
+    scene.initialize_backing(backing);
     #[cfg(feature = "session-preview")]
     scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
     scene.shell.set_clock(wall_clock());
+    if let Some(link) = boot.settings {
+        scene
+            .shell
+            .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
+    }
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     let mut surface_slots: [Receiver; MAX_APPS] = core::array::from_fn(|i| {
@@ -372,6 +385,7 @@ fn run() -> ! {
     let mut app_pointer_capture: Option<usize> = None;
     let mut app_pointer_hover: Option<usize> = None;
     let mut input_backlog = false;
+    let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     loop {
         // One clock read for this turn's shell clock and input polling; a
@@ -530,6 +544,14 @@ fn run() -> ! {
                 match effect.command {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
+                    }
+                    ShellCommand::RunQuantum => {
+                        if Outgoing::new(CONTROL, &[quantum::RUN])
+                            .and_then(|message| native::send(boot.registry, &message))
+                            .is_err()
+                        {
+                            scene.shell.quantum_update(&[quantum::FAILED]);
+                        }
                     }
                     ShellCommand::Shutdown => send(
                         boot.registry,
@@ -767,6 +789,33 @@ fn run() -> ! {
                 }
             }
         }
+        if let Some(link) = boot.settings {
+            let mut changed = scene.shell.settings_tick(turn_now);
+            if let Some(frame) = scene.shell.take_settings_request() {
+                let message = Outgoing::new(proto::TAG, &frame).unwrap_or_else(|_| fail(42));
+                if native::send(link.send, &message).is_err() {
+                    changed |= scene.shell.settings_send_failed();
+                }
+            }
+            for _ in 0..4 {
+                let Ok(reply) = native::receive(link.reply) else {
+                    break;
+                };
+                if reply.cap_count() != 0 {
+                    let _ = native::close_received_caps(&reply);
+                }
+                changed |= scene.shell.settings_reply(
+                    reply.sender(),
+                    reply.cap_count(),
+                    reply.tag(),
+                    reply.payload(),
+                );
+            }
+            if changed {
+                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+            }
+            support::put(settings::REPORT, scene.shell.settings_report());
+        }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
@@ -835,6 +884,20 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if scene.shell.quantum_update(message.payload()) {
+                    if message.payload()[0] == quantum::RESULT {
+                        quantum_results = quantum_results.saturating_add(1);
+                        support::put(920, quantum_results);
+                    }
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
+                if message.payload().first() == Some(&quantum::RESULT) {
+                    // Repaint the failure notice without counting a completion.
+                    rejected += 1;
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
                 if let &[11, slot, kind @ (0 | 1)] = message.payload() {
                     let index = usize::from(slot);
                     if index < boot.app_count {

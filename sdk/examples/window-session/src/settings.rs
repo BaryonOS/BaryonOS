@@ -8,6 +8,8 @@ use crate::apps::window_slot;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_settings_core as record;
+use nieuw_os_settings_volume_example::proto;
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -20,6 +22,32 @@ pub enum Theme {
     Contrast,
 }
 pub const THEMES: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::Contrast];
+
+impl Theme {
+    /// The stored record has a separate contrast axis; the shell has one list.
+    const fn to_record(self) -> (record::Theme, record::Contrast) {
+        match self {
+            Self::Dark => (record::Theme::Dark, record::Contrast::Standard),
+            Self::Light => (record::Theme::Light, record::Contrast::Standard),
+            Self::Contrast => (record::Theme::Dark, record::Contrast::High),
+        }
+    }
+    /// High contrast wins; `System` has no sensor here and shows as the default.
+    const fn from_record(theme: record::Theme, contrast: record::Contrast) -> Self {
+        match (contrast, theme) {
+            (record::Contrast::High, _) => Self::Contrast,
+            (_, record::Theme::Light) => Self::Light,
+            _ => Self::Dark,
+        }
+    }
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Contrast,
+            Self::Contrast => Self::Dark,
+        }
+    }
+}
 
 /// Opaque `0xRRGGBB` roles of one theme.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -349,11 +377,10 @@ impl Settings {
         }
     }
     pub fn cycle_theme(&mut self) {
-        self.theme = match self.theme {
-            Theme::Dark => Theme::Light,
-            Theme::Light => Theme::Contrast,
-            Theme::Contrast => Theme::Dark,
-        };
+        self.theme = self.theme.next();
+    }
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
     }
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
@@ -596,5 +623,161 @@ fn wrapped_text(c: &mut Canvas<'_>, area: Rect, mut text: &str, font: Font, ink:
         c.text(area.x, y, &text[..end], font, ink);
         text = text[end..].trim_start();
         y += (font.height() + gap) as i32;
+    }
+}
+
+/// What the shell may show after one service exchange.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    /// Service-confirmed state. `defaulted`: no saved record exists.
+    Applied {
+        theme: Theme,
+        reduced_motion: bool,
+        defaulted: bool,
+    },
+    /// Nothing was confirmed; the previous state stays and a notice is shown.
+    Failed(Kind),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    Get,
+    Set,
+}
+
+/// Compositor report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN:
+/// 0 until a service reply is shown; then the SET1 value of the record the
+/// service confirmed, with `SHOWN`, plus `SHOWN_DEFAULTED` when the service had
+/// no saved record. Local defaults and failed requests never change it.
+pub const REPORT: u64 = 928;
+pub const SHOWN: u64 = 1 << 40;
+pub const SHOWN_DEFAULTED: u64 = 1 << 41;
+
+/// Client of the resident settings service (SET1). At most one request is in
+/// flight; a change requested meanwhile is dropped. State shown by the shell
+/// changes only through `Outcome::Applied`, so a failed, torn or unanswered
+/// write is never shown as saved. `now` is any non-decreasing tick counter.
+pub struct Client {
+    pid: u64,
+    epoch: u64,
+    timeout: u64,
+    next_id: u64,
+    /// Last record the service confirmed; keeps the text scale across SETs.
+    committed: Option<record::Settings>,
+    pending: Option<(proto::Request, Kind, u64)>,
+    /// The `REPORT` word of the last applied reply.
+    shown: u64,
+}
+
+impl Client {
+    pub const fn new(pid: u64, epoch: u64, timeout: u64) -> Self {
+        Self {
+            pid,
+            epoch,
+            timeout,
+            next_id: 1,
+            committed: None,
+            pending: None,
+            shown: 0,
+        }
+    }
+    fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
+        let id = self.next_id;
+        let deadline = now.checked_add(self.timeout)?;
+        self.next_id = id.checked_add(1)?;
+        let request = proto::Request {
+            op,
+            id,
+            epoch: self.epoch,
+            value,
+        };
+        self.pending = Some((request, kind, deadline));
+        Some(request.encode())
+    }
+    pub fn get(&mut self, now: u64) -> Option<[u8; proto::SIZE]> {
+        if self.pending.is_some() {
+            return None;
+        }
+        self.start(now, proto::OP_GET, Kind::Get, 0)
+    }
+    /// SET with the full desired record. Without a confirmed record the text
+    /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    pub fn set(
+        &mut self,
+        now: u64,
+        theme: Theme,
+        reduced_motion: bool,
+    ) -> Option<(Kind, [u8; proto::SIZE])> {
+        if self.pending.is_some() {
+            return None;
+        }
+        let Some(committed) = self.committed else {
+            return self.get(now).map(|frame| (Kind::Get, frame));
+        };
+        let (base, contrast) = theme.to_record();
+        let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
+            .ok()?
+            .with_contrast(contrast);
+        let frame = self.start(
+            now,
+            proto::OP_SET,
+            Kind::Set,
+            nieuw_os_settings_volume_example::encode(desired),
+        )?;
+        Some((Kind::Set, frame))
+    }
+    /// Anything that is not the exact awaited reply from the service is ignored.
+    pub fn accept(
+        &mut self,
+        sender: u64,
+        cap_count: usize,
+        tag: u64,
+        payload: &[u8],
+    ) -> Option<Outcome> {
+        let (request, kind, _) = self.pending?;
+        if sender != self.pid || cap_count != 0 || tag != proto::TAG {
+            return None;
+        }
+        let (status, value) = proto::parse_reply(payload, request)?;
+        self.pending = None;
+        let confirmed = match (status, kind) {
+            (proto::COMMITTED, _) | (proto::DEFAULTED, Kind::Get) => proto::decode(value),
+            _ => None,
+        };
+        let Some(settings) = confirmed else {
+            return Some(Outcome::Failed(kind));
+        };
+        self.committed = Some(settings);
+        let defaulted = if status == proto::DEFAULTED {
+            SHOWN_DEFAULTED
+        } else {
+            0
+        };
+        self.shown = nieuw_os_settings_volume_example::encode(settings) | SHOWN | defaulted;
+        Some(Outcome::Applied {
+            theme: Theme::from_record(settings.theme(), settings.contrast()),
+            reduced_motion: settings.reduced_motion(),
+            defaulted: status == proto::DEFAULTED,
+        })
+    }
+    /// True once the service has confirmed a stored record.
+    pub const fn has_record(&self) -> bool {
+        self.committed.is_some()
+    }
+    /// The `REPORT` word.
+    pub const fn report(&self) -> u64 {
+        self.shown
+    }
+    pub fn expire(&mut self, now: u64) -> Option<Outcome> {
+        if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
+            return self.abort();
+        }
+        None
+    }
+    /// The request could not be delivered; a late reply can no longer match.
+    pub fn abort(&mut self) -> Option<Outcome> {
+        self.pending
+            .take()
+            .map(|(_, kind, _)| Outcome::Failed(kind))
     }
 }

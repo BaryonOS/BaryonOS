@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 38
+revision = 41
 
 [policy]
 mode = "select"
@@ -92,6 +92,7 @@ core_only = [
   ".c8rc.json",
   ".coveragerc",
   ".coderabbit.yaml",
+  "deny.toml",
   "LICENSE",
   "MPL-2.0-FILES.txt",
 ]
@@ -706,6 +707,43 @@ timeout_minutes = 5
 evidence = []
 
 [[workflow]]
+path = ".github/workflows/milestone-acceptance.yml"
+owner = "ci-owner"
+granularity = "workflow"
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
+obligation = [{ cite = "AGENTS.md:131", anchor = "For M1 use `python3 -B tools/test.py`" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+trigger.merge_group = { types = ["checks_requested"] }
+
+[[workflow.job]]
+id = "merge-group-gate"
+name = "milestone-acceptance merge-group gate"
+class = "operational"
+activation = "automatic"
+condition = "${{ github.event_name == 'merge_group' }}"
+timeout_minutes = 20
+evidence = []
+
+[[workflow.job]]
+id = "milestone-acceptance"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = []
+variant = [
+  { id = "kernel", check_name = "milestone-acceptance (kernel)", matrix = { gate = "kernel" }, evidence = ["milestone-kernel-evidence"] },
+  { id = "device", check_name = "milestone-acceptance (device)", matrix = { gate = "device" }, evidence = ["milestone-device-evidence"] },
+  { id = "journal", check_name = "milestone-acceptance (journal)", matrix = { gate = "journal" }, evidence = ["milestone-journal-evidence"] },
+  { id = "catalog", check_name = "milestone-acceptance (catalog)", matrix = { gate = "catalog" }, evidence = ["milestone-catalog-evidence"] },
+  { id = "isolation", check_name = "milestone-acceptance (isolation)", matrix = { gate = "isolation" }, evidence = ["milestone-isolation-evidence"] },
+  { id = "writable", check_name = "milestone-acceptance (writable)", matrix = { gate = "writable" }, evidence = ["milestone-writable-evidence"] },
+]
+
+[[workflow]]
 path = ".github/workflows/nas-core.yml"
 owner = "ci-owner"
 granularity = "workflow"
@@ -965,7 +1003,7 @@ evidence = ["native-rtc-evidence"]
 path = ".github/workflows/native-smp.yml"
 owner = "ci-owner"
 granularity = "workflow"
-events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
+events = ["workflow_dispatch", "schedule", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md:69", anchor = "Multiple processor cores**" }, { cite = "userspace/AGENTS.md:4", anchor = "runs in `native-smp.yml`" }, { cite = "AGENTS.md:160", anchor = "**Merge conditions:**" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
@@ -996,7 +1034,7 @@ id = "native-smp"
 class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
-condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}"
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}"
 timeout_minutes = 30
 input_sets = ["native"]
 evidence = ["native-smp-evidence"]
@@ -1006,7 +1044,7 @@ id = "smp-environment-probe"
 name = "SMP Ubuntu 26.04 and K07 probe"
 class = "manual"
 activation = "dispatch"
-condition = "${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
+condition = "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
 timeout_minutes = 30
 evidence = ["runner-environment-probe"]
 
@@ -1015,7 +1053,7 @@ id = "smp-case-50"
 name = "SMP 50/50 (${{ matrix.case }})"
 class = "manual"
 activation = "dispatch"
-condition = "${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
+condition = "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
 needs = ["smp-environment-probe"]
 timeout_minutes = 330
 max_parallel = 10
@@ -1123,7 +1161,7 @@ id = "smp-soak-50"
 name = "SMP soak 5/50 (shard ${{ matrix.shard }})"
 class = "manual"
 activation = "dispatch"
-condition = "${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
+condition = "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
 needs = ["smp-environment-probe"]
 timeout_minutes = 90
 max_parallel = 10
@@ -1146,7 +1184,7 @@ id = "smp-matrix-aggregate"
 name = "SMP section 9 aggregate 74x50"
 class = "manual"
 activation = "dispatch"
-condition = "${{ always() && github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
+condition = "${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
 needs = ["smp-case-50", "smp-soak-50"]
 timeout_minutes = 30
 evidence = ["smp-section9-matrix-report"]
@@ -1156,7 +1194,7 @@ id = "smp-final-gate"
 name = "SMP final repository gate"
 class = "manual"
 activation = "dispatch"
-condition = "${{ github.event_name == 'workflow_dispatch' && inputs.full_matrix && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
+condition = "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.full_matrix) && !inputs.clock_diagnostic && !inputs.margin_diagnostic }}"
 needs = ["smp-matrix-aggregate"]
 timeout_minutes = 360
 evidence = ["smp-section9-final-gate"]
@@ -1176,7 +1214,7 @@ name = "experimental-m3-m4-smp"
 class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
-condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}"
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') && (!inputs.clock_diagnostic && !inputs.margin_diagnostic && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.full_matrix)) }}"
 timeout_minutes = 45
 input_sets = ["native"]
 evidence = ["experimental-smp-evidence"]
@@ -1259,7 +1297,7 @@ activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = "${{ matrix.timeout }}"
-max_parallel = 5
+max_parallel = 7
 input_sets = ["native"]
 evidence = []
 variant = [
@@ -1268,13 +1306,16 @@ variant = [
   { id = "library", check_name = "native-window-session (library)", matrix = { leg = "library", mode = "library", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-library-write-proof", timeout = 75 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-library-write-proof", "native-window-session-library-evidence"] },
   { id = "switcher-scale1", check_name = "native-window-session (switcher-scale1)", matrix = { leg = "switcher-scale1", mode = "switcher", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-switcher-scale1-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale1-evidence", "native-window-switcher-scale1-proof"] },
   { id = "switcher-scale2", check_name = "native-window-session (switcher-scale2)", matrix = { leg = "switcher-scale2", mode = "switcher", scale = 2, probe_feature = "native-window-session-hidpi-probe", proof = "native-window-switcher-scale2-proof", timeout = 45 }, evidence = ["native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-switcher-scale2-evidence", "native-window-switcher-scale2-proof"] },
+  { id = "leaf-loss", check_name = "native-window-session (leaf-loss)", matrix = { leg = "leaf-loss", mode = "leaf-loss", scale = 1, probe_feature = "native-window-session-probe", proof = "native-window-leaf-loss-proof", timeout = 45 }, evidence = ["native-window-leaf-loss-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-leaf-loss-evidence"] },
+  { id = "qsim", check_name = "native-window-session (qsim)", matrix = { leg = "qsim", mode = "qsim", scale = 1, probe_feature = "native-window-session-qsim", proof = "native-window-qsim-proof", timeout = 30 }, evidence = ["native-window-qsim-proof", "native-window-library-cold-proof", "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof", "native-window-session-qsim-evidence"] },
 ]
 
 [[workflow.job]]
-# PDCA cycle 2 (#494): advisory KVM twin of native-scale2; TCG stays acceptance; non-required.
+# PDCA cycle 2 (#494): KVM twin of native-scale2, required beside TCG (owner, 16 Dec 2026);
+# TCG stays the authoritative acceptance leg.
 id = "native-window-session-kvm"
 name = "native-window-session-kvm (native-scale2)"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
@@ -1296,8 +1337,8 @@ evidence = ["native-window-session-readonly-compile-evidence"]
 id = "normal-and-package"
 class = "rwa"
 activation = "automatic"
-needs = ["host-checks", "native-window-session", "readonly-compile"]
-condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.native-window-session.result == 'success' && needs.readonly-compile.result == 'success' }}"
+needs = ["host-checks", "readonly-compile"]
+condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}"
 timeout_minutes = 30
 input_sets = ["native"]
 evidence = []
@@ -1537,6 +1578,41 @@ class = "operational"
 activation = "schedule"
 timeout_minutes = 10
 evidence = []
+
+[[workflow]]
+path = ".github/workflows/reproducibility.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "pull_request", "push"]
+obligation = [{ cite = "tools/repro_compare.py:2", anchor = "Compare tools/repro_check.py reports from separate hosts" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = [".github/workflows/reproducibility.yml", "tools/repro_check.py", "tools/repro_compare.py"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+
+[[workflow.job]]
+id = "build-ubuntu-24-04"
+name = "reproducibility build (ubuntu-24.04)"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 40
+evidence = ["reproducibility-ubuntu-24-04"]
+
+[[workflow.job]]
+id = "build-ubuntu-26-04"
+name = "reproducibility build (ubuntu-26.04)"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 40
+evidence = ["reproducibility-ubuntu-26-04"]
+
+[[workflow.job]]
+id = "compare"
+name = "reproducibility compare"
+class = "advisory"
+activation = "automatic"
+needs = ["build-ubuntu-24-04", "build-ubuntu-26-04"]
+condition = "${{ !cancelled() }}"
+timeout_minutes = 10
+evidence = ["reproducibility-comparison"]
 
 [[workflow]]
 path = ".github/workflows/resource-pressure.yml"

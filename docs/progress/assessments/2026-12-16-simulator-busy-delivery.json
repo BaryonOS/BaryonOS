@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "fd3284e7df4109a51472418e4bd1f2e4248ce753",
+  "assessment_basis": "parent_commit",
+  "branch": "l/l04-window-session-qsim-20261209",
+  "task": "FR-L04 preserve desktop availability during simulator submission and keep the original deadline.",
+  "previous_score": 46,
+  "summary": "L02 is unchanged. The local simulator completed two jobs from the five-app desktop in 87 and 80 ticks. After a temporary full endpoint, sustained backpressure or a rejected launcher request, each isolated QEMU fixture completed two subsequent jobs. Early exit, failure and expiry failed the normal gate and passed the separate cleanup checks. The host launcher tests cover focus, button role and polite announcements in both locales. Hosted review, integration and wider acceptance remain open. No physical QPU claim."
+}

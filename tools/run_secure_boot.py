@@ -355,8 +355,15 @@ def main(argv=None) -> int:
                 print(f"  {report['problems'][0]}")
             if staged is not None:
                 print(scrub_report(scrub_tree(staged)))
-                for case_dir in staged.iterdir():
-                    shutil.copytree(case_dir, evidence / case_dir.name)
+                # Only scrubbed bytes cross filesystems. Publish the entire set in one rename.
+                with tempfile.TemporaryDirectory(dir=evidence.parent, prefix=".secure-boot-") as pending:
+                    ready = Path(pending) / "archive"
+                    shutil.copytree(staged, ready)
+                    destination = evidence
+                    if os.name == "nt":  # Windows cannot rename over an empty directory.
+                        evidence.rmdir()
+                        evidence = None  # Any new reservation belongs to another capture.
+                    ready.rename(destination)
     finally:
         if evidence is not None:
             try:

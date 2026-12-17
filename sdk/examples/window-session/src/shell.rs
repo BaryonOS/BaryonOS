@@ -10,13 +10,14 @@ use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
-use crate::settings::{self, Settings, Target as SettingTarget};
+use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
 use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
@@ -199,6 +200,7 @@ pub enum Command {
     None,
     Activate(usize),
     Hide(usize),
+    RunQuantum,
     Shutdown,
     Restart,
 }
@@ -243,6 +245,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     query: [u8; 64],
     query_len: usize,
     notice: TextBuf<96>,
+    quantum: Option<TextBuf<96>>,
+    quantum_pending: bool,
+    quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
     pressed: Option<u8>,
@@ -257,6 +262,12 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<160>,
     pub reduced_motion: bool,
+    /// Present only when the boot manifest names a settings service.
+    service: Option<settings::Client>,
+    service_out: Option<[u8; proto::SIZE]>,
+    service_now: u64,
+    /// The value of the last SET, until a reply or resync settles it.
+    wanted: Option<(settings::Theme, bool)>,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -293,6 +304,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query: [0; 64],
             query_len: 0,
             notice: TextBuf::new(),
+            quantum: None,
+            quantum_pending: false,
+            quantum_retired: false,
             countdown: false,
             pressed: None,
             activator: None,
@@ -303,6 +317,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
+            service: None,
+            service_out: None,
+            service_now: 0,
+            wanted: None,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -344,6 +362,123 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub const fn settings(&self) -> &Settings {
         &self.settings
+    }
+    /// Connects the resident settings service and queues the start-up GET.
+    pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
+        let mut client = settings::Client::new(pid, epoch, timeout);
+        self.service_now = now;
+        self.service_out = client.get(now);
+        self.service = Some(client);
+    }
+    /// The `settings::REPORT` word; 0 without a service.
+    pub fn settings_report(&self) -> u64 {
+        self.service.as_ref().map_or(0, settings::Client::report)
+    }
+    /// The frame to send to the service, at most once per request.
+    pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
+        self.service_out.take()
+    }
+    /// Feeds one message from the reply endpoint; true if the view changed.
+    pub fn settings_reply(
+        &mut self,
+        sender: u64,
+        cap_count: usize,
+        tag: u64,
+        payload: &[u8],
+    ) -> bool {
+        let outcome = self
+            .service
+            .as_mut()
+            .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.settings_outcome(outcome)
+    }
+    /// Advances the request deadline clock; true if the view changed.
+    pub fn settings_tick(&mut self, now: u64) -> bool {
+        self.service_now = self.service_now.max(now);
+        let outcome = self
+            .service
+            .as_mut()
+            .and_then(|client| client.expire(self.service_now));
+        let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
+        let changed = self.settings_outcome(outcome);
+        // The service answers only once the volume has mounted, which can
+        // outlast one deadline at boot: ask again until a record is confirmed.
+        // A refused send (service gone) aborts instead and is not retried.
+        if lost_get && self.service_out.is_none() {
+            if let Some(client) = self.service.as_mut().filter(|c| !c.has_record()) {
+                self.service_out = client.get(self.service_now);
+            }
+        }
+        changed
+    }
+    /// The service endpoint refused the request.
+    pub fn settings_send_failed(&mut self) -> bool {
+        let outcome = self.service.as_mut().and_then(settings::Client::abort);
+        self.settings_outcome(outcome)
+    }
+    fn settings_outcome(&mut self, outcome: Option<Outcome>) -> bool {
+        let Some(outcome) = outcome else {
+            return false;
+        };
+        match outcome {
+            Outcome::Applied {
+                theme,
+                reduced_motion,
+                defaulted,
+            } => {
+                self.settings.set_theme(theme);
+                self.reduced_motion = reduced_motion;
+                let unsaved = self
+                    .wanted
+                    .take()
+                    .is_some_and(|w| w != (theme, reduced_motion));
+                if defaulted {
+                    self.set_settings_notice(UI.settings_defaulted);
+                } else if unsaved {
+                    self.set_settings_notice(UI.settings_not_saved);
+                } else if !self.countdown {
+                    self.notice.clear();
+                }
+            }
+            Outcome::Failed(Kind::Set) => {
+                self.set_settings_notice(UI.settings_not_saved);
+                // A timed-out SET may still have committed: resync from the service.
+                if let Some(client) = self.service.as_mut() {
+                    self.service_out = client.get(self.service_now);
+                }
+            }
+            Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
+                self.set_settings_notice(UI.settings_not_saved);
+            }
+            Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
+        }
+        true
+    }
+    fn set_settings_notice(&mut self, text: &str) {
+        // The lockout countdown owns the notice while it runs.
+        if !self.countdown {
+            self.notice.set(text);
+        }
+    }
+    /// Local mode applies at once; service mode only sends and waits.
+    fn change_setting(&mut self, theme: settings::Theme, reduced_motion: bool, notice: &str) {
+        let Some(client) = self.service.as_mut() else {
+            self.settings.set_theme(theme);
+            self.reduced_motion = reduced_motion;
+            self.notice.set(notice);
+            return;
+        };
+        match client.set(self.service_now, theme, reduced_motion) {
+            Some((Kind::Set, frame)) => {
+                self.service_out = Some(frame);
+                self.wanted = Some((theme, reduced_motion));
+            }
+            Some((Kind::Get, frame)) => {
+                self.service_out = Some(frame);
+                self.notice.set(UI.settings_not_saved);
+            }
+            None => {}
+        }
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -436,6 +571,68 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock_valid
     }
     /// Status line of the current page; empty when there is none.
+    /// Only CONTROL from the authenticated init PID is passed here. A job
+    /// result belongs to the launcher, never to the foreground application.
+    pub fn quantum_update(&mut self, payload: &[u8]) -> bool {
+        use crate::quantum::{AVAILABLE, FAILED, RESULT, RETIRED};
+        if self.quantum_retired {
+            return false;
+        }
+        if payload == [RETIRED] && self.app_count == 5 {
+            self.quantum_pending = false;
+            self.quantum_retired = true;
+            self.quantum = None;
+            if self.page == Page::Launcher {
+                self.focus = self.focus.min(self.app_count);
+                self.cancel_pointer();
+            }
+            return true;
+        }
+        if payload == [AVAILABLE] && self.app_count == 5 && self.quantum.is_none() {
+            // The new row sits before Back: keep Back focused and drop a
+            // press whose target row moves.
+            if self.page == Page::Launcher {
+                if self.focus == self.app_count {
+                    self.focus += 1;
+                }
+                self.cancel_pointer();
+            }
+            let mut line = TextBuf::new();
+            line.set(UI.launcher_hint);
+            self.quantum = Some(line);
+            return true;
+        }
+        let Some(line) = self.quantum.as_mut().filter(|_| self.quantum_pending) else {
+            return false;
+        };
+        match payload {
+            [FAILED] => line.set(UI.quantum_failed),
+            [RESULT, data @ ..] => {
+                // A malformed terminal reply still releases the launcher.
+                // Return false so it never earns a completed-result marker.
+                self.quantum_pending = false;
+                line.set(UI.quantum_failed);
+                let &[a, b, c, d, e, f, g, h] = data else {
+                    return false;
+                };
+                let zero = u32::from_le_bytes([a, b, c, d]);
+                let one = u32::from_le_bytes([e, f, g, h]);
+                if zero.checked_add(one) != Some(4096) {
+                    return false;
+                }
+                line.clear();
+                let _ = write!(
+                    line,
+                    "{} · Bell · 4096 · 00 = {zero} · 11 = {one}",
+                    UI.quantum_result
+                );
+            }
+            _ => return false,
+        }
+        self.quantum_pending = false;
+        true
+    }
+
     pub fn notice(&self) -> &str {
         self.notice.as_str()
     }
@@ -537,7 +734,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings => self.settings.detail(self.query()),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
-            Page::Launcher => UI.launcher_hint,
+            Page::Launcher if self.quantum_retired => UI.quantum_failed,
+            Page::Launcher => self
+                .quantum
+                .as_ref()
+                .map_or(UI.launcher_hint, TextBuf::as_str),
             _ => "",
         }
     }
@@ -720,14 +921,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Boot-monotonic time from the trusted adapter. Drives the UI timeout and
     /// the lockout countdown only; the service enforces its own clock.
     pub fn advance_time(&mut self, now_ms: u64) -> bool {
-        if let Err(error) = self.flow.advance_time(now_ms) {
+        let result = self.flow.advance_time(now_ms);
+        // A timeout consumes the new instant. A backwards tick does not.
+        if result != Err(FlowError::InvalidTime) {
+            self.now_ms = now_ms;
+        }
+        if let Err(error) = result {
             if self.page == Page::Unlocking && self.local_account().is_some() {
                 self.open(Page::Auth);
             }
             self.show_failure(error);
             return true;
         }
-        self.now_ms = now_ms;
         if self.countdown {
             self.refresh_countdown();
             return true;
@@ -875,7 +1080,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Capability => 432,
             Page::Search => 448,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
-            Page::Launcher => 112 + 56 * self.app_count as u32 + 16 + 44 + 52,
+            Page::Launcher => {
+                112 + 56 * (self.app_count + usize::from(self.quantum.is_some())) as u32
+                    + 16
+                    + 44
+                    + 52
+            }
             _ => 476,
         };
         let h = (height / scale).saturating_sub(112).min(preferred_height);
@@ -890,6 +1100,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     // to one column rather than clipping the preview or shrinking hit targets.
     fn menu_divider(p: Rect, scale: u32) -> Option<u32> {
         (p.width >= 800 * scale).then_some(520 * scale)
+    }
+
+    pub(crate) fn menu_detail_bounds(&self, panel: Rect, scale: u32) -> Rect {
+        let column = Self::menu_divider(panel, scale).unwrap_or(panel.width);
+        Rect::new(
+            panel.x + 24 * scale as i32,
+            panel.y + 79 * scale as i32,
+            column.saturating_sub(48 * scale),
+            Font::new(Size::Body, Weight::Regular, scale == 2).height(),
+        )
     }
 
     pub fn controls(
@@ -1036,8 +1256,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
-                let gap =
-                    ((p.height / scale).saturating_sub(196) / self.app_count as u32).clamp(24, 56);
+                let rows = self.app_count + usize::from(self.quantum.is_some());
+                let gap = ((p.height / scale).saturating_sub(196) / rows as u32).clamp(24, 56);
                 for (i, entry) in out.iter_mut().enumerate().take(self.app_count) {
                     if let Some(slot) = window_slot(i) {
                         *entry = Some(Control {
@@ -1053,10 +1273,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         });
                     }
                 }
-                out[self.app_count] = Some(Control {
+                if self.quantum.is_some() {
+                    out[self.app_count] = Some(Control {
+                        bounds: Rect::new(
+                            p.x + 12 * s,
+                            p.y + (112 + gap * self.app_count as u32) as i32 * s,
+                            row_width,
+                            gap.saturating_sub(4).clamp(24, 44) * scale,
+                        ),
+                        label: UI.quantum_run,
+                        icon: Icon::Apps,
+                        action: 136,
+                    });
+                }
+                out[rows] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + (128 + gap * self.app_count as u32) as i32 * s,
+                        p.y + (128 + gap * rows as u32) as i32 * s,
                         row_width,
                         44 * scale,
                     ),
@@ -1174,8 +1407,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.set(UI.method_unavailable);
             }
             9 => {
-                self.reduced_motion = true;
-                self.notice.set(UI.animations_off);
+                let on = !self.reduced_motion;
+                let notice = if on {
+                    UI.animations_off
+                } else {
+                    UI.theme_changed
+                };
+                self.change_setting(self.settings.theme(), on, notice);
             }
             10 => self.notice.set(UI.service_missing),
             11 => self.open(Page::Settings),
@@ -1200,6 +1438,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             64..=85 => return self.activate_setting(action),
+            136 if self.page == Page::Launcher => {
+                if let Some(line) = self.quantum.as_mut() {
+                    if self.quantum_pending {
+                        line.set(UI.quantum_busy);
+                        return Command::None;
+                    }
+                    self.quantum_pending = true;
+                    line.set(UI.quantum_running);
+                    return Command::RunQuantum;
+                }
+            }
             128..=135 => return self.activate_window(usize::from(action - 128)),
             20 | 21 => return self.activate_window(usize::from(action - 20)),
             _ => {}
@@ -1239,8 +1488,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.clear();
             }
             SettingTarget::Theme => {
-                self.settings.cycle_theme();
-                self.notice.set(UI.theme_changed);
+                self.change_setting(
+                    self.settings.theme().next(),
+                    self.reduced_motion,
+                    UI.theme_changed,
+                );
             }
             SettingTarget::Motion => return self.activate(9),
             SettingTarget::Access => self.notice.set(UI.rights_error),
@@ -1405,14 +1657,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
+            if key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key() {
+                return Effect::take(false, Command::None);
+            }
             let backspace = key.key == PhysicalKey::Backspace;
-            let byte = character(key.key).map(|b| {
-                if key.modifiers.shift() {
-                    b.to_ascii_uppercase()
-                } else {
-                    b
-                }
-            });
+            let byte =
+                ui_core::us_character(key.key, key.modifiers.shift(), key.modifiers.caps_lock);
             match action {
                 // No credential is collected unless the broker accepts one.
                 23 if self.password_available() => {
@@ -1648,7 +1898,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, P.text);
             }
             c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), P.border);
-            c.text(p.x + 24 * s, p.y + 79 * s, self.detail(), body, P.muted);
+            let detail = self.menu_detail_bounds(p, scale);
+            c.text(detail.x, detail.y, self.detail(), body, P.muted);
             if let Some(column) = Self::menu_divider(p, scale) {
                 let x = p.x + column as i32;
                 c.fill_rect(
@@ -1959,6 +2210,17 @@ mod visual_interaction_tests {
         .command
     }
     #[test]
+    fn menu_detail_never_underflows_on_narrow_panels() {
+        let shell = Shell::new(false);
+        for scale in [1, 2] {
+            for width in [0u32, 1, 47, 48, 95] {
+                let panel = Rect::new(0, 0, width * scale, 100 * scale);
+                let detail = shell.menu_detail_bounds(panel, scale);
+                assert_eq!(detail.width, width.saturating_sub(48) * scale);
+            }
+        }
+    }
+    #[test]
     fn search_controls_collapse_without_wrapping_on_narrow_panels() {
         let mut shell = Shell::new(false);
         shell.open(Page::Search);
@@ -2130,5 +2392,118 @@ mod orbitaal_contrast {
                 assert!(ratio(line, bg) >= 3.0, "line {line:06x} on {bg:06x}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod profile_input_tests {
+    use super::*;
+    use crate::session::{BrokerTicket, AUTH_TIMEOUT_MS};
+    use ui_core::KeyboardModifiers;
+
+    #[derive(Default)]
+    struct PendingBroker {
+        attempts: usize,
+        translated: bool,
+    }
+
+    impl AuthBroker for PendingBroker {
+        fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
+            method == AuthMethod::Password
+        }
+
+        fn begin(&mut self, _: AuthRequest, input: &[u8]) -> Result<(), AuthFailure> {
+            self.attempts += 1;
+            self.translated = input == b"Aa!?.";
+            Ok(())
+        }
+
+        fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+            panic!("a pending request cannot grant access")
+        }
+    }
+
+    fn entry() -> Shell<PendingBroker> {
+        let mut shell =
+            Shell::with_services(true, PendingBroker::default(), UnavailableEnrolment, &[]);
+        shell
+            .flow
+            .select_account(Account::LocalUser(AccountId::new(1).unwrap()))
+            .unwrap();
+        shell.open(Page::Auth);
+        shell
+    }
+
+    fn type_key(shell: &mut Shell<PendingBroker>, key: PhysicalKey, modifiers: KeyboardModifiers) {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers,
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+
+    #[test]
+    fn immediate_retry_after_timeout_uses_the_accepted_monotonic_time() {
+        let mut shell = entry();
+        shell.advance_time(15);
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        shell.submit();
+        let deadline = shell.flow.pending_request().unwrap().deadline_ms();
+        assert!(shell.advance_time(deadline));
+        assert_eq!(shell.held_secret_bytes(), 0);
+        type_key(&mut shell, PhysicalKey::B, KeyboardModifiers::default());
+        shell.submit();
+        assert_eq!(shell.broker.attempts, 2);
+        assert_eq!(
+            shell.flow.pending_request().unwrap().deadline_ms(),
+            deadline + AUTH_TIMEOUT_MS
+        );
+        assert!(shell.advance_time(deadline - 1));
+        assert_eq!(shell.now_ms, deadline);
+        assert!(shell.flow.pending_request().is_none());
+        assert!(shell.flow.identity().is_none());
+    }
+
+    #[test]
+    fn profile_input_uses_shift_caps_and_punctuation_without_typing_shortcuts() {
+        use PhysicalKey::*;
+        let mut shell = entry();
+        let caps = KeyboardModifiers {
+            caps_lock: true,
+            ..Default::default()
+        };
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..Default::default()
+        };
+        type_key(&mut shell, A, caps);
+        type_key(
+            &mut shell,
+            A,
+            KeyboardModifiers {
+                right_shift: true,
+                ..caps
+            },
+        );
+        type_key(&mut shell, Digit1, shift);
+        type_key(&mut shell, Slash, shift);
+        type_key(&mut shell, Period, caps);
+        type_key(
+            &mut shell,
+            C,
+            KeyboardModifiers {
+                left_control: true,
+                ..shift
+            },
+        );
+        shell.submit();
+        assert!(shell.broker.translated);
+        assert_eq!(shell.held_secret_bytes(), 0);
+        assert!(shell.flow.identity().is_none());
     }
 }

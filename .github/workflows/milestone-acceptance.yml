@@ -1,0 +1,122 @@
+name: Milestone acceptance regression
+
+# CI-PCOV (#494, #1209): the original native acceptance gates of the accepted kernel, storage and
+# device criteria ran only by hand. Each leg re-runs one existing gate driver unchanged on its own
+# isolated build directory, so a merged change that breaks an accepted criterion fails here:
+#   kernel     tools/test.py      K01-K04 (regression-m6b FINAL-ACCEPTANCE, 10 groups)
+#   device     tools/test_m5.py   H01 (M5 virtio block path, 25 groups)
+#   journal    tools/test_m6b.py  S01, S02 (M6b, 32 groups)
+#   writable   tools/test_m6.py   S01 (M6a guarded writable volumes and host crash cuts, 54 groups,
+#              then the M1 regression)
+#   catalog    tools/test_m6c.py  S03 (M6c, 35 groups)
+#   isolation  tools/test_milestones.py --through=m4  K02-K04 (M2, M3 and M4 suites, 43 groups:
+#              every memory, process and capability gate case)
+# Fixed QEMU profile (pc-q35-8.2, OVMF), emulated: component acceptance, not the product profile
+# and not hardware evidence.
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_evidence:
+        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
+        type: boolean
+        default: false
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
+  # Gates also report on the merge-queue commit (main plus the queued pull
+  # requests), with no path filter, so a queue commit runs the full scope.
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py']
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group per PR, per main commit and per queue ref: a newer main push never cancels an older
+  # commit's acceptance run (owner decision 4, 16 Dec); only superseded PR runs are cancelled.
+  group: milestone-acceptance-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  merge-group-gate:
+    # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: on merge_group only, merge-hold's own plan from
+    # the trusted base T says whether this workflow is left out; only then do the jobs below skip.
+    name: milestone-acceptance merge-group gate
+    if: ${{ github.event_name == 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: T is the merge base of the queue commit and main.
+          fetch-depth: 0
+      - name: Decide from merge-hold's plan
+        id: gate
+        uses: ./.github/actions/merge-group-gate
+        with:
+          workflow: .github/workflows/milestone-acceptance.yml
+
+  milestone-acceptance:
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    # Local: kernel 76 s, device 82 s, journal 135 s, catalog 166 s, isolation 113 s, writable 222 s; TCG on hosted runners is
+    # about 2-3x slower, plus about 3 min setup.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [kernel, device, journal, catalog, isolation, writable]
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/milestone-${{ matrix.gate }}
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/milestone-${{ matrix.gate }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/milestone-${{ matrix.gate }}-host
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      GATE_DRIVER: ${{ matrix.gate == 'kernel' && 'tools/test.py' || matrix.gate == 'device' && 'tools/test_m5.py' || matrix.gate == 'journal' && 'tools/test_m6b.py' || matrix.gate == 'isolation' && 'tools/test_milestones.py' || matrix.gate == 'writable' && 'tools/test_m6.py' || 'tools/test_m6c.py' }}
+      GATE_ARGS: ${{ matrix.gate == 'isolation' && '--through=m4' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and emulator
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch locked build dependencies before offline host tests
+        # The device and catalog drivers run cargo test --locked --offline on the root workspace.
+        run: cargo +1.100.0 fetch --locked
+      - name: Prepare the evidence directory
+        run: |
+          mkdir -p "$NOS_BUILD_DIR/logs"
+          python3 -B tools/preflight.py --strict > "$NOS_BUILD_DIR/logs/preflight.json"
+      - name: Run the unchanged milestone gate driver
+        # The driver builds its own images and requires the kernel markers plus raw exit 33.
+        run: python3 -B -u "$GATE_DRIVER" ${GATE_ARGS:+"$GATE_ARGS"} 2>&1 | tee "$NOS_BUILD_DIR/logs/gate-driver.txt"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: milestone-${{ matrix.gate }}-evidence
+          path: build/milestone-${{ matrix.gate }}/

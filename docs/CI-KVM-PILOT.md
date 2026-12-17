@@ -4,8 +4,11 @@
 
 The KVM workflow is a manual, non-required experiment on the standard
 `ubuntu-24.04` GitHub-hosted runner. It does not replace any required check,
-release gate, or recorded TCG baseline. Required workflows continue to omit
-`NOS_QEMU_ACCEL`, which preserves the exact `tcg,thread=single` command.
+release gate, or recorded TCG baseline. Every required TCG leg continues to omit
+`NOS_QEMU_ACCEL`, which preserves the exact `tcg,thread=single` command. The one
+exception is the KVM twin of `native-scale2` in `native-window-session.yml`, which
+has been a required gate beside that TCG leg since the owner decision of 16 December
+2026; it adds a check and never replaces the TCG result.
 
 A successful pilot is performance and compatibility evidence for the selected
 hosted runner image. It is not evidence that KVM is available on every future
@@ -47,6 +50,6 @@ GitHub Actions. A missing or inaccessible `/dev/kvm` is an expected fail-closed
 outcome and must not be interpreted as a product regression.
 
 Rollback consists of removing the manual workflow and the opt-in selector.
-Because TCG remains the default and all required workflows omit the selector,
-rollback does not require a migration of branch-protection checks or evidence
-formats.
+Because TCG remains the default and only the native-scale2 KVM twin sets the
+selector, rollback does not require a migration of branch-protection checks or
+evidence formats: the twin is required through merge-hold, not the ruleset.

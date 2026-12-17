@@ -40,10 +40,12 @@ measurements or missing-evidence failure.
 The native window workflow preserves each phase's original `result.json` and
 `serial.txt` in a separate compact proof collection. Each file is limited to
 4 MiB, and the pair must fit within the unchanged 7 MiB payload budget plus
-1 MiB receipt reserve. The workflow runs five independent native legs, each
+1 MiB receipt reserve. The workflow runs seven independent native legs, each
 on its own runner with its own probe build: `native-scale1`, `native-scale2`,
 `library` (library write, then cold recovery of that write's parent image in the
-same leg), `switcher-scale1` and `switcher-scale2`. Each leg preserves its own
+same leg), `switcher-scale1`, `switcher-scale2`, `leaf-loss` (the #589
+lost-reply fallback, `--leaf-loss` at scale 1) and `qsim` (two local simulator
+jobs from the native desktop launcher, FR-L04, `tools/run_window_qsim.py`). Each leg preserves its own
 proof pair; the `library` leg preserves the write and cold pairs separately.
 Required proof cannot be silently omitted for a missing file, individual-file
 limit or aggregate-budget limit. Each leg's final collection,
@@ -85,7 +87,8 @@ revalidation. In `native-window-session.yml`, retain each required leg's
 `build/window-session-ci/<leg>/` directory from the same run and source
 commit. The library write and cold runs are both in
 the `library` leg; the switcher profiles are in `switcher-scale1` and
-`switcher-scale2`.
+`switcher-scale2`; the lost-reply fallback run is in `leaf-loss`; the two
+FR-L04 simulator jobs are in `qsim`.
 `docs/verification/materiaal-library-20261102/verify-ci-artifact.py` is a
 historical example: it expects the earlier fixed `build/library-ci-640/data`
 layout, its source fingerprint and the former shared `probe/` directory, and

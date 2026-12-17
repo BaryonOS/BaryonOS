@@ -7,12 +7,16 @@
 //! Integrity remains settings-core's SHA-256 plus the volume's FNV sums; both
 //! detect accidental damage only (no authentication or rollback protection).
 
-use nieuw_os_settings_core::{Error, MediaError, Settings, SettingsMedia, Theme, SLOT_LEN};
+use nieuw_os_settings_core::{
+    Contrast, Error, MediaError, Settings, SettingsMedia, Theme, SLOT_LEN,
+};
 use volume_core::{
     checksum_update,
     client::{Client, Transport},
     Status, FNV_OFFSET, PER_DOMAIN,
 };
+
+pub mod proto;
 
 /// Volume object names of the two A/B slots.
 pub const NAMES: [&[u8]; 2] = [b"settings-a", b"settings-b"];
@@ -44,25 +48,30 @@ pub fn encode(settings: Settings) -> u64 {
     theme
         | u64::from(settings.reduced_motion()) << 8
         | u64::from(settings.text_scale_percent()) << 16
+        | u64::from(settings.contrast() == Contrast::High) << 32
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.
 pub fn first(domain: usize) -> Settings {
-    let (theme, scale, motion) = if domain == 0 {
-        (Theme::Light, 100, false)
+    let (theme, scale, motion, contrast) = if domain == 0 {
+        (Theme::Light, 100, false, Contrast::Standard)
     } else {
-        (Theme::System, 125, false)
+        (Theme::System, 125, false, Contrast::High)
     };
-    Settings::new(theme, scale, motion).unwrap_or_else(|_| unreachable!())
+    Settings::new(theme, scale, motion)
+        .unwrap_or_else(|_| unreachable!())
+        .with_contrast(contrast)
 }
 
 pub fn second(domain: usize) -> Settings {
-    let (theme, scale, motion) = if domain == 0 {
-        (Theme::Dark, 150, true)
+    let (theme, scale, motion, contrast) = if domain == 0 {
+        (Theme::Dark, 150, true, Contrast::High)
     } else {
-        (Theme::Light, 200, true)
+        (Theme::Light, 200, true, Contrast::Standard)
     };
-    Settings::new(theme, scale, motion).unwrap_or_else(|_| unreachable!())
+    Settings::new(theme, scale, motion)
+        .unwrap_or_else(|_| unreachable!())
+        .with_contrast(contrast)
 }
 
 pub struct VolumeMedia<T: Transport> {

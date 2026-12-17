@@ -37,6 +37,14 @@ the service follows the carrier through syscall 0x74 (FR-R02 link cycle,
 one cycle only). no-nic: QEMU without any NIC (`-nic none`); the service must
 degrade instead of exiting (B C2 on #998): only the all-zero NIC=0 status
 record, no failure marker and QEMU still running after a 10 s settle.
+
+`--case relink` (#1198 part D, TEST kernel feature test-window-session-net-relink:
+the product net profile with the fault-injection compositor) is runner-stopped
+like the default case. Once the shell showed a settings reply, one QMP F12
+makes the compositor execute ud2 (FAULT_SLOT 4, vector 6); init rebuilds the
+group (RESTART_GENERATION 2) and the kernel relinks the surviving settings
+service to the new compositor, which must show the service record again from a
+new GET without any input. It is not the product image.
 """
 from __future__ import annotations
 import argparse
@@ -60,7 +68,8 @@ from run_system import check_esp, check_image
 import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
-from run_net_link import check_qmp
+from run_net_link import LinkControl, check_qmp
+from run_settings import settings_value
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
@@ -68,9 +77,12 @@ from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, eva
 FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
-         "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",)}
+         "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
+         "relink": ("test-window-session-net-relink",)}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", "product-link", "no-nic")
+# Runner-stopped like PRODUCT, but on a TEST image.
+STOPPED = (*PRODUCT, "relink")
 MODES = {"resolve": 16, "link": 12}
 LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
@@ -82,9 +94,39 @@ NETWORK = ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
            "-netdev", "user,id=net0,restrict=off,ipv6=off",
            "-device", "virtio-net-pci,netdev=net0,id=net,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
 # Any subsystem failure marker (WINDOW, NET, KEYRING, M1, M5, ...), not only the network ones (B C1).
+# The settings service answered the compositor, so the volume mounted (#1198):
+# without it a volume that never mounts would still pass the boot smoke.
+SETTINGS_SERVED = re.compile(rb"^WINDOW:SETTINGS:SERVING:0*1\n(?:.*\n)*?WINDOW:SETTINGS:SERVED:0*[1-9][0-9]*\n", re.M)
 FAILURE = re.compile(rb"\b[A-Z][A-Z0-9_]*:FAIL\b[:A-Z0-9_]*|PANIC|panicked")
 # After the first lease record the session must keep running this long, failure-free (B C1).
 SETTLE_S = 5.0
+# Opt-in machine shapes. "default" is the existing gate shape and must stay byte-identical;
+# "vm-fr" is the VM-FR CPU and machine (docs/FULL-TEST-RELEASE.md) at 2 GiB, which fits a
+# standard hosted runner. shortcut: 8 GiB only once hosted runs show it fits reliably.
+SHAPES = {"default": None, "vm-fr": ("pc-q35-8.2", "Nehalem-v1", "2048M")}
+TPMS = ("none", "swtpm-crb", "swtpm12-crb")  # swtpm12-crb: TPM 1.2 behind CRB, a negative case
+TPM_OUTCOME = re.compile(rb"^TPMCRB:(ABSENT|READY|UNAVAILABLE:[A-Z0-9_]+)$", re.M)
+TPM_FAMILY = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000  # "2.0"
+
+
+def report_name(case: str, shape: str = "default", tpm: str = "none") -> str:
+    """Default options keep today's names; other shapes never overwrite the gate's report."""
+    parts = [part for part in (case, shape, tpm) if part not in ("default", "none")]
+    return "window-session-net" + "".join(f"-{part}" for part in parts) + "-report.json"
+
+
+def machine_args(shape: str) -> list[str]:
+    machine, cpu, memory = SHAPES[shape] or (qemu_machine(), "qemu64", "256M")
+    return ["-machine", machine, "-accel", qemu_accel(), "-cpu", cpu, "-smp", "1", "-m", memory]
+
+
+def tpm_args(control: Path, directory: Path) -> list[str]:
+    """A CRB TPM on the swtpm control socket; QEMU runs in `directory`, so the path is relative."""
+    socket_path = os.path.relpath(control, directory)
+    if len(os.fsencode(socket_path)) > 107:
+        raise ValueError("TPM control socket path exceeds the Unix socket limit")
+    return ["-chardev", f"socket,id=tpmsock,path={socket_path}",
+            "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
 # no-nic: the degraded service must keep the session alive this long after the NIC=0 record.
 NO_NIC_SETTLE_S = 10.0
 # product-link: the first lease, its withdrawal at the down edge, the re-lease after the up edge.
@@ -100,6 +142,11 @@ OFFSETS = (240, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 496,
            536, 544, 552, 560, 568, 576, 584, 592, 600, 608, 616, 624, 632, 640, 648, 656, 664)
 FIELD = re.compile(rb"WINDOWNET:(SERVICE|APP_A|APP_B):([0-9]{20}):([0-9]{20})\n")
 END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
+# relink: the compositor slot, ud2's vector, and the record its shell shows from the
+# empty disposable volume: service defaults with SHOWN|DEFAULTED (window-session settings::REPORT).
+RELINK_SLOT, RELINK_VECTOR, RELINK_GENERATION = 4, 6, 2
+RELINK_SHOWN = settings_value(0, True, 100) | 1 << 40 | 1 << 41
+RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 LINK_EVENTS = [b"NETLINK:EVENT:UP:%020d" % 1, b"NETLINK:EVENT:DOWN:%020d" % 2, b"NETLINK:EVENT:UP:%020d" % 3]
 
 
@@ -155,6 +202,55 @@ def link_order(serial: bytes) -> None:
         raise ValueError("status records and link edges are out of order")
 
 
+def relink_order(serial: bytes) -> None:
+    """One compositor fault after the shell showed the service record, one group
+    restart, then the surviving service serves the new compositor, whose shell
+    shows that record again. Only lines after RESTART_GENERATION count for it."""
+    lines = normalise_serial(serial).split(b"\n")[:-1]
+    marks = [(i, m[1].decode(), int(m[2])) for i, line in enumerate(lines)
+             if (m := RELINK_LINE.fullmatch(line))]
+
+    def values(name, lo=0, hi=len(lines)):
+        return [v for i, n, v in marks if n == "WINDOW:" + name and lo <= i < hi]
+
+    def first(name, value):
+        return next(i for i, n, v in marks if n == "WINDOW:" + name and v == value)
+
+    if values("FAULT_SLOT") != [RELINK_SLOT] or values("FAULT_VECTOR") != [RELINK_VECTOR]:
+        raise ValueError("expected exactly one compositor ud2 fault")
+    if values("RESTART_GENERATION") != [RELINK_GENERATION]:
+        raise ValueError("expected exactly one group restart")
+    if values("EXIT_SLOT") or values("INVALID_RETURN_SLOT") or values("SETTINGS:ENDED"):
+        raise ValueError("a process other than the compositor ended (the settings service must survive)")
+    restart, fault = first("RESTART_GENERATION", RELINK_GENERATION), first("FAULT_SLOT", RELINK_SLOT)
+    before, after = values("SETTINGS:SHOWN", 0, restart), values("SETTINGS:SHOWN", restart + 1)
+    if not set(before) | set(after) <= {0, RELINK_SHOWN}:
+        raise ValueError("a shell showed a record other than the service's")
+    if RELINK_SHOWN not in before or first("SETTINGS:SHOWN", RELINK_SHOWN) > fault:
+        raise ValueError("the fault preceded the first shown service record")
+    if RELINK_SHOWN not in after:
+        raise ValueError("the restarted compositor never showed the service record")
+    served = values("SETTINGS:SERVED", 0, restart)
+    if not served or max(values("SETTINGS:SERVED", restart + 1), default=0) <= served[-1]:
+        raise ValueError("the service served no request after the restart")
+    serving = values("SETTINGS:SERVING")
+    if 1 not in serving or any(v != 1 for v in serving[serving.index(1):]) \
+            or values("SETTINGS:SERVING", restart + 1) == []:
+        raise ValueError("the settings service did not keep serving across the restart")
+
+
+def check_fault(control: dict | None) -> None:
+    """Exactly one runner F12 through the private QMP socket, nothing else."""
+    if not isinstance(control, dict) or len(control.get("actions") or []) != 1:
+        raise ValueError("no single QMP F12 evidence")
+    trace = control.get("trace") or []
+    exchanges = [(entry["request"].get("execute"), entry["request"].get("arguments"), entry["response"].get("return"))
+                 for entry in trace]
+    key = {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1}
+    if [e[0] for e in exchanges] != ["qmp_capabilities", "send-key"] or exchanges[1][1:] != (key, {}):
+        raise ValueError("QMP trace differs from one F12")
+
+
 def apps_ready(serial: bytes) -> bool:
     """The latest init snapshot must show all eight roles before settling."""
     if any(marker in serial for marker in (b"WINDOW:EXIT_SLOT:", b"WINDOW:FAULT_SLOT:",
@@ -179,8 +275,37 @@ def apps_ready(serial: bytes) -> bool:
     return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
+def tpm_outcome(serial: bytes, tpm_option: str) -> None:
+    """Exactly one TPM probe outcome, the one the attached device implies.
+
+    The product degrades on an absent or unusable TPM (ADR-OWNER-BUILDER-20261216
+    item 6), so ABSENT and UNAVAILABLE are passes only where the device explains them.
+    """
+    if b"TPMCRB:BOUNDS:PASS\n" not in serial or b"TPMCRB:MAPPING:PASS\n" not in serial:
+        raise ValueError("missing TPM bounds or mapping check")
+    outcomes = TPM_OUTCOME.findall(serial)
+    if len(outcomes) != 1:
+        raise ValueError(f"expected one TPM outcome, got {outcomes}")
+    outcome = outcomes[0]
+    # The kernel reports a family only for TPM 2.0, exactly once.
+    family = serial.count(TPM_FAMILY)
+    if tpm_option == "swtpm-crb":
+        if outcome != b"READY" or family != 1 or serial.find(TPM_FAMILY) > serial.find(b"TPMCRB:READY\n"):
+            raise ValueError(f"a TPM 2.0 is attached, but the probe reported {outcome!r}")
+    elif b"TPMCRB:FAMILY:" in serial:
+        raise ValueError(f"a TPM 2.0 family reported with --tpm {tpm_option}")
+    elif tpm_option == "none":
+        if outcome != b"ABSENT":
+            raise ValueError(f"no TPM attached, but the probe reported {outcome!r}")
+    elif tpm_option == "swtpm12-crb":
+        if not outcome.startswith(b"UNAVAILABLE:"):
+            raise ValueError(f"a TPM 1.2 is attached, but the probe reported {outcome!r}")
+    else:
+        raise ValueError(f"unknown TPM option {tpm_option!r}")
+
+
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
-                     feature: str = FEATURES[0]) -> tuple[bool, str | None]:
+                     feature: str = FEATURES[0], tpm_option: str = "none") -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
@@ -188,7 +313,20 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     if feature == "native-window-session-apps" and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
-    if case == "default":
+    # Every product case boots the same image on the same volume disk.
+    if not SETTINGS_SERVED.search(serial):
+        return False, "settings service never served the compositor"
+    try:
+        tpm_outcome(serial, tpm_option)
+    except ValueError as error:
+        return False, str(error)
+    if case == "relink":
+        try:
+            check_fault(link_control)
+            relink_order(serial)
+        except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
+            return False, f"{type(error).__name__}: {error}"
+    if case in ("default", "relink"):
         return evaluate(serial)
     try:
         if b"WINDOW:MANIFEST:PASS\n" not in serial or b"NET:MANIFEST:PASS\n" not in serial:
@@ -305,8 +443,30 @@ def require_isolation(parent_namespaces: list[str]) -> None:
         raise RuntimeError("the window network smoke must run inside its private loopback-only namespace")
 
 
-def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default") -> dict:
-    require_isolation(parent_namespaces)
+def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str = "default",
+        shape: str = "default", tpm: str = "none") -> dict:
+    require_isolation(parent_namespaces)  # before swtpm starts
+    if tpm == "none":
+        return run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, None, tpm)
+    from run_tpm import backend  # only the TPM path needs swtpm
+    record: dict = {}
+    report = None
+    try:
+        with backend(record, tpm2=tpm == "swtpm-crb") as control:
+            report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm)
+    except Exception as error:  # any teardown failure, not only RuntimeError
+        if report is None:
+            raise
+        # swtpm failed at teardown: never leave a passing report behind, and keep the guest's own error first.
+        teardown = f"swtpm teardown: {type(error).__name__}: {error}"
+        report.update(passed=False, error=f"{report['error']}; {teardown}" if report.get("error") else teardown)
+    # Republish once swtpm has stopped, so the report carries its exit status and log hash.
+    publish_json(BUILD / report_name(case, shape, tpm), report)
+    return report
+
+
+def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
+               shape: str, tpm, tpm_option: str) -> dict:
     private_path(BUILD)
     frozen = source_hash()
     feature = validate_build(frozen, case)["kernel_feature"]
@@ -322,10 +482,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
-    volume_disk.create_image(directory / "volume.img", "empty")
+    volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
-    command = [str(qemu), "-L", ".", "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1",
-               "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
+    command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
                "-no-reboot", "-device", "VGA,vgamem_mb=16,romfile=VGA.rom",
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
@@ -336,26 +495,32 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                            + "serial=NOS-SYSTEM-TEST")]
-    if case in ("default", "product-link"):
+    if case in ("default", "product-link", "relink"):
         command += NETWORK
     elif case == "no-nic":
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", "product-link"):
+    if case in ("link", "product-link", "relink"):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-    if case not in PRODUCT:
+    if tpm is not None:
+        command += tpm_args(tpm[0], directory)
+    if case not in STOPPED:
         return run_case(case, command, directory, env, timeout, parent_namespaces,
                         dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                             source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
+                             machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
+                  source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
                              run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
                              error=None, records=[], raw_qemu_exit=None))
     report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
+                  machine_shape=shape, tpm_option=tpm_option, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
-                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC}[case],
-                  scope=PRODUCT_SCOPES[case], error=None, records=[], raw_qemu_exit=None)
+                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
+                            "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN}}[case],
+                  scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    control = ProductLinkHandshake(directory, time.monotonic() + timeout) if case == "product-link" else None
+    control = {"product-link": ProductLinkHandshake, "relink": RelinkFault}.get(case)
+    control = control(directory, time.monotonic() + timeout) if control else None
     start = time.monotonic()
     deadline = start + timeout
     settled = None
@@ -379,7 +544,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                 # Only reuse a live verdict for identical bytes and QMP evidence.
                 # Liveness, deadlines and the independent post-stop check remain fresh.
                 if previous != (serial, evidence):
-                    ready, _ = evaluate_product(case, serial, evidence, feature=feature)
+                    ready, _ = evaluate_product(case, serial, evidence, feature=feature, tpm_option=tpm_option)
                     previous = (serial, deepcopy(evidence))
                 if not ready:
                     settled = None
@@ -413,7 +578,8 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
         serial = b""
         report["control_error"] = f"{type(error).__name__}: {error}"
     link_control = control.evidence() if control is not None else None
-    passed, error = evaluate_product(case, serial, link_control, feature=feature)
+    passed, error = evaluate_product(case, serial, link_control, feature=feature,
+                                     tpm_option=tpm_option)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
     if passed and not (alive and settle_completed):
@@ -425,8 +591,7 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
                   settled_while_running=settle_completed,
                   raw_qemu_exit=process.returncode, duration_s=round(time.monotonic() - start, 3),
                   link_control=link_control)
-    name = "window-session-net-report.json" if case == "default" else f"window-session-net-{case}-report.json"
-    publish_json(BUILD / name, report)
+    publish_json(BUILD / report_name(case, shape, tpm_option), report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "alive_at_stop", "raw_qemu_exit", "run_directory",
                                              "duration_s")}), flush=True)
     return report
@@ -463,6 +628,40 @@ class ProductLinkHandshake(LinkHandshake):
             self.phase = "done"
 
 
+class RelinkFault:
+    """relink poll hook: one QMP F12 once a shell showed the service record;
+    only the fault-injection compositor turns it into ud2."""
+
+    def __init__(self, run_dir, deadline, connect=None):
+        self.run_dir, self.deadline = run_dir, deadline
+        self.connect = connect or LinkControl._connect
+        self.qmp = self.directory = None
+        self.actions, self.started = [], time.monotonic()
+
+    def __call__(self, serial, process):
+        shown = re.search(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % RELINK_SHOWN, serial, re.M)
+        if self.actions or shown is None:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        reply = self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
+        if reply != {}:
+            raise RuntimeError(f"unexpected send-key reply {reply!r}")
+        self.actions.append(dict(key="f12", completed_s=round(time.monotonic() - self.started, 3)))
+
+    def close(self):
+        try:
+            if self.qmp is not None:
+                self.qmp.close()
+        finally:
+            if self.directory is not None:
+                os.close(self.directory)
+                self.directory = None
+
+    def evidence(self):
+        return dict(kind="QMP send-key F12; private unix socket in the run directory",
+                    trace=list(self.qmp.trace) if self.qmp is not None else [], actions=list(self.actions))
+
+
 SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profile network service and two IPC-only "
                      "clients on libslirp in a private loopback-only namespace; one positive and two uncached NXDOMAIN "
                      "resolution through the scripted resolver, one refused client; kernel-ended (raw exit 33); "
@@ -470,7 +669,11 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
           "link": "C4 TEST profile: the resolve profile plus one QMP set_link down/up of the libslirp netdev "
                   "(N02 box 6 client mode 12: withdrawal, re-lease, fresh resolution, one HTTP exchange to the "
                   "host-loopback oracle); kernel-ended (raw exit 33); no product image, no internet, no Wi-Fi, "
-                  "no hardware"}
+                  "no hardware",
+          "relink": "#1198 part D TEST profile: the product net session with the fault-injection compositor; "
+                    "one QMP F12 (ud2) after the shell showed the settings record, one group restart, the "
+                    "surviving settings service relinked to the new compositor, whose shell shows the record "
+                    "again from a new GET without input; runner-stopped; no product image, no hardware"}
 
 
 def run_case(case: str, command: list[str], directory: Path, env: dict, timeout: int,
@@ -526,7 +729,8 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     report.update(passed=passed, error=error, records=records(serial), raw_qemu_exit=process.returncode,
                   duration_s=round(time.monotonic() - start, 3), peer=evidence, wire=wire,
                   link_control=link_control, kernel_fields=fields(serial) if passed else None)
-    publish_json(BUILD / f"window-session-net-{case}-report.json", report)
+    publish_json(BUILD / report_name(case, report.get("machine_shape", "default"), report.get("tpm_option", "none")),
+                 report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "raw_qemu_exit", "run_directory", "duration_s")}),
           flush=True)
     return report
@@ -539,17 +743,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
-                             "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33")
+                             "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
+                             "TEST compositor fault and settings relink, runner-stopped")
+    parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
+                        help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
+    parser.add_argument("--tpm", choices=TPMS, default="none",
+                        help="swtpm-crb: attach a fresh TPM 2.0 swtpm as a CRB TPM; swtpm12-crb: a TPM 1.2 one")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.inside:
-        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case)["passed"] else 1
+        return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case,
+                        args.machine_shape, args.tpm)["passed"] else 1
     require_user_namespace()
     # The child is PID 1 of the new namespaces; killing it removes QEMU too.
     command = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
                "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
                "--timeout", str(args.timeout), "--bios-rom", str(args.bios_rom.resolve()),
-               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case, "--inside", *slirp.namespace_ids()]
+               "--vga-rom", str(args.vga_rom.resolve()), "--case", args.case]
+    # Only non-default options are passed on, so the default command stays unchanged.
+    if args.machine_shape != "default":
+        command += ["--machine-shape", args.machine_shape]
+    if args.tpm != "none":
+        command += ["--tpm", args.tpm]
+    command += ["--inside", *slirp.namespace_ids()]
     try:
         return subprocess.run(command, cwd=Path(__file__).parent, timeout=args.timeout + 60,
                               check=False).returncode
@@ -559,9 +775,8 @@ def main(argv: list[str] | None = None) -> int:
         report = dict(schema_version=1, passed=False, native_gate=False, case=args.case,
                       error=f"namespace wrapper timed out after {args.timeout + 60}s",
                       command=command, run_directory=None, records=[], raw_qemu_exit=None)
-        suffix = "" if args.case == "default" else f"-{args.case}"
         private_path(BUILD).mkdir(parents=True, exist_ok=True)
-        publish_json(BUILD / f"window-session-net{suffix}-report.json", report)
+        publish_json(BUILD / report_name(args.case, args.machine_shape, args.tpm), report)
         print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
         return 1
 

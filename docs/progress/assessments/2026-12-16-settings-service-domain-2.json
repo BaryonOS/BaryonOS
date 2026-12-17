@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "ad1662984393720d29c94ac0d3edc97e41291ed0",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/settings-kernel-1198",
+  "task": "Run the desktop settings service on volume domain 2 in the product window session (#1198 part D, slice 2).",
+  "previous_score": 46,
+  "summary": "U05 remains open and the score is unchanged. The product profile native-window-session-net now launches the settings service in its own slot with a domain-2 volume ingress and a compositor link rebuilt on every group construction; the kernel grants the volume 676 sectors, disposable and packaged images match that grant, and the service's exit, fault or invalid return ends only its slot while the compositor keeps local defaults with reduced motion on. In local QEMU (TCG, pc-q35-8.2) at 257b8374e the product boot smoke passed with SERVING 1 and SERVED 3 and the C4 resolve case passed with raw exit 33; the packaged cold reopen, qsim, link, test_volume and run_settings legs passed in the implementing run at earlier commits of this branch. The product verdict now fails when settings are never served. No native SET on the system domain, no native group restart with the service and no CPU-fault injection for the settings slot have run, and hosted CI has not run. The default, product-link and no-nic cases all require the settings service to have served the compositor."
+}

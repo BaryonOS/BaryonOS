@@ -13,6 +13,7 @@ use nieuw_os_window_session::{
     apps::MAX_APPS,
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
+    quantum::{self, Jobs},
     recovery::{app_mask, ready_bit_with_apps, ready_mask, Group, Recovery},
 };
 #[derive(Clone, Copy)]
@@ -159,6 +160,20 @@ fn lock_before_exit() {
     .unwrap_or_else(|_| fail(20));
 }
 
+fn send_once(to: SendEndpoint, payload: &[u8]) -> bool {
+    let message = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
+    native::send(to, &message).is_ok()
+}
+
+fn expire_job(jobs: &mut Jobs, local: &mut Option<SendEndpoint>) {
+    if jobs.expire(tick()).is_some() {
+        // Stop accepting work before the kernel retires this fixed pair.
+        // The terminal notification can still wait for compositor space.
+        *local = None;
+        support::put(584, 1);
+    }
+}
+
 #[inline(never)]
 fn run() -> ! {
     #[cfg(feature = "auth-principal")]
@@ -184,7 +199,27 @@ fn run() -> ! {
     let mut start = tick();
     let mut restarts = 0u64;
     let mut rejected = 0u64;
+    let caller = support::word(568);
+    let mut jobs = Jobs::default();
+    let mut local = if caller != 0 && boot.app_count == 5 {
+        Some(SendEndpoint::from_handle(handle(560)))
+    } else {
+        None
+    };
     loop {
+        if jobs.pending() {
+            let active = running && !recovering && !stopping;
+            if let Some(run) = local.filter(|_| active) {
+                if jobs.dispatch(tick(), |payload| {
+                    native::send(run, &Outgoing::new(CONTROL, payload)?)
+                }) {
+                    // The kernel already reclaimed the pair; never advertise it again.
+                    local = None;
+                }
+            }
+            expire_job(&mut jobs, &mut local);
+            jobs.deliver(boot.generation, active, |bytes| send_once(boot.comp, bytes));
+        }
         let mut registry_empty = false;
         let mut received_this_pass = false;
         for _ in 0..16 {
@@ -205,6 +240,37 @@ fn run() -> ! {
             let index = boot.pids[..boot.app_count + 3]
                 .iter()
                 .position(|p| *p == m.sender());
+            if local.is_some() {
+                let active = running && !recovering && !stopping;
+                if m.sender() == caller {
+                    // Time can cross the deadline while draining earlier registry messages.
+                    expire_job(&mut jobs, &mut local);
+                    if m.tag() == CONTROL && jobs.finish(m.payload(), boot.generation).is_some() {
+                        continue;
+                    }
+                    rejected += 1;
+                    continue;
+                }
+                if index == Some(boot.app_count)
+                    && !recovering
+                    && m.tag() == CONTROL
+                    && m.payload() == [quantum::RUN]
+                    && jobs.advertised_to(boot.generation)
+                {
+                    // A duplicate must not cancel an in-flight job or replace its result.
+                    if jobs.pending() {
+                        rejected += 1;
+                        continue;
+                    }
+                    let start = tick();
+                    // Read-only observation of the same monotonic start as the deadline.
+                    support::put(576, start);
+                    if !active || jobs.queue(boot.generation, start).is_none() {
+                        jobs.fail(boot.generation);
+                    }
+                    continue;
+                }
+            }
             if let Some(slot) = app_exit::close_request(
                 index,
                 m.tag(),
@@ -279,8 +345,20 @@ fn run() -> ! {
         }
         if running && !recovering && !stopping {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
-                ProcessStatus::Running => {}
+                ProcessStatus::Running => {
+                    if local.is_some() {
+                        jobs.advertise(boot.generation, tick(), |bytes| {
+                            send_once(boot.comp, bytes)
+                        });
+                    }
+                }
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
+                    // Init observes the loss even if the kernel's next sample
+                    // sees a replacement. A normal stop never enters recovery.
+                    if jobs.retire_compositor() {
+                        support::put(584, 1);
+                        local = None;
+                    }
                     // App-owned reply endpoints survive peer death. Retire
                     // their exact old presentation leaves before waiting for
                     // app control: an in-flight RPC must return to its owner.

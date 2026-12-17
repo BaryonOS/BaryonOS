@@ -1,6 +1,6 @@
 # Third-party components and licenses
 
-Third-party code and fonts retain their own license terms. Applying MPL-2.0 to project-owned software does not change those terms. [LICENSING.md](LICENSING.md) and [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) define the project-owned software scope; that register grants no additional rights to third-party material.
+Third-party code and fonts retain their own license terms. The licence terms for project-owned software in LICENSING.md do not change those terms. [LICENSING.md](LICENSING.md) and [MPL-2.0-FILES.txt](MPL-2.0-FILES.txt) define the project-owned software scope; that register grants no additional rights to third-party material.
 
 ## Included code and fonts
 
@@ -11,6 +11,7 @@ Third-party code and fonts retain their own license terms. Applying MPL-2.0 to p
 | Patched hkdf 0.13.0 and hmac 0.13.0 | MIT or Apache-2.0; full upstream texts are included under the two directories in `services/keyring/vendor/`; changes and provenance are documented in [vendor/README.md](services/keyring/vendor/README.md) |
 | Hayro 0.10.0 fork (hayro, hayro-interpret, hayro-syntax, hayro-font 0.6.0) | MIT OR Apache-2.0, MIT selected; full upstream texts are included under `services/pdf-render/vendor/`; provenance and the crates in the build are documented in [pdf-render/THIRD-PARTY.md](services/pdf-render/THIRD-PARTY.md) |
 | Open Sans atlas `ui/graphics/assets/open-sans-atlas.rle` and generated glyph metadata `ui/graphics/src/atlas.rs` | Apache-2.0; both remain outside the MPL-covered-file register. See [graphics/THIRD-PARTY.md](ui/graphics/THIRD-PARTY.md), original provenance/hashes in [font-provenance.json](ui/graphics/assets/font-provenance.json), and the full license text under `ui/graphics/licenses/` |
+| Inter 4.001 and the optional `inter-atlas` font data | Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter). See the [OFL-1.1 text](ui/graphics/licenses/OFL-Inter.txt), [source and atlas hashes](ui/graphics/assets/inter-atlas-provenance.json) and [distribution notes](ui/graphics/THIRD-PARTY.md). |
 | Noto Sans Mono bitmap data | OFL-1.1 for the font data, MIT for the Rust crate code; full notices are included in [native/THIRD-PARTY.md](ui/native/THIRD-PARTY.md) and [compositor/THIRD-PARTY.md](sdk/examples/compositor/THIRD-PARTY.md), together with their `licenses/` directories |
 | SplitMix64 algorithm | Public-domain statement by Sebastiano Vigna; source attribution is preserved in `experiments/quantum/qsim-core/src/sampler.rs` and [quantum/THIRD-PARTY.md](experiments/quantum/THIRD-PARTY.md) |
 | `days_from_civil` calendar calculation | Public-domain statement by Howard Hinnant; source attribution is preserved in `drivers/rtc/src/lib.rs` |
@@ -29,6 +30,14 @@ Component-specific registers describe dependencies and selected notice terms:
 - [net-stack](services/net-stack/THIRD-PARTY.md)
 - [net-tls](services/net-tls/README.md)
 - [r-efi](docs/third-party/README.md)
+
+The Rust crates compiled into the Windows QEMU preview binaries, the licence
+used for each, their copyright lines and the licence texts are listed in the
+[crate notices](docs/legal/j20-crate-notices.txt), with a
+[machine-readable record](docs/legal/j20-crate-notices.json). Under owner
+decision D3, crates offered under a choice of licences are used under
+Apache-2.0. Hayro is not in that link set; its MIT selection is reviewed when
+it enters a distributed build.
 
 A dependency entry in `Cargo.toml` or `Cargo.lock` does not mean that the dependency source or every optional dependency is included in this repository or in every binary. Binary distribution requires the applicable notices for the components actually included.
 

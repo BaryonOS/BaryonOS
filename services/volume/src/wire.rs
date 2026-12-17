@@ -12,8 +12,8 @@
 //! the field at offset 48 as its version selector. INSTALL_* and
 //! PROVENANCE_STAT (S09-L2-PROVENANCE section 4) are additive the same way.
 use crate::{
-    domain_of, get32, get64, put32, put64, valid_name, Status, COLLECTIONS, HISTORY, MAX_LENGTH,
-    NAME, OBJECTS, PER_DOMAIN, TRANSACT_MAX,
+    domain_of, get32, get64, put32, put64, valid_name, Status, COLLECTIONS, HISTORY,
+    LEGACY_DOMAINS, MAX_LENGTH, NAME, OBJECTS, PER_DOMAIN, TRANSACT_MAX,
 };
 
 pub const SIZE: usize = 224;
@@ -494,7 +494,21 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
         }
         _ => false,
     };
-    if ok {
+    // Domain 2 (table v4) has no collections: a collection operation or a
+    // non-zero collection field is Invalid before any state is consulted.
+    // Evaluated only for a canonical request (TRANSACT's count is bounded).
+    let collection = || match h.operation {
+        COLLECTION | COLLECTION_STAT | INSTALL_COLLECTION => true,
+        PROVENANCE_STAT => h.count == 1,
+        LIST | SEARCH => h.count != 0,
+        META | INSTALL_BEGIN => unmeta(h.aux).2 != 0,
+        TRANSACT => (0..h.count as usize).any(|index| {
+            decode_subop(&body[64 + index * SUBOP..64 + (index + 1) * SUBOP])
+                .is_some_and(|sub| sub.collection != 0)
+        }),
+        _ => false,
+    };
+    if ok && !(domain >= LEGACY_DOMAINS && collection()) {
         Ok(h)
     } else {
         Err(Status::Invalid)

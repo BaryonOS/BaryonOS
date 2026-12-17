@@ -110,11 +110,12 @@ NONNATIVE_PATHS_IGNORE = METADATA_PATHS_IGNORE + [
     ".c8rc.json",
     ".coveragerc",
     ".coderabbit.yaml",
+    "deny.toml",
     "LICENSE",
     "MPL-2.0-FILES.txt",
 ]
 NONNATIVE_WORKFLOWS = {
-    "entropy-keys", "nas-core", "native-display-input", "native-foundation",
+    "entropy-keys", "milestone-acceptance", "nas-core", "native-display-input", "native-foundation",
     "native-hw-inventory", "native-power", "native-rtc", "native-smp", "native-system",
     "native-window-session", "net-broker-quality", "process-management", "signed-updates",
 }
@@ -716,7 +717,7 @@ class WorkflowContractTests(unittest.TestCase):
             self.assertEqual(outputs["required-files"], "true")
 
     def window_job(self):
-        """Return the five-leg native window matrix job."""
+        """Return the six-leg native window matrix job."""
         return self.workflows[WINDOW_WORKFLOW]["jobs"]["native-window-session"]
 
     def window_evidence_fixture(self, leg, *, serial_size=4 * 1024 * 1024):
@@ -736,7 +737,8 @@ class WorkflowContractTests(unittest.TestCase):
                    CI_JOB_STATUS="success", GITHUB_OUTPUT=str(root / "index-output"))
         roles = {"native": ["native"], "library": ["library-write", "library-cold", "library-readonly",
                                                     "library-readonly-mode"],
-                 "switcher": ["switcher"]}[combination["mode"]]
+                 "switcher": ["switcher"], "leaf-loss": ["leaf-loss"], "qsim": ["qsim"]}[combination["mode"]]
+        fingerprint = "b" * 64
         expected = {}
         reports = {}
         serial_line = b"Synthetic archive-size fixture; not QEMU evidence.\n"
@@ -745,14 +747,20 @@ class WorkflowContractTests(unittest.TestCase):
         for number, role in enumerate(roles, 1):
             # The read-only profile runs in its own build directory next to the leg's.
             directory = leg + "-" + role.removeprefix("library-") if role.startswith("library-readonly") else leg
-            run = workspace / f"build/window-session-ci/{directory}/run/window-{number:032x}"
+            # run_window_qsim.py names its attempts window-qsim-<uuid hex>.
+            prefix = "window-qsim-" if role == "qsim" else "window-"
+            run = workspace / f"build/window-session-ci/{directory}/run/{prefix}{number:032x}"
             run.mkdir(parents=True)
             report = dict(source_commit=source, run_directory=str(run), scale=scale,
-                          workspace_requested=role == "native", clipboard_requested=role == "native",
+                          workspace_requested=role in ("native", "leaf-loss"),
+                          clipboard_requested=role in ("native", "leaf-loss"),
+                          leaf_loss_requested=role == "leaf-loss",
                           library_requested=role in ("library-write", "library-cold"),
                           library_cold=role == "library-cold", readonly_requested=role.startswith("library-readonly"),
                           readonly_mode_requested=role == "library-readonly-mode",
                           switcher_requested=role == "switcher", passed=True,
+                          source_sha256=fingerprint,
+                          **({"kernel_feature": "native-window-session-qsim"} if role == "qsim" else {}),
                           serial_sha256=hashlib.sha256(serial).hexdigest(),
                           qmp_trace=[{"synthetic_archive_fixture": role}])
             data = json.dumps(report).encode()
@@ -765,7 +773,7 @@ class WorkflowContractTests(unittest.TestCase):
             reports[role] = run / "result.json"
             # Existing summary/copy paths deliberately duplicate complete reports.
             (workspace / f"build/window-session-ci/{directory}/window-session-report.json").write_bytes(data)
-            if role != "native":
+            if role not in ("native", "leaf-loss", "qsim"):
                 name = f"switcher-native-scale{scale}.json" if role == "switcher" else role + "-report.json"
                 copy = workspace / "build/window-session-ci/evidence" / name
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -773,7 +781,8 @@ class WorkflowContractTests(unittest.TestCase):
         for relative in ("evidence/source.json", leg + "/manifest.json"):
             path = workspace / "build/window-session-ci" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            data = b'{"synthetic_archive_metadata": true}\n'
+            data = b'{"synthetic_archive_metadata": true, "source_commit": "%s", "source_sha256": "%s"}\n' % (
+                source.encode(), fingerprint.encode())
             path.write_bytes(data)
             expected[path.relative_to(workspace).as_posix()] = data
         return workspace, env, reports, expected, combination
@@ -969,6 +978,7 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "evidence/source.json", prefix + "normal/manifest.json",
             prefix + "evidence/package.json", prefix + "evidence/package.sha256",
             prefix + "normal/window-session-net-report.json",
+            prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
@@ -1028,6 +1038,26 @@ class WorkflowContractTests(unittest.TestCase):
                 expected = {"stale": "source or run directory differs", "ambiguous": "Ambiguous native proof",
                             "missing": "Missing native proof"}[cause]
                 self.assertIn(expected, result.stderr)
+
+    def test_qsim_proof_index_rejects_a_report_from_other_source(self):
+        """The qsim report has no commit: a foreign report, manifest or source record cannot supply proof."""
+        for target in ("report", "manifest", "source-commit", "source-hash"):
+            with self.subTest(target=target):
+                workspace, env, reports, _, _ = self.window_evidence_fixture("qsim")
+                self.assertEqual(self.window_index(workspace, env).returncode, 0)
+                path, key, value = {
+                    "report": (reports["qsim"], "source_sha256", "c" * 64),
+                    "manifest": (workspace / "build/window-session-ci/qsim/manifest.json", "source_sha256", "c" * 64),
+                    "source-commit": (workspace / "build/window-session-ci/evidence/source.json",
+                                      "source_commit", "d" * 40),
+                    "source-hash": (workspace / "build/window-session-ci/evidence/source.json",
+                                    "source_sha256", "c" * 64)}[target]
+                data = json.loads(path.read_text())
+                data[key] = value
+                path.write_text(json.dumps(data))
+                result = self.window_index(workspace, env)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("source or run directory differs", result.stderr)
 
     def steps(self):
         """Include nested local-action steps in supply-chain and error checks."""
@@ -1128,9 +1158,10 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             self.assertNotIn(excluded, commands)
 
-        # The only automatic KVM use is the advisory native-scale2 twin (PDCA cycle 2, #494):
-        # exactly one occurrence, in that job's env, never a needs of another job, and
-        # catalogued as advisory, so it can never replace the TCG acceptance leg.
+        # The only automatic KVM use is the native-scale2 twin (PDCA cycle 2, #494): exactly one
+        # occurrence, in that job's env, never a needs of another job. Since the owner decision of
+        # 16 December 2026 it is required (rwa) beside the TCG leg, which stays rwa too, so it adds
+        # a gate and can never replace the TCG acceptance leg.
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
             if other_path == path:
@@ -1149,7 +1180,10 @@ class WorkflowContractTests(unittest.TestCase):
                 catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
                 classes = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
                            for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
-                self.assertEqual(classes, ["advisory"])
+                self.assertEqual(classes, ["rwa"])
+                tcg = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
+                       for job in workflow["job"] if job["id"] == "native-window-session"]
+                self.assertEqual(tcg, ["rwa"])
 
     def test_internet_egress_is_confined_to_one_non_required_job(self):
         """N02 box 5 (#692): only native-network-internet opens the egress namespace, always tears it down."""
@@ -1288,6 +1322,19 @@ dnsmasq() { :; }
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
 
+    def test_native_system_fetches_independent_manifests_before_offline_tests(self):
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        for manifest in ("drivers/tpm-crb/Cargo.toml", "sdk/examples/input-service/Cargo.toml"):
+            with self.subTest(manifest=manifest):
+                fetch = f"cargo +1.100.0 fetch --locked --manifest-path {manifest}"
+                test = f"cargo +1.100.0 test --offline --locked --manifest-path {manifest}"
+                prepare, = [i for i, step in enumerate(steps) if fetch in step.get("run", "").splitlines()]
+                verify, = [i for i, step in enumerate(steps) if test in step.get("run", "").splitlines()]
+                self.assertLess(prepare, verify)
+                for i in (prepare, verify):
+                    self.assertNotIn("if", steps[i])
+                    self.assertNotIn("continue-on-error", steps[i])
+
     def test_native_system_joins_independent_network_suites_before_capture(self):
         # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -1386,8 +1433,33 @@ python3() {
 
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
-        self.assertEqual(self.workflows[".github/workflows/codeql.yml"]["concurrency"]["cancel-in-progress"],
-                         "${{ github.event_name == 'pull_request' }}")
+        concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
+        self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+        # One pending run per group: a shared main group would still drop queued main scans.
+        self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
+
+    def test_a_later_merge_never_cancels_a_main_push_run(self):
+        """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
+
+        GitHub keeps one pending run per group, so a shared main group drops a queued main run even
+        without cancel-in-progress (#494). ci.yml documents that choice for host checks.
+        """
+        checked = []
+        for path, workflow in self.workflows.items():
+            concurrency = workflow.get("concurrency")
+            if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
+                continue
+            if path == ".github/workflows/ci.yml":
+                continue
+            branches = (workflow["on"]["push"] or {}).get("branches", ["main"])
+            if "main" not in branches:
+                continue
+            with self.subTest(path=path):
+                self.assertIn("github.sha", concurrency["group"])
+            checked.append(path)
+        self.assertIn(".github/workflows/native-window-session.yml", checked)
+        self.assertIn(".github/workflows/native-smp.yml", checked)
+        self.assertGreaterEqual(len(checked), 21)
 
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
@@ -1987,7 +2059,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         for job in workflow.get("job", []))]
         # #494: exact, so adding or removing a gated workflow is a deliberate edit; no other
         # workflow runs on the queue commit.
-        self.assertEqual(len(gated), 25)
+        self.assertEqual(len(gated), 26)
         self.assertEqual({path for path, workflow in self.workflows.items()
                           if isinstance(workflow.get("on"), dict) and "merge_group" in workflow["on"]},
                          set(gated))
@@ -1999,9 +2071,12 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 # A queue ref is refs/heads/gh-readonly-queue/..., so its group never cancels a
                 # pull_request or main run. The fallback form resolves to github.ref on a queue commit.
                 group = self.workflows[path]["concurrency"]["group"]
+                # The per-commit main form (CodeQL) also resolves to github.ref on a queue commit.
                 self.assertTrue("${{ github.ref }}" in group or (
                     "${{ github.event_name }}" in group
-                    and "${{ github.event.pull_request.number || github.ref }}" in group), group)
+                    and ("${{ github.event.pull_request.number || github.ref }}" in group
+                         or "${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha)"
+                         " || github.ref }}" in group)), group)
 
     def test_select_steps_plan_a_queue_commit_from_its_own_head_and_base(self):
         """#494: every select-ci step and BASE_REF use ci.yml's exact pull_request, merge_group and push values."""
@@ -2086,7 +2161,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertTrue(ignored(changed, METADATA_PATHS_IGNORE))
                 self.assertTrue(ignored(changed, NONNATIVE_PATHS_IGNORE))
         for changed in (".agents/skills/os-dev/SKILL.json", "plugins/token-guard/x.py", "LICENSE",
-                        ".coderabbit.yaml", ".codex/config.toml"):
+                        ".coderabbit.yaml", ".codex/config.toml", "deny.toml"):
             with self.subTest(tooling=changed):
                 self.assertFalse(ignored(changed, METADATA_PATHS_IGNORE))
                 self.assertTrue(ignored(changed, NONNATIVE_PATHS_IGNORE))
@@ -2444,6 +2519,27 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
+    def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
+        """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        build = names.index("Build the normal window session after the host and read-only gates")
+        gate = names.index("Release-image gate R-1, R-2 and R-4 on the product ESP")
+        self.assertEqual(gate, build + 1)
+        step = job["steps"][gate]
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("shell", step)  # the job default (bash: -e -o pipefail) keeps the tee pipe failing
+        self.assertEqual(step["run"], (
+            "enforce=()\n"
+            'if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi\n'
+            'python3 -B tools/release_image_gate.py --esp "$NOS_BUILD_DIR/esp" "${enforce[@]}"'
+            ' | tee "$CI_EVIDENCE_DIR/release-image-gate.md"\n'))
+        self.assertEqual(self.workflows[".github/workflows/native-window-session.yml"]["defaults"],
+                         {"run": {"shell": "bash"}})
+        self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
+                         "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
+
     def test_window_matrix_requires_package_only_for_scale_one(self):
         """Scale two must retain evidence without requiring or colliding on a scale-one bundle."""
         workflow = self.workflows[".github/workflows/native-window-session.yml"]
@@ -2690,13 +2786,35 @@ class SessionPrincipalGateTests(unittest.TestCase):
         self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
 
 
+class MilestoneAcceptanceLegTests(unittest.TestCase):
+    """CI-PCOV (#494, #1209): each accepted criterion's original gate driver keeps its own leg."""
+
+    def test_each_leg_runs_its_unchanged_driver(self):
+        job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
+            encoding="utf-8"))["jobs"]["milestone-acceptance"]
+        self.assertEqual(job["strategy"]["matrix"]["gate"],
+                         ["kernel", "device", "journal", "catalog", "isolation", "writable"])
+        self.assertFalse(job["strategy"]["fail-fast"])
+        driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
+        for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py"),
+                             ("writable", "tools/test_m6.py")):
+            self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
+        self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
+        # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.
+        self.assertEqual(args, "${{ matrix.gate == 'isolation' && '--through=m4' || '' }}")
+        step, = [step for step in job["steps"] if '"$GATE_DRIVER"' in step.get("run", "")]
+        self.assertIn('"$GATE_DRIVER" ${GATE_ARGS:+"$GATE_ARGS"} 2>&1 | tee', step["run"])
+        self.assertNotIn("continue-on-error", step)
+
+
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
 KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
 # keyed by the run content that selects its own step. Parallel legs may move
 # steps between jobs but must not drop or exchange an assertion.
 WINDOW_STEP_ASSERTS = {
-    "--clipboard": {
+    "gate_timeout=1800": {
         'assert report["passed"] is True and report["native_gate"] is True',
         'assert report["clipboard_requested"] is True and report["clipboard_gate"] is True',
         'assert report["workspace_requested"] is True and report["workspace_gate"] is True',
@@ -2747,6 +2865,15 @@ WINDOW_STEP_ASSERTS = {
         'assert report["volume_sha256"] == report["readonly_oracle"]["disk_sha256"] == write["volume_sha256"]',
         'assert set(digests.values()) == {write["volume_sha256"]}, digests',
     },
+    "--leaf-loss": {
+        'assert report["passed"] is True and report["native_gate"] is True',
+        'assert report["leaf_loss_requested"] is True and report["leaf_loss_gate"] is True',
+        'assert report["clipboard_requested"] is True and report["workspace_requested"] is True',
+        'assert report["trusted_lock_gate"] is True',
+        'assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33',
+        'assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]',
+        'assert report["scale"] == 1',
+    },
     "--switcher": {
         'assert report["passed"] is True and report["switcher_gate"] is True',
         'assert report["native_gate"] is False and report["scale"] == scale',
@@ -2759,26 +2886,50 @@ WINDOW_STEP_ASSERTS = {
 WINDOW_STEP_RULES = {
     "Unsafe or oversized native proof path": (
         "path.is_symlink() or path.parent.is_symlink()",
-        'not re.fullmatch(r"window-[0-9a-f]{32}", path.parent.name)',
+        'not re.fullmatch(r"window-(qsim-)?[0-9a-f]{32}", path.parent.name)',
         "not path.resolve().is_relative_to(root)",
         "path.stat().st_size > 4 * 1024 * 1024",
-        'report.get("source_commit") != os.environ["GITHUB_SHA"]',
+        'bound = report.get("source_commit") == os.environ["GITHUB_SHA"]',
+        'bound = (source["source_commit"] == os.environ["GITHUB_SHA"]',
+        'and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
+        "if not bound or",
         'Path(report["run_directory"]).resolve() != path.parent.resolve()',
         "if len(matches) > 1:",
         'if missing and os.environ["CI_JOB_STATUS"] == "success":',
         'directory = (leg + "-" + expected_mode.removeprefix("library-")',
         'if report.get("readonly_requested") is True:',
         'if report.get("readonly_mode_requested") is True:',
+        'if report.get("leaf_loss_requested") is True:',
+        '"leaf-loss": {"primary": (1, "leaf-loss")}',
+        '"qsim": {"primary": (1, "qsim")}',
     ),
-    "--clipboard": ('volume.relative_to(Path.cwd()).as_posix()',),
+    "gate_timeout=1800": ('volume.relative_to(Path.cwd()).as_posix()',),
 }
+
+
+class CrateNoticeGateTests(unittest.TestCase):
+    """The package's crate notices are checked against the real link sets before packaging."""
+
+    def test_the_check_runs_before_packaging_and_can_fail_it(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/windows-qemu-test-version.yml").read_text())
+        (job,) = workflow["jobs"].values()
+        names = [step.get("name") for step in job["steps"]]
+        check = names.index("Crate notices cover every linked third-party crate")
+        self.assertLess(check, names.index("Package the Windows QEMU test version"))
+        step = job["steps"][check]
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("if", step)
+        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
+        self.assertTrue(step["run"].rstrip().endswith("python3 -B tools/crate_notices.py"))
+        tests = job["steps"][names.index("Packager and preview verifier host tests")]["run"]
+        self.assertIn("tools.tests.test_crate_notices", tests)
 
 
 def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
     for needle, required in list(WINDOW_STEP_ASSERTS.items()) + list(WINDOW_STEP_RULES.items()):
-        # The advisory KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
+        # The required KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
         # stays owned by exactly one step of the acceptance jobs.
         found = [step for job_id, job in jobs.items() if job_id != KVM_TWIN_JOB
                  for step in job["steps"] if needle in step.get("run", "")]
@@ -2798,6 +2949,7 @@ WINDOW_PROOF_NAMES = {
     "native-window-library-write-proof", "native-window-library-cold-proof",
     "native-window-library-readonly-proof", "native-window-library-readonly-mode-proof",
     "native-window-switcher-scale1-proof", "native-window-switcher-scale2-proof",
+    "native-window-leaf-loss-proof", "native-window-qsim-proof",
 }
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
@@ -2808,6 +2960,7 @@ WINDOW_INVOCATIONS = {
     frozenset({"--readonly", "--readonly-parent"} | ROMS),
     frozenset({"--readonly", "--readonly-mode", "--readonly-parent"} | ROMS),
     frozenset({"--switcher", "--scale"} | ROMS),
+    frozenset({"--clipboard", "--workspace", "--leaf-loss", "--scale"} | ROMS),
 }
 # leg: (mode, scale, probe feature, primary proof artifact, harness seconds).
 WINDOW_LEGS = {
@@ -2816,6 +2969,8 @@ WINDOW_LEGS = {
     "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
+    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
+    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
 # 45424451804, and fixture generation runs cargo tests (timeout 180 s each) before
@@ -2847,7 +3002,8 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-PACKAGING_NEEDS = ["host-checks", "native-window-session", "readonly-compile"]
+# Packaging runs beside the native legs (owner decision 16 Dec 2026); it needs no leg output.
+PACKAGING_NEEDS = ["host-checks", "readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -2856,13 +3012,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging may start only after every gate passed: full needs, no other job-level override.
+    """Packaging starts after the host and read-only gates: exact needs, no other job-level override.
 
     Its one `if` names the success of each need: below the merge-group gate, implicit success()
     would skip it whenever the gate is skipped, and anything else (always()) could package after
     a failed gate."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) - set(job.get("needs", [])))
+    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
     if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
         problems.append(f"job-level if: {job.get('if')}")
     return problems
@@ -2877,6 +3033,11 @@ FETCH_MANIFESTS = {
     "sdk/examples/system/Cargo.toml", "sdk/examples/keyring/Cargo.toml",
     "sdk/examples/volume-docs/Cargo.toml", "services/network-service/protocol/Cargo.toml",
     "sdk/net-client/Cargo.toml", "sdk/examples/network-service/Cargo.toml",
+    # The FR-L04 job user (build_qsim_job_user) builds offline from its own lockfile.
+    "experiments/quantum/native/job/Cargo.toml",
+    # The app profiles (build_materiaal image_viewer=True) add these three apps.
+    "sdk/examples/image-viewer/Cargo.toml", "sdk/examples/table-editor/Cargo.toml",
+    "sdk/examples/diagnostics-help/Cargo.toml",
 }
 
 
@@ -2934,7 +3095,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             invocations.add(frozenset(token for token in shlex.split(command) if token.startswith("--")))
         self.assertEqual(invocations, WINDOW_INVOCATIONS)
 
-    def test_kvm_twin_mirrors_native_scale2_and_stays_advisory(self):
+    def test_kvm_twin_mirrors_native_scale2_without_replacing_it(self):
         """The KVM twin runs the native-scale2 invocation unchanged and fails closed without KVM."""
         job = self.jobs[KVM_TWIN_JOB]
         self.assert_gated_root(job)
@@ -3024,16 +3185,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
-        for step in (tcg, kvm):
+        leaf = self.step("native-window-session", "--leaf-loss")
+        for step in (tcg, kvm, leaf):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 3 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 4 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
         self.assert_gated_root(job)
-        self.assertEqual(job["strategy"]["max-parallel"], "5")
+        # Every leg starts at once (#567); a queued leg would extend the merge-group critical path.
+        self.assertEqual(job["strategy"]["max-parallel"], str(len(WINDOW_LEGS)))
         self.assertEqual(job["strategy"]["fail-fast"], "false")
         self.assertEqual(job["timeout-minutes"], "${{ matrix.timeout }}")
         legs = {entry["leg"]: entry for entry in matrix_combinations(job)}
@@ -3055,13 +3218,45 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         build = self.step("native-window-session", '--kernel-feature "$NOS_WINDOW_PROBE_FEATURE"')
         self.assertNotIn("if", build)
         self.assertIn("actions/cache@", json.dumps(job["steps"]))
-        native = self.step("native-window-session", "--clipboard")
+        native = self.step("native-window-session", "gate_timeout=1800")
         self.assertEqual(native["if"], "${{ matrix.mode == 'native' }}")
-        self.assertIn("gate_timeout=1800", native["run"])
+        self.assertIn("--clipboard \\\n", native["run"])
+        self.assertNotIn("--leaf-loss", native["run"])
         self.assertIn('if [ "$NOS_WINDOW_SCALE" = 2 ]; then gate_timeout=2700; fi', native["run"])
         switcher = self.step("native-window-session", "--switcher")
         self.assertEqual(switcher["if"], "${{ matrix.mode == 'switcher' }}")
         self.assertIn("--timeout 1800", switcher["run"])
+
+    def test_leaf_loss_leg_runs_its_own_step_and_is_classified_apart_from_native(self):
+        """#589 lost-reply gate: own mode, 1800 s harness, locator checked before the native rule."""
+        steps = self.jobs["native-window-session"]["steps"]
+        leaf = self.step("native-window-session", "--leaf-loss")
+        native = self.step("native-window-session", "gate_timeout=1800")
+        self.assertEqual(leaf["id"], "leaf-loss-gate")
+        self.assertEqual(leaf["if"], "${{ matrix.mode == 'leaf-loss' }}")
+        self.assertIn("--timeout 1800", leaf["run"])
+        self.assertEqual(steps.index(leaf), steps.index(native) + 1)
+        locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
+        self.assertLess(locator.index('report.get("leaf_loss_requested") is True'),
+                        locator.index('report.get("workspace_requested") is True'))
+
+    def test_qsim_leg_runs_the_launcher_harness_and_binds_its_own_report(self):
+        """FR-L04 (#1197): own mode, 900 s harness, S5 exit 0, located by kernel feature first."""
+        qsim = self.step("native-window-session", "tools/run_window_qsim.py")
+        self.assertEqual(qsim["id"], "qsim-gate")
+        self.assertEqual(qsim["if"], "${{ matrix.mode == 'qsim' }}")
+        self.assertIn("--timeout 900", qsim["run"])
+        self.assertIn('report["raw_qemu_exit"] == 0', qsim["run"])
+        locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
+        self.assertLess(locator.index('report.get("kernel_feature") == "native-window-session-qsim"'),
+                        locator.index('report.get("leaf_loss_requested") is True'))
+        # Every other leg still binds its report to the exact commit.
+        self.assertIn('bound = report.get("source_commit") == os.environ["GITHUB_SHA"]', locator)
+        self.assertIn('and report.get("source_sha256") == manifest["source_sha256"] == source["source_sha256"])',
+                      locator)
+        for item in ('assert report["passed"] is True and report["raw_qemu_exit"] == 0',
+                     'assert len(report["observed"]) == 2'):
+            self.assertIn(item, {line.strip() for line in qsim["run"].splitlines()})
 
     def test_library_cold_reopens_the_parent_written_in_the_same_leg(self):
         steps = self.jobs["native-window-session"]["steps"]
@@ -3108,7 +3303,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR"):
             self.assertNotIn(mode["env"][key], {refusal["env"][key], self.jobs["native-window-session"]["env"][key]})
 
-    def test_packaging_waits_for_every_gate_and_uses_only_the_normal_build(self):
+    def test_packaging_waits_for_its_gates_and_uses_only_the_normal_build(self):
         job = self.jobs["normal-and-package"]
         self.assertEqual(packaging_gate_problems(self.jobs), [])
         self.assertEqual(job["strategy"]["matrix"]["scale"], ["1", "2"])
@@ -3163,10 +3358,10 @@ python3() {
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
     def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed native leg."""
+        """An `always()` job condition would package after a failed host or read-only gate."""
         line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
         self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:2])
+        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
                                      (f"    if: {dropped}\n", f"job-level if: {dropped}"),
                                      ("", "job-level if: None")):
@@ -3228,7 +3423,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         compile(cls.driver, "native-window-session product cold driver", "exec")
         sys.path.insert(0, str(ROOT / "tools"))
         import volume_disk
-        cls.empty = volume_disk.empty_image_bytes()
+        cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
         (ROOT / "build").mkdir(exist_ok=True)
@@ -3246,8 +3441,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "esp/EFI/BOOT/BOOTX64.EFI": b"host-only loader fixture; never executed",
             "OVMF_CODE.fd": b"host firmware fixture",
             "OVMF_VARS.template.fd": b"host variables fixture",
-            "bios-256k.bin": b"host ROM fixture",
-            "VGA.rom": b"host VGA fixture",
+            "licenses/OVMF-edk2-License.txt": b"host edk2 licence fixture",
+            "licenses/OVMF-OpenSSL-LICENSE.txt": b"host OpenSSL licence fixture",
             "volume.empty.img": self.empty,
         }
         self.manifest = {
@@ -4336,7 +4531,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     and any(job["class"] == "rwa" for job in entry["job"])
                     and {"paths", "paths_ignore"} & set(entry.get("trigger", {}).get("pull_request", {}))}
         self.assertEqual(self.gated, leavable)
-        self.assertEqual(len(self.gated), 19)
+        self.assertEqual(len(self.gated), 20)
         for path in (".github/workflows/ci.yml", ".github/workflows/merge-hold.yml", ".github/workflows/codeql.yml",
                      ".github/workflows/component-leaves.yml", ".github/workflows/app-management-quality.yml",
                      ".github/workflows/net-tls-quality.yml"):
@@ -4357,7 +4552,7 @@ class MergeGroupGateTests(unittest.TestCase):
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
-        self.assertEqual(len(below_any), 36)
+        self.assertEqual(len(below_any), 37)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -4613,7 +4808,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                           ("kernel", "kernel/src/lib.rs"), ("selector", "tools/ci_impact.py"))}
         self.assertEqual(left_out["docs"], self.gated)
         self.assertEqual(left_out["licence"], self.gated - self.STARTED_BY_LICENSE)
-        self.assertEqual(len(left_out["licence"]), 16)
+        self.assertEqual(len(left_out["licence"]), 17)
         self.assertNotIn(".github/workflows/native-foundation.yml", left_out["kernel"])
         self.assertEqual(left_out["selector"], set())  # always_full
         plain = tomllib.loads(self.catalogue_text)
@@ -4634,7 +4829,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     gated = self.plan(tomllib.loads(self.catalogue_text), event, [changed])
                     ungated = self.plan(plain, event, [changed])
                     gate_rows = [row for row in gated["excluded"] if row["job"] == GATE_JOB]
-                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 19))
+                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 20))
                     gated["excluded"] = [row for row in gated["excluded"] if row not in gate_rows]
                     for plan in (gated, ungated):
                         plan.pop("plan_id")
@@ -4668,6 +4863,72 @@ REQUIRED_LEAF_COMPONENTS = frozenset({
     "usb",
     "virtio-snd",
 })
+
+
+class PowerFailedSerialTests(unittest.TestCase):
+    """CI-EVIDENCE: a failed POWER-system gate keeps the failed stage's guest serial log."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Load the locator and preservation steps of the actual workflow."""
+        workflow = yaml.load((ROOT / ".github/workflows/native-power.yml").read_text(encoding="utf-8"),
+                             Loader=UniqueKeyLoader)
+        steps = workflow["jobs"]["power-system-gate"]["steps"]
+        cls.locator, = [step for step in steps if step.get("id") == "power-failed-serial"]
+        cls.preserve, = [step for step in steps if step.get("name") == "Preserve POWER-system gate report"]
+        cls.steps = steps
+
+    def locate(self, stages, *, link=False, record=True):
+        """Run the actual locator script on a synthetic workspace, never on QEMU output."""
+        temporary = tempfile.TemporaryDirectory(prefix="power-serial-")
+        self.addCleanup(temporary.cleanup)
+        workspace = Path(temporary.name)
+        build = workspace / "build/power-system-gate"
+        run = build / "run" / ("system-power-s3-reinit-" + "a" * 32)
+        run.mkdir(parents=True)
+        (run / "serial.txt").write_text("SYSTEM:ERROR:SLOT:3\n")
+        if link:
+            outside = workspace / "outside"
+            outside.mkdir()
+            (outside / "serial.txt").write_text("not a run\n")
+            run = build / "run" / ("system-power-" + "b" * 32)
+            run.symlink_to(outside, target_is_directory=True)
+        # Unrecorded: the passed stage names another run directory than the one on disk.
+        recorded = run if record else build / "run" / ("system-power-" + "c" * 32)
+        report = [dict(stage, run_directory=str(recorded)) for stage in stages]
+        (build / "power-system-gate.json").write_text(json.dumps({"stages": report}))
+        output = workspace / "github-output"
+        script = self.locator["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0]
+        env = dict(os.environ, GITHUB_WORKSPACE=str(workspace), NOS_BUILD_DIR=str(build),
+                   GITHUB_OUTPUT=str(output))
+        result = subprocess.run([sys.executable, "-B", "-"], input=script, text=True, env=env,
+                                capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return output.read_text()
+
+    def test_only_a_failure_runs_the_locator_before_preservation(self):
+        self.assertEqual(self.locator["if"], "${{ failure() }}")
+        self.assertLess(self.steps.index(self.locator), self.steps.index(self.preserve))
+        self.assertEqual(self.preserve["if"], "${{ always() }}")
+        self.assertEqual(self.preserve["with"]["path"].splitlines(),
+                         ["build/power-system-gate/power-system-gate.json",
+                          "${{ steps.power-failed-serial.outputs.serial }}"])
+        self.assertEqual(self.preserve["with"]["if-no-files-found"], "error")
+
+    def test_failed_stage_serial_is_named_relative_to_the_checkout(self):
+        output = self.locate([{"case": "power", "passed": True}, {"case": "power-s3-reinit", "passed": False}])
+        self.assertEqual(output, "serial=build/power-system-gate/run/system-power-s3-reinit-"
+                                 + "a" * 32 + "/serial.txt\n")
+
+    def test_a_stage_that_raised_is_found_in_its_unrecorded_run_directory(self):
+        """run_system re-raises S3 control failures, so the failed stage is never recorded."""
+        output = self.locate([{"case": "power", "passed": True}], record=False)
+        self.assertEqual(output, "serial=build/power-system-gate/run/system-power-s3-reinit-"
+                                 + "a" * 32 + "/serial.txt\n")
+
+    def test_no_failed_stage_or_a_linked_run_directory_names_nothing(self):
+        self.assertEqual(self.locate([{"case": "power", "passed": True}]), "serial=\n")
+        self.assertEqual(self.locate([{"case": "power", "passed": False}], link=True), "serial=\n")
 
 
 if __name__ == "__main__":

@@ -771,7 +771,7 @@ fn main() -> ! {
     // A cold restart restores the exact allocation count: the two indices of
     // the previous run are never reissued.
     check(key.raw() == if recover { 2 } else { 0 }, 15);
-    let plain = b"Nieuw OS: echte lokale cryptografie via ring-3 IPC.";
+    let plain = b"Baryon OS: real local cryptography over ring-3 IPC.";
     let mut blob = [0; MAX_SEALED];
     let length = match keys.exchange(KeyOperation::Seal {
         key,

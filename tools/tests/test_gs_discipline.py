@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: MPL-2.0
 """Audit F8 / ADR-076: static GS discipline of the IDT stubs (spec §5).
 
 STATIC check only: QEMU-TCG does not model speculation, so this is the sole

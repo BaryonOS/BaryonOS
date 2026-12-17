@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "source_commit": "9d04d23d9aea947c4d06d49da01c8db7d891a972",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-first-paint-1216",
+  "task": "FR-U01 match unpainted desktop windows to the app palettes.",
+  "previous_score": 46,
+  "summary": "The native five-app package completed two TCG boots with a saved document reopened and edited. The Files region behind Help used the dark panel color before the remaining tiles arrived. A separate two-app and five-app host regression failed with the old fill and passed with the correction. Recovery, switching and bilingual Help navigation were rechecked. This addresses an initial rendering defect. It does not establish accessibility, human or hardware acceptance."
+}
