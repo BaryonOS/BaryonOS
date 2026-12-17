@@ -15,6 +15,7 @@ import stat
 import struct
 import uuid
 from common import BUILD, save_json, sha256
+from m6_observer import OBSERVER_CASES
 
 SIZE, SECTOR, FIRST, SLOTS, OBJECTS, VALUE = 65536, 512, 4, 32, 4, 128
 MAGIC = b"NOSM6B01"
@@ -198,7 +199,7 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
                              if entry["operation"] == 2 else b"") for entry in records)
     if state is not None:
         seq, objects = state["sequence"], state["objects"]
-        if case in ("normal", "errors"):
+        if case in ("normal", "errors", *OBSERVER_CASES):
             checks["expected_final_state"] = seq == 8 and all(
                 obj == dict(revision=2, present=i % 2 == 0, length=128 if i % 2 == 0 else 0,
                             digest=digest(fixture_value(i, 2) if i % 2 == 0 else b""))
@@ -237,7 +238,7 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
         else:
             checks["expected_final_state"] = False
     if observed:
-        expected_acks = 32 if case == "full" else 8 if case in ("normal", "errors") else 0
+        expected_acks = 32 if case == "full" else 8 if case in ("normal", "errors", *OBSERVER_CASES) else 0
         checks["exact_mutation_ack_count"] = observed["acks"] == expected_acks
         if case == "errors":
             checks["all_negative_requests_without_io"] = observed["rejected"] == 34
