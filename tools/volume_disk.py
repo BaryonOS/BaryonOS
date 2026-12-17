@@ -114,7 +114,9 @@ def outside(index: int) -> bytes:
     Sectors 0 to FIRST - 1 are the device head that the volume service
     classifies before it may claim a device (#1209): on a fresh disposable
     disk they are zero, as on a new disk, so the head reads as blank. Every
-    later outside sector holds its canary. Any write to either is detected.
+    later outside sector holds its canary. A non-zero write to the head and
+    any write to a canary sector are detected; an all-zero write to the head
+    is indistinguishable from the blank head.
     """
     return bytes(SECTOR) if index < FIRST else canary(index)
 
