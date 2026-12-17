@@ -857,6 +857,211 @@ class SettingsRecovery(unittest.TestCase):
         self.assertEqual(len(hook.evidence()["actions"]), 1)
 
 
+def served(serving: int, count: int) -> bytes:
+    return window("SETTINGS:SERVING", serving) + window("SETTINGS:SERVED", count) + window("SETTINGS:DROPPED", 0)
+
+
+FAILED_FLAGGED = OLDER | runner.NOT_SAVED
+# settings-write-fail boot 1: the seeded record, the injected COMMIT fault (SERVING 2) and its resync.
+WRITE_FAIL = (MANIFESTS + record() + window("SETTINGS:SHOWN", 0) + trio(1) + window("SETTINGS:SHOWN", OLDER)
+              + served(2, 2) + window("SETTINGS:SHOWN", FAILED_FLAGGED) + served(2, 3))
+REOPEN = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", OLDER)
+UNAVAILABLE_LOG = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", runner.UNAVAILABLE)
+
+
+class SettingsFailurePaths(unittest.TestCase):
+    """#1198 write-failure and unavailable verdicts, seeds and build checks: host tests only."""
+
+    def verdict(self, case, serial, control=None):
+        return runner.evaluate_product(case, serial, control, feature="test-window-session-net-settings-fault")
+
+    def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
+        settings, disk = runner.run_settings, runner.volume_disk
+        valid = runner.settings_seed("settings-write-fail")
+        slots = runner.settings_slots(valid)
+        self.assertEqual(settings.expected_recovery(slots), (1, runner.SETTINGS_OLDER, 0))
+        self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "blank"])
+        broken = runner.settings_seed("settings-unavailable")
+        # One byte of the record chunk differs and no checksum was repaired: the volume refuses it.
+        self.assertEqual(sum(a != b for a, b in zip(valid, broken)), 1)
+        with self.assertRaises(ValueError):
+            runner.settings_slots(broken)
+        with self.assertRaises(ValueError):
+            runner.unreadable(disk.empty_image_bytes(disk.VOLUME_SECTORS_V4))
+
+    def test_unavailable_is_reported_without_input(self):
+        self.assertEqual(runner.evaluate_product("settings-unavailable", UNAVAILABLE_LOG), (True, None))
+        defaults = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", SHOWN)
+        silent = MANIFESTS + record() + trio(1)
+        for bad, control in ((defaults, None), (silent, None), (UNAVAILABLE_LOG, MOTION_CONTROL),
+                             (UNAVAILABLE_LOG + served(2, 1), None),
+                             (UNAVAILABLE_LOG + window("SETTINGS:SHOWN", runner.UNAVAILABLE | runner.SHOWN), None)):
+            with self.subTest(bad=bad, control=control):
+                self.assertFalse(runner.evaluate_product("settings-unavailable", bad, control)[0])
+
+    def test_the_injected_failure_is_refused_reported_and_resynced(self):
+        self.assertEqual(self.verdict("settings-write-fail", WRITE_FAIL, MOTION_CONTROL), (True, None))
+        # The kernel reports SERVING 0 until the service first serves; a later 0 is a stop.
+        early = window("SETTINGS:SERVING", 0)
+        self.assertEqual(self.verdict("settings-write-fail", MANIFESTS + early + WRITE_FAIL[len(MANIFESTS):],
+                                      MOTION_CONTROL), (True, None))
+        self.assertFalse(self.verdict("settings-write-fail", WRITE_FAIL + served(0, 3), MOTION_CONTROL)[0])
+        unmarked = WRITE_FAIL.replace(served(2, 2), trio(2)).replace(served(2, 3), trio(3))
+        saved = WRITE_FAIL.replace(window("SETTINGS:SHOWN", FAILED_FLAGGED),
+                                   window("SETTINGS:SHOWN", runner.settings_value(1, True, 100) | runner.SHOWN))
+        for bad, control in ((WRITE_FAIL, None), (unmarked, MOTION_CONTROL), (saved, MOTION_CONTROL),
+                             (WRITE_FAIL.replace(served(2, 3), b""), MOTION_CONTROL),
+                             (WRITE_FAIL + served(1, 4), MOTION_CONTROL)):
+            with self.subTest(bad=bad):
+                self.assertFalse(self.verdict("settings-write-fail", bad, control)[0])
+
+    def test_the_reopen_shows_the_old_record_without_a_fault(self):
+        self.assertEqual(self.verdict("settings-reopen", REOPEN), (True, None))
+        for bad, control in ((REOPEN + window("SETTINGS:SHOWN", FAILED_FLAGGED), None),
+                             (REOPEN + served(2, 2), None), (REOPEN, MOTION_CONTROL)):
+            with self.subTest(bad=bad):
+                self.assertFalse(self.verdict("settings-reopen", bad, control)[0])
+
+    def test_only_the_fault_case_takes_the_test_feature_and_loader(self):
+        product = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        test = dict(product, loader_feature=runner.TEST_LOADER)
+        fault = "test-window-session-net-settings-fault"
+        self.assertEqual(runner.mismatches({**test, "kernel_feature": fault}, "s", "settings-write-fail"), [])
+        for feature in runner.FEATURES:
+            self.assertEqual(runner.mismatches({**product, "kernel_feature": feature}, "s", "settings-unavailable"), [])
+            self.assertEqual(runner.mismatches({**test, "kernel_feature": feature}, "s", "settings-write-fail"),
+                             ["kernel_feature"])
+        for case in (*runner.PRODUCT, *runner.PRODUCT_SETTINGS):
+            self.assertIn("kernel_feature", runner.mismatches({**product, "kernel_feature": fault}, "s", case))
+
+    def test_the_fault_service_is_refused_outside_its_case_and_required_in_it(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner, "BUILD", Path(temporary)), \
+                patch.object(runner, "private_path", lambda path, regular=False: path):
+            elf = Path(temporary) / "users/settings-service/settings-service.elf"
+            elf.parent.mkdir(parents=True)
+            elf.write_bytes(b"settings service ELF")
+            kernel = b"kernel " + elf.read_bytes()
+            digest = runner.hashlib.sha256(elf.read_bytes()).hexdigest()
+
+            def manifest(features, sha=digest):
+                record = {"sha256": sha, **({} if features is None else {"test_features": features})}
+                return {"materiaal": {"settings_service": record}}
+
+            plain, faulty = None, ["test-write-fault"]
+            runner.check_settings_service(manifest(plain), "settings-unavailable", kernel)
+            runner.check_settings_service(manifest(faulty), "settings-write-fail", kernel)
+            for features, case in ((faulty, "default"), (faulty, "settings-corrupt"), (plain, "settings-write-fail"),
+                                   ([], "default"), (["other"], "settings-write-fail")):
+                with self.subTest(features=features, case=case), self.assertRaises(ValueError):
+                    runner.check_settings_service(manifest(features), case, kernel)
+            with self.assertRaises(ValueError):
+                runner.check_settings_service(manifest(plain, "0" * 64), "default", kernel)
+            with self.assertRaises(ValueError):
+                runner.check_settings_service(manifest(plain), "default", b"another kernel")
+
+    def test_the_write_fail_hook_waits_for_the_seeded_record(self):
+        sent = []
+
+        class Fake:
+            trace = []
+
+            def command(self, name, arguments):
+                sent.append(arguments)
+                return {}
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
+            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None),
+                                        case="settings-write-fail")
+            hook(BEFORE, None)
+            self.assertEqual(sent, [])
+            hook(WRITE_FAIL, None)
+            hook(WRITE_FAIL, None)
+            hook.close()
+        self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
+
+    def run_two_boots(self, second=REOPEN, boot_one_disk=None):
+        """settings-write-fail through run() with QEMU mocked: boot 1 then the cold reopen."""
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            stack.enter_context(patch("run_fpu.ROOT", root))
+            (root / "esp").mkdir()
+            for name in ("qemu", "code", "vars", "bios", "vga"):
+                (root / name).write_bytes(b"mock host input, never executed")
+            clock, boots, commands = [0.0], [], []
+
+            class Process:
+                returncode = None
+
+                def poll(self):
+                    return self.returncode
+
+                def terminate(self):
+                    self.returncode = -15
+
+                def wait(self, **_):
+                    return self.returncode
+
+            def popen(command, cwd, **_):
+                boots.append(Path(cwd))
+                commands.append(command)
+                (Path(cwd) / "serial.txt").touch()  # QEMU's -serial file
+                if len(boots) == 1 and boot_one_disk is not None:
+                    (Path(cwd) / "volume.img").write_bytes(boot_one_disk)
+                return Process()
+
+            def serial(path):
+                return WRITE_FAIL if len(boots) == 1 else second
+
+            mocks = (
+                (runner, "BUILD", root), (runner, "require_isolation", lambda _: None),
+                (runner, "source_hash", lambda: "f" * 64),
+                (runner, "validate_build", lambda *a: {"kernel_feature": "test-window-session-net-settings-fault"}),
+                (runner, "environment", lambda: {"PATH": "mock-path"}),
+                (runner, "firmware", lambda: (root / "code", root / "vars")),
+                (runner, "qemu_machine", lambda: "pc-q35-10.0"), (runner, "qemu_accel", lambda: "tcg"),
+                (runner, "serial_head", serial), (runner, "SETTLE_S", 1.0),
+                (runner.shutil, "which", lambda *a, **k: str(root / "qemu")),
+                (runner.time, "monotonic", lambda: clock[0]),
+                (runner.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)),
+                (runner.subprocess, "Popen", popen),
+                (runner.SettingsInput, "__call__", lambda *a: None),
+                (runner.SettingsInput, "evidence", lambda _: MOTION_CONTROL),
+            )
+            for owner, name, value in mocks:
+                stack.enter_context(patch.object(owner, name, value))
+            with redirect_stdout(io.StringIO()):
+                report = runner.run(60, root / "bios", root / "vga", [], "settings-write-fail")
+            directory = Path(report["run_directory"])
+            return report, commands, directory.joinpath("boot-1").is_dir()
+
+    def test_two_boots_pass_and_the_reopen_has_no_qmp(self):
+        report, commands, moved = self.run_two_boots()
+        self.assertEqual((report["passed"], report["error"]), (True, None))
+        self.assertTrue(report["reopen"]["passed"] and report["reopen"]["disk_unchanged"])
+        self.assertEqual(len(commands), 2)
+        self.assertIn("-qmp", commands[0])
+        self.assertNotIn("-qmp", commands[1])
+        self.assertEqual([a for a in commands[0] if a != "-qmp" and "qmp.sock" not in a], commands[1])
+        self.assertTrue(moved)
+
+    def test_a_failed_reopen_or_a_changed_record_fails(self):
+        report, _, _ = self.run_two_boots(second=REOPEN + window("SETTINGS:SHOWN", FAILED_FLAGGED))
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["error"].startswith("reopen: "))
+        settings = runner.run_settings
+        first, second = settings.SLOT_OBJECTS_SYSTEM
+        written = settings.system_image((first, settings.encode_record(1, runner.SETTINGS_OLDER, None)),
+                                        (second, settings.encode_record(2, runner.settings_value(1, True, 100),
+                                                                        runner.SETTINGS_OLDER)))
+        report, commands, _ = self.run_two_boots(boot_one_disk=written)
+        self.assertFalse(report["passed"])
+        self.assertIn("slots changed", report["error"])
+        self.assertEqual(len(commands), 1)
+
+
 class NamespaceWrapper(unittest.TestCase):
     def test_timeout_writes_a_failed_report_for_each_case(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:

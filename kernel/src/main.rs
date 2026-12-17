@@ -44,6 +44,12 @@ compile_error!("window LOCK requires the current window init and Key Service");
 // The legacy window session has no extra app slots; it would silently omit the apps.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-window-session-apps"))]
 compile_error!("native-window-session-apps exists only in the current m2 kernel");
+// #1198: the TEST write-fault settings service must never ship in a product image.
+#[cfg(all(
+    feature = "test-window-session-net-settings-fault",
+    feature = "native-window-session-apps"
+))]
+compile_error!("test-window-session-net-settings-fault is a TEST profile, never a product image");
 // m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
 #[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
 compile_error!("test-session-principal exists only in the current m2 kernel");

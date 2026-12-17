@@ -145,6 +145,8 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     assert_eq!(shell.settings().theme(), Theme::Dark);
     assert!(shell.reduced_motion);
     assert_eq!(shell.notice(), UI.no_settings);
+    // Reported as unavailable: no record and no defaults are shown as saved.
+    assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
 
     let mut shell = enter();
     shell.connect_settings(PID, EPOCH, TIMEOUT, 10);
@@ -154,6 +156,8 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     assert!(shell.settings_tick(10 + TIMEOUT));
     assert_eq!(shell.notice(), UI.no_settings);
     assert!(shell.reduced_motion);
+    // A silent service is not an answered UNAVAILABLE.
+    assert_eq!(shell.settings_report(), 0);
 }
 
 #[test]

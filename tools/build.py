@@ -73,8 +73,11 @@ WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-se
 WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim")
 # #1198 part D TEST: the product net profile with the fault-injection compositor (F12 = ud2).
 WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
+# #1198 TEST: the product net profile whose settings service fails its first COMMIT
+# (settings-volume feature test-write-fault); the only feature that builds that fault.
+WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE)
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -323,10 +326,12 @@ def build_network_service():
     return binaries
 
 
-def build_settings_service():
-    """Build the resident settings service ELF (#1198 part D) into a private copy."""
-    target = TARGET / "settings-volume"
-    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py"), "--bin", "settings-service"],
+def build_settings_service(write_fault=False):
+    """Build the resident settings service ELF (#1198 part D) into a private copy.
+    `write_fault` only for WINDOW_SETTINGS_FAULT_FEATURE (TEST-only first-COMMIT Io)."""
+    target = TARGET / ("settings-volume-fault" if write_fault else "settings-volume")
+    run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py"), "--bin", "settings-service",
+                *(["--test-write-fault"] if write_fault else [])],
                "build-settings-service", extra_env={"CARGO_TARGET_DIR": str(target)})
     private = BUILD / "users/settings-service"
     private.mkdir(parents=True, exist_ok=True)
@@ -455,9 +460,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             for name in ("network_service", "network_client")[:2 if kernel_feature in WINDOW_NET_CLIENT_FEATURES else 1]:
                 extra_env[f"NOS_{name.upper()}_ELF"] = str(users[name].resolve())
                 qsim_report[name] = {"sha256": sha256(users[name]), "elf": inspect_user(users[name])}
-            settings = build_settings_service()
+            write_fault = kernel_feature == WINDOW_SETTINGS_FAULT_FEATURE
+            settings = build_settings_service(write_fault)
             extra_env["NOS_SETTINGS_SERVICE_ELF"] = str(settings.resolve())
-            qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings)}
+            # The product record stays {sha256, elf} (package_windows_qemu.py checks it exactly);
+            # only the TEST build names its fault feature.
+            qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
+                                               **({"test_features": ["test-write-fault"]} if write_fault else {})}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()

@@ -652,12 +652,17 @@ pub enum Kind {
 /// change the value. `NOT_SAVED`: the shell's last settings outcome is a
 /// requested change it could not confirm (its not-saved notice, unless the
 /// lockout countdown owns the notice); never set before the first reply.
+/// `UNAVAILABLE` alone (value bytes 0, no `SHOWN`): the service answered a GET
+/// that its medium could not be read, before any record was confirmed; the
+/// shell shows its unavailable notice and local defaults, never as saved.
+/// A timeout or refused send never sets it.
 /// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
 /// the schema-3 pointer fields.
 pub const REPORT: u64 = 928;
 pub const SHOWN: u64 = 1 << 56;
 pub const SHOWN_DEFAULTED: u64 = 1 << 57;
 pub const NOT_SAVED: u64 = 1 << 58;
+pub const UNAVAILABLE: u64 = 1 << 59;
 
 /// Client of the resident settings service (SET1). At most one request is in
 /// flight; a change requested meanwhile is dropped. State shown by the shell
@@ -753,6 +758,9 @@ impl Client {
             _ => None,
         };
         let Some(settings) = confirmed else {
+            if status == proto::UNAVAILABLE && kind == Kind::Get && self.committed.is_none() {
+                self.shown = UNAVAILABLE;
+            }
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
