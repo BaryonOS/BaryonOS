@@ -3,7 +3,7 @@
   "source_commit": "b49bc2a3b01ee4cc9f20fc49c9a1d801702c2ccb",
   "assessment_basis": "parent_commit",
   "branch": "claude-ci/kernel-dead-code",
-  "task": "Kernel simplification: remove the duplicate decimal writer in kernel/src/dispi.rs and use graphics::number.",
+  "task": "Kernel simplification: remove the duplicate DISPI decimal writer and fix two kernel clippy findings.",
   "previous_score": 49,
-  "summary": "kernel/src/dispi.rs carried a byte-for-byte copy of graphics::number; native-dispi-probe always enables graphics-g0, so dispi now imports graphics::number (pub(crate)). Locally: tools/build.py with graphics-g0 and native-dispi-probe exit 0; tools/run_dispi.py positive exit 0 with DISPI:PASS and negative exit 0 with DISPI:REFUSED:DEVICE; cargo fmt --check 0. No behaviour or criterion changes, so the score is unchanged."
+  "summary": "kernel/src/dispi.rs carried a byte-for-byte copy of graphics::number; native-dispi-probe always enables graphics-g0, so dispi now imports graphics::number (pub(crate)). Locally: tools/build.py with graphics-g0 and native-dispi-probe exit 0; tools/run_dispi.py positive exit 0 with DISPI:PASS and negative exit 0 with DISPI:REFUSED:DEVICE; cargo fmt --check 0. No behaviour or criterion changes, so the score is unchanged. Also: paging.rs uses is_multiple_of, and _start is declared unsafe extern with a Safety contract because it dereferences the loader's pointer. Default build and tools/run.py --smoke: M1:PASS, raw QEMU exit 33. The remaining clippy finding (walk, 9 arguments) is left for a later change."
 }
