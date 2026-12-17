@@ -1,0 +1,43 @@
+{
+  "_comment": [
+    "Orbital Design Integrity Gate baseline: known legacy and hardcoded presentation on 17 Dec 2026.",
+    "Counts may only go down (tools/check_orbital_integrity.py --update-baseline). Raising a count or adding a file",
+    "is a reintroduction and needs an independent protected review (ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217).",
+    "prototype-consumer, legacy-palette and legacy-font entries are scheduled for removal by the Orbital v2 migration,",
+    "slice 1 (one token source); they are not permanent exceptions."
+  ],
+  "counts": {
+    "legacy-font": {
+      "ui/design/save-recovery.svg": 1
+    },
+    "legacy-palette": {
+      "ui/design/save-recovery.svg": 31
+    },
+    "native-colour": {
+      "sdk/examples/calculator/src/render.rs": 1,
+      "sdk/examples/image-export/src/lib.rs": 2,
+      "sdk/examples/search-volume/src/tests.rs": 1,
+      "sdk/examples/supervisor/src/protocol.rs": 1,
+      "sdk/examples/window-session/src/orbit.rs": 5,
+      "sdk/examples/window-session/src/scene.rs": 4,
+      "ui/graphics/src/binding.rs": 14,
+      "ui/graphics/src/cursor.rs": 3,
+      "ui/graphics/src/mark.rs": 5,
+      "ui/graphics/src/orbital.rs": 12,
+      "ui/graphics/src/text.rs": 5,
+      "ui/graphics/src/theme.rs": 30,
+      "ui/native/src/render.rs": 1
+    },
+    "prototype-consumer": {
+      "sdk/examples/compositor/verification/checks.json": 1,
+      "sdk/examples/materiaal/verification/f12-checks.json": 1,
+      "sdk/examples/materiaal/verification/pre-native.json": 1,
+      "sdk/examples/materiaal/verification/review-fixed.json": 1,
+      "sdk/examples/materiaal/verify.py": 1,
+      "ui/design/save-recovery.svg": 1,
+      "ui/native/src/design.rs": 1,
+      "ui/native/verification/checks.json": 1,
+      "ui/native/verify.py": 1
+    }
+  }
+}
