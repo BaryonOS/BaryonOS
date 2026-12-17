@@ -61,6 +61,8 @@ SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case
 KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", "no-reset-ack")
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
+# B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
+PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test")
 NETWORK_SYSTEM_FEATURES = ("native-system-net", "test-system-net-recover")
 # H04-T3 link loss/reconnect test profiles (normal/nostatus share the first build).
 NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "test-system-net-link-txdown",
@@ -844,7 +846,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     esp = BUILD / "esp"
     (esp / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
     shutil.copy2(loader, esp / "EFI/BOOT/BOOTX64.EFI")
-    if loader_feature in ("signed-boot-test", "signed-policy-probe-test"):
+    if loader_feature in ("signed-boot-test", "signed-policy-probe-test", *PRODUCT_LOADERS):
         # B03: the signed loader only boots from the slot store; leave no
         # unsigned fallback target on the ESP at all.
         (esp / "kernel.elf").unlink(missing_ok=True)
@@ -858,7 +860,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test"])
+    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", *PRODUCT_LOADERS])
     parser.add_argument("--image-version", type=int, help="B03: NOS_IMAGE_VERSION of an update kernel")
     parser.add_argument("--kernel-feature", choices=KERNEL_FEATURES)
     args = parser.parse_args()
