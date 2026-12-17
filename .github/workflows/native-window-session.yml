@@ -1084,6 +1084,23 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/network-smoke.txt" || smoke_status=$?
           wait "$resolve_pid"
           exit "$smoke_status"
+      - name: Relink the settings service after a compositor fault (#1198 part D TEST profile)
+        if: ${{ success() && matrix.scale == 1 }}
+        timeout-minutes: 12
+        # Own build tree, like C4 resolve. The runner stops QEMU itself and
+        # passes only on the relink order and the shown settings record.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
+          python3 -B -u tools/run_window_session_net.py --case relink \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1244,6 +1261,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vm-fr-swtpm-crb-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/window-session-net-relink-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}
@@ -1259,4 +1278,9 @@ jobs:
             build/window-session-ci/net-resolve/run/*/serial.txt
             build/window-session-ci/net-resolve/run/*/stderr.txt
             build/window-session-ci/net-resolve/run/*/slirp.pcap
+            build/window-session-ci/net-relink/manifest.json
+            build/window-session-ci/net-relink/window-session-net-relink-report.json
+            build/window-session-ci/net-relink/run/*/serial.txt
+            build/window-session-ci/net-relink/run/*/stderr.txt
+            build/window-session-ci/net-relink/run/*/slirp.pcap
             build/window-session-ci/normal/product-cold/

@@ -308,6 +308,22 @@ class WindowRunnerTests(unittest.TestCase):
         for name, page in calls:
             self.assertEqual(int(page), code[variant[name.split("-")[0]]], name)
 
+    def test_keyboard_only_inputs_refuses_any_pointer_event(self):
+        def entry(execute, **arguments):
+            return {"request": {"execute": execute, "arguments": arguments}, "response": {}}
+        key = entry("send-key", keys=[{"type": "qcode", "data": "ret"}])
+        press = entry("input-send-event", events=[{"type": "key", "data": {"down": True}}])
+        other = entry("screendump", filename="frame.ppm")
+        self.assertTrue(window.keyboard_only_inputs([other, key, press]))
+        self.assertFalse(window.keyboard_only_inputs([other]))  # no input at all proves nothing
+        for event in ({"type": "rel", "data": {"axis": "x", "value": 4}},
+                      {"type": "abs", "data": {"axis": "y", "value": 4}},
+                      {"type": "btn", "data": {"down": True, "button": "left"}}):
+            self.assertFalse(window.keyboard_only_inputs(
+                [key, entry("input-send-event", events=[{"type": "key"}, event])]), event["type"])
+        self.assertFalse(window.keyboard_only_inputs([entry("send-key", keys=[{"type": "number", "data": 1}])]))
+        self.assertFalse(window.keyboard_only_inputs([entry("input-send-event", events=[])]))
+
     def test_kernel_activity_samples_each_compositor_counter_once(self):
         source = (Path(__file__).resolve().parents[1] / "kernel/src/m2/m3/window_session.rs").read_text()
         activity = re.search(r"let activity = \[(.*?)\];", source, re.DOTALL)

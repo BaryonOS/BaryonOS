@@ -403,8 +403,15 @@ fn persist_key_state() {
                 buffer.copy_from_slice(&blob[offset..offset + buffer.len()]);
             },
         )
-        .unwrap_or_else(|_| fail(21));
-    check(revision == 1, 21);
+        .unwrap_or_else(|status| {
+            // #1271: word 248 keeps the volume refusal for the kernel's report.
+            support::put(248, status as i32 as i64 as u64);
+            fail(21)
+        });
+    if revision != 1 {
+        support::put(248, 1 << 32 | revision);
+        fail(21);
+    }
     let stat = store.stat(KEYSTATE_OBJECT).unwrap_or_else(|_| fail(22));
     check(
         stat.revision == 1

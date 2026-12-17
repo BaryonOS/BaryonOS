@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "af29be16ebc2630e2eccdd18fc97e87ae2e83f59",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-keyboard-only-native",
+  "task": "U04 native keyboard-only task: the native session route computes 7/2 in the calculator that search launched, with keys only, and refuses any pointer event in the QMP input trace.",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. U04 stays open. The existing native session route (lock, users, authentication, desktop, search, calculator, session menu, settings, lock, shutdown) already ran on keys only; it now also completes a real task in the launched calculator (7 / 2 Enter, answer 3.5) and sets keyboard_only_task_gate only when every QMP input request was a qcode send-key or a key input event. Evidence: harness unit tests (36), including a new test that refuses rel, abs and btn events, non-qcode keys and empty input; the native-session-route build and the --session-route run locally (QEMU TCG), passed with session_route_gate and keyboard_only_task_gate true and calculator EVALUATIONS 1, ANSWER_LOW 3500000000 in the serial snapshots. No workflow runs --session-route yet, so this is local diagnostic evidence, not a hosted gate. Still open for U04: the accessibility broker and event channel, text-to-speech and braille, and native contrast and reduced motion through the settings service."
+}

@@ -1015,6 +1015,8 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "normal/window-session-net-vm-fr-swtpm-crb-report.json",
             prefix + "net-resolve/manifest.json",
             prefix + "net-resolve/window-session-net-resolve-report.json",
+            prefix + "net-relink/manifest.json",
+            prefix + "net-relink/window-session-net-relink-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -2720,7 +2722,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertRegex(commands, rf"python3 -B -m unittest[^\n]*\b{re.escape(module)}\b")
 
     def test_settings_native_gate_and_search_compile_keep_separate_evidence(self):
-        """Settings has a six-boot gate; search is still an S2 target binary."""
+        """Settings has a six-boot gate; search case 37 boots natively from its own build."""
         job = self.workflows[".github/workflows/native-display-input.yml"]["jobs"][
             "native-display-input"
         ]
@@ -2733,7 +2735,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertIn('"--bin", "search-app"', commands)
         self.assertIn('"--target", "x86_64-unknown-none"', commands)
         self.assertIn('sdk/examples/volume-docs/linker.ld', commands)
-        self.assertNotIn('tools/run_search.py', commands)
+        self.assertIn('NOS_BUILD_DIR="$NOS_BUILD_DIR/search" python3 -B -u tools/build.py --kernel-feature test-volume-search', commands)
+        self.assertIn('tools/run_search.py --build "$NOS_BUILD_DIR/search"', commands)
+        self.assertIn('logs/search-native.txt', commands)
 
     def test_readonly_window_profile_has_a_separate_compile_only_step(self):
         """The new cfg path compiles without claiming a service-refusal run."""
@@ -4059,6 +4063,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertNotIn("${{", step["run"])  # the base reaches the script only through env
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
         self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
+
+    def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
+        """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
+        steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
+        self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"')
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"', step["run"])
 
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""
