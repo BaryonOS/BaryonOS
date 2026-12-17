@@ -74,23 +74,24 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool) -> list[str]:
     return kept
 
 
-def floor_records(variables: bytes) -> list[tuple[int, int, bytes]]:
-    """(state, attributes, data) of every NieuwOsMinVersion record, deleted
-    ones included, so an unchanged list proves no floor write at all."""
-    records, index = [], variables.find(FLOOR_NAME)
+def floor_records(variables: bytes, name: bytes = FLOOR_NAME) -> list[tuple[int, int, bytes]]:
+    """(state, attributes, data) of every record of the floor variable `name`
+    (default NieuwOsMinVersion), deleted ones included, so an unchanged list
+    proves no floor write at all."""
+    records, index = [], variables.find(name)
     while index >= 0:
         start = index - VAR_HEADER
         if start >= 0 and variables[start:start + 2] == b"\xaa\x55":
             attributes, = struct.unpack_from("<I", variables, start + 4)
             name_size, data_size = struct.unpack_from("<II", variables, start + 36)
-            if name_size == len(FLOOR_NAME) and variables[start + 44:start + 60] == FLOOR_GUID:
+            if name_size == len(name) and variables[start + 44:start + 60] == FLOOR_GUID:
                 records.append((variables[start + 2], attributes, variables[index + name_size:index + name_size + data_size]))
-        index = variables.find(FLOOR_NAME, index + 1)
+        index = variables.find(name, index + 1)
     return records
 
 
-def live_floor(variables: bytes) -> int | None:
-    live = [data for state, _, data in floor_records(variables) if state == VAR_ADDED]
+def live_floor(variables: bytes, name: bytes = FLOOR_NAME) -> int | None:
+    live = [data for state, _, data in floor_records(variables, name) if state == VAR_ADDED]
     if len(live) > 1:
         raise ValueError("more than one live floor record")
     return int.from_bytes(live[0], "little") if live else None
