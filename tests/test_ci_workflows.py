@@ -675,6 +675,40 @@ class WorkflowContractTests(unittest.TestCase):
     def test_python_coverage_report_survives_the_actual_collection_step(self):
         self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
 
+    def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
+        """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["privacy-commits"]["steps"]
+        names = [step.get("name", "") for step in steps]
+        check = steps[names.index("Check the release version registry with the base copy of the checker")]
+        self.assertLess(names.index("Identify the trusted base"), names.index(check["name"]))
+        self.assertEqual(check["env"], {"BASE_SHA": "${{ steps.base.outputs.base-sha }}",
+                                        "TESTED_SHA": "${{ steps.base.outputs.tested-sha }}",
+                                        "GIT_DIR": "${{ github.workspace }}/.git"})
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("${{", check["run"])
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"', check["run"])
+        lines = [line.strip() for line in check["run"].splitlines()]
+        guard = lines.index('if ! git cat-file blob "$BASE_SHA:tools/release_registry.py" > "$checker"; then')
+        # An unreadable base checker must stop the step, not just print a message.
+        self.assertIn("exit 1", lines[guard + 1:lines.index("fi", guard)])
+        self.assertEqual(check["if"], "${{ !cancelled() && steps.base.outcome == 'success' }}")
+        # Exact last line: an appended "|| true" or second command must fail the test.
+        self.assertEqual(check["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$checker" check --base "$BASE_SHA" --head "$TESTED_SHA"')
+        checkout = steps[names.index("Checkout")]
+        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+
+    def test_ci_rust_install_clears_a_partial_toolchain_first(self):
+        # A partial preinstalled 1.100.0 broke rustup recovery on hosted VMs (bin/cargo-clippy conflict).
+        for job_id, job in self.workflows[".github/workflows/ci.yml"]["jobs"].items():
+            for step in job.get("steps", []):
+                run = step.get("run", "")
+                if "rustup toolchain install 1.100.0" in run:
+                    lines = [line.strip() for line in run.splitlines()]
+                    with self.subTest(job=job_id):
+                        self.assertLess(lines.index("rustup toolchain uninstall 1.100.0 || true"),
+                                        lines.index("rustup toolchain install 1.100.0 --profile minimal"))
+
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
