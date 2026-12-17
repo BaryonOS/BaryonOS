@@ -311,6 +311,7 @@ fn check_plan(pre: &Store, disk: &Disk, dev: Dev, plan: &Plan) -> Store {
                     assert_eq!(h.version, post_eff, "{}", ctx());
                     assert_eq!(h.extend, Some(Phase::Closed), "{}", ctx());
                 }
+                Mode::Recovery => panic!("TEST mode booted recovery: {}", ctx()),
             }
         }
         Outcome::Halt(Halt::TpmExtend) => assert_eq!(dev, Dev::ExtendBroken, "{}", ctx()),
