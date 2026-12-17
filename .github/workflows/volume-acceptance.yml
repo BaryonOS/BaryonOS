@@ -93,7 +93,7 @@ jobs:
         uses: ./.github/actions/setup-qemu
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
-      - name: M6e/S06 native volume gate (39 QEMU runs)
+      - name: M6e/S06 native volume gate (41 QEMU runs)
         run: python3 -B -u tools/test_volume.py
       # S06 accepted evidence path (docs/verification/S06-ACCEPTANCE.md): the mutation check
       # and the hash-bound capture follow the gate on the same frozen source.

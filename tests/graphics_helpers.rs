@@ -11,6 +11,9 @@ mod serial {
     pub fn write(_: &[u8]) {
         panic!("host helper test unexpectedly attempted kernel serial output");
     }
+    pub fn decimal(_: u64) {
+        panic!("host helper test unexpectedly attempted kernel serial output");
+    }
     pub fn fail(message: &[u8]) -> ! {
         panic!("kernel graphics rejected input: {:?}", message);
     }
