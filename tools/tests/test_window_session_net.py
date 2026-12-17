@@ -22,7 +22,10 @@ def record(**fields: int) -> bytes:
     return b"NET:STATUS:BEGIN\n" + body + b"NET:STATUS:END\n"
 
 
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
+TPM_CHECKS = b"TPMCRB:BOUNDS:PASS\nTPMCRB:MAPPING:PASS\n"
+TPM_ABSENT = TPM_CHECKS + b"TPMCRB:ABSENT\n"
+# Every product fixture boots without a TPM unless a test attaches one.
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
           b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
@@ -278,6 +281,41 @@ class ProductCases(unittest.TestCase):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + NO_NIC), unserved)
         self.assertEqual(runner.evaluate_product("product-link", CYCLE.replace(SERVED, b""),
                                                  control()), unserved)
+
+    def test_tpm_outcome_must_match_the_attached_device(self):
+        family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
+        ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
+        unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
+        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n%s" + SERVED + NO_NIC
+
+        def verdict(tpm, option):
+            return runner.evaluate_product("no-nic", boot % tpm, tpm_option=option)[0]
+
+        # Accepted: the outcome the attached device implies, desktop still up.
+        self.assertTrue(verdict(TPM_ABSENT, "none"))
+        self.assertTrue(verdict(ready, "swtpm-crb"))
+        self.assertTrue(verdict(unusable, "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_CHECKS + b"TPMCRB:UNAVAILABLE:TPM12\n", "swtpm12-crb"))
+        self.assertTrue(verdict(TPM_ABSENT + b"TPMCRB:MAPPING:PASS\n", "none"))  # restart check
+        for tpm, option in (
+                (ready, "none"),                                     # a TPM where none is attached
+                (TPM_CHECKS + family + b"TPMCRB:ABSENT\n", "none"),  # a family without a TPM
+                (TPM_ABSENT, "swtpm-crb"),                           # silent loss of the TPM
+                (unusable, "swtpm-crb"),                             # a working TPM refused
+                (TPM_CHECKS + b"TPMCRB:READY\n", "swtpm-crb"),       # READY without its family
+                (TPM_CHECKS + b"TPMCRB:READY\n" + family, "swtpm-crb"),
+                (ready, "swtpm12-crb"),                              # a TPM 1.2 used as ready
+                (TPM_ABSENT, "swtpm12-crb"),
+                (TPM_CHECKS, "none"),                                # the probe never decided
+                (TPM_ABSENT + b"TPMCRB:READY\n", "none"),            # two outcomes
+                (b"TPMCRB:MAPPING:PASS\nTPMCRB:ABSENT\n", "none"),   # no bounds check
+                (b"TPMCRB:BOUNDS:PASS\nTPMCRB:ABSENT\n", "none"),    # no mapping check
+                (TPM_ABSENT + b"TPMCRB:FAIL:USER_MAPPING\n", "none"),
+                (TPM_CHECKS + family + unusable[len(TPM_CHECKS):], "swtpm12-crb"),  # a refused TPM 2.0
+                (TPM_CHECKS + family + family + b"TPMCRB:READY\n", "swtpm-crb"),
+                (TPM_CHECKS + b"TPMCRB:FAMILY:00000000000000000001\nTPMCRB:READY\n", "swtpm-crb"),
+                (TPM_ABSENT, "swtpm-tis")):                         # an option this gate does not know
+            self.assertFalse(verdict(tpm, option), (tpm, option))
 
     def test_no_nic_rejects_leases_links_and_failures(self):
         for transcript in (MANIFESTS, MANIFESTS + NO_NIC + STARTING, MANIFESTS + NO_NIC + record(),
