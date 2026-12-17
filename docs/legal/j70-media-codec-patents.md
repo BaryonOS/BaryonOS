@@ -146,6 +146,28 @@ but claim 1 of the remaining ten still has to be read. This is a technical
 classification, not a legal clearance; Q-21 still applies, and AAC (386
 European patents) has not been classified yet.
 
+### AAC pool sample (17 December 2026)
+
+The 386 European patents in the AAC list come from 17 licensor entries,
+mostly Dolby (179) and Fraunhofer (129). The lowest EP number is
+EP 1,789,954. A secondary-source header check of the 12 lowest numbers
+(Google Patents; estimates, to be confirmed in the register) found:
+
+- earliest priorities in 2005 and 2006, with estimated expiry in 2026 and 2027;
+- titles on complex-modulated filter banks, time-warped transform coding,
+  multi-channel generation and shaping, energy shaping and stereo synthesis.
+  These match spectral band replication, parametric stereo, MPEG Surround
+  and later unified speech and audio coding, not the AAC-LC toolset.
+
+`judgement`: because the lowest numbers already date from 2005, the European
+part of the list appears to hold no patent from the period when AAC-LC was
+standardised (the late 1990s, *to verify* against the ISO record). A patent
+first filed in 2005 or later cannot validly claim a decoding step that the
+earlier published standard already disclosed. That is a prior-art argument
+for counsel (Q-21), not a clearance: it does not cover implementation
+details claimed later, and the remaining 374 patents are unclassified.
+Several patents near the bottom of the list expire during 2026 and 2027.
+
 ### Method for the remaining work
 
 1. For each listed EP patent: record the filing date (or parent filing date),

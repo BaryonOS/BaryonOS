@@ -166,8 +166,13 @@ state.
 - **Licence key (LK).** The licence service creates LK in the TPM storage
   hierarchy. It is a non-exportable signing key (ECC P-256 today; TPM 2.0 has
   no post-quantum algorithm). It is never the endorsement key (E-6).
-- **LK storage.** The wrapped LK blob is stored on the system volume and
-  reloaded under the storage root key, which avoids using scarce TPM NV slots.
+- **LK derivation, with nothing stored on disk.** LK is a primary key that
+  TPM2_CreatePrimary derives in the storage hierarchy. Its template is fixed,
+  and its unique field is a digest of the edition and the request nonce. The
+  licence file itself carries that nonce, so the same TPM derives the same LK
+  again from the licence file alone. Nothing needs to survive on a disk, and
+  no TPM NV slot is used. A TPM2_Clear changes the storage seed and therefore
+  LK; item 5 handles that case.
 - **Proof of possession.** At each check the TPM signs a fresh challenge with
   LK, and the service verifies it against the LK public key in the licence.
 - **Board evidence, which never leaves the device.** The service records two
@@ -204,17 +209,17 @@ state.
    the partition table and volume writes. Every failure before that point
    leaves the target disk byte-identical (LIC-02 to LIC-06 and LIC-14,
    checked by disk hash).
-4. Reinstallation on the same board reuses the licence and LK blob from the
-   user's backup or recovery medium. A new LK is created only when the blob
-   cannot be loaded (LIC-11).
+4. Reinstallation on the same board needs only the licence file, from the
+   user's backup or recovery medium: the TPM derives the same LK from it. A new
+   LK arises only when the storage seed has changed (item 5, LIC-11).
 
 **Pending state before the first write.** Between acquisition and the first
-write the installer holds three items:
-- the wrapped LK blob;
+write the installer holds two items:
 - the salt;
 - the request nonce.
 
-None of them is secret: the blob loads only in this device's TPM. The E1/E2
+Neither is secret: LK can be derived from the nonce only inside this device's
+TPM. The E1/E2
 digests are computed at import and are held in RAM. They never touch the
 target disk. They are kept in the first available place, in this order:
 1. **The installer medium**, when it is writable. The installer writes only
@@ -285,9 +290,17 @@ failure from a demonstrably invalid licence, and the two are tested apart.
     unreadable or older than the degraded-state anchor. The system keeps two
     copies of the binding record, on the system volume and on the ESP. A
     storage error in one copy uses the other, so only a loss of both lands
-    here. The repair route is a re-import of the licence (item 3, import
-    steps) or the conformity reissue of item 7. Both restore every
-    entitlement.
+    here. The repair route is a re-import of the buyer's own licence file
+    (the import steps of item 3).
+    - It works offline, needs no account or contact with the licensor, and
+      costs nothing. The TPM derives the same LK from the licence file, the
+      possession proof succeeds, and a fresh binding record with new salts is
+      written.
+    - This also covers a replaced or wiped system disk. A disk replacement is
+      therefore never a paid repair and never needs the licensor.
+    - Only a changed TPM storage seed (TPM2_Clear, or a new firmware TPM)
+      needs more: the re-binding of item 5 or, failing that, the free
+      conformity reissue of item 7.
 - **UNLICENSED.** A device that never had a licence: a new installation does
   not complete (item 3).
 
@@ -306,8 +319,8 @@ recovery or withholds security updates. The licence check is not a security
 boundary, and the Security Floor is identical in every state.
 
 **5. Re-binding after a TPM reset or firmware-TPM change on the same board.**
-- **Discrete TPM after TPM2_Clear.** The LK blob no longer loads, but E1 still
-  matches. The service creates a new LK and re-binds offline with no prompt
+- **Discrete TPM after TPM2_Clear.** The storage seed has changed, so the TPM
+  no longer derives the old LK, but E1 still matches. The service creates a new LK and re-binds offline with no prompt
   beyond a notice (LIC-09).
   - The new binding record holds the old and new LK public digests.
   - The licence file itself is unchanged.
@@ -337,8 +350,10 @@ boundary, and the Security Floor is identical in every state.
 **7. Reissue procedures (Decision item 5).**
 - **Resale reissue: one in, one out.**
   1. The seller runs "Release licence". LK signs a release statement (licence
-     number, binding counter, nonce). The service then deletes the LK blob and
-     evicts the key, so the seller's binding stops working locally.
+     number, binding counter, nonce). The service then evicts LK and deletes the
+     licence file and the binding records. A copy the seller kept would let
+     the same TPM derive LK again. The revocation entry of step 3 makes such a
+     copy invalid at the next signed update, which is the actual enforcement.
   2. The buyer sends the release statement, the licence number and their own
      new LK public key.
   3. The licensor issues the buyer's licence and adds an entry for the
@@ -355,8 +370,8 @@ boundary, and the Security Floor is identical in every state.
     warranty proof goes to support and is not stored on the device.
   - The reissue is free. The old binding is revoked the same way.
   - The user's data stays readable throughout (LIC-07).
-- **Transfer with the device (LIC-12).** Nothing is done: the licence, the LK
-  blob and the binding record stay on the device. "Reset for a new owner"
+- **Transfer with the device (LIC-12).** Nothing is done: the licence file and
+  the binding records stay on the device, and its TPM derives the same LK. "Reset for a new owner"
   keeps the licence and removes all user data and profiles.
 
 **8. Cryptographic agility.**
@@ -431,6 +446,10 @@ emulated; physical cases stay deferred.
   - **T1-i, one copy lost:** corrupt the binding record on the system volume
     only. The state is unchanged, read from the ESP copy. Corrupting both
     copies gives INVALID with the re-import route.
+  - **T1-k, disk replacement:** build the image onto a new blank disk with
+    the same swtpm and the network disconnected, then import the original
+    licence file. The state becomes VALID offline, with no reissue; capture
+    shows zero packets.
   - **T1-j, limit record:** clear OVMF_VARS together with an older disk image.
     The bound restarts once. This row documents the stated limit; it is not a
     defence.
