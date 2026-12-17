@@ -111,10 +111,19 @@ part is absent.
 ## Resident service protocol (SET1)
 
 `settings-service` (`src/service.rs`) is the resident counterpart of
-`settings-app`; `proto` holds its host-tested wire protocol and handler. It is
-built but not yet launched by the native session: wiring it as a fixed process
-that serves the compositor, and the native evidence for it, is issue #1198
-part D. Only host tests have run for it.
+`settings-app`; `proto` holds its host-tested wire protocol and handler. The
+product window session (kernel feature `native-window-session-settings`, enabled
+by `native-window-session-net`) launches it in the last slot on volume slot 3,
+the system domain of volume table v4 (`kernel/src/m2/m3/window_settings.rs`,
+issue #1198 part D). The kernel rebuilds the compositor link with every group
+construction and changes startup word 192; the service then re-reads words 72,
+80 and 184. The service answers only once the volume has mounted, so the
+compositor re-issues an expired GET until a record is confirmed. An exit, fault
+or invalid return of the service ends only that slot (`WINDOW:SETTINGS:ENDED`):
+the compositor keeps its local defaults and nothing restarts the service.
+Native evidence so far is the compositor's connect GET
+(`WINDOW:SETTINGS:SERVED`) and a local start-up exit injection; no native SET
+on the system domain and no native group restart with the service have run yet.
 
 Messages are 96 bytes (INP1 layout), tag `0x4e4f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),

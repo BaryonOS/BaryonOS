@@ -31,6 +31,14 @@ Component-specific registers describe dependencies and selected notice terms:
 - [net-tls](services/net-tls/README.md)
 - [r-efi](docs/third-party/README.md)
 
+The Rust crates compiled into the Windows QEMU preview binaries, the licence
+used for each, their copyright lines and the licence texts are listed in the
+[crate notices](docs/legal/j20-crate-notices.txt), with a
+[machine-readable record](docs/legal/j20-crate-notices.json). Under owner
+decision D3, crates offered under a choice of licences are used under
+Apache-2.0. Hayro is not in that link set; its MIT selection is reviewed when
+it enters a distributed build.
+
 A dependency entry in `Cargo.toml` or `Cargo.lock` does not mean that the dependency source or every optional dependency is included in this repository or in every binary. Binary distribution requires the applicable notices for the components actually included.
 
 The dependency inventory requires particular attention to **Apache-2.0 AND ISC** for `ring` and **(MIT OR Apache-2.0) AND Unicode-3.0** for `unicode-ident`. The additional font terms for Noto Sans Mono are not fully represented by the MIT label of the Rust crate.

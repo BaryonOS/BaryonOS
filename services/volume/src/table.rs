@@ -22,7 +22,7 @@ use crate::{
     valid_name, Disk, Status, ALL_CHUNKS, CHUNKS, COLLECTIONS, DATA_START, DOMAINS,
     EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, LEGACY_OBJECTS,
     MAX_CHUNKS, MAX_LENGTH, NAME, NO_CHUNK, OBJECTS, PER_DOMAIN, QUOTA, SECTOR, SYSTEM_DOMAIN,
-    TABLE_SECTORS, VOLUME_SECTORS,
+    TABLE_SECTORS, VOLUME_SECTORS, VOLUME_SECTORS_V4,
 };
 
 pub const MAGIC: &[u8; 8] = b"NOSVOL02";
@@ -1120,8 +1120,20 @@ pub fn recover(disk: &mut impl Disk, out: &mut Table) -> Result<(), Status> {
 
 /// Recover the durable table and report whether this volume has ever been
 /// explicitly claimed by the NOSVOL02 writer. An unmarked empty volume is
-/// accepted only when every sector in the scoped volume is zero.
+/// accepted only when every sector in the v2 scope (`VOLUME_SECTORS`) is zero.
 pub fn recover_with_state(disk: &mut impl Disk, out: &mut Table) -> Result<bool, Status> {
+    recover_with_state_scoped(disk, out, VOLUME_SECTORS)
+}
+
+/// `recover_with_state` for a caller that knows its disk scope, which `Disk`
+/// cannot report: an unmarked volume must be zero up to `sectors`, clamped to
+/// `VOLUME_SECTORS..=VOLUME_SECTORS_V4`, so stray bytes in the private pool or
+/// the v4 extension are refused before a domain-2 commit could overwrite them.
+pub fn recover_with_state_scoped(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    sectors: u64,
+) -> Result<bool, Status> {
     let zero = SlotScan::scan(0, |index| read_sector(disk, address(0, index)), out)?;
     let one = SlotScan::scan(1, |index| read_sector(disk, address(1, index)), out)?;
     match choose([zero, one])? {
@@ -1131,7 +1143,7 @@ pub fn recover_with_state(disk: &mut impl Disk, out: &mut Table) -> Result<bool,
                 if !zero.all_zero() || !one.all_zero() {
                     return Err(Status::Corrupt);
                 }
-                for index in DATA_START..VOLUME_SECTORS {
+                for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V4) {
                     if read_sector(disk, index)?.iter().any(|byte| *byte != 0) {
                         return Err(Status::Corrupt);
                     }

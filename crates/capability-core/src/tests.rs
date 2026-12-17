@@ -2292,7 +2292,7 @@ fn session_of_reports_only_the_kernel_binding() {
 
 #[test]
 fn rights_bits_are_disjoint_and_artifact_fill_never_satisfies_a_session_check() {
-    // R1 (A on #777): the 21 single-bit rights are pairwise disjoint and
+    // R1 (A on #777): the single-bit rights are pairwise disjoint and
     // KNOWN_RIGHTS is exactly their union (K allocation: FILL = 1 << 20).
     let bits = [
         SEND,
@@ -2963,6 +2963,34 @@ fn assist_rights_cannot_derive_delegate_transfer_or_revoke() {
             }
             assert_atomic(e, Error::Invalid, |e| e.revoke(3, assist));
         }
+    });
+}
+
+#[test]
+fn an_exited_brokers_assist_object_is_reclaimed_before_a_restart() {
+    run(|e| {
+        let (issue, _observe, key) = session_fixture(e);
+        let read = e.create_assist(3, ASSIST_READ).unwrap();
+        let act = e.create_assist(3, ASSIST_ACT).unwrap();
+        // The broker exits while its session stays active: its objects lose
+        // their last node and are reclaimed, not left live and closed.
+        e.exit(3).unwrap();
+        assert_eq!(e.stats().assist_read_objects, 0);
+        assert_eq!(e.stats().assist_act_objects, 0);
+        assert!(e.check_invariants());
+        // A restarted broker in the same session gets a fresh pair; the old
+        // handles name nothing.
+        e.register_in_session(5, 1, issue, key).unwrap();
+        let fresh = e.create_assist(5, ASSIST_READ).unwrap();
+        e.create_assist(5, ASSIST_ACT).unwrap();
+        assert_eq!(e.stats().assist_read_objects, 1);
+        assert_eq!(e.stats().assist_act_objects, 1);
+        assert!(e.check_assist_read(5, fresh).is_ok());
+        assert_atomic(e, Error::BadHandle, |e| e.check_assist_read(3, read));
+        assert_atomic(e, Error::BadHandle, |e| e.check_assist_act(3, act));
+        // Still one holder per session.
+        e.register_in_session(6, 1, issue, key).unwrap();
+        assert_eq!(e.create_assist(6, ASSIST_READ).err(), Some(Error::Access));
     });
 }
 
