@@ -17,7 +17,7 @@ Initially recorded on 27 October 2026 for r-efi 7.1.0. Re-reviewed on 17 Novembe
 | Build script | `build = false` |
 | Dependencies in this configuration | No external transitive dependency; optional `rustc-std-workspace-core` is disabled |
 | Upstream licence options | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
-| Selected route for this project | MIT |
+| Selected route for this project | Apache-2.0 under owner decision D3 of 9 December 2026, never LGPL; the MIT route recorded before D3 is superseded. Binary notice: [crate notices](../legal/j20-crate-notices.txt) |
 
 The source review covered the normalised packaged `Cargo.toml`, `README.md`, `src/lib.rs`, `.cargo_vcs_info.json`, `AUTHORS` and the root lockfile actually generated. The dependency is linked only to the UEFI loader; the project's own kernel does not use this crate. This does not demonstrate a complete code audit or absence of vulnerabilities.
 

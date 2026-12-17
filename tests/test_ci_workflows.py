@@ -1158,9 +1158,10 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             self.assertNotIn(excluded, commands)
 
-        # The only automatic KVM use is the advisory native-scale2 twin (PDCA cycle 2, #494):
-        # exactly one occurrence, in that job's env, never a needs of another job, and
-        # catalogued as advisory, so it can never replace the TCG acceptance leg.
+        # The only automatic KVM use is the native-scale2 twin (PDCA cycle 2, #494): exactly one
+        # occurrence, in that job's env, never a needs of another job. Since the owner decision of
+        # 16 December 2026 it is required (rwa) beside the TCG leg, which stays rwa too, so it adds
+        # a gate and can never replace the TCG acceptance leg.
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
             if other_path == path:
@@ -1179,7 +1180,10 @@ class WorkflowContractTests(unittest.TestCase):
                 catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
                 classes = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
                            for job in workflow["job"] if job["id"] == KVM_TWIN_JOB]
-                self.assertEqual(classes, ["advisory"])
+                self.assertEqual(classes, ["rwa"])
+                tcg = [job["class"] for workflow in catalogue["workflow"] if workflow["path"] == twin_path
+                       for job in workflow["job"] if job["id"] == "native-window-session"]
+                self.assertEqual(tcg, ["rwa"])
 
     def test_internet_egress_is_confined_to_one_non_required_job(self):
         """N02 box 5 (#692): only native-network-internet opens the egress namespace, always tears it down."""
@@ -1433,6 +1437,29 @@ python3() {
         self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
         # One pending run per group: a shared main group would still drop queued main scans.
         self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
+
+    def test_a_later_merge_never_cancels_a_main_push_run(self):
+        """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
+
+        GitHub keeps one pending run per group, so a shared main group drops a queued main run even
+        without cancel-in-progress (#494). ci.yml documents that choice for host checks.
+        """
+        checked = []
+        for path, workflow in self.workflows.items():
+            concurrency = workflow.get("concurrency")
+            if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
+                continue
+            if path == ".github/workflows/ci.yml":
+                continue
+            branches = (workflow["on"]["push"] or {}).get("branches", ["main"])
+            if "main" not in branches:
+                continue
+            with self.subTest(path=path):
+                self.assertIn("github.sha", concurrency["group"])
+            checked.append(path)
+        self.assertIn(".github/workflows/native-window-session.yml", checked)
+        self.assertIn(".github/workflows/native-smp.yml", checked)
+        self.assertGreaterEqual(len(checked), 21)
 
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
@@ -2738,6 +2765,27 @@ class SessionPrincipalGateTests(unittest.TestCase):
         self.assertIn("build/ci-session-principal-normal/session-principal-normal.json", preserve["with"]["path"])
 
 
+class MilestoneAcceptanceLegTests(unittest.TestCase):
+    """CI-PCOV (#494, #1209): each accepted criterion's original gate driver keeps its own leg."""
+
+    def test_each_leg_runs_its_unchanged_driver(self):
+        job = yaml.safe_load((ROOT / ".github/workflows/milestone-acceptance.yml").read_text(
+            encoding="utf-8"))["jobs"]["milestone-acceptance"]
+        self.assertEqual(job["strategy"]["matrix"]["gate"],
+                         ["kernel", "device", "journal", "catalog", "isolation"])
+        self.assertFalse(job["strategy"]["fail-fast"])
+        driver, args = job["env"]["GATE_DRIVER"], job["env"]["GATE_ARGS"]
+        for gate, script in (("kernel", "tools/test.py"), ("device", "tools/test_m5.py"),
+                             ("journal", "tools/test_m6b.py"), ("isolation", "tools/test_milestones.py")):
+            self.assertIn(f"matrix.gate == '{gate}' && '{script}'", driver)
+        self.assertTrue(driver.endswith("|| 'tools/test_m6c.py' }}"))
+        # --through=m4 runs the M2, M3 and M4 suites in order: K02-K04.
+        self.assertEqual(args, "${{ matrix.gate == 'isolation' && '--through=m4' || '' }}")
+        step, = [step for step in job["steps"] if '"$GATE_DRIVER"' in step.get("run", "")]
+        self.assertIn('"$GATE_DRIVER" ${GATE_ARGS:+"$GATE_ARGS"} 2>&1 | tee', step["run"])
+        self.assertNotIn("continue-on-error", step)
+
+
 WINDOW_WORKFLOW = ".github/workflows/native-window-session.yml"
 KVM_TWIN_JOB = "native-window-session-kvm"
 # Every report assertion of the native window gates (CI-EVIDENCE, U02-U06),
@@ -2841,7 +2889,7 @@ def window_step_problems(jobs):
     """List assertions or rules missing from the single step that owns them."""
     problems = []
     for needle, required in list(WINDOW_STEP_ASSERTS.items()) + list(WINDOW_STEP_RULES.items()):
-        # The advisory KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
+        # The required KVM twin repeats the native-scale2 invocation on purpose; the TCG contract
         # stays owned by exactly one step of the acceptance jobs.
         found = [step for job_id, job in jobs.items() if job_id != KVM_TWIN_JOB
                  for step in job["steps"] if needle in step.get("run", "")]
@@ -3007,7 +3055,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             invocations.add(frozenset(token for token in shlex.split(command) if token.startswith("--")))
         self.assertEqual(invocations, WINDOW_INVOCATIONS)
 
-    def test_kvm_twin_mirrors_native_scale2_and_stays_advisory(self):
+    def test_kvm_twin_mirrors_native_scale2_without_replacing_it(self):
         """The KVM twin runs the native-scale2 invocation unchanged and fails closed without KVM."""
         job = self.jobs[KVM_TWIN_JOB]
         self.assert_gated_root(job)

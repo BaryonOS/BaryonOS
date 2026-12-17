@@ -1,0 +1,45 @@
+{
+  "schema": "baryonos.j20-ovmf-only-bundle.v1",
+  "recorded": "2026-12-16",
+  "change": "https://github.com/BaryonOS/BaryonOS/pull/1224",
+  "merge_commit": "a9154c26d8a02309aa8cb3cb0cfb88e93b897f3d",
+  "hosted_run": {
+    "workflow": "windows-qemu-test-version.yml",
+    "run_id": 49858680355,
+    "head_commit": "34de89f2880a5a4f908d4731d4b15dd8627c1e4e",
+    "event": "push",
+    "conclusion": "success",
+    "note": "Run 49847118458 on the merge commit itself was cancelled by a newer push to main."
+  },
+  "firmware": [
+    {
+      "package_path": "OVMF_CODE.fd",
+      "sha256": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+      "runner_source": "/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "matches_package_files_entry": true
+    },
+    {
+      "package_path": "OVMF_VARS.template.fd",
+      "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+      "runner_source": "/usr/share/OVMF/OVMF_VARS_4M.fd",
+      "matches_package_files_entry": true
+    }
+  ],
+  "shipped_seabios_files": [],
+  "licence_texts": [
+    {
+      "package_path": "licenses/OVMF-edk2-License.txt",
+      "sha256": "50ce20c9cfdb0e19ee34fe0a51fc0afe961f743697b068359ab2f862b494df80",
+      "spdx": "BSD-2-Clause-Patent"
+    },
+    {
+      "package_path": "licenses/OVMF-OpenSSL-LICENSE.txt",
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+      "spdx": "Apache-2.0"
+    }
+  ],
+  "package_zip_sha256": "8cbf9d4acfec5a9897d6e88c909cc418fc3f532c79372e2d488345715ca7dfd1",
+  "package_zip_sha256_reason": "Printed by tools/package_windows_qemu.py in hosted run 49858680355 for source commit 34de89f2880a5a4f908d4731d4b15dd8627c1e4e. Under owner decision D1 the ZIP itself is not uploaded, so the hash cannot be rechecked from a download; the packager is deterministic, but no rebuild comparison was run.",
+  "conclusion": "The OVMF bytes match Ubuntu ovmf 2024.02-2ubuntu0.10 as recorded in j20-package-files.json, so the per-module result in j20-ovmf-licences.json applies unchanged. The package contains no SeaBIOS bytes, so it carries no LGPL-3.0 or GPL-3.0 duties.",
+  "evidence_limit": "Firmware and package ZIP hashes come from the hosted run log; the ZIP is not downloadable under D1. Local review of a package built from the pull request found 21 members and no BIOS or ROM file. No human legal review. The Windows boot (WHPX) and GOP display checks are functional acceptance items and are not covered here."
+}

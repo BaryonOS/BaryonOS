@@ -1,5 +1,20 @@
 # Current project status
 
+## U03 accepted — 16 December 2026
+
+U03 (Material from open to save, 3 points) is accepted: 46 → 49 of 100. The client
+read-only mode leg (#889, #902) closed the last element of the 3 December pack, the
+read-only state visible before an action (decision (a') of #585). All four library
+legs pass on `main` `4fe367e9c` (push run 49891903876): write, cold reopen,
+read-only service refusal and client read-only mode, each with raw exit 33 on one
+disk lineage.
+- **Limits:** the phases ran on the probe and test profiles, not on the
+  `native-window-session-net` product image. The product image does not yet offer a
+  read-only document. Human understanding stays with U06. All evidence is emulated.
+- **Record:** [`U03-ACCEPTANCE.md`](verification/u03-acceptance-20261216/U03-ACCEPTANCE.md).
+- **Process:** CI verifies the raw artifacts independently before the change is
+  queued. A refreshed inventory of every open criterion follows in its own change.
+
 ## Native product integration checkpoint — 11 December 2026
 
 The existing release workstream [#530](https://github.com/BaryonOS/BaryonOS/issues/530)
