@@ -19,6 +19,13 @@ on:
       - tools/repro_check.py
       - tools/repro_compare.py
       - tools/package_windows_qemu.py
+      - '.github/actions/fetch-locked-deps/**'
+      - '.github/actions/preserve-evidence/**'
+      - '.github/actions/setup-python/**'
+      - '.github/actions/setup-qemu/**'
+      - tools/build_users.py
+      - tools/common.py
+      - tools/volume_disk.py
   push:
     branches: [main]
     paths-ignore:

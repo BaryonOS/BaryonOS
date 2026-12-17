@@ -2627,6 +2627,15 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             for index in (0, 1):
                 self.assertIn(f"--package {label}=build/reproducibility-ubuntu-{host}/package-{index}.json", run)
         self.assertTrue(run.rstrip().endswith('exit "$status"'))  # both comparisons are written, either fails
+        # A pull request that changes a local action or packaging import of these jobs must run this check.
+        paths = workflow["on"]["pull_request"]["paths"]
+        actions = {step["uses"][2:] for job in workflow["jobs"].values() for step in job["steps"]
+                   if step.get("uses", "").startswith("./.github/actions/")}
+        self.assertTrue(actions)
+        for action in sorted(actions):
+            self.assertIn(f"{action}/**", paths)
+        for tool in ("tools/volume_disk.py", "tools/build_users.py", "tools/common.py"):
+            self.assertIn(tool, paths)
 
     def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
         """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
