@@ -9,7 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
-from common import BUILD, ROOT, environment, save_json, sha256, source_hash
+from common import BUILD, ROOT, TARGET, environment, save_json, sha256, source_hash
 from build import build
 import run_update
 
