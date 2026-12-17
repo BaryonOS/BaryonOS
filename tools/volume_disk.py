@@ -694,16 +694,26 @@ FOREIGN_SIGNATURES = {
     "unclaimed-btrfs": ((128, 0x40, b"_BHRfS_M"),),
     # Data in the scope at no known signature location.
     "unclaimed": ((300, 17, b"not ours"),),
+    # Inside the table slots: an md v1.2 superblock at 4 KiB and a LUKS2
+    # secondary header at 16 KiB, neither sealed by us.
+    "unclaimed-md": ((8, 0, b"\xfc\x4e\x2b\xa9"),),
+    "unclaimed-luks": ((32, 0, b"SKUL\xba\xbe"),),
+    # A zero image whose head read fails: the runner injects EIO on sector 0.
+    "unreadable": (),
 }
+# Fixtures served through QEMU blkdebug with a read error on this device sector.
+READ_ERROR_SECTORS = {"unreadable": 0}
 
 BLANK_HEAD = 2
 # The head word the volume service reports for each fixture (`foreign::Content::code`):
-# state in bits 0..8 (1 foreign, 2 blank, 3 unknown, 4 corrupt), format kind in bits 8..16.
+# state in bits 0..8 (1 foreign, 2 blank, 3 unknown, 4 corrupt, 5 unreadable), format kind in bits 8..16.
 HEAD_CODES = {"gpt": 1 | 1 << 8, "gpt-corrupt": 4 | 1 << 8, "mbr": 1 | 2 << 8, "ext": 1 | 3 << 8,
               "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
-              "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD}
+              "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD,
+              "unclaimed-md": BLANK_HEAD, "unclaimed-luks": BLANK_HEAD, "unreadable": 5}
 # The scope word (`foreign::scope`) for fixtures whose head is blank.
-SCOPE_CODES = {"unclaimed-btrfs": 1 | 7 << 8, "unclaimed": 3}
+SCOPE_CODES = {"unclaimed-btrfs": 1 | 7 << 8, "unclaimed": 3,
+               "unclaimed-md": 1 | 15 << 8, "unclaimed-luks": 4 | 4 << 8}
 
 
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:

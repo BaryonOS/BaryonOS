@@ -431,6 +431,31 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
     assert!(!service.format_refused());
 }
 
+/// #1209: md v1.2 (device sector 8) and LUKS2 secondary headers (16 and 32
+/// KiB) fall inside the table slots. Unsealed foreign bytes there are an
+/// unclaimed scope too: refused, never read as a damaged table of ours.
+#[test]
+fn unclaimed_bytes_in_the_table_slots_are_refused_unchanged() {
+    for (index, magic) in [
+        (4usize, &[0xfc, 0x4e, 0x2b, 0xa9][..]),
+        (28, b"SKUL\xba\xbe"),
+        (60, b"SKUL\xba\xbe"),
+    ] {
+        let mut image = vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize];
+        image[index][..magic.len()].copy_from_slice(magic);
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+            Ok(true),
+            "{index}"
+        );
+        assert!(service.format_refused(), "{index}");
+        assert_eq!(disk.mutating_ops, 0, "{index}");
+        assert_eq!(disk.settled(), image, "{index}");
+    }
+}
+
 // ------------------------------------------------------------ required test 6
 
 /// A client bound to domain d addresses only objects 8d..8d+7, for d in

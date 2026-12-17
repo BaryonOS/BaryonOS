@@ -1161,17 +1161,27 @@ pub fn recover_or_unclaimed(
 ) -> Result<Recovered, Status> {
     let zero = SlotScan::scan(0, |index| read_sector(disk, address(0, index)), out)?;
     let one = SlotScan::scan(1, |index| read_sector(disk, address(1, index)), out)?;
-    match choose([zero, one])? {
+    let sealed = [zero, one].iter().any(|scan| {
+        scan.format_marker
+            || scan
+                .states
+                .iter()
+                .any(|state| matches!(state, SectorState::Valid(..)))
+    });
+    let chosen = match choose([zero, one]) {
+        // Our writer seals every table sector it writes, so table slots that
+        // hold bytes but no seal or marker were never ours (#1209: md v1.2
+        // and LUKS2 secondary headers lie there).
+        Err(Status::Corrupt) if !sealed => {
+            *out = Table::EMPTY;
+            return Ok(Recovered::Unclaimed);
+        }
+        chosen => chosen?,
+    };
+    match chosen {
         None => {
             let initialized = zero.format_marker_only();
             if !initialized {
-                let sealed = [zero, one].iter().any(|scan| {
-                    scan.format_marker
-                        || scan
-                            .states
-                            .iter()
-                            .any(|state| matches!(state, SectorState::Valid(..)))
-                });
                 let mut empty = zero.all_zero() && one.all_zero();
                 if empty {
                     for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V4) {

@@ -692,6 +692,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
+    volume_drive = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
+    if foreign_disk in volume_disk.READ_ERROR_SECTORS:
+        # #1209 Unreadable: QEMU blkdebug fails every read of this sector with EIO.
+        (directory / "read-error.conf").write_text(
+            '[inject-error]\nevent = "none"\niotype = "read"\nerrno = "5"\n'
+            f'sector = "{volume_disk.READ_ERROR_SECTORS[foreign_disk]}"\n', encoding="ascii")
+        volume_drive = ("if=none,id=volume,format=raw,cache=writeback,file.driver=blkdebug,"
+                        "file.config=read-error.conf,file.image.driver=file,file.image.filename=volume.img")
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
@@ -703,7 +711,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+               "-drive", volume_drive,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
