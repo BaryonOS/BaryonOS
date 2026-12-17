@@ -1170,6 +1170,19 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         for frame in (contrast_scene(ink=False), settings_panel_frame(False)):
             with self.assertRaisesRegex(ValueError, "system contrast"):
                 runner.product_contrast_frame(frame)
+        # A non-black dock border in either app layout (two or five apps) lies outside the
+        # desktop strips: a correctly painted contrast desktop passes with either dock.
+        docked = bytearray(contrast_scene())
+        for left, right in ((433, 847), (355, 925)):
+            for x in range(left, right):
+                for y in (648, 711):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+            for y in range(648, 712):
+                for x in (left, right - 1):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+        runner.product_contrast_frame(bytes(docked))
         with self.assertRaisesRegex(ValueError, "pane"):
             runner.product_frame(contrast_scene(), contrast=False)
 
