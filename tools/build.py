@@ -44,9 +44,9 @@ VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
 VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
-VOLUME_DEST_RED_CASES = ("dest-format-red",)
+VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red")
 VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
-VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
+VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
@@ -92,7 +92,8 @@ IMAGE_FEATURES = ("native-system-images",)
 DEST_PROFILE_PREFIX = "test-volume-dest-"
 DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
                                     "test-volume-dest-format-revoke",
-                                    "test-volume-dest-format-closed"))
+                                    "test-volume-dest-format-closed",
+                                    "test-volume-dest-grant-once-red"))
 
 
 def validate_dest_negative_profile(kernel_feature):

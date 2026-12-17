@@ -662,6 +662,11 @@ test-volume-dest-format-red = ["test-volume-dest-format"]
 # S09 R5 check-1a native negatives (K reservation): separate TEST-only boots.
 test-volume-dest-format-revoke = ["test-volume-dest-format"]
 test-volume-dest-format-closed = ["test-volume-dest-format"]
+# S09 R5 N32 (S09-DESTINATION-SERVICE.md 2.1, O13): the dest-format flow, then
+# a kernel census of grants for eight poll rounds after both dest exits; the
+# red twin re-creates the grant on the live owner and must end with raw 35.
+test-volume-dest-grant-once = ["test-volume-dest-format"]
+test-volume-dest-grant-once-red = ["test-volume-dest-grant-once"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

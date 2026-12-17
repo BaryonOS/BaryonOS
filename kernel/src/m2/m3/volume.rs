@@ -877,6 +877,8 @@ mod dest_test {
         {
             fail(b"DEST_HANDLE_COUNT");
         }
+        #[cfg(feature = "test-volume-dest-grant-once")]
+        grant_once::baseline(&before, &after, owner);
         // D2/SG2/SG3: every rights bit probed; an exact mask refuses the rest
         // (service RECV, DERIVE, TRANSFER on reply; driver RECV, DERIVE on control).
         let masks = [
@@ -1133,8 +1135,94 @@ mod dest_test {
             )) || (ops == [64, 0, 1] && ORDER.load(Relaxed) == FLUSH_NIBBLE))
     }
 
+    /// N32 (S09-DESTINATION-SERVICE.md 2.1, owner decision O13): after both
+    /// dest processes exit, no kernel path re-creates a grant on the
+    /// destination scope. The census is the growth of the engine's live block
+    /// objects, nodes and handles over the pre-grant baseline: a superset of
+    /// those on the destination scope, so a pass also holds for the subset.
+    /// Read-only evidence; it grants nothing.
+    #[cfg(feature = "test-volume-dest-grant-once")]
+    pub(super) mod grant_once {
+        #[cfg(feature = "test-volume-dest-grant-once-red")]
+        use super::{dest_scope, BlockScope, BLOCK};
+        use super::{fail, print_number, Engine};
+        use capability_core::Stats;
+        use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+        /// Poll rounds held after both exits; the M5 restart path needs at
+        /// most three (`m5.rs` poll), so every restart round is covered.
+        pub(in super::super) const ROUNDS: u64 = 8;
+        /// Baseline objects, nodes, handles; then the same just after the grant.
+        static BASE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+        static GRANTED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+        /// Largest census seen in any held round, and the rounds held.
+        static AFTER: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+        static HELD: AtomicU64 = AtomicU64::new(0);
+        static OWNER: AtomicU64 = AtomicU64::new(0);
+
+        fn triple(stats: &Stats) -> [u64; 3] {
+            [stats.block_objects, stats.nodes, stats.handles].map(|n| n as u64)
+        }
+
+        pub(in super::super) fn baseline(before: &Stats, after: &Stats, owner: u64) {
+            let base = triple(before);
+            for (index, value) in base.into_iter().enumerate() {
+                BASE[index].store(value, Relaxed);
+                GRANTED[index].store(triple(after)[index].wrapping_sub(value), Relaxed);
+            }
+            OWNER.store(owner, Relaxed);
+        }
+
+        /// One census round after both dest exits (every later poll until
+        /// the profile ends counts too); true while held rounds remain.
+        pub(in super::super) fn hold(e: &mut Engine) -> bool {
+            let round = HELD.fetch_add(1, Relaxed);
+            // Red control: re-create the destination grant on the live
+            // owner, as `m5.rs` bind_service does on a kernel-driven restart.
+            #[cfg(feature = "test-volume-dest-grant-once-red")]
+            if round == 0 {
+                let scope = BlockScope {
+                    device: dest_scope::DEVICE,
+                    first_sector: dest_scope::absolute(0, dest_scope::SECTORS)
+                        .unwrap_or_else(|| fail(b"DEST_SCOPE")),
+                    sector_count: dest_scope::SECTORS,
+                };
+                e.create_block_device_with_rights(OWNER.load(Relaxed), scope, BLOCK)
+                    .unwrap_or_else(|_| fail(b"DEST_GRANT_RED_SETUP"));
+            }
+            let now = triple(&e.stats());
+            for (index, value) in now.into_iter().enumerate() {
+                AFTER[index].fetch_max(value.wrapping_sub(BASE[index].load(Relaxed)), Relaxed);
+            }
+            round + 1 < ROUNDS
+        }
+
+        /// Printed once at the end; fails on any growth after the exits.
+        pub(in super::super) fn report() {
+            let granted = GRANTED.each_ref().map(|value| value.load(Relaxed));
+            let after = AFTER.each_ref().map(|value| value.load(Relaxed));
+            let rounds = HELD.load(Relaxed);
+            for (label, value) in [
+                (&b"DEST:GRANT:BEFORE:OBJECTS="[..], granted[0]),
+                (b"DEST:GRANT:BEFORE:NODES=", granted[1]),
+                (b"DEST:GRANT:BEFORE:HANDLES=", granted[2]),
+                (b"DEST:GRANT:OBJECTS=", after[0]),
+                (b"DEST:GRANT:NODES=", after[1]),
+                (b"DEST:GRANT:HANDLES=", after[2]),
+                (b"DEST:GRANT:ROUNDS=", rounds),
+            ] {
+                print_number(label, value);
+            }
+            if after != [0; 3] || rounds < ROUNDS || granted[0] != 1 || granted[2] != 5 {
+                fail(b"DEST_GRANT_ONCE");
+            }
+        }
+    }
+
     /// B's D4: service and driver values only as kernel-formatted fixed labels.
     pub(super) fn report() {
+        #[cfg(feature = "test-volume-dest-grant-once")]
+        grant_once::report();
         let service = SERVICE.each_ref().map(|value| value.load(Relaxed));
         let driver = DRIVER.each_ref().map(|value| value.load(Relaxed));
         if service[4] == 1 {
@@ -1219,6 +1307,16 @@ compile_error!("test-volume-dest-format is a separate boot");
     ),
 ))]
 compile_error!("dest-format red, revoke and closed are separate TEST boots");
+
+#[cfg(all(
+    feature = "test-volume-dest-grant-once",
+    any(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed"
+    )
+))]
+compile_error!("dest-grant-once is a separate TEST boot");
 
 #[cfg(all(
     feature = "test-volume-k5",
@@ -1310,6 +1408,9 @@ fn case() -> u64 {
         // Native case 37 for wire opcode SEARCH (24): A's app in both slots
         // (VOLUME-CONTENT-SEARCH.md); results judged by tools/run_search.py.
         37
+    } else if cfg!(feature = "test-volume-dest-grant-once") {
+        // S09 R5 N32: the dest-format flow, then the post-exit grant census.
+        38
     } else if cfg!(feature = "test-volume-dest-format") {
         // S09 R5 dest-format: the destination service on the device-1 disk.
         34
@@ -1325,7 +1426,7 @@ fn read_only() -> bool {
 /// export) writes only the archive range: the device stays writable, but the
 /// volume service receives READ alone.
 fn service_read_only() -> bool {
-    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36)
+    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36 | 38)
 }
 /// Portal flow for word 112: the archive-device cases reuse the device-0
 /// flows (the portal addresses its scope relatively); absent (15) and the
@@ -1353,7 +1454,7 @@ fn archive_case() -> bool {
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -1389,6 +1490,7 @@ fn marker() -> &'static [u8] {
         35 => b"DEST:CASE:dest-format-revoke:PASS\n",
         36 => b"DEST:CASE:dest-format-closed:PASS\n",
         37 => b"VOLUME:CASE:SEARCH:PASS\n",
+        38 => b"DEST:CASE:dest-grant-once:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -2583,6 +2685,11 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
     if !done {
         return None;
     }
+    // N32: hold the profile for its census rounds after both dest exits.
+    #[cfg(feature = "test-volume-dest-grant-once")]
+    if dest_test::grant_once::hold(m4::engine()) {
+        return None;
+    }
     {
         let r = runtime();
         if !r.finish {
@@ -2706,7 +2813,7 @@ fn finish(s: &mut State) -> ! {
             fail(b"ARCHIVE_IO");
         }
         // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
-        if !matches!(case(), 34..=36) && r.app_device_denials.iter().any(|count| *count == 0) {
+        if !matches!(case(), 34..=36 | 38) && r.app_device_denials.iter().any(|count| *count == 0) {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");
         }
     }

@@ -23,7 +23,7 @@ assert len(TEST_ID) == dd.ID
 # Disk-1 scope of the profile (note section 5): canaries on both sides.
 SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
-FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS")
+FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS")
 # Kernel-counted evidence (note section 5). READS: the blank check reads all
 # 2040 scope sectors and the mount check the 16-sector catalog area, each
 # sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
@@ -56,12 +56,12 @@ def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
     return numbers, flags
 
 
-def check_output(stdout: str, exit_code: int) -> list[str]:
+def check_output(stdout: str, exit_code: int, case: str = "dest-format") -> list[str]:
     failures = [] if exit_code == 33 else [f"raw exit {exit_code}, not 33"]
     numbers, flags = markers(stdout)
     failures += [f"{key} is {numbers.get(key)}, expected {want}"
                  for key, want in EXPECTED.items() if numbers.get(key) != want]
-    failures += [f"missing {flag}" for flag in FLAGS if flag not in flags]
+    failures += [f"missing {flag}" for flag in (FLAGS[0], f"DEST:CASE:{case}:PASS") if flag not in flags]
     return failures
 
 
@@ -104,6 +104,27 @@ def check_image(before: bytes, after: bytes) -> list[str]:
     if scope[dd.AREA:] != before[lo + dd.AREA:hi]:
         failures.append("scope sectors from 16 changed")
     return failures
+
+
+# N32 (S09-DESTINATION-SERVICE.md 2.1): the kernel census after both dest
+# exits. BEFORE is the growth just after the grant (one block object, five
+# handles, SG2); every held round after the exits must show no growth.
+GRANT = {"DEST:GRANT:BEFORE:OBJECTS=": 1, "DEST:GRANT:BEFORE:HANDLES=": 5, "DEST:GRANT:OBJECTS=": 0,
+         "DEST:GRANT:NODES=": 0, "DEST:GRANT:HANDLES=": 0}
+# Census rounds after both exits: at least the eight held ones (M5 restarts need three).
+GRANT_ROUNDS = 8
+
+
+def check_grant_once(stdout: str, exit_code: int, before: bytes, after: bytes) -> list[str]:
+    """dest-grant-once: the dest-format pass rule plus the N32 census."""
+    problems = (check_output(stdout, exit_code, "dest-grant-once") + check_kernel(stdout)
+                + check_reported(stdout) + check_image(before, after) + _compare(stdout, GRANT))
+    numbers, _ = markers(stdout)
+    if numbers.get("DEST:GRANT:ROUNDS=", 0) < GRANT_ROUNDS:
+        problems.append(f"DEST:GRANT:ROUNDS= is {numbers.get('DEST:GRANT:ROUNDS=')}, expected >= {GRANT_ROUNDS}")
+    if not numbers.get("DEST:GRANT:BEFORE:NODES="):
+        problems.append("DEST:GRANT:BEFORE:NODES= missing or 0: the census saw no grant")
+    return problems
 
 
 def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: bytes) -> list[str]:

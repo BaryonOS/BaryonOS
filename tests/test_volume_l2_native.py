@@ -672,11 +672,12 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 39)
-        self.assertEqual(plan[-7:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        self.assertEqual(len(plan), 41)
+        self.assertEqual(plan[-9:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
                                      ("dest-format", None), ("dest-format-red", None),
-                                     ("dest-format-revoke", None), ("dest-format-closed", None)])
-        self.assertEqual(plan[-13:-7], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
+                                     ("dest-format-revoke", None), ("dest-format-closed", None),
+                                     ("dest-grant-once", None), ("dest-grant-once-red", None)])
+        self.assertEqual(plan[-15:-9], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
                                      ("l2-corrupt", "l2-export"), ("l2-used", "l2-restore"),
                                      ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut")])
         directory, writer = {}, {}
