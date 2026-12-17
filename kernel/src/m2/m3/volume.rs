@@ -1192,7 +1192,8 @@ mod dest_test {
             }
             let now = triple(&e.stats());
             for (index, value) in now.into_iter().enumerate() {
-                AFTER[index].fetch_max(value.wrapping_sub(BASE[index].load(Relaxed)), Relaxed);
+                // A count below the baseline is no growth; it must not wrap to a huge value.
+                AFTER[index].fetch_max(value.saturating_sub(BASE[index].load(Relaxed)), Relaxed);
             }
             round + 1 < ROUNDS
         }

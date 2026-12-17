@@ -171,10 +171,15 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("serial", type=Path)
     parser.add_argument("exit_code", type=int)
+    parser.add_argument("--case", choices=("dest-format", "dest-grant-once"), default="dest-format")
     args = parser.parse_args()
     serial = args.serial.read_text(errors="replace")
-    problems = (check_output(serial, args.exit_code) + check_kernel(serial) + check_reported(serial)
-                + check_image(args.before.read_bytes(), args.after.read_bytes()))
+    before, after = args.before.read_bytes(), args.after.read_bytes()
+    if args.case == "dest-grant-once":
+        problems = check_grant_once(serial, args.exit_code, before, after)
+    else:
+        problems = (check_output(serial, args.exit_code) + check_kernel(serial) + check_reported(serial)
+                    + check_image(before, after))
     for problem in problems:
         print(f"FAIL {problem}")
     print("DEST:CASE:dest-format:HOST-CHECK:" + ("FAIL" if problems else "PASS"))
