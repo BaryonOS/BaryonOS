@@ -71,6 +71,12 @@ class RegistryRules(unittest.TestCase):
         with self.assertRaisesRegex(rr.RegistryError, "append-only"):
             rr.check(base.replace("\n", "\r\n") + release(2, B), base)
 
+    def test_a_new_registry_starts_empty(self):
+        self.assertEqual(rr.check(HEADER, None), [])
+        for head in (HEADER + release(1, A), HEADER + "release = []\n"):
+            with self.assertRaisesRegex(rr.RegistryError, "must not hold releases"):
+                rr.check(head, None)
+
     def test_deleting_the_registry_is_refused(self):
         with self.assertRaisesRegex(rr.RegistryError, "deleted"):
             rr.check(None, HEADER)
@@ -79,7 +85,8 @@ class RegistryRules(unittest.TestCase):
         for text in (HEADER + release(0, A), HEADER + release(2**32 + 1, A), HEADER + release('"1"', A),
                      HEADER + release(1, A.upper()), HEADER + release(1, A[:63]),
                      HEADER + release(1, A) + "label = 'x'\n", "schema_version = 2\n",
-                     HEADER + "extra = 1\n", HEADER + "[[release]\n", HEADER + "[[release]]\nversion = true\n"):
+                     HEADER + "extra = 1\n", HEADER + "[[release]\n", HEADER + "[[release]]\nversion = true\n",
+                     "schema_version = true\n"):
             with self.assertRaises(rr.RegistryError, msg=text):
                 rr.entries(text)
 
@@ -132,7 +139,7 @@ class RegistryAtRevisions(unittest.TestCase):
         self.assertEqual(self.verify(head, 2, B), 0)
         self.assertEqual(self.verify(base, 2, B), 1)
 
-    def verify(self, rev, version, digest, trusted="main"):
+    def verify(self, rev, version, digest, trusted="refs/heads/main"):
         return self.run_cli("verify", "--rev", rev, "--trusted-ref", trusted,
                             "--version", str(version), "--sha256", digest)
 
@@ -150,6 +157,33 @@ class RegistryAtRevisions(unittest.TestCase):
         self.assertEqual(self.verify(merged[:12], 1, A), 1)
         self.assertEqual(self.verify("main", 1, A), 1)
         self.assertEqual(self.verify(merged, 1, A), 0)
+        # A short trusted ref can be shadowed by a local tag of the same name.
+        self.git("tag", "trusted", unmerged)
+        self.assertEqual(self.verify(unmerged, 2, B, trusted="trusted"), 1)
+        self.git("tag", "refs/heads/main", unmerged)
+        self.assertEqual(self.verify(unmerged, 2, B), 1)
+        for version in ("\uff11", "1_0", "+1"):
+            self.assertEqual(self.verify(merged, version, A), 1, version)
+
+    def test_verify_refuses_a_side_commit_even_with_the_same_registry(self):
+        self.commit(HEADER + release(1, A))
+        self.git("checkout", "-q", "-b", "side")
+        (self.repo / "other.txt").write_text("x", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "side")
+        side = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.assertEqual(self.verify(side, 1, A), 1)
+
+    def test_verify_refuses_an_entry_changed_before_the_merge(self):
+        self.commit(HEADER)
+        self.git("checkout", "-q", "-b", "pr")
+        wip = self.commit(HEADER + release(7, A))
+        self.commit(HEADER + release(8, B))
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "pr")
+        self.assertEqual(self.verify(wip, 7, A), 1)
+        self.assertEqual(self.verify(self.git("rev-parse", "HEAD"), 8, B), 0)
 
     def test_verify_ignores_git_replace_objects(self):
         rev = self.commit(HEADER + release(1, A))

@@ -6,8 +6,10 @@ check   The registry at the head is valid, and the trusted base's registry bytes
         is deleted, changed or reordered. Versions strictly
         increase across the whole file, so a duplicate or lower version, including two
         concurrent releases that both took the next number, fails on the merge-queue commit.
-verify  A (version, artifact digest) pair is in the registry at a full commit SHA that is
-        an ancestor of the trusted ref (default origin/main). Signing and publication must
+verify  A (version, artifact digest) pair is in the registry both at a full commit SHA that
+        is an ancestor of the trusted ref (a full refs/ name, default
+        refs/remotes/origin/main) and at that ref's tip, so an intermediate pull request
+        commit or a graft cannot satisfy it. Signing and publication must
         pass this after the entry has merged; it never reads the working tree, and an
         unmerged commit, a shadowing tag or a git replace object cannot satisfy it.
 
@@ -45,7 +47,8 @@ def entries(text: str) -> list[tuple[int, str]]:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise RegistryError(f"registry is not valid TOML: {error}") from None
-    if set(data) - {"schema_version", "release"} or data.get("schema_version") != 1:
+    if set(data) - {"schema_version", "release"} or type(data.get("schema_version")) is not int \
+            or data["schema_version"] != 1:
         raise RegistryError("registry must hold schema_version = 1 and [[release]] tables only")
     rows = []
     for index, row in enumerate(data.get("release", [])):
@@ -71,7 +74,11 @@ def check(head: str | None, base: str | None) -> list[tuple[int, str]]:
             raise RegistryError(f"{REGISTRY} exists at the base and is deleted at the head")
         return []
     rows = entries(head)
-    if base is not None:
+    if base is None:
+        # A new registry starts empty; every release is then a checked canonical append.
+        if rows or "release" in tomllib.loads(head):
+            raise RegistryError(f"a new {REGISTRY} must not hold releases")
+    else:
         base_rows = entries(base)  # a broken trusted base must not be extended
         if not head.startswith(base):
             raise RegistryError(f"{REGISTRY} changes bytes that exist at the base; it is append-only")
@@ -117,8 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     check_cmd.add_argument("--head", help="revision to check (default: the working tree)")
     verify_cmd = sub.add_parser("verify")
     verify_cmd.add_argument("--rev", required=True, help="full commit SHA to read the registry from")
-    verify_cmd.add_argument("--trusted-ref", default="origin/main", help="--rev must be its ancestor")
-    verify_cmd.add_argument("--version", required=True, type=int)
+    verify_cmd.add_argument("--trusted-ref", default="refs/remotes/origin/main",
+                            help="full refs/ name; --rev must be its ancestor")
+    verify_cmd.add_argument("--version", required=True)
     verify_cmd.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
     try:
@@ -133,14 +141,20 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if not COMMIT.fullmatch(args.rev):
                 raise RegistryError("--rev must be a full 40-hex commit SHA")
+            if not args.trusted_ref.startswith("refs/"):
+                raise RegistryError("--trusted-ref must be a full refs/ name, which a tag cannot shadow")
+            if not re.fullmatch(r"[0-9]+", args.version):
+                raise RegistryError("--version must be ASCII digits")
+            version = int(args.version)
             merged = subprocess.run([*GIT, "merge-base", "--is-ancestor", args.rev, args.trusted_ref],
                                     cwd=ROOT, stderr=subprocess.DEVNULL)
             if merged.returncode:
                 raise RegistryError(f"{args.rev} is not an ancestor of {args.trusted_ref}")
-            text = blob(args.rev)
-            if text is None:
-                raise RegistryError(f"{args.rev} has no {REGISTRY}")
-            verify(text, args.version, args.sha256)
+            for revision in (args.rev, args.trusted_ref):
+                text = blob(revision)
+                if text is None:
+                    raise RegistryError(f"{revision} has no {REGISTRY}")
+                verify(text, version, args.sha256)
             print(f"release registry: version {args.version} is registered for this artifact at {args.rev}")
     except (RegistryError, subprocess.CalledProcessError) as error:
         print(f"release registry: {error}", file=sys.stderr)
