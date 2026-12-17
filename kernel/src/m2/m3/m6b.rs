@@ -7,6 +7,13 @@ use object_core::{journal, wire};
 use virtio_blk_driver::{Device, Discovery, DmaPool};
 use virtio_core::{Binding, Completion, Operation, Phase, Policy, Request};
 const TIMEOUT: u64 = 20;
+/// FLUSH waits for the host's durable write (fdatasync on the writeback
+/// volume), whose latency is storage-bound: hosted runners exceeded TIMEOUT
+/// (200 ms) while the guest kept running, and an injected 1 s fdatasync delay
+/// reproduced that failure. 200 ticks (2 s) keeps a 2x margin over that
+/// delay and stays bounded, so a FLUSH that never completes (case 10) still
+/// times out. Owner decision 17 Dec 2026: a separate FLUSH deadline.
+const FLUSH_TIMEOUT: u64 = 200;
 const RESET_TIMEOUT: u64 = 10;
 struct Active {
     header: wire::Header,
@@ -60,6 +67,9 @@ struct Runtime {
     observations: u64,
     observed_tick: u64,
     largest_step: u64,
+    // Longest ticks from FLUSH publication to its completion: measured
+    // headroom against FLUSH_TIMEOUT on hosted runners.
+    flush_max_ticks: u64,
     now: u64,
     roots: [u64; 2],
     replies: [u64; 2],
@@ -137,6 +147,7 @@ static mut RUNTIME: Runtime = Runtime {
     observations: 0,
     observed_tick: 0,
     largest_step: 0,
+    flush_max_ticks: 0,
     now: 0,
     roots: [0; 2],
     replies: [0; 2],
@@ -586,7 +597,17 @@ fn device_call(
     }
     let request = r
         .policy
-        .prepare(binding, op, capacity, s.ticks, TIMEOUT)
+        .prepare(
+            binding,
+            op,
+            capacity,
+            s.ticks,
+            if op == Operation::Flush {
+                FLUSH_TIMEOUT
+            } else {
+                TIMEOUT
+            },
+        )
         .map_err(err)?;
     if let Err(error) = r
         .device
@@ -792,8 +813,13 @@ fn advance(s: &State) {
             reset(r, now);
             return;
         }
-    } else if matches!(outcome, Ok(Some((_, Completion::Success)))) && now >= request.deadline {
-        r.late_completions += 1;
+    } else if matches!(outcome, Ok(Some((_, Completion::Success)))) {
+        if request.operation == Operation::Flush {
+            r.flush_max_ticks = r.flush_max_ticks.max(now.saturating_sub(r.published_tick));
+        }
+        if now >= request.deadline {
+            r.late_completions += 1;
+        }
     }
     if injection != 0 && matches!(outcome, Ok(Some(_))) {
         // Device::poll changes only its local status/length snapshot, after a
@@ -1200,6 +1226,7 @@ fn diagnostic(s: &State, slot: usize) {
     number(b"M6B:RUN_IO_ERRORS:", r.io_errors.iter().sum());
     number(b"M6B:RUN_RESET_REQUESTS:", r.reset_requests);
     number(b"M6B:RUN_LATE_COMPLETIONS:", r.late_completions);
+    number(b"M6B:RUN_FLUSH_MAX_TICKS:", r.flush_max_ticks);
 }
 pub fn observe_exit(s: &mut State, slot: usize) {
     diagnostic(s, slot);
@@ -1418,6 +1445,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             number(b"M6B:ACKS:", r.ack_received);
             number(b"M6B:REJECTED_NO_IO:", r.rejected);
             number(b"M6B:LATE_COMPLETIONS:", r.late_completions);
+            number(b"M6B:FLUSH_MAX_TICKS:", r.flush_max_ticks);
         }
         assert_eq!(
             r.policy.phase(),
