@@ -1,6 +1,6 @@
 # Orbital v2 cursor system
 
-Status: **slice 1 built**; decision record [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md) (canonical geometry, native rasteriser, default role in every native renderer). Tracking issue: #1286. Criteria served: U02 (pointer use) and U04 (scaling and contrast). This document is the spec and the reference inventory. Evidence levels follow [README.md](README.md): this document is design; host tests are host evidence; only QEMU screenshots of the product image are native evidence.
+Status: **slice 1 built; slice 2 partly built** (16 static roles, section 3); decision record [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md) (canonical geometry, native rasteriser, default role in every native renderer). Tracking issue: #1286. Criteria served: U02 (pointer use) and U04 (scaling and contrast). This document is the spec and the reference inventory. Evidence levels follow [README.md](README.md): this document is design; host tests are host evidence; only QEMU screenshots of the product image are native evidence.
 
 ## 1. Principles and their basis
 
@@ -23,12 +23,15 @@ Each principle is labelled by the kind of support it has:
 
 ## 2. Assets and rendering
 
-- **Canonical source.** `ui/design/cursor/generate_cursor.py` defines every role as a closed polygon in 1/16 logical pixel units, with the hotspot at the origin, plus one halo width. It emits `ui/graphics/src/cursor_geometry.rs`; `--check` fails if the generated file is stale; `tools/tests/test_cursor_geometry.py` runs it in host-quality. No SVG, image file or browser runtime is involved.
+- **Canonical source.** `ui/design/cursor/generate_cursor.py` defines every role as one or more closed contours in 1/16 logical pixel units, plus one halo width.
+  - Contours fill by nonzero winding: overlapping contours join, and a hole (such as the inside of the not-allowed ring) runs the other way.
+  - Each role has a hotspot class. A *tip* role (the arrows) has its hotspot at the origin. A *centre* role (I-beam, resize, move and similar) is symmetric about its origin, which the rasteriser places on the centre of the hotspot pixel after scaling, so the shape stays centred at every scale.
+  - Odd stroke widths put the straight edges of centre roles on pixel boundaries at 100 %. It emits `ui/graphics/src/cursor_geometry.rs`; `--check` fails if the generated file is stale; `tools/tests/test_cursor_geometry.py` runs it in host-quality. No SVG, image file or browser runtime is involved.
 - **Rasteriser.** `ui/graphics/src/cursor.rs` uses integer arithmetic only.
   - 4×4 supersampled coverage: even-odd inside test for the ink; exact segment distance for the halo.
   - Only pixels inside the caller's clip (a 16×16 render tile) are computed, so a large cursor costs each tile only its own share.
-  - The polygon tip sits on the top-left corner of the hotspot pixel, so the tip covers at least a quarter of that pixel (coverage ≥ 64/255) and no ink lies left of or above it. Arithmetic runs in 1/64 px, which keeps every product inside i64 at the largest scale.
-  - The scale is clamped to 128..2048 (50 %..800 %), which bounds the painted area to at most 140×200 pixels and the work per frame.
+  - A tip role's tip sits on the top-left corner of the hotspot pixel, so the tip covers at least a quarter of that pixel (coverage ≥ 64/255) and no ink lies left of or above it. Arithmetic runs in 1/64 px, which keeps every product inside i64 at the largest scale.
+  - The scale is clamped to 128..2048 (50 %..800 %), which bounds the painted area of every role to at most 200×200 pixels and the work per frame.
 - **Bounds.** `cursor::bounds(role, scale, hotspot)` returns a conservative damage rectangle: it holds every pixel the cursor can cover, halo included, with at most two pixels of margin per side. The window-session compositor uses it as `pointer_bounds`, so large cursors are not clipped.
 - **Draw sites.**
   - `sdk/examples/window-session/src/scene.rs` (`pointer_foreground`): Orbital ink `#172a3a`, white halo.
@@ -44,7 +47,7 @@ Columns:
 - **CSS** gives the CSS UI 4 keyword (W3C WD 20 January 2026); it is a cross-check only, since there is no web runtime.
 - **Hotspot** is in role geometry.
 - **Fallback** is the role drawn while this one is not built.
-- **Status** is *built* (geometry, rasteriser and tests) or *open*.
+- **Status** is *built* (geometry, rasteriser and host tests) or *open*. A built role is drawn by the compositor only once slice 3 lets it choose roles; today every draw site uses `default`.
 
 | Role | Meaning | CSS | Hotspot | Fallback | Status |
 |---|---|---|---|---|---|
@@ -52,19 +55,19 @@ Columns:
 | context-menu | Item has a context menu | context-menu | arrow tip | default | open |
 | help | Help is available | help | arrow tip | default | open |
 | link | Activates a link or control | pointer | fingertip | default | open |
-| text | Text insertion | text | I-beam centre | default | open |
-| vertical-text | Vertical text insertion | vertical-text | beam centre | text | open |
-| cell | Cell selection | cell | centre | crosshair | open |
-| crosshair | Precise selection | crosshair | centre | default | open |
-| busy | The foreground app is not accepting input | wait | centre (no position meaning) | default | open, animated, static under reduced motion |
-| background-progress | Working, but input is still accepted | progress | arrow tip | default | open, animated, static under reduced motion |
-| not-allowed | Action not available | not-allowed | centre | default | open |
-| resize-n, -s, -e, -w | Resize one edge | n-, s-, e-, w-resize | centre | resize pair | open |
-| resize-ne, -nw, -se, -sw | Resize a corner | ne-, nw-, se-, sw-resize | centre | diagonal pair | open |
-| resize-ns, -ew, -nesw, -nwse | Bidirectional resize | ns-, ew-, nesw-, nwse-resize | centre | default | open |
-| resize-column, -row | Column or row splitter | col-, row-resize | centre | resize-ew / -ns | open |
-| move | Move an object | move | centre | default | open |
-| all-scroll | Pan in any direction | all-scroll | centre | move | open |
+| text | Text insertion | text | I-beam centre | default | **built** |
+| vertical-text | Vertical text insertion | vertical-text | beam centre | text | **built** |
+| cell | Cell selection | cell | centre | crosshair | **built** |
+| crosshair | Precise selection | crosshair | centre | default | **built** |
+| busy | The foreground app is not accepting input | wait | centre (no position meaning) | default | **built** as a static open ring; animation open (slice 5), static under reduced motion |
+| background-progress | Working, but input is still accepted | progress | arrow tip | default | **built** as the arrow with a static ring badge; animation open (slice 5) |
+| not-allowed | Action not available | not-allowed | centre | default | **built** |
+| resize-n, -s, -e, -w | Resize one edge | n-, s-, e-, w-resize | centre | resize pair | **built** as the pair (Windows and common Linux themes) |
+| resize-ne, -nw, -se, -sw | Resize a corner | ne-, nw-, se-, sw-resize | centre | diagonal pair | **built** as the pair |
+| resize-ns, -ew, -nesw, -nwse | Bidirectional resize | ns-, ew-, nesw-, nwse-resize | centre | default | **built** |
+| resize-column, -row | Column or row splitter | col-, row-resize | centre | resize-ew / -ns | **built** |
+| move | Move an object | move | centre | default | **built** |
+| all-scroll | Pan in any direction | all-scroll | centre | move | **built** |
 | grab | Object can be grabbed | grab | palm centre | move | open |
 | grabbing | Object is being dragged | grabbing | palm centre | move | open |
 | drag-copy | Drop copies | copy | arrow tip | default | open, shape badge, not colour |
@@ -96,13 +99,15 @@ Settings are persisted in `settings-core` as a new schema version. Live changes 
 
 ## 4. Hotspot invariants (tested)
 
-`ui/graphics/src/cursor.rs` tests the following at scales 100, 125, 150, 200, 250, 400 and 800 % and at negative and positive positions:
+`ui/graphics/src/cursor.rs` tests every built role at scales 50, 100, 125, 150, 200, 250, 400 and 800 % and at negative and positive positions:
 
-- the hotspot pixel carries ink;
-- no ink lies left of or above the hotspot (the halo may);
-- every painted pixel lies inside `bounds`;
-- the body is solid at 100 % and 200 %;
-- size follows scale.
+- tip roles: the hotspot pixel carries at least a quarter of ink, and no ink lies left of or above the hotspot (the halo may);
+- centre roles: the ink reaches equally far on each side of the hotspot pixel, give or take one pixel of rounding, and roles with a solid centre carry ink on the hotspot pixel;
+- the I-beam stem and the crosshair lines cover exactly one pixel column at 100 %;
+- holes stay empty and overlapping contours stay solid (not-allowed, move);
+- every painted pixel lies inside `bounds`, which stays within 200×200 pixels at the largest scale;
+- tiled rendering reproduces the whole cursor;
+- the default arrow's body is solid at 100 % and 200 %, and every role's size follows the scale.
 
 Per-monitor scaling and multi-monitor are open, pending multi-output compositor support. The rule they must meet is fixed here: the hotspot stays on the pointer's physical pixel on the output that contains it.
 
