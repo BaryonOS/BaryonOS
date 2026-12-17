@@ -4062,6 +4062,17 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertIn('--base "$SCAN_BASE" --head HEAD', step["run"])
         self.assertNotIn("PRIVACY_SCAN_DENYLIST", str(step))  # the denylist stays local
 
+    def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
+        """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
+        steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
+        self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["run"].strip().splitlines()[-1],
+                         'python3 -B -I "$scanner" --each-commit --base "$BASE_SHA" --head "$HEAD_SHA"')
+        self.assertIn('git cat-file blob "$BASE_SHA:tools/privacy_diff_scan.py" > "$scanner"', step["run"])
+
     def test_shadow_job_reports_progress_rows_without_gating(self):
         """CI-PROG-1 P1 (owner, 27 Nov 2026): advisory row report, pull_request only, never fails the job."""
         steps = self.ci["jobs"]["ci-impact-shadow"]["steps"]
