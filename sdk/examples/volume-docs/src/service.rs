@@ -131,7 +131,7 @@ fn fresh(epoch: u64, read_only: bool) -> Service {
     Service::new(epoch, Table::EMPTY, read_only)
 }
 
-/// #1209: true when device sectors 0 to 2, read through the separate
+/// #1209: true when device sectors 0 to 3, read through the separate
 /// read-only probe grant in word 216, carry a foreign signature. A failed
 /// read counts as foreign: the service must never format what it cannot see.
 #[inline(never)]
@@ -139,7 +139,7 @@ fn foreign_device(probe: u64) -> bool {
     let mut disk = NativeDisk {
         device: BlockDevice::from_handle(handle(probe)),
     };
-    let mut sectors = [[0; SECTOR]; 3];
+    let mut sectors = [[0; SECTOR]; 4];
     for (sector, buffer) in sectors.iter_mut().enumerate() {
         if disk.read(sector as u64, buffer).is_err() {
             return true;
