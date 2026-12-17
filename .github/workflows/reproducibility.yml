@@ -1,9 +1,10 @@
 name: reproducibility
 
-# R03/B04 item (4): rebuild the default profile twice on each of two GitHub-hosted
+# B04 item (4); R03 independent-environment reproduction: rebuild the default profile twice on each of two GitHub-hosted
 # runners with different OS images, then compare all builds across runners.
 # Evidence limit: ESP payload manifest (not a FAT disk image), one checkout path,
 # default profile only; not release-image or path-independent reproduction.
+# On pull_request GITHUB_SHA is the merge commit, so PR evidence covers the merge tree (both legs agree).
 on:
   workflow_dispatch:
   pull_request:
@@ -109,6 +110,8 @@ jobs:
   compare:
     name: reproducibility compare
     needs: [build-ubuntu-24-04, build-ubuntu-26-04]
+    # A failed build leg must fail compare (missing report), not skip it: a skipped check would read as passing.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

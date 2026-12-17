@@ -28,6 +28,10 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
     if len(reports) < 2:
         errors.append("need reports from at least two hosts")
     for host, report in sorted(reports.items()):
+        if not isinstance(report, dict):
+            errors.append(f"{host}: report missing or not a JSON object")
+            fingerprints.add(None)
+            continue
         source = report.get("build_source") or {}
         if report.get("passed") is not True:
             errors.append(f"{host}: same-host reproduction did not pass")
@@ -40,7 +44,9 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
         if len(runs) < 2:
             errors.append(f"{host}: fewer than two builds")
         for index, run in enumerate(runs):
-            sha = run.get("sha256") or {}
+            sha = (run.get("sha256") if isinstance(run, dict) else None) or {}
+            if set(sha) != set(ARTIFACTS):
+                errors.append(f"{host}: build {index} artifact set {sorted(map(str, sha))}")
             for name in ARTIFACTS:
                 if not sha.get(name):
                     errors.append(f"{host}: build {index} has no {name} digest")
@@ -64,17 +70,25 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
     }
 
 
-def main() -> int:
+def load(path: str):
+    """A missing, empty or invalid report becomes None, so the comparison fails with a written result."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-commit", required=True)
     parser.add_argument("reports", nargs="+", metavar="HOST=REPORT.json")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     reports = {}
     for item in args.reports:
         host, separator, path = item.partition("=")
         if not separator or not host or host in reports:
             parser.error(f"expected a unique HOST=PATH, got {item!r}")
-        reports[host] = json.loads(Path(path).read_text(encoding="utf-8"))
+        reports[host] = load(path)
     result = compare(reports, args.expected_commit)
     json.dump(result, sys.stdout, indent=2, sort_keys=True)
     print()
