@@ -152,7 +152,13 @@ EP 3,975,559 and EP 4,387,232 (B1 Institute) states that claim 1 decodes a
 360-degree image. Each requires information or processing beyond ordinary
 picture decoding, so a decoder that ignores colour volume messages and
 performs no 360-degree reconstruction appears to fall outside these claims.
-Five B1 Institute patents and the second Sony patent remain to be read. This is a technical
+The second Sony patent (EP 3,783,900) claims the same decoder as
+EP 2,966,869, so the same reasoning applies. Claim 1 of the five other B1
+Institute patents could not be retrieved from the secondary source, whose
+pages are cut off before the claims. Their shared description concerns
+360-degree image partitioning, resizing and padding of expansion regions.
+They stay unverified until the granted texts are read, by hand from the
+register or by counsel. This is a technical
 classification, not a legal clearance; Q-21 still applies, and AAC (386
 European patents) has not been classified yet.
 
