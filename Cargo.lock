@@ -234,6 +234,7 @@ name = "destination-native"
 version = "0.1.0"
 dependencies = [
  "destination-core",
+ "volume-core",
 ]
 
 [[package]]
