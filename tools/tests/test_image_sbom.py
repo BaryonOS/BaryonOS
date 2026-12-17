@@ -129,8 +129,15 @@ class ImageSbomTests(unittest.TestCase):
         del self.manifest["keyring"]
         # A differently shaped record inside materiaal is not skipped either.
         self.manifest["materiaal"]["qsim_job"] = {"job": {"sha256": "4" * 64}}
-        with self.assertRaisesRegex(image_sbom.ImageSbomError, "materiaal.qsim_job.job"):
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "qsim_job"):
             self.run_build()
+        # The real qsim report names its hash binary_sha256; it is refused by key, not by hash.
+        self.manifest["materiaal"]["qsim_job"] = {"binary_sha256": "4" * 64}
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "qsim_job"):
+            self.run_build()
+        del self.manifest["materiaal"]["qsim_job"]
+        self.manifest["materiaal"]["hid_synthetic_probe"] = True
+        self.run_build()
 
     def test_a_profile_with_unrecorded_elfs_is_refused(self):
         self.manifest.update(kernel_feature="milestone-m6c", profile="m6c")

@@ -80,6 +80,9 @@ def digest(record: object, what: str) -> str:
 # this tool does not map, so such an image is refused rather than described without them.
 METADATA_KEYS = {"schema_version", "profile", "kernel_feature", "loader_feature", "source_fingerprint_version",
                  "source_sha256", "loader", "kernel", "sdk_runtime", "document_session", "image_version"}
+# materiaal keys that are not ELF records; every other key must be a SERVICE_PACKAGES entry. An allowlist,
+# because some reports carry their hash under another name (qsim_job: binary_sha256).
+MATERIAAL_REPORT_KEYS = {"passed", "native_runtime_performed", "probe_controller", "hid_synthetic_probe"}
 # Kernel-feature families whose user ELFs tools/build.py embeds without recording them in the manifest.
 UNRECORDED_ELF_FAMILIES = ("m3", "m4", "m5", "m6a", "m6b", "m6c")
 
@@ -108,6 +111,9 @@ def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
     section = manifest.get("materiaal") or {}
     if not isinstance(section, dict) or not isinstance(section.get("apps", []), list):
         raise ImageSbomError("manifest materiaal is not an object with an apps list")
+    extra = sorted(set(section) - MATERIAAL_REPORT_KEYS - {"apps"} - set(SERVICE_PACKAGES))
+    if extra:
+        raise ImageSbomError(f"materiaal entries {extra} are not covered by the image SBOM")
     packages = elf_packages(root)
     found, accounted = [], {("loader",), ("kernel",)}
     for index, app in enumerate(section.get("apps", [])):
