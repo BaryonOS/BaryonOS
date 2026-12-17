@@ -25,7 +25,7 @@ use volume_core::{
 
 const LIMIT: usize = 400_000;
 /// Case selector written by the kernel manifest (startup word 112).
-const SEARCH: u64 = 25;
+const SEARCH: u64 = 37;
 /// Content length of every fixture object; the bytes follow the volume
 /// fixture formula, which tools/volume_disk.py checks independently.
 const CONTENT: usize = 16;
@@ -163,7 +163,8 @@ fn run() {
     let other = 1 - domain;
     let mut client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
     // N10: the service refuses the other domain by endpoint binding. These two
-    // requests are the only ones run_search.py expects in SERVICE:REJECTED.
+    // and the stale RENAME (N11) below are the only requests run_search.py
+    // expects in SERVICE:REJECTED.
     if matches!(
         client.stat((other * PER_DOMAIN) as u64),
         Err((Status::Access, _))
