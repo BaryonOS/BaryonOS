@@ -1803,7 +1803,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 image = private_path(directory / "volume.img", regular=True).read_bytes()
                 if any(image[s * volume_disk.SECTOR + o:s * volume_disk.SECTOR + o + len(m)] != m
                        for s, o, m in volume_disk.FOREIGN_SIGNATURES[foreign_disk]):
-                    raise ValueError("Foreign signature outside the scope changed")
+                    raise ValueError("Foreign signature changed on the marked volume")
                 if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:FOREIGN") != [0]:
                     raise ValueError("Marked volume was refused as foreign")
                 report["foreign_disk"]["signature_kept"] = True
@@ -1920,6 +1920,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.leaf_loss and not args.workspace:
         parser.error("--leaf-loss needs --workspace")
+    if args.foreign_marked and args.foreign_disk is None:
+        parser.error("--foreign-marked needs --foreign-disk")
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,
