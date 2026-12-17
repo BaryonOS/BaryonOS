@@ -168,6 +168,12 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError), redirect_stdout(io.StringIO()):
             main(["--esp", str(missing)])
 
+    def test_empty_esp_fails_closed(self):
+        empty = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (empty / "EFI" / "BOOT").mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "no files"):
+            check_esp(empty)
+
     def test_qemu_rule_names_binaries_only(self):
         package = self.package({"docs/qemu-setup-notes.md": b"x", "qemu-img": b"x", "bin/qemu-system-aarch64": b"x",
                                 "bin/qemu-nbd.exe": b"x", "qemu-storage-daemon": b"x", "qemu-windows/": b"",

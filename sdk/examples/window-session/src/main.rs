@@ -28,6 +28,7 @@ use nieuw_os_window_session::{
     input::Queue,
     network, quantum, retirement,
     scene::{Damage, Scene, MAX_PIXELS},
+    settings,
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
 };
@@ -813,6 +814,7 @@ fn run() -> ! {
             if changed {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
             }
+            support::put(settings::REPORT, scene.shell.settings_report());
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
