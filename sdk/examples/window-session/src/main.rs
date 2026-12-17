@@ -89,7 +89,7 @@ fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
 }
-/// U04 S3 TEST leaf (#1309): one `0xD5` query of the broker plus four
+/// U04 S3 TEST leaf (#1309): one `0xD5` query of the broker plus five
 /// refusals. The kernel judges every outcome itself; this process stops on a
 /// wrong one and never logs or forwards the mask or the broker PID (ADR C5).
 #[cfg(feature = "assist-broker")]
@@ -101,6 +101,7 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     const TYPE: i64 = -6;
     const CLOSED: i64 = -9;
     const NOSYS: i64 = -2;
+    const BAD_HANDLE: i64 = -4;
     let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
     if record[0] != ASSIST_READ || record[2] != ACTIVE {
         fail(44);
@@ -117,6 +118,12 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     // A nonzero unused argument is refused before the output is validated.
     if assist_of_extra_arg(link.observe, link.broker) != Err(Error::Kernel(INVALID)) {
         fail(46);
+    }
+    // A forged observe handle (the next, never-issued generation) is refused.
+    if native::assist_of(link.observe.wrapping_add(1 << 32), link.broker).err()
+        != Some(Error::Kernel(BAD_HANDLE))
+    {
+        fail(48);
     }
     // The handle reaches 0xD5 only: no user ID or session key via 0xD0/0xD1.
     if native::session_of(link.observe, link.broker).err() != Some(Error::Kernel(NOSYS))

@@ -275,10 +275,14 @@ class WindowRunnerTests(unittest.TestCase):
                  b"WINDOW:CLEANUP:PASS", b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE"]
         window.check_assist_shutdown(b"\n".join([*lines, b""]), 0)
         self.assertIn(window.ASSIST_FEATURE, __import__("build").WINDOW_FEATURES)
+        self.assertEqual(window.ASSIST_CASES[-2:], (b"WINDOW:ASSIST:BAD_HANDLE:PASS",
+                                                     b"WINDOW:ASSIST:FOREIGN_CALLER:PASS"))
         retire = lines.index(b"WINDOW:ASSIST:RETIRE:PASS")
         cases = lines.index(window.ASSIST_CASES[0])
         for bad in (
                 lines[:cases] + lines[cases + 1:],                       # a case is missing
+                [l for l in lines if l != b"WINDOW:ASSIST:BAD_HANDLE:PASS"],      # forged handle
+                [l for l in lines if l != b"WINDOW:ASSIST:FOREIGN_CALLER:PASS"],  # foreign caller
                 lines[:cases] + [lines[cases + 1], lines[cases]] + lines[cases + 2:],  # out of order
                 lines[:retire] + lines[retire + 1:],                     # no retirement
                 lines[:retire] + [b"WINDOW:FAULT_PID:" + pid(9)] + lines[retire:],  # broker PID

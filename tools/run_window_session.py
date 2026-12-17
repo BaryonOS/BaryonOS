@@ -36,7 +36,8 @@ AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
 ASSIST_FEATURE = "test-window-session-assist"
 ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
-                     for case in ("BROKER", "SELF", "APP", "ABSENT", "INVALID"))
+                     for case in ("BROKER", "SELF", "APP", "ABSENT", "INVALID", "BAD_HANDLE",
+                                  "FOREIGN_CALLER"))
 # The broker is the last boot slot; boot slots get consecutive PIDs from init's.
 # Compile-time asserted as ASSIST_SLOT in kernel/src/m2/m3/window_session.rs.
 ASSIST_SLOT = 8

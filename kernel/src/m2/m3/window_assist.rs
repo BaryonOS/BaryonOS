@@ -9,8 +9,9 @@
 //! 6. The kernel binds the broker, grants it a manifest `ASSIST_READ` and
 //! closes `SESSION_ISSUE`. The compositor holds the only `SESSION_OBSERVE`
 //! (granted again with every group) and checks the broker with `0xD5`. The
-//! kernel judges each outcome and prints booleans only: never the mask, the
-//! broker PID or the session key (C5).
+//! broker, which holds no `SESSION_OBSERVE`, calls `0xD5` once with its own
+//! handle and must be refused. The kernel judges each outcome and prints
+//! booleans only: never the mask, the broker PID or the session key (C5).
 use super::*;
 use capability_core::{
     ASSIST_ACT, ASSIST_READ, MAX_PROCESSES, SESSION_ACTIVE, SESSION_ISSUE, SESSION_OBSERVE,
@@ -21,13 +22,20 @@ const FIXTURE_USER: u64 = 1;
 /// Compositor startup words (boot.rs `AssistLink`).
 const OBSERVE_AT: u64 = 704;
 const BROKER_AT: u64 = 712;
-/// One line per judged `0xD5` case, printed the first time it holds.
-const CASES: [&[u8]; 5] = [
+/// The broker's only handle (slot 1, generation 1), pinned by `manifest`. Its
+/// `0xD5` presents it as the observe handle: a live non-observer handle is
+/// `Type`.
+const BROKER_HANDLE: u64 = 1 << 32 | 1;
+/// One line per judged `0xD5` case, all printed in this order once every case
+/// held: the broker's call races the compositor's.
+const CASES: [&[u8]; 7] = [
     b"WINDOW:ASSIST:BROKER:PASS\n",
     b"WINDOW:ASSIST:SELF:PASS\n",
     b"WINDOW:ASSIST:APP:PASS\n",
     b"WINDOW:ASSIST:ABSENT:PASS\n",
     b"WINDOW:ASSIST:INVALID:PASS\n",
+    b"WINDOW:ASSIST:BAD_HANDLE:PASS\n",
+    b"WINDOW:ASSIST:FOREIGN_CALLER:PASS\n",
 ];
 
 /// The session key, the current compositor's observe handle and the cases
@@ -63,6 +71,7 @@ pub(super) fn manifest(s: &State, e: &mut Engine) {
     let read = e
         .create_assist(broker, ASSIST_READ)
         .unwrap_or_else(|_| fail(b"ASSIST_GRANT"));
+    require(read == BROKER_HANDLE, b"ASSIST_BROKER_HANDLE");
     // N-A6: never derived, delegated or created twice; an unbound app gets none.
     require(
         e.derive(broker, read, ASSIST_READ) == Err(Error::Invalid)
@@ -116,9 +125,19 @@ pub(super) fn verify(s: &State) {
     serial::write(b"WINDOW:ASSIST:MANIFEST:PASS\n");
 }
 
-/// Every dispatched session call. Only the compositor's `0xD5` counts; each
-/// case is judged from the kernel's own process table, broker PID and key,
-/// never from a startup word, and a wrong outcome ends the run.
+/// A refused `0xD5` changed nothing: one observer, the broker's one handle.
+fn untouched(s: &State) -> bool {
+    let e = m4::engine();
+    holders(e, SESSION_OBSERVE) == ((1, 1), s.processes[COMP].pid)
+        && e.process_usage(s.processes[ASSIST_SLOT].pid)
+            .map(|usage| usage.handles)
+            == Ok(1)
+}
+
+/// Every dispatched session call. Only the compositor's and the broker's
+/// `0xD5` count; each case is judged from the kernel's own process table,
+/// broker PID, key and observe handle, never from a startup word, and a wrong
+/// outcome ends the run. A refusal must leave the record unwritten.
 pub(super) fn seen(
     s: &State,
     slot: usize,
@@ -127,15 +146,27 @@ pub(super) fn seen(
     rax: i64,
     record: [u64; 5],
 ) {
-    if slot != COMP || number != session::ASSIST_OF {
+    if number != session::ASSIST_OF || slot != COMP && slot != ASSIST_SLOT {
         return;
     }
     let target = args[1];
     let live = s.processes[..s.amount]
         .iter()
         .any(|p| p.pid == target && p.status != Status::Dead);
-    let (case, ok) = if args[3..] != [0; 3] {
+    let refused = |code: Error| rax == code.code() && record == [0; 5] && untouched(s);
+    let (case, ok) = if slot == ASSIST_SLOT {
+        (6, args[0] == BROKER_HANDLE && refused(Error::Type))
+    } else if args[3..] != [0; 3] {
         (4, rax == Error::Invalid.code())
+    } else if args[0] != state().1 {
+        // F5: only the one forged call (the next, never-issued generation).
+        let forged = state().1.wrapping_add(1 << 32);
+        (
+            5,
+            args[0] == forged
+                && target == s.processes[ASSIST_SLOT].pid
+                && refused(Error::BadHandle),
+        )
     } else if target == s.processes[ASSIST_SLOT].pid {
         (
             0,
@@ -151,9 +182,12 @@ pub(super) fn seen(
         fail(b"ASSIST_QUERY")
     };
     require(ok, b"ASSIST_OUTCOME");
-    if state().2 & 1 << case == 0 {
+    let all = (1 << CASES.len()) - 1;
+    if state().2 != all {
         state().2 |= 1 << case;
-        serial::write(CASES[case]);
+        if state().2 == all {
+            CASES.iter().for_each(|line| serial::write(line));
+        }
     }
 }
 
