@@ -227,6 +227,8 @@ pub extern "C" fn _start() -> ! {
     // on the 64 KiB stack, under every request the process serves.
     let mut service = fresh(epoch, read_only);
     let probe = support::word(216);
+    // No outcome yet: a mount that fails below must not leave stale memory.
+    support::put(224, 0);
     if probe != 0 {
         if foreign_device(probe) {
             service.refuse_format();
