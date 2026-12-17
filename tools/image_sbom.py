@@ -11,8 +11,8 @@ The third-party crates are the per-image link set: `cargo tree -e normal` (as
 tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
 with its kernel feature, and each embedded SDK package with the features its build passes.
 Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
-name and version; a linked crate it does not list stops the SBOM. Fonts, firmware and model
-data are not covered yet (R03 item 2) and the SBOM says so.
+name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
+image is listed; firmware and model data are not covered yet (R03 item 2) and the SBOM says so.
 
 Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
 never uploads, and CI does not publish it.
@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import crate_notices  # noqa: E402
+import package_windows_qemu  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
 
 # Kept equal to the repository SBOM tool's constants by a unit test; not imported, because that tool
@@ -85,6 +86,23 @@ METADATA_KEYS = {"schema_version", "profile", "kernel_feature", "loader_feature"
 MATERIAAL_REPORT_KEYS = {"passed", "native_runtime_performed", "probe_controller", "hid_synthetic_probe"}
 # Kernel-feature families whose user ELFs tools/build.py embeds without recording them in the manifest.
 UNRECORDED_ELF_FAMILIES = ("m3", "m4", "m5", "m6a", "m6b", "m6c")
+# Font data compiled in verbatim (include_bytes! statics): listed when its exact bytes are in an ESP file.
+ASSETS = "ui/graphics/assets"
+# (name, licence, licence text the distributed package must carry: tools/package_windows_qemu.py)
+FONT_ASSETS = {"open-sans-atlas.rle": ("Open Sans 1.10 coverage atlas", "Apache-2.0",
+                                       "ui/graphics/licenses/Apache-2.0.txt"),
+               "inter-atlas.rle": ("Inter 4.001 coverage atlas", "OFL-1.1", "ui/graphics/licenses/OFL-Inter.txt")}
+FIRST_PARTY_ASSETS = {"orbital-icons.a8", "orbital-mark.rgba", "orbital-particles.a8", "orbital-shadow.a8"}
+# Crates whose glyph data carries a licence other than the crate's code licence.
+FONT_DATA_CRATES = {"noto-sans-mono-bitmap": ("OFL-1.1", "ui/native/licenses/NotoSansMono-OFL.txt")}
+
+
+def licence_text(source: str, root: Path) -> tuple[str, str]:
+    """(packaged path, SHA-256) of a font licence text; refuses one the package does not ship."""
+    shipped = dict(package_windows_qemu.GRAPHICS_FILES)
+    if source not in shipped or not (root / source).is_file():
+        raise ImageSbomError(f"font licence text {source} is not in the distributed set")
+    return shipped[source], sha256(root / source)
 
 
 def hashed_paths(value: object, path: tuple = ()):
@@ -142,6 +160,31 @@ def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
     return sorted(found)
 
 
+def read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise ImageSbomError(f"cannot read {path.name}: {error.strerror}") from error
+
+
+def fonts(esp: Path, root: Path) -> list[tuple]:
+    """(asset, name, licence, SHA-256, ESP files holding its exact bytes, licence text) per font in this image;
+    refuses an asset file it cannot classify, so new font data cannot ship unlisted."""
+    # Only provenance metadata is exempt; any other file, JSON included, must be classified.
+    present = sorted(p.name for p in (root / ASSETS).iterdir() if not p.name.endswith("-provenance.json"))
+    unknown = sorted(set(present) - set(FONT_ASSETS) - FIRST_PARTY_ASSETS)
+    if unknown:
+        raise ImageSbomError(f"assets {unknown} are neither a listed font nor first-party artwork")
+    blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
+    found = []
+    for asset, (name, licence, text) in sorted(FONT_ASSETS.items()):
+        data = read(root / ASSETS / asset)
+        hosts = [path for path, blob in blobs.items() if data in blob]
+        if hosts:
+            found.append((asset, name, licence, sha256(root / ASSETS / asset), hosts, licence_text(text, root)))
+    return found
+
+
 def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, str]]:
     def features(key):  # null: tools/build.py builds the default features, without --features
         return ["--features", manifest[key]] if manifest[key] else []
@@ -185,6 +228,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
         image.append((path, expected))
 
     elves = embedded(manifest, root)
+    font_data = fonts(esp, root)
     notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
     licences = {(c["name"], c["version"]): c for c in notices["crates"]}
     linked = link_set(manifest, {package for _, _, package in elves}, root)
@@ -200,15 +244,27 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                     "properties": [{"name": "baryonos:sdk-package", "value": package},
                                    {"name": "baryonos:embedded-in", "value": "kernel.elf"}]}
                    for name, value, package in elves]
+    components += [{"type": "data", "bom-ref": f"font:{asset}", "name": name,
+                    "hashes": [{"alg": "SHA-256", "content": value}],
+                    "licenses": [{"expression": licence}],
+                    "properties": [{"name": "baryonos:source", "value": f"{ASSETS}/{asset}"}]
+                    + [{"name": "baryonos:embedded-in", "value": host} for host in hosts]
+                    + [{"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]}
+                   for asset, name, licence, value, hosts, text in font_data]
     for name, version in sorted(linked):
         entry = licences[(name, version)]
+        font_licence = []
+        if name in FONT_DATA_CRATES:
+            licence, text = FONT_DATA_CRATES[name][0], licence_text(FONT_DATA_CRATES[name][1], root)
+            font_licence = [{"name": "baryonos:font-data-licence", "value": licence},
+                            {"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]
         components.append({
             "type": "library", "bom-ref": f"pkg:cargo/{name}@{version}", "name": name, "version": version,
             "purl": f"pkg:cargo/{name}@{version}",
             # The offered licence, as upstream declares it; the election is a separate J record.
             "licenses": [{"expression": entry["upstream_licence"]}],
             "properties": [{"name": "baryonos:elected-licence", "value": entry["elected"]},
-                           {"name": "baryonos:notice-profile", "value": entry["profile"]}],
+                           {"name": "baryonos:notice-profile", "value": entry["profile"]}] + font_licence,
         })
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
@@ -224,7 +280,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                 {"name": "baryonos:first-party", "value": "first-party code (not listed): the project licence; versions up to cut-off "
                                                           f"{MPL_CUT_OFF} of files in the repository's MPL-2.0 file register keep their "
                                                           "earlier MPL-2.0 grant; that grant is not part of this expression"},
-                {"name": "baryonos:not-covered", "value": "fonts, firmware, model data (R03 item 2)"},
+                {"name": "baryonos:not-covered", "value": "firmware, model data (R03 item 2)"},
             ],
         },
         "components": components,

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "b2a2b8e280b07e1d5aa4a64e28fb40c51d963244",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-s3-assist-leaf",
+  "task": "U04 S3 TEST leaf: native ASSIST_READ query by the compositor through a resident broker (#1309)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49; U04 stays open. A TEST-only window-session profile (test-window-session-assist) starts a resident ASSIST_READ broker; the compositor, holding SESSION_OBSERVE, queries it once through 0xD5 and the kernel judges every outcome (broker, self, app, absent, invalid, forged-handle and foreign-caller cases), refuses 0xD0/0xD1 from that handle with NoSys and requires the refusals in its retire check. Product compositors never decode the assist link and refuse any nonzero word from 704 on. Local native evidence only: the assist leaf passed with raw exit 0 and all assist markers in order on the merged head, and the keylock and net product profiles build. Two AI security reviews approved with findings. Open, not claimed: derivable broker PID (C5), LOCK does not revoke the grant (ADR item 9/C4, N-A5, N-A8a), the fixture Active session is not the ADR item 6 pre-login record, no hosted leg for the leaf or the assist-link host test."
+}

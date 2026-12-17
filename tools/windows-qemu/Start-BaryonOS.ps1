@@ -55,7 +55,7 @@ if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -isnot [string] 
 $viewer = $manifest.kernel_feature -ceq "native-window-session-apps"
 $expectedProcesses = if ($viewer) { 12 } elseif ($network) { 9 } else { 8 }
 if ($windowSession -and (
-    $manifest.loader_feature -ne "desktop-mode" -or
+    $manifest.loader_feature -cne $(if ($network) { "desktop-product" } else { "desktop-mode" }) -or
     $manifest.session.classification -ne "public-workspace-research" -or
     $manifest.session.authentication_integrated -isnot [bool] -or
     $manifest.session.authentication_integrated -ne $false -or
@@ -149,7 +149,7 @@ try {
         "-display", "sdl",
         "-monitor", "none",
         "-serial", "file:state/serial.txt",
-        "-device", "VGA,vgamem_mb=16,romfile=",
+        "-device", "VGA,vgamem_mb=4,romfile=",
         "-object", "rng-builtin,id=rng0",
         "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
         "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",

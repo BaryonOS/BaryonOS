@@ -73,7 +73,83 @@ mod rt {
                 fail(88);
             }
         }
+        if observer_case() != 0
+            && word(352) == 0
+            && matches!((number, word(192)), (0x42, 2) | (0x43, 3))
+        {
+            return observer_mutation(number, args);
+        }
         super::raw_rt::call(number, args)
+    }
+
+    /// #1305 negative observer cases, injected by the catalog service only.
+    fn observer_case() -> u64 {
+        if word(0) == 0 && (16..=21).contains(&word(112)) {
+            word(112)
+        } else {
+            0
+        }
+    }
+    fn reject(number: u64, args: [u64; 6], code: i64, id: u64) {
+        if super::raw_rt::call(number, args) != (code, 0) {
+            fail(id);
+        }
+    }
+    // The first mutation record's own WRITE (word 192 == 2) or FLUSH (3):
+    // injected calls run beside that live request and must not disturb it.
+    fn observer_mutation(number: u64, args: [u64; 6]) -> (i64, u64) {
+        let result = super::raw_rt::call(number, args);
+        if result.0 != 0 || result.1 == 0 {
+            fail(100);
+        }
+        let (cap, ticket) = (args[0], result.1);
+        match (observer_case(), number) {
+            (17, 0x42) => put(344, args[1]),
+            (19, _) => reject(number, args, -8, 101),
+            (20, 0x42) => {
+                reject(0x42, [cap, args[1], args[2], 512, 1, 0], -1, 102);
+                reject(0x42, [cap, args[1], args[2], 511, 0, 0], -11, 103);
+                reject(0x43, [cap, 1, 0, 0, 0, 0], -1, 104);
+            }
+            (21, 0x42) => {
+                reject(0x41, [cap, ticket, OUT, 319, 0, 0], -11, 105);
+                reject(0x41, [cap, ticket, OUT, 320, 0, 1], -1, 106);
+                reject(0x41, [cap, ticket + 1, OUT, 320, 0, 0], -1, 107);
+            }
+            _ => {}
+        }
+        if number == 0x43 {
+            put(352, 1);
+        }
+        result
+    }
+    // Before any request (order) or after the first mutation completed
+    // (repeat): no client request is active, so the observer must deny.
+    fn observer_idle() {
+        let case = observer_case();
+        if !matches!(case, 16..=18) || word(320) != 0 || case != 16 && word(352) == 0 {
+            return;
+        }
+        for _ in 0..LIMIT {
+            if word(256) == 1 {
+                break;
+            }
+            yield_now();
+        }
+        if word(256) != 1 {
+            fail(108);
+        }
+        let block = word(48);
+        let flush = [block, 0, 0, 0, 0, 0];
+        match case {
+            16 => {
+                reject(0x43, flush, -1, 109);
+                reject(0x42, [block, 0, SECTOR, 512, 0, 0], -1, 110);
+            }
+            17 => reject(0x42, [block, word(344), SECTOR, 512, 0, 0], -1, 111),
+            _ => reject(0x43, flush, -1, 112),
+        }
+        put(320, 1);
     }
 
     pub fn receive(endpoint: u64) -> Option<Message> {
@@ -96,6 +172,7 @@ mod rt {
             }
             put(320, 1);
         }
+        observer_idle();
         super::raw_rt::receive(endpoint)
     }
 }

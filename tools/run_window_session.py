@@ -33,6 +33,14 @@ FEATURE = "native-window-session-probe"
 KEYLOCK_FEATURE = "native-window-session-keylock"
 AUTH_FEATURE = "native-window-session-auth"
 AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
+# U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
+ASSIST_FEATURE = "test-window-session-assist"
+ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
+                     for case in ("BROKER", "SELF", "APP", "ABSENT", "INVALID", "BAD_HANDLE",
+                                  "FOREIGN_CALLER"))
+# The broker is the last boot slot; boot slots get consecutive PIDs from init's.
+# Compile-time asserted as ASSIST_SLOT in kernel/src/m2/m3/window_session.rs.
+ASSIST_SLOT = 8
 XHCI_SESSION_FEATURE = "session-xhci-hid"
 READONLY_FEATURE = window_library.READONLY_FEATURE
 READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
@@ -454,6 +462,18 @@ def serial(path: Path) -> bytes:
     return raw
 
 
+def keyboard_only_inputs(trace: list) -> bool:
+    """U04: every QMP input request was a key event, and there was at least one."""
+    inputs = [entry["request"] for entry in trace
+              if entry["request"].get("execute") in ("send-key", "input-send-event")]
+    def keys_only(request):
+        arguments = request.get("arguments", {})
+        if request["execute"] == "send-key":
+            return bool(arguments.get("keys")) and all(k.get("type") == "qcode" for k in arguments["keys"])
+        return bool(arguments.get("events")) and all(e.get("type") == "key" for e in arguments["events"])
+    return bool(inputs) and all(keys_only(r) for r in inputs)
+
+
 def snapshots(raw: bytes, role: str) -> list[dict]:
     if role not in SNAPSHOT_FIELDS:
         raise ValueError("Unknown native role")
@@ -549,6 +569,29 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
         raise ValueError("Missing, repeated or out-of-order AUTH epoch query")
 
 
+def check_assist_shutdown(raw: bytes, status: int) -> None:
+    """Require every kernel-judged 0xD5 case before LOCK and the broker's end by
+    session retirement before cleanup. Never the mask, key or broker PID (C5)."""
+    check_keylock_shutdown(raw, status)
+    lines = raw.split(b"\n")[:-1]
+    expected = (b"WINDOW:MANIFEST:PASS", b"WINDOW:ASSIST:MANIFEST:PASS", *ASSIST_CASES,
+                b"SYSTEM:LOCK:LOCKED", b"WINDOW:ASSIST:RETIRE:PASS", b"WINDOW:CLEANUP:PASS")
+    if tuple(line for line in lines if line in expected) != expected:
+        raise ValueError("Missing, repeated or out-of-order ASSIST evidence")
+    init = set(numbers(raw, "WINDOW:INIT_PID"))
+    if len(init) != 1:
+        raise ValueError("The boot PID order cannot be derived")
+    broker = init.pop() + ASSIST_SLOT
+    after = lines[lines.index(b"WINDOW:MANIFEST:PASS") + 1:]
+    for line in after:
+        named = re.fullmatch(rb"[A-Z0-9_:]*PID:([0-9]{20})", line)
+        resource = line.split(b":") if line.startswith(b"RES:") else []
+        if (named and int(named[1]) == broker
+                or len(resource) > 5 and (resource[4] == str(ASSIST_SLOT).encode()
+                                          or resource[5] == str(broker).encode())):
+            raise ValueError("The ASSIST broker PID reached the serial log")
+
+
 def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
     switcher_geometry(scale)
     manifest = load_json(private_path(BUILD / "manifest.json", regular=True))
@@ -557,7 +600,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
-    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE):
+    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE, ASSIST_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
         loader = "desktop-mode"
@@ -573,7 +616,8 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                          f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
-    expected_apps = NAMES | {"window-auth"} if feature == AUTH_FEATURE else NAMES
+    expected_apps = (NAMES | {"window-auth"} if feature == AUTH_FEATURE else
+                     NAMES | {"window-assist"} if feature == ASSIST_FEATURE else NAMES)
     if len(apps) != len(expected_apps) or {a["name"] for a in apps} != expected_apps:
         raise ValueError("Wrong native app set")
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
@@ -610,10 +654,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
-        auth_shutdown: bool = False) -> dict:
-    if auth_shutdown and keylock_shutdown:
+        auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
+        foreign_marked: bool = False) -> dict:
+    if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
+                                     or xhci_session or readonly or library
+                                     or keylock_shutdown or auth_shutdown or assist_shutdown):
+        raise ValueError("--foreign-disk is a plain smoke leg with a known foreign signature")
+    if foreign_marked and foreign_disk is None:
+        raise ValueError("--foreign-marked needs --foreign-disk")
+    if keylock_shutdown + auth_shutdown + assist_shutdown > 1:
         raise ValueError("Choose exactly one shutdown profile")
-    keylock_shutdown = keylock_shutdown or auth_shutdown
+    keylock_shutdown = keylock_shutdown or auth_shutdown or assist_shutdown
     limit = max_harness_timeout(scale, clipboard, workspace)
     if not 30 <= timeout <= limit:
         raise ValueError(f"Timeout must be bounded 30..{limit} seconds at scale {scale} for this mode")
@@ -649,7 +700,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (AUTH_FEATURE if auth_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
@@ -676,7 +727,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
     if parent is None:
-        volume_disk.create_image(directory / "volume.img", "empty")
+        volume_disk.create_image(directory / "volume.img", foreign_disk or "empty")
+        if foreign_marked:
+            # A Baryon volume that a foreign tool later stamped: ours, so it must serve.
+            with (directory / "volume.img").open("r+b") as image:
+                image.seek(volume_disk.FIRST * volume_disk.SECTOR)
+                image.write(volume_disk.format_marker())
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
@@ -706,7 +762,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   leaf_loss_requested=leaf_loss, leaf_loss_gate=False,
                   document_tools_gate=False, document_menu_gate=False, pointer_leave_gate=False,
                   app_high_contrast_gate=False,
-                  keyboard_window_move_gate=False,
+                  keyboard_window_move_gate=False, keyboard_only_task_gate=False,
                   notification_panel_gate=False,
                   window_states_gate=False,
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -925,6 +981,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("calculator", 4)
                 if comp(observed_serial()).get("FOCUSED") != 1:
                     raise ValueError("Search did not activate the correct native app")
+                # U04 keyboard-only task: compute in the app that search launched.
+                computed = (snapshots(observed_serial(), "CALCULATOR") or [{}])[-1].get("EVALUATIONS", 0) + 1
+                for code in ("7", "slash", "2", "ret"):
+                    shell_key(code)
+                observe("keyboard-only calculation", lambda raw: (snapshots(raw, "CALCULATOR") or [{}])[-1].get(
+                    "EVALUATIONS") == computed and snapshots(raw, "CALCULATOR")[-1].get("ANSWER_LOW") == 3_500_000_000)
                 shell_key("compose"); shell_page("session-menu", 7)
                 shell_key("tab"); shell_key("tab"); shell_key("ret"); shell_page("settings", 6)
                 shell_key("esc"); shell_page("desktop-again", 4)
@@ -959,11 +1021,30 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 control.command("quit")
             elif keylock_shutdown:
                 raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK")
-                              and (not auth_shutdown or AUTH_QUERY + b"\n" in raw))
+                              and (not auth_shutdown or AUTH_QUERY + b"\n" in raw)
+                              and (not assist_shutdown or all(case + b"\n" in raw for case in ASSIST_CASES)))
                 if b"SYSTEM:LOCK:LOCKED" in raw or b"POWER:S5:WRITE" in raw:
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
+                if foreign_disk and foreign_marked:
+                    # The volume serves the marked scope as ours (probe outcome 0).
+                    observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
+                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True}
+                elif foreign_disk:
+                    # #1209: the volume serves, saw the signature, and its mount
+                    # submitted no write or flush. The kernel keeps requiring that
+                    # on every poll, so three more snapshots must pass before quit;
+                    # the image is compared after exit.
+                    pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
+                    raw = observe("foreign refusal", lambda raw: pass_line in raw)
+                    if (numbers(raw, "WINDOW:VOLUME:FOREIGN") != [1]
+                            or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
+                            or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
+                        raise ValueError("Foreign device report is not a single zero-write refusal")
+                    raw = observe("foreign refusal held", lambda raw: raw.count(
+                        b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
+                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1745,11 +1826,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             elif session_route:
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
                     raise ValueError("Public session route did not shut down with verified cleanup")
-                report["session_route_gate"] = True
+                if not keyboard_only_inputs(control.trace):
+                    raise ValueError("The keyboard-only route sent a pointer event")
+                report["session_route_gate"] = report["keyboard_only_task_gate"] = True
             elif keylock_shutdown:
                 if auth_shutdown:
                     check_auth_shutdown(raw, process.returncode)
                     report["auth_epoch_query"] = True
+                elif assist_shutdown:
+                    check_assist_shutdown(raw, process.returncode)
+                    report["assist_query"] = True
                 else:
                     check_keylock_shutdown(raw, process.returncode)
                 report["keylock_shutdown"] = True
@@ -1769,6 +1855,21 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if numbers(raw, "WINDOW:FAULT_SLOT") != [4] or numbers(raw, "WINDOW:FAULT_VECTOR") != [6] or numbers(raw, "WINDOW:RESTARTS") != [1]:
                         raise ValueError("Wrong actual fault/restart")
                     report["disk_oracle"] = disk_oracle(private_path(directory / "volume.img", regular=True).read_bytes())
+            if foreign_disk and foreign_marked:
+                image = private_path(directory / "volume.img", regular=True).read_bytes()
+                if any(image[s * volume_disk.SECTOR + o:s * volume_disk.SECTOR + o + len(m)] != m
+                       for s, o, m in volume_disk.FOREIGN_SIGNATURES[foreign_disk]):
+                    raise ValueError("Foreign signature changed on the marked volume")
+                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:FOREIGN") != [0]:
+                    raise ValueError("Marked volume was refused as foreign")
+                report["foreign_disk"]["signature_kept"] = True
+            elif foreign_disk:
+                expected = bytearray(volume_disk.empty_image_bytes())
+                for sector, offset, magic in volume_disk.FOREIGN_SIGNATURES[foreign_disk]:
+                    expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
+                if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
+                    raise ValueError("Foreign disk image changed")
+                report["foreign_disk"]["image_unchanged"] = True
             current_manifest = validate_build(frozen, feature, scale)
             if source_hash() != frozen or current_manifest != manifest or sha256(qemu) != qemu_hash:
                 raise ValueError("Source/build/QEMU changed during run")
@@ -1847,8 +1948,14 @@ if __name__ == "__main__":
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--foreign-disk", choices=sorted(volume_disk.FOREIGN_SIGNATURES),
+                        help="With --smoke-only: a disk with this signature in sectors 0-2; the volume must not write it (#1209)")
+    parser.add_argument("--foreign-marked", action="store_true",
+                        help="With --foreign-disk: the scope also carries the Baryon format marker; the volume must serve")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
+    parser.add_argument("--assist-shutdown", action="store_true",
+                        help="With --smoke-only, require the kernel-judged 0xD5 ASSIST cases and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
                         help="With --smoke-only, require LOCK and F10 guest shutdown in native-window-session-keylock")
     parser.add_argument("--recovery-handshake-only", action="store_true")
@@ -1871,6 +1978,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.leaf_loss and not args.workspace:
         parser.error("--leaf-loss needs --workspace")
+    if args.foreign_marked and args.foreign_disk is None:
+        parser.error("--foreign-marked needs --foreign-disk")
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,
@@ -1883,4 +1992,6 @@ if __name__ == "__main__":
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
                             xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
-                            auth_shutdown=args.auth_shutdown)["passed"] else 1)
+                            auth_shutdown=args.auth_shutdown,
+                            assist_shutdown=args.assist_shutdown,
+                            foreign_disk=args.foreign_disk, foreign_marked=args.foreign_marked)["passed"] else 1)

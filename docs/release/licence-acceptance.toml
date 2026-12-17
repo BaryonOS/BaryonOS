@@ -1,0 +1,119 @@
+# Acceptance cases LIC-17 to LIC-34 of the device-licence ADR (pull request #1196), prepared
+# by CI before a licence service exists. PREPARATION, NOT EVIDENCE: no row here has run, and
+# no criterion or score depends on this file. Checked by tools/tests/test_licence_acceptance.py.
+#
+# Owner decision T-1b of 17 December 2026: degraded operation (TEMPORARILY_UNVERIFIABLE)
+# ends at 100 degraded boots or 30 calendar days since the last VALID check, whichever comes
+# first. These are the harness defaults; runs may inject smaller values for speed.
+# Owner decision T-1c of 17 December 2026 accepts the ADR for implementation and CI
+# acceptance testing (technical design approval only, not final legal approval).
+# Rows follow the ADR acceptance table at #1196 head 9e0c9b7bd (LIC-33 and LIC-34 included).
+schema_version = 1
+
+[parameters]
+max_degraded_boots = 100
+max_degraded_days = 30
+
+# Owner T-1b conditions. Each one must name at least one existing row.
+[conditions]
+first_limit_wins = ["LIC-18"]
+prior_valid_and_technical_only = ["LIC-17", "LIC-19", "LIC-20", "LIC-26", "LIC-31"]
+invalid_never_eligible = ["LIC-19", "LIC-21", "LIC-26"]
+survives_reboot_and_rollback = ["LIC-25", "LIC-32"]
+survives_reinstallation = ["LIC-33"]
+no_extension_by_clock_or_failures = ["LIC-18", "LIC-31", "LIC-34"]
+recovery_only_until_restored = ["LIC-23", "LIC-34"]
+perpetual_no_expiry = ["LIC-22"]
+no_mandatory_online = ["LIC-28", "LIC-34"]
+free_recovery = ["LIC-34"]
+
+# fault: what the harness injects. outcome: the expected licence state after it.
+[[case]]
+id = "LIC-17"
+fault = "swtpm stopped or removed, or a TPM command error or timeout, after a VALID boot"
+outcome = "TEMPORARILY_UNVERIFIABLE"
+
+[[case]]
+id = "LIC-18"
+fault = "degraded boots up to the boot limit, and the clock moved past the day limit, back and forward"
+outcome = "RECOVERY"
+
+[[case]]
+id = "LIC-19"
+fault = "forged signature, revoked key, edition mismatch, swtpm and SMBIOS replaced, deterministic key mismatch"
+outcome = "INVALID"
+
+[[case]]
+id = "LIC-20"
+fault = "fault injection on every TPM command, and every invalid input with a working TPM"
+outcome = "SEPARATED"
+
+[[case]]
+id = "LIC-21"
+fault = "licence file deleted on an installed system"
+outcome = "INVALID"
+
+[[case]]
+id = "LIC-22"
+fault = "clock decades ahead with a working TPM"
+outcome = "VALID"
+
+[[case]]
+id = "LIC-23"
+fault = "degraded state past its bound"
+outcome = "RECOVERY"
+
+[[case]]
+id = "LIC-24"
+fault = "Security Floor negatives in every licence state"
+outcome = "FLOOR_HOLDS"
+
+[[case]]
+id = "LIC-25"
+fault = "older binding record or whole disk image restored after degraded boots; guest killed before the anchor write"
+outcome = "TEMPORARILY_UNVERIFIABLE"
+
+[[case]]
+id = "LIC-26"
+fault = "swtpm removed and SMBIOS fields changed"
+outcome = "INVALID"
+
+[[case]]
+id = "LIC-27"
+fault = "one or both binding-record copies corrupted"
+outcome = "VALID"
+
+[[case]]
+id = "LIC-28"
+fault = "image on a new blank disk, same swtpm, no network, licence re-imported"
+outcome = "VALID"
+
+[[case]]
+id = "LIC-29"
+fault = "OVMF_VARS cleared together with an older disk image, repeated at least three times; records how many further periods each reset grants (at most one full period each) and whether they renew repeatedly; a control run with the current disk image and no older image must not restart the period (documented limit, not a defence)"
+outcome = "LIMIT_RECORDED"
+
+[[case]]
+id = "LIC-30"
+fault = "seller's LK public key revoked by a signed update"
+outcome = "RECOVERY"
+
+[[case]]
+id = "LIC-31"
+fault = "LK signature corrupted on every attempt while the TPM works"
+outcome = "TEMPORARILY_UNVERIFIABLE"
+
+[[case]]
+id = "LIC-32"
+fault = "UEFI variable write fault, stale read-back, power cut before the write"
+outcome = "RECOVERY"
+
+[[case]]
+id = "LIC-33"
+fault = "reinstallation onto a blank disk while degraded, same OVMF_VARS, licence re-imported"
+outcome = "TEMPORARILY_UNVERIFIABLE"
+
+[[case]]
+id = "LIC-34"
+fault = "swtpm restored in recovery with no network; alternating absent and failing TPM before that"
+outcome = "VALID"

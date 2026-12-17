@@ -134,7 +134,9 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
         raise ValueError("Build path must be a real directory")
     manifest = load_json(build / "manifest.json", "build manifest")
     window_session = manifest.get("kernel_feature") in WINDOW_PROFILES
-    expected_loader = "desktop-mode" if window_session else "framebuffer"
+    # #1209 slice 1: the product profiles (net, apps) carry the adaptive loader.
+    expected_loader = (("desktop-product" if manifest.get("kernel_feature") in NETWORK_PROFILES else "desktop-mode")
+                       if window_session else "framebuffer")
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
     if manifest.get("kernel_feature") == WINDOW_APPS_PROFILE:
         names += EXTRA_APP_NAMES

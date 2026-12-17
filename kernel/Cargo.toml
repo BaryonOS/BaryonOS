@@ -366,6 +366,10 @@ native-system-lock = ["native-system-power", "keyring-lock-core"]
 # Internal gate shared by the standalone S5 profile and the window init.
 keyring-lock-core = ["native-system"]
 native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
+# U04 S3 (#1309): TEST leaf. A FIXTURE session (INIT issuer) binds the resident
+# `window-assist` broker with a manifest ASSIST_READ; the compositor is the
+# single SESSION_OBSERVE holder and checks the broker with 0xD5 assist_of.
+test-window-session-assist = ["native-window-session-keylock"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.
@@ -584,6 +588,12 @@ test-m6b-flush-timeout = ["milestone-m6b"]
 test-m6b-reset-timeout = ["milestone-m6b"]
 test-m6b-write-poll-limit = ["milestone-m6b"]
 test-m6b-flush-poll-limit = ["milestone-m6b"]
+test-m6b-observer-order = ["milestone-m6b"]
+test-m6b-observer-repeat-write = ["milestone-m6b"]
+test-m6b-observer-repeat-flush = ["milestone-m6b"]
+test-m6b-observer-busy = ["milestone-m6b"]
+test-m6b-observer-abi = ["milestone-m6b"]
+test-m6b-observer-get-abi = ["milestone-m6b"]
 
 milestone-m6c = ["milestone-m6b", "dep:catalog-core"]
 test-m6c-recover = ["milestone-m6c"]
@@ -601,6 +611,12 @@ test-m6c-reset-timeout = ["milestone-m6c"]
 test-m6c-bad-descriptor = ["milestone-m6c"]
 test-m6c-used-write = ["milestone-m6c"]
 test-m6c-used-flush = ["milestone-m6c"]
+test-m6c-observer-order = ["milestone-m6c"]
+test-m6c-observer-repeat-write = ["milestone-m6c"]
+test-m6c-observer-repeat-flush = ["milestone-m6c"]
+test-m6c-observer-busy = ["milestone-m6c"]
+test-m6c-observer-abi = ["milestone-m6c"]
+test-m6c-observer-get-abi = ["milestone-m6c"]
 
 # M6e/S04-S05 scalable volume: separate service/app ELFs, generic broker.
 native-volume = ["milestone-m6a"]

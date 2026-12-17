@@ -387,6 +387,21 @@ class VolumeOracleTests(unittest.TestCase):
         for bad in (b"", b".", b"..", b"a/b", b"a\\b", b"\x00", "x\u202ey".encode(), b"\xff", b"a" * 33):
             self.assertFalse(vd.valid_name(bad))
 
+    def test_foreign_variants_add_only_their_signature(self):
+        # #1209: each fixture is the empty image plus its magic, and the LVM2
+        # fixtures cover every head sector volume_core::foreign probes (0 to 3).
+        with tempfile.TemporaryDirectory() as directory:
+            for variant, signature in vd.FOREIGN_SIGNATURES.items():
+                path = Path(directory) / f"{variant}.img"
+                vd.create_image(path, variant)
+                expected = bytearray(vd.empty_image_bytes())
+                for sector, offset, magic in signature:
+                    expected[sector * vd.SECTOR + offset:sector * vd.SECTOR + offset + len(magic)] = magic
+                self.assertEqual(path.read_bytes(), bytes(expected), variant)
+        lvm2 = {sector for name, signature in vd.FOREIGN_SIGNATURES.items() if name.startswith("lvm2")
+                for sector, offset, magic in signature if (offset, magic) == (0, b"LABELONE")}
+        self.assertEqual(lvm2, {0, 1, 2, 3})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -808,7 +808,7 @@ impl Paging {
         executable: bool,
         user: bool,
     ) {
-        assert!(va != 0 && va < 0x80000000 && va % PAGE == 0 && pa % PAGE == 0);
+        assert!(va != 0 && va < 0x80000000 && va.is_multiple_of(PAGE) && pa.is_multiple_of(PAGE));
         // PS-4 (step 5e): the kernel half is exactly PDPT entry 0, which every
         // fixture space shares by pointer; it never gains an entry a space misses.
         #[cfg(feature = "native-smp")]

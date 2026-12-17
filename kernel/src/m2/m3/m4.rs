@@ -354,18 +354,51 @@ fn capless_ipc_will_succeed(state: &State, slot: usize, number: u64, args: [u64;
     }
 }
 
+/// An empty receive can only return Again after the same authority and full
+/// usercopy checks as dispatch. All other failures retain the exact snapshot.
+/// The snapshot fixture must still exercise the full failure oracle.
+fn empty_receive_will_again(
+    state: &State,
+    slot: usize,
+    number: u64,
+    args: [u64; 6],
+) -> Option<(CopyPlan, [u8; 320])> {
+    if number != 0x21
+        || args[2] != 320
+        || args[3..].iter().any(|arg| *arg != 0)
+        || cfg!(feature = "test-m4-snapshot")
+    {
+        return None;
+    }
+    let pid = state.processes[slot].pid;
+    if !matches!(engine().endpoint_queue_ready(pid, args[0], RECV), Ok(false)) {
+        return None;
+    }
+    let readable = plan(state, slot, args[1], 320, false).ok()?;
+    let output_before = read_plan(&readable);
+    plan(state, slot, args[1], 320, true).ok()?;
+    Some((readable, output_before))
+}
+
 pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
     // R3-6: validation, engine commit and both copies share one address-space
     // lease. Buffered IPC retains no sender user mapping for the receiver.
     #[cfg(feature = "native-smp-m3")]
     let _address = super::ASPACE[slot].lock_irqsave();
-    let proven_success = capless_ipc_will_succeed(state, slot, number, args);
-    let before = (!proven_success).then(observe_authority);
+    let fast_again = empty_receive_will_again(state, slot, number, args);
+    let proven_again = fast_again.is_some();
+    let proven_success = !proven_again && capless_ipc_will_succeed(state, slot, number, args);
+    let before = (!proven_again && !proven_success).then(observe_authority);
     // On cross-page failure retain evidence for every readable output-prefix
     // byte, including a read-only second page. Nothing is copied to output yet.
-    let mut output_before = None;
-    let result = dispatch(state, slot, number, args, &mut output_before);
+    let mut output_before = fast_again;
+    let result = if proven_again {
+        Err(Error::Again)
+    } else {
+        dispatch(state, slot, number, args, &mut output_before)
+    };
     let unchanged = result.is_ok()
+        || proven_again
         || before
             .as_ref()
             .is_some_and(AuthorityObservation::matches_current);
@@ -809,6 +842,24 @@ mod acceptance {
             1 => {
                 let original = read_plan(&plan(s, 0, MSG, 320, false).unwrap());
                 write_plan(&plan(s, 0, MSG + 1, 320, true).unwrap(), &original);
+                // The empty queue must not hide a readable RW-to-RO output Fault.
+                let cross_page = OUT + PAGE - 160;
+                assert!(plan(s, 0, cross_page, 320, false).is_ok());
+                assert!(matches!(
+                    plan(s, 0, cross_page, 320, true),
+                    Err(Error::Fault)
+                ));
+                a.call(s, 0x21, main, cross_page, 320, -3, 0, 0);
+                a.check(s, cross_page, 0xa5a5a5a5a5a5a5a5);
+                a.check(s, OUT + PAGE - 8, 0xa5a5a5a5a5a5a5a5);
+                // Unmapped, read-only text and RW-to-unmapped outputs also Fault.
+                for pointer in [0, text_start(), STACK_END - 160] {
+                    a.call(s, 0x21, main, pointer, 320, -3, 0, 0);
+                }
+                a.call(s, 0x21, main, OUT + 1, 320, -8, 0, 0);
+                a.row(s, 0x21, [main, OUT + 1, 320, 1, 0, 0], -1, 0, 0);
+                a.call(s, 0x21, main, OUT + 1, 319, -11, 0, 0);
+                a.call(s, 0x21, aux, OUT + 1, 320, -5, 0, 0);
                 a.call(s, 0x20, main, MSG + 1, 320, 0, 0, 0);
                 for pointer in [
                     0,
@@ -880,6 +931,9 @@ mod acceptance {
                 let derived = a.call(s, 0x11, main, 1, 0, 0, 0, 64);
                 a.call(s, 0x10, derived as u64, 0, 0, 0, 0, 1);
                 a.call(s, 0x20, derived as u64, MSG, 320, -4, 0, 1);
+                // Empty queue: closed and invalid handles keep BadHandle.
+                a.call(s, 0x21, derived as u64, OUT, 320, -4, 0, 1);
+                a.call(s, 0x21, 0, OUT, 320, -4, 0, 0);
                 let fresh = a.call(s, 0x11, main, 1, 0, 0, 0, 64);
                 a.call(s, 0x20, derived as u64, MSG, 320, -4, 0, 1);
                 a.call(s, 0x20, fresh as u64, MSG, 320, 0, 0, 1);
@@ -895,6 +949,8 @@ mod acceptance {
                 a.call(s, 0x20, no_rights as u64, MSG, 320, -5, 0, 1);
                 a.call(s, 0x11, main, 32, 0, -1, 0, 0);
                 let send_only = a.call(s, 0x11, main, 1, 0, 0, 0, 64);
+                // Empty queue: an own endpoint without RECV keeps Access.
+                a.call(s, 0x21, send_only as u64, OUT, 320, -5, 0, 1);
                 a.call(s, 0x11, send_only as u64, 31, 0, -5, 0, 1);
                 let limited = a.call(s, 0x11, main, 5, 0, 0, 0, 64);
                 a.call(s, 0x11, limited as u64, 31, 0, -5, 0, 1);
@@ -913,8 +969,10 @@ mod acceptance {
             6 => {
                 message(s, 0, true, main);
                 message(s, 1, true, 0);
+                let stale = a.call(s, 0x11, main, 31, 0, 0, 0, 64);
                 a.call(s, 0x20, aux, MSG, 320, 0, 0, 0);
                 a.call(s, 0x12, main, 0, 0, 0, 0, 0);
+                a.call(s, 0x21, stale as u64, OUT, 320, -10, 0, 1);
                 a.wait(s, 1);
                 a.call(s, 0x20, aux, MSG, 320, 0, 0, 0);
                 a.wait(s, 2);
@@ -1072,7 +1130,15 @@ mod acceptance {
                 assert_eq!(read_word(s.processes[2].physical(OUT + 64)), 0x44434241);
             }
             1 => {
-                assert!(e.errors[3] >= 13 && e.send[0] >= 3 && e.recv[0] >= 3);
+                assert!(
+                    e.errors[3] >= 17
+                        && e.errors[1] >= 1
+                        && e.errors[11] >= 1
+                        && e.errors[5] >= 1
+                        && e.again[0] >= 1
+                        && e.send[0] >= 3
+                        && e.recv[0] >= 3
+                );
                 assert_eq!(read_word(s.processes[0].physical(OUT + 65)), 0);
             }
             2 => {
@@ -1085,7 +1151,7 @@ mod acceptance {
             }
             4 => {
                 assert!(
-                    e.errors[4] >= 5
+                    e.errors[4] >= 7
                         && e.derive[0] >= 2
                         && e.close[0] >= 1
                         && e.send[0] >= 2
@@ -1093,16 +1159,17 @@ mod acceptance {
                 );
             }
             5 => {
-                assert!(e.errors[5] >= 6 && e.errors[1] >= 1 && e.send[0] >= 1 && e.recv[0] >= 1);
+                assert!(e.errors[5] >= 7 && e.errors[1] >= 1 && e.send[0] >= 1 && e.recv[0] >= 1);
             }
             6 => {
                 assert!(
                     e.revoke[0] >= 2
+                        && e.derive[0] >= 1
                         && e.send[0] >= 2
                         && e.recv[1] >= 1
                         && e.send[1] >= 1
                         && e.recv[2] >= 1
-                        && e.errors[10] >= 2
+                        && e.errors[10] >= 3
                         && e.again[1] >= 1
                 );
                 for slot in [1, 2] {

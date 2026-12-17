@@ -2907,6 +2907,20 @@ impl Damage {
 mod tests {
     use super::*;
     #[test]
+    fn full_hd_at_scale_one_holds_every_app_count() {
+        // #1209 slice 1: the product may now select 1920x1080 at scale 1, a
+        // logical desktop the hidpi profile (logical 960x540) never laid out.
+        // Every app count a window slot exists for (the apps image ships five).
+        for apps in 2..=crate::apps::APP_SLOTS.len() {
+            let epochs: [u64; crate::apps::MAX_APPS] = core::array::from_fn(|i| i as u64 + 1);
+            assert!(
+                Scene::with_apps(1920, 1080, 1, &epochs[..apps]).is_ok(),
+                "{apps} apps refused at 1920x1080 scale 1"
+            );
+        }
+    }
+
+    #[test]
     fn bounded_backing_at_both_actual_scales() {
         for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2), (1920, 1080, 1)] {
             let scene = Scene::new(w, h, s, [1, 2]).unwrap();

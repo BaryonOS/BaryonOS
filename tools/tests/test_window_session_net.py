@@ -26,7 +26,9 @@ def record(**fields: int) -> bytes:
 TPM_CHECKS = b"TPMCRB:BOUNDS:PASS\nTPMCRB:MAPPING:PASS\n"
 TPM_ABSENT = TPM_CHECKS + b"TPMCRB:ABSENT\n"
 # Every product fixture boots without a TPM unless a test attaches one.
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT
+DESKTOP_MODE = (b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
+                b"WINDOW:SCALE:00000000000000000001\n")
+MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + TPM_ABSENT
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
           b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
@@ -63,6 +65,43 @@ class Verdict(unittest.TestCase):
             with self.subTest(markers=markers):
                 self.assertFalse(runner.evaluate_product("default", base + markers)[0])
         self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
+
+    def test_product_requires_exactly_the_desktop_display_mode(self):
+        tail = b"WINDOW:SCALE:00000000000000000001\nNET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
+        for modes in (b"", b"WINDOW:DISPLAY:WIDTH:00000000000000000800\nWINDOW:DISPLAY:HEIGHT:00000000000000000600\n", b"WINDOW:DISPLAY:WIDTH:00000000000000001920\nWINDOW:DISPLAY:HEIGHT:00000000000000001080\n",
+                      DESKTOP_MODE * 2, b"WINDOW:DISPLAY:WIDTH:00000000000000001280\n",
+                      DESKTOP_MODE + b"WINDOW:DISPLAY:HEIGHT:00000000000000000720\n"):
+            with self.subTest(modes=modes):
+                self.assertFalse(runner.evaluate_product("default", modes + tail)[0])
+        self.assertEqual(runner.evaluate_product("default", b"WINDOW:DISPLAY:WIDTH:00000000000000001280\r\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\r\n" + tail),
+                         (True, None))
+        interleaved = b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nCPU1:LINE\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
+        self.assertEqual(runner.evaluate_product("default", interleaved + tail), (True, None))
+
+    def test_display_memory_pins_the_one_mode_and_never_the_scale(self):
+        # #1209 slice 1: each VGA memory size admits exactly its own mode, always at scale 1.
+        tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
+        lines = {mode: b"WINDOW:DISPLAY:WIDTH:%020d\nWINDOW:DISPLAY:HEIGHT:%020d\n" % mode
+                 for mode in runner.DISPLAY_MEMORY.values()}
+        one, two = b"WINDOW:SCALE:%020d\n" % 1, b"WINDOW:SCALE:%020d\n" % 2
+        self.assertEqual(sorted(runner.DISPLAY_MEMORY), [2, 4, 16])
+        for memory, expected in runner.DISPLAY_MEMORY.items():
+            for mode, line in lines.items():
+                with self.subTest(memory=memory, mode=mode):
+                    verdict = runner.evaluate_product("default", line + one + tail, display_memory=memory)
+                    self.assertEqual(verdict[0], mode == expected, verdict)
+            self.assertFalse(runner.evaluate_product("default", lines[expected] + two + tail, display_memory=memory)[0])
+            self.assertFalse(runner.evaluate_product("default", lines[expected] + tail, display_memory=memory)[0])
+            # A compositor restart prints the scale again; every value must stay 1.
+            self.assertEqual(runner.evaluate_product("default", lines[expected] + one * 2 + tail, display_memory=memory),
+                             (True, None))
+            self.assertFalse(runner.evaluate_product("default", lines[expected] + one + two + tail, display_memory=memory)[0])
+
+    def test_display_memory_names_its_own_report(self):
+        self.assertEqual(runner.report_name("default"), "window-session-net-report.json")
+        self.assertEqual(runner.report_name("default", display_memory=16), "window-session-net-vgamem16-report.json")
+        self.assertEqual(runner.report_name("no-nic", "vm-fr", "swtpm-crb", 2),
+                         "window-session-net-no-nic-vm-fr-swtpm-crb-vgamem2-report.json")
 
     def test_mixed_serial_records_keep_line_boundaries(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
@@ -287,7 +326,7 @@ class ProductCases(unittest.TestCase):
         family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
         ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
         unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
-        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n%s" + SERVED + NO_NIC
+        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + b"%s" + SERVED + NO_NIC
 
         def verdict(tpm, option):
             return runner.evaluate_product("no-nic", boot % tpm, tpm_option=option)[0]
@@ -336,7 +375,7 @@ class ProductCases(unittest.TestCase):
                                  ["kernel_feature"])
 
     def test_native_window_session_apps_rejected_for_resolve_and_link(self):
-        good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
+        good = {"loader_feature": runner.TEST_LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
         for case in ("resolve", "link"):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-apps"}, "s", case),
                              ["kernel_feature"])
