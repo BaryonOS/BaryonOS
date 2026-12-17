@@ -191,8 +191,10 @@ class RegistryAtRevisions(unittest.TestCase):
 
     def test_check_takes_only_exact_revisions(self):
         base = self.commit(HEADER)
-        self.assertEqual(self.run_cli("check", "--base", "main"), 1)
-        self.assertEqual(self.run_cli("check", "--base", "refs/heads/main"), 0)
+        self.assertEqual(self.run_cli("check", "--base", "main", "--head", "refs/heads/main"), 1)
+        self.assertEqual(self.run_cli("check", "--base", "refs/heads/main", "--head", "refs/heads/main"), 0)
+        with self.assertRaises(SystemExit):  # no working-tree mode
+            self.run_cli("check", "--base", base)
         self.assertEqual(self.run_cli("check", "--base", base, "--head", "HEAD"), 1)
 
     def test_a_symlinked_registry_is_refused(self):
@@ -203,7 +205,6 @@ class RegistryAtRevisions(unittest.TestCase):
         path = self.repo / rr.REGISTRY
         path.unlink()
         path.symlink_to(forged)
-        self.assertEqual(self.run_cli("check", "--base", base), 1)  # working tree
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "link")
         self.assertEqual(self.run_cli("check", "--base", base, "--head", "refs/heads/main"), 1)
@@ -237,14 +238,26 @@ class RegistryAtRevisions(unittest.TestCase):
 
     def test_an_unknown_revision_fails_closed(self):
         self.commit(HEADER)
-        self.assertEqual(self.run_cli("check", "--base", "0" * 40), 1)
+        self.assertEqual(self.run_cli("check", "--base", "0" * 40, "--head", "refs/heads/main"), 1)
         self.assertEqual(self.verify("0" * 40, 1, A), 1)
 
     def test_a_deleted_registry_fails_at_the_head_revision(self):
         base = self.commit(HEADER)
         self.git("rm", "-q", rr.REGISTRY)
         self.git("commit", "-q", "-m", "drop")
-        self.assertEqual(self.run_cli("check", "--base", base, "--head", "HEAD"), 1)
+        self.assertEqual(self.run_cli("check", "--base", base, "--head", "refs/heads/main"), 1)
+
+    def test_a_symlinked_directory_hides_no_registry(self):
+        # Fifth review: docs/release as a symlink to a directory holding the base bytes.
+        base = self.commit(HEADER)
+        (self.repo / "alt").mkdir()
+        (self.repo / "alt/versions.toml").write_text(HEADER, encoding="utf-8")
+        (self.repo / rr.REGISTRY).unlink()
+        (self.repo / "docs/release").rmdir()
+        (self.repo / "docs/release").symlink_to("../alt")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "link dir")
+        self.assertEqual(self.run_cli("check", "--base", base, "--head", "refs/heads/main"), 1)
 
 
 if __name__ == "__main__":
