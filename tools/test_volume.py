@@ -45,7 +45,6 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import sys
-from pathlib import Path
 from common import BUILD, ROOT, save_json, source_hash
 from build import build
 from run_volume import FEATURE, run_volume
