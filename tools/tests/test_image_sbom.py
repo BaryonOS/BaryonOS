@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Host tests for tools/image_sbom.py on a synthetic ESP and manifest; cargo tree and git are mocked."""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import crate_notices  # noqa: E402
+import image_sbom  # noqa: E402
+from common import ROOT  # noqa: E402
+
+COMMIT = "a" * 40
+SOURCE = "b" * 64
+NOTICES = json.loads((ROOT / crate_notices.NOTICES).read_text(encoding="utf-8"))["crates"]
+KNOWN = {(c["name"], c["version"]) for c in NOTICES[:3]}
+
+
+class ImageSbomTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.esp = self.dir / "esp"
+        (self.esp / "EFI/BOOT").mkdir(parents=True)
+        (self.esp / "EFI/BOOT/BOOTX64.EFI").write_bytes(b"MZ loader")
+        (self.esp / "kernel.elf").write_bytes(b"\x7fELF kernel")
+        self.manifest = {
+            "schema_version": 1, "profile": "native-window-session-net",
+            "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
+            "source_sha256": SOURCE,
+            "loader": {"sha256": hashlib.sha256(b"MZ loader").hexdigest()},
+            "kernel": {"sha256": hashlib.sha256(b"\x7fELF kernel").hexdigest()},
+            "materiaal": {"passed": True, "apps": [{"name": "keyring-service", "sha256": "c" * 64},
+                                                   {"name": "calculator-app", "sha256": "d" * 64}],
+                          "network_service": {"sha256": "e" * 64}, "settings_service": {"sha256": "f" * 64}},
+        }
+        self.calls = []
+        self.linked = set(KNOWN)
+        self.enterContext(mock.patch.object(image_sbom, "bound_commit", lambda root, source: COMMIT))
+        self.enterContext(mock.patch.object(crate_notices, "tree",
+                                            lambda args, root: self.calls.append(args) or set(self.linked)))
+
+    def run_build(self):
+        path = self.dir / "manifest.json"
+        path.write_text(json.dumps(self.manifest), encoding="utf-8")
+        return image_sbom.build(path, self.esp)
+
+    def test_the_sbom_is_bound_to_the_image_and_deterministic(self):
+        first, second = self.run_build(), self.run_build()
+        self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
+        self.assertEqual(first["metadata"]["component"]["version"], COMMIT)
+        refs = [c["bom-ref"] for c in first["components"]]
+        for ref in ("esp:kernel.elf", "esp:EFI/BOOT/BOOTX64.EFI", "elf:network_service", "elf:keyring-service"):
+            self.assertIn(ref, refs)
+        libraries = [c for c in first["components"] if c["type"] == "library"]
+        self.assertEqual({(c["name"], c["version"]) for c in libraries}, KNOWN)
+        for component in libraries:
+            entry = next(c for c in NOTICES if (c["name"], c["version"]) == (component["name"], component["version"]))
+            self.assertEqual(component["licenses"], [{"expression": entry["upstream_licence"]}])
+
+    def test_only_this_image_link_set_is_scanned(self):
+        self.run_build()
+        self.assertIn(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET, "--features", "desktop-mode"],
+                      self.calls)
+        self.assertIn(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET,
+                       "--features", "native-window-session-net"], self.calls)
+        scanned = sorted(args[args.index("--manifest-path") + 1].split("/")[2]
+                         for args in self.calls if "--manifest-path" in args)
+        # keyring-service -> keyring, calculator-app -> calculator, plus the two services; nothing else.
+        self.assertEqual(scanned, ["calculator", "keyring", "network-service", "settings-volume"])
+
+    def test_a_crate_missing_from_the_notices_stops_the_sbom(self):
+        self.linked.add(("not-a-recorded-crate", "0.0.1"))
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "not-a-recorded-crate@0.0.1"):
+            self.run_build()
+
+    def test_an_extra_or_changed_esp_file_stops_the_sbom(self):
+        (self.esp / "extra.bin").write_bytes(b"x")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "not exactly"):
+            self.run_build()
+        (self.esp / "extra.bin").unlink()
+        (self.esp / "kernel.elf").write_bytes(b"\x7fELF other kernel")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "kernel SHA-256"):
+            self.run_build()
+
+    def test_an_unattributed_embedded_elf_stops_the_sbom(self):
+        self.manifest["materiaal"]["apps"].append({"name": "unknown-app", "sha256": "1" * 64})
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "unknown-app"):
+            self.run_build()
+        self.manifest["materiaal"]["apps"].pop()
+        self.manifest["materiaal"]["mystery_service"] = {"sha256": "2" * 64}
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "mystery_service"):
+            self.run_build()
+
+    def test_a_manifest_without_its_binding_fields_stops_the_sbom(self):
+        for key in ("source_sha256", "loader_feature"):
+            value = self.manifest.pop(key)
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, key):
+                self.run_build()
+            self.manifest[key] = value
+        self.manifest["loader"] = {}
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "loader has no SHA-256"):
+            self.run_build()
+
+    def test_the_main_entry_reports_without_a_partial_sbom(self):
+        path = self.dir / "manifest.json"
+        path.write_text("{", encoding="utf-8")
+        out = self.dir / "sbom.json"
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--manifest", str(path), "--esp", str(self.esp),
+                                              "--output", str(out)]), 1)
+        self.assertFalse(out.exists())
+
+    def test_every_service_package_is_one_the_notice_check_scans(self):
+        self.assertLessEqual(set(image_sbom.SERVICE_PACKAGES.values()), set(crate_notices.service_packages()))
+
+
+class BindingTests(unittest.TestCase):
+    """bound_commit on a throwaway git repository: dirty trees and source drift fail."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        def git(*args):
+            subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+        git("init", "-q")
+        (self.root / "tools").mkdir()
+        (self.root / "tools/x.py").write_text("x = 1\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "t")
+        self.source = image_sbom.source_hash(self.root)
+
+    def test_a_clean_matching_checkout_binds_head(self):
+        self.assertRegex(image_sbom.bound_commit(self.root, self.source), r"^[0-9a-f]{40}$")
+
+    def test_a_dirty_checkout_or_a_different_source_fails(self):
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "source hash"):
+            image_sbom.bound_commit(self.root, "0" * 64)
+        (self.root / "tools/x.py").write_text("x = 2\n", encoding="utf-8")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "uncommitted"):
+            image_sbom.bound_commit(self.root, self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

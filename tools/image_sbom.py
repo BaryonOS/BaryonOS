@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Generate a CycloneDX 1.5 SBOM of one built OS image (R03 item 3; owner decision A-R6).
+
+Input is the build manifest tools/build.py writes ($NOS_BUILD_DIR/manifest.json) and the
+ESP it describes. The SBOM is bound to that build, fail-closed:
+- the checkout is clean and its source hash equals the manifest's source_sha256, so the
+  recorded HEAD commit is the source of the image;
+- the ESP holds exactly the loader and the kernel, each with the manifest's SHA-256;
+- every user ELF the manifest records as embedded maps to the SDK package that builds it.
+The third-party crates are the per-image link set: `cargo tree -e normal` (as
+tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
+with its kernel feature, and each embedded SDK package with the features its build passes.
+Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
+name and version; a linked crate it does not list stops the SBOM. Fonts, firmware and model
+data are not covered yet (R03 item 2) and the SBOM says so.
+
+Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
+never uploads, and CI does not publish it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import crate_notices  # noqa: E402
+from common import ROOT, sha256, source_hash  # noqa: E402
+from sbom import PROJECT_LICENCE  # noqa: E402
+
+ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
+# Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.
+SERVICE_PACKAGES = {"network_service": "network-service", "network_client": "network-service",
+                    "settings_service": "settings-volume"}
+HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+class ImageSbomError(ValueError):
+    """The image cannot be described faithfully; never emit a partial SBOM."""
+
+
+def elf_packages(root: Path = ROOT) -> dict[str, str]:
+    """ELF name -> SDK package, from the ("package", "elf", "NOS_..._ELF") specifications."""
+    text = (root / "tools/build_materiaal.py").read_text(encoding="utf-8")
+    pairs = re.findall(r'\(\s*"([a-z0-9-]+)",\s*"([a-z0-9-]+)",\s*"NOS_[A-Z0-9_]+_ELF"\s*\)', text)
+    return {elf: package for package, elf in pairs}
+
+
+def bound_commit(root: Path, source_sha256: str) -> str:
+    """HEAD, when the checkout is clean and still hashes to the image's source."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
+    if git("status", "--porcelain"):
+        raise ImageSbomError("the checkout has uncommitted or untracked changes")
+    if source_hash(root) != source_sha256:
+        raise ImageSbomError("the checkout's source hash differs from the manifest's source_sha256")
+    head = git("rev-parse", "HEAD").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ImageSbomError("git returned an invalid commit")
+    return head
+
+
+def digest(record: object, what: str) -> str:
+    value = record.get("sha256") if isinstance(record, dict) else None
+    if not isinstance(value, str) or not HEX64.fullmatch(value):
+        raise ImageSbomError(f"{what} has no SHA-256 in the manifest")
+    return value
+
+
+def embedded(manifest: dict, root: Path) -> list[tuple[str, str, str]]:
+    """(ELF name, SHA-256, SDK package) for every user ELF the manifest records."""
+    section = manifest.get("materiaal") or {}
+    if not isinstance(section, dict):
+        raise ImageSbomError("manifest materiaal is not an object")
+    packages = elf_packages(root)
+    found = []
+    for app in section.get("apps", []):
+        name = app.get("name") if isinstance(app, dict) else None
+        if name not in packages:
+            raise ImageSbomError(f"embedded app {name!r} maps to no SDK package")
+        found.append((name, digest(app, f"app {name}"), packages[name]))
+    for key, value in section.items():
+        if key == "apps" or not (isinstance(value, dict) and "sha256" in value):
+            continue
+        if key not in SERVICE_PACKAGES:
+            raise ImageSbomError(f"embedded ELF {key!r} maps to no SDK package")
+        found.append((key, digest(value, key), SERVICE_PACKAGES[key]))
+    return sorted(found)
+
+
+def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, str]]:
+    linked = crate_notices.tree(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET,
+                                 "--features", manifest["loader_feature"]], root)
+    linked |= crate_notices.tree(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET,
+                                  "--features", manifest["kernel_feature"]], root)
+    for package in sorted(packages):
+        features = crate_notices.build_features(package, root)
+        linked |= crate_notices.tree(["--manifest-path", f"sdk/examples/{package}/Cargo.toml",
+                                      "--target", crate_notices.KERNEL_TARGET,
+                                      *(["--features", features] if features else [])], root)
+    return linked
+
+
+def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ImageSbomError(f"unreadable manifest ({type(error).__name__})") from None
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ImageSbomError("manifest is not schema_version 1")
+    for key in ("profile", "kernel_feature", "loader_feature", "source_sha256"):
+        if not isinstance(manifest.get(key), str) or not manifest[key]:
+            raise ImageSbomError(f"manifest has no {key}")
+    commit = bound_commit(root, manifest["source_sha256"])
+
+    if not esp.is_dir():
+        raise ImageSbomError("--esp is not a directory")
+    files = sorted(p.relative_to(esp).as_posix() for p in esp.rglob("*") if p.is_file() or p.is_symlink())
+    if files != sorted(ESP_FILES):
+        raise ImageSbomError(f"ESP files {files} are not exactly {sorted(ESP_FILES)}")
+    image = []
+    for path, role in sorted(ESP_FILES.items()):
+        expected = digest(manifest.get(role), role)
+        if (esp / path).is_symlink() or sha256(esp / path) != expected:
+            raise ImageSbomError(f"esp/{path} does not match the manifest's {role} SHA-256")
+        image.append((path, expected))
+
+    elves = embedded(manifest, root)
+    notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
+    licences = {(c["name"], c["version"]): c for c in notices["crates"]}
+    linked = link_set(manifest, {package for _, _, package in elves}, root)
+    missing = sorted(linked - set(licences))
+    if missing:
+        raise ImageSbomError("linked crates absent from the notice inventory: "
+                             + ", ".join(f"{n}@{v}" for n, v in missing))
+
+    components = [{"type": "file", "bom-ref": f"esp:{path}", "name": path,
+                   "hashes": [{"alg": "SHA-256", "content": value}]} for path, value in image]
+    components += [{"type": "file", "bom-ref": f"elf:{name}", "name": name,
+                    "hashes": [{"alg": "SHA-256", "content": value}],
+                    "properties": [{"name": "baryonos:sdk-package", "value": package},
+                                   {"name": "baryonos:embedded-in", "value": "kernel.elf"}]}
+                   for name, value, package in elves]
+    for name, version in sorted(linked):
+        entry = licences[(name, version)]
+        components.append({
+            "type": "library", "bom-ref": f"pkg:cargo/{name}@{version}", "name": name, "version": version,
+            "purl": f"pkg:cargo/{name}@{version}",
+            # The offered licence, as upstream declares it; the election is a separate J record.
+            "licenses": [{"expression": entry["upstream_licence"]}],
+            "properties": [{"name": "baryonos:elected-licence", "value": entry["elected"]},
+                           {"name": "baryonos:notice-profile", "value": entry["profile"]}],
+        })
+    return {
+        "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+        "metadata": {
+            "component": {"type": "operating-system", "bom-ref": "baryonos", "name": "BaryonOS",
+                          "version": commit, "licenses": [{"expression": PROJECT_LICENCE}]},
+            "properties": [
+                {"name": "baryonos:scope", "value": "per-image link set of one built image"},
+                {"name": "baryonos:profile", "value": manifest["profile"]},
+                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"]},
+                {"name": "baryonos:loader-feature", "value": manifest["loader_feature"]},
+                {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
+                {"name": "baryonos:first-party", "value": "project crates carry the project licence and are not listed"},
+                {"name": "baryonos:not-covered", "value": "fonts, firmware, model data (R03 item 2)"},
+            ],
+        },
+        "components": components,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--manifest", type=Path, required=True, help="the build manifest.json of the image")
+    parser.add_argument("--esp", type=Path, required=True, help="the ESP directory the manifest describes")
+    parser.add_argument("--output", type=Path, help="write the SBOM here (private local storage) instead of stdout")
+    args = parser.parse_args(argv)
+    try:
+        text = json.dumps(build(args.manifest, args.esp), indent=2, sort_keys=True) + "\n"
+    except ImageSbomError as error:
+        print(f"image-sbom: {error}", file=sys.stderr)
+        return 1
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
