@@ -5,7 +5,8 @@ Boots the image built by `tools/build.py --kernel-feature test-session-principal
 (contract: docs/implementation/A03-SESSION-KERNEL-FIXTURE.md). PASS needs raw
 QEMU exit 33, SESSION:MANIFEST:PASS, SESSION:RETIRE:KILLED=1 and
 SESSION:PRINCIPAL:PASS each exactly once and in that order, and no
-SESSION:FAIL: line. Single CPU; not SMP, GUI, sign-in or release acceptance."""
+SESSION:FAIL: line. The assist and census cases also need SESSION:ASSIST:PASS
+or SESSION:CENSUS:PASS once, between RETIRE and PRINCIPAL. Single CPU; not SMP, GUI, sign-in or release acceptance."""
 from __future__ import annotations
 
 import argparse
