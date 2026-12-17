@@ -2,12 +2,14 @@
 """Append-only release version registry (owner decision on #1269, option A).
 
 check   The registry at the head is valid, and the trusted base's registry bytes are an
-        exact prefix of it: no entry is deleted, changed or reordered. Versions strictly
+        exact prefix of it, and everything appended is canonical [[release]] tables: no entry
+        is deleted, changed or reordered. Versions strictly
         increase across the whole file, so a duplicate or lower version, including two
         concurrent releases that both took the next number, fails on the merge-queue commit.
-verify  A (version, artifact digest) pair is in the registry at a trusted Git revision.
-        Signing and publication must pass this before they act; it never reads the
-        working tree, so a local edit cannot satisfy it.
+verify  A (version, artifact digest) pair is in the registry at a full commit SHA that is
+        an ancestor of the trusted ref (default origin/main). Signing and publication must
+        pass this after the entry has merged; it never reads the working tree, and an
+        unmerged commit, a shadowing tag or a git replace object cannot satisfy it.
 
 Not enforced yet: no production signing or publication step exists (only TEST keys).
 """
@@ -24,6 +26,13 @@ ROOT = Path(__file__).resolve().parent.parent
 REGISTRY = "docs/release/versions.toml"
 MAX_VERSION = 2**32  # the range tools/build.py accepts for --image-version
 DIGEST = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+GIT = ["git", "--no-replace-objects"]
+
+
+def canonical(version: int, digest: str) -> str:
+    """The only text an append may add per release."""
+    return f'\n[[release]]\nversion = {version}\nartifact_sha256 = "{digest}"\n'
 
 
 class RegistryError(ValueError):
@@ -63,9 +72,14 @@ def check(head: str | None, base: str | None) -> list[tuple[int, str]]:
         return []
     rows = entries(head)
     if base is not None:
-        entries(base)  # a broken trusted base must not be extended
-        if not head.encode().startswith(base.encode()):
+        base_rows = entries(base)  # a broken trusted base must not be extended
+        if not head.startswith(base):
             raise RegistryError(f"{REGISTRY} changes bytes that exist at the base; it is append-only")
+        # Canonical appends only: otherwise text after a base without a final newline
+        # (for example "00") would change the meaning of the base's last line.
+        added = "".join(canonical(version, digest) for version, digest in rows[len(base_rows):])
+        if rows[:len(base_rows)] != base_rows or head[len(base):] != added:
+            raise RegistryError(f"{REGISTRY} appends must be canonical [[release]] tables")
     return rows
 
 
@@ -76,14 +90,23 @@ def verify(text: str, version: int, digest: str) -> None:
 
 def blob(revision: str) -> str | None:
     """The registry at a Git revision; None only when the revision lacks the file."""
-    subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+    subprocess.run([*GIT, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    present = subprocess.run(["git", "cat-file", "-e", f"{revision}:{REGISTRY}"], cwd=ROOT,
+    present = subprocess.run([*GIT, "cat-file", "-e", f"{revision}:{REGISTRY}"], cwd=ROOT,
                              stderr=subprocess.DEVNULL)
     if present.returncode:
         return None
-    return subprocess.run(["git", "cat-file", "blob", f"{revision}:{REGISTRY}"], cwd=ROOT,
-                          check=True, capture_output=True, text=True).stdout
+    data = subprocess.run([*GIT, "cat-file", "blob", f"{revision}:{REGISTRY}"], cwd=ROOT,
+                          check=True, capture_output=True).stdout
+    return decode(data)
+
+
+def decode(data: bytes) -> str:
+    """Exact bytes as text: strict UTF-8, no newline translation."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise RegistryError(f"{REGISTRY} is not UTF-8") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -93,7 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     check_cmd.add_argument("--base", required=True, help="trusted base revision")
     check_cmd.add_argument("--head", help="revision to check (default: the working tree)")
     verify_cmd = sub.add_parser("verify")
-    verify_cmd.add_argument("--rev", required=True, help="trusted revision to read the registry from")
+    verify_cmd.add_argument("--rev", required=True, help="full commit SHA to read the registry from")
+    verify_cmd.add_argument("--trusted-ref", default="origin/main", help="--rev must be its ancestor")
     verify_cmd.add_argument("--version", required=True, type=int)
     verify_cmd.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
@@ -103,10 +127,16 @@ def main(argv: list[str] | None = None) -> int:
                 head = blob(args.head)
             else:
                 path = ROOT / REGISTRY
-                head = path.read_text(encoding="utf-8") if path.exists() else None
+                head = decode(path.read_bytes()) if path.exists() else None
             rows = check(head, blob(args.base))
             print(f"release registry: {len(rows)} release(s), append-only against {args.base}")
         else:
+            if not COMMIT.fullmatch(args.rev):
+                raise RegistryError("--rev must be a full 40-hex commit SHA")
+            merged = subprocess.run([*GIT, "merge-base", "--is-ancestor", args.rev, args.trusted_ref],
+                                    cwd=ROOT, stderr=subprocess.DEVNULL)
+            if merged.returncode:
+                raise RegistryError(f"{args.rev} is not an ancestor of {args.trusted_ref}")
             text = blob(args.rev)
             if text is None:
                 raise RegistryError(f"{args.rev} has no {REGISTRY}")
