@@ -1465,6 +1465,25 @@ fn cursor_role_is_bound_to_peer_epoch_order_and_never_stages() {
 }
 
 #[test]
+fn a_cursor_without_a_reply_does_not_invalidate_the_staged_retained_tile() {
+    let g = small_geometry();
+    let mut receiver = Receiver::new_retained(7, g, 10).unwrap();
+    receiver.enable_cursor();
+    initial_frame(&mut receiver, g);
+    let pixels = vec![0; g.rectangle(0).unwrap().bytes()];
+    let token = ready(&mut receiver, g, 3, 2, 0, &pixels);
+    let bytes = cursor(4, 1).encode();
+    assert!(matches!(receiver.accept(7, 1, &bytes), Err(Error::Busy)));
+    assert!(receiver.reject(7, &bytes, Error::Busy).is_none());
+    let reply = receiver
+        .commit_with(token, 1, |_, _| Ok::<(), ()>(()))
+        .unwrap();
+    assert_eq!(reply.status(), Ok(()));
+    write_tile(&mut receiver, g, 5, 2, 1);
+    assert_eq!(receiver.retained_base(), Some(2));
+}
+
+#[test]
 fn a_receiver_without_cursor_drops_it_without_reply_or_state_change() {
     // ADR item 5: a receiver that did not opt in treats operation 7 exactly
     // like an unknown operation (8 here).
