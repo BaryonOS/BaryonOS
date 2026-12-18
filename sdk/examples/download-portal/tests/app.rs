@@ -402,3 +402,59 @@ fn submitted_save_waits_for_the_actual_result() {
         }
     }
 }
+
+#[test]
+fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
+    use nieuw_os_graphics::theme::ORBITAAL_CONTRAST as p;
+    // WCAG 2.x contrast ratio of two opaque 0xRRGGBB colours.
+    fn ratio(a: u32, b: u32) -> f64 {
+        let luminance = |c: u32| {
+            let lin = |v: u32| {
+                let s = f64::from(v & 255) / 255.0;
+                if s <= 0.040_45 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c)
+        };
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+    assert!(ratio(p.text, p.accent_soft) >= 7.0);
+    let mut app = app();
+    let default = frame(&mut app);
+    let generation = app.generation();
+    assert_eq!(
+        app.input(Event::Appearance {
+            high_contrast: true
+        })
+        .unwrap(),
+        Action::None
+    );
+    assert!(app.generation() > generation);
+    let contrast = frame(&mut app);
+    assert_eq!(contrast[0], p.surface);
+    // The band text is Orbital contrast text on the Orbital contrast selection.
+    let band: Vec<_> = (0..484)
+        .filter(|y| contrast[y * 320 + 300] == p.accent_soft)
+        .collect();
+    assert!(!band.is_empty());
+    let ink = band
+        .iter()
+        .flat_map(|y| contrast[y * 320 + 4..y * 320 + 300].iter());
+    assert!(ink.clone().any(|pixel| *pixel == p.text));
+    // A repeated value starts no frame; the default value restores the default frame.
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input(Event::Appearance {
+        high_contrast: false,
+    })
+    .unwrap();
+    assert_eq!(frame(&mut app), default);
+}

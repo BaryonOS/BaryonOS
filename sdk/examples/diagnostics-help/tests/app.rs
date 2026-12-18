@@ -880,3 +880,56 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         assert_eq!(app.generation(), generation + 2);
     }
 }
+
+#[test]
+fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
+    // WCAG 2.x contrast ratio of two opaque 0xRRGGBB colours.
+    fn ratio(a: u32, b: u32) -> f64 {
+        let luminance = |c: u32| {
+            let lin = |v: u32| {
+                let s = f64::from(v & 255) / 255.0;
+                if s <= 0.040_45 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c)
+        };
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+    let p = theme::ORBITAAL_CONTRAST;
+    assert!(ratio(p.text, p.accent_soft) >= 7.0);
+    let mut app = app();
+    let default = present(&mut app);
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert!(app.generation() > generation);
+    let contrast = present(&mut app);
+    assert_eq!(contrast[0], p.surface);
+    // The selected topic is Orbital contrast text on the Orbital contrast selection.
+    let selected: Vec<_> = (0..400)
+        .filter(|y| contrast[y * 640 + 600] == p.accent_soft)
+        .collect();
+    assert!(!selected.is_empty());
+    let ink = selected
+        .iter()
+        .flat_map(|y| contrast[y * 640 + 24..y * 640 + 600].iter());
+    assert!(ink.clone().any(|pixel| *pixel == p.text));
+    // A repeated value starts no frame; the default value restores the default frame.
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input(Event::Appearance {
+        high_contrast: false,
+    })
+    .unwrap();
+    assert_eq!(present(&mut app), default);
+}

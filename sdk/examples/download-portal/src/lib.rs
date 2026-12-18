@@ -172,6 +172,8 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
+    /// System high contrast from the compositor's Appearance event.
+    high_contrast: bool,
 }
 
 /// Short Dutch status for every phase; no fetched text is ever part of it.
@@ -229,6 +231,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
+            high_contrast: false,
         };
         app.update_address_view();
         Ok(app)
@@ -370,12 +373,11 @@ impl App {
     /// The native adapter owns sequence/ACK and must never commit a rejected
     /// or superseded offer; this function grants no authority.
     pub fn input(&mut self, event: Event) -> Result<Action, Error> {
-        let before = (self.phase, self.length);
+        let before = (self.phase, self.length, self.high_contrast);
         let mut action = Action::None;
         match event {
             Event::PointerLeave => {}
-            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
-            Event::Appearance { .. } => {}
+            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 self.focused = true;
@@ -422,8 +424,8 @@ impl App {
                 }
             }
         }
-        // Focus changes nothing visible, so only content changes start a frame.
-        if (self.phase, self.length) != before {
+        // Focus changes nothing visible, so only content and palette changes start a frame.
+        if (self.phase, self.length, self.high_contrast) != before {
             self.changed()?;
         }
         Ok(action)
@@ -469,7 +471,11 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::ORBITAAL_DARK,
+            palette: if self.high_contrast {
+                theme::ORBITAAL_CONTRAST
+            } else {
+                theme::ORBITAAL_DARK
+            },
         };
         self.paint(&mut paint);
         Ok(Tile {
