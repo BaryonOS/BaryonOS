@@ -5,38 +5,46 @@ use crate::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
-use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
-/// Drops the token alpha: these roles are drawn opaque.
-const fn rgb(argb: u32) -> u32 {
-    argb & 0x00ff_ffff
-}
-// Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
-// wallpaper. Glass is the opaque `transparency_opaque` material.
-const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
-const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
-const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
-const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
-const INK: u32 = rgb(dark::COLOR_TEXT);
 const SHELL_DANGER: u32 = d::DANGER;
 // High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
 const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
-/// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
-const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
-// App tile and mark: neutral tile tokens with dark ink, no teal.
-const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
-const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
-const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
-const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const SHADE: u32 = rgb(dark::COLOR_BG);
-/// Base of the translucent white-ish glass tints (hover, hairlines).
-const LIGHT: u32 = rgb(dark::COLOR_HOVER);
-const RIM: u32 = rgb(dark::COLOR_RIM_A);
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+use preview_colors::*;
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+mod preview_colors {
+    use super::theme;
+    use nieuw_os_graphics::tokens::dark;
+
+    /// Drops the token alpha: these roles are drawn opaque.
+    pub(super) const fn rgb(argb: u32) -> u32 {
+        argb & 0x00ff_ffff
+    }
+    // Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
+    // wallpaper. Glass is the opaque `transparency_opaque` material.
+    pub(super) const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
+    pub(super) const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
+    pub(super) const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
+    pub(super) const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
+    pub(super) const INK: u32 = rgb(dark::COLOR_TEXT);
+    /// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
+    pub(super) const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
+    // App tile and mark: neutral tile tokens with dark ink, no teal.
+    pub(super) const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
+    pub(super) const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
+    pub(super) const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
+    pub(super) const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const SHADE: u32 = rgb(dark::COLOR_BG);
+    /// Base of the translucent white-ish glass tints (hover, hairlines).
+    pub(super) const LIGHT: u32 = rgb(dark::COLOR_HOVER);
+    pub(super) const RIM: u32 = rgb(dark::COLOR_RIM_A);
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -695,6 +703,7 @@ impl<'a> Frame<'a> {
                 .map(|(x, y)| (x / viewport.scale().factor(), y / viewport.scale().factor())),
         };
         paint.pixels.fill(p.background);
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             paint.desktop(desktop, self.view);
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
@@ -1310,6 +1319,7 @@ impl<'a> Frame<'a> {
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             visit(SemanticNode {
                 id: SemanticId::Window,
@@ -2065,6 +2075,7 @@ pub enum Role {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticId {
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     Desktop(crate::desktop::Target),
     Empty,
     Window,
@@ -2858,6 +2869,7 @@ impl Paint<'_> {
         self.canvas()
             .cursor(cursor::Role::Default, scale, hotspot, style);
     }
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.palette;
         let high = self.high_contrast;
@@ -3555,6 +3567,10 @@ impl Paint<'_> {
             color,
         );
     }
+}
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+impl Paint<'_> {
     fn orb(&mut self, x: u32, y: u32, diameter: u32, color: u32) {
         let f = self.scale.factor();
         self.canvas().ellipse(
@@ -3638,6 +3654,9 @@ impl Paint<'_> {
             color,
         );
     }
+}
+
+impl Paint<'_> {
     fn outlined(&mut self, r: Rect, fill: u32, border: u32, radius: u32) {
         self.rounded(r, border, radius);
         if r.width > 2 && r.height > 2 {

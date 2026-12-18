@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "688d26d378cd6616ad96b4aa7dce1f1ae87f07cc",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-system-contrast",
+  "task": "Recover confirmed system contrast delivery",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The native-window-session-net packaged cold workflow exercised saving, reopening and restoring the contrast setting on a second boot. Both raw QEMU exits were 0 under host control. All 59 cold runner host tests passed. This does not demonstrate guest shutdown, complete application coverage, release integrity, hardware or human acceptance."
+}

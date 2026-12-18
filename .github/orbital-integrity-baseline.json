@@ -4,7 +4,8 @@
     "Counts may only go down (tools/check_orbital_integrity.py --update-baseline). Raising a count or adding a file",
     "is a reintroduction and needs an independent protected review (ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217).",
     "prototype-consumer, legacy-palette, legacy-font and legacy-symbol entries are scheduled for removal by the Orbital v2 migration,",
-    "slice 1 (one token source); they are not permanent exceptions."
+    "slice 1 (one token source); they are not permanent exceptions.",
+    "release-input: legacy build inputs of each product-image ELF (--release-manifest); same ratchet, scheduled for removal by the same migration."
   ],
   "counts": {
     "font-fallback": {
@@ -75,5 +76,6 @@
       "sdk/examples/materiaal/verification/review-fixed.json": 1,
       "ui/native/verification/checks.json": 1
     }
-  }
+  },
+  "release-input": {}
 }

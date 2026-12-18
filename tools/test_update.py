@@ -9,7 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
-from common import BUILD, ROOT, environment, save_json, sha256, source_hash
+from common import BUILD, ROOT, TARGET, environment, save_json, sha256, source_hash
 from build import build
 import run_update
 
@@ -110,7 +110,7 @@ def prepare_images(frozen: str) -> dict:
               "loader_sha256": None, "builds": {}}
     for name, (feature, version, filename) in KERNELS.items():
         manifest = build("signed-boot-test", feature, f"update-{name}", image_version=version)
-        kernel = ROOT / "target" / "x86_64-unknown-none/release/os-kernel"
+        kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
         shutil.copy2(kernel, out / filename)
         images["files"][name] = filename
         images["kernels"][name] = sha256(out / filename)

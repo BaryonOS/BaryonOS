@@ -90,12 +90,14 @@ APP_COLORS = {
     True: {"pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\x00", "row_line": b"\xff\xff\xff"},
 }
 # System contrast oracle at 1280x720, scale 1: shell header, two desktop strips outside every
-# window, the dock clock, and the Files and Calculator window title bars and bodies. Each must be
+# window and outside the dock of both app layouts (two apps: x 433..847, five: x 355..925, both
+# y 648..712; window-session orbit.rs), the dock clock, and the Files and Calculator window
+# title bars and bodies. Each must be
 # mostly black with no dark-token surface; regions that carry text also need white ink. The
 # dark palette has no black there, and a blank frame has no ink.
 CONTRAST_REGIONS = {
     "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
-    "desktop-left": ((0, 640, 428, 720), 1.0, 0), "dock-clock": ((726, 652, 840, 708), 0.8, 50),
+    "desktop-left": ((0, 640, 344, 720), 1.0, 0), "dock-clock": ((726, 652, 840, 708), 0.8, 50),
     "files-title": ((70, 64, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
     "calculator-title": ((970, 90, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
 }
@@ -432,7 +434,7 @@ def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -
             "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
 
 
-def product_contrast_frame(raw: bytes) -> dict:
+def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
     """Observe that the shell, desktop, dock and both app windows paint the system contrast
     setting: every region mostly black, no Orbitaal dark surface, white ink where text lives.
     Palette state, not visual acceptance."""
@@ -440,6 +442,10 @@ def product_contrast_frame(raw: bytes) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
+        if viewer and name == "dock-clock":
+            # Orbit centres the dock. Three extra 52 px slots move the clock by half their width.
+            left += 78
+            right += 78
         black = white = dark = 0
         for y in range(top, bottom):
             row = pixels[(y * width + left) * 3:(y * width + right) * 3]
@@ -609,7 +615,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
                                                         content=stage in ("reopened", "saved"), contrast=contrast))
                         if contrast and not stage.startswith("settings-"):
-                            record.update(product_contrast_frame(raw))
+                            record.update(product_contrast_frame(raw, viewer=viewer))
                         return digest
                     except ValueError as error:
                         record["unready"] = str(error)

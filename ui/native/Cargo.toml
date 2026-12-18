@@ -9,6 +9,7 @@ publish = false
 resolver = "2"
 
 [features]
+session-preview = []
 # Measurement only: draw system text from the Inter atlas (ui/graphics/README.md).
 inter-atlas = ["nieuw-os-graphics/inter-atlas"]
 

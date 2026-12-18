@@ -23,13 +23,34 @@ records it, so a removed legacy path cannot silently come back. The baseline is 
 protected file: an increase needs an independent review. `--update-baseline` only ever
 lowers or removes entries; it refuses to raise one.
 
+Release part (--release-manifest): a byte scan of the image cannot work, because const fn
+folds the legacy tokens into plain numbers. The check therefore reads the build inputs of
+every ELF the manifest records (loader, kernel and each embedded user ELF, as
+tools/image_sbom.py enumerates them). Each ELF is bound by its SHA-256 to the identical
+cargo output under the target directory; the cargo dep-info file beside that output lists
+every repository file compiled into it, across the whole local crate closure. A manifest
+ELF without such a dep-info file fails closed. An input is a legacy release input when it is
+
+  a record               ui/prototype/** or ui/design/concepts/** (the ADR: records are
+                         never compiled or distributed)
+  the competing shell    sdk/examples/compositor/** and the ui/native desktop and login
+                         module (ui/native/src/desktop.rs; session.rs is the presentation-free login state machine)
+
+Found inputs must equal the baseline's "release-input" section ({ELF: {input: 1}}) exactly,
+with the same ratchet as above. Only the product images are checked: the two normal
+window-session profiles the release job builds (RELEASE_PROFILES); any other manifest,
+such as a test-only MATERIAAL_FEATURES profile, is refused rather than judged.
+
 Usage: python3 -B tools/check_orbital_integrity.py [--update-baseline]
+       python3 -B tools/check_orbital_integrity.py --release-manifest MANIFEST --target-dir DIR [--update-baseline]
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -142,20 +163,85 @@ def lowered(found: dict, baseline: dict) -> dict:
     return out
 
 
+RELEASE_KEY = "release-input"
+# The normal profiles of native-window-session.yml#normal-and-package (NOS_WINDOW_NORMAL_FEATURE).
+RELEASE_PROFILES = ("native-window-session-net", "native-window-session-hidpi")
+LEGACY_INPUTS = (*RECORDS, "sdk/examples/compositor/", "ui/native/src/desktop.rs")
+
+
+def dep_inputs(depinfo: Path, root: Path = ROOT) -> set[str]:
+    """Repository-relative, normalised inputs of one cargo dep-info file (Makefile syntax)."""
+    inputs = set()
+    for line in depinfo.read_text(encoding="utf-8").splitlines():
+        _, sep, deps = line.partition(": ")
+        for dep in re.split(r"(?<!\\) ", deps.strip()) if sep else ():
+            if dep:  # cargo writes ui/native/src/../../prototype/tokens.css
+                rel = os.path.relpath(dep.replace("\\ ", " "), root)  # relpath also normalises ..
+                if not rel.startswith(".."):
+                    inputs.add(Path(rel).as_posix())
+    return inputs
+
+
+def dep_infos(target: Path) -> dict[str, list[Path]]:
+    """SHA-256 of each top-level cargo output under target -> the dep-info files beside it."""
+    index: dict[str, list[Path]] = {}
+    for depinfo in sorted(target.rglob("*.d")):
+        if depinfo.parent.name != "release":
+            continue  # per-crate rustc dep-info under deps/ and build/
+        for output in (depinfo.with_suffix(""), depinfo.with_suffix(".efi")):
+            if output.is_file():
+                index.setdefault(hashlib.sha256(output.read_bytes()).hexdigest(), []).append(depinfo)
+    return index
+
+
+def release_scan(manifest_path: Path, target: Path, root: Path = ROOT) -> dict[str, dict[str, int]]:
+    sys.path.insert(0, str(root / "tools"))
+    import image_sbom  # lazy: the static part runs isolated (python3 -I) and needs no tool imports
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("manifest is not schema_version 1")
+    if manifest.get("kernel_feature") not in RELEASE_PROFILES:
+        raise ValueError(f"profile {manifest.get('kernel_feature')!r} is not a product image {RELEASE_PROFILES}")
+    elves = [(role, image_sbom.digest(manifest.get(role), role)) for role in ("loader", "kernel")]
+    elves += [(name, sha) for name, sha, _ in image_sbom.embedded(manifest, root)]
+    index = dep_infos(target)
+    found: dict[str, dict[str, int]] = {}
+    for name, sha in elves:
+        if sha not in index:
+            raise ValueError(f"{name}: no cargo dep-info beside an output with the manifest's SHA-256"
+                             " under the target directory, so its build inputs cannot be checked")
+        inputs = set().union(*(dep_inputs(depinfo, root) for depinfo in index[sha]))
+        if not inputs:  # e.g. a build from another checkout: an empty set would hide every input
+            raise ValueError(f"{name}: its dep-info lists no file of this checkout, so its build inputs cannot be checked")
+        for path in sorted(p for p in inputs if p.startswith(LEGACY_INPUTS)):
+            found.setdefault(name, {})[path] = 1
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--update-baseline", action="store_true",
                         help="lower or remove baseline entries; never raises one")
+    parser.add_argument("--release-manifest", type=Path,
+                        help="check the build inputs of the product image this tools/build.py manifest records")
+    parser.add_argument("--target-dir", type=Path, help="NOS_TARGET_DIR of that build (release mode)")
     args = parser.parse_args(argv)
+    if args.release_manifest and not args.target_dir:
+        parser.error("--release-manifest needs --target-dir")
+    key = RELEASE_KEY if args.release_manifest else "counts"
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    counts = baseline.get("counts", {})
-    found = scan(tracked())
+    counts = baseline.get(key, {})
+    try:
+        found = release_scan(args.release_manifest, args.target_dir) if args.release_manifest else scan(tracked())
+    except (OSError, ValueError) as error:  # ImageSbomError is a ValueError
+        print(f"::error::orbital-integrity: {key}: {error}")
+        return 1
     if args.update_baseline:
-        baseline["counts"] = counts = lowered(found, counts)
+        baseline[key] = counts = lowered(found, counts)
         BASELINE.write_text(json.dumps(baseline, indent=2) + "\n", encoding="utf-8")
     errors = compare(found, counts)
     for line in errors:
-        print(f"::error::orbital-integrity: {line}")
+        print(f"::error::orbital-integrity: {'release-input: ' if args.release_manifest else ''}{line}")
     total = sum(sum(v.values()) for v in counts.values())
     print(f"orbital-integrity: {'FAIL' if errors else 'PASS'}; {total} known legacy findings remain in the baseline")
     return 1 if errors else 0

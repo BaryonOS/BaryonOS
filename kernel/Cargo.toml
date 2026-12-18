@@ -670,6 +670,12 @@ test-volume-dest-format-closed = ["test-volume-dest-format"]
 # red twin re-creates the grant on the live owner and must end with raw 35.
 test-volume-dest-grant-once = ["test-volume-dest-format"]
 test-volume-dest-grant-once-red = ["test-volume-dest-grant-once"]
+# S09 R5 dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the dest-format flow
+# plus slot 3, the test-only portal, which exports volume domain 0 through a
+# read-only binding into one sealed entry; case 39. The red twin also gives
+# the dialog SEND on the volume ingress and must end with raw 35.
+test-volume-dest-export = ["test-volume-dest-format"]
+test-volume-dest-export-red = ["test-volume-dest-export"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]
