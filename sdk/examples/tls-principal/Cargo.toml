@@ -13,6 +13,7 @@ test-tls1-fixture = ["dep:ed25519-dalek", "nieuw-os-net-tls/p3-test"]
 test-tls1-wrong-name = ["test-tls1-fixture"]
 test-tls1-wrong-pin = ["test-tls1-fixture"]
 test-tls1-no-time = ["test-tls1-fixture"]
+test-tls1-bad-time-signature = ["test-tls1-fixture"]
 
 # Versions match services/net-tls/Cargo.lock; linked_list_allocator matches sdk/heap-allocator.
 [dependencies]

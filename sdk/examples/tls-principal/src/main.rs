@@ -76,7 +76,14 @@ const OPEN_TIMEOUT_TICKS: u32 = 3_000;
 /// The read-only TEST blob in this image's own rodata, so the image hash
 /// covers it, with a fixed constant size bound (K decision on #1017).
 #[cfg(all(feature = "test-tls1-fixture", not(feature = "test-tls1-no-time")))]
-const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture.bin");
+const FIXTURE: &[u8] = &{
+    let mut blob = *include_bytes!("../fixtures/TEST-tls1-fixture.bin");
+    if cfg!(feature = "test-tls1-bad-time-signature") {
+        // Change only the low bit of the signed u64 seconds preceding the Ed25519 signature.
+        blob[blob.len() - 64 - 8] ^= 1;
+    }
+    blob
+};
 /// Negative case: the same blob with the time field marked absent.
 #[cfg(all(feature = "test-tls1-fixture", feature = "test-tls1-no-time"))]
 const FIXTURE: &[u8] = include_bytes!("../fixtures/TEST-tls1-fixture-no-time.bin");
