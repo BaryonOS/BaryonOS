@@ -261,7 +261,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6c_*.py'; do
+          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6b_*.py' 'test_m6c_*.py'; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
       - name: Combine Python coverage and emit cobertura

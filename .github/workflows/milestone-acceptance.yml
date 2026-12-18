@@ -5,10 +5,10 @@ name: Milestone acceptance regression
 # isolated build directory, so a merged change that breaks an accepted criterion fails here:
 #   kernel     tools/test.py      K01-K04 (regression-m6b FINAL-ACCEPTANCE, 10 groups)
 #   device     tools/test_m5.py   H01 (M5 virtio block path, 25 groups)
-#   journal    tools/test_m6b.py  S01, S02 (M6b, 32 groups)
+#   journal    tools/test_m6b.py  S01, S02 (M6b, 38 groups)
 #   writable   tools/test_m6.py   S01 (M6a guarded writable volumes and host crash cuts, 54 groups,
 #              then the M1 regression)
-#   catalog    tools/test_m6c.py  S03 (M6c, 35 groups)
+#   catalog    tools/test_m6c.py  S03 (M6c, 41 groups)
 #   isolation  tools/test_milestones.py --through=m4  K02-K04 (M2, M3 and M4 suites, 43 groups:
 #              every memory, process and capability gate case)
 # Fixed QEMU profile (pc-q35-8.2, OVMF), emulated: component acceptance, not the product profile
@@ -74,7 +74,7 @@ jobs:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
-    # Local: kernel 76 s, device 82 s, journal 135 s, catalog 166 s, isolation 113 s, writable 222 s; TCG on hosted runners is
+    # Local: kernel 76 s, device 82 s, journal 160 s, catalog 189 s, isolation 113 s, writable 222 s; TCG on hosted runners is
     # about 2-3x slower, plus about 3 min setup.
     timeout-minutes: 30
     strategy:
