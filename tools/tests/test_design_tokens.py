@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
 
-PINNED_SHA256 = "99846d9444b2be099b552bf1c9d217669c042197b8e88d4dbd0bff20b9392a7d"
+PINNED_SHA256 = "72f8f4b4beabae44b3454355349f37d6513984348e950f1fdb8d69ddbf4843df"
 
 
 class DesignTokenGenerator(unittest.TestCase):
