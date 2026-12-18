@@ -84,12 +84,13 @@ Columns:
 | eyedropper | Pick a colour | (none) | dropper tip (centre class) | crosshair | **built** |
 | selection | Marquee selection | (crosshair) | centre | crosshair | **built** as crosshair (no separate shape) |
 | autoscroll-* | Middle-button autoscroll origin and direction | (none) | centre | all-scroll | **built**: the origin and eight directions |
-| none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); an app may request it (ADR-CURSOR-APP-ROLE item 8), but it is drawn as `default` until the slice 4 keep-pointer-visible setting ships, and never outside the app's own body or over system UI |
+| none | Hidden (for example, video playback) | none | n/a | n/a | **built** as `hidden` (draws nothing); an app may request it (ADR-CURSOR-APP-ROLE item 8), but the pointer stays visible with Keep pointer visible enabled, outside the app's own body and over system UI |
 
-**Accessibility variants.** These apply to every role and are open, slice 4:
+**Accessibility variants.** These apply to every role. Slice 4a built the first three items below. The rest are open (slice 4b):
 
-- large and extra-large sizes, through the scale factor;
-- high contrast, as inverted tones;
+- large and extra-large sizes, through the scale factor: **built**, 2x and 3x the display scale (settings schema 3), set on the Accessibility settings page;
+- high contrast, as inverted tones: **built**, white ink with a black halo under the high-contrast theme;
+- keep pointer visible: **built** (settings schema 3); while it is on, an app's `hidden` draws `default` (ADR-CURSOR-APP-ROLE-20261217 item 8); set on the Accessibility settings page;
 - user-configured ink and halo colours, with the 3:1 rule enforced;
 - left-handed, mirroring only roles whose meaning is handedness-neutral;
 - location assist, a brief ring on demand that respects reduced motion;
@@ -122,7 +123,7 @@ The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE
 - no app-supplied bitmaps, hotspots, sizes or capabilities, and accessibility settings stay with the compositor;
 - the role is drawn only while its surface is the pointer recipient, and covers, overlays, chrome and compositor drags always get the compositor's role;
 - `busy` and `background-progress` stay compositor-owned;
-- `hidden` is accepted on the wire but drawn as `default` until the slice 4 keep-pointer-visible setting exists; after that it applies only inside the recipient's body and never survives leaving the body, an overlay, a cover, the switcher, the lock screen, a focus change or the end of a capture;
+- `hidden` is accepted on the wire but drawn as `default` while Keep pointer visible is enabled. Otherwise it applies only inside the recipient's body and never survives leaving the body, an overlay, a cover, the switcher, the lock screen, a focus change or the end of a capture;
 - the operation is an explicit peer-profile opt-in with request–reply back-pressure.
 
 ## 6. Open questions and limits

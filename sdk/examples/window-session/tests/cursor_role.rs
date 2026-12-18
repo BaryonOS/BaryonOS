@@ -1,10 +1,14 @@
 //! ADR-CURSOR-APP-ROLE-20261217: precedence (item 7), `hidden` (item 8),
 //! damage and flooding (item 6) and lifetime (item 9). Host tests only; native
 //! product-image evidence stays in slice 6.
-use nieuw_os_graphics::{cursor::Role, Rect};
+use nieuw_os_graphics::{
+    cursor::{self, Role},
+    Rect,
+};
 use nieuw_os_surface_protocol::{Action, Header, Operation};
 use nieuw_os_window_session::{
     scene::{Damage, Scene},
+    settings::PointerSize,
     surface::TrackedReceiver,
 };
 use ui_core::Set1Keyboard;
@@ -57,21 +61,23 @@ fn only_the_pointer_recipient_may_show_its_role_even_with_a_stationary_pointer()
 
 #[test]
 fn pending_damage_never_keeps_the_previous_windows_role_after_focus_moves() {
-    let (mut scene, mut damage) = fresh();
-    let next = 1 - scene.focused;
-    scene.windows[next].body.x = scene.windows[scene.focused].body.x;
-    scene.windows[next].body.y = scene.windows[scene.focused].body.y;
-    assert_eq!(scene.pointer_recipient(), Some(scene.focused));
-    scene.set_pointer_role(Role::Text, &mut damage);
-    assert_eq!(scene.pointer_role(), Role::Text);
-    scene.select(next).unwrap();
-    assert_eq!(scene.pointer_recipient(), Some(next));
-    assert!(damage.has_pending());
-    scene.set_pointer_role(Role::Link, &mut damage);
-    assert_eq!(scene.pointer_role(), Role::Default);
-    while damage.next_tile().is_some() {}
-    scene.set_pointer_role(Role::Link, &mut damage);
-    assert_eq!(scene.pointer_role(), Role::Link);
+    for (old, new) in [(Role::Text, Role::Link), (Role::Hidden, Role::Hidden)] {
+        let (mut scene, mut damage) = fresh();
+        let next = 1 - scene.focused;
+        scene.windows[next].body.x = scene.windows[scene.focused].body.x;
+        scene.windows[next].body.y = scene.windows[scene.focused].body.y;
+        assert_eq!(scene.pointer_recipient(), Some(scene.focused));
+        scene.set_pointer_role(old, &mut damage);
+        assert_eq!(scene.pointer_role(), old);
+        scene.select(next).unwrap();
+        assert_eq!(scene.pointer_recipient(), Some(next));
+        assert!(damage.has_pending());
+        scene.set_pointer_role(new, &mut damage);
+        assert_eq!(scene.pointer_role(), Role::Default);
+        while damage.next_tile().is_some() {}
+        scene.set_pointer_role(new, &mut damage);
+        assert_eq!(scene.pointer_role(), new);
+    }
 }
 
 #[test]
@@ -137,11 +143,12 @@ fn the_stored_role_lives_and_dies_with_its_receiver() {
     assert!(surface.accept(7, 1, &cursor(1, 1)).is_err());
     assert!(surface.accept(7, 1, &cursor(3, 14)).is_err());
     assert_eq!(surface.cursor(), Role::Link);
-    // Unknown codes become default; `hidden` draws default until slice 4.
+    // Unknown codes become default; `hidden` is stored as asked and the
+    // scene decides whether it may show (see the keep-visible test).
     surface.accept(7, 1, &cursor(4, 9999)).unwrap();
     assert_eq!(surface.cursor(), Role::Default);
     surface.accept(7, 1, &cursor(5, 41)).unwrap();
-    assert_eq!(surface.cursor(), Role::Default);
+    assert_eq!(surface.cursor(), Role::Hidden);
     // Cursor never starts a frame or leaves work pending.
     assert!(!surface.has_pending());
     assert_eq!(surface.completed_frame(), None);
@@ -153,4 +160,61 @@ fn the_stored_role_lives_and_dies_with_its_receiver() {
         TrackedReceiver::new(7, geometry, 200).unwrap().cursor(),
         Role::Default
     );
+}
+
+#[test]
+fn hidden_shows_only_while_keep_pointer_visible_is_off() {
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Hidden);
+    let (mut scene, mut damage) = fresh();
+    scene.shell.pointer.1 = true;
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Default);
+    // Turning the setting on while hidden restores the pointer on the next
+    // frame, without the app sending a new role: every frame the compositor
+    // re-applies the recipient's unchanged stored role (main.rs, ADR item 7),
+    // which the second `set_pointer_role(Hidden)` below models.
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    while damage.next_tile().is_some() {}
+    scene.shell.pointer.1 = true;
+    scene.set_pointer_role(Role::Hidden, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Default);
+    assert!(damage.has_pending());
+}
+
+#[test]
+fn a_pointer_size_change_erases_the_old_pointer_anywhere() {
+    let (mut scene, mut damage) = fresh();
+    scene.shell.pointer.0 = PointerSize::ExtraLarge;
+    scene.set_pointer_role(Role::Default, &mut damage);
+    while damage.next_tile().is_some() {}
+    // Shrinking marks the whole frame once, so no larger pointer remains.
+    scene.shell.pointer.0 = PointerSize::Standard;
+    scene.set_pointer_role(Role::Default, &mut damage);
+    let mut tiles = 0;
+    while damage.next_tile().is_some() {
+        tiles += 1;
+    }
+    assert_eq!(tiles, W.div_ceil(32) * H.div_ceil(8));
+    scene.set_pointer_role(Role::Default, &mut damage);
+    assert!(!damage.has_pending(), "only once per change");
+}
+
+#[test]
+fn the_pointer_size_multiplies_the_display_scale() {
+    let (mut scene, _) = fresh();
+    let mut previous = scene.pointer_bounds();
+    assert_eq!(scene.pointer_scale(), cursor::SCALE_ONE);
+    for (size, factor) in [(PointerSize::Large, 2), (PointerSize::ExtraLarge, 3)] {
+        scene.shell.pointer.0 = size;
+        assert_eq!(scene.pointer_scale(), cursor::SCALE_ONE * factor);
+        let bounds = scene.pointer_bounds();
+        assert!(
+            bounds.width > previous.width && bounds.height > previous.height,
+            "{size:?}"
+        );
+        previous = bounds;
+    }
 }
