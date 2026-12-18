@@ -100,6 +100,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Include the parent for the added-line, licence and advisory scans.
+          fetch-depth: 2
           persist-credentials: false
       - name: Validate workflows with actionlint 1.7.12
         shell: bash
@@ -398,7 +400,10 @@ jobs:
         env:
           SCAN_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          # A queue base need not be a direct parent. Require the exact event commit.
+          if ! git cat-file -e "$SCAN_BASE^{commit}" 2>/dev/null; then
+            timeout -k 5s 90s git fetch --no-tags --depth=1 origin "$SCAN_BASE"
+          fi
           python3 -B -I tools/privacy_diff_scan.py --base "$SCAN_BASE" --head HEAD
       - name: Licences of changed Rust lockfiles stay in the approved set
         # deny.toml holds the approved base set (Specialist J, 16 December 2026); a new licence fails here and
@@ -421,7 +426,6 @@ jobs:
             --directory "${HOME}/.cargo/bin" "cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl/cargo-deny"
           chmod 0755 "${HOME}/.cargo/bin/cargo-deny"
           cargo deny --version | grep -F "${CARGO_DENY_VERSION}"
-          git fetch --no-tags --depth=1 origin "$SCAN_BASE"
           python3 -B -I tools/deny_licences.py --base "$SCAN_BASE" --head HEAD
       - name: Changed Rust lockfiles have no known RustSec advisory
         # Same workspace selection as the licence gate, with the cargo-deny installed and checked above. Only a
