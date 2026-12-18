@@ -127,7 +127,7 @@ impl Queue {
             return Ok(());
         }
         if self.length == CAPACITY {
-            // Overflow drops queued and arriving input, never an appearance.
+            // Overflow drops ordinary input and coalesces appearance updates.
             let arriving = matches!(event, Event::Appearance { .. }).then_some(event);
             return self.reset(CancelReason::QueueFull, arriving);
         }
