@@ -474,6 +474,15 @@ def keyboard_only_inputs(trace: list) -> bool:
     return bool(inputs) and all(keys_only(r) for r in inputs)
 
 
+def foreign_save_refused(before: dict, after: dict) -> bool:
+    """A fresh editor error with the same unsaved byte and no save acknowledgement."""
+    return (before["ERRORS"] == 0 and after["ERRORS"] == 1 and after["GEN"] > before["GEN"]
+            and all(before[k] == after[k] for k in ("PID", "SERVICE_GENERATION", "OBJECT", "REVISION"))
+            and all(s["SCREEN"] == 2 and s["DIRTY"] == 1 and s["SAVE_ACKS"] == 0
+                    and s["DRAFT_BYTES"] == 1 and s["DRAFT_SUM"] == volume_disk.fnv(b"a")
+                    for s in (before, after)))
+
+
 def snapshots(raw: bytes, role: str) -> list[dict]:
     if role not in SNAPSHOT_FIELDS:
         raise ValueError("Unknown native role")
@@ -1066,6 +1075,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raw = observe("foreign refusal held",
                                       lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
                                       timeout_s=30)
+                    key("ret")
+                    observe("foreign editor", lambda raw: snapshots(raw, "MATERIAL")[-1]["SCREEN"] == 2,
+                            timeout_s=30)
+                    key("a")
+                    # An empty new document is already dirty. Wait for the typed byte.
+                    raw = observe("foreign draft", lambda raw: snapshots(raw, "MATERIAL")[-1]["DRAFT_BYTES"] == 1,
+                                  timeout_s=30)
+                    before_save = snapshots(raw, "MATERIAL")[-1]
+                    key("ctrl", "s")
+                    observe("foreign save refused", lambda raw: snapshots(raw, "MATERIAL")[-1]["ERRORS"] > 0,
+                            timeout_s=30)
                     report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
@@ -1892,6 +1912,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
                 if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
                     raise ValueError("Foreign disk image changed")
+                if not foreign_save_refused(before_save, snapshots(raw, "MATERIAL")[-1]):
+                    raise ValueError("Missing foreign save refusal with an intact draft")
+                report["foreign_disk"]["save_refused"] = True
                 report["foreign_disk"]["image_unchanged"] = True
             else:
                 # The zero head of the disposable image must read as blank; a leg
