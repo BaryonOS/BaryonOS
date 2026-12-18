@@ -1021,6 +1021,9 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "net-resolve/window-session-net-resolve-report.json",
             prefix + "net-relink/manifest.json",
             prefix + "net-relink/window-session-net-relink-report.json",
+            prefix + "net-settings-fault/manifest.json",
+            prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
+            prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -3484,6 +3487,7 @@ python3() {
     case "$*" in
         *tools/build.py*) role=build ;;
         *"--case resolve"*) role=resolve ;;
+        *"--case settings-unavailable"*) role=unavailable ;;
         *tools/run_window_session_net.py*) role=smoke ;;
         *) return 42 ;;
     esac
@@ -3491,7 +3495,7 @@ python3() {
     if [[ "$role" == "$FAIL" ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "smoke", "build", "resolve"):
+        for fail in ("none", "smoke", "build", "resolve", "unavailable"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -3500,6 +3504,11 @@ python3() {
                                         cwd=root, env=env, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
                 self.assertEqual((root / "smoke").read_text().splitlines(), ["normal", "target", "host"])
+                unavailable = root / "unavailable"
+                if fail in ("none", "unavailable"):
+                    self.assertEqual(unavailable.read_text().splitlines(), ["normal", "target", "host"])
+                else:
+                    self.assertFalse(unavailable.exists())
                 paths = (root / "build").read_text().splitlines()
                 self.assertEqual(paths, [str(root / name) for name in (
                     "build/window-session-ci/net-resolve", "target/window-session-ci-net-resolve",
@@ -3703,7 +3712,9 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "45")
+        self.assertEqual(self.job["timeout-minutes"], "75")
+        timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
+        self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
@@ -3715,6 +3726,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         network = next(step for step in steps if "tools/run_window_session_net.py" in step.get("run", ""))
         self.assertLess(steps.index(network), steps.index(package))
         self.assertIn("--timeout 600", network["run"])
+        self.assertIn("--case settings-unavailable --timeout 240", network["run"])
+        self.assertEqual(network["timeout-minutes"], "18")
 
     def test_archive_path_traversal_and_aliases_are_rejected_before_child_execution(self):
         for name in ("../outside.txt", "/absolute.txt", "a/../outside.txt", "a//b", "a\\b", "ESP/kernel.elf"):

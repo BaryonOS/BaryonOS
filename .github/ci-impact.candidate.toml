@@ -1340,7 +1340,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["host-checks", "readonly-compile"]
 condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}"
-timeout_minutes = 45
+timeout_minutes = 75
 input_sets = ["native"]
 evidence = []
 variant = [
