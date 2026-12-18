@@ -535,6 +535,45 @@ fn appearance_changes_the_matte_without_replacing_the_load_or_image() {
 }
 
 #[test]
+fn first_window_tile_never_inherits_a_normal_matte_from_an_old_session() {
+    use nieuw_os_graphics::theme::{ORBITAAL_CONTRAST, ORBITAAL_DARK};
+
+    let old = geometry(4, 4);
+    let mut v = Viewer::new(old, 1).unwrap();
+    let load = v.begin(selection()).unwrap();
+    v.decoded(
+        load,
+        selection(),
+        image(1, 1, Pixels::Rgba8(vec![255, 255, 255, 0])),
+    )
+    .unwrap();
+    let mut pixels = [0; 16];
+    let initial = v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    assert_eq!(pixels[0], ORBITAAL_CONTRAST.background);
+    let normal = Event::Appearance {
+        high_contrast: false,
+    };
+    v.input(normal).unwrap();
+    assert_eq!(v.acknowledge(initial), Err(Error::ObsoleteFrame));
+    let dark = v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    assert_eq!(pixels[0], ORBITAAL_DARK.background);
+    v.input(normal).unwrap();
+    v.acknowledge(dark).unwrap();
+    v.detach_presentation().unwrap();
+    assert_eq!(v.input(normal), Err(Error::Detached));
+    v.rebind_presentation(Geometry {
+        epoch: old.epoch + 1,
+        ..old
+    })
+    .unwrap();
+    v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    assert_eq!(pixels[0], ORBITAAL_CONTRAST.background);
+    v.input(normal).unwrap();
+    v.render_tile(0, v.window_matte(), &mut pixels).unwrap();
+    assert_eq!(pixels[0], ORBITAAL_DARK.background);
+}
+
+#[test]
 fn contrast_is_replayed_only_by_the_new_presentation() {
     let old = geometry(4, 4);
     let mut v = Viewer::new(old, 1).unwrap();

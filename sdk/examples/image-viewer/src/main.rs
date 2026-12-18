@@ -280,8 +280,13 @@ pub extern "C" fn viewer_main() -> ! {
                 next_tile = 0;
             }
             let mut pixels = [0u32; 256];
+            let background = if window_session {
+                viewer.window_matte()
+            } else {
+                BACKGROUND
+            };
             let tile = viewer
-                .render_tile(next_tile, BACKGROUND, &mut pixels)
+                .render_tile(next_tile, background, &mut pixels)
                 .unwrap_or_else(|_| fail(40));
             let r = tile.rectangle();
             let mut bytes = [0u8; 1024];
