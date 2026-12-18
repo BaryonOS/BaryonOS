@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "752200362cbe6ee3e45578c59bff87c56e947249",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/deny-advisories",
+  "task": "Gate changed Rust lockfiles on the RustSec advisory database: tools/deny_licences.py --check advisories with the pinned cargo-deny 0.22.3 in host-quality, using the licence gate's workspace selection.",
+  "previous_score": 49,
+  "summary": "CI dependency-security gate only: all 79 gated workspaces pass advisories on main after the RustSec patch in #1351, and a known vulnerability (RUSTSEC-2021-0003) fails the check. No criterion is accepted or changed by this change; the score stays 49."
+}

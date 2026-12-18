@@ -85,8 +85,8 @@ class GitRepositoryTests(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def run_gate(self, head="HEAD"):
-        argv = ["deny_licences.py", "--base", self.base, "--head", head]
+    def run_gate(self, head="HEAD", *extra):
+        argv = ["deny_licences.py", "--base", self.base, "--head", head, *extra]
         with unittest.mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
             return deny_licences.main(), out.getvalue()
 
@@ -96,6 +96,25 @@ class GitRepositoryTests(unittest.TestCase):
         status, out = self.run_gate()
         self.assertEqual(status, 1)
         self.assertIn("Cargo.lock was removed", out)
+
+    def test_the_advisory_check_runs_cargo_deny_advisories_on_the_changed_workspace(self):
+        (self.repo / "Cargo.lock").write_text("version = 4\n# changed\n")
+        self.commit("change the lockfile")
+        real_run = subprocess.run
+        with unittest.mock.patch.object(deny_licences.subprocess, "run") as run:
+            run.side_effect = lambda command, *a, **k: (
+                subprocess.CompletedProcess(command, 1) if command[:2] == ["cargo", "deny"]
+                else real_run(command, *a, **k))
+            status, out = self.run_gate("HEAD", "--check", "advisories")
+        deny = [c.args[0] for c in run.call_args_list if c.args[0][:2] == ["cargo", "deny"]]
+        self.assertEqual([command[-2:] for command in deny], [["check", "advisories"]])
+        self.assertEqual(status, 1)
+        self.assertIn("title=Advisory gate", out)
+        self.assertNotIn("Specialist J", out)
+
+    def test_an_unknown_check_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.run_gate("HEAD", "--check", "bans")
 
     def test_tracked_files_come_from_the_head_revision_not_the_checkout(self):
         (self.repo / "Cargo.lock").unlink()
