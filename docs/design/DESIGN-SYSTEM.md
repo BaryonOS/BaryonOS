@@ -2269,30 +2269,33 @@ change under §18; like the ds-1.1 repairs, it is recorded in ds-1.1.
 
 - as a signal for place (device, NAS, internet), status, network activity,
   danger or success, or as any other state;
-- as a single particle on its own: brand colours always appear as the
-  bonded triad (all three particles in their fixed positions, with the bond
-  or the cursor geometry that joins them), so no single hue can read as a
-  place or a status.
+- as a coloured status dot detached from the mark or instrument.
 
-Conversely, the mark, the pointer and the other brand surfaces take no place,
-status, warning or network colour token, so they cannot imply a storage place,
-network activity or system status. Neutral roles (text, lines, surfaces) stay
-available to brand surfaces. The
-pointer's role (busy, progress, not allowed and so on) is carried by its
-shape under [ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md),
-never by a brand colour.
+The static mark preserves the bonded triad in its canonical positions.
+In Direction E the same particles retain their identities when the blades
+and bonds move. A component may separate or temporarily disappear while the
+instrument changes configuration. Each role must remain clear without colour
+or motion. The logical role and hotspot update immediately. A new transition
+starts from the current geometry. Native geometry changes still require
+visual approval by the project owner.
+
+The mark and pointer use no place, status, warning or network colour tokens.
+A functional indicator alongside the mark is a separate component. It keeps
+its own semantic tokens, shape and accessible text. Neutral text, lines and
+surfaces remain available. See
+[ADR-CURSOR-ROLES-20261217](../decisions/ADR-CURSOR-ROLES-20261217.md).
 
 Some brand and place values are close or equal in the light theme: brand
 blue `#1061D6` equals light `--place-nas`, brand red `#D9342A` equals the base
 of light `--place-internet-line`, and brand green `#14894A` is near light
-`--place-device` (`#127A43`). The two groups stay apart by token name, by the
-triad form and by the surface rules above, not by hue. Place colour always
-comes with its shape, icon and text (§4); a brand triad never does.
+`--place-device` (`#127A43`). The two groups stay apart by token
+provenance and component role. Place colour always comes with its shape,
+icon and text (§4).
 
 ### 22.4 Adaptations
 
-Colour is never the only carrier of meaning. The brand triad carries no
-meaning at all; the particles are told apart by position and form.
+Particle colours identify constituents. Position, shape and spacing must
+preserve the action in monochrome and when motion is disabled.
 
 - **Dark and light.** Each theme has its own values from the mark: the dark
   mark (silver bond gradient) and the light mark (deeper nodes, ink bond
@@ -2305,9 +2308,10 @@ meaning at all; the particles are told apart by position and form.
   ground) on light surfaces; ink on black (1.27:1) is not allowed. Meaning is
   carried by form either way. Increased contrast (`data-contrast`) needs no
   override, since every pair already exceeds 3:1.
-- **Colour perception.** No re-mapping: the brand colours carry no meaning, so
-  a protan, deutan or tritan view loses no information. The mono mark is
-  allowed where a user prefers it.
+- **Colour perception.** Preserve brand colours where legible. Offer a
+  monochrome alternative and test the silhouettes at actual cursor sizes.
+  Simulation can reveal a lost distinction. Whether the particles improve
+  tracking or recognition requires human evaluation.
 - **Reduced motion.** Brand colour transitions, binding effects and particle
   choreography follow §12: under reduced motion nothing moves and the final
   frame appears; a colour or luminance change happens at once.

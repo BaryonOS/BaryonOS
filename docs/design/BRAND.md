@@ -124,8 +124,8 @@ Open items from the review:
   `#33C46B`, `#2585FF`) differ from Orbitaal's place colours (`#FF5C50`,
   `#42D27F`, `#5AA2FF`), where colour means place. The project owner decided
   that the mark's colours are brand identity colours, a group separate from
-  the semantic colours: they never signal place, status or network and always
-  appear as the bonded triad
+  the semantic colours. They never signal place, status or network. The
+  static mark preserves the bonded triad
   ([ADR-ORBITAL-BRAND-COLOURS-20261217](../decisions/ADR-ORBITAL-BRAND-COLOURS-20261217.md),
   [DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours)).
 
@@ -150,8 +150,9 @@ The interface takes a grammar from the mark rather than copies of it.
 - **Colour.** Superseded on 17 December 2026 by
   [DESIGN-SYSTEM.md §22](DESIGN-SYSTEM.md#22-brand-identity-colours-and-semantic-colours):
   the mark's red, green and blue are brand identity colours, used only on the
-  mark, brand surfaces and the pointer, always as the bonded triad, and never
-  carry meaning. The earlier text of this item remains in Git history.
+  mark, brand surfaces and the pointer. The static mark keeps the bonded
+  triad. Direction E can move or temporarily hide constituents. Geometry
+  communicates the action independently of colour.
 - **Motion.** In the convergence animation the three nodes arrive from three
   orbits, the bond draws, and the blades sweep once (see the design system,
   motion tokens). Loading states reuse the three nodes as a small orbit. Under
