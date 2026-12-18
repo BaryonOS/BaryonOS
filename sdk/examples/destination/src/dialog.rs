@@ -293,6 +293,18 @@ fn hand_over(reply: ReceiveEndpoint, control: SendEndpoint, request_id: u64) {
     if bound(&body, request_id).is_err() {
         fail(80);
     }
+    // N22: the dialog still holds the lane root, but only the bound portal
+    // may use it. Keep the portal waiting until the kernel checks its queue.
+    #[cfg(feature = "export-tail")]
+    {
+        let lane = SendEndpoint::from_handle(handle(support::word(80)));
+        let info = wire::encode(&Header::new(wire::INFO, 1, GENERATION, 0), &[]);
+        let message = Outgoing::new(TAG, &info).unwrap_or_else(|_| fail(11));
+        if native::send(lane, &message).is_err() {
+            fail(11);
+        }
+        wait(1);
+    }
     let hand = SendEndpoint::from_handle(handle(support::word(72)));
     let mut message = Outgoing::new(TAG, &GENERATION.to_le_bytes()).unwrap_or_else(|_| fail(11));
     message
@@ -359,10 +371,10 @@ fn finish(
 }
 
 /// TEST-only dialog of kernel case 40 (S09-DESTINATION-SERVICE.md 4.3): case
-/// 39's FORMAT, BIND and hand-over; once the portal sealed and probed (gate
-/// 1), UNBIND of lane 1 (phase 1); once the portal saw the lane released
-/// (gate 2), revoke of the lane SEND it handed over (phase 2); after the
-/// portal's exit (gate 3), INFO for the one entry. Codes: 128 +
+/// 39's FORMAT and BIND, N22 (gate 1), then hand-over. Once the portal
+/// sealed and probed (gate 2), UNBIND of lane 1 (phase 1); once the portal
+/// saw the lane released (gate 3), revoke of the lane SEND it handed over
+/// (phase 2); after the portal's exit (gate 4), INFO for the one entry. Codes: 128 +
 /// `script_code` a script failure, 80 BIND refused, 90 a gate not reached, 91 UNBIND refused, 92
 /// revoke refused, 93 the closing INFO not one entry.
 #[cfg(feature = "export-tail")]
@@ -377,17 +389,17 @@ fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
         }
     }
     hand_over(reply, control, 4);
-    wait(1);
+    wait(2);
     let mut unbind = Header::new(wire::UNBIND, 5, 0, 0);
     unbind.count = LANE;
     checked(reply, control, unbind, 91);
     support::put(456, 1);
-    wait(2);
+    wait(3);
     if native::revoke(handle(support::word(80))).is_err() {
         fail(92);
     }
     support::put(456, 2);
-    wait(3);
+    wait(4);
     finish(reply, control, 6, 1, formatted)
 }
 

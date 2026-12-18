@@ -202,10 +202,12 @@ EXPORT_PROBES = 31
 # at ring 3; the kernel skips the three that alias a portal handle (its
 # DEST_ESCAPE reach check covers those objects). Probes: those two, eight
 # missing-right refusals before the upload, five after SEAL. The tail adds the
-# dialog's UNBIND to the control exchanges.
+# dialog's UNBIND to the control exchanges. N22 adds a dialog lane INFO
+# before hand-over, one denial, and no reply to the portal.
 TAIL = {"DEST:PORTAL:PROBES=": 15, "DEST:PORTAL:FOREIGN_MASK=": 0b10001,
         "DEST:IO:PORTAL_ACCESS_REPLIES=": 4, "DEST:IO:DIALOG_REVOKES=": 1,
-        "DEST:IO:WRITES_AFTER_REVOKE=": 0, "DEST:IO:FLUSHES_AFTER_REVOKE=": 0, "DEST:DENIALS=": 4,
+        "DEST:IO:WRITES_AFTER_REVOKE=": 0, "DEST:IO:FLUSHES_AFTER_REVOKE=": 0, "DEST:DENIALS=": 5,
+        "DEST:IO:DIALOG_LANE_SENDS=": 1, "DEST:PORTAL:REPLYQ=": 0,
         "DEST:IO:SERVICE_REPLIES=": 6, "DEST:IO:DIALOG_SENDS=": 6}
 # Lane requests the tail adds to the upload: four after SEAL, one after UNBIND.
 TAIL_LANE_SENDS = 5

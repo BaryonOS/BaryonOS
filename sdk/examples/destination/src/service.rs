@@ -23,7 +23,7 @@
 //! portal endpoint or an unencodable reply; -12 a non-kernel SDK error; -13
 //! reply-send retries exhausted; -14 a dialog reply delivered after a latched
 //! facility loss; -15 a third refused dialog reply after that loss; -16 a
-//! receive error other than an empty lane.
+//! receive error other than an empty lane; -17 an unexpected N22 outcome.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("dest-service is only for the Baryon OS x86_64-unknown-none target");
@@ -293,6 +293,14 @@ fn serve(
             } else {
                 send(portal_reply.unwrap_or_else(|| stop(-1)), &bytes, false);
             }
+        }
+        // N22: publish completion only after the normal reply path ran.
+        #[cfg(feature = "export-tail")]
+        if lane != wire::CONTROL && message.sender() != support::word(160) {
+            if outcome.status != Status::Access || service.denials != 1 {
+                stop(-17);
+            }
+            support::put(456, 1);
         }
     }
 }

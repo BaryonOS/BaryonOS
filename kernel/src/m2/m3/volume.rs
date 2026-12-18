@@ -1145,7 +1145,9 @@ mod dest_test {
         {
             let apps = &runtime().apps;
             let portal = if apps[2].exited { 3 } else { apps[2].phase };
-            *gates = [u64::from(apps[1].exited), portal, apps[1].phase];
+            // Gate 1 releases the hand-over only after the silent denial.
+            let denied = export::sender_gate(apps[0].phase);
+            *gates = [u64::from(apps[1].exited), portal + denied, apps[1].phase];
         }
     }
 
@@ -1405,6 +1407,36 @@ mod dest_test {
         static PROBES: AtomicU64 = AtomicU64::new(0);
         #[cfg(feature = "test-volume-dest-export-tail")]
         static FOREIGN: AtomicU64 = AtomicU64::new(0);
+        #[cfg(feature = "test-volume-dest-export-tail")]
+        static PORTAL_REPLY: AtomicU64 = AtomicU64::new(u64::MAX);
+        #[cfg(feature = "test-volume-dest-export-tail")]
+        static PROBE_OPS: AtomicU64 = AtomicU64::new(u64::MAX);
+
+        /// N22: the portal is waiting for hand-over. A valid empty RECV
+        /// queue has length exactly zero. Do not infer this from reply counts.
+        #[cfg(feature = "test-volume-dest-export-tail")]
+        pub(super) fn sender_gate(phase: u64) -> u64 {
+            if phase == 0 {
+                return 0;
+            }
+            let before = PROBE_OPS.swap(u64::MAX, Relaxed);
+            if before != u64::MAX {
+                let ready = m4::engine().endpoint_queue_ready(
+                    PIDS[1].load(Relaxed),
+                    PORTAL_REPLY.load(Relaxed),
+                    RECV,
+                );
+                if ready != Ok(false)
+                    || COUNTS[3].load(Relaxed) != 0
+                    || OPS.iter().map(|op| op.load(Relaxed)).sum::<u64>() != before
+                {
+                    fail(b"DEST_SENDER");
+                }
+                print_number(b"DEST:PORTAL:REPLYQ=", 0);
+            }
+            1
+        }
+
         /// Service SEND: control reply, portal reply.
         static SERVICE_SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
         /// Dialog SEND: control, hand-over; its lane-1 handle.
@@ -1417,8 +1449,8 @@ mod dest_test {
         #[cfg(feature = "test-volume-dest-export-red")]
         static RED: AtomicU64 = AtomicU64::new(u64::MAX);
         /// Service control replies, service portal replies, dialog control
-        /// sends, hand-overs, portal lane sends, portal volume sends.
-        static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+        /// sends, hand-overs, portal lane sends, portal volume sends, dialog lane sends.
+        static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
         /// Portal words 600, 608, 616, 648.
         static REPORT: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
         /// Rights masks of the 4.3 handles beyond HANDLES, then the portal's
@@ -1661,6 +1693,8 @@ mod dest_test {
             DIALOG_LANE.store(dialog_lanes[1], Relaxed);
             LANE_OBJECT.store(lanes[1].unwrap(), Relaxed);
             PORTAL[2].store(portal_hand, Relaxed);
+            #[cfg(feature = "test-volume-dest-export-tail")]
+            PORTAL_REPLY.store(portal_recv, Relaxed);
             PIDS[0].store(dialog, Relaxed);
             PIDS[1].store(portal, Relaxed);
             // The volume service serves domain 0 for the portal alone.
@@ -1730,6 +1764,11 @@ mod dest_test {
                 1 if handle == SERVICE_SENDS[1].load(Relaxed) => 1,
                 2 if handle == DIALOG_SENDS[0].load(Relaxed) => 2,
                 2 if handle == DIALOG_SENDS[1].load(Relaxed) => 3,
+                #[cfg(feature = "test-volume-dest-export-tail")]
+                2 if handle == DIALOG_LANE.load(Relaxed) && COUNTS[3].load(Relaxed) == 0 => {
+                    PROBE_OPS.store(OPS.iter().map(|op| op.load(Relaxed)).sum(), Relaxed);
+                    6
+                }
                 3 if handle == PORTAL[3].load(Relaxed) => 4,
                 3 if handle == PORTAL[0].load(Relaxed) => 5,
                 _ => fail(b"DEST_SEND_HANDLE"),
@@ -1920,6 +1959,7 @@ mod dest_test {
                 let ops = OPS.each_ref().map(|op| op.load(Relaxed));
                 for (label, value) in [
                     (&b"DEST:IO:DIALOG_REVOKES="[..], REVOKES.load(Relaxed)),
+                    (b"DEST:IO:DIALOG_LANE_SENDS=", counts[6]),
                     (
                         b"DEST:IO:WRITES_AFTER_REVOKE=",
                         ops[1].wrapping_sub(AT_REVOKE[0].load(Relaxed)),
