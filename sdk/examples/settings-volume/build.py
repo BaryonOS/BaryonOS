@@ -18,6 +18,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
     parser.add_argument("--bin", choices=("settings-app", "settings-service"), default="settings-app")
+    parser.add_argument("--test-write-fault", action="store_true",
+                        help="TEST only: settings-service fails its first COMMIT (never a product build)")
     args = parser.parse_args()
     action = args.action
     env = environment()
@@ -30,7 +32,8 @@ def main() -> int:
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-settings-volume"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
+               "--manifest-path", str(EXAMPLE / "Cargo.toml"),
+               "--features", "native,test-write-fault" if args.test_write_fault else "native",
                "--bin", args.bin, "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
