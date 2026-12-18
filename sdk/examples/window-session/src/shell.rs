@@ -741,7 +741,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn notice(&self) -> &str {
-        self.notice.as_str()
+        let text = self.notice.as_str();
+        if self.page == Page::Settings && self.unsaved && !self.countdown && text.is_empty() {
+            UI.settings_not_saved
+        } else {
+            text
+        }
     }
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
