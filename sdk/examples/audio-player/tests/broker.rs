@@ -478,6 +478,20 @@ fn stat_reports_underruns() {
 }
 
 #[test]
+fn explicit_stop_after_revoked_stat_cancels_the_pending_playback_error() {
+    let file = wav(48_000, 2, 16, &pcm(PERIOD_BYTES));
+    let mut broker = FakeBroker {
+        overrides: [(1, vec![wire::STATUS_REVOKED])].into(),
+        ..FakeBroker::default()
+    };
+    let mut player = Player::new(BrokerSink::new(&mut broker), &file).unwrap();
+    assert_eq!(player.underruns(), Err(PlayError::Sink(Error::Revoked)));
+    assert_eq!(player.stop(), Ok(()));
+    assert_eq!(player.step(), Ok(false));
+    assert_eq!(broker.ops(), [wire::OP_OPEN, wire::OP_STAT]);
+}
+
+#[test]
 fn denied_and_revoked_from_stat_stop_the_player_without_further_requests() {
     for (status, expected) in [
         (wire::STATUS_DENIED, Error::Denied),
@@ -491,6 +505,11 @@ fn denied_and_revoked_from_stat_stop_the_player_without_further_requests() {
         let mut player = Player::new(BrokerSink::new(&mut broker), &file).unwrap();
         assert_eq!(
             player.underruns(),
+            Err(PlayError::Sink(expected)),
+            "status {status}"
+        );
+        assert_eq!(
+            player.play(),
             Err(PlayError::Sink(expected)),
             "status {status}"
         );

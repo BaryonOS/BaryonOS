@@ -68,6 +68,9 @@ pub const MAX_PERIOD_FRAMES: usize = 4096;
 pub struct Player<'a, S: Sink> {
     sink: S,
     stream: Option<S::Stream>,
+    // STAT can retire the stream between playback steps. Report that failure
+    // once to the playback loop instead of signalling the end of the clip.
+    pending_stat_error: Option<Error>,
     payload: &'a [u8],
     offset: usize,
     /// Read once at open so a changing adapter cannot overrun the pad buffer.
@@ -105,6 +108,7 @@ impl<'a, S: Sink> Player<'a, S> {
         Ok(Self {
             sink,
             stream: Some(stream),
+            pending_stat_error: None,
             payload,
             offset: start_frame * Format::FRAME_BYTES,
             period_bytes: period_frames * Format::FRAME_BYTES,
@@ -129,7 +133,10 @@ impl<'a, S: Sink> Player<'a, S> {
     /// error the player is finished and makes no further submit.
     pub fn step(&mut self) -> Result<bool, PlayError> {
         let Some(stream) = self.stream else {
-            return Ok(false);
+            return match self.pending_stat_error.take() {
+                Some(error) => Err(PlayError::Sink(error)),
+                None => Ok(false),
+            };
         };
         let result = self.submit_next(stream);
         if result.is_ok() && self.offset < self.payload.len() {
@@ -154,6 +161,7 @@ impl<'a, S: Sink> Player<'a, S> {
 
     /// Stop at the current period boundary: close without draining.
     pub fn stop(&mut self) -> Result<(), PlayError> {
+        self.pending_stat_error = None;
         match self.stream.take() {
             Some(stream) => self.sink.close(stream).map_err(PlayError::Sink),
             None => Ok(()),
@@ -163,8 +171,9 @@ impl<'a, S: Sink> Player<'a, S> {
     pub fn underruns(&mut self) -> Result<u64, PlayError> {
         let stream = self.stream.ok_or(PlayError::Sink(Error::Invalid))?;
         let result = self.sink.stat(stream);
-        if matches!(result, Err(Error::Revoked | Error::Denied)) {
+        if let Err(error @ (Error::Revoked | Error::Denied)) = result {
             self.stream = None;
+            self.pending_stat_error = Some(error);
         }
         result.map_err(PlayError::Sink)
     }
