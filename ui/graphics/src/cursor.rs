@@ -322,20 +322,50 @@ mod tests {
         let fixed = [
             (0, Role::Default),
             (1, Role::Text),
+            (2, Role::VerticalText),
+            (3, Role::Crosshair),
+            (4, Role::Cell),
+            (5, Role::ResizeEw),
+            (6, Role::ResizeNs),
+            (7, Role::ResizeNwse),
+            (8, Role::ResizeNesw),
+            (9, Role::ResizeColumn),
+            (10, Role::ResizeRow),
+            (11, Role::Move),
+            (12, Role::AllScroll),
             (13, Role::NotAllowed),
             (14, Role::Busy),
             (15, Role::BackgroundProgress),
+            (16, Role::ContextMenu),
+            (17, Role::Help),
             (18, Role::Link),
+            (19, Role::Grab),
+            (20, Role::Grabbing),
+            (21, Role::DragCopy),
+            (22, Role::DragLink),
+            (23, Role::DragMove),
+            (24, Role::NoDrop),
+            (25, Role::DragCancel),
+            (26, Role::ZoomIn),
             (27, Role::ZoomOut),
+            (28, Role::Rotate),
+            (29, Role::Pen),
+            (30, Role::Eraser),
+            (31, Role::Eyedropper),
+            (32, Role::Autoscroll),
+            (33, Role::AutoscrollE),
+            (34, Role::AutoscrollSe),
+            (35, Role::AutoscrollS),
+            (36, Role::AutoscrollSw),
+            (37, Role::AutoscrollW),
+            (38, Role::AutoscrollNw),
+            (39, Role::AutoscrollN),
             (40, Role::AutoscrollNe),
             (41, Role::Hidden),
         ];
+        assert_eq!(fixed.len(), ROLES.len());
         for (code, role) in fixed {
             assert_eq!(Role::from_wire(code), role, "{code}");
-        }
-        // Every role has exactly one code: ROLES lists them in table order.
-        for (code, role) in ROLES.iter().enumerate() {
-            assert_eq!(Role::from_wire(code as u32), *role, "{role:?}");
         }
         for code in [42, 43, 1000, u32::MAX] {
             assert_eq!(Role::from_wire(code), Role::Default, "{code}");

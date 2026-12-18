@@ -1448,15 +1448,17 @@ fn cursor_role_is_bound_to_peer_epoch_order_and_never_stages() {
         assert_eq!(decoded.status(), Err(Error::Access));
     }
     assert_eq!(CURSOR_COMPOSITOR_OWNED, [14, 15]);
-    // Never inside a staged tile.
+    // A role request cannot complete or cancel a staged tile, even
+    // when it reuses that tile's request number.
     assert!(matches!(
         receiver.accept(7, 1, &begin(g, 10, 1, 0)),
         Ok(Action::Staged)
     ));
-    assert!(matches!(
-        receiver.accept(7, 1, &cursor(11, 1).encode()),
-        Err(Error::Busy)
-    ));
+    for request in [11, 10] {
+        let bytes = cursor(request, 1).encode();
+        assert!(matches!(receiver.accept(7, 1, &bytes), Err(Error::Busy)));
+        assert!(receiver.reject(7, &bytes, Error::Busy).is_none());
+    }
     // A retired receiver accepts nothing.
     receiver.retire();
     assert!(receiver.accept(7, 1, &cursor(20, 1).encode()).is_err());

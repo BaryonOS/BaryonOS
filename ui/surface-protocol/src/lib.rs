@@ -672,10 +672,10 @@ impl Receiver {
         if self.stage.is_none() && header.request <= self.last_request {
             return None;
         }
-        if self
-            .stage
-            .is_some_and(|stage| stage.header.request != header.request)
-        {
+        // Cursor is never part of a tile transaction (ADR-CURSOR-APP-ROLE, item 2).
+        if self.stage.is_some_and(|stage| {
+            header.operation == Operation::Cursor || stage.header.request != header.request
+        }) {
             return None;
         }
         self.last_rejected = header.request;
