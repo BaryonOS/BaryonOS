@@ -290,15 +290,38 @@ class ProductCases(unittest.TestCase):
     def test_product_link_cycle_passes(self):
         self.assertEqual(runner.evaluate_product("product-link", CYCLE, control()), (True, None))
 
-    def test_sustained_link_needs_all_1026_edges_and_the_last_lease(self):
+    def link_trace(self, epochs):
         parts = [MANIFESTS + SERVED + STARTING]
-        for epoch in range(1, 1028):
+        for epoch in range(1, epochs + 1):
             event = EVENT % (b"UP" if epoch % 2 else b"DOWN", epoch)
             parts.extend((event, event.replace(b"EVENT", b"QUERY")))
             if epoch == 1:
                 parts.append(record())
             elif epoch == 2:
                 parts.append(WITHDRAWN)
+        return parts
+
+    def test_burst_needs_a_full_budget_then_exhaustion_and_no_stale_route(self):
+        def evidence(attempts):
+            serial = b"".join(self.link_trace(attempts))
+            marker = b"NETLINK:EXHAUSTED:%020d\n" % attempts
+            offline = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
+            return serial + marker + offline, control([bool(i % 2) for i in range(attempts)])
+
+        case = "product-link-burst"
+        serial, trace = evidence(1300)
+        check = runner.evaluate_product
+        self.assertEqual(check(case, serial, trace), (True, None))
+        self.assertFalse(check(case, *evidence(1024))[0])
+        self.assertFalse(check(case, *evidence(2049))[0])
+        self.assertFalse(check(case, serial.replace(b"EXHAUSTED", b"OTHER"), trace)[0])
+        self.assertFalse(check(case, serial.replace(b"NIC:00000000000000000000",
+                                                   b"NIC:00000000000000000001"), trace)[0])
+        self.assertFalse(check(case, serial + RELEASED, trace)[0])
+        self.assertFalse(check(case, serial, control([False, True] * 649))[0])
+
+    def test_sustained_link_needs_all_1026_edges_and_the_last_lease(self):
+        parts = self.link_trace(1027)
         serial = b"".join(parts)
         trace = control([False, True] * 513)
         check = runner.evaluate_product
