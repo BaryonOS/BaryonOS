@@ -1,4 +1,8 @@
-# Specialist J — durable handoff
+# Licensing and provenance — durable handoff
+
+[ADR-BUILDER-INTEGRATION-20261218](../../decisions/ADR-BUILDER-INTEGRATION-20261218.md)
+ends the standing appointment. The Builder retains the dossier, open work
+and review obligations. J denotes a scoped assignment throughout this record.
 
 The [coordination issue #849](https://github.com/BaryonOS/BaryonOS/issues/849)
 contains the newest live `HANDOFF J` comment, decisions and J's current task
@@ -8,7 +12,7 @@ and transfer procedure. This pointer contains no live branch or lock state.
 
 ## Mandate and boundary
 
-Specialist J owns the internal legal assessment of provenance, copyright,
+The Builder is accountable for the internal legal assessment of provenance, copyright,
 licences, distribution conditions and targeted patents for an identified
 BaryonOS image. Every verdict uses one of the four forms in the roadmap and
 distinguishes `j-observed`, `run-report`, `upstream` and `judgement`. The
@@ -181,10 +185,10 @@ election record is still open.
 
 ## Open J-50 conditions
 
-Reconciled on 17 December 2026 against the current structure: three permanent
-specialists (Builder, CI and J) under the owner's decisions of 16 and
-17 December 2026. Earlier references to R, the PR guard and the GOLF freeze
-are historical and do not block current work.
+The responsibilities below were reconciled on 17 December 2026. The former
+three permanent appointments, PR guard and GOLF freeze are historical.
+The Builder coordinates all open conditions and retains the independent
+verification requirement.
 
 | Condition | Owner | State and next step |
 | --- | --- | --- |
@@ -207,12 +211,11 @@ the roadmap and the newest authorised `HANDOFF J` comment. Verify its claims
 against the current repository branch, HEAD, status, ownership and GitHub PR
 state. Work in a fresh worktree from current `origin/main`, recall the affected
 paths through hosted Graphify, and preserve other specialists' work. Record a
-source-bound D3 assessment for each J PR. Use the merge queue only after the
-current guard-green procedure and never enable auto-merge.
+source-bound D3 assessment for each J PR. Only the Builder may enqueue these PRs after
+all review and verification conditions hold. Keep auto-merge disabled.
 
 Each new J step records its goal, invariant, exact write set, acceptance
 commands and evidence limit before editing. A source-bound assessment records
 the unchanged score unless formal acceptance evidence warrants a change by
-the PR guard. The first J PR is the J-00 identity and distribution checkpoint;
-the subsequent J-10/J-20 evidence remains separately reviewable until its
-own draft PR and guard-green queue entry.
+the designated acceptance authority. Keep J-00 and subsequent evidence
+separately reviewable.
