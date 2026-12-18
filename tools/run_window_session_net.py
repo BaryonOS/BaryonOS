@@ -256,6 +256,7 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
     shown = []
     served, before = 0, None
     serving = []
+    expected_service = [1, SERVING_FAULT] if case == "settings-write-fail" else [1]
     for name, value in marks:
         if name == "WINDOW:SETTINGS:SERVING":
             # Ignore initial zeros only. A later zero means the service stopped.
@@ -268,13 +269,17 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
         elif name == "WINDOW:SETTINGS:SHOWN":
             # Initial zeros precede the first service reply. A later zero loses it.
             if not shown and value:
+                if serving != [1] or not served:
+                    raise ValueError("settings shown before the initial GET or after a fault")
                 before = served
                 shown.append(value)
             elif shown and value != shown[-1]:
+                if serving != expected_service or served != before + 1:
+                    raise ValueError("expected the refusal after SET and before resync")
                 shown.append(value)
     if shown != SETTINGS_SHOWN[case]:
         raise ValueError(f"the shell showed {shown}, expected {SETTINGS_SHOWN[case]}")
-    if serving != ([1, SERVING_FAULT] if case == "settings-write-fail" else [1]):
+    if serving != expected_service:
         raise ValueError(f"settings service SERVING {serving}")
     if case not in SETTINGS_INPUT:
         if control is not None:

@@ -140,6 +140,17 @@ fn get_defaulted_applies_defaults_and_explains_it() {
 }
 
 #[test]
+fn unavailable_with_a_record_cannot_consume_the_pending_get() {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert!(!deliver(&mut shell, &frame, UNAVAILABLE, committed_light()));
+    assert_eq!(shell.settings_report(), 0);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+}
+
+#[test]
 fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     let shell = connected(UNAVAILABLE, 0);
     assert_eq!(shell.settings().theme(), Theme::Dark);
@@ -249,7 +260,13 @@ fn failed_rejected_unavailable_or_silent_writes_are_never_shown_as_saved() {
             }
             let (set, frame) = request(&mut shell);
             assert_eq!(shell.notice(), "", "no confirmation before the reply");
-            assert!(deliver(&mut shell, &frame, status, set.value));
+            let value = if status == UNAVAILABLE {
+                assert!(!deliver(&mut shell, &frame, status, set.value));
+                0
+            } else {
+                set.value
+            };
+            assert!(deliver(&mut shell, &frame, status, value));
             assert_eq!(shell.settings().theme(), Theme::Light, "{status}");
             assert!(!shell.reduced_motion, "{status}");
             assert_eq!(shell.notice(), UI.settings_not_saved);
@@ -564,7 +581,12 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         click_motion(&mut shell);
         let (_, frame) = request(&mut shell);
         assert!(!shell.settings_reply(PID + 1, 0, proto::TAG, &reply(&frame, COMMITTED, 0)));
-        assert!(deliver(&mut shell, &frame, status, committed_light()));
+        let value = if status == UNAVAILABLE {
+            0
+        } else {
+            committed_light()
+        };
+        assert!(deliver(&mut shell, &frame, status, value));
         // The record stays; only the not-saved flag reports the failure.
         assert_eq!(
             shell.settings_report(),

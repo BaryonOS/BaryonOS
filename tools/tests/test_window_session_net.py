@@ -908,6 +908,19 @@ class SettingsFailurePaths(unittest.TestCase):
             with self.subTest(bad=bad, control=control):
                 self.assertFalse(runner.evaluate_product("settings-unavailable", bad, control)[0])
 
+    def test_fault_evidence_requires_the_initial_get_then_failure_then_warning_then_resync(self):
+        initial = window("SETTINGS:SHOWN", OLDER)
+        warning = window("SETTINGS:SHOWN", FAILED_FLAGGED)
+        for log in (
+            WRITE_FAIL.replace(initial, served(2, 1) + initial),
+            WRITE_FAIL.replace(served(2, 2) + warning, warning + served(2, 2)),
+            WRITE_FAIL.replace(trio(1) + initial, initial + trio(1)).replace(served(2, 3), b""),
+        ):
+            with self.subTest(log=log):
+                self.assertFalse(self.verdict("settings-write-fail", log, MOTION_CONTROL)[0])
+        early = REOPEN.replace(trio(1) + initial, initial + trio(1))
+        self.assertFalse(self.verdict("settings-reopen", early)[0])
+
     def test_the_injected_failure_is_refused_reported_and_resynced(self):
         self.assertEqual(self.verdict("settings-write-fail", WRITE_FAIL, MOTION_CONTROL), (True, None))
         # The kernel reports SERVING 0 until the service first serves; a later 0 is a stop.
