@@ -55,6 +55,7 @@ import os
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,22 @@ IMPORT_TOKEN = re.compile(r"""//[^\n]*|/\*|(?:[bc]?r)(#*)".*?"\1|'\\?"'|"(?:\\.|
 COMMENT_EDGE = re.compile(r"/\*|\*/")
 
 
+class InlineScripts(HTMLParser):
+    in_script = False
+    aliases = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script:
+            self.aliases += brand_aliases("inline.js", data)
+
+
 def brand_aliases(path: str, text: str) -> int:
     if "brand" not in text or "as" not in text:
         return 0
@@ -104,8 +121,10 @@ def brand_aliases(path: str, text: str) -> int:
         return sum(isinstance(node, ast.alias) and node.asname is not None
                    and node.name.split(".")[-1] == "brand" for node in ast.walk(ast.parse(text)))
     if path.endswith(".html"):
-        scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", text, re.I | re.S)
-        return sum(brand_aliases("inline.js", script) for script in scripts)
+        scripts = InlineScripts()
+        scripts.feed(text)
+        scripts.close()
+        return scripts.aliases
     if path.endswith((".js", ".mjs")):
         # Skip literals and comments together so "//" in a module name cannot hide a binding.
         # shortcut: this is a lexical gate, not a JS parser. Review ambiguous division/regexp contexts.

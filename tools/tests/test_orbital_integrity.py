@@ -122,6 +122,17 @@ class BrandColour(unittest.TestCase):
         })
         self.assertEqual(found, {"brand-colour": {"ui/quote.mjs": 1, "ui/embed.html": 1}})
 
+    def test_inline_scripts_use_html_boundaries(self):
+        binding = "import {brand as b} from 'm';"
+        for end in ("</script\t\n bar>", "</SCRIPT/>", "</script>"):
+            with self.subTest(end=end):
+                page = (f"<script data-x='>'>{binding}{end}<pre>{binding}</pre>"
+                        f"<script>{binding}</script>")
+                self.assertEqual(self.found({"ui/file.html": page}),
+                                 {"brand-colour": {"ui/file.html": 2}})
+
+        self.assertEqual(self.found({"ui/file.html": f"<!-- <script>{binding}</script> -->"}), {})
+
     def test_regexp_literals_and_line_terminators_preserve_later_imports(self):
         for prefix in ("const re = /[/'a]/;", "const r = () => /'/;", "function r(){return /'/;}"):
             for end in ("\r", "\n", "\u2028", "\u2029"):
