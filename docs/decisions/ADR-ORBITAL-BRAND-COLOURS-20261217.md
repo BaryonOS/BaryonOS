@@ -65,7 +65,7 @@ colour. Some light-theme brand values equal or nearly equal light place values
 (brand blue `#1061D6` equals light `--place-nas`); the groups stay apart by
 token name, triad form and surface rules, not by hue. Adding a brand surface
 to the gate's list is a reviewed change. The native mark renderer
-(`ui/graphics/src/mark.rs`) still holds its colours as baselined literals; its
-move to the `brand` tokens is follow-up work.
+(`ui/graphics/src/mark.rs`) derives its opaque dark-surface colours from
+`tokens::dark::brand` using the existing RGB conversion.
 
 **Rollback:** only by a new, versioned decision of the project owner.
