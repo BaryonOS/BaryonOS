@@ -293,7 +293,7 @@ impl Reply {
             return Err(Error::Malformed);
         }
         let status = u32at(bytes, 40);
-        if status > 14 {
+        if status > 14 || (expected.operation == Operation::Cursor && u32at(bytes, 44) != 0) {
             return Err(Error::Malformed);
         }
         if status != 0 && (u32at(bytes, 44) != 0 || bytes[HEADER..].iter().any(|b| *b != 0)) {
@@ -672,10 +672,10 @@ impl Receiver {
         if self.stage.is_none() && header.request <= self.last_request {
             return None;
         }
-        if self
-            .stage
-            .is_some_and(|stage| stage.header.request != header.request)
-        {
+        // Cursor is never part of a tile transaction (ADR-CURSOR-APP-ROLE, item 2).
+        if self.stage.is_some_and(|stage| {
+            header.operation == Operation::Cursor || stage.header.request != header.request
+        }) {
             return None;
         }
         self.last_rejected = header.request;
@@ -704,7 +704,12 @@ impl Receiver {
         let result = self.accept_inner(sender, now, bytes);
         if result.is_err() && sender == self.peer && !self.closed {
             if let Ok((header, _)) = self.decode(bytes) {
-                if header.epoch == self.geometry.epoch {
+                // Busy Cursor requests receive no reply during staging and
+                // have no effect on the in-flight tile or its retained base.
+                let ignored_cursor = header.operation == Operation::Cursor
+                    && self.stage.is_some()
+                    && matches!(result, Err(Error::Busy));
+                if header.epoch == self.geometry.epoch && !ignored_cursor {
                     self.invalidate_retained();
                 }
             }

@@ -736,6 +736,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     else:
         publish(directory / "volume.img", parent["image"])
     check_image(directory / "volume.img")
+    volume_drive = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
+    if foreign_disk in volume_disk.READ_ERROR_SECTORS:
+        # #1209 Unreadable: QEMU blkdebug fails every read of this sector with EIO.
+        (directory / "read-error.conf").write_text(
+            '[inject-error]\nevent = "none"\niotype = "read"\nerrno = "5"\n'
+            f'sector = "{volume_disk.READ_ERROR_SECTORS[foreign_disk]}"\n', encoding="ascii")
+        volume_drive = ("if=none,id=volume,format=raw,cache=writeback,file.driver=blkdebug,"
+                        "file.config=read-error.conf,file.image.driver=file,file.image.filename=volume.img")
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
@@ -747,7 +755,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+               "-drive", volume_drive,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
@@ -1029,22 +1037,37 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             elif smoke:
                 if foreign_disk and foreign_marked:
                     # The volume serves the marked scope as ours (probe outcome 0).
-                    observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
-                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True}
+                    raw = observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
+                    if numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]:
+                        raise ValueError("Marked volume head was not classified as its fixture")
+                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True,
+                                              "head": volume_disk.HEAD_CODES[foreign_disk]}
                 elif foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
                     # submitted no write or flush. The kernel keeps requiring that
-                    # on every poll, so three more snapshots must pass before quit;
+                    # on every poll, so three more polls must pass before quit;
                     # the image is compared after exit.
                     pass_line = b"WINDOW:FOREIGN:REFUSED:PASS\n"
+                    scope_codes = [volume_disk.SCOPE_CODES[foreign_disk]] if foreign_disk in volume_disk.SCOPE_CODES else []
                     raw = observe("foreign refusal", lambda raw: pass_line in raw)
                     if (numbers(raw, "WINDOW:VOLUME:FOREIGN") != [1]
+                            or numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]
+                            or numbers(raw, "WINDOW:VOLUME:SCOPE") != scope_codes
                             or numbers(raw, "WINDOW:BLOCK:WRITES") != [0]
                             or numbers(raw, "WINDOW:BLOCK:FLUSHES") != [0]):
                         raise ValueError("Foreign device report is not a single zero-write refusal")
-                    raw = observe("foreign refusal held", lambda raw: raw.count(
-                        b"WINDOW:COMPOSITOR:SNAPSHOT:END", raw.index(pass_line)) >= 3)
-                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0}
+                    # Snapshots only follow compositor activity and the startup commits
+                    # end on their own, so three acknowledged pointer steps force three
+                    # more polls (each re-checks zero writes) instead of racing that burst.
+                    for _ in range(3):
+                        before = comp(raw).get("INPUT", 0)
+                        control.command("input-send-event", {"events": [
+                            {"type": "rel", "data": {"axis": "x", "value": 1}}]})
+                        raw = observe("foreign refusal held",
+                                      lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
+                                      timeout_s=30)
+                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
+                                              "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
                     # devices the session must report NO_DEVICE and still have booted above.
@@ -1877,6 +1900,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
                     raise ValueError("Foreign disk image changed")
                 report["foreign_disk"]["image_unchanged"] = True
+            else:
+                # The zero head of the disposable image must read as blank; a leg
+                # whose volume never served reports no head.
+                heads = numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:HEAD")
+                if not set(heads) <= {volume_disk.BLANK_HEAD}:
+                    raise ValueError("Blank test image head was not classified blank")
+                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:SCOPE"):
+                    raise ValueError("Blank test image reported an unclaimed scope")
+                report["volume_head"] = heads
             current_manifest = validate_build(frozen, feature, scale)
             if source_hash() != frozen or current_manifest != manifest or sha256(qemu) != qemu_hash:
                 raise ValueError("Source/build/QEMU changed during run")

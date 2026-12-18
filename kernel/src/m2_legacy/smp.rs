@@ -193,13 +193,13 @@ pub fn start_and_test(info: &Info) {
         .enumerate()
     {
         serial::write(b"SMP:CPU:");
-        write_decimal(index as u64);
+        serial::decimal(index as u64);
         serial::write(b":APIC:");
-        write_decimal(u64::from(apic_id));
+        serial::decimal(u64::from(apic_id));
         serial::write(b":ONLINE\n");
     }
     serial::write(b"SMP:CPUS:");
-    write_decimal(online as u64);
+    serial::decimal(online as u64);
     serial::write(b"\n");
 
     for (index, request) in REQUESTS.iter().enumerate() {
@@ -354,20 +354,6 @@ fn start_ap(window: u64, apic_id: u32, vector: u8, index: usize) {
     }
 }
 
-fn write_decimal(mut value: u64) {
-    let mut bytes = [0u8; 20];
-    let mut cursor = bytes.len();
-    loop {
-        cursor -= 1;
-        bytes[cursor] = b'0' + (value % 10) as u8;
-        value /= 10;
-        if value == 0 {
-            break;
-        }
-    }
-    serial::write(&bytes[cursor..]);
-}
-
 fn send_ipi(window: u64, destination: u32, command: u32) {
     let mut polls = 0;
     while apic_read(window, APIC_ICR_LOW) & ICR_DELIVERY_PENDING != 0 {
@@ -467,7 +453,7 @@ fn wait_for_state(index: usize, expected: u8) {
         spin_loop();
     }
     serial::write(b"SMP:AP_STATE:");
-    write_decimal(u64::from(AP_STATES[index].load(Ordering::Acquire)));
+    serial::decimal(u64::from(AP_STATES[index].load(Ordering::Acquire)));
     serial::write(b"\n");
     serial::fail(b"SMP:AP_START_TIMEOUT");
 }

@@ -607,3 +607,123 @@ fn legacy_manifest_and_other_domains_never_authorize_the_new_format() {
     );
     assert_eq!(HYBRID_SIGNATURE_LEN, ED25519_SIGNATURE + MLDSA65_SIGNATURE);
 }
+
+#[test]
+fn rotation_lifecycle_revokes_the_old_pair_and_refuses_policy_rollback() {
+    use update_core::policy_anchor::{AnchorReject, PolicyAnchor};
+    let f = fixture();
+    let root = f.root.anchors();
+    let (old_keys, new_keys) = (&f.releases[0], &f.releases[1]);
+    let v1 = verify_policy(&f.policy, &root).unwrap();
+    // (a) the current pair authorizes its bound image under v1.
+    v1.verify_bound_image(&f.binding, &f.manifest, &f.image, 1)
+        .unwrap();
+    let mut tombstone = signer(old_keys);
+    tombstone.revoked = true;
+    let v2_bytes = encode(
+        &f.root,
+        vec![tombstone, signer(new_keys)],
+        2,
+        1,
+        &v1.digest(),
+    );
+    let v2 = verify_policy(&v2_bytes, &root).unwrap();
+    validate_successor(&v1, &v2).unwrap();
+    // (b) the successor pair authorizes a release under v2.
+    let new_manifest = new_keys
+        .sign(&manifest_for(&f.image, 5, 1, &new_keys.anchors()).unwrap())
+        .unwrap();
+    let new_binding = sign_binding(&v2.digest(), &new_manifest, new_keys).unwrap();
+    assert_eq!(
+        v2.verify_bound_image(&new_binding, &new_manifest, &f.image, 1)
+            .unwrap()
+            .version,
+        5
+    );
+    // (c) the old pair's v1 binding is not portable, and a fresh v2 binding by
+    // the old pair reaches the revocation check rather than the binding check.
+    assert_eq!(
+        v2.verify_bound_image(&f.binding, &f.manifest, &f.image, 1),
+        Err(PolicyReject::Binding)
+    );
+    let old_binding = sign_binding(&v2.digest(), &f.manifest, old_keys).unwrap();
+    assert_eq!(
+        v2.verify_bound_image(&old_binding, &f.manifest, &f.image, 1),
+        Err(PolicyReject::Core(Reject::KeyRevoked))
+    );
+    // (d) neither the old policy nor a newer policy that resurrects the old
+    // pair is a valid successor; the anchor refuses a lower policy version.
+    assert_eq!(validate_successor(&v2, &v1), Err(PolicyReject::Successor));
+    let resurrect = encode(
+        &f.root,
+        vec![signer(old_keys), signer(new_keys)],
+        3,
+        1,
+        &v2.digest(),
+    );
+    assert_eq!(
+        validate_successor(&v2, &verify_policy(&resurrect, &root).unwrap()),
+        Err(PolicyReject::Revocation)
+    );
+    let anchor = PolicyAnchor::test_bootstrap(v2.version(), v2.digest(), 5).unwrap();
+    assert_eq!(
+        anchor.successor(v1.version(), v1.digest(), 5, [1; 32]),
+        Err(AnchorReject::Policy)
+    );
+    assert_eq!(
+        anchor.successor(3, [2; 32], 4, [1; 32]),
+        Err(AnchorReject::Floor)
+    );
+}
+
+#[test]
+fn anchored_lineage_keeps_tombstones_and_pins_the_predecessor_to_the_anchor() {
+    use update_core::policy_anchor::{validate_anchored_successor, LineageReject, PolicyAnchor};
+    let f = fixture();
+    let root = f.root.anchors();
+    let v1_bytes = encode(&f.root, vec![signer(&f.releases[0])], 1, 1, &[0; 32]);
+    let v1 = verify_policy(&v1_bytes, &root).unwrap();
+    let mut revoked = signer(&f.releases[0]);
+    revoked.revoked = true;
+    let v2_bytes = encode(
+        &f.root,
+        vec![revoked, signer(&f.releases[1])],
+        2,
+        1,
+        &v1.digest(),
+    );
+    let v2 = verify_policy(&v2_bytes, &root).unwrap();
+    let anchor = PolicyAnchor::test_bootstrap(2, v2.digest(), 1).unwrap();
+    // v3 names v2 as parent but restores the signer v2 revoked.
+    let restore_bytes = encode(
+        &f.root,
+        vec![signer(&f.releases[0]), signer(&f.releases[1])],
+        3,
+        1,
+        &v2.digest(),
+    );
+    let restore = verify_policy(&restore_bytes, &root).unwrap();
+    assert_eq!(
+        validate_anchored_successor(&anchor, &v2, &restore),
+        Err(LineageReject::Policy(PolicyReject::Revocation))
+    );
+    // A predecessor other than the anchored body is refused before lineage.
+    let honest_bytes = encode(
+        &f.root,
+        vec![revoked, signer(&f.releases[1])],
+        3,
+        1,
+        &v2.digest(),
+    );
+    let honest = verify_policy(&honest_bytes, &root).unwrap();
+    assert_eq!(
+        validate_anchored_successor(&anchor, &v1, &restore),
+        Err(LineageReject::Anchor)
+    );
+    let wrong_version = PolicyAnchor::test_bootstrap(3, v2.digest(), 1).unwrap();
+    assert_eq!(
+        validate_anchored_successor(&wrong_version, &v2, &honest),
+        Err(LineageReject::Anchor)
+    );
+    validate_anchored_successor(&anchor, &v2, &honest).unwrap();
+}

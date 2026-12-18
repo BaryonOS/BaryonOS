@@ -136,12 +136,18 @@ static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
 /// broker has submitted no write and no flush so far. After the report every
 /// poll and the teardown keep requiring zero writes and flushes.
 #[cfg(not(feature = "native-hid-input-probe"))]
-fn foreign_evidence(foreign: u64, submitted: [u64; 3]) {
+fn foreign_evidence(foreign: u64, report: u64, submitted: [u64; 3]) {
     if FOREIGN_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
         if foreign == 1 {
             require(submitted[1..] == [0, 0], b"FOREIGN_DEVICE_WRITTEN");
         }
         return;
+    }
+    // HEAD and SCOPE first: the harness reads them once FOREIGN has appeared.
+    print_number(b"WINDOW:VOLUME:HEAD:", (report >> 8) & 0xffff);
+    let scope = (report >> 24) & 0xffff;
+    if scope != 0 {
+        print_number(b"WINDOW:VOLUME:SCOPE:", scope);
     }
     print_number(b"WINDOW:VOLUME:FOREIGN:", u64::from(foreign == 1));
     if foreign == 1 {
@@ -1391,9 +1397,10 @@ pub(super) fn poll(s: &mut State) {
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
         if word(s, VOLUME, 192) == 1 {
-            let foreign = word(s, VOLUME, 224);
+            let report = word(s, VOLUME, 224);
+            let foreign = report & 0xff;
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-            foreign_evidence(foreign, m5::broker_summary().0);
+            foreign_evidence(foreign, report, m5::broker_summary().0);
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
@@ -1497,10 +1504,13 @@ pub(super) fn poll(s: &mut State) {
     // then nothing was served, so the device must not have been written. A
     // mount flush carries no data and may have been submitted before the
     // failure.
-    let foreign = word(s, VOLUME, 224);
+    // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
+    // classification, reported as given.
+    let report = word(s, VOLUME, 224);
+    let foreign = report & 0xff;
     if word(s, VOLUME, 192) != 9 || foreign != 0 {
         require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-        foreign_evidence(foreign, submitted);
+        foreign_evidence(foreign, report, submitted);
     } else {
         require(submitted[1] == 0, b"UNMOUNTED_DEVICE_WRITTEN");
     }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "c56122a0dc83a8b0204adbe62826420086bbf7d4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/remove-unreached-legacy",
+  "task": "Kernel maintenance: remove the legacy SMP product modules that no buildable profile compiles, and refuse native-smp-legacy with product features at the crate root.",
+  "previous_score": 49,
+  "summary": "24 files under kernel/src/m2_legacy/m3 and 178 never-satisfiable cfg items in m2_legacy/m3.rs and m3/m4.rs are removed. Every native-smp-legacy profile builds with identical .text and symbols, and the local legacy SMP gate passes 16 of 16 stages with raw exit 33. The score is unchanged: no criterion gains or loses evidence."
+}

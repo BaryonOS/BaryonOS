@@ -174,6 +174,7 @@ pub struct Scene {
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
+    pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
     pub moves: u64,
     pub switches: u64,
@@ -312,6 +313,7 @@ impl Scene {
             retired: [false; WINDOWS],
             pointer: (width / 2, height / 2),
             pointer_role: cursor::Role::Default,
+            pointer_owner: 0,
             drag: None,
             moves: 0,
             switches: 0,
@@ -1828,7 +1830,17 @@ impl Scene {
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
-        if role != self.pointer_role && (role == cursor::Role::Default || !damage.has_pending()) {
+        // A pending repaint may defer the new app's role, never prolong the old app's.
+        let previous_owner = self.pointer_owner;
+        self.pointer_owner = self.focused;
+        let role = if role == cursor::Role::Default || !damage.has_pending() {
+            role
+        } else if previous_owner != self.focused && role != self.pointer_role {
+            cursor::Role::Default
+        } else {
+            return;
+        };
+        if role != self.pointer_role {
             damage.mark(self.pointer_bounds());
             self.pointer_role = role;
             damage.mark(self.pointer_bounds());

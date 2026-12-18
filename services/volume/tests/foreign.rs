@@ -37,7 +37,7 @@ fn a_foreign_unmarked_device_is_never_written_and_a_blank_one_still_formats() {
     let mut disk = SimDisk::new();
     let mut service = mounted(true, &mut disk);
     assert!(service.format_refused());
-    assert_eq!(save(&mut service, &mut disk, 0), Err(Status::Access));
+    assert_eq!(save(&mut service, &mut disk, 0), Err(Status::Foreign));
     assert_eq!(
         disk.mutating_ops, 0,
         "mount and save must not write or flush"
@@ -58,8 +58,9 @@ fn a_foreign_unmarked_device_is_never_written_and_a_blank_one_still_formats() {
     assert_eq!(save(&mut service, &mut ours, 1), Ok(()));
 }
 
-/// Every other mutating path is refused too. SHUTDOWN is refused as on a
-/// read-only mount (init ignores its result), so it issues no barrier.
+/// Every other mutating path is refused with `Foreign`, not `Access`, so the
+/// user sees the real reason. SHUTDOWN is refused too (init ignores its
+/// result), so it issues no barrier.
 #[test]
 fn rename_delete_and_shutdown_leave_a_foreign_device_untouched() {
     let mut disk = SimDisk::new();
@@ -73,9 +74,12 @@ fn rename_delete_and_shutdown_leave_a_foreign_device_untouched() {
         EPOCH,
         200,
     );
-    assert!(client.rename(0, 0, b"New").is_err());
-    assert!(client.delete(0, 0).is_err());
-    assert_eq!(client.shutdown(0), Err(Status::Access));
+    assert_eq!(client.rename(0, 0, b"New").err(), Some(Status::Foreign));
+    assert_eq!(
+        client.delete(0, 0).err().map(|e| e.0),
+        Some(Status::Foreign)
+    );
+    assert_eq!(client.shutdown(0), Err(Status::Foreign));
     assert_eq!(disk.mutating_ops, 0);
     assert_eq!(disk.settled(), SimDisk::new().durable);
 }

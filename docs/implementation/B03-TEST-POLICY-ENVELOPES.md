@@ -150,7 +150,60 @@ Ordinary OVMF persistence supplies no whole-state rollback-resistance proof.
 The existing 18-stage `tools/test_update.py` gate and standard integration gates
 remain separately required. B04, production custody and independent human review remain open.
 
-## 6. Required contracts before persistent transitions
+## 6. B04 TEST loader ingress: anchor, lineage and bindings
+
+The `policy-ingress-test` loader (TEST keys and QEMU only) reads `\policy.bin`,
+authenticates it with `test_policy::POLICY_ROOT` and decides it against the
+UEFI variable `NieuwOsPolicyAnchor`, which holds the canonical 120-byte
+`PolicyAnchor` encoding (revision, policy version, image floor, body digest,
+last transition) with NV + BS attributes only:
+
+| Stored anchor | Candidate | Result |
+|---|---|---|
+| absent | body digest = `test_policy::BOOTSTRAP_POLICY_DIGEST` (v1, zero predecessor, {TEST}) | bootstrap anchor committed |
+| absent | any other policy, including another zero-predecessor policy | `BOOT:FAIL:POLICY_BOOTSTRAP` |
+| version *v* | version < *v* | `BOOT:FAIL:POLICY_ROLLBACK` |
+| version *v* | version = *v*, other body digest | `BOOT:FAIL:POLICY_EQUIVOCATION` |
+| version *v* | version = *v*, same body digest | accepted, no write |
+| version *v* | version > *v* | `\policy-prev.bin` must verify, equal the anchored version and digest, and pass `validate_successor`; else `BOOT:POLICY:LINEAGE:<reason>` and `BOOT:FAIL:POLICY_LINEAGE` |
+| unreadable, wrong size, non-canonical | any | `BOOT:FAIL:POLICY_ANCHOR` |
+| any attributes other than NV + BS | any | `BOOT:FAIL:POLICY_ANCHOR_ATTRIBUTES` |
+
+Because every newer policy passes `validate_successor` against the anchored
+predecessor body, a root-signed later policy cannot restore a pair that an
+earlier accepted policy revoked (`BOOT:POLICY:LINEAGE:REVOCATION`); the image
+floor is read and its attributes checked before any anchor write.
+The image floor `NieuwOsMinVersion` has the same attribute rule
+(`BOOT:FAIL:FLOOR_ATTRIBUTES`). The pinned bootstrap is the explicit trusted
+initial fixture of section 1; a zero predecessor alone grants no enrolment.
+
+A verified bootstrap or successor policy is authoritative on sight: its anchor
+is committed before any slot is tried, so a revocation that leaves no bootable
+slot cannot be undone by replaying the older envelope. The successor anchor
+uses `policy_anchor::policy_transition_identity` (domain `B03TXP01`), a
+policy-only operation identity, because no image is chosen at that point; the
+image-bound `transition_identity` is unchanged and unused by this loader. The
+loader re-reads the anchor, checks it with the `compare_and_swap` oracle,
+writes it and reads it back (`BOOT:FAIL:POLICY_ANCHOR_WRITE` on any mismatch).
+The image floor is written afterwards, only for a verified, bound, loadable
+image; if that second write fails, only the more restrictive policy anchor is
+raised and the boot ends in `M1:FAIL:FLOOR_WRITE` without handover.
+
+The chosen slot image must also carry a binding (`\bind-a.bin`,
+`\bind-b.bin`, the 3,461-byte envelope of section 2) to the active policy
+digest; `verify_bound_image` is called with the effective image floor. A
+missing binding prints `BOOT:SLOT:<S>:REJECTED:UNBOUND`, a refused one
+`BOOT:SLOT:<S>:REJECTED:BINDING:<reason>`; the other slot is then tried.
+
+**Limits.** The anchor and floor variables are ordinary, unauthenticated UEFI
+variables, as in B03 section 7: an attacker with physical or firmware-level
+access to the variable store (for example write access to OVMF_VARS) can reset
+or delete them, which reopens bootstrap and rollback. Ordinary `SetVariable`
+is not an atomic compare-and-swap and not rollback-resistant; no power-cut or
+torn-write evidence exists for this path. Same-version policy-only rotation and
+production keys remain out of scope.
+
+## 7. Required contracts before persistent transitions
 
 1. **Storage/ingress:** freeze bounded policy/binding/staging positions, lengths,
    permissions and resource budgets without reinterpreting existing slot fields;

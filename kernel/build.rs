@@ -34,6 +34,7 @@ fn main() {
         "NOS_VOLUME_APP_ELF",
         "NOS_DEST_SERVICE_ELF",
         "NOS_DEST_DIALOG_ELF",
+        "NOS_DEST_PORTAL_ELF",
         "NOS_UPDATE_SERVICE_ELF",
     ] {
         println!("cargo:rerun-if-env-changed={name}");

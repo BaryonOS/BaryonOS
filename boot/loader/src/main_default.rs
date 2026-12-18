@@ -4,6 +4,13 @@ compile_error!(
     "signed-boot requires an explicit signing policy; TEST anchors require signed-boot-test"
 );
 
+// The HAUTH TEST paths write TPM NV and hierarchy auth; the product loader must never.
+#[cfg(all(feature = "product-boot-test", feature = "tpm-hauth-verify-test"))]
+compile_error!("product-boot-test cannot be combined with any tpm-hauth-*-test feature");
+// The product loader writes no floor; policy ingress raises the policy floor.
+#[cfg(all(feature = "product-boot-test", feature = "policy-ingress-test"))]
+compile_error!("product-boot-test cannot be combined with policy-ingress-test");
+
 #[cfg(feature = "framebuffer")]
 mod graphics;
 mod memory;
@@ -12,7 +19,7 @@ mod serial;
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
 mod tpm_hauth;
-#[cfg(feature = "tpm-loader-probe-test")]
+#[cfg(any(feature = "tpm-loader-probe-test", feature = "product-boot-test"))]
 mod tpm_probe;
 
 use boot_protocol::{
@@ -30,6 +37,10 @@ use r_efi::{
     efi,
     protocols::{file, loaded_image, simple_file_system},
 };
+
+/// "\kernel.elf" as a terminated UTF-16 path.
+const KERNEL_PATH: [u16; 12] = [92, 107, 101, 114, 110, 101, 108, 46, 101, 108, 102, 0];
+const _: () = assert!(KERNEL_PATH[KERNEL_PATH.len() - 1] == 0);
 
 // A returning kernel ends with QEMU exit 0x11, except in the hw-inventory loader,
 // which may boot physical PCs and only halts (H06-T5).
@@ -266,6 +277,24 @@ impl Firmware {
         &self,
         device: efi::Handle,
     ) -> Result<(*mut file::Protocol, *mut file::Protocol)> {
+        self.open_file(device, KERNEL_PATH)
+    }
+
+    /// Open a root-directory file of the boot volume read-only; `name` is a
+    /// terminated UTF-16 path. Returns (root, file); the caller closes both.
+    #[cfg_attr(
+        all(feature = "signed-boot", not(feature = "policy-ingress-test")),
+        allow(dead_code)
+    )]
+    fn open_file<const N: usize>(
+        &self,
+        device: efi::Handle,
+        mut name: [u16; N],
+    ) -> Result<(*mut file::Protocol, *mut file::Protocol)> {
+        // Name constants are asserted at compile time; this also covers any caller.
+        if name.last() != Some(&0) {
+            return Err(b"FILE_NAME");
+        }
         let fs = self
             .protocol::<simple_file_system::Protocol>(device, simple_file_system::PROTOCOL_GUID)?;
         let mut root = ptr::null_mut();
@@ -277,9 +306,9 @@ impl Firmware {
         if !aligned(root) {
             return Err(b"FILE_POINTER");
         }
-        let mut name = [92u16, 107, 101, 114, 110, 101, 108, 46, 101, 108, 102, 0];
         let mut kernel = ptr::null_mut();
-        // SAFETY: Root handle is live; name is a terminated UTF-16 literal and mode is read-only.
+        // SAFETY: Root handle is live; `name` is an owned UTF-16 array whose NUL
+        // terminator was checked above, and the mode is read-only.
         check(
             unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) },
             b"KERNEL_OPEN",
@@ -534,11 +563,10 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let file_pages = elf_loader_core::MAX_FILE_SIZE / PAGE_SIZE as usize;
     let file_address = fw.pages(file_pages, efi::LOADER_DATA, None)?;
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
-    // floor-respecting image supplies the kernel; the ESP file is never read.
+    // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
     let file_length = {
-        let _ = device;
-        signed::load(&fw, file_address)?
+        signed::load(&fw, device, file_address)?
     };
     #[cfg(not(feature = "signed-boot-test"))]
     let file_length = {

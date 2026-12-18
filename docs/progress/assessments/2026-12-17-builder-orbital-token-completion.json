@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "adaaf6caf364581c4ef6febb44205308362f5d9d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-token-completion",
+  "task": "B-ORBITAL-S10: complete the single Orbital v2 token source so native code reads type weights, fonts, motion, elevation and component geometry from tokens.source.json through the generated ui/graphics tokens.rs.",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. This is a design-integrity condition under the Orbital v2 single-source directive. tools/gen_design_tokens.py now emits the :root font, weight, percentage, duration and easing tokens and every --elev-* and *-sh shadow from the existing base CSS into tokens.rs (fonts as str slices, durations in ms, easings as cubic-bezier thousandths, shadows as Shadow layers, none as empty), a motion_reduce module with every duration at 0 ms, and a component module with the board geometry of button, large button, field, row, window, plate and Orbit from a new components section whose radii must equal the :root radius tokens. tokens.css stays byte-identical to its pinned hash. Evidence: --check, the design-token unit tests (12, 4 new) and the graphics crate tests, clippy and fmt. No consumer reads the new constants yet; the board values differ from the provisional --space-control-height (36 against 32 px) and remain for an owner or design decision."
+}
