@@ -140,11 +140,24 @@ fn get_defaulted_applies_defaults_and_explains_it() {
 }
 
 #[test]
+fn unavailable_with_a_record_cannot_consume_the_pending_get() {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert!(!deliver(&mut shell, &frame, UNAVAILABLE, committed_light()));
+    assert_eq!(shell.settings_report(), 0);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+}
+
+#[test]
 fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     let shell = connected(UNAVAILABLE, 0);
     assert_eq!(shell.settings().theme(), Theme::Dark);
     assert!(shell.reduced_motion);
     assert_eq!(shell.notice(), UI.no_settings);
+    // Reported as unavailable: no record and no defaults are shown as saved.
+    assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
 
     let mut shell = enter();
     shell.connect_settings(PID, EPOCH, TIMEOUT, 10);
@@ -154,6 +167,8 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     assert!(shell.settings_tick(10 + TIMEOUT));
     assert_eq!(shell.notice(), UI.no_settings);
     assert!(shell.reduced_motion);
+    // A silent service is not an answered UNAVAILABLE.
+    assert_eq!(shell.settings_report(), 0);
 }
 
 #[test]
@@ -245,7 +260,13 @@ fn failed_rejected_unavailable_or_silent_writes_are_never_shown_as_saved() {
             }
             let (set, frame) = request(&mut shell);
             assert_eq!(shell.notice(), "", "no confirmation before the reply");
-            assert!(deliver(&mut shell, &frame, status, set.value));
+            let value = if status == UNAVAILABLE {
+                assert!(!deliver(&mut shell, &frame, status, set.value));
+                0
+            } else {
+                set.value
+            };
+            assert!(deliver(&mut shell, &frame, status, value));
             assert_eq!(shell.settings().theme(), Theme::Light, "{status}");
             assert!(!shell.reduced_motion, "{status}");
             assert_eq!(shell.notice(), UI.settings_not_saved);
@@ -586,7 +607,12 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         click_motion(&mut shell);
         let (_, frame) = request(&mut shell);
         assert!(!shell.settings_reply(PID + 1, 0, proto::TAG, &reply(&frame, COMMITTED, 0)));
-        assert!(deliver(&mut shell, &frame, status, committed_light()));
+        let value = if status == UNAVAILABLE {
+            0
+        } else {
+            committed_light()
+        };
+        assert!(deliver(&mut shell, &frame, status, value));
         // The record stays; only the not-saved flag reports the failure.
         assert_eq!(
             shell.settings_report(),
@@ -802,7 +828,10 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             click_theme(&mut shell);
             let (get, first) = request(&mut shell);
             assert_eq!(get.op, proto::OP_GET);
-            assert_eq!(shell.settings_report(), 0);
+            assert_eq!(
+                shell.settings_report(),
+                settings::UNAVAILABLE | settings::NOT_SAVED
+            );
             assert_eq!(shell.notice(), UI.settings_not_saved);
             assert!(shell.settings_tick(1_000_000));
             let (retry, late) = request(&mut shell);
@@ -812,7 +841,10 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             let desired = record(RecordTheme::Light, 100, true, Contrast::Standard);
             for stale in [first, late] {
                 assert!(!deliver(&mut shell, &stale, COMMITTED, desired));
-                assert_eq!(shell.settings_report(), 0);
+                assert_eq!(
+                    shell.settings_report(),
+                    settings::UNAVAILABLE | settings::NOT_SAVED
+                );
                 assert_eq!(shell.notice(), UI.settings_not_saved);
             }
             shell
@@ -863,9 +895,12 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
     for (name, run) in rows {
         let mut shell = run();
         assert_eq!(shell.notice(), UI.settings_not_saved, "{name}");
-        if shell.settings_report() == 0 {
-            // Report 928 has no value before the first answer. Continue through
-            // the outstanding retry to prove the warning survives recovery.
+        if shell.settings_report() & settings::SHOWN == 0 {
+            // An unavailable medium has no confirmed record to update.
+            assert_eq!(
+                shell.settings_report(),
+                settings::UNAVAILABLE | settings::NOT_SAVED
+            );
             let (get, frame) = request(&mut shell);
             assert_eq!(get.op, proto::OP_GET);
             let stored = record(RecordTheme::Dark, 125, true, Contrast::Standard);

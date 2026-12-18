@@ -67,9 +67,11 @@ class CrateNoticeTests(unittest.TestCase):
     def test_the_window_net_services_are_scanned(self):
         # native-window-session-net (packaged) embeds the network and settings services through tools/build.py.
         self.assertEqual(crate_notices.service_packages(), ["network-service", "settings-volume"])
-        for package in ("network-service", "settings-volume"):
+        # settings-volume's build.py also names its TEST-only test-write-fault (#1198), which adds
+        # no crate; the over-approximate scan covers it too.
+        for package, features in (("network-service", "native"), ("settings-volume", "native,test-write-fault")):
             self.assertIn(package, crate_notices.sdk_packages())
-            self.assertEqual(crate_notices.build_features(package), "native")
+            self.assertEqual(crate_notices.build_features(package), features)
         # The WINDOW_NET_FEATURES block of tools/build.py must embed nothing beyond these two builders.
         source = (crate_notices.ROOT / "tools/build.py").read_text(encoding="utf-8")
         start = source.index("        if kernel_feature in WINDOW_NET_FEATURES:\n")

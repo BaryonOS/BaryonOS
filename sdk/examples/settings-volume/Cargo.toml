@@ -6,6 +6,9 @@ publish = false
 
 [features]
 native = ["dep:nieuw-os-sdk-runtime"]
+# TEST only (#1198): settings-service fails its first volume COMMIT with Io before
+# sending it. tools/build.py enables it only for test-window-session-net-settings-fault.
+test-write-fault = ["native"]
 
 [lib]
 path = "src/lib.rs"

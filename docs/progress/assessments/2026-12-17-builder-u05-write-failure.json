@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "0853ad8a61af8ba085a0493edddb0e4b10632ba1",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/u05-write-failure",
+  "task": "Prove a refused settings write and an unreadable settings store natively (U05, #1198).",
+  "previous_score": 49,
+  "summary": "U05 remains open and the score is unchanged. Two native cases were added and passed in local QEMU (TCG, pc-q35-8.2, SeaBIOS) at this commit. settings-unavailable runs on the product image (native-window-session-net, desktop-product loader): the only domain-2 record sits in a chunk that fails its volume checksum, the service answers the connect GET with UNAVAILABLE, the shell reports the new UNAVAILABLE flag without input, and the stopped disk is byte-identical to its seed. settings-write-fail runs on a TEST profile (test-window-session-net-settings-fault, refused together with native-window-session-apps at compile time): the settings service fails its first COMMIT with Io before sending it, so the ordinary-UI Motion change is answered FAILED and shown as not saved while the older record stays shown; the domain-2 slots still decode to the seeded record, and a cold second boot of the same disk shows that record without input and writes nothing. The injected fault is client-side in the settings service, not a volume or device fault. default, relink, settings-corrupt, settings-fallback and the packaged-product cold reopen still passed. No hosted CI leg exists for the new cases yet; an absent settings device, a pixel check of the notices, the persistent search index, account and profile keys and compact panels remain open."
+}
