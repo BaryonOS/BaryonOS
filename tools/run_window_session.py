@@ -1402,13 +1402,6 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raise ValueError("Shell F7 leaked to an application")
                     key("f6")
                     workspace_wait("focus-calculator")
-                    # Cursor slice 6: the focused calculator asks for `text` (1) over
-                    # its expression field (32x24 logical in from its body); the
-                    # compositor draws it there and `default` (0) once the pointer leaves.
-                    move(calculator_body[0] + 40 * scale, calculator_body[1] + 30 * scale)
-                    observe("text pointer over the expression", lambda raw: comp(raw).get("POINTER_ROLE") == 1)
-                    move(width - 20, 50 * scale)
-                    observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                     shell_key("f7")
                     workspace_wait("work")
                     shell_key("ctrl", "k")
@@ -1561,6 +1554,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 calc = calculated["CALCULATOR"][-1]
                 if any(calc[field] != value for field,value in {"EXPRESSION_BYTES":3,"EXPRESSION_SUM":volume_disk.fnv(b"2+3"),"EVALUATIONS":1,"CURRENT":1,"CARET":3,"FAILURES":0}.items()):
                     raise ValueError("Actual calculator model differs from typed 2+3")
+                # Cursor slice 6: the focused calculator asks for `text` (1) over
+                # its expression field (32x24 logical in from its body); the
+                # compositor draws it there and `default` (0) once the pointer leaves.
+                move(calculator_body[0] + 40 * scale, calculator_body[1] + 30 * scale)
+                observe("text pointer over the expression", lambda raw: comp(raw).get("POINTER_ROLE") == 1)
+                move(width - 20, 50 * scale)
+                observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
                 move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
