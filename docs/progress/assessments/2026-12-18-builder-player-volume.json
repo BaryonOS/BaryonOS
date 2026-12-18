@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "c17f6726befd104479d4b67b06789a0a2820147e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/player-attenuation",
+  "task": "FR-A06 / A04 per-player volume at a period boundary",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Stereo PCM attenuation covers signed extrema, mute, unchanged samples, a partial period, retries and invalid settings. Host tests and a bare-metal library build do not establish native transport, UI playback, device recovery or human acceptance."
+}
