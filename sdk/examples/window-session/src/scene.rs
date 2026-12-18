@@ -18,6 +18,7 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
+use crate::settings;
 use crate::shell::Shell;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -174,6 +175,8 @@ pub struct Scene {
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
+    /// Pointer scale of the last drawn frame; see `set_pointer_role`.
+    pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
     pub moves: u64,
@@ -313,6 +316,7 @@ impl Scene {
             retired: [false; WINDOWS],
             pointer: (width / 2, height / 2),
             pointer_role: cursor::Role::Default,
+            pointer_drawn_scale: scale * cursor::SCALE_ONE,
             pointer_owner: 0,
             drag: None,
             moves: 0,
@@ -1815,9 +1819,18 @@ impl Scene {
     pub fn pointer_bounds(&self) -> Rect {
         cursor::bounds(
             self.pointer_role,
-            self.scale * cursor::SCALE_ONE,
+            self.pointer_scale(),
             self.pointer_hotspot(),
         )
+    }
+    /// Display scale times the stored pointer size (large 2x, extra large 3x).
+    pub fn pointer_scale(&self) -> u32 {
+        let size = match self.shell.pointer.0 {
+            settings::PointerSize::Standard => 1,
+            settings::PointerSize::Large => 2,
+            settings::PointerSize::ExtraLarge => 3,
+        };
+        self.scale * cursor::SCALE_ONE * size
     }
     /// The app surface whose requested cursor role may show
     /// (ADR-CURSOR-APP-ROLE-20261217 item 7): the recipient `mouse` gives
@@ -1843,12 +1856,25 @@ impl Scene {
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
+        // An app may hide the pointer only while keep-pointer-visible is off
+        // (ADR-CURSOR-APP-ROLE-20261217 item 8).
+        // A pointer-size change may shrink the pointer outside the settings
+        // panel damage; erase the whole frame once (a rare user action).
+        if self.pointer_scale() != self.pointer_drawn_scale {
+            self.pointer_drawn_scale = self.pointer_scale();
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+        let role = if role == cursor::Role::Hidden && self.shell.pointer.1 {
+            cursor::Role::Default
+        } else {
+            role
+        };
         // A pending repaint may defer the new app's role, never prolong the old app's.
         let previous_owner = self.pointer_owner;
         self.pointer_owner = self.focused;
         let role = if role == cursor::Role::Default || !damage.has_pending() {
             role
-        } else if previous_owner != self.focused && role != self.pointer_role {
+        } else if previous_owner != self.focused {
             cursor::Role::Default
         } else {
             return;
@@ -2484,11 +2510,20 @@ impl Scene {
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
+        let style = if self.shell.settings().theme() == settings::Theme::Contrast {
+            let palette = settings::colors(settings::Theme::Contrast);
+            cursor::Style {
+                ink: palette.text,
+                halo: palette.panel,
+            }
+        } else {
+            POINTER_STYLE
+        };
         c.cursor(
             self.pointer_role,
-            self.scale * cursor::SCALE_ONE,
+            self.pointer_scale(),
             self.pointer_hotspot(),
-            POINTER_STYLE,
+            style,
         );
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {

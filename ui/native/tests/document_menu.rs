@@ -175,6 +175,19 @@ fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_
             assert!(menu.bounds.x >= 8 && menu.bounds.y >= 8);
             assert!(menu.bounds.x + menu.bounds.width + 8 <= w / scale.factor());
             assert!(menu.bounds.y + menu.bounds.height + 8 <= h / scale.factor());
+            let bounds = menu.bounds.physical(scale);
+            let items = [0, 1, 2, 3, 4].map(|i| menu.item(i).physical(scale));
+            for (i, item) in items.iter().enumerate() {
+                assert!(item.width > 0 && item.height > 0);
+                assert!(bounds.contains(item.x, item.y));
+                assert!(bounds.contains(item.x + item.width - 1, item.y + item.height - 1));
+                assert!(items[..i].iter().all(|other| !item.intersects(*other)));
+            }
+            let left = items[4];
+            let right = items[3];
+            assert_eq!(left.y, right.y);
+            assert_eq!(left.height, right.height);
+            assert!(left.x + left.width <= right.x);
             activate(ui, SemanticId::CancelDocumentMenu);
         }
         assert_eq!(host.borrow().requests.len(), requests);

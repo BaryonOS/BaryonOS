@@ -22,7 +22,7 @@ class DestServiceFeatureGate(unittest.TestCase):
     def test_dest_negative_profiles_are_single_feature_builds(self):
         negative = ("test-volume-dest-format-red", "test-volume-dest-format-revoke",
                     "test-volume-dest-format-closed", "test-volume-dest-grant-once-red",
-                    "test-volume-dest-export-red")
+                    "test-volume-dest-export-red", "test-volume-dest-export-badseal")
         for profile in negative:
             build.validate_dest_negative_profile(profile)
             with self.subTest(profile=profile), self.assertRaisesRegex(
@@ -45,6 +45,11 @@ class DestServiceFeatureGate(unittest.TestCase):
         # The portal and the dialog's export script exist only in the two export builds.
         for profile in ("test-volume-dest-export", "test-volume-dest-export-red"):
             self.assertEqual(build.dest_example_features(profile), base + ",export-test")
+        # Each further export stage builds only its own ring-3 variant.
+        for profile, stage in (("test-volume-dest-export-tail", "tail"),
+                               ("test-volume-dest-export-badseal", "badseal"),
+                               ("test-volume-dest-export-2", "second")):
+            self.assertEqual(build.dest_example_features(profile), base + ",export-test,export-" + stage)
 
     def test_dest_profiles_get_the_fixed_id(self):
         for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):

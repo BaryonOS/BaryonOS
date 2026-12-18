@@ -10,6 +10,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
+pub use record::PointerSize;
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -142,6 +143,8 @@ pub enum Target {
     About,
     Theme,
     Motion,
+    PointerSize,
+    KeepPointer,
     Access,
     Recovery,
     Lock,
@@ -168,6 +171,8 @@ impl Target {
             Self::Shutdown => 83,
             Self::Restart => 84,
             Self::Back => 85,
+            Self::PointerSize => 86,
+            Self::KeepPointer => 87,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -185,11 +190,18 @@ impl Target {
             83 => Self::Shutdown,
             84 => Self::Restart,
             85 => Self::Back,
+            86 => Self::PointerSize,
+            87 => Self::KeepPointer,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
     }
-    pub fn label(self, theme: Theme, reduced_motion: bool) -> &'static str {
+    pub fn label(
+        self,
+        theme: Theme,
+        reduced_motion: bool,
+        pointer: (PointerSize, bool),
+    ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
             Self::Category(i) => CATEGORIES[i].0,
@@ -201,6 +213,13 @@ impl Target {
             },
             Self::Motion if reduced_motion => UI.reduce_on,
             Self::Motion => UI.reduce,
+            Self::PointerSize => match pointer.0 {
+                PointerSize::Standard => UI.pointer_standard,
+                PointerSize::Large => UI.pointer_large,
+                PointerSize::ExtraLarge => UI.pointer_extra_large,
+            },
+            Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
+            Self::KeepPointer => UI.keep_pointer,
             Self::Access => UI.permissions,
             Self::Recovery => UI.recovery,
             Self::Lock => UI.lock,
@@ -215,8 +234,9 @@ impl Target {
         match self {
             Self::Search => Icon::Search,
             Self::Category(i) => CATEGORIES[i].1,
-            Self::About | Self::Theme => Icon::Settings,
-            Self::Motion => Icon::Check,
+            Self::About | Self::Theme | Self::Motion | Self::KeepPointer | Self::PointerSize => {
+                Icon::Settings
+            }
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
@@ -243,6 +263,7 @@ pub struct View<'a> {
     pub query: &'a str,
     pub focus: usize,
     pub reduced_motion: bool,
+    pub pointer: (PointerSize, bool),
     pub app_count: usize,
     pub network_detail: &'a str,
     /// The settings service keeps these choices across a restart.
@@ -427,7 +448,12 @@ impl Settings {
             3 => &[Target::Theme],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            8 => &[Target::Theme, Target::Motion],
+            8 => &[
+                Target::Theme,
+                Target::Motion,
+                Target::PointerSize,
+                Target::KeepPointer,
+            ],
             PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
             _ => &[],
         };
@@ -459,8 +485,12 @@ impl Settings {
             out[at] = Some(Entry {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: target.label(self.theme, view.reduced_motion),
-                icon: target.icon(),
+                label: target.label(self.theme, view.reduced_motion, view.pointer),
+                icon: match target {
+                    Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::KeepPointer if view.pointer.1 => Icon::Check,
+                    _ => target.icon(),
+                },
             });
             at += 1;
         };
@@ -637,6 +667,8 @@ pub enum Outcome {
     Applied {
         theme: Theme,
         reduced_motion: bool,
+        /// Pointer size and keep-pointer-visible (CURSOR-SYSTEM.md section 3).
+        pointer: (record::PointerSize, bool),
         defaulted: bool,
     },
     /// Nothing was confirmed; the previous state stays and a notice is shown.
@@ -730,6 +762,7 @@ impl Client {
         now: u64,
         theme: Theme,
         reduced_motion: bool,
+        pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         if self.pending.is_some() {
             return None;
@@ -741,7 +774,7 @@ impl Client {
         let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
             .ok()?
             .with_contrast(contrast)
-            .with_pointer(committed.pointer_size(), committed.keep_pointer_visible());
+            .with_pointer(pointer.0, pointer.1);
         let frame = self.start(
             now,
             proto::OP_SET,
@@ -784,6 +817,7 @@ impl Client {
         Some(Outcome::Applied {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),
+            pointer: (settings.pointer_size(), settings.keep_pointer_visible()),
             defaulted: status == proto::DEFAULTED,
         })
     }

@@ -854,9 +854,9 @@ class ProductBundleTests(unittest.TestCase):
                         path.write_bytes(frame)
                 if name == "send-key":
                     sent.append(arguments["keys"][0]["data"] if len(arguments["keys"]) == 1 else None)
-                    # Motion off, then each Theme activation, is confirmed with one more SERVED.
+                    # Each Settings activation is confirmed with one more SERVED.
                     flat = runner.SETTINGS_KEYS
-                    for step, codes in enumerate(((), *runner.SETTINGS_THEME_KEYS), 1):
+                    for step, codes in enumerate(((), *runner.SETTINGS_CHANGE_KEYS), 1):
                         flat = (*flat, *codes)
                         if (settings is not None and number == 1 and settings["confirm"] != "none"
                                 and (step == 1 or codes) and tuple(sent[-len(flat):]) == flat):
@@ -951,7 +951,7 @@ class ProductBundleTests(unittest.TestCase):
         first, second = report["boots"]
         keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
                 for item in controls[0].trace if item["request"]["execute"] == "send-key"]
-        expected = [*runner.SETTINGS_KEYS, *(code for codes in runner.SETTINGS_THEME_KEYS for code in codes),
+        expected = [*runner.SETTINGS_KEYS, *(code for codes in runner.SETTINGS_CHANGE_KEYS for code in codes),
                     *runner.SETTINGS_CLOSE_KEYS]
         self.assertEqual(keys[-len(expected):], [[code] for code in expected])
         # The settings change follows the confirmed document save.
@@ -1093,18 +1093,27 @@ class ProductBundleTests(unittest.TestCase):
 
 class ProductSettingsEvidenceTests(unittest.TestCase):
     """Settings-profile verdicts on synthetic serial and v4 images (host only)."""
-    default, saved, light, contrast = runner.SETTINGS_BOOT_1
+    default, saved, large, visible, light, contrast = runner.SETTINGS_BOOT_1
 
     @staticmethod
     def serial(*words, served=1):
         return b"".join(f"WINDOW:SETTINGS:SHOWN:{word:020d}\n".encode() for word in words) + \
             f"WINDOW:SETTINGS:SERVED:{served:020d}\n".encode()
 
+    def test_pointer_preferences_survive_theme_changes_and_cold_boot(self):
+        # Schema 3 stores Large in byte 5 and keep-visible in byte 6.
+        flags = 1 << 40 | 1 << 48
+        final = run_settings.settings_value(2, False, 100, 1) | runner.SETTINGS_SHOWN | flags
+        self.assertEqual(runner.SETTINGS_BOOT_2, (final,))
+        for missing in (1 << 40, 1 << 48, flags):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "unexpected settings record"):
+                runner.settings_progress(self.serial(final ^ missing), runner.SETTINGS_BOOT_2)
+
     def test_shown_records_must_follow_the_expected_order(self):
         boot1, boot2 = runner.SETTINGS_BOOT_1, runner.SETTINGS_BOOT_2
         for words, expected, progress in (((), boot1, 0), ((0,), boot1, 0), ((self.default,), boot1, 1),
                                           ((0, self.default, 0, self.default, self.saved), boot1, 2),
-                                          ((self.default, self.saved, self.light, self.contrast), boot1, 4),
+                                          (boot1, boot1, 6),
                                           ((0, self.contrast, 0, self.contrast), boot2, 1)):
             with self.subTest(words=words):
                 self.assertEqual(runner.settings_progress(self.serial(*words), expected), progress)
@@ -1112,7 +1121,9 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                                 ((self.default,), boot2), ((self.contrast | runner.SETTINGS_DEFAULTED,), boot2),
                                 ((runner.SETTINGS_DEFAULT,), boot1), ((self.contrast, 1), boot2),
                                 # Skipping Light, or a motion-only record after reboot, is not the UI change.
-                                ((self.default, self.saved, self.contrast), boot1), ((self.saved,), boot2)):
+                                ((self.default, self.saved, self.large, self.visible, self.contrast), boot1),
+                                ((self.default, self.saved, self.light, self.contrast), boot1),
+                                ((self.saved,), boot2)):
             with self.subTest(words=words), self.assertRaisesRegex(ValueError, "unexpected settings record"):
                 runner.settings_progress(self.serial(*words), expected)
 

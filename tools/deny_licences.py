@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the cargo-deny licence gate on the Rust workspaces a change touches.
+"""Run a cargo-deny gate (licences or advisories) on the Rust workspaces a change touches.
 
 A workspace is checked when its Cargo.lock or a Cargo.toml inside it changed.
 A change to deny.toml or to this tool checks every gated workspace. Vendored and third-party trees keep their own notices
@@ -15,6 +15,12 @@ from pathlib import PurePosixPath
 
 CONFIG = "deny.toml"
 GATE_INPUTS = {CONFIG, "tools/deny_licences.py"}
+# check name -> (annotation title, what a failure needs)
+CHECKS = {
+    "licenses": ("Licence gate", "A licence outside deny.toml's approved set needs review by Specialist J (see deny.toml)"),
+    "advisories": ("Advisory gate", "A RustSec advisory or yanked crate needs a patched version or a reviewed, "
+                   "time-bound ignore entry in deny.toml with the advisory ID and reason"),
+}
 
 
 def excluded(path: PurePosixPath) -> bool:
@@ -73,7 +79,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="commit the change is compared against")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--check", choices=sorted(CHECKS), default="licenses")
     args = parser.parse_args()
+    title, advice = CHECKS[args.check]
     # Every path below is repository-relative (ls-tree, --manifest-path, --config): run from the top level.
     os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True,
                             text=True).stdout.strip())
@@ -83,20 +91,20 @@ def main() -> int:
     tracked = git_lines("ls-tree", "-r", "--name-only", args.head)
     removed = removed_lockfiles(changed, tracked)
     for path in removed:
-        print(f"::error title=Licence gate::{path} was removed while its Cargo.toml remains; "
-              "the workspace cannot be licence-checked without a lockfile")
+        print(f"::error title={title}::{path} was removed while its Cargo.toml remains; "
+              "the workspace cannot be checked without a lockfile")
     if removed:
         return 1
     roots = selected(changed, gated_roots(tracked))
     if not roots:
-        print("deny-licences: no gated Cargo.lock or licence policy changed")
+        print(f"deny-{args.check}: no gated Cargo.lock or deny policy changed")
         return 0
     failed = []
     for root in roots:
         command = ["cargo", "deny", "--locked", "--config", CONFIG,
                    "--manifest-path", str(PurePosixPath(root, "Cargo.toml")),
-                   "--workspace", "--all-features", "check", "licenses"]
-        print(f"::group::cargo deny licences: {root}", flush=True)
+                   "--workspace", "--all-features", "check", args.check]
+        print(f"::group::cargo deny {args.check}: {root}", flush=True)
         try:
             status = subprocess.run(command).returncode
         except OSError as error:
@@ -106,9 +114,8 @@ def main() -> int:
         if status:
             failed.append(root)
     for root in failed:
-        print(f"::error title=Licence gate::{root}: cargo deny failed; see its log group. A licence outside "
-              "deny.toml's approved set needs review by Specialist J (see deny.toml)")
-    print(f"deny-licences: {len(roots) - len(failed)}/{len(roots)} workspaces passed")
+        print(f"::error title={title}::{root}: cargo deny failed; see its log group. {advice}")
+    print(f"deny-{args.check}: {len(roots) - len(failed)}/{len(roots)} workspaces passed")
     return 1 if failed else 0
 
 

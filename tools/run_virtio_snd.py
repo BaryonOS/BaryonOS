@@ -196,37 +196,52 @@ def _prefix(payload: bytes, frame: int, pattern: bytes) -> int:
     return count
 
 
-def check_audio(case: str, payload: bytes, submitted_a: int = 0) -> dict:
-    """Frozen oracle: exact frames, only the bounded silence windows."""
-    if case not in FEATURE or case in ("no-device", "access-platform"):
-        raise ValueError("this case carries no expected audio")
+def check_pattern_a(payload: bytes, count: int) -> dict:
+    """Match the complete submitted pattern with bounded leading and trailing silence."""
+    if not 0 < count <= FIXTURE_FRAMES:
+        raise ValueError("invalid pattern frame count")
     frames = len(payload) // FRAME
     at = lead = _silence(payload, 0, SILENCE_WINDOW, "leading silence")
     result = {"frames": frames, "leading_silent_frames": lead}
-    if case == "normal":
-        if payload[at * FRAME:(at + FIXTURE_FRAMES) * FRAME] != PATTERN_A:
-            raise ValueError("pattern A is not present completely and byte-identically")
-        at += FIXTURE_FRAMES
-        result["pattern_a_frames"] = FIXTURE_FRAMES
-    else:
-        prefix = _prefix(payload, at, PATTERN_A)
-        if prefix > submitted_a:
-            raise ValueError(f"{prefix} frames of pattern A exceed the {submitted_a} submitted")
-        at += prefix
-        result["pattern_a_frames"] = prefix
-        if case == "fence-reinit":
-            gap = _silence(payload, at, SILENCE_WINDOW, "silence between A and B")
-            at += gap
-            if payload[at * FRAME:(at + FIXTURE_FRAMES) * FRAME] != PATTERN_B:
-                raise ValueError("pattern B does not follow the A prefix completely and byte-identically")
-            at += FIXTURE_FRAMES
-            result.update(gap_silent_frames=gap, pattern_b_frames=FIXTURE_FRAMES)
+    if payload[at * FRAME:(at + count) * FRAME] != PATTERN_A[:count * FRAME]:
+        raise ValueError("pattern A is not present completely and byte-identically")
+    at += count
+    result["pattern_a_frames"] = count
+    return finish_audio(payload, at, result)
+
+
+def finish_audio(payload: bytes, at: int, result: dict) -> dict:
+    frames = result["frames"]
     trail = _silence(payload, at, SILENCE_WINDOW, "trailing silence")
     at += trail
     if at != frames:
         raise ValueError(f"unexpected frame at {at} (gap, repeat, missing frame, altered byte or A after B)")
     result["trailing_silent_frames"] = trail
     return result
+
+
+def check_audio(case: str, payload: bytes, submitted_a: int = 0) -> dict:
+    """Frozen oracle: exact frames, only the bounded silence windows."""
+    if case not in FEATURE or case in ("no-device", "access-platform"):
+        raise ValueError("this case carries no expected audio")
+    if case == "normal":
+        return check_pattern_a(payload, FIXTURE_FRAMES)
+    frames = len(payload) // FRAME
+    at = lead = _silence(payload, 0, SILENCE_WINDOW, "leading silence")
+    result = {"frames": frames, "leading_silent_frames": lead}
+    prefix = _prefix(payload, at, PATTERN_A)
+    if prefix > submitted_a:
+        raise ValueError(f"{prefix} frames of pattern A exceed the {submitted_a} submitted")
+    at += prefix
+    result["pattern_a_frames"] = prefix
+    if case == "fence-reinit":
+        gap = _silence(payload, at, SILENCE_WINDOW, "silence between A and B")
+        at += gap
+        if payload[at * FRAME:(at + FIXTURE_FRAMES) * FRAME] != PATTERN_B:
+            raise ValueError("pattern B does not follow the A prefix completely and byte-identically")
+        at += FIXTURE_FRAMES
+        result.update(gap_silent_frames=gap, pattern_b_frames=FIXTURE_FRAMES)
+    return finish_audio(payload, at, result)
 
 
 def check_no_audio(path: Path) -> dict:
@@ -301,6 +316,18 @@ def evaluate_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> dict:
         raise ValueError(f"unexpected end sequence: {body[-len(END):]}")
     observed = body[:-len(END)]
     expected = expected_lines(case)
+    values = match_lines(case, observed, expected)
+    if case == "quarantine":
+        # SND:FRAMES is exactly the fenced count, so submitted minus fenced is
+        # what was still driver-outstanding at the fence: 1 to TX_SLOTS - 1.
+        submitted = int(values["submitted_frames"])
+        fenced = FENCE_AFTER_PERIODS * PERIOD_FRAMES
+        if submitted % PERIOD_FRAMES or not fenced < submitted <= fenced + 3 * PERIOD_FRAMES:
+            raise ValueError(f"submitted frame count {submitted} shows no TX outstanding at the fence or is implausible")
+    return values
+
+
+def match_lines(case: str, observed: list, expected: list) -> dict:
     if len(observed) != len(expected):
         raise ValueError(f"SND sequence has {len(observed)} lines, expected {len(expected)}: {observed}")
     values: dict = {}
@@ -322,13 +349,6 @@ def evaluate_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> dict:
                 raise ValueError("device did not offer VERSION_1")
             if bool(offered & ACCESS_PLATFORM) != (case == "access-platform"):
                 raise ValueError("ACCESS_PLATFORM offer does not match the case")
-    if case == "quarantine":
-        # SND:FRAMES is exactly the fenced count, so submitted minus fenced is
-        # what was still driver-outstanding at the fence: 1 to TX_SLOTS - 1.
-        submitted = int(values["submitted_frames"])
-        fenced = FENCE_AFTER_PERIODS * PERIOD_FRAMES
-        if submitted % PERIOD_FRAMES or not fenced < submitted <= fenced + 3 * PERIOD_FRAMES:
-            raise ValueError(f"submitted frame count {submitted} shows no TX outstanding at the fence or is implausible")
     return values
 
 
@@ -431,8 +451,19 @@ def check_firmware_unchanged(run_dir: Path, hashes: dict) -> None:
 
 
 def run_case(case: str, *, timeout: int = 180) -> dict:
+    return run_fixture(case, timeout)
+
+
+def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None) -> dict:
+    """Share the pinned machine, bounded capture and immutable inputs with the H03 broker probe."""
     if case not in FEATURE or not 0 < timeout <= MAX_TIMEOUT:
         raise ValueError("unknown virtio-snd case or invalid timeout")
+    if broker_case is not None:
+        if (broker_case, case) not in (("pcm", "normal"), ("pcm-absent", "no-device")) or not callable(check_broker):
+            raise ValueError("invalid PCM fixture")
+    label = broker_case or case
+    task = "H03-T3b" if broker_case else "H03-T3a"
+    feature = "test-h03-audio-pcm" if broker_case else FEATURE[case]
     # Refused before the manifest is read, QEMU is located or anything is created.
     machine = fixture_machine()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
@@ -442,10 +473,10 @@ def run_case(case: str, *, timeout: int = 180) -> dict:
     manifest_path = BUILD / "manifest.json"
     manifest_hash = sha256(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if (manifest.get("kernel_feature") != FEATURE[case] or manifest.get("loader_feature") is not None
+    if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest.get("source_fingerprint_version") != 3
             or manifest.get("source_sha256") != frozen):
-        raise ValueError(f"build {FEATURE[case]} from the current source first")
+        raise ValueError(f"build {feature} from the current source first")
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -455,7 +486,7 @@ def run_case(case: str, *, timeout: int = 180) -> dict:
     if not version.startswith(QEMU_SERIES):
         raise RuntimeError(f"fixture pinned to QEMU 8.2 virtio-sound-pci behaviour, found {version!r}")
     code, variables = firmware()
-    run_dir = BUILD / "run" / f"snd-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir = BUILD / "run" / f"snd-{label}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", run_dir / "esp")
     for name, key in (("esp/kernel.elf", "kernel"), ("esp/EFI/BOOT/BOOTX64.EFI", "loader")):
@@ -472,7 +503,7 @@ def run_case(case: str, *, timeout: int = 180) -> dict:
     (run_dir / "serial.txt").write_text(stdout, encoding="utf-8")
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
     wav = run_dir / "out.wav"
-    report = dict(schema_version=2, task="H03-T3a", case=case, kernel_feature=FEATURE[case],
+    report = dict(schema_version=2, task=task, case=label, kernel_feature=feature,
                   started_utc=started, duration_s=round(duration, 3), timeout_s=timeout,
                   timed_out=timed_out, raw_qemu_exit=rc, command=args, qemu_version=version,
                   qemu_machine=machine, source_fingerprint_version=3, source_sha256=frozen,
@@ -484,9 +515,10 @@ def run_case(case: str, *, timeout: int = 180) -> dict:
                   # *_bytes: retained (at most MAX_OUTPUT + 1); *_drained_bytes: everything read from QEMU.
                   stdout_bytes=len(out), stderr_bytes=len(err), **stats,
                   output_truncated=max(stats["stdout_drained_bytes"], stats["stderr_drained_bytes"]) > MAX_OUTPUT,
-                  scope="QEMU 8.2 TCG -icount emulator WAV output of a kernel-only fixture; "
+                  scope=("Broker PCM admission and teardown only. No audible playback claim." if broker_case else
+                         "QEMU 8.2 TCG -icount emulator WAV output of a kernel-only fixture; "
                         "no syscall, capability, ring-3 broker, audible/physical playback, "
-                        "latency or DMA-isolation claim",
+                        "latency or DMA-isolation claim"),
                   stdout=stdout, stderr=stderr, passed=False)
     try:
         check_output_bound(out, err)
@@ -496,22 +528,25 @@ def run_case(case: str, *, timeout: int = 180) -> dict:
             if size > MAX_WAV:
                 raise ValueError("WAV output exceeds its bound")
             report["wav"] = {"bytes": size, "sha256": sha256(wav)}
-        values = evaluate_serial(case, stdout, rc, timed_out)
-        report["serial"] = values
-        if case in ("no-device", "access-platform"):
-            report["audio"] = check_no_audio(wav)
+        if broker_case is None:
+            values = evaluate_serial(case, stdout, rc, timed_out)
+            report["serial"] = values
+            if case in ("no-device", "access-platform"):
+                report["audio"] = check_no_audio(wav)
+            else:
+                if not wav.exists():
+                    raise ValueError("no WAV output")
+                report["audio"] = check_audio(case, parse_wav(wav.read_bytes()), submitted_a(case, values))
         else:
-            if not wav.exists():
-                raise ValueError("no WAV output")
-            report["audio"] = check_audio(case, parse_wav(wav.read_bytes()), submitted_a(case, values))
+            report["serial"], report["audio"] = check_broker(label, stdout, rc, timed_out, wav)
         if source_hash() != frozen or sha256(manifest_path) != manifest_hash:
             raise ValueError("source or manifest changed during the run")
         report["passed"] = True
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    save_json(BUILD / f"virtio-snd-{case}-report.json", report)
-    print(f"H03-T3a {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    save_json(BUILD / (f"virtio-snd-{case}-report.json" if broker_case is None else f"h03-audio-{label}.json"), report)
+    print(f"{task} {label}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
     if "error" in report:
         print(report["error"])
     return report
