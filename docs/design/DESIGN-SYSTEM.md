@@ -1327,11 +1327,14 @@ entries (FONTS.md; inter-atlas record open items 6 and 7).
 
 ## 17. Native mapping
 
-Native code is not changed by ds-1.0. The plan is a **new, additive** `Palette`
-const for Orbitaal in `ui/graphics/src/theme.rs`
-(`docs/design/NATIVE-FEASIBILITY.md` §4 step 1). `MATERIAAL` and
-`theme::wallpaper` stay untouched because `ui/native`, Veld, materiaal,
-calculator and the compositor share them (NATIVE-FEASIBILITY.md §2).
+Native code takes its Orbitaal roles from the generated `ui/graphics/src/tokens.rs`
+through the `ORBITAAL_DARK`, `ORBITAAL_LIGHT` and `ORBITAAL_CONTRAST` palettes in
+`ui/graphics/src/theme.rs`. Since 17 December 2026 (Orbital v2 migration, slice 1)
+the legacy `MATERIAAL` palette and `DIVIDER` are removed; `ui/native/src/design.rs`
+reads `tokens.rs` instead of `ui/prototype/tokens.css`, and every former
+`MATERIAAL` user draws with `ORBITAAL_DARK`. The table below is the original
+ds-1.0 proposal; the `orbitaal!` macro in `theme.rs` documents the mapping in use
+(for example `background` is `--color-surface-panel`).
 `HIGH_CONTRAST` is the anchor of the contrast theme, not its equal (see the
 table). The default native build still draws Open Sans; Inter is drawn only
 with the cargo feature `inter-atlas`, off by default (`ui/graphics/Cargo.toml`;
@@ -1349,7 +1352,7 @@ with the cargo feature `inter-atlas`, off by default (`ui/graphics/Cargo.toml`;
 | `border` | `--color-line` (one field; `--color-line-strong` has none) | `0xffffff` / `#FFFFFF` |
 | `SHELL_TEXT`, `SHELL_MUTED` | `--color-text`, `--color-text-muted` over the wallpaper | — |
 | `SHELL_LINE` | `--material-glass-line` or `--color-line-strong` (undecided) | — |
-| `DIVIDER` | `--color-line` | — |
+| `DIVIDER` (removed 17 Dec 2026) | `--color-line` (`Palette::border`) | — |
 | `SHADOW` | Colour of `--elev-*` (black in dark; `rgba(36,54,108,·)` in light) | none |
 | `HIGH_CONTRAST_DANGER` (`0xffb4b4`) | No counterpart: S0 D1 has no status hue | — |
 

@@ -245,6 +245,8 @@ pub struct View<'a> {
     pub reduced_motion: bool,
     pub app_count: usize,
     pub network_detail: &'a str,
+    /// The settings service keeps these choices across a restart.
+    pub persistent: bool,
 }
 
 /// Geometry shared by drawing, hit-testing and SEM1, in logical pixels.
@@ -391,7 +393,8 @@ impl Settings {
             CATEGORIES[self.category].0
         }
     }
-    pub fn detail(&self, query: &str) -> &'static str {
+    /// `persistent`: a settings service keeps the choices across a restart.
+    pub fn detail(&self, query: &str, persistent: bool) -> &'static str {
         if !query.is_empty() {
             return UI.choose_category;
         }
@@ -402,6 +405,7 @@ impl Settings {
             5 => UI.profile_scope,
             6 => UI.storage_scope,
             7 => UI.input_scope,
+            8 if persistent => UI.saved,
             8 => UI.temporary,
             PRIVACY => UI.no_access,
             11 => UI.identity,
@@ -506,7 +510,7 @@ impl Settings {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
-            self.detail(view.query)
+            self.detail(view.query, view.persistent)
         };
         wrapped_text(
             c,
@@ -707,6 +711,11 @@ impl Client {
             return None;
         }
         self.start(now, proto::OP_GET, Kind::Get, 0)
+    }
+    /// The service holds a stored record (a GET that found one, or a confirmed
+    /// SET): its choices are kept across a restart. A defaulted GET is not.
+    pub const fn persistent(&self) -> bool {
+        self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.

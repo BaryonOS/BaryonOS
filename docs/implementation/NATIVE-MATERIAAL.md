@@ -223,8 +223,10 @@ separate persistent-key/B02 chain is ready.
 
 ## Maintainable design, text and accessibility
 
-Native colour tokens/radii/spacing read the single existing source
-`ui/prototype/tokens.css` at compile time; no conflicting second colour table
+Native colour tokens/radii/spacing come from the single Orbital v2 source
+`ui/design/system/tokens.source.json` through the generated
+`ui/graphics/src/tokens.rs` at compile time (17 December 2026; previously
+`ui/prototype/tokens.css`); no conflicting second colour table
 or font network request. Typography sizes and control/focus rules follow
 PRODUCT-SPEC. Scaling to 100/200% changes geometry and text together;
 focus/status receive semantic roles and visible labels, so colour is not

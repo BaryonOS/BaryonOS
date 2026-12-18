@@ -6,16 +6,6 @@ use nieuw_os_calculator::{
 use nieuw_os_graphics::{theme::ORBITAAL_DARK, Font, Size, Weight};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
-#[test]
-fn public_design_import_keeps_the_original_palette() {
-    use nieuw_os_calculator::render::design;
-    use nieuw_os_graphics::theme::MATERIAAL;
-
-    assert_eq!(design::BACKGROUND, MATERIAAL.background);
-    assert_eq!(design::TEXT, MATERIAAL.text);
-    assert_eq!(design::ACCENT, MATERIAAL.accent);
-}
-
 fn type_text(model: &mut Model, text: &str) {
     for byte in text.bytes() {
         model.command(Command::Insert(byte));
@@ -925,4 +915,34 @@ fn previous_result_caption_matches_the_compiled_locale_at_both_scales() {
         assert!(current[area.clone()] != expected);
         assert!(stale[area] == expected);
     }
+}
+
+#[test]
+fn system_contrast_wins_on_change_and_keeps_the_hotkey_choice_on_repeats() {
+    let mut model = Model::new();
+    let chord = KeyboardEvent {
+        key: PhysicalKey::H,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            left_alt: true,
+            ..Default::default()
+        },
+    };
+    model.system_appearance(true);
+    assert!(model.high_contrast());
+    // Ctrl+Alt+H stays a local choice while the system value repeats.
+    model.keyboard(chord);
+    assert!(!model.high_contrast());
+    model.system_appearance(true);
+    assert!(!model.high_contrast());
+    // A changed system value replaces the local choice.
+    model.system_appearance(false);
+    assert!(!model.high_contrast());
+    model.keyboard(chord);
+    model.system_appearance(false);
+    assert!(model.high_contrast());
+    model.system_appearance(true);
+    model.system_appearance(false);
+    assert!(!model.high_contrast());
 }

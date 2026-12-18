@@ -41,7 +41,8 @@ const USAGE: &str = "usage:
   update-tool header --active A|B [--generation N]
   update-tool inspect --manifest FILE
   update-tool policy-test --keys DIR --signers LABEL[:revoked],... --version N
-       [--min-image M] --out FILE";
+       [--min-image M] [--predecessor POLICY] --out FILE
+  update-tool binding-test --keys DIR --label LABEL --policy POLICY --manifest FILE --out FILE";
 
 fn run(args: Vec<String>) -> Result<(), String> {
     let Some(command) = args.first() else {
@@ -57,6 +58,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "header" => header(&options),
         "inspect" => inspect(&options),
         "policy-test" => policy_test(&options),
+        "binding-test" => binding_test(&options),
         other => Err(format!("unknown command {other}\n{USAGE}")),
     }
 }
@@ -412,9 +414,21 @@ fn policy_test(options: &Options) -> Result<(), String> {
     let version = number(options, "version", None)?;
     let min_image = number(options, "min-image", Some(1))?;
     let root = fixtures::test_root();
+    // The predecessor is named by its authenticated body digest, never by a raw value.
+    let predecessor = match options.get("predecessor") {
+        Some(path) => verified_policy_digest(Path::new(path))?,
+        None => [0; 32],
+    };
     let mut bytes = vec![0u8; MAX_POLICY_ENVELOPE_LEN];
-    let length = fixtures::encode_policy(version, min_image, &[0; 32], &signers, &root, &mut bytes)
-        .map_err(|r| format!("policy rejected: {r:?}"))?;
+    let length = fixtures::encode_policy(
+        version,
+        min_image,
+        &predecessor,
+        &signers,
+        &root,
+        &mut bytes,
+    )
+    .map_err(|r| format!("policy rejected: {r:?}"))?;
     bytes.truncate(length);
     verify_policy(&bytes, &root.anchors()).map_err(|r| format!("self-check failed: {r:?}"))?;
     let out = PathBuf::from(required(options, "out")?);
@@ -424,5 +438,32 @@ fn policy_test(options: &Options) -> Result<(), String> {
         signers.len(),
         out.display()
     );
+    Ok(())
+}
+
+/// Body digest of a policy envelope authenticated by the B04 TEST root.
+fn verified_policy_digest(path: &Path) -> Result<[u8; 32], String> {
+    use update_core::policy_envelope::{fixtures, verify_policy};
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let policy = verify_policy(&bytes, &fixtures::test_root().anchors())
+        .map_err(|r| format!("{}: policy rejected: {r:?}", path.display()))?;
+    Ok(policy.digest())
+}
+
+/// B04: bind one signed manifest to one TEST policy with the manifest's own
+/// release pair (`policy_envelope::fixtures::sign_binding`).
+fn binding_test(options: &Options) -> Result<(), String> {
+    use update_core::policy_envelope::fixtures;
+    let keys = load_keys(options)?;
+    let digest = verified_policy_digest(Path::new(required(options, "policy")?))?;
+    let manifest: [u8; MANIFEST_LEN] =
+        read_exact(Path::new(required(options, "manifest")?), MANIFEST_LEN)?
+            .try_into()
+            .unwrap();
+    let binding = fixtures::sign_binding(&digest, &manifest, &keys)
+        .map_err(|r| format!("binding rejected: {r:?}"))?;
+    let out = PathBuf::from(required(options, "out")?);
+    fs::write(&out, binding).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("binding ({} bytes) -> {}", binding.len(), out.display());
     Ok(())
 }

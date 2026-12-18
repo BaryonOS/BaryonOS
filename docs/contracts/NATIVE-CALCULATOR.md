@@ -66,8 +66,9 @@ there is no pretended background task with a fictitious cancel status.
 Layout/hit test/tile render share the same geometry. 100/200% from 320×240
 logical, within the existing maximum 1920×1080 physical profile. Compact
 windows use the same font family and tokens with suitable controls;
-no control disappears to simplify acceptance. The single existing
-`ui/native/src/design.rs`/`ui/prototype/tokens.css` remains the token source.
+no control disappears to simplify acceptance. The single token source is
+`ui/design/system/tokens.source.json`, generated into `ui/graphics/src/tokens.rs`
+(17 December 2026; previously `ui/native/src/design.rs`/`ui/prototype/tokens.css`).
 The existing approved Noto Sans Mono bitmap 0.3.2 is used directly with
 the same feature profile. Licences/notices remain under
 `ui/native/licenses`; provenance and SHA are in

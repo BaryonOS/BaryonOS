@@ -231,7 +231,10 @@ pub extern "C" fn materiaal_main() -> ! {
     }
     let session_preview = support::word(648) == 1;
     if session_preview {
+        #[cfg(feature = "session-preview")]
         controller.enable_vm_desktop().unwrap_or_else(|_| fail(14));
+        #[cfg(not(feature = "session-preview"))]
+        fail(14);
     }
     // A list failure is a genuine controller error screen, never an empty list
     // substituted for unavailable storage. Keep the application alive.

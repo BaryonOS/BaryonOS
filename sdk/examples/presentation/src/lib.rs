@@ -5,7 +5,7 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
-use nieuw_os_graphics::{theme::MATERIAAL, Canvas, Font, Rect, Size, Weight};
+use nieuw_os_graphics::{theme::ORBITAAL_DARK, Canvas, Font, Rect, Size, Weight};
 
 pub const MAX_INPUT: usize = 32 * 1024;
 pub const MAX_SLIDES: usize = 32;
@@ -143,13 +143,13 @@ impl<'a> Deck<'a> {
         }
         let mut canvas = Canvas::new(Rect::new(0, 0, width as u32, height as u32), pixels)
             .map_err(|_| Error::Buffer)?;
-        canvas.clear(MATERIAAL.surface);
+        canvas.clear(ORBITAAL_DARK.surface);
         canvas.text(
             margin as i32,
             (24 * scale) as i32,
             slide.title,
             title_font,
-            MATERIAAL.text,
+            ORBITAAL_DARK.text,
         );
         canvas.fill_rect(
             Rect::new(
@@ -158,7 +158,7 @@ impl<'a> Deck<'a> {
                 (48 * scale) as u32,
                 (3 * scale) as u32,
             ),
-            MATERIAAL.accent,
+            ORBITAAL_DARK.accent,
         );
         for (row, line) in slide.body.lines().enumerate() {
             canvas.text(
@@ -166,7 +166,7 @@ impl<'a> Deck<'a> {
                 (body_top + row * line_height) as i32,
                 line,
                 body_font,
-                MATERIAAL.text,
+                ORBITAAL_DARK.text,
             );
         }
         let (page, count) = ((self.selected + 1) as u8, self.slides.len() as u8);
@@ -183,7 +183,7 @@ impl<'a> Deck<'a> {
             (height - 28 * scale) as i32,
             text,
             footer_font,
-            MATERIAAL.muted,
+            ORBITAAL_DARK.muted,
         );
         Ok(())
     }

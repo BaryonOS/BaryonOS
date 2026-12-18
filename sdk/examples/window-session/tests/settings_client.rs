@@ -751,3 +751,90 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
         }
     }
 }
+
+#[test]
+fn the_restart_label_follows_the_settings_service() {
+    let shell = enter();
+    assert_eq!(shell.detail(), UI.temporary);
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
+    // A blank or corrupt store answers with defaults: nothing is stored until
+    // a SET is confirmed.
+    let mut shell = connected(DEFAULTED, encode(proto::defaults()));
+    assert_eq!(shell.detail(), UI.temporary);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.detail(), UI.saved);
+}
+
+#[test]
+fn apps_receive_only_a_confirmed_system_contrast() {
+    // Before the service answers, the default is not delivered: it would
+    // replace a local override that a stored Contrast keeps.
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert_eq!(shell.confirmed_high_contrast(), None);
+    assert!(deliver(
+        &mut shell,
+        &frame,
+        DEFAULTED,
+        encode(proto::defaults())
+    ));
+    assert_eq!(shell.confirmed_high_contrast(), Some(false));
+    let stored = record(RecordTheme::Dark, 125, true, Contrast::High);
+    assert_eq!(
+        connected(COMMITTED, stored).confirmed_high_contrast(),
+        Some(true)
+    );
+}
+
+#[test]
+fn only_a_shown_contrast_theme_switches_the_system_chrome() {
+    use nieuw_os_window_session::shell::Chrome;
+    let shell = connected(COMMITTED, committed_light());
+    assert!(!shell.high_contrast());
+    assert_eq!(
+        shell.chrome(),
+        Chrome::DARK,
+        "Light applies only to Settings"
+    );
+    let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
+    let mut shell = connected(COMMITTED, contrast);
+    assert!(shell.high_contrast());
+    assert_eq!(shell.chrome(), Chrome::CONTRAST);
+    // A change in flight is not shown: the chrome stays until the service applies it.
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.high_contrast());
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.chrome(), Chrome::DARK);
+}
+
+#[test]
+fn matching_factory_defaults_do_not_confirm_a_refused_write() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 100, false, Contrast::Standard),
+    );
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    let defaults = encode(proto::defaults());
+    assert!(deliver(&mut shell, &frame, DEFAULTED, defaults));
+    assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert_eq!(
+        shell.settings_report(),
+        defaults | settings::SHOWN | settings::SHOWN_DEFAULTED | settings::NOT_SAVED
+    );
+}
