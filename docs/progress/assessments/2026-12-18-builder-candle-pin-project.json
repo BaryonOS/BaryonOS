@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "acf1d6389ed9bb44cec50156a2ab6944ea48d679",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/candle-pin-project",
+  "task": "#1351 deferred lockfile repair for the host-only Candle reference",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The lockfile now selects non-yanked pin-project-lite 0.2.19. Locked release build, Clippy, cargo-deny licences and advisories passed. Cargo audit reported an existing warning. Rustfmt differs identically before and after the lock-only change. The crate has no unit cases. No native L01, model execution or release acceptance."
+}
