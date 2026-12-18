@@ -469,7 +469,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::MATERIAAL,
+            palette: theme::ORBITAAL_DARK,
         };
         self.paint(&mut paint);
         Ok(Tile {
@@ -603,7 +603,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         p.text(
             PAD,
             footer + 8,

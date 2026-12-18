@@ -14,30 +14,16 @@
       "sdk/examples/download-portal/Cargo.toml": 1,
       "sdk/examples/presentation/Cargo.toml": 1
     },
-    "legacy-font": {
-      "ui/design/save-recovery.svg": 1
-    },
     "legacy-palette": {
-      "crates/ui-core/src/lib.rs": 4,
-      "ui/design/save-recovery.svg": 31
+      "crates/ui-core/src/lib.rs": 4
     },
     "legacy-symbol": {
       "crates/ui-core/src/lib.rs": 1,
       "sdk/examples/calculator/src/render.rs": 1,
-      "sdk/examples/calculator/tests/model_render.rs": 9,
-      "sdk/examples/diagnostics-help/src/lib.rs": 1,
-      "sdk/examples/diagnostics-help/tests/app.rs": 17,
-      "sdk/examples/download-portal/src/lib.rs": 1,
+      "sdk/examples/calculator/tests/model_render.rs": 5,
       "sdk/examples/materiaal/tests/chain.rs": 1,
-      "sdk/examples/presentation/src/lib.rs": 6,
-      "sdk/examples/presentation/tests/deck.rs": 4,
-      "sdk/examples/window-session/src/scene.rs": 1,
-      "sdk/examples/window-session/tests/app_slots.rs": 1,
-      "sdk/examples/window-session/tests/leaf_fallback.rs": 1,
-      "ui/graphics/src/cursor.rs": 2,
-      "ui/graphics/tests/clipping.rs": 2,
+      "ui/graphics/src/cursor.rs": 1,
       "ui/native/src/controller.rs": 1,
-      "ui/native/src/design.rs": 7,
       "ui/native/src/render.rs": 3,
       "ui/native/tests/render_regressions.rs": 1
     },
@@ -67,7 +53,7 @@
       "sdk/examples/volume-docs/src/app.rs": 1,
       "sdk/examples/volume-docs/src/support.rs": 1,
       "sdk/examples/window-session/src/network.rs": 5,
-      "sdk/examples/window-session/src/orbit.rs": 5,
+      "sdk/examples/window-session/src/orbit.rs": 2,
       "sdk/examples/window-session/src/principal_tests.rs": 1,
       "sdk/examples/window-session/src/scene.rs": 8,
       "sdk/examples/window-session/src/settings.rs": 1,
@@ -79,7 +65,7 @@
       "ui/graphics/src/mark.rs": 5,
       "ui/graphics/src/orbital.rs": 14,
       "ui/graphics/src/text.rs": 5,
-      "ui/graphics/src/theme.rs": 37,
+      "ui/graphics/src/theme.rs": 26,
       "ui/native/src/render.rs": 2,
       "ui/native/src/sem1.rs": 1
     },
@@ -88,20 +74,8 @@
       "sdk/examples/materiaal/verification/f12-checks.json": 1,
       "sdk/examples/materiaal/verification/pre-native.json": 1,
       "sdk/examples/materiaal/verification/review-fixed.json": 1,
-      "sdk/examples/materiaal/verify.py": 1,
-      "ui/design/save-recovery.svg": 1,
-      "ui/native/src/design.rs": 1,
-      "ui/native/verification/checks.json": 1,
-      "ui/native/verify.py": 1
+      "ui/native/verification/checks.json": 1
     }
   },
-  "release-input": {
-    "calculator-app": {
-      "ui/prototype/tokens.css": 1
-    },
-    "materiaal-app": {
-      "ui/native/src/desktop.rs": 1,
-      "ui/prototype/tokens.css": 1
-    }
-  }
+  "release-input": {}
 }

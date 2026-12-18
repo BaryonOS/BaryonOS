@@ -1801,8 +1801,13 @@ fn compact_layout_keeps_a_real_object_and_full_control_targets_visible() {
         let object = layout.object(0);
         assert!(object.y + object.height <= layout.list_bottom);
         assert!(layout.new.y + layout.new.height <= object.y);
-        assert_eq!(layout.new.height, 44);
-        assert_eq!(layout.refresh.height, 44);
+        // Board `.btn` height (tokens::component::button), not a free literal.
+        assert_eq!(layout.new.height, nieuw_os_materiaal::design::BUTTON_HEIGHT);
+        assert_eq!(
+            layout.refresh.height,
+            nieuw_os_materiaal::design::BUTTON_HEIGHT
+        );
+        assert_eq!(layout.new.height, 36);
         assert!(layout.new.x + layout.new.width <= layout.refresh.x);
         assert!(layout.list_previous.x + layout.list_previous.width <= layout.list_next.x);
         assert!(layout.list_next.y + layout.list_next.height <= layout.new.y);

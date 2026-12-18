@@ -453,7 +453,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE),
-            session_preview=kernel_feature == "native-session-route",
+            session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
             auth=kernel_feature == "native-window-session-auth",
