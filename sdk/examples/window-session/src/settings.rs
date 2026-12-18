@@ -705,12 +705,13 @@ impl Client {
         }
         self.start(now, proto::OP_GET, Kind::Get, 0)
     }
+    /// The service holds a stored record (a GET that found one, or a confirmed
+    /// SET): its choices are kept across a restart. A defaulted GET is not.
+    pub const fn persistent(&self) -> bool {
+        self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
+    }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
-    /// The service has confirmed a record: its choices are kept across a restart.
-    pub const fn persistent(&self) -> bool {
-        self.committed.is_some()
-    }
     pub fn set(
         &mut self,
         now: u64,
