@@ -234,6 +234,7 @@ class GrantOnce(unittest.TestCase):
 class Export(unittest.TestCase):
     """dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the sealed entry must be
     the export stage's archive byte for byte."""
+    CASE = "dest-export"
     REFERENCE = bytes((i * 7 + 3) & 0xFF for i in range(1000))  # 2 sectors, 7 APPENDs
 
     def image(self, extent: bytes | None = None) -> bytes:
@@ -270,7 +271,7 @@ class Export(unittest.TestCase):
 
     def check(self, stdout=None, after=None, reference=REFERENCE, code=33):
         return fc.check_export(self.output() if stdout is None else stdout, code, blank(),
-                               self.image() if after is None else after, reference)
+                               self.image() if after is None else after, reference, self.CASE)
 
     def test_good_export_passes(self):
         self.assertEqual(self.check(), [])
@@ -316,10 +317,10 @@ class Export(unittest.TestCase):
                 (root / name).write_bytes(data)
             script = Path(fc.__file__)
             base = [sys.executable, "-B", str(script), str(root / "before"), str(root / "after"),
-                    str(root / "serial"), "33", "--case", "dest-export"]
+                    str(root / "serial"), "33", "--case", self.CASE]
             good = subprocess.run(base + ["--reference", str(root / "reference")], capture_output=True, text=True)
             self.assertEqual(good.returncode, 0, good.stdout)
-            self.assertIn("DEST:CASE:dest-export:HOST-CHECK:PASS", good.stdout)
+            self.assertIn(f"DEST:CASE:{self.CASE}:HOST-CHECK:PASS", good.stdout)
             missing = subprocess.run(base, capture_output=True, text=True)
             self.assertEqual(missing.returncode, 1)
             self.assertIn("FAIL no reference archive from the export stage", missing.stdout)
@@ -329,15 +330,13 @@ class ExportTail(Export):
     """dest-export-tail: the export of case 39, then UNBIND, revoke and the
     portal's refusal probes; nothing written after the revoke."""
 
+    CASE = "dest-export-tail"
+
     def output(self, **changes) -> str:
         values = {**fc.TAIL, "DEST:IO:PORTAL_REPLIES=": 9 + fc.TAIL_LANE_SENDS,
                   "DEST:IO:PORTAL_LANE_SENDS=": 9 + fc.TAIL_LANE_SENDS}
         values.update(changes)
         return super().output(**values).replace("DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS")
-
-    def check(self, stdout=None, after=None, reference=Export.REFERENCE, code=33):
-        return fc.check_export(self.output() if stdout is None else stdout, code, blank(),
-                               self.image() if after is None else after, reference, "dest-export-tail")
 
     def test_each_tail_value_is_pinned(self):
         for key, value in fc.TAIL.items():
@@ -441,6 +440,23 @@ class Badseal(unittest.TestCase):
         upload[0] ^= int(first_byte_flipped)
         image[LO + dd.AREA:LO + dd.AREA + len(upload)] = upload
         return bytes(image)
+
+    def test_check_red_dest_export_badseal(self):
+        import run_volume as rv
+        red = rv.RED["dest-export-badseal"]
+        out = "\n".join(red)
+        disk = self.image()
+        rv.check_red("dest-export-badseal", 35, False, out, blank(), disk, self.REFERENCE)
+        for name, lines in {
+            "extra panic": (*red, "KERNEL:PANIC"),
+            "other failure": (*red, "VOLUME:FAIL:OTHER_REASON"),
+            "contradictory count": (*red, "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000002"),
+            "duplicate": (*red, red[-1]),
+            "wrong order": red[::-1],
+            "missing evidence": red[:-1],
+        }.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                rv.check_red("dest-export-badseal", 35, False, "\n".join(lines), blank(), disk, self.REFERENCE)
 
     def test_refused_seal_passes(self):
         self.assertEqual(fc.check_badseal(blank(), self.image(), self.REFERENCE), [])

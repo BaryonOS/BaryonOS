@@ -733,16 +733,16 @@ def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
 
 def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes,
               reference: bytes | None = None) -> dict:
-    """A red control passes only when the guest fails exactly as specified: raw
-    exit 35, every pinned failure line of RED (so a failure for another reason
-    is refused), no pass marker, and disk 1 unchanged because the dialog stops
-    before FORMAT writes."""
-    lines = out.splitlines()
+    """Require the ordered failure for this control and the corresponding disk state."""
     if rc != 35 or timed_out:
         raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
-    missing = [line for line in RED[case] if line not in lines]
-    if missing or any(line.startswith("DEST:CASE:") for line in lines) or "VOLUME:PASS" in lines:
-        raise ValueError(f"red control: missing {missing} or a pass marker present")
+    # Include conflicting values for pinned counters and any unrelated failure.
+    prefixes = tuple(line.rstrip("0123456789") for line in RED[case])
+    observed = tuple(line for line in out.splitlines()
+                     if line.startswith((*prefixes, "DEST:CASE:", "VOLUME:PASS"))
+                     or any(marker in line for marker in FAILURES))
+    if observed != RED[case]:
+        raise ValueError(f"red control: unexpected failure sequence {observed!r}")
     if case == "dest-grant-once-red":
         # The N32 kill fires after a complete FORMAT: disk 1 is a valid format.
         problems = dest_format_check.check_image(disk1_before, disk1_after)
