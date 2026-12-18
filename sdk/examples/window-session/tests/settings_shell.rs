@@ -178,6 +178,36 @@ fn every_category_and_runtime_app_control_fits_without_hidden_hit_targets() {
 }
 
 #[test]
+fn accessibility_actions_are_searchable_in_both_languages() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for keys in [
+        &[M, O, T, I, O, N][..],
+        &[B, E, W, E, G, I, N, G],
+        &[P, O, I, N, T, E, R],
+        &[A, A, N, W, I, J, Z, E, R],
+        &[C, O, N, T, R, A, S, T],
+    ] {
+        let mut shell = enter(d);
+        let id = shell.control_id(9);
+        for &k in keys {
+            key(&mut shell, d, k);
+        }
+        let results = controls(&shell, d);
+        assert_eq!(results.len(), 3, "search, one category, back: {keys:?}");
+        assert_eq!(shell.control_id(1), id);
+        key(&mut shell, d, Enter);
+        assert_eq!(shell.settings().category(), 8);
+        assert_eq!(shell.query(), "");
+        by_label(
+            &shell,
+            d,
+            expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
+        );
+    }
+}
+
+#[test]
 fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() {
     for d in DISPLAYS {
         let mut shell = enter(d);

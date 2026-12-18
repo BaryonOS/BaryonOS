@@ -131,6 +131,7 @@ const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
         ("Updates", Icon::Refresh),
     ]
 }
+const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
 pub const MAX_CONTROLS: usize = 32;
@@ -331,6 +332,23 @@ fn category_matches(index: usize, query: &str) -> bool {
 }
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_accessibility = !category_matches(ACCESSIBILITY, query)
+        && [&ENGLISH, &DUTCH].into_iter().any(|labels| {
+            // Search the action, independent of the current toggle or size.
+            let contrast = labels
+                .contrast
+                .split_once(" · ")
+                .map_or(labels.contrast, |(_, name)| name);
+            matches(contrast, query)
+                || [labels.reduce, labels.pointer_standard, labels.keep_pointer]
+                    .into_iter()
+                    .any(|label| {
+                        matches(
+                            label.split_once(" · ").map_or(label, |(name, _)| name),
+                            query,
+                        )
+                    })
+        });
     let extra_privacy = !category_matches(PRIVACY, query)
         && [
             ENGLISH.permissions,
@@ -344,6 +362,7 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .filter(move |&i| category_matches(i, query))
         .chain(about_matches(query).then_some(CATEGORIES.len()))
         .chain(extra_privacy.then_some(PRIVACY))
+        .chain(extra_accessibility.then_some(ACCESSIBILITY))
 }
 fn about_matches(query: &str) -> bool {
     [
@@ -426,8 +445,8 @@ impl Settings {
             5 => UI.profile_scope,
             6 => UI.storage_scope,
             7 => UI.input_scope,
-            8 if persistent => UI.saved,
-            8 => UI.temporary,
+            ACCESSIBILITY if persistent => UI.saved,
+            ACCESSIBILITY => UI.temporary,
             PRIVACY => UI.no_access,
             11 => UI.identity,
             _ => UI.no_settings,
@@ -448,7 +467,7 @@ impl Settings {
             3 => &[Target::Theme],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            8 => &[
+            ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
                 Target::PointerSize,
@@ -587,7 +606,7 @@ impl Settings {
                 Target::Category(3) => Symbol::Desktop,
                 Target::Category(6) => Symbol::Nas,
                 Target::Category(7) => Symbol::Clock,
-                Target::Category(8) => Symbol::Accessibility,
+                Target::Category(ACCESSIBILITY) => Symbol::Accessibility,
                 Target::OpenApp(i) => crate::apps::symbol(i),
                 Target::Access => Symbol::Access,
                 _ => entry.icon.symbol(),
