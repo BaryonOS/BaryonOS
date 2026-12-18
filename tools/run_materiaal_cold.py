@@ -8,6 +8,7 @@ settings service from domain 2, and to paint its Settings panel in contrast."""
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import os
@@ -54,7 +55,7 @@ PRODUCT_LOADERS = {"native-window-session-net": ("desktop-mode", "desktop-produc
 PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
 # Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
 # the SET1 value of the record its shell shows from a service reply, with these flags.
-SETTINGS_SHOWN, SETTINGS_DEFAULTED = 1 << 40, 1 << 41
+SETTINGS_SHOWN, SETTINGS_DEFAULTED = 1 << 56, 1 << 57
 SETTINGS_OBJECTS = tuple(volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + slot for slot in range(2))
 # Service defaults (System theme, 100 %, reduced motion on) shown from a blank domain 2,
 # and the record the Motion control then saves: the shell has no System theme, so Dark.
@@ -372,17 +373,16 @@ def product_settings_frame(raw: bytes, *, contrast: bool) -> dict:
     result = preview.verify_frame(raw, (1280, 720))
     width, _, pixels = preview.ppm(raw)
     left, top, right, bottom = SETTINGS_PANEL
-    counts = {"black": 0, "white": 0, "dark": 0, "total": 0}
+    # Every pixel is still counted exactly; Counter over (r, g, b) runs in C, so each
+    # of up to 80 screenshot attempts stays cheap.
+    colors = Counter()
     for y in range(top, bottom):
         row = pixels[(y * width + left) * 3:(y * width + right) * 3]
-        for x in range(left, right):
-            if SETTINGS_POINTER[0] <= x < SETTINGS_POINTER[2] and SETTINGS_POINTER[1] <= y < SETTINGS_POINTER[3]:
-                continue
-            color = row[(x - left) * 3:(x - left) * 3 + 3]
-            counts["total"] += 1
-            counts["black"] += color == b"\0\0\0"
-            counts["white"] += color == b"\xff\xff\xff"
-            counts["dark"] += color in DARK_SURFACES
+        if SETTINGS_POINTER[1] <= y < SETTINGS_POINTER[3]:
+            row = row[:(SETTINGS_POINTER[0] - left) * 3] + row[(SETTINGS_POINTER[2] - left) * 3:]
+        colors.update(zip(row[0::3], row[1::3], row[2::3]))
+    counts = {"black": colors[(0, 0, 0)], "white": colors[(255, 255, 255)],
+              "dark": sum(colors[tuple(color)] for color in DARK_SURFACES), "total": colors.total()}
     pane = b"\0\0\0" if contrast else b"\x12\x16\x2a"
     at = SETTINGS_PANE_COLUMN * 3
     if any(pixels[y * width * 3 + at:y * width * 3 + at + 3] != pane for y in range(*SETTINGS_PANE_ROWS)):

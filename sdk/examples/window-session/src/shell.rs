@@ -324,8 +324,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
-    /// The value of the last SET, until a reply or resync settles it.
+    /// The user's last requested value, until a stored record equals it.
     wanted: Option<(settings::Theme, bool)>,
+    /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
+    unsaved: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -379,6 +381,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             wanted: None,
+            unsaved: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -452,7 +455,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
-        self.service.as_ref().map_or(0, settings::Client::report)
+        let report = self.service.as_ref().map_or(0, settings::Client::report);
+        if report != 0 && self.unsaved {
+            report | settings::NOT_SAVED
+        } else {
+            report
+        }
     }
     /// The frame to send to the service, at most once per request.
     pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
@@ -508,29 +516,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
-                let unsaved = self
-                    .wanted
-                    .take()
-                    .is_some_and(|w| w != (theme, reduced_motion));
-                if defaulted {
-                    self.set_settings_notice(UI.settings_defaulted);
-                } else if unsaved {
+                // Only a stored record equal to the user's choice settles it.
+                if !defaulted && self.wanted == Some((theme, reduced_motion)) {
+                    self.wanted = None;
+                }
+                self.unsaved = self.wanted.is_some();
+                // A failed change outranks "defaults in use": the resync GET
+                // after a refused write to a corrupt store answers DEFAULTED.
+                if self.unsaved {
                     self.set_settings_notice(UI.settings_not_saved);
+                } else if defaulted {
+                    self.set_settings_notice(UI.settings_defaulted);
                 } else if !self.countdown {
                     self.notice.clear();
                 }
             }
             Outcome::Failed(Kind::Set) => {
+                self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved);
                 // A timed-out SET may still have committed: resync from the service.
                 if let Some(client) = self.service.as_mut() {
                     self.service_out = client.get(self.service_now);
                 }
             }
-            Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
-                self.set_settings_notice(UI.settings_not_saved);
+            Outcome::Failed(Kind::Get) => {
+                // A lost read settles nothing: an unconfirmed choice stays unsaved.
+                self.unsaved = self.wanted.is_some();
+                let text = if self.unsaved {
+                    UI.settings_not_saved
+                } else {
+                    UI.no_settings
+                };
+                self.set_settings_notice(text);
             }
-            Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
         }
         true
     }
@@ -548,17 +566,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.set(notice);
             return;
         };
+        let choice = Some((theme, reduced_motion));
         match client.set(self.service_now, theme, reduced_motion) {
-            Some((Kind::Set, frame)) => {
-                self.service_out = Some(frame);
-                self.wanted = Some((theme, reduced_motion));
-            }
-            Some((Kind::Get, frame)) => {
-                self.service_out = Some(frame);
+            Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            // A repeat of the change already in flight.
+            None if self.wanted == choice => {}
+            // Deferred to a GET (no confirmed record) or refused (busy).
+            other => {
+                if let Some((_, frame)) = other {
+                    self.service_out = Some(frame);
+                }
+                self.unsaved = true;
                 self.notice.set(UI.settings_not_saved);
             }
-            None => {}
         }
+        // The choice is kept until a stored record confirms it.
+        self.wanted = choice;
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -718,7 +741,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn notice(&self) -> &str {
-        self.notice.as_str()
+        let text = self.notice.as_str();
+        if self.page == Page::Settings && self.unsaved && !self.countdown && text.is_empty() {
+            UI.settings_not_saved
+        } else {
+            text
+        }
     }
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {

@@ -651,11 +651,18 @@ pub enum Kind {
 
 /// Compositor report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN:
 /// 0 until a service reply is shown; then the SET1 value of the record the
-/// service confirmed, with `SHOWN`, plus `SHOWN_DEFAULTED` when the service had
-/// no saved record. Local defaults and failed requests never change it.
+/// service confirmed (bytes 0 to 6), with `SHOWN`, plus `SHOWN_DEFAULTED` when
+/// the service had no saved record. Local defaults and failed requests never
+/// change the value. `NOT_SAVED`: a change the user requested is not yet
+/// confirmed by a stored record equal to it (the shell's not-saved notice,
+/// unless the lockout countdown owns the notice); a timeout or another read
+/// does not clear it. Never set before the first reply.
+/// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
+/// the schema-3 pointer fields.
 pub const REPORT: u64 = 928;
-pub const SHOWN: u64 = 1 << 40;
-pub const SHOWN_DEFAULTED: u64 = 1 << 41;
+pub const SHOWN: u64 = 1 << 56;
+pub const SHOWN_DEFAULTED: u64 = 1 << 57;
+pub const NOT_SAVED: u64 = 1 << 58;
 
 /// Client of the resident settings service (SET1). At most one request is in
 /// flight; a change requested meanwhile is dropped. State shown by the shell
