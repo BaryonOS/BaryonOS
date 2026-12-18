@@ -43,7 +43,7 @@ class VolumeStageTables(unittest.TestCase):
         plan = next(ast.literal_eval(node.value) for node in tree.body
                     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "PLAN")
         cases = {case for case, _ in plan}
-        # The module docstring states the stage count in words ("forty-three").
+        # The module docstring states the stage count in words ("forty-six").
         claimed = re.search(r"then (\w+)-?(\w*) real QEMU", ast.get_docstring(tree))
         tens = {"thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}[claimed.group(1)]
         units = "zero one two three four five six seven eight nine".split()

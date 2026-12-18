@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "4558c48cb34372d29088ca31d01c8a35d5e0ce69",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-r5-export-tail",
+  "task": "S09 R5 export tail: UNBIND and revoke after the export with ring-3 portal refusal probes (dest-export-tail), a native red control of the real SEAL verifier (dest-export-badseal) and a second export into the same destination (dest-export-2)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. S09 stays open. Native QEMU evidence in the M6e volume gate (46 stages passed): dest-export-tail raw 33 with UNBIND, one dialog revoke, no writes or flushes after the revoke, four service Access replies to the portal and fifteen portal refusal probes (SEND on the two foreign handle values that name no portal handle in this boot, control lane and volume domain-1 reply; eight missing-right refusals; five after SEAL including SEND after the revoke refused as Revoked); the three values that alias portal handles (lanes 2 and 3, domain-1 ingress) are covered by the kernel's DEST_ESCAPE reach check, not by a ring-3 SEND. dest-export-badseal raw 35 with the verifier's Corrupt reply counted by the kernel, portal failure 318 and a catalog without an entry while the altered upload sectors were written; dest-export-2 raw 33 with catalog sequence 3, two entries, the first extent unchanged and the second byte-identical to the archive. Not proven: per-endpoint volume binding, hosted CI and independent review."
+}

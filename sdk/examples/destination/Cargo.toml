@@ -15,6 +15,12 @@ native = []
 facility-loss-test = []
 # Only the two dest-export profiles may build the exporting dialog.
 export-test = []
+# Each only for its own dest-export stage: the UNBIND/revoke tail with the
+# portal's ring-3 refusal probes, an altered upload that SEAL must refuse, and
+# a second export into the already formatted destination.
+export-tail = ["export-test"]
+export-badseal = ["export-test"]
+export-second = ["export-test"]
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }
