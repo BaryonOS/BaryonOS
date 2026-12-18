@@ -49,7 +49,6 @@
       "sdk/examples/document-import/src/package.rs": 1,
       "sdk/examples/image-export/src/lib.rs": 2,
       "sdk/examples/image-viewer/src/lib.rs": 1,
-      "sdk/examples/image-viewer/src/main.rs": 1,
       "sdk/examples/ipc-wait-probe/src/main.rs": 4,
       "sdk/examples/ipc-wait-probe/src/support.rs": 1,
       "sdk/examples/keyring/src/support.rs": 1,

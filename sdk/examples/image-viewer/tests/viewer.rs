@@ -499,6 +499,33 @@ fn scalar_rgba8_and_rgba16_pixels_alpha_and_letterbox_match_independent_values()
 }
 
 #[test]
+fn appearance_changes_the_matte_without_replacing_the_load_or_image() {
+    let mut v = Viewer::new(geometry(4, 4), 1).unwrap();
+    let ticket = v.begin(selection()).unwrap();
+    let appearance = |high_contrast| Event::Appearance { high_contrast };
+    v.input(appearance(true)).unwrap();
+    let pixels = Pixels::Rgba8(vec![255, 0, 0, 255, 0, 255, 0, 128]);
+    v.decoded(ticket, selection(), image(2, 1, pixels)).unwrap();
+    let mut out = [0; 16];
+    assert_eq!(
+        v.render_tile(0, 0xff00_0000, &mut out),
+        Err(Error::Configuration)
+    );
+    let stale = v.render_tile(0, 0xff, &mut out).unwrap();
+    assert_eq!(&out[..4], &[0; 4]);
+    assert_eq!(&out[4..8], &[0xff0000, 0xff0000, 0x008000, 0x008000]);
+    v.input(appearance(true)).unwrap();
+    v.acknowledge(stale).unwrap();
+    assert!(v.semantics().presented);
+    v.input(appearance(false)).unwrap();
+    assert!(!v.semantics().presented);
+    assert_eq!(v.acknowledge(stale), Err(Error::ObsoleteFrame));
+    v.render_tile(0, 0xff, &mut out).unwrap();
+    assert_eq!(&out[..4], &[0xff; 4]);
+    assert_eq!(&out[4..8], &[0xff0000, 0xff0000, 0x00807f, 0x00807f]);
+}
+
+#[test]
 fn invalid_tile_capacity_and_background_do_not_touch_output() {
     let v = loaded();
     let mut out = [0xdeadbeef; 256];

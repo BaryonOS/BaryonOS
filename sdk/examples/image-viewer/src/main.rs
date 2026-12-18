@@ -29,7 +29,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
-const BACKGROUND: u32 = 0x0020_2020;
+const BACKGROUND: u32 = nieuw_os_graphics::theme::ORBITAAL_DARK.background;
 /// Same bytes as the runner's host oracle (`alpha.png.rgba`); 128x96 RGBA8.
 const FIXTURE: &[u8] = include_bytes!("../../../../services/image-codec/fixtures/alpha.png");
 const SELECTION: Selection = Selection {

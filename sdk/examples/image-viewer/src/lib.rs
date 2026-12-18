@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -161,6 +162,7 @@ pub struct Viewer<'a> {
     next_ack: u64,
     presented: bool,
     attached: bool,
+    high_contrast: bool,
 }
 
 impl<'a> Viewer<'a> {
@@ -185,6 +187,7 @@ impl<'a> Viewer<'a> {
             next_ack: 0,
             presented: false,
             attached: true,
+            high_contrast: false,
         })
     }
 
@@ -543,8 +546,15 @@ impl<'a> Viewer<'a> {
         }
         match event {
             Event::PointerLeave => self.drag = None,
-            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
-            Event::Appearance { .. } => {}
+            Event::Appearance { high_contrast } => {
+                if self.high_contrast != high_contrast {
+                    // A pending load also carries the generation and must remain valid.
+                    if self.state == State::Ready {
+                        self.changed()?;
+                    }
+                    self.high_contrast = high_contrast;
+                }
+            }
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
@@ -618,6 +628,11 @@ impl<'a> Viewer<'a> {
         if background & 0xff00_0000 != 0 {
             return Err(Error::Configuration);
         }
+        let background = if self.high_contrast {
+            ORBITAAL_CONTRAST.background
+        } else {
+            background
+        };
         let rectangle = self.geometry.rectangle(index).map_err(|_| Error::Tile)?;
         let count = rectangle.bytes() / 4;
         if out.len() < count {

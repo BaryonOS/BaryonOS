@@ -14,6 +14,7 @@ native = ["nieuw-os-surface-protocol/client", "dep:nieuw-os-sdk-runtime",
           "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
 
 [dependencies]
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
 nieuw-os-image-codec = { path = "../../../services/image-codec" }
 nieuw-os-input-core = { path = "../../../services/input-core" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol" }
