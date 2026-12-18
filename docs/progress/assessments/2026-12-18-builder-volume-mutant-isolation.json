@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "3475082810907a4644671162a656b71458492e20",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-mutant-isolation",
+  "task": "S09 test isolation. Confine mutated Cargo outputs to the scratch tree.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The unmodified runner failed on an unusable caller target. With an explicit scratch target both baseline suites passed and all 103 mutations were caught. This is a host verification correction only."
+}
