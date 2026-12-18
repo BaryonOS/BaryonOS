@@ -176,7 +176,14 @@ POWER_SYSTEM_FEATURES += LOCK_SYSTEM_FEATURES
 S3_SYSTEM_FEATURES = tuple(feature for feature in POWER_SYSTEM_FEATURES if feature.startswith("test-system-s3"))
 NETWORK_SERVICE_FEATURES = ("native-net-service", "test-net-service-client-exit", "test-net-service-revoke", "test-net-service-helper", "test-net-service-ai-deny", "test-net-service-ai-deny-leak", "test-net-service-baseline", "test-net-service-baseline-leak", "test-net-service-device-reset", "test-net-service-exhaustion", "test-net-service-port-sweep", "test-net-service-subgrant", "test-net-service-dhcp", "test-net-service-link", "test-net-service-slirp", "test-net-service-slirp-timeout", "test-net-service-slirp-truncated", "test-net-service-slirp-stale", "test-net-service-slirp-internet", "test-net-service-slirp-link")
 # N03 TLS1 slice A TEST roster (K and B decisions on #1017).
-TLS1_FEATURES = ("test-net-service-tls1", "test-net-service-tls1-wrong-cert", "test-net-service-tls1-no-time")
+TLS1_PROFILES = {
+    "test-net-service-tls1": "tls1-fixture",
+    "test-net-service-tls1-wrong-cert": "tls1-fixture",
+    "test-net-service-tls1-wrong-name": "tls1-wrong-name",
+    "test-net-service-tls1-wrong-pin": "tls1-wrong-pin",
+    "test-net-service-tls1-no-time": "tls1-no-time",
+}
+TLS1_FEATURES = tuple(TLS1_PROFILES)
 NETWORK_SERVICE_FEATURES += TLS1_FEATURES
 SYSTEM_FEATURES = (*NETWORK_SERVICE_FEATURES, "native-cap-digest-bench", "native-system", "test-system-recover", "native-system-display-input", *NETWORK_SYSTEM_FEATURES, *NETWORK_LINK_FEATURES, *TCP_SYSTEM_FEATURES, *RANDOM_FEATURES, *IMAGE_FEATURES, *SYSTEM_CLOCK_FEATURES)
 SYSTEM_FEATURES += POWER_SYSTEM_FEATURES
@@ -630,7 +637,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if kernel_feature in NETWORK_SERVICE_FEATURES:
             binaries.update(build_network_service())
         if kernel_feature in TLS1_FEATURES:
-            profile = "tls1-no-time" if kernel_feature.endswith("-no-time") else "tls1-fixture"
+            profile = TLS1_PROFILES[kernel_feature]
             tls_target = TARGET / f"tls-principal-{profile}"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/tls-principal/build.py"), profile],
                        "build-tls-principal", extra_env={"CARGO_TARGET_DIR": str(TARGET)})

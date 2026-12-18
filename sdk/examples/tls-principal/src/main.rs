@@ -99,10 +99,17 @@ fn provision() -> Provisioned {
 #[cfg(feature = "test-tls1-fixture")]
 fn provision() -> Provisioned {
     let refused: Provisioned = (None, None, Arc::new(CertificateClock::new(native_reading)));
-    let Ok(parsed) = fixture::parse(FIXTURE) else {
+    let Ok(mut parsed) = fixture::parse(FIXTURE) else {
         support::put(FIXTURE_STATUS, 2);
         return refused;
     };
+    // Keep the genuine TEST peer and signed clock. Change only the expected binding.
+    if cfg!(feature = "test-tls1-wrong-name") {
+        parsed.name = "other.tls1.qemu-only.test";
+    }
+    if cfg!(feature = "test-tls1-wrong-pin") {
+        parsed.pin[0] ^= 1;
+    }
     let Some(identity) = parsed.identity() else {
         support::put(FIXTURE_STATUS, 3);
         return refused;
