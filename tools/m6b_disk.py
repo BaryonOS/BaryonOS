@@ -15,7 +15,7 @@ import stat
 import struct
 import uuid
 from common import BUILD, save_json, sha256
-from m6_observer import OBSERVER_CASES
+from m6_observer import LIVE_CASES, OBSERVER_CASES
 
 SIZE, SECTOR, FIRST, SLOTS, OBJECTS, VALUE = 65536, 512, 4, 32, 4, 128
 MAGIC = b"NOSM6B01"
@@ -186,7 +186,7 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
     checks["journal_valid_or_explicit_corrupt_case"] = corrupt == (case == "corrupt")
     try:
         observed = state_markers(stdout)
-        no_values = case in ("corrupt", "vm-cut-before-ack", "vm-cut-after-flush", "write-error", "flush-error",
+        no_values = case in (*LIVE_CASES, "corrupt", "vm-cut-before-ack", "vm-cut-after-flush", "write-error", "flush-error",
                              "write-timeout", "flush-timeout", "reset-timeout", "write-poll-limit", "flush-poll-limit")
         checks["guest_matches_independent_disk_state"] = observed is None if no_values else (
             observed is not None and observed["state"] == state)
@@ -229,8 +229,11 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
                     and records[0]["object"] == 0 and records[0]["revision"] == 1
                     and records[0]["operation"] == 2 and records[0]["request_id"] == 10
                     and records[0]["payload"] == fixture_value(0, 1)))
-        elif case in ("write-error", "flush-error", "flush-timeout", "flush-poll-limit"):
-            # The injected status snapshot follows a real completion, so the
+        elif case == "observer-live-order":
+            checks["expected_final_state"] = seq == 0 and data == before == volume.initial
+        elif case in ("write-error", "flush-error", "flush-timeout", "flush-poll-limit",
+                      "observer-live-write", "observer-live-flush"):
+            # These failures follow a real WRITE completion, so the
             # first full record exists even though the service cannot ACK it.
             checks["expected_final_state"] = (seq == 1 and len(records) == 1
                 and records[0]["object"] == 0 and records[0]["revision"] == 1

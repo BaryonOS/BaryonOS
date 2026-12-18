@@ -419,6 +419,19 @@ pub fn syscall(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> (i64, u64) {
     if observer_case() && slot == 0 && result.is_err() && !(n == 0x41 && result == Err(-8)) {
         // Every injected rejection leaves I/O accounting and the live ticket intact.
         assert_eq!(io_view(r), before);
+        if live_observer_case() {
+            let active = r.active.as_ref().unwrap();
+            assert!(active.candidate.is_some() && r.policy.request().is_none());
+            assert_eq!(result, Err(-1));
+            assert_eq!(
+                (n, active.write_done, active.flush_done),
+                match case() {
+                    20 => (0x43, false, false),
+                    21 => (0x42, true, false),
+                    _ => (0x43, true, true),
+                }
+            );
+        }
         r.invalid_calls += 1;
     }
     if terminal && result.as_ref().is_err_and(|code| *code != -8) {
@@ -1353,7 +1366,8 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             }
             assert!(rejected);
         } else if fault_case() {
-            assert!(r.ready && r.uncertain && r.injected);
+            assert!(r.ready && r.uncertain);
+            assert_eq!(r.injected, !live_observer_case());
             assert_eq!(r.requests, [6, 5]);
             assert_eq!((r.ack_sent, r.ack_received), (0, 0));
             assert_eq!((r.unknown_sent, r.unknown_received), (9, 9));
@@ -1364,7 +1378,16 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             assert_eq!(word(s, 0, 128), 0);
             assert_eq!(word(s, 0, 192), 5);
             assert_eq!(word(s, 0, 232) as i64, -16);
-            if case() == 7 {
+            if live_observer_case() {
+                assert_eq!((r.observer_denials, r.invalid_calls), (1, 1));
+                assert_eq!(
+                    r.publications,
+                    [128, u64::from(case() >= 21), 1 + u64::from(case() == 22)]
+                );
+                assert_eq!(r.completions, r.publications);
+                assert_eq!(r.io_errors, [0; 3]);
+                serial::write(b"M6B:OBSERVER:DENIALS:1\nM6B:OBSERVER:INVALID_CALLS:1\nM6B:OBSERVER:INVALID_NO_IO:PASS\n");
+            } else if case() == 7 {
                 assert_eq!(r.publications, [128, 1, 1]);
                 assert_eq!(r.completions, [128, 0, 1]);
                 assert_eq!(r.io_errors, [0, 1, 0]);
@@ -1571,16 +1594,24 @@ fn case() -> u8 {
         18
     } else if cfg!(feature = "test-m6b-observer-get-abi") {
         19
+    } else if cfg!(feature = "test-m6b-observer-live-order") {
+        20
+    } else if cfg!(feature = "test-m6b-observer-live-write") {
+        21
+    } else if cfg!(feature = "test-m6b-observer-live-flush") {
+        22
     } else {
         0
     }
 }
 fn fault_case() -> bool {
-    matches!(case(), 7..=13)
+    matches!(case(), 7..=13) || live_observer_case()
 }
-/// #1305: the service injects rejected block syscalls; the scenario stays normal.
+fn live_observer_case() -> bool {
+    matches!(case(), 20..=22)
+}
 fn observer_case() -> bool {
-    matches!(case(), 14..=19)
+    matches!(case(), 14..=19) || live_observer_case()
 }
 fn deadline_case() -> bool {
     matches!(case(), 9..=13)
@@ -1605,6 +1636,9 @@ fn marker() -> &'static [u8] {
         17 => b"M6B:CASE:OBSERVER_BUSY:PASS\n",
         18 => b"M6B:CASE:OBSERVER_ABI:PASS\n",
         19 => b"M6B:CASE:OBSERVER_GET_ABI:PASS\n",
+        20 => b"M6B:CASE:OBSERVER_LIVE_ORDER:PASS\n",
+        21 => b"M6B:CASE:OBSERVER_LIVE_WRITE:PASS\n",
+        22 => b"M6B:CASE:OBSERVER_LIVE_FLUSH:PASS\n",
         _ => b"M6B:FAIL:CRASH_NOT_OBSERVED\n",
     }
 }

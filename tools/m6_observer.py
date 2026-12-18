@@ -7,6 +7,9 @@ disk image equal the normal case. Values: (observer_denials, rejected calls).
 """
 from __future__ import annotations
 
+# Unlike idle or busy rejections, these terminate the current mutation.
+LIVE_CASES = ("observer-live-order", "observer-live-write", "observer-live-flush")
+
 OBSERVER_CASES = {
     "observer-order": (2, 2),         # FLUSH before any WRITE, WRITE before a request
     "observer-repeat-write": (1, 1),  # exact WRITE replay after its PUT completed
@@ -19,8 +22,11 @@ OBSERVER_CASES = {
 
 def observer_markers(prefix: str, case: str) -> tuple[str, ...]:
     """Exact guest lines of one observer case in serial order; empty otherwise."""
-    if case not in OBSERVER_CASES:
+    if case in LIVE_CASES:
+        denials, calls = 1, 1
+    elif case in OBSERVER_CASES:
+        denials, calls = OBSERVER_CASES[case]
+    else:
         return ()
-    denials, calls = OBSERVER_CASES[case]
     return (f"{prefix}:OBSERVER:DENIALS:{denials}", f"{prefix}:OBSERVER:INVALID_CALLS:{calls}",
             f"{prefix}:OBSERVER:INVALID_NO_IO:PASS")
