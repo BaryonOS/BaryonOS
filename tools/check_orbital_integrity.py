@@ -85,15 +85,45 @@ BRAND_SURFACES = (
 )
 # shortcut: a constant re-exported under another name from a brand surface is not traced; review
 # catches that until the gate resolves Rust paths.
-# Match renamed Rust imports, including grouped ones, without counting prose
-# such as "same brand as before". Comments can separate import tokens.
-RUST_GAP = r"(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*"
-BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\b|_)BRAND_[A-Z0-9]"
-                         rf"|(?:\buse\b|::|[{{,]){RUST_GAP}(?:r#)?brand\b{RUST_GAP}\bas\b"
-                         rf"{RUST_GAP}(?:r#)?\w+{RUST_GAP}(?=[,}};])")
+BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\b|_)BRAND_[A-Z0-9]")
 SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
                             r"|--material-kern-warn-|(?:\b|_)MATERIAL_KERN_WARN_"
                             r"|(?:\b|_)(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|(?:\b|_)COLOR_(?:SUCCESS|WARNING|DANGER)\b")
+
+
+# Only an import can alias the module. A cast such as "brand as u8" is unrelated.
+IMPORT_TOKEN = re.compile(r"""//[^\n]*|/\*|(?:br|r)(#*)".*?"\1|'"'|"(?:\\.|[^"\\])*"|(?:r#)?\w+|[^\s]""", re.S)
+COMMENT_EDGE = re.compile(r"/\*|\*/")
+
+
+def brand_aliases(path: str, text: str) -> int:
+    if not path.endswith(".rs"):
+        return len(re.findall(r"\bbrand\s+as\b(?=\s*(?:(?:r#)?\w+\s*)?[,};/])", text))
+    if "brand" not in text or "use" not in text:
+        return 0
+    count = pos = 0
+    importing = after_brand = False
+    while match := IMPORT_TOKEN.search(text, pos):
+        token, pos = match[0], match.end()
+        if token.startswith("//"):
+            continue
+        if token == "/*":
+            # Rust block comments may nest and can contain unmatched quotes.
+            depth = 1
+            for edge in COMMENT_EDGE.finditer(text, pos):
+                depth += 1 if edge[0] == "/*" else -1
+                if not depth:
+                    pos = edge.end()
+                    break
+            else:
+                break
+            continue
+        if token in ("use", ";"):
+            importing = token == "use"
+        if importing and after_brand and token == "as":
+            count += 1
+        after_brand = token in ("brand", "r#brand")
+    return count
 
 
 def brand_surface(path: str) -> bool:
@@ -134,7 +164,8 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             "legacy-symbol": len(LEGACY_SYMBOL.findall(text)) if path.endswith(".rs") else 0,
             "legacy-font": 0 if path in CANONICAL else text.count("Segoe"),
             "native-colour": len(RAW_COLOUR.findall(text)) if NATIVE_UI.match(path) and path not in CANONICAL else 0,
-            "brand-colour": 0 if path in CANONICAL or brand_surface(path) else len(BRAND_TOKEN.findall(text)),
+            "brand-colour": 0 if path in CANONICAL or brand_surface(path) else (
+                len(BRAND_TOKEN.findall(text)) + brand_aliases(path, text)),
             "brand-semantic": len(SEMANTIC_TOKEN.findall(text)) if brand_surface(path) else 0,
         }
         for rule, n in counts.items():

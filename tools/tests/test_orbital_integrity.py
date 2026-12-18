@@ -94,9 +94,14 @@ class BrandColour(unittest.TestCase):
             "ui/native/src/about.rs": '// Same brand as before;\nlet copy = "brand as identity;";',
             "ui/native/src/group.rs": "use tokens::dark::{PLACE_NAS, brand as r#logo};",
             "ui/native/src/path.rs": "use tokens::light::brand /* identity */ as mark;",
+            "ui/helpers.mjs": "import {brand as logo} from './tokens';",
+            "ui/native/src/nested.rs": "use crate::tokens::dark::{/* outer /* note */ */ brand as b};",
+            "ui/native/src/cast.rs": "let brand = 7u16; let data = [0, brand /* id */ as u8, 1];",
+            "ui/native/src/comment.rs": '// use brand as b;\nlet note = "use brand as old;";',
         })
         self.assertEqual(found, {"brand-colour": {
-            "ui/native/src/group.rs": 1, "ui/native/src/path.rs": 1}})
+            "ui/native/src/group.rs": 1, "ui/native/src/path.rs": 1, "ui/native/src/nested.rs": 1,
+            "ui/helpers.mjs": 1}})
 
     def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
         self.assertEqual(self.found({
