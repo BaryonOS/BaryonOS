@@ -478,6 +478,38 @@ fn stat_reports_underruns() {
 }
 
 #[test]
+fn denied_and_revoked_from_stat_stop_the_player_without_further_requests() {
+    for (status, expected) in [
+        (wire::STATUS_DENIED, Error::Denied),
+        (wire::STATUS_REVOKED, Error::Revoked),
+    ] {
+        let file = wav(48_000, 2, 16, &pcm(PERIOD_BYTES));
+        let mut broker = FakeBroker {
+            overrides: [(1, vec![status])].into(),
+            ..Default::default()
+        };
+        let mut player = Player::new(BrokerSink::new(&mut broker), &file).unwrap();
+        assert_eq!(
+            player.underruns(),
+            Err(PlayError::Sink(expected)),
+            "status {status}"
+        );
+        assert_eq!(player.step(), Ok(false), "status {status}");
+        assert_eq!(player.stop(), Ok(()), "status {status}");
+        assert_eq!(
+            player.underruns(),
+            Err(PlayError::Sink(Error::Invalid)),
+            "status {status}"
+        );
+        assert_eq!(
+            broker.ops(),
+            [wire::OP_OPEN, wire::OP_STAT],
+            "status {status}"
+        );
+    }
+}
+
+#[test]
 fn bootstrap_slot_is_pending() {
     assert_eq!(broker_slot(), Err(Error::NoSys));
 }

@@ -162,7 +162,11 @@ impl<'a, S: Sink> Player<'a, S> {
 
     pub fn underruns(&mut self) -> Result<u64, PlayError> {
         let stream = self.stream.ok_or(PlayError::Sink(Error::Invalid))?;
-        self.sink.stat(stream).map_err(PlayError::Sink)
+        let result = self.sink.stat(stream);
+        if matches!(result, Err(Error::Revoked | Error::Denied)) {
+            self.stream = None;
+        }
+        result.map_err(PlayError::Sink)
     }
 
     pub fn sink(&self) -> &S {
