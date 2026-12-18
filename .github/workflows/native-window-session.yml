@@ -228,7 +228,7 @@ jobs:
             scale: 1
             probe_feature: native-window-session-probe
             proof: native-window-leaf-loss-proof
-            timeout: 45 # 1800 s harness + 15 min (#589 lost-reply fallback; 96.4 s on local TCG, #1195)
+            timeout: 54 # 1800 s leaf fallback + 6 × 90 s foreign media + 15 min
           - leg: qsim
             mode: qsim
             scale: 1
@@ -311,6 +311,18 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
         run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
+      - name: Protect foreign media and serve a marked volume (#1209)
+        if: ${{ matrix.mode == 'leaf-loss' }}
+        run: |
+          # Exercise every device head state, including a blank head with an occupied scope.
+          for variant in gpt gpt-corrupt unknown unreadable unclaimed-btrfs; do
+            python3 -B -u tools/run_window_session.py --smoke-only --foreign-disk "$variant" --timeout 90 \
+              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/foreign-$variant.txt"
+            cp "$NOS_BUILD_DIR/window-session-report.json" "$CI_EVIDENCE_DIR/foreign-$variant.json"
+          done
+          python3 -B -u tools/run_window_session.py --smoke-only --foreign-disk gpt --foreign-marked --timeout 90 \
+            --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/foreign-marked.txt"
+          cp "$NOS_BUILD_DIR/window-session-report.json" "$CI_EVIDENCE_DIR/foreign-marked.json"
       - name: Actual input, unmasked pixels, isolation, crash recovery and disk
         id: native-gate
         if: ${{ matrix.mode == 'native' }}
