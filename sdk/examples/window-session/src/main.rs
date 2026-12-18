@@ -5,7 +5,7 @@
 mod support;
 use core::cell::UnsafeCell;
 use nieuw_os_display_client::{wire::Rectangle as NativeRect, DisplayClient, NativeTransport};
-use nieuw_os_graphics::Rect;
+use nieuw_os_graphics::{cursor, Rect};
 use nieuw_os_input_client::{
     clipboard as clip, AckOutcome, Binding, Event, Peek, Session as Input,
 };
@@ -1089,7 +1089,9 @@ fn run() -> ! {
                 } else {
                     match surfaces[index].accept(message.sender(), now, message.payload()) {
                         Ok(Action::Staged) => continue,
-                        Ok(Action::Info(reply) | Action::Retain(reply)) => reply,
+                        Ok(
+                            Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply),
+                        ) => reply,
                         Ok(Action::Commit(token)) => {
                             let Some(result) = surfaces[index]
                                 .commit_batched(token, now, |rect, pixels| {
@@ -1189,6 +1191,13 @@ fn run() -> ! {
                 );
             }
         }
+        // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
+        // otherwise the compositor's; damage only on change.
+        let role = scene
+            .pointer_recipient()
+            .and_then(|index| surfaces.get(index))
+            .map_or(cursor::Role::Default, Receiver::cursor);
+        scene.set_pointer_role(role, &mut damage);
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
             if scene.notifications_are_open() {

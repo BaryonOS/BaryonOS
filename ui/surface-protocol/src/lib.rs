@@ -32,7 +32,11 @@ pub enum Operation {
     Commit = 4,
     Retain = 5,
     SolidBegin = 6,
+    /// ADR-CURSOR-APP-ROLE-20261217: `arg0` is a cursor wire code.
+    Cursor = 7,
 }
+/// Cursor wire codes only the compositor may show (busy, background-progress).
+pub const CURSOR_COMPOSITOR_OWNED: [u32; 2] = [14, 15];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Error {
@@ -117,6 +121,7 @@ impl Header {
             4 => Operation::Commit,
             5 => Operation::Retain,
             6 => Operation::SolidBegin,
+            7 => Operation::Cursor,
             _ => return Err(Error::Malformed),
         };
         let header = Self {
@@ -155,6 +160,9 @@ impl Header {
                     && header.arg1 != 0
                     && header.arg1 as usize <= CHUNK
                     && bytes.len() == HEADER + header.arg1 as usize
+            }
+            Operation::Cursor => {
+                bytes.len() == HEADER && header.frame == 0 && header.tile == 0 && header.arg1 == 0
             }
             Operation::Commit => {
                 bytes.len() == HEADER
@@ -264,7 +272,7 @@ impl Reply {
     pub fn decode_version(bytes: &[u8], expected: Header, version: u16) -> Result<Self, Error> {
         if !matches!(
             expected.operation,
-            Operation::Info | Operation::Commit | Operation::Retain
+            Operation::Info | Operation::Commit | Operation::Retain | Operation::Cursor
         ) {
             return Err(Error::Malformed);
         }
@@ -285,7 +293,7 @@ impl Reply {
             return Err(Error::Malformed);
         }
         let status = u32at(bytes, 40);
-        if status > 14 {
+        if status > 14 || (expected.operation == Operation::Cursor && u32at(bytes, 44) != 0) {
             return Err(Error::Malformed);
         }
         if status != 0 && (u32at(bytes, 44) != 0 || bytes[HEADER..].iter().any(|b| *b != 0)) {
@@ -429,6 +437,9 @@ pub enum Action {
     Commit(CommitReady),
     /// Confirms unchanged private backing coverage, not a new display write.
     Retain(Reply),
+    /// An accepted cursor wire code (never compositor-owned) and its reply.
+    /// The compositor stores it; what it means and when it shows is its policy.
+    Cursor(u32, Reply),
 }
 pub struct Receiver {
     peer: u64,
@@ -453,6 +464,8 @@ pub struct Receiver {
     frame_has_retain: bool,
     /// Accepts version 2; only batch-capable adapters construct this.
     batch: bool,
+    /// Accepts `Cursor` (ADR-CURSOR-APP-ROLE-20261217); off by default.
+    cursor: bool,
     /// The epoch's version, fixed by the first accepted Begin/SolidBegin/Retain; 0 = open.
     version: u16,
     /// Deferred tiles of the open batch (at most `BATCH_MAX_TILES - 1`).
@@ -486,6 +499,7 @@ impl Receiver {
             full_sync_after: 0,
             frame_has_retain: false,
             batch: false,
+            cursor: false,
             version: 0,
             deferred: 0,
             batch_pixels: 0,
@@ -509,6 +523,11 @@ impl Receiver {
         receiver.batch = true;
         Ok(receiver)
     }
+    /// Receiver-side opt-in to `Cursor`. Without it operation 7 stays
+    /// undecodable: no reply and no state change, as at an older receiver.
+    pub fn enable_cursor(&mut self) {
+        self.cursor = true;
+    }
     pub fn is_closed(&self) -> bool {
         self.closed
     }
@@ -517,7 +536,9 @@ impl Receiver {
     fn decode(&self, bytes: &[u8]) -> Result<(Header, u16), Error> {
         let (header, version) =
             Header::decode_inner(bytes, if self.batch { BATCH_VERSION } else { VERSION })?;
-        if self.version == VERSION && version == BATCH_VERSION {
+        if (self.version == VERSION && version == BATCH_VERSION)
+            || (header.operation == Operation::Cursor && !self.cursor)
+        {
             return Err(Error::Malformed);
         }
         Ok((header, version))
@@ -651,17 +672,20 @@ impl Receiver {
         if self.stage.is_none() && header.request <= self.last_request {
             return None;
         }
-        if self
-            .stage
-            .is_some_and(|stage| stage.header.request != header.request)
-        {
+        // Cursor is never part of a tile transaction (ADR-CURSOR-APP-ROLE, item 2).
+        if self.stage.is_some_and(|stage| {
+            header.operation == Operation::Cursor || stage.header.request != header.request
+        }) {
             return None;
         }
         self.last_rejected = header.request;
         self.last_request = self.last_request.max(header.request);
         self.invalidate_retained();
         self.clear();
-        if !matches!(header.operation, Operation::Info | Operation::Retain) {
+        if !matches!(
+            header.operation,
+            Operation::Info | Operation::Retain | Operation::Cursor
+        ) {
             header.operation = Operation::Commit;
             header.arg0 = 0;
             header.arg1 = 0;
@@ -680,7 +704,12 @@ impl Receiver {
         let result = self.accept_inner(sender, now, bytes);
         if result.is_err() && sender == self.peer && !self.closed {
             if let Ok((header, _)) = self.decode(bytes) {
-                if header.epoch == self.geometry.epoch {
+                // Busy Cursor requests receive no reply during staging and
+                // have no effect on the in-flight tile or its retained base.
+                let ignored_cursor = header.operation == Operation::Cursor
+                    && self.stage.is_some()
+                    && matches!(result, Err(Error::Busy));
+                if header.epoch == self.geometry.epoch && !ignored_cursor {
                     self.invalidate_retained();
                 }
             }
@@ -713,6 +742,29 @@ impl Receiver {
             return Err(Error::Malformed);
         }
         match header.operation {
+            Operation::Cursor => {
+                // Like Info: never inside a staged tile or an open batch, and it
+                // does not fix the epoch's version.
+                if self.stage.is_some() || self.deferred != 0 {
+                    return Err(Error::Busy);
+                }
+                if header.request <= self.last_request {
+                    return Err(Error::Replay);
+                }
+                if CURSOR_COMPOSITOR_OWNED.contains(&header.arg0) {
+                    return Err(Error::Access);
+                }
+                self.last_request = header.request;
+                let version = if self.version == 0 {
+                    version
+                } else {
+                    self.version
+                };
+                Ok(Action::Cursor(
+                    header.arg0,
+                    reply(header, version, Ok(0), None),
+                ))
+            }
             Operation::Info | Operation::Begin | Operation::SolidBegin | Operation::Retain => {
                 if self.stage.is_some() {
                     return Err(Error::Busy);

@@ -1,18 +1,24 @@
 //! Idle accounting for SUR1 with the window compositor's private backing.
+use nieuw_os_graphics::cursor::Role;
 use nieuw_os_surface_protocol::{Action, CommitReady, Error, Geometry, Receiver, Rectangle, Reply};
 
 pub struct TrackedReceiver {
     inner: Receiver,
     staged: bool,
     frame_started: bool,
+    /// The app's requested cursor role (ADR-CURSOR-APP-ROLE-20261217).
+    cursor: Role,
 }
 impl TrackedReceiver {
     pub fn new(peer: u64, geometry: Geometry, timeout: u64) -> Result<Self, Error> {
+        // Accepts SUR1 version 2 per epoch; version-1 peers are unchanged.
+        let mut inner = Receiver::new_retained_batched(peer, geometry, timeout)?;
+        inner.enable_cursor();
         Ok(Self {
-            // Accepts SUR1 version 2 per epoch; version-1 peers are unchanged.
-            inner: Receiver::new_retained_batched(peer, geometry, timeout)?,
+            inner,
             staged: false,
             frame_started: false,
+            cursor: Role::Default,
         })
     }
     pub fn has_pending(&self) -> bool {
@@ -40,6 +46,14 @@ impl TrackedReceiver {
         if matches!(result, Ok(Action::Staged)) {
             self.staged = true;
             self.frame_started = true;
+        }
+        if let Ok(Action::Cursor(code, _)) = result {
+            // shortcut: `hidden` draws `default` until the slice 4 "keep pointer
+            // visible" override exists (ADR-CURSOR-APP-ROLE-20261217 item 8).
+            self.cursor = match Role::from_wire(code) {
+                Role::Hidden => Role::Default,
+                role => role,
+            };
         }
         if matches!(result, Ok(Action::Retain(_))) {
             // Retain starts/advances a frame without creating pixel staging.
@@ -92,8 +106,17 @@ impl TrackedReceiver {
         }
         result
     }
+    /// The stored role, `Default` once the receiver is closed or retired.
+    pub fn cursor(&self) -> Role {
+        if self.inner.is_closed() {
+            Role::Default
+        } else {
+            self.cursor
+        }
+    }
     pub fn retire(&mut self) {
         self.inner.retire();
+        self.cursor = Role::Default;
         self.staged = false;
         self.frame_started = false;
     }
