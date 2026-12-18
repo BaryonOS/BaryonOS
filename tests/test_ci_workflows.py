@@ -3487,6 +3487,7 @@ python3() {
     case "$*" in
         *tools/build.py*) role=build ;;
         *"--case resolve"*) role=resolve ;;
+        *"--case settings-unavailable"*) role=unavailable ;;
         *tools/run_window_session_net.py*) role=smoke ;;
         *) return 42 ;;
     esac
@@ -3494,7 +3495,7 @@ python3() {
     if [[ "$role" == "$FAIL" ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "smoke", "build", "resolve"):
+        for fail in ("none", "smoke", "build", "resolve", "unavailable"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -3503,6 +3504,11 @@ python3() {
                                         cwd=root, env=env, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
                 self.assertEqual((root / "smoke").read_text().splitlines(), ["normal", "target", "host"])
+                unavailable = root / "unavailable"
+                if fail in ("none", "unavailable"):
+                    self.assertEqual(unavailable.read_text().splitlines(), ["normal", "target", "host"])
+                else:
+                    self.assertFalse(unavailable.exists())
                 paths = (root / "build").read_text().splitlines()
                 self.assertEqual(paths, [str(root / name) for name in (
                     "build/window-session-ci/net-resolve", "target/window-session-ci-net-resolve",
