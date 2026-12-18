@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "85bfc9e77b5099b0a287fea7234b48a6d05a3548",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/rust-gate-dependencies",
+  "task": "CI #494: remove unused Python setup from four Rust-only job definitions after a merge-group setup timeout on #1303",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. All 22 expanded workloads passed locally with the pinned Rust toolchain, including 752 tests. Process tracing recorded no Python execution in those workload commands. Python-dependent jobs retain setup. No product, hosted integration or acceptance credit."
+}
