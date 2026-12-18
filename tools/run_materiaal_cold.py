@@ -434,7 +434,7 @@ def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -
             "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
 
 
-def product_contrast_frame(raw: bytes) -> dict:
+def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
     """Observe that the shell, desktop, dock and both app windows paint the system contrast
     setting: every region mostly black, no Orbitaal dark surface, white ink where text lives.
     Palette state, not visual acceptance."""
@@ -442,6 +442,10 @@ def product_contrast_frame(raw: bytes) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
+        if viewer and name == "dock-clock":
+            # Orbit centres the dock. Three extra 52 px slots move the clock by half their width.
+            left += 78
+            right += 78
         black = white = dark = 0
         for y in range(top, bottom):
             row = pixels[(y * width + left) * 3:(y * width + right) * 3]
@@ -611,7 +615,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
                                                         content=stage in ("reopened", "saved"), contrast=contrast))
                         if contrast and not stage.startswith("settings-"):
-                            record.update(product_contrast_frame(raw))
+                            record.update(product_contrast_frame(raw, viewer=viewer))
                         return digest
                     except ValueError as error:
                         record["unready"] = str(error)

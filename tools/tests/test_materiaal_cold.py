@@ -1156,6 +1156,26 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, contrast=contrast)
 
+    def test_five_app_clock_excludes_settings_and_requires_its_own_ink(self):
+        frame = bytearray(contrast_scene())
+        start = len(frame) - 1280 * 720 * 3
+
+        def fill(x, y, width, height, rgb):
+            for row in range(y, y + height):
+                at = start + (row * 1280 + x) * 3
+                frame[at:at + width * 3] = rgb * width
+
+        # Five open apps place Settings at x=740 and the clock at x=805.
+        fill(726, 652, 114, 56, bytes(3))
+        fill(744, 660, 40, 40, b"\x80\x80\x80")
+        fill(760, 676, 8, 8, b"\xff\xff\xff")
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame), viewer=True)
+        fill(859, 672, 50, 2, b"\xff\xff\xff")
+        runner.product_contrast_frame(bytes(frame), viewer=True)
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame))
+
     def test_the_system_contrast_frame_is_observed_per_region(self):
         result = runner.product_contrast_frame(contrast_scene())
         self.assertEqual(set(result["system_contrast_regions"]), set(runner.CONTRAST_REGIONS))
