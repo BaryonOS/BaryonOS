@@ -1,5 +1,12 @@
 # Current project status
 
+## Integration handoff — 18 December 2026
+
+[ADR-BUILDER-INTEGRATION-20261218](decisions/ADR-BUILDER-INTEGRATION-20261218.md)
+records the integration mandate and transfer of the licensing dossier.
+The [full release matrix](FULL-TEST-RELEASE.md) and score of 49/100 stand.
+Resume from the current PR heads and the [J evidence](handoffs/J/CURRENT.md).
+
 ## U03 accepted — 16 December 2026
 
 U03 (Material from open to save, 3 points) is accepted: 46 → 49 of 100. The client

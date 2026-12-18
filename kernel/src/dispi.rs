@@ -9,7 +9,7 @@
 //! PCI binding succeeded; any other device or mismatch is refused fail-closed.
 use crate::{
     framebuffer::{descriptor, fill_mode, mode_extent},
-    graphics::{initialize_input, number, poll_scancode},
+    graphics::{initialize_input, poll_scancode},
     serial,
 };
 use core::arch::asm;
@@ -163,7 +163,7 @@ fn set_mode(width: u16, height: u16) {
         if index != 0 {
             serial::write(b":");
         }
-        number(u64::from(*value));
+        serial::decimal(u64::from(*value));
     }
     serial::write(b"\n");
     // VIRT_HEIGHT is device-derived (VRAM / line length); only its lower bound matters.
@@ -194,9 +194,9 @@ pub fn run() -> ! {
         })
         .unwrap_or_else(|_| serial::fail(b"DISPI_PIXEL_BOUND"));
         serial::write(b"DISPI:MODE:");
-        number(width.into());
+        serial::decimal(width.into());
         serial::write(b"x");
-        number(height.into());
+        serial::decimal(height.into());
         serial::write(b":SET\n");
         wait_next();
     }

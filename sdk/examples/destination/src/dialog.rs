@@ -5,6 +5,8 @@
 //! `destination_native::dialog::Script` (INFO, FORMAT, INFO) on the control
 //! lane and checks every reply. It exists only with `test-dest-id` (B's D3).
 //!
+//! The `export-test` build is the dialog of case 39 (`dest-export`) instead.
+//!
 //! Startup words: 56 reply RECV, 64 control SEND. Report words: 600 entries,
 //! 608 formatted, 616 next_free, 648 failure (0 none); 40 status 1 on a pass,
 //! 2 on a failure, so the kernel fails the run (observe_exit).
@@ -16,12 +18,16 @@ compile_error!("dest-dialog is only for the Baryon OS x86_64-unknown-none target
 mod support;
 
 use destination_core::wire::SIZE;
-#[cfg(feature = "facility-loss-test")]
+#[cfg(any(feature = "facility-loss-test", feature = "export-test"))]
 use destination_core::wire::{self, Header};
-#[cfg(not(feature = "facility-loss-test"))]
+#[cfg(any(not(feature = "facility-loss-test"), feature = "export-test"))]
 use destination_native::dialog::Failure;
 use destination_native::dialog::Script;
+#[cfg(feature = "export-test")]
+use destination_native::export::{bind, bound, GENERATION, LANE};
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+#[cfg(feature = "export-test")]
+use nieuw_os_sdk_runtime::{Capability, Rights};
 
 const SCOPE: u64 = 2040;
 const POLL_LIMIT: usize = 2_000_000;
@@ -32,8 +38,8 @@ fn handle(raw: u64) -> Handle {
 }
 
 /// Codes: 1-4 a script failure (Echo, Status, Value, Done) at step 0-2 as
-/// 16 * code + step; 10 bad handle; 11 send; 12 no reply; 13 reply shape;
-/// 14 a reply that carried a handle (SG4).
+/// 16 * code + step (`script_code`); 10 bad handle; 11 send; 12 no reply;
+/// 13 reply shape; 14 a reply that carried a handle (SG4).
 fn fail(code: u64) -> ! {
     support::put(648, code);
     support::put(40, 2);
@@ -49,7 +55,11 @@ pub extern "C" fn _start() -> ! {
     {
         loss_case(reply, control)
     }
-    #[cfg(not(feature = "facility-loss-test"))]
+    #[cfg(feature = "export-test")]
+    {
+        export_case(reply, control)
+    }
+    #[cfg(not(any(feature = "facility-loss-test", feature = "export-test")))]
     {
         let mut script = Script::new(SCOPE);
         while let Some(request) = script.request() {
@@ -78,18 +88,25 @@ pub extern "C" fn _start() -> ! {
                 }
                 Ok(None) => {}
                 // T2: the script latched; stop on the first failure.
-                Err(failure) => fail(match failure {
-                    Failure::Echo(step) => 16 + u64::from(step),
-                    Failure::Status(step, _) => 32 + u64::from(step),
-                    Failure::Value(step) => 48 + u64::from(step),
-                    Failure::Done => 64,
-                }),
+                Err(failure) => fail(script_code(failure)),
             }
         }
         support::put(648, 0);
         support::put(456, 1);
         support::put(40, 1);
         native::exit(0)
+    }
+}
+
+/// 16 * kind + step of a script failure: 16-18 Echo, 32-34 Status, 48-50
+/// Value, 64 Done.
+#[cfg(any(not(feature = "facility-loss-test"), feature = "export-test"))]
+fn script_code(failure: Failure) -> u64 {
+    match failure {
+        Failure::Echo(step) => 16 + u64::from(step),
+        Failure::Status(step, _) => 32 + u64::from(step),
+        Failure::Value(step) => 48 + u64::from(step),
+        Failure::Done => 64,
     }
 }
 
@@ -146,6 +163,101 @@ fn loss_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
         fail(19);
     }
     support::put(648, 0);
+    support::put(40, 1);
+    native::exit(0)
+}
+
+/// One checked exchange on the control lane (export case only).
+#[cfg(feature = "export-test")]
+fn exchange(reply: ReceiveEndpoint, control: SendEndpoint, body: &[u8; SIZE]) -> [u8; SIZE] {
+    let message = Outgoing::new(TAG, body).unwrap_or_else(|_| fail(11));
+    if native::send(control, &message).is_err() {
+        fail(11);
+    }
+    let received = (0..POLL_LIMIT)
+        .find_map(|_| native::receive(reply).map_err(|_| native::yield_now()).ok())
+        .unwrap_or_else(|| fail(12));
+    if received.cap_count() != 0 {
+        let _ = native::close_received_caps(&received);
+        fail(14);
+    }
+    let payload = received.payload();
+    if payload.len() != SIZE || received.tag() != TAG {
+        fail(13);
+    }
+    let mut out = [0; SIZE];
+    out.copy_from_slice(payload);
+    out
+}
+
+/// TEST-only export dialog of kernel case 39 (S09-DESTINATION-SERVICE.md
+/// 4.3): the FORMAT script, BIND of lane 1 for an export, SEND on that lane
+/// to the portal with the generation, then, after the kernel gate reports
+/// the portal's exit, INFO for the sealed entry. Extra startup words: 72 SEND
+/// on the portal's hand-over endpoint, 80 the lane-1 handle. Codes beyond
+/// 10-14: 128 + `script_code` for a script failure (144-146, 160-162,
+/// 176-178, 192), 80 BIND refused, 81 INFO after the export not one entry,
+/// 82 no portal-exit gate within `POLL_LIMIT` yields.
+#[cfg(feature = "export-test")]
+fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
+    let mut script = Script::new(SCOPE);
+    let mut formatted = 0;
+    while let Some(request) = script.request() {
+        match script.reply(&exchange(reply, control, &request)) {
+            Ok(Some(report)) => formatted = report.formatted,
+            Ok(None) => {}
+            Err(failure) => fail(128 + script_code(failure)),
+        }
+    }
+    let request_id = 4;
+    if bound(
+        &exchange(reply, control, &bind(request_id, LANE, GENERATION)),
+        request_id,
+    )
+    .is_err()
+    {
+        fail(80);
+    }
+    let hand = SendEndpoint::from_handle(handle(support::word(72)));
+    let mut message = Outgoing::new(TAG, &GENERATION.to_le_bytes()).unwrap_or_else(|_| fail(11));
+    message
+        .push_cap(Capability {
+            handle: handle(support::word(80)),
+            rights: Rights::SEND,
+        })
+        .unwrap_or_else(|_| fail(11));
+    if native::send(hand, &message).is_err() {
+        fail(11);
+    }
+    let gate = (0..POLL_LIMIT).any(|_| {
+        let open = support::word(464) == 1;
+        if !open {
+            let _ = native::yield_now();
+        }
+        open
+    });
+    if !gate {
+        fail(82);
+    }
+    let request_id = 5;
+    let info = exchange(
+        reply,
+        control,
+        &wire::encode(&Header::new(wire::INFO, request_id, 0, 0), &[]),
+    );
+    let header = wire::header(&info);
+    if header.operation != wire::INFO || header.request_id != request_id || header.status != 0 {
+        fail(81);
+    }
+    support::put(600, u64::from(header.count));
+    support::put(608, formatted);
+    // INFO's aux is the free sector count (2.2); the report word is next_free.
+    support::put(616, formatted.wrapping_sub(header.aux));
+    if header.count != 1 {
+        fail(81);
+    }
+    support::put(648, 0);
+    support::put(456, 1);
     support::put(40, 1);
     native::exit(0)
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "a6032bb317deace4f3b966b6a1df2779850034a7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/orbital-release-check",
+  "task": "Orbital Design Integrity Gate, phase 2: the release-input check of the product image in native-window-session.yml#normal-and-package",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Enforcement only, no criterion accepted. tools/check_orbital_integrity.py --release-manifest reads the build inputs of every ELF the tools/build.py manifest records (loader, kernel and the embedded user ELFs as tools/image_sbom.py enumerates them). Each ELF is bound by SHA-256 to the identical cargo output and its dep-info file, which lists every repository file compiled into it across the local crate closure; an ELF without bound dep-info fails closed, and any profile other than the two normal window-session product images is refused. Legacy release inputs are the records ui/prototype/** and ui/design/concepts/**, the competing shell sdk/examples/compositor/**, and the ui/native desktop module (the presentation-free login state machine ui/native/src/session.rs is product infrastructure). The found inputs must equal the new release-input section of the protected baseline, which records 3 on 17 Dec 2026: calculator-app and materiaal-app compile ui/prototype/tokens.css, and materiaal-app compiles ui/native/src/desktop.rs. A byte scan cannot see these, because const fn folds the tokens away. The step runs on both normal legs (scale 1 and scale 2). Not yet covered: native visual regression (phase 3)."
+}

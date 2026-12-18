@@ -1,7 +1,6 @@
 """Host counterexamples for tools/run_search.py (U05-T3 S2). The transcripts
 and image views are hand-built literals; these tests are not native evidence
 and do not exercise the image -> volume_disk.analyse path (step S3)."""
-import copy
 from pathlib import Path
 import sys
 import tempfile

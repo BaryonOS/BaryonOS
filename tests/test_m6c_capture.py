@@ -363,5 +363,53 @@ class RequiredArtifactBinding(unittest.TestCase):
                     capture.require_artifacts(report, phase)
 
 
+class ObserverCasesInGate(unittest.TestCase):
+    # Literal names (#1305): deriving them from OBSERVER_CASES would not catch a dropped entry.
+    OBSERVERS = ('observer-order', 'observer-repeat-write', 'observer-repeat-flush',
+                 'observer-busy', 'observer-abi', 'observer-get-abi')
+
+    def test_gate_runs_each_observer_case_in_the_captured_group_order(self):
+        calls = []
+
+        def command_double(args, stem):
+            for suffix in ('.stdout.txt', '.json', '.stderr.txt'):
+                (build/'logs'/(stem+suffix)).write_text('synthetic')
+
+        def build_double(**kwargs):
+            calls.append(('build', kwargs.get('kernel_feature')))
+            return {'kernel': {'sha256': 'k'}, 'loader': {'sha256': 'l'}}
+
+        def guest_double(case, label, volume=None):
+            calls.append(('guest', case))
+            result = dict(passed=True, source_sha256='synthetic-source', run_directory='run-'+label,
+                          volume_path='volume', previous_stage=volume,
+                          disk_oracle=dict(identity='identity', sha256_initial=label, state='state'),
+                          artifact_sha256={'test-disk.before.img': 'disk', 'test-disk.after.img': 'disk',
+                                           'esp/kernel.elf': 'k', 'esp/EFI/BOOT/BOOTX64.EFI': 'l'})
+            return result, result['run_directory']
+
+        with tempfile.TemporaryDirectory() as temporary:
+            build = Path(temporary)
+            (build/'logs').mkdir()
+            with patch.object(gate, 'BUILD', build), \
+                    patch.object(gate, 'source_hash', return_value='synthetic-source'), \
+                    patch.object(gate, 'test_sources', return_value={}), \
+                    patch.object(gate, 'run_logged', side_effect=command_double), \
+                    patch.object(gate, 'build', side_effect=build_double), \
+                    patch.object(gate, 'run_m6c', side_effect=guest_double), \
+                    patch.object(gate, 'run_guest', return_value=dict(
+                        passed=True, source_sha256='synthetic-source', run_directory='run-m1')):
+                gate.test_m6c()
+            suite = json.loads((build/'m6c-test-results.json').read_text())
+        self.assertEqual(suite['status'], 'completed')
+        self.assertEqual([group['name'] for group in suite['results']],
+                         [name for name, _, _ in capture.required_groups()])
+        for case in self.OBSERVERS:
+            with self.subTest(case=case):
+                self.assertIn(('guest', case), calls)
+                at = calls.index(('guest', case))
+                self.assertEqual(calls[at-1], ('build', 'test-m6c-'+case))
+
+
 if __name__ == '__main__':
     unittest.main()

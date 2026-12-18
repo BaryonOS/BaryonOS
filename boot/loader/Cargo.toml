@@ -38,6 +38,10 @@ product-boot-test = ["signed-boot-test", "dep:nieuw-os-tpm-crb"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["product-boot-test"]
+# B04 TEST policy ingress: the signer table comes from a `\policy.bin` envelope on
+# the ESP, verified against the pinned synthetic TEST root; a version floor in
+# UEFI NV refuses policy rollback. TEST anchors only.
+policy-ingress-test = ["signed-boot-test", "update-core/experimental-policy-test"]
 
 [dependencies]
 r-efi = { version = "=7.2.0", default-features = false }

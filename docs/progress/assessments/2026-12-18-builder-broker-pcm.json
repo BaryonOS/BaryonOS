@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "750630cb92b8023d22a86de1f25809d09ff2cf5c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/g3-pcm",
+  "task": "H03-T3b row 6. Bound a ring-3 broker submission to one PCM period and fence the device before reclamation.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. On f91f00004 both QEMU 8.2 TCG test cases exited 33. The capture matched 480 stereo frames byte for byte. Without the device there were no samples. The test-only broker window and denial checks do not establish native app playback, real hardware support or H03 acceptance."
+}

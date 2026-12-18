@@ -145,6 +145,12 @@ compile_error!("session-xhci-hid requires the single-CPU IF0 session");
 compile_error!(
     "native-hw-inventory is a read-only single-CPU IF0 profile; no other subsystem may run"
 );
+// K1 (H03-T3b): the transport is internal and only reachable through a profile.
+#[cfg(all(
+    feature = "virtio-snd-transport",
+    not(any(feature = "native-virtio-snd-probe", feature = "test-h03-audio-pcm"))
+))]
+compile_error!("virtio-snd-transport is internal; select a profile that owns it");
 #[cfg(all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"))]
 compile_error!("xHCI negative cases require separate boots");
 #[cfg(all(

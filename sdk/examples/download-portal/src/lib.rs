@@ -374,6 +374,8 @@ impl App {
         let mut action = Action::None;
         match event {
             Event::PointerLeave => {}
+            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
+            Event::Appearance { .. } => {}
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 self.focused = true;
@@ -467,7 +469,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::MATERIAAL,
+            palette: theme::ORBITAAL_DARK,
         };
         self.paint(&mut paint);
         Ok(Tile {
@@ -601,7 +603,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         p.text(
             PAD,
             footer + 8,

@@ -259,12 +259,16 @@ the project owner. The owner has chosen a real Frost blur, not a substitute.
 ### Specialist continuity and the closed development cycle
 
 Owner decision of 9 December 2026 ~09:25Z, relayed by the PR guard and
-recorded in [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7546470637). The PR guard owns the operational continuity of all
-specialist chats (A, B, CI, G, H, J, K, L, N, P, R, S, U).
+recorded in [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7546470637).
 
-1. **Inventory and resume.** The guard tracks each chat's execution state and
-   resumes every idle specialist that has executable work. A prompt or report
-   is not a resumption; only execution that has actually started counts.
+[ADR-BUILDER-INTEGRATION-20261218](../decisions/ADR-BUILDER-INTEGRATION-20261218.md)
+supersedes standing chat assignments. The following procedure applies only
+within an explicit, bounded assignment. The Builder coordinates continuity,
+CI and the queue. References to the guard describe those duties.
+
+1. **Inventory and resume.** Check the current task, write set and ownership
+   before resuming an assigned worker. Never restart a permanent roster.
+   Only execution that has actually started counts as resumed.
 2. **Closed development cycle.** Every specialist runs: reconcile, pick the
    next task, implement, test, commit and open or update the PR, record the
    result, continue. An open PR, a running CI job or the merge queue is never

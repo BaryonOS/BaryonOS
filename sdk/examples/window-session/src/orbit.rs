@@ -23,8 +23,8 @@ pub struct Orbit {
     open_apps: u8,
 }
 
-use crate::shell::{DOCK_ACTIVE, DOCK_BAR, DOCK_HOVER, DOCK_MARKER, DOCK_TEXT};
-use nieuw_os_graphics::{blend, icon::orbital::Symbol, tokens::dark, Canvas, Font, Size, Weight};
+use crate::shell::Chrome;
+use nieuw_os_graphics::{blend, icon::orbital::Symbol, Canvas, Font, Size, Weight};
 
 impl Orbit {
     /// Physical bounds shared by the compositor, pointer routing and SEM1.
@@ -115,6 +115,7 @@ impl Orbit {
         states: &[State],
         clock: &str,
         date: &str,
+        k: Chrome,
     ) {
         let b = self.bar;
         if !b.intersects(c.bounds()) {
@@ -125,13 +126,13 @@ impl Orbit {
         if let Some((area, pixels)) = backdrop.filter(|(area, _)| *area == b) {
             crate::shell::blit(c, area, pixels);
         } else {
-            c.rounded_rect(b, 22 * scale, DOCK_BAR);
+            c.rounded_rect(b, 22 * scale, k.dock_bar);
         }
-        c.stroke_rounded_rect(b, 22 * scale, scale, 0x414962);
+        c.stroke_rounded_rect(b, 22 * scale, scale, k.dock_line);
         for before in [self.app_slot(0), self.status] {
             c.fill_rect(
                 Rect::new(before.x - 9 * s, b.y + 18 * s, scale, 28 * scale),
-                DOCK_MARKER,
+                k.dock_marker,
             );
         }
         let inner = |r: Rect, d: i32| {
@@ -142,10 +143,10 @@ impl Orbit {
                 r.height - 2 * d as u32 * scale,
             )
         };
-        c.symbol(inner(self.search, 12), Symbol::Search, DOCK_TEXT);
+        c.symbol(inner(self.search, 12), Symbol::Search, k.dock_text);
         let menu = inner(self.menu, 4);
-        c.rounded_rect(menu, 20 * scale, 0x121a2e);
-        c.stroke_rounded_rect(menu, 20 * scale, scale, 0x394263);
+        c.rounded_rect(menu, 20 * scale, k.menu);
+        c.stroke_rounded_rect(menu, 20 * scale, scale, k.menu_line);
         draw_mark(c, menu, scale);
         let apps = states
             .iter()
@@ -156,15 +157,15 @@ impl Orbit {
                 continue;
             }
             if matches!(state, State::Hovered | State::HiddenHovered) {
-                c.rounded_rect(r, 14 * scale, DOCK_HOVER);
+                c.rounded_rect(r, 14 * scale, k.dock_hover);
             } else if state == State::Active {
-                c.rounded_rect(r, 14 * scale, DOCK_ACTIVE);
+                c.rounded_rect(r, 14 * scale, k.raised);
             }
             c.app_tile(inner(r, 4), scale, icon, r);
             if state == State::Active {
                 for i in 0..36 * scale {
                     let opacity = (i.min(36 * scale - i) * 255 / (9 * scale)).min(255);
-                    let color = blend(dark::COLOR_BLADE, DOCK_BAR, opacity as u8);
+                    let color = blend(k.blade, k.dock_bar, opacity as u8);
                     c.fill_rect(
                         Rect::new(r.x + 6 * s + i as i32, b.y + s, 1, 2 * scale),
                         color,
@@ -174,9 +175,9 @@ impl Orbit {
             if state != State::Idle {
                 let mark = Rect::new(r.x + 18 * s, r.y + 45 * s, 12 * scale, 3 * scale);
                 if matches!(state, State::Hidden | State::HiddenHovered) {
-                    c.stroke_rounded_rect(mark, scale, scale, DOCK_MARKER);
+                    c.stroke_rounded_rect(mark, scale, scale, k.dock_marker);
                 } else {
-                    c.rounded_rect(mark, scale, DOCK_MARKER);
+                    c.rounded_rect(mark, scale, k.dock_marker);
                 }
             }
         }
@@ -192,7 +193,7 @@ impl Orbit {
                     status.y + top * s,
                     text,
                     font,
-                    DOCK_TEXT,
+                    k.dock_text,
                 );
             }
         }
@@ -297,7 +298,7 @@ fn unsupported_scales_have_no_dock_targets_or_pixels() {
         assert_eq!(orbit, Orbit::default());
         let mut pixels = [0x123456; 16];
         let mut c = Canvas::new(Rect::new(0, 0, 4, 4), &mut pixels).unwrap();
-        orbit.draw(&mut c, None, &[], "", "");
+        orbit.draw(&mut c, None, &[], "", "", crate::shell::Chrome::DARK);
         assert_eq!(pixels, [0x123456; 16]);
     }
 }

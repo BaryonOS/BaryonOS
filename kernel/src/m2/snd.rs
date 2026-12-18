@@ -2,10 +2,10 @@
 //! `virtio-sound-pci` at the fixture address 00:08.0 only; IF=0, one CPU,
 //! polling with TSC deadlines, no interrupt of any kind.
 //!
-//! The kernel itself generates a fixed stereo S16 48 kHz pattern and plays it
-//! through the device; the host compares the WAV audiodev output exactly. There
-//! is no syscall, ring-3 path, broker or capability (owner decisions B1/B2 stay
-//! open), and no microphone path: the capture queue is never enabled.
+//! In T3a the kernel generates a fixed stereo S16 48 kHz pattern and the host
+//! compares the WAV output exactly. T3b row 6 reuses this transport for an
+//! isolated broker submit fixture. Neither profile enables the capture queue
+//! or supplies a production audio interface.
 //!
 //! Trust model (`drivers/virtio-snd/TRANSPORT.md` §2): trusted QEMU kernel
 //! transport without an IOMMU. Descriptors point only into six Kernel-owned,
@@ -21,14 +21,15 @@ use core::{
     sync::atomic::{fence, Ordering},
 };
 use kernel_core::{Frames, Owner, PAGE};
+#[cfg(feature = "native-virtio-snd-probe")]
+use nieuw_os_virtio_snd::queue::{Pattern, FIXTURE_PERIOD_FRAMES, FIXTURE_TOTAL_PERIODS};
 use nieuw_os_virtio_snd::{
     negotiate_features, pcm,
     queue::{
-        self, Chain, FenceStep, Pattern, Phase, Pool, Ring, ACTIVE, AVAIL_NO_INTERRUPT,
-        EVENT_BUFFERS, FIXTURE_PERIODS, FIXTURE_PERIOD_BYTES, FIXTURE_PERIOD_FRAMES,
-        FIXTURE_TOTAL_PERIODS, QUEUES, QUEUE_SIZE, RXQ, STATUS_ACKNOWLEDGE, STATUS_DRIVER,
-        STATUS_DRIVER_OK, STATUS_FAILED, STATUS_FEATURES_OK, STATUS_LIVE, STATUS_NEEDS_RESET,
-        TX_SLOTS,
+        self, Chain, FenceStep, Phase, Pool, Ring, ACTIVE, AVAIL_NO_INTERRUPT, EVENT_BUFFERS,
+        FIXTURE_PERIODS, FIXTURE_PERIOD_BYTES, QUEUES, QUEUE_SIZE, RXQ, STATUS_ACKNOWLEDGE,
+        STATUS_DRIVER, STATUS_DRIVER_OK, STATUS_FAILED, STATUS_FEATURES_OK, STATUS_LIVE,
+        STATUS_NEEDS_RESET, TX_SLOTS,
     },
     Config, Error as CodecError, MAX_RESPONSE_BYTES, VIRTIO_SND_PCI_DEVICE_ID,
 };
@@ -81,7 +82,9 @@ const DRAIN_MS: u64 = 200;
 const FENCE_MS: u64 = 100;
 const STABLE_MS: u64 = 50;
 /// Fence and quarantine fixtures interrupt pattern A after this many periods.
+#[cfg(feature = "native-virtio-snd-probe")]
 const FENCE_AFTER: u32 = 10;
+#[cfg(feature = "native-virtio-snd-probe")]
 const LEAF_MASK: u64 = 0x000f_ffff_ffff_f000 | 1 | 2 | 4 | (1 << 63);
 
 #[derive(Clone, Copy, Debug)]
@@ -138,19 +141,8 @@ impl From<CodecError> for Fault {
 }
 
 fn decimal(label: &[u8], value: u64, suffix: &[u8]) {
-    let mut digits = [0u8; 20];
-    let mut index = digits.len();
-    let mut rest = value;
-    loop {
-        index -= 1;
-        digits[index] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            break;
-        }
-    }
     serial::write(label);
-    serial::write(&digits[index..]);
+    serial::decimal(value);
     serial::write(suffix);
 }
 
@@ -988,6 +980,7 @@ impl Device {
     }
 
     /// One period of `pattern` into `slot`, published on the TX queue.
+    #[cfg(feature = "native-virtio-snd-probe")]
     fn publish_tx(
         &mut self,
         stream: &pcm::Stream,
@@ -1048,6 +1041,7 @@ impl Device {
 
     /// Pre-queues while Prepared, STARTs, then refills each completed slot
     /// until `submit` periods are published; returns after `until` completions.
+    #[cfg(feature = "native-virtio-snd-probe")]
     fn play(
         &mut self,
         stream: &mut pcm::Stream,
@@ -1108,6 +1102,7 @@ impl Device {
     }
 
     /// Bounded idle window: nothing outstanding, nothing may complete.
+    #[cfg(feature = "native-virtio-snd-probe")]
     fn idle(&mut self, stream: &mut pcm::Stream) -> Result<(), Fault> {
         if self.rings[TX].outstanding() != 0 || self.rings[CONTROL].outstanding() != 0 {
             return Err(Fault::State);
@@ -1122,6 +1117,7 @@ impl Device {
     }
 
     /// Drain, STOP, quiet window, RELEASE, and the refused second RELEASE.
+    #[cfg(feature = "native-virtio-snd-probe")]
     fn finish(&mut self, stream: &mut pcm::Stream) -> Result<(), Fault> {
         // A TX completion only means QEMU accepted the samples; its WAV
         // backend writes them on the virtual-clock audio timer, and QEMU 8.2
@@ -1257,6 +1253,7 @@ impl Device {
     }
 
     /// Every pool page is still Kernel-owned and mapped identity RW/NX.
+    #[cfg(feature = "native-virtio-snd-probe")]
     fn check_pages(
         &self,
         frames: &Frames<FRAME_COUNT>,
@@ -1287,6 +1284,7 @@ impl Device {
     }
 }
 
+#[cfg(feature = "native-virtio-snd-probe")]
 fn normal(
     device: &mut Device,
     frames: &Frames<FRAME_COUNT>,
@@ -1310,6 +1308,7 @@ fn normal(
 /// elements are played and completed into the re-initialised rings
 /// (`TRANSPORT.md` §10; an exploratory in-flight run failed closed on exactly
 /// that). Then epoch 1 and a complete re-initialisation play pattern B in full.
+#[cfg(feature = "native-virtio-snd-probe")]
 fn fence_reinit(
     device: &mut Device,
     frames: &Frames<FRAME_COUNT>,
@@ -1343,6 +1342,7 @@ fn fence_reinit(
 /// still read are what the quarantine retains; that is checked, not assumed.
 /// It does not prove device-side DMA was in flight: QEMU 8.2.2 does not drain
 /// its TX queue on the status-0 write.
+#[cfg(feature = "native-virtio-snd-probe")]
 fn quarantine(
     device: &mut Device,
     frames: &Frames<FRAME_COUNT>,
@@ -1389,8 +1389,8 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
     serial::write(b"SND:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|_| serial::fail(b"SND_PIT"));
     decimal(b"SND:TSC_PER_MS:", clock.per_ms, b"\n");
-    // SAFETY: CPL0, one CPU with IF=0; main.rs excludes every other PCI
-    // configuration user (xHCI, SMP, M3 services) from this profile.
+    // SAFETY: CPL0, one CPU with IF=0. The profile guards in main.rs and
+    // m3.rs exclude concurrent PCI users. No userspace process has started.
     let mut pci = Pci(unsafe { Mechanism1::new() });
     match locate(&mut pci) {
         Located::Absent => {
@@ -1414,15 +1414,237 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
         Ok(false) => return,
         Err(fault) => device.abort(fault),
     }
-    let result = if cfg!(feature = "test-snd-quarantine") {
-        quarantine(&mut device, frames, paging)
-    } else if cfg!(feature = "test-snd-fence-reinit") {
-        fence_reinit(&mut device, frames, paging)
-    } else {
-        normal(&mut device, frames, paging)
-    };
-    match result {
-        Ok(()) => serial::write(b"SND:PASS\n"),
+    #[cfg(feature = "test-h03-audio-pcm")]
+    retain_pcm(device);
+    #[cfg(feature = "native-virtio-snd-probe")]
+    {
+        let result = if cfg!(feature = "test-snd-quarantine") {
+            quarantine(&mut device, frames, paging)
+        } else if cfg!(feature = "test-snd-fence-reinit") {
+            fence_reinit(&mut device, frames, paging)
+        } else {
+            normal(&mut device, frames, paging)
+        };
+        match result {
+            Ok(()) => serial::write(b"SND:PASS\n"),
+            Err(fault) => device.abort(fault),
+        }
+    }
+}
+
+/// Row 6 (`test-h03-audio-pcm`): the device and its Prepared output stream,
+/// handed to the M3 `0xC1` arm. Empty without the fixture.
+#[cfg(feature = "test-h03-audio-pcm")]
+struct Pcm {
+    device: Device,
+    stream: pcm::Stream,
+    free: u8,
+    reclaim_pending: bool,
+    deadline: Option<u64>,
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+static mut PCM: Option<Pcm> = None;
+
+/// Retain the output stream for the broker instead of playing the T3a pattern.
+#[cfg(feature = "test-h03-audio-pcm")]
+fn retain_pcm(mut device: Device) {
+    let mut stream = match device.open_stream() {
+        Ok(stream) => stream,
         Err(fault) => device.abort(fault),
+    };
+    if let Err(fault) = device.configure(&mut stream) {
+        device.abort(fault);
+    }
+    // SAFETY: single CPU, IF=0, before `m3::start`: no other access exists.
+    unsafe {
+        core::ptr::addr_of_mut!(PCM).write(Some(Pcm {
+            device,
+            stream,
+            free: (1 << TX_SLOTS) - 1,
+            reclaim_pending: false,
+            deadline: None,
+        }))
+    };
+    serial::write(b"SND:PCM:READY\n");
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+fn pcm_state() -> Option<&'static mut Pcm> {
+    // SAFETY: one CPU, IF=0 (B1-c); callers hold the reference only for the
+    // duration of one non-reentrant kernel operation, never over a switch.
+    unsafe { (*core::ptr::addr_of_mut!(PCM)).as_mut() }
+}
+
+/// The fixture remains attached after fencing, even though it cannot publish.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn attached() -> bool {
+    pcm_state().is_some()
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+fn live_pcm() -> Option<&'static mut Pcm> {
+    pcm_state().filter(|pcm| pcm.device.life.may_publish())
+}
+
+/// Row 6 timer-tick drain: the same bounded reclaim as `0xC1` (at most
+/// `TX_SLOTS` completions and `EVENTS_PER_POLL` events), so slots and events
+/// do not wait for the next submit. Runs from the M3 tick with IF=0, never
+/// inside a syscall; a fault aborts the profile like `submit`.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn drain() {
+    if let Some(pcm) = live_pcm() {
+        if let Err(fault) = pcm.reclaim() {
+            pcm.device.abort(fault);
+        }
+    }
+}
+
+/// Keep the TEST script running until its one TX completes and QEMU's audio
+/// timer has had the same running drain as T3a. Polling never waits in 0xC1.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn take_drain() -> bool {
+    let Some(pcm) = live_pcm() else {
+        return false;
+    };
+    if !pcm.deadline.is_some_and(past) {
+        return false;
+    }
+    let tx = &pcm.device.rings[TX];
+    if tx.outstanding() != 0 {
+        pcm.device.abort(Fault::Timeout(b"TX_TIMEOUT"));
+    }
+    if tx.available_index() != 1
+        || tx.used_index() != 1
+        || pcm.device.rings[CONTROL].outstanding() != 0
+        || pcm.stream.state() != pcm::State::Running
+    {
+        pcm.device.abort(Fault::State);
+    }
+    pcm.deadline = None;
+    decimal(b"SND:TX_COMPLETIONS:", tx.used_index().into(), b"\n");
+    decimal(b"SND:DRAIN:", DRAIN_MS, b"MS:RUNNING\n");
+    true
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+pub enum Submit {
+    Queued,
+    Again,
+    Invalid,
+}
+
+/// The broker supplies its own mapped window page. Check the range here,
+/// before reclaiming a slot or accessing the page through the scratch map.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn submit(pa: u64, offset: u64, len: u64) -> Submit {
+    let Some(pcm) = live_pcm() else {
+        return Submit::Invalid;
+    };
+    let Some(params) = pcm.stream.params() else {
+        return Submit::Invalid;
+    };
+    if pcm::submit_window(offset, len, params.period_bytes()).is_err() {
+        return Submit::Invalid;
+    }
+    match pcm.submit(pa, offset, len) {
+        Ok(true) => Submit::Queued,
+        Ok(false) => Submit::Again,
+        Err(fault) => pcm.device.abort(fault),
+    }
+}
+
+#[cfg(feature = "test-h03-audio-pcm")]
+impl Pcm {
+    /// Bounded: at most `TX_SLOTS` TX completions and `EVENTS_PER_POLL`
+    /// events per call.
+    fn reclaim(&mut self) -> Result<(), Fault> {
+        self.device.check_device()?;
+        self.device.poll_events(Some(&mut self.stream))?;
+        for _ in 0..TX_SLOTS {
+            let Some((head, _)) = self.device.take_used(TX)? else {
+                break;
+            };
+            let slot = head / 2;
+            let address = self.device.pool.tx_status(slot)?;
+            let mut status = [0u8; pcm::TX_STATUS_BYTES];
+            for (offset, byte) in status.iter_mut().enumerate() {
+                *byte = self.device.dma.r8(address + offset as u64);
+            }
+            match self.stream.tx_completed(&status)? {
+                pcm::TxCompletion::Ok { .. } => {}
+                pcm::TxCompletion::IoError { .. } => return Err(Fault::TxIo),
+            }
+            self.free |= 1 << slot;
+            // A successful TX status acknowledges consumption, not WAV output.
+            self.deadline = Some(self.device.clock.after(DRAIN_MS));
+        }
+        Ok(())
+    }
+
+    /// Reclaim, then a free slot or `Ok(false)` (`Again`); one read of each
+    /// user word through a supervisor RO/NX alias of `pa` (no TOCTOU: nothing
+    /// reads user memory afterwards), publish, and START after the first period.
+    fn submit(&mut self, pa: u64, offset: u64, len: u64) -> Result<bool, Fault> {
+        self.reclaim()?;
+        if self.free == 0 {
+            return Ok(false);
+        }
+        if !self.device.life.may_publish() {
+            return Err(Fault::State);
+        }
+        let slot = self.free.trailing_zeros() as u16;
+        let length = len as usize;
+        let header = self.stream.tx_header(length)?;
+        let chain = queue::tx_chain(&self.device.pool, slot, length)?;
+        let base = self.device.pool.tx_slot(slot)?;
+        let dma = self.device.dma;
+        dma.w32(base, u32::from_le_bytes(header));
+        paging::physical_read(pa, |page| {
+            for at in (0..len).step_by(4) {
+                // SAFETY: `offset + len <= PAGE` and 4-aligned (submit_window).
+                let word = unsafe {
+                    page.add((offset + at) as usize)
+                        .cast::<u32>()
+                        .read_volatile()
+                };
+                dma.w32(base + 4 + at, word);
+            }
+        });
+        dma.w64(self.device.pool.tx_status(slot)?, 0);
+        self.device.place(TX, &chain)?;
+        self.device.notify(TX)?;
+        self.free &= !(1 << slot);
+        if self.stream.state() == pcm::State::Prepared {
+            let request = self.stream.start()?;
+            self.device.stream_control(&mut self.stream, request)?;
+            serial::write(b"SND:START:OK\n");
+        }
+        self.deadline = Some(self.device.clock.after(TX_PROGRESS_MS));
+        Ok(true)
+    }
+}
+
+/// B2: fence before broker cleanup. The lifecycle blocks further publication
+/// as soon as fencing starts. A failed fence leaves every slot pinned.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn exit_fence() {
+    let Some(pcm) = live_pcm() else {
+        return;
+    };
+    pcm.reclaim_pending = pcm.device.fence(FENCE_MS, b"SND:EXIT:FENCE:ACK\n").is_ok();
+    if !pcm.reclaim_pending {
+        serial::write(b"SND:EXIT:QUARANTINED\n");
+    }
+}
+
+/// B2: release slots once, after AUDIO revocation and an acknowledged fence.
+/// The transport pool itself stays pinned until VM exit.
+#[cfg(feature = "test-h03-audio-pcm")]
+pub fn exit_reclaim() {
+    if let Some(pcm) = pcm_state().filter(|pcm| pcm.reclaim_pending) {
+        pcm.free = (1 << TX_SLOTS) - 1;
+        pcm.reclaim_pending = false;
+        serial::write(b"SND:EXIT:RECLAIM\n");
     }
 }

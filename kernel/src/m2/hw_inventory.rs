@@ -52,7 +52,7 @@ pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
     line.push(b"HWINV:ACPI:DMAR=")
         .push(if present { b"PRESENT" } else { b"ABSENT" })
         .push(b":DRHD=");
-    push_decimal(&mut line, u32::from(units));
+    line.decimal(u64::from(units));
     serial::write(line.push(b"\n").as_bytes());
 
     // SAFETY: CPL0 on the single BSP with IF clear; this profile starts no AP,
@@ -70,7 +70,7 @@ pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
         Ok(count) if count <= MAX_FUNCTIONS => {
             let mut line = Line::new();
             line.push(b"HWINV:PCI:COUNT=");
-            push_decimal(&mut line, count);
+            line.decimal(u64::from(count));
             serial::write(line.push(b"\n").as_bytes());
         }
         Ok(_) => halt(b"HWINV:FAIL:PCI_LIMIT\n"),
@@ -161,20 +161,6 @@ fn push_hex(line: &mut Line, value: u32, digits: u32) {
             b'a' + digit - 10
         }]);
     }
-}
-
-fn push_decimal(line: &mut Line, mut value: u32) {
-    let mut digits = [0u8; 10];
-    let mut index = digits.len();
-    loop {
-        index -= 1;
-        digits[index] = b'0' + (value % 10) as u8;
-        value /= 10;
-        if value == 0 {
-            break;
-        }
-    }
-    line.push(&digits[index..]);
 }
 
 /// Writes `marker` and stops this CPU without touching port 0xF4.

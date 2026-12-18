@@ -43,7 +43,14 @@ DOMAINS = 2
 # Settings slot i of domain d is volume object d * PER_DOMAIN + i.
 SLOT_OBJECTS = {d: (d * volume_disk.PER_DOMAIN, d * volume_disk.PER_DOMAIN + 1) for d in range(DOMAINS)}
 OPAQUE = frozenset(o for pair in SLOT_OBJECTS.values() for o in pair)
+# The window session's domain-2 settings slots (volume table v4).
+SLOT_OBJECTS_SYSTEM = (volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN,
+                       volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + 1)
 SLOT_NAMES = ("settings-a", "settings-b")
+# Desktop F3 search "ins" opens Settings; Tab/Enter reach Accessibility, then its Motion
+# control (QMP qcodes, pinned by sdk/examples/window-session/tests/settings_client.rs;
+# the same path as the Motion step of run_materiaal_cold.py).
+MOTION_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 5, "ret")
 # Report word 496 (sdk/examples/settings-volume/src/lib.rs `code`).
 CORRUPT, UNSUPPORTED = 5, 6
 
@@ -194,6 +201,33 @@ def damaged(raw: bytes) -> bytes:
     out = bytearray(raw)
     out[16] ^= 0x01
     return bytes(out)
+
+
+def system_image(*commits) -> bytes:
+    """v4 window-session image after `commits`, each (object, bytes) committing one
+    object in its own domain at the next table generation: domain 0 documents,
+    domain-2 settings slots on the private chunks (volume table v4, #1198)."""
+    v = volume_disk
+    raw = bytearray(v.empty_image_bytes(v.VOLUME_SECTORS_V4))
+    entries = [v.empty_entry() for _ in range(v.ALL_OBJECTS)]
+    clocks, chunks = [0] * (v.DOMAINS + 1), {0: 0, v.SYSTEM_DOMAIN: v.CHUNKS}
+    for generation, (obj, data) in enumerate(commits, 1):
+        domain = obj // v.PER_DOMAIN
+        clocks[domain] += 1
+        chunk = chunks[domain]
+        chunks[domain] += 1
+        at = (v.FIRST + v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR
+        raw[at:at + len(data)] = data
+        slot = obj % v.PER_DOMAIN
+        name = SLOT_NAMES[slot].encode() if domain and slot < 2 else b"Doc"
+        current = dict(v.empty_version(), revision=clocks[domain], length=len(data), name=name,
+                       content_sum=v.fnv(data), chunks=[chunk], sums=[v.fnv(data)])
+        entries[obj] = dict(v.empty_entry(), revision=clocks[domain], request_id=generation, created=1,
+                            modified=clocks[domain], present=True, current=current)
+        for index, sector in enumerate(v.encode_table(generation, generation, entries, clocks=clocks, fmt=v.V4)):
+            start = (v.FIRST + v.address(generation % 2, index)) * v.SECTOR
+            raw[start:start + v.SECTOR] = sector
+    return bytes(raw)
 
 
 def newest_slot(slots) -> int:

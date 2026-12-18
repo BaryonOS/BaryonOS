@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "cd7c4319c26395b0104c1292b6eec3c85a4c31a0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/orbital-integrity-gate",
+  "task": "Orbital Design Integrity Gate, phase 1: a deterministic static ratchet in the required host-quality job",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Enforcement only, no criterion accepted. tools/check_orbital_integrity.py counts six markers in tracked product files: consumers of the frozen legacy source ui/prototype, colours that exist only in the legacy palette (hex or Color::new byte triples), the legacy Segoe font stack, uses of the hand-written legacy palettes MATERIAAL and HIGH_CONTRAST in Rust, crates that link ui/graphics without the Orbital inter-atlas font, and raw 0xRRGGBB or 0xAARRGGBB colours in native UI Rust outside the generated tokens.rs. The counts must equal the protected baseline .github/orbital-integrity-baseline.json, which records 294 known findings on 17 Dec 2026 (prototype-consumer 9, legacy-palette 35, legacy-font 1, legacy-symbol 60, font-fallback 4, native-colour 185). A new or higher count fails host-quality; a lower count must be recorded, so removed legacy cannot return. Not yet covered: release-image contents (phase 2) and native visual regression (phase 3)."
+}
