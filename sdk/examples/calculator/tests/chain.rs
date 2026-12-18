@@ -104,6 +104,7 @@ struct Host {
     framebuffer: Vec<u32>,
     closed: Vec<u64>,
     drop_input: bool,
+    drop_cursor: bool,
     drop_blit: bool,
     cursors: Vec<u32>,
     drop_final_blit: bool,
@@ -171,6 +172,7 @@ impl Host {
             framebuffer: vec![0; 800 * 600],
             closed: vec![],
             drop_input: false,
+            drop_cursor: false,
             drop_blit: false,
             cursors: Vec::new(),
             drop_final_blit: false,
@@ -307,6 +309,9 @@ impl Host {
                 surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
                 surface::Action::Cursor(code, reply) => {
                     self.cursors.push(code);
+                    if self.drop_cursor {
+                        return;
+                    }
                     Some(reply.bytes().to_vec())
                 }
                 surface::Action::Retain(reply) => {
@@ -539,6 +544,41 @@ fn keys(h: &Rc<RefCell<Host>>, a: &mut App<Port, Port>, bytes: &[u8]) {
         a.step().unwrap();
     }
 }
+#[test]
+fn cursor_failure_closes_both_owners_and_a_fresh_binding_can_request_text() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().drop_cursor = true;
+    h.borrow_mut().mouse(x, y, 0);
+    assert!(matches!(a.step(), Err(Error::Surface(_))));
+    assert!(!a.evidence().ready);
+    assert!(!a.can_idle());
+    assert_closed_pairs(&h.borrow(), h.borrow().pairs);
+    h.borrow_mut().replace_services();
+    h.borrow_mut().drop_cursor = false;
+    h.borrow_mut().surface.enable_cursor();
+    let epoch = h.borrow().input_epoch;
+    let (input, surface, g) = replacement_sessions(&h, epoch);
+    a.rebind_presentation(input, surface, g).unwrap();
+    finish(&mut a);
+    // The new input epoch has not supplied a pointer location yet.
+    assert_eq!(h.borrow().cursors, [1]);
+    h.borrow_mut().mouse(x, y, 0);
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1, 1]);
+    h.borrow_mut().drop_input = true;
+    assert!(matches!(a.step(), Err(Error::Input(_))));
+    assert_eq!(h.borrow().cursors, [1, 1, 0]);
+    assert!(!a.evidence().ready);
+    assert!(h.borrow().engine.check_invariants());
+}
+
 #[test]
 fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() {
     use nieuw_os_calculator::render::{Layout, Viewport};

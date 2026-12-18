@@ -309,18 +309,19 @@ impl<I: Transport, S: Transport> App<I, S> {
                 }
             }
         }
-        // After the acks: `set_cursor` waits for its reply and sends only on change.
-        if let Some(code) = self.cursor {
-            if let Err(error) = self.surface.set_cursor(code) {
-                self.surface_failed = true;
-                self.evidence.ready = false;
-                let _ = self.input.close();
-                self.model.cancel_focus();
-                increment(&mut self.evidence.errors)?;
-                return Err(Error::Surface(error));
-            }
-        }
         Ok(())
+    }
+    fn surface_failure(
+        &mut self,
+        error: nieuw_os_surface_protocol::client::Error,
+    ) -> Result<(), Error> {
+        self.surface_failed = true;
+        self.input_failed = true;
+        self.evidence.ready = false;
+        let _ = self.input.close();
+        self.model.cancel_focus();
+        increment(&mut self.evidence.errors)?;
+        Err(Error::Surface(error))
     }
     fn want_cursor(&mut self, code: u32) {
         if self.cursor.is_some() {
@@ -385,12 +386,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 .blit(self.frame, self.next_tile, r, &bytes[..r.bytes()])
         };
         if let Err(error) = result {
-            self.surface_failed = true;
-            self.evidence.ready = false;
-            let _ = self.input.close();
-            self.model.cancel_focus();
-            increment(&mut self.evidence.errors)?;
-            return Err(Error::Surface(error));
+            return self.surface_failure(error);
         }
         if retained == 0 {
             increment(&mut self.evidence.tiles)?;
@@ -420,6 +416,18 @@ impl<I: Transport, S: Transport> App<I, S> {
         let input = self.input_step();
         if self.model.exhausted() {
             return Err(Error::Counter);
+        }
+        // Publish only after input acknowledgements. A lost input channel
+        // cannot confirm a hover, even if an earlier offer in the batch did.
+        if self.input_failed {
+            self.want_cursor(CURSOR_DEFAULT);
+        }
+        if !self.surface_failed {
+            if let Some(code) = self.cursor {
+                if let Err(error) = self.surface.set_cursor(code) {
+                    return self.surface_failure(error);
+                }
+            }
         }
         for _ in 0..8 {
             self.paint_tile()?;
@@ -487,6 +495,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 let _ = surface.close();
                 return Err(Error::Surface(error));
             }
+            // Pointer coordinates from the previous input epoch are stale.
             self.cursor = Some(CURSOR_DEFAULT);
         }
         self.model.force_full_repaint();
