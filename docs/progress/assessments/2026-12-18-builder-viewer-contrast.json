@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "a48c7d69d30943b2a90850c0277d5070262533d4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/builder-viewer-contrast",
+  "task": "U04 Image Viewer system appearance",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Host tests check appearance during a pending load, contrast compositing, stale acknowledgements and duplicate events. The native-window-session-probe with NOS_FORMAT_APP=image-viewer passes both normal close and Escape with recovery after close (raw QEMU exit 33 each). The probe checks the dark matte. Native contrast switching in the regular product and human acceptance remain open."
+}
