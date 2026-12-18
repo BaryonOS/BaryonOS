@@ -251,6 +251,8 @@ impl PaintDamage {
 pub struct Controller<'a, T> {
     draw_pointer: bool,
     high_contrast: bool,
+    /// Last system high-contrast value from the compositor, if any.
+    system_contrast: Option<bool>,
     desktop: Option<crate::desktop::Desktop>,
     document: DocumentSession<'a, T>,
     editable: bool,
@@ -312,6 +314,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(Self {
             draw_pointer: true,
             high_contrast: false,
+            system_contrast: None,
             desktop: None,
             document,
             editable: mode == EditMode::ReadWrite,
@@ -492,6 +495,17 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.invalidate()?;
         }
         Ok(())
+    }
+
+    /// The compositor's system high-contrast setting. A local toggle
+    /// (`set_high_contrast`) lasts until the system value changes: a repeated
+    /// identical value keeps it, a different value replaces it.
+    pub fn system_appearance(&mut self, high_contrast: bool) -> Result<(), Error> {
+        if self.system_contrast == Some(high_contrast) {
+            return Ok(());
+        }
+        self.system_contrast = Some(high_contrast);
+        self.set_high_contrast(high_contrast)
     }
 
     /// The validated native adapter enables this only when a separate compositor
@@ -2806,10 +2820,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return Err(Error::InvalidInput);
             }
         }
+        // A replayed older envelope must not revert the contrast either.
         if envelope.sequence <= self.last_input {
             return Err(Error::StaleInput);
         }
         self.last_input = envelope.sequence;
+        // Presentation state, not input: no focus or status change.
+        if let Event::Appearance { high_contrast } = envelope.event {
+            return self.system_appearance(high_contrast);
+        }
         if let Event::Cancel(reason) = envelope.event {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {
@@ -2870,6 +2889,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
+            Event::Appearance { .. } => Ok(()),
             event if self.desktop.as_ref().is_some_and(|d| d.overlay()) => {
                 self.dismiss_document_menu();
                 if let Event::Mouse { x, y, .. } = event {

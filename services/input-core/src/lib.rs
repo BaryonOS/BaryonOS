@@ -83,6 +83,11 @@ pub enum Event {
     Cancel(CancelReason),
     /// Compositor-observed app-boundary exit, without outside pointer data.
     PointerLeave,
+    /// Compositor-owned presentation state: the system high-contrast setting.
+    /// Grants nothing; this service never produces it.
+    Appearance {
+        high_contrast: bool,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Queued {

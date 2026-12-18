@@ -210,22 +210,25 @@ fn default_source_fingerprints() {
     // FR-O03 reserves space for Recently deleted in Files at both scales.
     // Only the three noncompact Accounts footers show the product name.
     // Restoring just the pre-correction desktop title reproduced all 12 old hashes.
+    // Orbital v2 board geometry (17 Dec 2026, B-ORBITAL-S1): Files buttons and
+    // fields take `.btn`/`.inp` 36 px with 11 px corners, dialogs `.btn.lg` 44,
+    // menus 14 and dialogs 16 px corners (tokens::component). All twelve changed.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0x298f64df4643c60c,
-            0x7f937d16e1ce1f5f,
-            0x18cd57f11480ccd3,
-            0x54940d7eff1f5628,
-            0xbebac4b2ef244b1b,
-            0x7dae88f34b788ecc,
+            0x1772f96bf9829f97,
+            0xb4e5f38797274f32,
+            0xf97a90b2d5ec7833,
+            0xae22f6cfd922b413,
+            0x7129028844907875,
+            0x221cd108b8cb871d,
         ],
         "nl" => [
-            0x7906b37dad182013,
-            0xe433d336f0f2176b,
-            0x4fbc0f6bc23f8c72,
-            0x33b32d79e5e0331e,
-            0x81b532744e8df7c7,
-            0xb88773fd85e528f9,
+            0x39d329619f27dde7,
+            0x145c9fc2ac1be4b7,
+            0xd319ee6a6baf308e,
+            0x6f148f75bbd57991,
+            0x25359db715a523e1,
+            0x795dad90934fdbf4,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
@@ -1130,5 +1133,72 @@ fn toggling_preserves_desktop_credential_entry_and_search_without_new_authority(
         .unwrap();
         toggle_roundtrip(&mut ui, &host);
         assert_eq!(ui.view().desktop.unwrap().query(), "mat");
+    });
+}
+
+#[test]
+fn system_contrast_wins_on_change_and_keeps_a_local_toggle_on_repeats() {
+    scenario(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let requests = host.borrow().requests.len();
+        // The first system value applies.
+        ui.system_appearance(true).unwrap();
+        assert!(ui.view().high_contrast);
+        // A local toggle survives identical repeats of the system value.
+        ui.set_high_contrast(false).unwrap();
+        ui.system_appearance(true).unwrap();
+        assert!(!ui.view().high_contrast);
+        // A different system value wins over the local toggle.
+        ui.system_appearance(false).unwrap();
+        assert!(!ui.view().high_contrast);
+        ui.set_high_contrast(true).unwrap();
+        ui.system_appearance(false).unwrap();
+        assert!(ui.view().high_contrast);
+        ui.system_appearance(true).unwrap();
+        ui.system_appearance(false).unwrap();
+        assert!(!ui.view().high_contrast);
+        assert_eq!(
+            host.borrow().requests.len(),
+            requests,
+            "presentation must not issue storage RPCs"
+        );
+    });
+}
+
+#[test]
+fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
+    scenario(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let appearance = |sequence, high_contrast| InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence,
+            generation: 1,
+            event: Event::Appearance { high_contrast },
+        };
+        ui.deliver(appearance(1, false)).unwrap();
+        ui.deliver(appearance(2, true)).unwrap();
+        assert!(ui.view().high_contrast);
+        assert_eq!(ui.deliver(appearance(1, false)), Err(Error::StaleInput));
+        assert!(ui.view().high_contrast);
     });
 }

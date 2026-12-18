@@ -668,3 +668,37 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
 }
+
+#[test]
+fn the_restart_label_follows_the_settings_service() {
+    let shell = enter();
+    assert_eq!(shell.detail(), UI.temporary);
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
+}
+
+#[test]
+fn only_a_shown_contrast_theme_switches_the_system_chrome() {
+    use nieuw_os_window_session::shell::Chrome;
+    let shell = connected(COMMITTED, committed_light());
+    assert!(!shell.high_contrast());
+    assert_eq!(
+        shell.chrome(),
+        Chrome::DARK,
+        "Light applies only to Settings"
+    );
+    let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
+    let mut shell = connected(COMMITTED, contrast);
+    assert!(shell.high_contrast());
+    assert_eq!(shell.chrome(), Chrome::CONTRAST);
+    // A change in flight is not shown: the chrome stays until the service applies it.
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.high_contrast());
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.chrome(), Chrome::DARK);
+}

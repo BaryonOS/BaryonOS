@@ -254,7 +254,8 @@ fn board(images: &[(String, Vec<u32>)], directory: &Path) {
         source.trim()
     );
     let (width, height) = (1352, 1800);
-    let mut pixels = vec![0xf2f1ec; (width * height) as usize];
+    let board = nieuw_os_graphics::theme::ORBITAAL_DARK;
+    let mut pixels = vec![board.background; (width * height) as usize];
     for (index, (_, image)) in images.iter().enumerate() {
         let (x, y) = (
             24 + (index as u32 % 2) * 664,
@@ -271,22 +272,22 @@ fn board(images: &[(String, Vec<u32>)], directory: &Path) {
         let mut c = Canvas::new(Rect::new(0, 0, width, height), &mut pixels).unwrap();
         let title = Font::new(Size::Title, Weight::Semibold, false);
         let body = Font::new(Size::Body, Weight::Regular, false);
-        c.text(24, 20, "Baryon OS · sessieroute", title, 0x20262d);
+        c.text(24, 20, "Baryon OS · sessieroute", title, board.text);
         c.text(
             24,
             58,
             "Hostrender · echte Rust-renderers · synthetische gegevens · geen accountauthenticatie",
             body,
-            0x5c6570,
+            board.muted,
         );
         for (index, (name, _)) in images.iter().enumerate() {
             let (x, y) = (
                 24 + (index as i32 % 2) * 664,
                 104 + (index as i32 / 2) * 416,
             );
-            c.text(x, y + 370, name, body, 0x20262d);
+            c.text(x, y + 370, name, body, board.text);
         }
-        c.text(24, 1770, &source, body, 0x5c6570);
+        c.text(24, 1770, &source, body, board.muted);
     }
     write_ppm(
         &directory.join("session-board-host.ppm"),
