@@ -20,37 +20,76 @@ from tools.tests.test_soak_check import image as volume_image
 import run_settings
 
 
-def settings_image(*commits):
-    """v4 product image after `commits`, each (object, bytes) committing one object in its
-    own domain: domain 0 documents, domain-2 settings slots on the private chunks."""
-    v = runner.volume_disk
-    raw = bytearray(v.empty_image_bytes(v.VOLUME_SECTORS_V4))
-    entries = [v.empty_entry() for _ in range(v.ALL_OBJECTS)]
-    clocks, chunks = [0] * (v.DOMAINS + 1), {0: 0, v.SYSTEM_DOMAIN: v.CHUNKS}
-    for generation, (obj, data) in enumerate(commits, 1):
-        domain = obj // v.PER_DOMAIN
-        clocks[domain] += 1
-        chunk = chunks[domain]
-        chunks[domain] += 1
-        at = (v.FIRST + v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR
-        raw[at:at + len(data)] = data
-        slot = obj % v.PER_DOMAIN
-        name = run_settings.SLOT_NAMES[slot].encode() if domain and slot < 2 else b"Doc"
-        current = dict(v.empty_version(), revision=clocks[domain], length=len(data), name=name,
-                       content_sum=v.fnv(data), chunks=[chunk], sums=[v.fnv(data)])
-        entries[obj] = dict(v.empty_entry(), revision=clocks[domain], request_id=generation, created=1,
-                            modified=clocks[domain], present=True, current=current)
-        for index, sector in enumerate(v.encode_table(generation, generation, entries, clocks=clocks, fmt=v.V4)):
-            start = (v.FIRST + v.address(generation % 2, index)) * v.SECTOR
-            raw[start:start + v.SECTOR] = sector
-    return bytes(raw)
+settings_image = run_settings.system_image
 
 
-SETTINGS_RECORD = run_settings.encode_record(1, runner.SETTINGS_MOTION_OFF, None)
+SETTINGS_RECORD = run_settings.encode_record(1, runner.SETTINGS_CONTRAST, None)
 
 
-def shown(word):
-    return f"WINDOW:SETTINGS:SERVED:{1:020d}\nWINDOW:SETTINGS:SHOWN:{word:020d}\n".encode()
+def shown(word, served=1):
+    return f"WINDOW:SETTINGS:SERVED:{served:020d}\nWINDOW:SETTINGS:SHOWN:{word:020d}\n".encode()
+
+
+def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
+    """Synthetic system-contrast product frame for the host observer, never a native screenshot.
+
+    `dark` leaves one CONTRAST_REGIONS region in an Orbitaal dark surface; `search` draws the
+    empty (False) or matched (True) Files result state in the app's contrast colors."""
+    width, height = 1280, 720
+    app = runner.APP_COLORS[True]
+    pixels = bytearray(width * height * 3)
+
+    def fill(x, y, w, h, color):
+        for row in range(y, y + h):
+            start = (row * width + x) * 3
+            pixels[start:start + w * 3] = color * w
+
+    for (left, top, right, bottom), _, need in runner.CONTRAST_REGIONS.values():
+        if ink and need:
+            fill(left + 2, (top + bottom) // 2, 100, need // 100 + 1, b"\xff\xff\xff")
+    # A native scene has more than a few colors: 16 outside every observed region.
+    for x in range(16):
+        fill(2 + x, 300, 1, 1, bytes((16 * x, 200, 100)))
+    # Varied app controls: 64 grays on a strip of the Materiaal control area.
+    for y in range(138, 146):
+        for x in range(52, 884):
+            at = (y * width + x) * 3
+            pixels[at:at + 3] = bytes((x % 64,) * 3)
+    for x, y, color in ((60, 615, app["pane"]), (884, 615, app["pane"])):
+        fill(x, y, 1, 1, color)
+    if editor:
+        for x, y, color in ((780, 148, app["bar"]), (870, 148, app["bar"]), (300, 350, app["surface"])):
+            fill(x, y, 1, 1, color)
+        fill(72, 344, 160, 32, b"\xff\xff\xff")
+    if search is not None:
+        fill(220, 318, 664, 130, app["pane"])
+        if search:
+            fill(220, 318, 664, 64, app["surface"])
+            fill(220, 382, 664, 1, app["row_line"])
+            fill(276, 324, 220, 24, b"\xff\xff\xff")
+        else:
+            fill(272, 358, 220, 24, b"\xff\xff\xff")
+            fill(272, 390, 320, 24, b"\xb0\xbb\xd0")
+    if dark is not None:
+        (left, top, right, bottom), _, _ = runner.CONTRAST_REGIONS[dark]
+        fill(left, top, right - left, bottom - top, b"\x0d\x10\x20")
+    return b"P6\n1280 720\n255\n" + pixels
+
+
+def settings_panel_frame(contrast, *, ink=True):
+    """Synthetic Settings panel palettes for the host observer, never native screenshots."""
+    width, height = 1280, 720
+    left, top, right, bottom = runner.SETTINGS_PANEL
+    surface = b"\0\0\0" if contrast else b"\x12\x16\x2a"
+    # The desktop around the panel varies, like a native scene.
+    pixels = bytearray(b"".join(bytes((x % 256, 90, 50)) for x in range(width)) * height)
+    for y in range(top, bottom):
+        pixels[(y * width + left) * 3:(y * width + right) * 3] = surface * (right - left)
+    if ink:
+        for y in range(top + 10, top + 30):
+            start = (y * width + left + 48) * 3
+            pixels[start:start + 60 * 3] = (b"\xff\xff\xff" if contrast else b"\xee\xf1\xf8") * 60
+    return b"P6\n1280 720\n255\n" + pixels
 
 
 def parent_trace(directory):
@@ -702,10 +741,12 @@ class ProductBundleTests(unittest.TestCase):
         `settings` selects the 676-sector settings profile: a dict with the SHOWN word of
         boot 2's read-back ("boot2"), whether boot 1 persists the record ("persist"), what
         boot 1 reports after the settings keys ("confirm": "served", "unserved" without a
-        SERVED increase, or "none") and whether it shows the saved record before them ("early")."""
+        SERVED increase, or "none"), whether it shows the saved record before them ("early"),
+        whether boot 2 paints its reopened Settings panel in contrast ("reopened_contrast") and
+        which (boot, region) of the system contrast frames stays dark ("dark")."""
         if settings is not None:
             settings = {"boot2": runner.SETTINGS_BOOT_2[0], "persist": True, "confirm": "served",
-                        "early": False, **settings}
+                        "early": False, "reopened_contrast": True, "dark": None, **settings}
             self.use_profile("native-window-session-net")
             self.write_manifest()
         build = self.root / "build"
@@ -795,20 +836,33 @@ class ProductBundleTests(unittest.TestCase):
                 if name == "screendump":
                     path = Path(arguments["filename"])
                     self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
-                    if path.name.startswith("search-empty-"):
+                    system = settings is not None and (number == 2 or path.name.startswith("desktop-contrast-"))
+                    dark = settings["dark"][1] if system and settings["dark"] and settings["dark"][0] == number else None
+                    if system and not path.name.startswith("settings-"):
+                        search = (path.name.startswith("search-match-") if path.name.startswith("search-")
+                                  else None)
+                        path.write_bytes(contrast_scene(dark=dark, search=search))
+                    elif path.name.startswith("search-empty-"):
                         path.write_bytes(search_frame(unfiltered_search))
                     elif path.name.startswith("search-match-"):
                         path.write_bytes(search_frame(not missing_search_match))
+                    elif path.name.startswith("settings-reopened-"):
+                        path.write_bytes(settings_panel_frame(settings["reopened_contrast"]))
+                    elif path.name.startswith("settings-"):
+                        path.write_bytes(settings_panel_frame(path.name.startswith("settings-contrast-")))
                     else:
                         path.write_bytes(frame)
                 if name == "send-key":
                     sent.append(arguments["keys"][0]["data"] if len(arguments["keys"]) == 1 else None)
-                    if (settings is not None and number == 1 and settings["confirm"] != "none"
-                            and tuple(sent[-len(runner.SETTINGS_KEYS):]) == runner.SETTINGS_KEYS):
-                        served = b"1" if settings["confirm"] == "unserved" else b"2"
-                        transcript = process.boot / "serial.txt"
-                        transcript.write_bytes(transcript.read_bytes() + shown(runner.SETTINGS_BOOT_1[1])
-                                               .replace(b"SERVED:" + b"0" * 19 + b"1", b"SERVED:" + b"0" * 19 + served))
+                    # Motion off, then each Theme activation, is confirmed with one more SERVED.
+                    flat = runner.SETTINGS_KEYS
+                    for step, codes in enumerate(((), *runner.SETTINGS_THEME_KEYS), 1):
+                        flat = (*flat, *codes)
+                        if (settings is not None and number == 1 and settings["confirm"] != "none"
+                                and (step == 1 or codes) and tuple(sent[-len(flat):]) == flat):
+                            served = 1 if settings["confirm"] == "unserved" else step + 1
+                            transcript = process.boot / "serial.txt"
+                            transcript.write_bytes(transcript.read_bytes() + shown(runner.SETTINGS_BOOT_1[step], served))
                 if name == "send-key" and [key["data"] for key in arguments["keys"]] == ["ctrl", "s"]:
                     transcript = process.boot / "serial.txt"
                     transcript.write_bytes(transcript.read_bytes() + ProductSaveEvidenceTests.ack.replace(
@@ -889,7 +943,7 @@ class ProductBundleTests(unittest.TestCase):
                        and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
         self.assertLess(observed[2]["qmp_index"], open_at + 1)
 
-    def test_settings_profile_saves_motion_through_the_ui_and_reads_it_back_after_cold_boot(self):
+    def test_settings_profile_saves_motion_and_contrast_through_the_ui_and_applies_them_after_cold_boot(self):
         report, failure, oracle, controls, processes = self.product_lifecycle(settings={})
         self.assertIsNone(failure)
         self.assertTrue(report["passed"])
@@ -897,16 +951,51 @@ class ProductBundleTests(unittest.TestCase):
         first, second = report["boots"]
         keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
                 for item in controls[0].trace if item["request"]["execute"] == "send-key"]
-        self.assertEqual(keys[-len(runner.SETTINGS_KEYS):], [[code] for code in runner.SETTINGS_KEYS])
+        expected = [*runner.SETTINGS_KEYS, *(code for codes in runner.SETTINGS_THEME_KEYS for code in codes),
+                    *runner.SETTINGS_CLOSE_KEYS]
+        self.assertEqual(keys[-len(expected):], [[code] for code in expected])
         # The settings change follows the confirmed document save.
-        self.assertEqual(keys[-len(runner.SETTINGS_KEYS) - 1], ["ctrl", "s"])
+        self.assertEqual(keys[-len(expected) - 1], ["ctrl", "s"])
         second_keys = [[key["data"] for key in item["request"]["arguments"]["keys"]]
                        for item in controls[1].trace if item["request"]["execute"] == "send-key"]
-        self.assertNotIn(["f3"], second_keys, "boot 2 changes no setting")
+        # Boot 2 only reopens Accessibility after its save: no control is activated.
+        reopen = len(runner.SETTINGS_REOPEN_KEYS)
+        self.assertEqual(second_keys[-reopen:], [[code] for code in runner.SETTINGS_REOPEN_KEYS])
+        self.assertNotIn(["f3"], second_keys[:-reopen])
+        self.assertEqual(second_keys[-reopen - 1], ["ctrl", "s"])
         for entry in (first, second):
-            self.assertEqual(entry["settings_disk"]["value"], runner.SETTINGS_MOTION_OFF)
+            self.assertEqual(entry["settings_disk"]["value"], runner.SETTINGS_CONTRAST)
             self.assertEqual(entry["settings_disk"]["objects"], [16, 17])
-        self.assertEqual(second["settings_shown"], [runner.SETTINGS_MOTION_OFF | runner.SETTINGS_SHOWN])
+        self.assertEqual(second["settings_shown"], [runner.SETTINGS_CONTRAST | runner.SETTINGS_SHOWN])
+        palettes = {stage["stage"]: stage["settings_contrast"] for entry in (first, second)
+                    for stage in entry["stages"] if stage["stage"].startswith("settings-") and "unready" not in stage}
+        self.assertEqual(palettes, {"settings-dark": False, "settings-contrast": True, "settings-reopened": True})
+        # After the change the desktop, dock and both app windows paint it, on both boots.
+        system = [(entry["boot"], stage["stage"]) for entry in (first, second) for stage in entry["stages"]
+                  if "system_contrast_regions" in stage]
+        self.assertEqual(system, [(1, "desktop-contrast"), (2, "ready"), (2, "search-empty"),
+                                  (2, "search-match"), (2, "reopened"), (2, "saved")])
+        boot2 = [stage["stage"] for stage in second["stages"]]
+        self.assertEqual(boot2[0], "ready", "boot 2 observes nothing before the read-back is shown")
+        self.assertLess(second["settings_shown_s"], second["stages"][0]["elapsed_s"])
+
+    def test_a_region_left_dark_after_the_contrast_change_never_passes(self):
+        for boot, region in ((1, "files-body"), (1, "header"), (2, "calculator-body"), (2, "desktop-left")):
+            with self.subTest(boot=boot, region=region):
+                shutil.rmtree(self.root / "build", ignore_errors=True)
+                shutil.rmtree(self.root / "tools", ignore_errors=True)
+                report, failure, _, _, processes = self.product_lifecycle(settings={"dark": (boot, region)})
+                self.assertIn("did not paint", str(failure))
+                self.assertFalse(report["passed"])
+                self.assertEqual(len(processes), boot)
+                unready = [stage["unready"] for stage in report["boots"][-1]["stages"] if "unready" in stage]
+                self.assertTrue(unready)
+
+    def test_a_read_back_contrast_record_that_is_not_painted_never_passes(self):
+        report, failure, _, _, processes = self.product_lifecycle(settings={"reopened_contrast": False})
+        self.assertIn("did not paint", str(failure))
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(processes), 2)
 
     def test_settings_defaults_after_cold_boot_are_not_a_read_back(self):
         report, failure, _, controls, _ = self.product_lifecycle(settings={"boot2": runner.SETTINGS_BOOT_1[0]})
@@ -1004,7 +1093,7 @@ class ProductBundleTests(unittest.TestCase):
 
 class ProductSettingsEvidenceTests(unittest.TestCase):
     """Settings-profile verdicts on synthetic serial and v4 images (host only)."""
-    default, saved = runner.SETTINGS_BOOT_1
+    default, saved, light, contrast = runner.SETTINGS_BOOT_1
 
     @staticmethod
     def serial(*words, served=1):
@@ -1015,14 +1104,84 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         boot1, boot2 = runner.SETTINGS_BOOT_1, runner.SETTINGS_BOOT_2
         for words, expected, progress in (((), boot1, 0), ((0,), boot1, 0), ((self.default,), boot1, 1),
                                           ((0, self.default, 0, self.default, self.saved), boot1, 2),
-                                          ((0, self.saved, 0, self.saved), boot2, 1)):
+                                          ((self.default, self.saved, self.light, self.contrast), boot1, 4),
+                                          ((0, self.contrast, 0, self.contrast), boot2, 1)):
             with self.subTest(words=words):
                 self.assertEqual(runner.settings_progress(self.serial(*words), expected), progress)
         for words, expected in (((self.saved,), boot1), ((self.default, self.saved, self.default), boot1),
-                                ((self.default,), boot2), ((self.saved | runner.SETTINGS_DEFAULTED,), boot2),
-                                ((runner.SETTINGS_DEFAULT,), boot1), ((self.saved, 1), boot2)):
+                                ((self.default,), boot2), ((self.contrast | runner.SETTINGS_DEFAULTED,), boot2),
+                                ((runner.SETTINGS_DEFAULT,), boot1), ((self.contrast, 1), boot2),
+                                # Skipping Light, or a motion-only record after reboot, is not the UI change.
+                                ((self.default, self.saved, self.contrast), boot1), ((self.saved,), boot2)):
             with self.subTest(words=words), self.assertRaisesRegex(ValueError, "unexpected settings record"):
                 runner.settings_progress(self.serial(*words), expected)
+
+    def test_the_settings_panel_palette_is_observed_not_assumed(self):
+        dark = runner.product_settings_frame(settings_panel_frame(False), contrast=False)
+        self.assertEqual((dark["settings_black_pixels"], dark["settings_white_pixels"]), (0, 0))
+        high = runner.product_settings_frame(settings_panel_frame(True), contrast=True)
+        self.assertEqual((high["settings_dark_surface_pixels"], high["settings_white_pixels"]), (0, 1200))
+        # A dark panel is not contrast, a contrast panel is not dark, and an inkless black
+        # frame (blank or unpainted) is not contrast.
+        partial = bytearray(settings_panel_frame(False))
+        offset = len(partial) - 1280 * 720 * 3
+        for y in range(400, 720):  # The lower half still shows the app below the panel.
+            start = offset + (y * 1280 + 160) * 3
+            partial[start:start + 960 * 3] = b"\x0d\x10\x20" * 960
+        for frame, contrast in ((settings_panel_frame(False), True), (settings_panel_frame(True), False),
+                                (settings_panel_frame(True, ink=False), True), (bytes(partial), False)):
+            with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
+                runner.product_settings_frame(frame, contrast=contrast)
+
+    def test_five_app_clock_excludes_settings_and_requires_its_own_ink(self):
+        frame = bytearray(contrast_scene())
+        start = len(frame) - 1280 * 720 * 3
+
+        def fill(x, y, width, height, rgb):
+            for row in range(y, y + height):
+                at = start + (row * 1280 + x) * 3
+                frame[at:at + width * 3] = rgb * width
+
+        # Five open apps place Settings at x=740 and the clock at x=805.
+        fill(726, 652, 114, 56, bytes(3))
+        fill(744, 660, 40, 40, b"\x80\x80\x80")
+        fill(760, 676, 8, 8, b"\xff\xff\xff")
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame), viewer=True)
+        fill(859, 672, 50, 2, b"\xff\xff\xff")
+        runner.product_contrast_frame(bytes(frame), viewer=True)
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame))
+
+    def test_the_system_contrast_frame_is_observed_per_region(self):
+        result = runner.product_contrast_frame(contrast_scene())
+        self.assertEqual(set(result["system_contrast_regions"]), set(runner.CONTRAST_REGIONS))
+        runner.product_frame(contrast_scene(), editor=True, content=True, contrast=True)
+        for matched in (False, True):
+            runner.product_search_frame(contrast_scene(search=matched), matched=matched, contrast=True)
+        # Each region left in the dark palette, an inkless (blank) black frame and the dark
+        # product frame all fail; the contrast frame is not a dark frame either.
+        for region in runner.CONTRAST_REGIONS:
+            with self.subTest(region=region), self.assertRaisesRegex(ValueError, region):
+                runner.product_contrast_frame(contrast_scene(dark=region))
+        for frame in (contrast_scene(ink=False), settings_panel_frame(False)):
+            with self.assertRaisesRegex(ValueError, "system contrast"):
+                runner.product_contrast_frame(frame)
+        # A non-black dock border in either app layout (two or five apps) lies outside the
+        # desktop strips: a correctly painted contrast desktop passes with either dock.
+        docked = bytearray(contrast_scene())
+        for left, right in ((433, 847), (355, 925)):
+            for x in range(left, right):
+                for y in (648, 711):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+            for y in range(648, 712):
+                for x in (left, right - 1):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+        runner.product_contrast_frame(bytes(docked))
+        with self.assertRaisesRegex(ValueError, "pane"):
+            runner.product_frame(contrast_scene(), contrast=False)
 
     def test_only_complete_lines_count_and_crlf_is_accepted(self):
         raw = self.serial(self.default, served=3).replace(b"\n", b"\r\n")
@@ -1038,11 +1197,11 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
     def test_domain_two_must_hold_exactly_the_confirmed_record(self):
         text = runner.PRODUCT_TEXT
         first = self.state(settings_image((0, text), (16, SETTINGS_RECORD)))
-        result = runner.verify_settings_disk(first, runner.SETTINGS_MOTION_OFF)
+        result = runner.verify_settings_disk(first, runner.SETTINGS_CONTRAST)
         self.assertEqual((result["value"], result["record_generation"], result["slots"]),
-                         (runner.SETTINGS_MOTION_OFF, 1, ["good", "blank"]))
+                         (runner.SETTINGS_CONTRAST, 1, ["good", "blank"]))
         second = self.state(settings_image((0, text), (16, SETTINGS_RECORD), (0, text + b"x")))
-        self.assertEqual(runner.verify_settings_disk(second, runner.SETTINGS_MOTION_OFF, first), result)
+        self.assertEqual(runner.verify_settings_disk(second, runner.SETTINGS_CONTRAST, first), result)
         other = run_settings.encode_record(1, run_settings.settings_value(2, True, 100), None)
         for name, image, message in (
                 ("v2 table", volume_image((1, {0: text})), "no v4 table"),
@@ -1054,12 +1213,12 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                  "other than the settings slots")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, message):
                 if name == "v2 table":
-                    runner.verify_settings_disk(runner.soak_check(image, None, []), runner.SETTINGS_MOTION_OFF)
+                    runner.verify_settings_disk(runner.soak_check(image, None, []), runner.SETTINGS_CONTRAST)
                 else:
-                    runner.verify_settings_disk(self.state(image), runner.SETTINGS_MOTION_OFF)
+                    runner.verify_settings_disk(self.state(image), runner.SETTINGS_CONTRAST)
         rewritten = self.state(settings_image((0, text), (16, SETTINGS_RECORD), (16, SETTINGS_RECORD)))
         with self.assertRaisesRegex(ValueError, "changed without a settings change"):
-            runner.verify_settings_disk(rewritten, runner.SETTINGS_MOTION_OFF, first)
+            runner.verify_settings_disk(rewritten, runner.SETTINGS_CONTRAST, first)
 
 
 class ProductSaveEvidenceTests(unittest.TestCase):

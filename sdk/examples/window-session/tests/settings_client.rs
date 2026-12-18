@@ -456,6 +456,28 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     assert!(deliver(&mut shell, &frame, COMMITTED, off));
     assert!(!shell.reduced_motion);
     assert_eq!(shell.settings_report(), off | settings::SHOWN);
+    // Then (QMP qcodes up, ret, ret) Up focuses Theme and two activations
+    // walk Dark -> Light -> Contrast; the runner waits for each COMMITTED.
+    key(&mut shell, PhysicalKey::Up);
+    key(&mut shell, PhysicalKey::Enter);
+    let light = record(RecordTheme::Light, 100, false, Contrast::Standard);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, light));
+    assert_eq!(
+        shell.settings().theme(),
+        Theme::Dark,
+        "not before COMMITTED"
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, light));
+    assert_eq!(shell.settings_report(), light | settings::SHOWN);
+    key(&mut shell, PhysicalKey::Enter);
+    // The shell's Contrast theme is stored as Dark with high contrast.
+    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, contrast));
+    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
     // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
     // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
     // to its last row, Restart. Only the final Enter issues a command; init
@@ -490,8 +512,47 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     );
 }
 
+/// Boot 2 of the cold run: the read-back contrast record is shown before any
+/// input, and reopening Accessibility with the same navigation keys (f3, i,
+/// n, s, ret, tab x9, ret) only looks: it writes nothing.
 #[test]
-fn failed_or_foreign_replies_never_change_the_report() {
+fn the_cold_run_reopen_keys_show_the_saved_contrast_without_writing() {
+    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let mut shell = Shell::new(false);
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
+    assert_eq!(shell.settings().theme(), Theme::Contrast);
+    let keys = [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ]
+    .into_iter()
+    .chain(core::iter::repeat_n(PhysicalKey::Tab, 9))
+    .chain([PhysicalKey::Enter]);
+    for k in keys {
+        key(&mut shell, k);
+        assert!(shell.take_settings_request().is_none(), "{k:?} wrote");
+    }
+    assert_eq!(shell.page(), Page::Settings);
+    assert_eq!(theme_label(&shell), UI.contrast);
+    assert!(
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .any(|c| c.label == UI.reduce),
+        "Accessibility is open with reduced motion off"
+    );
+    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
+}
+
+#[test]
+fn failed_replies_keep_the_record_and_flag_it_not_saved() {
     let mut shell = connected(COMMITTED, committed_light());
     let shown = committed_light() | settings::SHOWN;
     assert_eq!(shell.settings_report(), shown);
@@ -500,12 +561,30 @@ fn failed_or_foreign_replies_never_change_the_report() {
         let (_, frame) = request(&mut shell);
         assert!(!shell.settings_reply(PID + 1, 0, proto::TAG, &reply(&frame, COMMITTED, 0)));
         assert!(deliver(&mut shell, &frame, status, committed_light()));
-        assert_eq!(shell.settings_report(), shown, "{status}");
+        // The record stays; only the not-saved flag reports the failure.
+        assert_eq!(
+            shell.settings_report(),
+            shown | settings::NOT_SAVED,
+            "{status}"
+        );
         if let Some(frame) = shell.take_settings_request() {
             assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
         }
     }
-    assert_eq!(shell.settings_report(), shown);
+    assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
+    click(&mut shell, settings::CATEGORIES[0].0);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    shell.open(Page::Desktop);
+    assert_eq!(shell.notice(), "");
+    shell.open(Page::Settings);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    click(&mut shell, settings::CATEGORIES[8].0);
+    // A confirmed change clears both the flag and the visible warning.
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+    assert_eq!(shell.notice(), "");
 }
 
 #[test]
@@ -629,9 +708,212 @@ fn the_pointer_controls_store_the_size_and_keep_visible_setting() {
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
     assert_eq!(shell.pointer, (PointerSize::Large, true));
+    assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+    assert_eq!(shell.settings_report() & settings::SHOWN_DEFAULTED, 0);
     click(&mut shell, UI.keep_pointer_on);
     let (set, _) = request(&mut shell);
     let wanted = proto::decode(set.value).unwrap();
     assert_eq!(wanted.pointer_size(), PointerSize::Large);
     assert!(!wanted.keep_pointer_visible());
+}
+
+#[test]
+fn a_resync_with_the_old_pointer_size_cannot_confirm_a_refused_change() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.pointer_standard);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.pointer, (PointerSize::Standard, false));
+    assert_eq!(
+        shell.settings_report(),
+        committed_light() | settings::SHOWN | settings::NOT_SAVED
+    );
+}
+
+/// #1327 review: a timeout or an unrelated read never clears a change the
+/// service did not store; only a stored record equal to the choice does.
+#[test]
+fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
+    type Row = (&'static str, fn() -> Shell);
+    let rows: [Row; 4] = [
+        ("no record: the deferred GET and its retry time out", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            let (get, first) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            assert_eq!(shell.settings_report(), 0);
+            assert_eq!(shell.notice(), UI.settings_not_saved);
+            assert!(shell.settings_tick(1_000_000));
+            let (retry, late) = request(&mut shell);
+            assert_eq!(retry.op, proto::OP_GET);
+            assert_ne!(retry.id, get.id);
+            assert!(shell.settings_tick(2_000_000));
+            let desired = record(RecordTheme::Light, 100, true, Contrast::Standard);
+            for stale in [first, late] {
+                assert!(!deliver(&mut shell, &stale, COMMITTED, desired));
+                assert_eq!(shell.settings_report(), 0);
+                assert_eq!(shell.notice(), UI.settings_not_saved);
+            }
+            shell
+        }),
+        ("no record: the deferred GET returns another record", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            let other = record(RecordTheme::Dark, 125, true, Contrast::High);
+            assert!(deliver(&mut shell, &frame, COMMITTED, other));
+            assert_eq!(
+                shell.settings().theme(),
+                Theme::Contrast,
+                "Light was dropped"
+            );
+            assert_eq!(
+                shell.settings_report(),
+                other | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+        ("busy: a change dropped while another SET commits", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_theme(&mut shell);
+            let (set, frame) = request(&mut shell);
+            click_theme(&mut shell);
+            assert_eq!(shell.notice(), "", "a repeat of the change in flight");
+            click_motion(&mut shell);
+            assert!(shell.take_settings_request().is_none(), "one in flight");
+            assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+            assert_eq!(
+                shell.settings_report(),
+                set.value | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+        ("a refused SET, then its resync GET times out", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_motion(&mut shell);
+            let (set, frame) = request(&mut shell);
+            assert!(deliver(&mut shell, &frame, FAILED, set.value));
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            assert!(shell.settings_tick(1_000_000));
+            shell
+        }),
+    ];
+    for (name, run) in rows {
+        let mut shell = run();
+        assert_eq!(shell.notice(), UI.settings_not_saved, "{name}");
+        if shell.settings_report() == 0 {
+            // Report 928 has no value before the first answer. Continue through
+            // the outstanding retry to prove the warning survives recovery.
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            let stored = record(RecordTheme::Dark, 125, true, Contrast::Standard);
+            assert!(deliver(&mut shell, &frame, COMMITTED, stored));
+            assert_eq!(
+                shell.settings_report(),
+                stored | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell.open(Page::Desktop);
+            shell.open(Page::Settings);
+            click(&mut shell, settings::CATEGORIES[8].0);
+            assert_eq!(shell.notice(), UI.settings_not_saved);
+        }
+        click_theme(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.op, proto::OP_SET, "{name}");
+        assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0, "{name}");
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value), "{name}");
+        assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+        assert_eq!(shell.notice(), "", "{name}");
+    }
+}
+
+#[test]
+fn the_restart_label_follows_the_settings_service() {
+    let shell = enter();
+    assert_eq!(shell.detail(), UI.temporary);
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
+    // A blank or corrupt store answers with defaults: nothing is stored until
+    // a SET is confirmed.
+    let mut shell = connected(DEFAULTED, encode(proto::defaults()));
+    assert_eq!(shell.detail(), UI.temporary);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.detail(), UI.saved);
+}
+
+#[test]
+fn apps_receive_only_a_confirmed_system_contrast() {
+    // Before the service answers, the default is not delivered: it would
+    // replace a local override that a stored Contrast keeps.
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert_eq!(shell.confirmed_high_contrast(), None);
+    assert!(deliver(
+        &mut shell,
+        &frame,
+        DEFAULTED,
+        encode(proto::defaults())
+    ));
+    assert_eq!(shell.confirmed_high_contrast(), Some(false));
+    let stored = record(RecordTheme::Dark, 125, true, Contrast::High);
+    assert_eq!(
+        connected(COMMITTED, stored).confirmed_high_contrast(),
+        Some(true)
+    );
+}
+
+#[test]
+fn only_a_shown_contrast_theme_switches_the_system_chrome() {
+    use nieuw_os_window_session::shell::Chrome;
+    let shell = connected(COMMITTED, committed_light());
+    assert!(!shell.high_contrast());
+    assert_eq!(
+        shell.chrome(),
+        Chrome::DARK,
+        "Light applies only to Settings"
+    );
+    let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
+    let mut shell = connected(COMMITTED, contrast);
+    assert!(shell.high_contrast());
+    assert_eq!(shell.chrome(), Chrome::CONTRAST);
+    // A change in flight is not shown: the chrome stays until the service applies it.
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.high_contrast());
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.chrome(), Chrome::DARK);
+}
+
+#[test]
+fn matching_factory_defaults_do_not_confirm_a_refused_write() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 100, false, Contrast::Standard),
+    );
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    let defaults = encode(proto::defaults());
+    assert!(deliver(&mut shell, &frame, DEFAULTED, defaults));
+    assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert_eq!(
+        shell.settings_report(),
+        defaults | settings::SHOWN | settings::SHOWN_DEFAULTED | settings::NOT_SAVED
+    );
 }

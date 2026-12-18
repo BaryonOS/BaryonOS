@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "7a28683b3a64d144ede1869c9f5ef640b91e2e52",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/u05-native",
+  "task": "Report a refused settings change and prove native settings-store recovery on the product image (U05, #1198).",
+  "previous_score": 49,
+  "summary": "U05 remains open and the score is unchanged. The shell now keeps a refused settings change reported as not saved instead of letting the resync GET replace it with the defaults notice, and the compositor report flags move to byte 7 so they no longer collide with the schema-3 pointer fields. On the product image (native-window-session-net, desktop-product loader) in local QEMU (TCG, pc-q35-8.2, SeaBIOS) at this commit two new native cases passed: settings-corrupt (the only domain-2 record fails its digest; the shell shows the defaults, the ordinary-UI Motion change is refused by the service and shown as not saved, and the disk stays byte-identical to its seed) and settings-fallback (the newer copy fails its digest; the shell shows the older valid Light record without input, disk byte-identical). The packaged-product cold reopen including the U04 contrast steps still passed. No hosted CI leg exists for the two new cases yet; the injected mid-commit volume write failure, the unavailable-medium path, a pixel check of the notices, the persistent search index, account and profile keys and compact panels remain open."
+}

@@ -12,11 +12,6 @@ const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
-/// High contrast inverts the tones (CURSOR-SYSTEM.md section 3).
-const POINTER_STYLE_CONTRAST: cursor::Style = cursor::Style {
-    ink: 0xffffff,
-    halo: 0x000000,
-};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -182,6 +177,7 @@ pub struct Scene {
     pointer_role: cursor::Role,
     /// Pointer scale of the last drawn frame; see `set_pointer_role`.
     pointer_drawn_scale: u32,
+    pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
     pub moves: u64,
     pub switches: u64,
@@ -321,6 +317,7 @@ impl Scene {
             pointer: (width / 2, height / 2),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
+            pointer_owner: 0,
             drag: None,
             moves: 0,
             switches: 0,
@@ -351,10 +348,7 @@ impl Scene {
 
     /// Seed the surface pixels visible before the first app tiles arrive.
     pub fn initialize_backing(&self, backing: &mut [u32; MAX_PIXELS]) {
-        // Files and Calculator precede the optional apps, even when slot 2 is empty.
-        let (desktop, extra) = backing.split_at_mut(self.windows[2].offset);
-        desktop.fill(theme::ORBITAAL_DARK.background);
-        extra.fill(theme::MATERIAAL.background);
+        backing.fill(theme::ORBITAAL_DARK.background);
     }
 
     pub fn active_count(&self) -> usize {
@@ -392,7 +386,8 @@ impl Scene {
     pub fn refresh_frost(&mut self, backing: &mut [u32]) -> Result<bool, Invalid> {
         let dock = self.dock();
         let key = (self.width, self.height, dock);
-        if self.transparency_opaque || self.frost == Some(key) {
+        // High contrast keeps the dock opaque: no Frost is computed or shown.
+        if self.transparency_opaque || self.shell.high_contrast() || self.frost == Some(key) {
             return Ok(false);
         }
         self.frost = None;
@@ -430,10 +425,12 @@ impl Scene {
     pub fn frost_backdrop<'b>(&self, backing: &'b [u32]) -> Option<(Rect, &'b [u32])> {
         let dock = self.dock();
         let len = (dock.width * dock.height) as usize;
-        (!self.transparency_opaque && self.frost == Some((self.width, self.height, dock)))
-            .then(|| backing.get(self.frost_offset..self.frost_offset + len))
-            .flatten()
-            .map(|pixels| (dock, pixels))
+        (!self.transparency_opaque
+            && !self.shell.high_contrast()
+            && self.frost == Some((self.width, self.height, dock)))
+        .then(|| backing.get(self.frost_offset..self.frost_offset + len))
+        .flatten()
+        .map(|pixels| (dock, pixels))
     }
 
     /// Return the title-bar frame for a valid window index.
@@ -1643,6 +1640,19 @@ impl Scene {
             Rect::new(0, 0, self.width, self.height)
         }
     }
+    /// The system appearance to deliver to every app: the confirmed shown value
+    /// when it differs from `delivered`, which starts `None` so a replacement
+    /// compositor also corrects apps that kept an older value. A change damages
+    /// the whole viewport: a Settings page change damages only its panel, while
+    /// the surround changes colour too.
+    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
+        let contrast = self
+            .shell
+            .confirmed_high_contrast()
+            .filter(|&contrast| delivered != Some(contrast))?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(contrast)
+    }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
@@ -1859,7 +1869,17 @@ impl Scene {
         } else {
             role
         };
-        if role != self.pointer_role && (role == cursor::Role::Default || !damage.has_pending()) {
+        // A pending repaint may defer the new app's role, never prolong the old app's.
+        let previous_owner = self.pointer_owner;
+        self.pointer_owner = self.focused;
+        let role = if role == cursor::Role::Default || !damage.has_pending() {
+            role
+        } else if previous_owner != self.focused {
+            cursor::Role::Default
+        } else {
+            return;
+        };
+        if role != self.pointer_role {
             damage.mark(self.pointer_bounds());
             self.pointer_role = role;
             damage.mark(self.pointer_bounds());
@@ -2245,7 +2265,8 @@ impl Scene {
                 }
             }
         }
-        let palette = theme::ORBITAAL_DARK;
+        let k = self.shell.chrome();
+        let palette = k.palette;
         // The cached Frost overwrites every dock pixel: skip the wallpaper
         // under a dock-only tile (pixels are identical, the cost is not).
         let under_frost = self.frost_backdrop(backing).is_some_and(|(dock, _)| {
@@ -2284,7 +2305,7 @@ impl Scene {
                 ),
                 (FRAME_RADIUS + 1) * s,
                 if index == self.focused {
-                    nieuw_os_graphics::tokens::dark::COLOR_LINE_STRONG & 0x00ff_ffff
+                    k.line_strong
                 } else {
                     palette.border
                 },
@@ -2331,12 +2352,7 @@ impl Scene {
                 let control_ink = if let Some((_, _, pressed)) =
                     title_hover.filter(|&(i, button, _)| i == index && button == bounds)
                 {
-                    use nieuw_os_graphics::tokens::dark;
-                    let tint = if pressed {
-                        dark::COLOR_SELECTION
-                    } else {
-                        dark::COLOR_HOVER_STRONG
-                    };
+                    let tint = if pressed { k.selection } else { k.hover_strong };
                     c.rounded_rect(
                         bounds,
                         10 * s,
@@ -2359,7 +2375,7 @@ impl Scene {
             }
             // Trusted app identity and focus marker live outside app bounds.
             if index == self.focused {
-                let blade = nieuw_os_graphics::tokens::dark::COLOR_BLADE & 0x00ff_ffff;
+                let blade = k.blade;
                 let width = frame.width.saturating_sub(52 * s).min(380 * s);
                 let x = frame.x + (26 * s) as i32;
                 let y = frame.y - s as i32;
@@ -2480,7 +2496,13 @@ impl Scene {
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {
-                c.text(300 * s as i32, 12 * s as i32, label, font, HEADER_TEXT);
+                c.text(
+                    300 * s as i32,
+                    12 * s as i32,
+                    label,
+                    font,
+                    self.shell.chrome().palette.muted,
+                );
             }
             self.render_palette(c);
             self.render_window_menu(c);
@@ -2489,7 +2511,11 @@ impl Scene {
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
         let style = if self.shell.settings().theme() == settings::Theme::Contrast {
-            POINTER_STYLE_CONTRAST
+            let palette = settings::colors(settings::Theme::Contrast);
+            cursor::Style {
+                ink: palette.text,
+                halo: palette.panel,
+            }
         } else {
             POINTER_STYLE
         };
@@ -2505,7 +2531,7 @@ impl Scene {
             return Ok(());
         }
         let r = self.switcher_bounds();
-        let p = theme::ORBITAAL_DARK;
+        let p = self.shell.chrome().palette;
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         c.fill_rect(r, p.border);
@@ -2613,7 +2639,7 @@ impl Scene {
         {
             return;
         }
-        let p = theme::ORBITAAL_DARK;
+        let p = self.shell.chrome().palette;
         let r = self.notifications_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2702,7 +2728,7 @@ impl Scene {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::ORBITAAL_DARK;
+        let p = self.shell.chrome().palette;
         let r = self.window_menu_bounds();
         let s = self.scale;
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
@@ -2756,7 +2782,7 @@ impl Scene {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;
         }
-        let p = theme::ORBITAAL_DARK;
+        let p = self.shell.chrome().palette;
         let r = self.palette_bounds();
         let s = self.scale;
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -2832,7 +2858,7 @@ impl Scene {
                 continue;
             };
             if self.palette_selected() == Some(index) {
-                crate::shell::draw_selected_result(c, row, s);
+                crate::shell::draw_selected_result(c, row, s, p);
             }
             c.app_tile(
                 Rect::new(row.x + 8 * s as i32, row.y + 8 * s as i32, 32 * s, 32 * s),

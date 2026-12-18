@@ -97,7 +97,7 @@ All five cases must demonstrate nine Unknown responses and zero ACKs,
 handle repeated mutations/GET fail-closed and preserve domain rejection.
 Suppressed WRITE leaves the volume empty; suppressed mutation FLUSH leaves
 exactly the first record. Every case receives cold recovery without writes.
-The expanded complete gate requires 32 groups / 28 actual VM runs. This
+The expanded complete gate requires 38 groups / 34 actual VM runs. This
 contract is not a test result; current execution appears in PROJECT-STATE.md.
 
 Historical limitation at base `1f24f99`: on a WRITE or FLUSH error,

@@ -392,6 +392,17 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
             service.mount_scoped(&mut disk, VOLUME_SECTORS_V4),
             Err(Status::Corrupt)
         );
+        // #1209: after a head check the same scope is unclaimed, not Corrupt:
+        // it mounts with formatting refused and nothing written or flushed.
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+            Ok(true)
+        );
+        assert!(service.format_refused(), "{stray}");
+        assert_eq!(disk.mutating_ops, 0, "{stray}");
+        assert_eq!(disk.settled(), image, "{stray}");
 
         let mut disk = SimDisk::from_image(image.clone());
         disk.scope = Some(VOLUME_SECTORS);
@@ -411,6 +422,57 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
     let mut clean = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
     assert_eq!(service.mount_scoped(&mut clean, VOLUME_SECTORS_V4), Ok(()));
+    let mut clean = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(
+        service.mount_or_refuse(&mut clean, VOLUME_SECTORS_V4),
+        Ok(false)
+    );
+    assert!(!service.format_refused());
+}
+
+/// #1209: md v1.2 (device sector 8) and LUKS2 secondary headers (16 and 32
+/// KiB) fall inside the table slots. Unsealed foreign bytes there are an
+/// unclaimed scope too: refused, never read as a damaged table of ours.
+#[test]
+fn unclaimed_bytes_in_the_table_slots_are_refused_unchanged() {
+    for (index, magic) in [
+        (4usize, &[0xfc, 0x4e, 0x2b, 0xa9][..]),
+        (28, b"SKUL\xba\xbe"),
+        (60, b"SKUL\xba\xbe"),
+    ] {
+        let mut image = vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize];
+        image[index][..magic.len()].copy_from_slice(magic);
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+            Ok(true),
+            "{index}"
+        );
+        assert!(service.format_refused(), "{index}");
+        assert_eq!(disk.mutating_ops, 0, "{index}");
+        assert_eq!(disk.settled(), image, "{index}");
+        // Without a head check the same bytes still stop the service.
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        assert_eq!(
+            service.mount_scoped(&mut disk, VOLUME_SECTORS_V4),
+            Err(Status::Corrupt),
+            "{index}"
+        );
+    }
+    // Anything we sealed or marked stays Corrupt even with a head check.
+    let mut disk = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    table::write_format_marker(&mut disk).unwrap();
+    let mut marked = disk.settled();
+    marked[4][..4].copy_from_slice(&[0xfc, 0x4e, 0x2b, 0xa9]);
+    let mut disk = SimDisk::from_image(marked);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    assert_eq!(
+        service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+        Err(Status::Corrupt)
+    );
 }
 
 // ------------------------------------------------------------ required test 6

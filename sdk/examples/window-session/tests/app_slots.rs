@@ -215,13 +215,14 @@ fn initial_backing_matches_the_app_palettes_before_any_tiles_arrive() {
         scene.initialize_backing(&mut backing);
         for (index, window) in scene.windows[..count].iter().enumerate() {
             let end = window.offset + (window.body.width * window.body.height) as usize;
-            let palette = match index {
-                0 | 1 => theme::ORBITAAL_DARK,
-                _ => theme::MATERIAAL,
-            };
-            assert!(backing[window.offset..end]
-                .iter()
-                .all(|&pixel| pixel == palette.background));
+            // Every app slot starts on the Orbital dark panel (`--color-surface-panel`).
+            let background = theme::rgb(nieuw_os_graphics::tokens::dark::COLOR_SURFACE_PANEL);
+            assert!(
+                backing[window.offset..end]
+                    .iter()
+                    .all(|&pixel| pixel == background),
+                "slot {index}"
+            );
         }
     }
 }

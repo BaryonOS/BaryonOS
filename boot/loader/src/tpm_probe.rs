@@ -1,6 +1,9 @@
 //! TEST-only REL-05 loader probe (B03 S6 step 1): firmware TCG2 `SubmitCommand`
 //! and `EFI_RNG_PROTOCOL` before ExitBootServices. Read-only TPM commands, no
 //! NV, PCR or hierarchy change; RNG output is checked, wiped and never printed.
+//! Also the shared TCG2 access of the HAUTH and product loaders: the PCR 13
+//! `CLOSED` extend and the product TPM classification (REL-05 §10.1).
+#![cfg_attr(not(feature = "tpm-loader-probe-test"), allow(dead_code))]
 use super::{aligned, Firmware};
 use crate::serial;
 use core::{ffi::c_void, ptr};
@@ -196,4 +199,131 @@ fn random(fw: &Firmware) -> &'static [u8] {
     } else {
         b"FAIL"
     }
+}
+
+/// `EV_IPL` (TCG PC Client Platform Firmware Profile, OS-loader measurements).
+#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+pub(super) const EV_IPL: u32 = 0x0d;
+
+/// `EFI_TCG2_EVENT` with its 14-byte packed header and the event string.
+#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[repr(C, packed)]
+struct Event {
+    size: u32,
+    header_size: u32,
+    header_version: u16,
+    pcr_index: u32,
+    event_type: u32,
+    data: [u8; 22],
+}
+
+/// `HashLogExtendEvent(13, CLOSED)`: firmware hashes the event string in
+/// every active bank and logs it (U2; the HAUTH loader reads every active
+/// bank back).
+#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+pub(super) fn extend_closed(protocol: *mut Tcg2) -> Result<(), Fail> {
+    use update_core::trial_tpm as rel05;
+    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+    let extend = unsafe { (*protocol).hash_log_extend_event }.ok_or((b"TCG2_TABLE" as &[u8], 1))?;
+    let mut event = Event {
+        size: core::mem::size_of::<Event>() as u32,
+        header_size: 14,
+        header_version: 1,
+        pcr_index: rel05::PCR_PHASE,
+        event_type: EV_IPL,
+        data: [0; 22],
+    };
+    event.data.copy_from_slice(rel05::EVENT_CLOSED);
+    // SAFETY: Firmware TCG2 call before EBS. Both pointers reference live
+    // locals of the stated lengths; firmware only reads them.
+    let status = unsafe {
+        extend(
+            protocol,
+            0,
+            rel05::EVENT_CLOSED.as_ptr() as u64,
+            rel05::EVENT_CLOSED.len() as u64,
+            ptr::addr_of_mut!(event).cast::<c_void>(),
+        )
+    };
+    if status != efi::Status::SUCCESS {
+        return Err((b"EXTEND", status.as_usize() as u64));
+    }
+    Ok(())
+}
+
+/// Identity-mapped physical reads of firmware ACPI tables before EBS.
+#[cfg(feature = "product-boot-test")]
+struct Physical;
+
+#[cfg(feature = "product-boot-test")]
+impl boot_protocol::acpi::PhysicalRead for Physical {
+    fn read(&mut self, address: u64, output: &mut [u8]) -> Result<(), boot_protocol::acpi::Error> {
+        if address == 0 || address.checked_add(output.len() as u64).is_none() {
+            return Err(boot_protocol::acpi::Error::Address);
+        }
+        // SAFETY: Before EBS, UEFI identity-maps memory and the firmware's ACPI
+        // tables are trusted like its protocol pointers (M1); the span does not
+        // wrap and is copied into a live caller buffer of that length.
+        unsafe {
+            ptr::copy_nonoverlapping(
+                address as usize as *const u8,
+                output.as_mut_ptr(),
+                output.len(),
+            )
+        };
+        Ok(())
+    }
+}
+
+/// REL-05 §10.1 detection for the product loader (ADR-B03-PRODUCT-TPM-20261217
+/// item 2), read-only, plus the TCG2 instance for the PCR 13 extend:
+/// - no TCG2 and an ACPI root without `TPM2`: `Absent`;
+/// - an ACPI `TPM2` table without TCG2, unreadable ACPI, or any TCG2 failure:
+///   `Fault` (absence is never inferred);
+/// - `PCR_Read(13) != 0`: `PcrDirty`;
+/// - otherwise `Ready` with `Identity::Unenrolled`: the `ENROLL` reader and the
+///   EK proof (REL-05 §10.5, step S3b) do not exist yet, so no identity is
+///   verified. `trial::step` decides on the identity before it reads any
+///   anchor field, so the anchor fields stay "not read".
+///
+/// `product-tpm-fault-test` injects a malfunctioning TPM: TCG2 is present and
+/// every command fails.
+#[cfg(feature = "product-boot-test")]
+pub(super) fn classify(fw: &Firmware) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
+    use update_core::trial::{AnchorRead, Identity, Tpm};
+    let protocol = match locate::<Tcg2>(fw, TCG2_GUID) {
+        Ok(Some(protocol)) => protocol,
+        Ok(None) => {
+            let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
+            let table =
+                boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2");
+            let tpm = if table == Ok(false) {
+                Tpm::Absent
+            } else {
+                Tpm::Fault
+            };
+            return (tpm, None);
+        }
+        Err(_) => return (Tpm::Fault, None),
+    };
+    if cfg!(feature = "product-tpm-fault-test") {
+        return (Tpm::Fault, Some(protocol));
+    }
+    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+    let Some(submit) = (unsafe { (*protocol).submit_command }) else {
+        return (Tpm::Fault, Some(protocol));
+    };
+    let tpm = match command(protocol, submit, Request::PcrRead { pcr: 13 }) {
+        Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => Tpm::Ready(AnchorRead {
+            public_ok: false,
+            trial: None,
+            confirm: None,
+            floor: None,
+            generation: None,
+            identity: Identity::Unenrolled,
+        }),
+        Ok(Response::Pcr { .. }) => Tpm::PcrDirty,
+        _ => Tpm::Fault,
+    };
+    (tpm, Some(protocol))
 }

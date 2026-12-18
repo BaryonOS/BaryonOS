@@ -1,4 +1,4 @@
-use nieuw_os_graphics::theme::MATERIAAL;
+use nieuw_os_graphics::theme::ORBITAAL_DARK;
 use nieuw_os_presentation::{Deck, Error, HEIGHT, MAX_SLIDES, WIDTH};
 
 const SOURCE: &str = include_str!("../fixtures/deck.txt");
@@ -29,8 +29,11 @@ fn real_shared_font_and_canvas_render_both_pages_at_both_scales() {
         let mut pixels = vec![0xdeadbeef; WIDTH * HEIGHT * scale * scale + 1];
         deck.select(0).unwrap();
         deck.render(&mut pixels, scale).unwrap();
-        assert_eq!(pixels[0], MATERIAAL.surface);
-        assert_eq!(pixels[(88 * scale) * width + 32 * scale], MATERIAAL.accent);
+        assert_eq!(pixels[0], ORBITAAL_DARK.surface);
+        assert_eq!(
+            pixels[(88 * scale) * width + 32 * scale],
+            ORBITAAL_DARK.accent
+        );
         assert_eq!(*pixels.last().unwrap(), 0xdeadbeef);
         let first = pixels.clone();
         deck.next_slide();
@@ -39,7 +42,7 @@ fn real_shared_font_and_canvas_render_both_pages_at_both_scales() {
         assert!(
             pixels
                 .iter()
-                .filter(|pixel| **pixel != MATERIAAL.surface)
+                .filter(|pixel| **pixel != ORBITAAL_DARK.surface)
                 .count()
                 > 500
         );

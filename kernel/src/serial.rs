@@ -72,6 +72,20 @@ fn write_raw(bytes: &[u8]) {
 
 const LINE: usize = 160;
 
+/// `value` in decimal without padding: the tail of `buffer` (u64::MAX has 20 digits).
+fn digits(mut value: u64, buffer: &mut [u8; 20]) -> &[u8] {
+    let mut index = buffer.len();
+    loop {
+        index -= 1;
+        buffer[index] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    &buffer[index..]
+}
+
 /// A line composed on the stack; overlong input is truncated, never wrapped.
 pub struct Line {
     len: usize,
@@ -93,26 +107,10 @@ impl Line {
         self
     }
 
-    #[cfg(any(
-        all(feature = "native-smp", not(feature = "native-smp-legacy")),
-        feature = "diag-cycle-memory",
-        all(
-            feature = "native-window-session",
-            not(feature = "native-hid-input-probe")
-        )
-    ))]
-    pub fn decimal(&mut self, mut value: u64) -> &mut Self {
-        let mut digits = [0u8; 20];
-        let mut index = digits.len();
-        loop {
-            index -= 1;
-            digits[index] = b'0' + (value % 10) as u8;
-            value /= 10;
-            if value == 0 {
-                break;
-            }
-        }
-        self.push(&digits[index..])
+    // Several optional profiles use it; one-CPU profiles without them do not.
+    #[allow(dead_code)]
+    pub fn decimal(&mut self, value: u64) -> &mut Self {
+        self.push(digits(value, &mut [0; 20]))
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -204,6 +202,13 @@ pub fn write_terminal(bytes: &[u8]) {
     smp_line::write_terminal(bytes);
     #[cfg(any(not(feature = "native-smp"), feature = "native-smp-legacy"))]
     write_raw(bytes);
+}
+
+/// Writes `value` in decimal without padding or newline.
+// Several optional profiles use it; one-CPU profiles without them do not.
+#[allow(dead_code)]
+pub fn decimal(value: u64) {
+    write(digits(value, &mut [0; 20]));
 }
 
 /// Writes `label`, `value` as 16 lowercase hex digits, and a newline.

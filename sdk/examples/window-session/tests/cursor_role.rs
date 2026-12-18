@@ -60,6 +60,27 @@ fn only_the_pointer_recipient_may_show_its_role_even_with_a_stationary_pointer()
 }
 
 #[test]
+fn pending_damage_never_keeps_the_previous_windows_role_after_focus_moves() {
+    for (old, new) in [(Role::Text, Role::Link), (Role::Hidden, Role::Hidden)] {
+        let (mut scene, mut damage) = fresh();
+        let next = 1 - scene.focused;
+        scene.windows[next].body.x = scene.windows[scene.focused].body.x;
+        scene.windows[next].body.y = scene.windows[scene.focused].body.y;
+        assert_eq!(scene.pointer_recipient(), Some(scene.focused));
+        scene.set_pointer_role(old, &mut damage);
+        assert_eq!(scene.pointer_role(), old);
+        scene.select(next).unwrap();
+        assert_eq!(scene.pointer_recipient(), Some(next));
+        assert!(damage.has_pending());
+        scene.set_pointer_role(new, &mut damage);
+        assert_eq!(scene.pointer_role(), Role::Default);
+        while damage.next_tile().is_some() {}
+        scene.set_pointer_role(new, &mut damage);
+        assert_eq!(scene.pointer_role(), new);
+    }
+}
+
+#[test]
 fn role_changes_damage_only_on_change_and_never_starve_other_damage() {
     let (mut scene, mut damage) = fresh();
     let default_bounds = scene.pointer_bounds();

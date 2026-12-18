@@ -79,7 +79,6 @@ dependencies = [
  "nieuw-os-input-core",
  "nieuw-os-sdk-runtime",
  "nieuw-os-surface-protocol",
- "noto-sans-mono-bitmap",
  "ui-core",
 ]
 

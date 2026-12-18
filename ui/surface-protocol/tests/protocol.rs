@@ -1448,18 +1448,39 @@ fn cursor_role_is_bound_to_peer_epoch_order_and_never_stages() {
         assert_eq!(decoded.status(), Err(Error::Access));
     }
     assert_eq!(CURSOR_COMPOSITOR_OWNED, [14, 15]);
-    // Never inside a staged tile.
+    // A role request cannot complete or cancel a staged tile, even
+    // when it reuses that tile's request number.
     assert!(matches!(
         receiver.accept(7, 1, &begin(g, 10, 1, 0)),
         Ok(Action::Staged)
     ));
-    assert!(matches!(
-        receiver.accept(7, 1, &cursor(11, 1).encode()),
-        Err(Error::Busy)
-    ));
+    for request in [11, 10] {
+        let bytes = cursor(request, 1).encode();
+        assert!(matches!(receiver.accept(7, 1, &bytes), Err(Error::Busy)));
+        assert!(receiver.reject(7, &bytes, Error::Busy).is_none());
+    }
     // A retired receiver accepts nothing.
     receiver.retire();
     assert!(receiver.accept(7, 1, &cursor(20, 1).encode()).is_err());
+}
+
+#[test]
+fn a_cursor_without_a_reply_does_not_invalidate_the_staged_retained_tile() {
+    let g = small_geometry();
+    let mut receiver = Receiver::new_retained(7, g, 10).unwrap();
+    receiver.enable_cursor();
+    initial_frame(&mut receiver, g);
+    let pixels = vec![0; g.rectangle(0).unwrap().bytes()];
+    let token = ready(&mut receiver, g, 3, 2, 0, &pixels);
+    let bytes = cursor(4, 1).encode();
+    assert!(matches!(receiver.accept(7, 1, &bytes), Err(Error::Busy)));
+    assert!(receiver.reject(7, &bytes, Error::Busy).is_none());
+    let reply = receiver
+        .commit_with(token, 1, |_, _| Ok::<(), ()>(()))
+        .unwrap();
+    assert_eq!(reply.status(), Ok(()));
+    write_tile(&mut receiver, g, 5, 2, 1);
+    assert_eq!(receiver.retained_base(), Some(2));
 }
 
 #[test]

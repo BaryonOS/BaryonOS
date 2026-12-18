@@ -55,6 +55,19 @@ scope, no status hue), D2 (densities, 24 × 24 targets), D3 (neutral surfaces;
 values PROVISIONAL), D4 (region names) and D9 (single-pointer selection). S0
 values marked PROVISIONAL stay provisional here.
 
+**Binding: single source and design integrity (17 December 2026).** Under
+[ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217](../decisions/ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217.md),
+Orbital v2 is the exclusive design system of Baryon OS. The only
+authoritative token source is `ui/design/system/tokens.source.json`, with
+`tools/gen_design_tokens.py` as its only generator; whatever it does not yet
+cover (typography, geometry and spacing, component metrics, motion, high
+contrast, reduced motion, scaling, cursor parameters) is added there, never in
+a second file. Every native consumer derives from it. The legacy
+NieuwOS/Materiaal presentation is rejected, is removed after verified
+replacement and is never restored from recovered work. The Orbital Design
+Integrity Gate (`tools/check_orbital_integrity.py`) and independently
+reviewed native reference renders enforce this.
+
 ## 1. Purpose, scope and evidence level
 
 ds-1.0 is the shared visual and interaction vocabulary for the BaryonOS shell
@@ -71,7 +84,9 @@ rules, and the trust indicators that only the shell may draw.
 **Not part of ds-1.0:** `ui/prototype/tokens.css` is the frozen Materiaal P02
 token file compiled into `ui/native/src/design.rs`
 (`docs/design/NATIVE-FEASIBILITY.md` §2). ds-1.0 does not read, extend or
-replace it.
+replace it. Under ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217 this is the
+legacy runtime path to be migrated and removed; the file itself stays frozen as
+a non-runtime historical record.
 
 | Evidence level | What exists for ds-1.0 | Where |
 |---|---|---|
@@ -1312,11 +1327,14 @@ entries (FONTS.md; inter-atlas record open items 6 and 7).
 
 ## 17. Native mapping
 
-Native code is not changed by ds-1.0. The plan is a **new, additive** `Palette`
-const for Orbitaal in `ui/graphics/src/theme.rs`
-(`docs/design/NATIVE-FEASIBILITY.md` §4 step 1). `MATERIAAL` and
-`theme::wallpaper` stay untouched because `ui/native`, Veld, materiaal,
-calculator and the compositor share them (NATIVE-FEASIBILITY.md §2).
+Native code takes its Orbitaal roles from the generated `ui/graphics/src/tokens.rs`
+through the `ORBITAAL_DARK`, `ORBITAAL_LIGHT` and `ORBITAAL_CONTRAST` palettes in
+`ui/graphics/src/theme.rs`. Since 17 December 2026 (Orbital v2 migration, slice 1)
+the legacy `MATERIAAL` palette and `DIVIDER` are removed; `ui/native/src/design.rs`
+reads `tokens.rs` instead of `ui/prototype/tokens.css`, and every former
+`MATERIAAL` user draws with `ORBITAAL_DARK`. The table below is the original
+ds-1.0 proposal; the `orbitaal!` macro in `theme.rs` documents the mapping in use
+(for example `background` is `--color-surface-panel`).
 `HIGH_CONTRAST` is the anchor of the contrast theme, not its equal (see the
 table). The default native build still draws Open Sans; Inter is drawn only
 with the cargo feature `inter-atlas`, off by default (`ui/graphics/Cargo.toml`;
@@ -1334,7 +1352,7 @@ with the cargo feature `inter-atlas`, off by default (`ui/graphics/Cargo.toml`;
 | `border` | `--color-line` (one field; `--color-line-strong` has none) | `0xffffff` / `#FFFFFF` |
 | `SHELL_TEXT`, `SHELL_MUTED` | `--color-text`, `--color-text-muted` over the wallpaper | — |
 | `SHELL_LINE` | `--material-glass-line` or `--color-line-strong` (undecided) | — |
-| `DIVIDER` | `--color-line` | — |
+| `DIVIDER` (removed 17 Dec 2026) | `--color-line` (`Palette::border`) | — |
 | `SHADOW` | Colour of `--elev-*` (black in dark; `rgba(36,54,108,·)` in light) | none |
 | `HIGH_CONTRAST_DANGER` (`0xffb4b4`) | No counterpart: S0 D1 has no status hue | — |
 

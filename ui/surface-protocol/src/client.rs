@@ -208,10 +208,7 @@ impl<T: Transport> Session<T> {
         };
         let mut published = false;
         self.send(&header.encode_version(self.version()), &mut published, None)?;
-        let reply = self.receive(header)?;
-        if reply.pixels() != 0 {
-            return Err(self.protocol());
-        }
+        self.receive(header)?;
         self.cursor_role = Some(code);
         Ok(())
     }

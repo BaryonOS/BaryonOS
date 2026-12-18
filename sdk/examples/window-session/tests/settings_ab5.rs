@@ -81,6 +81,7 @@ fn render(state: &Settings, scale: u32) -> Vec<u32> {
             pointer: (settings::PointerSize::Standard, false),
             app_count: 2,
             network_detail: "Netwerk niet beschikbaar",
+            persistent: false,
         },
     );
     pixels
@@ -101,6 +102,7 @@ fn keyboard_focus_distinguishes_controls_from_rows() {
                 pointer: (settings::PointerSize::Standard, false),
                 app_count: 2,
                 network_detail: "",
+                persistent: false,
             };
             let entries = state.controls(area, scale, view);
             for target in [
@@ -165,6 +167,7 @@ fn settings_use_orbital_symbols() {
                     pointer: (settings::PointerSize::Standard, false),
                     app_count: 2,
                     network_detail: "",
+                    persistent: false,
                 },
             )
             .into_iter()
@@ -224,6 +227,7 @@ fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
                         pointer: (settings::PointerSize::Standard, false),
                         app_count: 2,
                         network_detail: "Netwerk niet beschikbaar",
+                        persistent: false,
                     },
                 )
                 .into_iter()
@@ -327,6 +331,7 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
                     pointer: (settings::PointerSize::Standard, false),
                     app_count: 2,
                     network_detail: "",
+                    persistent: false,
                 },
             )[1]
             .unwrap();
@@ -375,6 +380,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
                 pointer: (settings::PointerSize::Standard, false),
                 app_count: 2,
                 network_detail: "",
+                persistent: false,
             },
         )[1]
         .unwrap();
@@ -466,6 +472,7 @@ fn action_aliases_follow_existing_matches_without_duplicate_categories() {
                 pointer: (settings::PointerSize::Standard, false),
                 app_count: 5,
                 network_detail: "",
+                persistent: false,
             },
         );
         let rows: Vec<_> = entries.iter().flatten().map(|e| e.target).collect();

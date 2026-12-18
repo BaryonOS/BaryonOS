@@ -380,6 +380,12 @@ fn cursor_impl() {
     let pixels = [12, 34, 56, 0].repeat(256);
     client.blit(1, 0, g.rectangle(0).unwrap(), &pixels).unwrap();
     assert!(!client.is_closed());
+    host.borrow_mut().fault = Fault::WrongPixels;
+    assert!(matches!(
+        client.set_cursor(1),
+        Err(ClientError::Protocol { .. })
+    ));
+    assert!(client.is_closed());
 }
 fn wrong_binding_impl() {
     for fault in [

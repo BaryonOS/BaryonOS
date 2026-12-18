@@ -223,6 +223,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 }
                 Event::Cancel(_) => self.model.cancel_focus(),
                 Event::PointerLeave => self.model.cancel_pointer(),
+                Event::Appearance { high_contrast } => self.model.system_appearance(high_contrast),
                 Event::Mouse { input, x, y } => {
                     increment(&mut self.evidence.mice)?;
                     self.model.focus_gained();

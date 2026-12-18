@@ -16,6 +16,8 @@ enum Call {
 
 #[derive(Default)]
 struct Mock {
+    forbid_open: bool,
+    denied: bool,
     calls: Vec<Call>,
     submits: VecDeque<Result<(), Error>>,
     drains: VecDeque<Result<(), Error>>,
@@ -24,7 +26,11 @@ struct Mock {
 impl Sink for Mock {
     type Stream = u32;
     fn open(&mut self, format: Format) -> Result<u32, Error> {
+        assert!(!self.forbid_open);
         self.calls.push(Call::Open(format));
+        if self.denied {
+            return Err(Error::Denied);
+        }
         Ok(7)
     }
     fn period_frames(&self) -> usize {
@@ -281,5 +287,64 @@ fn empty_data_chunk_submits_nothing_then_drains_and_closes() {
     assert_eq!(
         p.sink().calls,
         [Call::Open(Format::S16LeStereo48k), Call::Drain, Call::Close]
+    );
+}
+
+#[test]
+fn start_frame_submits_only_the_selected_tail_and_final_padding() {
+    let frames = 2 * PERIOD + 100;
+    let data = pcm(frames);
+    let file = ok_wav(&data);
+    for start in [0, PERIOD + 3, frames - 1] {
+        let mut p = Player::new_at_frame(Mock::default(), &file, start).unwrap();
+        p.play().unwrap();
+        let mut expected = data[start * Format::FRAME_BYTES..].to_vec();
+        let period = PERIOD * Format::FRAME_BYTES;
+        expected.resize(expected.len().next_multiple_of(period), 0);
+        let submits = p.sink().submits();
+        assert_eq!(submits.len(), expected.len() / period);
+        for (samples, chunk) in submits.iter().zip(expected.chunks_exact(period)) {
+            assert_eq!(samples.as_slice(), chunk);
+        }
+    }
+}
+
+#[test]
+fn start_frame_at_exact_eof_drains_and_closes_without_submit() {
+    let data = pcm(3 * PERIOD);
+    let file = ok_wav(&data);
+    let mut p = Player::new_at_frame(Mock::default(), &file, 3 * PERIOD).unwrap();
+    p.play().unwrap();
+    assert_eq!(
+        p.sink().calls,
+        [Call::Open(Format::S16LeStereo48k), Call::Drain, Call::Close]
+    );
+}
+
+#[test]
+fn start_frame_past_eof_never_opens_the_stream() {
+    let file = ok_wav(&pcm(PERIOD));
+    for frame in [PERIOD + 1, usize::MAX] {
+        let sink = Mock {
+            forbid_open: true,
+            ..Mock::default()
+        };
+        assert_eq!(
+            Player::new_at_frame(sink, &file, frame).err(),
+            Some(PlayError::Sink(Error::Invalid))
+        );
+    }
+}
+
+#[test]
+fn starting_inside_the_clip_still_requires_open_authority() {
+    let file = ok_wav(&pcm(PERIOD));
+    let sink = Mock {
+        denied: true,
+        ..Mock::default()
+    };
+    assert_eq!(
+        Player::new_at_frame(sink, &file, 1).err(),
+        Some(PlayError::Sink(Error::Denied))
     );
 }
