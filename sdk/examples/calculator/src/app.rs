@@ -235,6 +235,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                     self.model.keyboard(key);
                 }
                 Event::Cancel(_) => self.model.cancel_focus(),
+                Event::Appearance { high_contrast } => self.model.system_appearance(high_contrast),
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
                     self.want_cursor(CURSOR_DEFAULT);

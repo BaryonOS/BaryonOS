@@ -106,6 +106,22 @@ class DesignTokenGenerator(unittest.TestCase):
         self.assertIn("pub mod contrast_increased {", text)
         self.assertIn("pub mod transparency_opaque {", text)
 
+    def test_svg_illustrations_take_every_colour_and_font_from_the_dark_theme(self):
+        for path, template in gen.SVG_TEMPLATES.items():
+            text = gen.render_svg(self.source, template.read_text(encoding="utf-8"))
+            self.assertEqual(text, path.read_text(encoding="utf-8"))
+            self.assertIn("ui/design/system/tokens.source.json", text)
+            self.assertIn("fill: #EEF1F8;", text)  # --color-text, dark
+            self.assertIn('stop-color="#F4F6FA"', text)  # gradient stop 0
+            for legacy in ("prototype/tokens.css", "Segoe", "#0A5E55", "#F4F5F1", "{{"):
+                self.assertNotIn(legacy, text)
+        with self.assertRaises(gen.SourceError):
+            gen.render_svg(self.source, "{{--color-invented}}")
+        with self.assertRaises(gen.SourceError):
+            gen.render_svg(self.source, "{{--color-text/0}}")
+        with self.assertRaises(gen.SourceError):
+            gen.render_svg(self.source, "{{--Color-text}}")
+
 
     def component(self, source, name):
         return next(item for item in source["components"]["items"] if item["name"] == name)

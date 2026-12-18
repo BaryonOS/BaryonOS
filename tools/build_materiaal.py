@@ -69,7 +69,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and auth: command.append("--auth-principal")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
-            if package=="window-session" and session_preview: command.append("--session-preview")
+            if session_preview and package == ("window-session" if window_session else "materiaal"):
+                command.append("--session-preview")
             if package in ("input-service", "window-session") and hid_probe: command.append("--hid-probe")
             run_logged(command,
                        "build-materiaal-" + package,

@@ -75,8 +75,14 @@ pub struct Player<'a, S: Sink> {
 }
 
 impl<'a, S: Sink> Player<'a, S> {
-    /// Parse and check the WAV, then open one stream.
-    pub fn new(mut sink: S, wav: &'a [u8]) -> Result<Self, PlayError> {
+    /// Parse and check the WAV, then open one stream from frame zero.
+    pub fn new(sink: S, wav: &'a [u8]) -> Result<Self, PlayError> {
+        Self::new_at_frame(sink, wav, 0)
+    }
+
+    /// Parse and check the WAV, then open one stream starting at `start_frame`.
+    /// The end of the clip is valid and submits no samples.
+    pub fn new_at_frame(mut sink: S, wav: &'a [u8], start_frame: usize) -> Result<Self, PlayError> {
         let wave = Wave::parse(wav).map_err(|error| match error {
             WavError::UnsupportedFormat => PlayError::Unsupported,
             other => PlayError::Wav(other),
@@ -85,6 +91,9 @@ impl<'a, S: Sink> Player<'a, S> {
             return Err(PlayError::Unsupported);
         }
         let payload = wave.samples();
+        if start_frame > wave.frames() {
+            return Err(PlayError::Sink(Error::Invalid));
+        }
         let period_frames = sink.period_frames();
         if !(1..=MAX_PERIOD_FRAMES).contains(&period_frames) {
             return Err(PlayError::Sink(Error::Invalid));
@@ -94,7 +103,7 @@ impl<'a, S: Sink> Player<'a, S> {
             sink,
             stream: Some(stream),
             payload,
-            offset: 0,
+            offset: start_frame * Format::FRAME_BYTES,
             period_bytes: period_frames * Format::FRAME_BYTES,
         })
     }
