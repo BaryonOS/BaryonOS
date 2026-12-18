@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "15326dd059e6c928c9a5c9d51190bb346901cc68",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-search-access",
+  "task": "U04 and U05: find accessibility controls by action name, change settings and verify them after a cold restart",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. 304 release tests and 61 cold workflow tests passed. The packaged native-window-session-net image found Accessibility by motion, saved motion, pointer and contrast changes and reopened the same record at generation 5 using keyboard navigation in a second cold boot. Both raw exits were controlled 0. No user-scoped storage, indexed document search, screen-reader or full criterion acceptance."
+}
