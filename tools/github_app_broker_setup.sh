@@ -15,7 +15,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # sha256 of the reviewed files; tools/tests/test_github_app_broker.py keeps them in step.
 EXPECTED_SHA256=(
   "github_app_broker.py 6f05080453f9835431cb8218a0eb282abf58b00cf1068b6313f6b6aa0fb43b87"
-  "github_app_token.py 5c2bd03d437347baab0cf802026fd1733797aa0090dd51d0da3364a36d6f4957"
+  "github_app_token.py 2252160ccc999b6667f55a9e09a8f016ec3428421cbc28bbc7599b265add78af"
   "baryonos-ghapp.service fd086bc20462bf389795e5f9c6251604021df82e6a8e1208f707ff4ecb6756f5"
 )
 LIB=/usr/local/lib/baryonos-ghapp
@@ -82,7 +82,23 @@ rollback_install() {
 }
 cleanup() {
   rm -rf "$stage"
-  rollback_install
+  # A committed install is the result, not a leftover.
+  ((committed)) && return 0
+  local status=0 kept=() path
+  rollback_install || status=$?
+  # A retry refuses to overwrite leftovers, so name exactly the ones this run created and left.
+  ((made_unit)) && kept+=("$UNIT")
+  ((made_lib)) && kept+=("$LIB")
+  ((made_conf)) && kept+=("$CONF")
+  ((made_state)) && kept+=("$STATE")
+  local left=()
+  for path in "${kept[@]}"; do [[ -e $path || -L $path ]] && left+=("$path"); done
+  ((status == 0 && ${#left[@]} == 0)) && return 0
+  echo "setup: rollback incomplete: a stop, disable, removal or daemon-reload failed." >&2
+  echo "Recovery: systemctl stop baryonos-ghapp.service; systemctl disable baryonos-ghapp.service;" >&2
+  echo "  confirm it is inactive, remove only these paths from this run: ${left[*]:-none};" >&2
+  echo "  run systemctl daemon-reload, then retry setup. Both input keys were left untouched." >&2
+  return 1
 }
 trap cleanup EXIT
 as_operator() { runuser -u "$operator" -- "$@"; }

@@ -58,7 +58,10 @@ fn a_refused_change_on_a_corrupt_store_stays_reported_as_not_saved() {
         shell.key(event, 1280, 720, 1);
     }
     answer(&mut shell, proto::OP_SET, FAILED);
-    assert!(shell.reduced_motion, "the refused value is not shown");
+    assert!(
+        shell.reduced_motion,
+        "the previous reduced-motion setting remains enabled"
+    );
     assert_eq!(shell.notice(), UI.settings_not_saved);
     assert_eq!(shell.settings_report(), defaulted | settings::NOT_SAVED);
     // The resync GET finds the store still corrupt; the failure stays visible.

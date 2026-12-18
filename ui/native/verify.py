@@ -20,9 +20,9 @@ def fingerprint():
     files = sorted(
         p for p in PACKAGE.rglob("*")
         if p.is_file() and not {"verification", "target", "build", "__pycache__"}.intersection(p.relative_to(PACKAGE).parts)
-    ) + [ROOT / "ui/prototype/tokens.css"]
+    ) + [ROOT / "ui/design/system/tokens.source.json"]
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-    # Bind the frontend files and CSS token input explicitly alongside common
+    # Bind the frontend files and the Orbital token source explicitly alongside common
     # source v3, which also covers the native UI and surface transport.
     inputs = {"common_source_v3": source_hash(), "frontend_files": hashes}
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
@@ -74,7 +74,7 @@ def main():
     expected = {"zeroize", "ui_core", "catalog_core", "nieuw_os_sdk_runtime",
                 "nieuw_os_catalog_client", "nieuw_os_input_core",
                 "nieuw_os_document_session", "volume_core", "noto_sans_mono_bitmap",
-                "nieuw_os_materiaal", "nieuw_os_graphics"}
+                "nieuw_os_materiaal", "nieuw_os_graphics", "nieuw_os_usb_core"}
     # The SDK already depends on zeroize. Check the exact locked graph rather
     # than the obsolete pre-zeroize count; every archive above is still scanned.
     if len(artifacts) != len(expected) or {item["name"] for item in artifacts} != expected:

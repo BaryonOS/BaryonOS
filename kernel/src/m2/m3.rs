@@ -175,7 +175,8 @@ compile_error!("the H03 audio bootstrap is a separate TEST fixture");
 #[cfg(any(
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
-    feature = "native-system-nas-probe"
+    feature = "native-system-nas-probe",
+    feature = "test-window-session-assist"
 ))]
 mod session;
 #[cfg(all(
@@ -1011,9 +1012,12 @@ fn process_elf(slot: usize) -> &'static [u8] {
         1 => include_bytes!(env!("NOS_DEST_SERVICE_ELF")),
         #[cfg(feature = "test-volume-dest-format")]
         2 => include_bytes!(env!("NOS_DEST_DIALOG_ELF")),
+        // S09 R5 case 39: the test-only export portal (spec 4.3).
+        #[cfg(feature = "test-volume-dest-export")]
+        3 => include_bytes!(env!("NOS_DEST_PORTAL_ELF")),
         #[cfg(not(feature = "test-volume-dest-format"))]
         1 | 2 => VOLUME_APP_ELF,
-        _ => panic!("native volume profile has one service and two apps"),
+        _ => panic!("native volume profile has one service and two apps (three in case 39)"),
     }
 }
 #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
@@ -1274,6 +1278,9 @@ impl State {
             4
         } else if cfg!(feature = "native-ai-artifact-load") {
             // ai_artifact::SLOTS: the R3c load sub-feature adds the filler.
+            4
+        } else if cfg!(feature = "test-volume-dest-export") {
+            // S09 R5 case 39: the volume service, dest service, dialog, portal.
             4
         } else if cfg!(feature = "milestone-m4") {
             3
@@ -2800,17 +2807,26 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(any(
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
-            feature = "native-system-nas-probe"
+            feature = "native-system-nas-probe",
+            feature = "test-window-session-assist"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
-            || cfg!(feature = "test-session-assist") && number == 0xd5;
+            || cfg!(any(
+                feature = "test-session-assist",
+                feature = "test-window-session-assist"
+            )) && number == 0xd5;
         #[cfg(any(
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
-            feature = "native-system-nas-probe"
+            feature = "native-system-nas-probe",
+            feature = "test-window-session-assist"
         ))]
-        if matches!(number, 0xd0..=0xd4) || cfg!(feature = "test-session-assist") && number == 0xd5
+        if matches!(number, 0xd0..=0xd4)
+            || cfg!(any(
+                feature = "test-session-assist",
+                feature = "test-window-session-assist"
+            )) && number == 0xd5
         {
             let (rax, rdx) = session::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;

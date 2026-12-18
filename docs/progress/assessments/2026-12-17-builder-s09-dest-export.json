@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "68a5d46d519b8106fecabe6bfc4d98091a48d6a0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/s09-r5-export",
+  "task": "S09 R5 dest-export: the destination portal exports the volume archive natively through a lane-1 BIND grant and the destination service seals it with the real volume-core verifier; red twin widens the volume exception and must fail with DEST_ESCAPE",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. S09 stays open. Native QEMU evidence in the M6e volume gate (43 stages passed): dest-export raw 33 with the sealed extent byte-identical to the archive-export image, catalog sequence 2 with one entry, disk 0 unchanged and every count, rights mask and write-order word pinned; dest-export-red raw 35 with VOLUME:FAIL:DEST_ESCAPE and both disks unchanged. Not proven: dest-export-2, UNBIND and revoke after export, ring-3 portal negative probes, a native negative test of the verifier, per-endpoint volume binding (the volume service holds a read-only block grant), hosted CI and independent review."
+}

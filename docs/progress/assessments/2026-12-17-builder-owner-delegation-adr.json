@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "9c4c771831751a7638e47e4d5049902bc6178188",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/adr-owner-decisions-20261217",
+  "task": "Record the owner decisions of 17 December 2026 on Autopilot knowledge and acceptance, B03 P4 recovery, licence design, release signing, the test bundle, physical verification and third-party assistive technology (ADR-OWNER-DELEGATION-20261217)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. The ADR records owner decisions only: it delegates acceptance of the Autopilot knowledge interface and the B03 P4 recovery design to the Builder within stated bounds and named independent reviews, makes Autopilot acceptance a separate mandatory requirement outside the 100-point rubric without changing weights, keeps production signing keys offline with the owner, keeps the public test-bundle pause, and authorises bounded non-destructive physical tests now. No code, test or evidence changes; nothing is accepted by this record."
+}

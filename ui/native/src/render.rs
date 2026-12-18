@@ -5,38 +5,46 @@ use crate::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
-use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
-/// Drops the token alpha: these roles are drawn opaque.
-const fn rgb(argb: u32) -> u32 {
-    argb & 0x00ff_ffff
-}
-// Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
-// wallpaper. Glass is the opaque `transparency_opaque` material.
-const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
-const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
-const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
-const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
-const INK: u32 = rgb(dark::COLOR_TEXT);
-const SHELL_DANGER: u32 = rgb(dark::MATERIAL_KERN_WARN_IC);
+const SHELL_DANGER: u32 = d::DANGER;
 // High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
 const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
-/// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
-const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
-// App tile and mark: neutral tile tokens with dark ink, no teal.
-const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
-const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
-const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
-const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const SHADE: u32 = rgb(dark::COLOR_BG);
-/// Base of the translucent white-ish glass tints (hover, hairlines).
-const LIGHT: u32 = rgb(dark::COLOR_HOVER);
-const RIM: u32 = rgb(dark::COLOR_RIM_A);
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+use preview_colors::*;
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+mod preview_colors {
+    use super::theme;
+    use nieuw_os_graphics::tokens::dark;
+
+    /// Drops the token alpha: these roles are drawn opaque.
+    pub(super) const fn rgb(argb: u32) -> u32 {
+        argb & 0x00ff_ffff
+    }
+    // Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
+    // wallpaper. Glass is the opaque `transparency_opaque` material.
+    pub(super) const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
+    pub(super) const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
+    pub(super) const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
+    pub(super) const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
+    pub(super) const INK: u32 = rgb(dark::COLOR_TEXT);
+    /// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
+    pub(super) const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
+    // App tile and mark: neutral tile tokens with dark ink, no teal.
+    pub(super) const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
+    pub(super) const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
+    pub(super) const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
+    pub(super) const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const SHADE: u32 = rgb(dark::COLOR_BG);
+    /// Base of the translucent white-ish glass tints (hover, hairlines).
+    pub(super) const LIGHT: u32 = rgb(dark::COLOR_HOVER);
+    pub(super) const RIM: u32 = rgb(dark::COLOR_RIM_A);
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -118,50 +126,50 @@ impl Layout {
                 x: content_left,
                 y: if compact { 96 } else { 140 },
                 width: width - content_left - d::PAD - 136,
-                height: 44,
+                height: d::FIELD_HEIGHT,
             },
             filter: Rect {
                 x: width - d::PAD - 128,
                 y: if compact { 96 } else { 140 },
                 width: 128,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             rename: Rect {
                 x: 136,
                 y: d::PAD,
                 width: 120,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             organize: Rect {
                 x: 264,
                 y: d::PAD,
                 width: 104,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             history: Rect {
                 x: 376,
                 y: d::PAD,
                 width: 132,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             workspace_panel: panel,
             form_input: Rect {
                 x: panel.x + 16,
                 y: form_y,
                 width: panel.width - 32,
-                height: 44,
+                height: d::FIELD_HEIGHT,
             },
             form_confirm: Rect {
                 x: panel.x + panel.width / 2 + 4,
                 y: footer_y,
                 width: panel.width / 2 - 20,
-                height: 44,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_cancel: Rect {
                 x: panel.x + 16,
                 y: footer_y,
                 width: panel.width / 2 - 20,
-                height: 44,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_restore: Rect::default(),
             preview: Rect {
@@ -174,7 +182,7 @@ impl Layout {
                 x: content_left,
                 y: controls_y,
                 width: if width >= 560 { 164 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             refresh: Rect {
                 x: content_left
@@ -184,32 +192,41 @@ impl Layout {
                         button_width + 2 * d::SPACE
                     },
                 y: controls_y,
-                width: if width >= 560 { 44 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                width: if width >= 560 {
+                    d::ICON_BUTTON
+                } else {
+                    button_width
+                },
+                height: d::BUTTON_HEIGHT,
             },
             back: Rect {
                 x: d::PAD,
                 y: d::PAD,
-                width: if width < 480 { 44 } else { 100 },
-                height: d::CONTROL_HEIGHT,
+                width: if width < 480 { d::ICON_BUTTON } else { 100 },
+                height: d::BUTTON_HEIGHT,
             },
             save: Rect {
                 x: width - d::PAD - if width < 480 { 100 } else { 112 },
                 y: d::PAD,
                 width: if width < 480 { 100 } else { 112 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             tool: Rect {
-                x: d::PAD + if width < 480 { 52 } else { 112 },
+                x: d::PAD
+                    + if width < 480 {
+                        d::ICON_BUTTON + d::BUTTON_GAP
+                    } else {
+                        112
+                    },
                 y: d::PAD,
                 width: if width < 480 { 108 } else { 156 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             context_menu: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: 68,
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             editor: Rect {
                 x: d::PAD,
@@ -227,41 +244,41 @@ impl Layout {
             list_top: if compact { 144 } else { 204 },
             title_y: if compact { 16 } else { 20 },
             list_previous: Rect {
-                x: width - d::PAD - 96,
+                x: width - d::PAD - 2 * d::ICON_BUTTON - d::BUTTON_GAP,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             list_next: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             modal,
             modal_save: Rect {
                 x: modal.x + 16,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_cancel: Rect {
                 x: modal.x + 24 + modal_button,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_discard: Rect {
                 x: modal.x + 16,
                 y: modal.y + 156,
                 width: modal.width - 32,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
-                y: height - if compact { 36 } else { 60 } - d::CONTROL_HEIGHT,
+                y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
                 width: if width >= 560 { 168 } else { 104 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             width,
             height,
@@ -312,19 +329,19 @@ impl Layout {
             x: panel.x + 16,
             y: panel.y + if compact { 36 } else { 100 },
             width: panel.width - 32,
-            height: 44,
+            height: d::FIELD_HEIGHT,
         };
         layout.form_confirm = Rect {
             x: panel.x + panel.width / 2 + 4,
             y: panel.y + panel.height - 48,
             width: panel.width / 2 - 20,
-            height: 44,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         layout.form_cancel = Rect {
             x: panel.x + 16,
             y: panel.y + panel.height - 48,
             width: panel.width / 2 - 20,
-            height: 44,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         if screen == Screen::Deleted {
             // Two-row footer: the selection's actions, then Terug at full width.
@@ -350,7 +367,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + index as u32 * (width + gap),
             y: self.form_input.y + if self.height < 360 { 48 } else { 52 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn filter_slot(self, index: usize) -> Rect {
@@ -360,7 +377,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + (index as u32 % columns) * (width + 8),
             y: self.workspace_panel.y + 52 + (index as u32 / columns) * 48,
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn history_slot(self, selector: usize) -> Rect {
@@ -369,7 +386,7 @@ impl Layout {
             x: self.workspace_panel.x + 16 + (selector.saturating_sub(1) as u32) * (width + 8),
             y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
@@ -392,7 +409,7 @@ impl Layout {
             x: self.workspace_panel.x + 16,
             y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 } + row as u32 * 48,
             width: self.workspace_panel.width - 32,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn deleted_rows(self) -> usize {
@@ -686,6 +703,7 @@ impl<'a> Frame<'a> {
                 .map(|(x, y)| (x / viewport.scale().factor(), y / viewport.scale().factor())),
         };
         paint.pixels.fill(p.background);
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             paint.desktop(desktop, self.view);
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
@@ -1196,7 +1214,7 @@ impl<'a> Frame<'a> {
             } else {
                 blend(p.text, p.background, 24)
             });
-            paint.outlined(layout.modal, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
@@ -1258,7 +1276,7 @@ impl<'a> Frame<'a> {
                     )
                     .map_err(|_| Error::Tile)?;
             }
-            paint.outlined(menu.bounds, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(menu.bounds, p.surface, p.border, d::MENU_RADIUS);
             for index in 0..5 {
                 paint.button(
                     menu.item(index),
@@ -1301,6 +1319,7 @@ impl<'a> Frame<'a> {
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             visit(SemanticNode {
                 id: SemanticId::Window,
@@ -2056,6 +2075,7 @@ pub enum Role {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticId {
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     Desktop(crate::desktop::Target),
     Empty,
     Window,
@@ -2205,6 +2225,11 @@ pub fn status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Access))) => {
             UI.fs_access_denied
         }
+        // #1209: the device holds a partition table or file system that is
+        // not ours; the user has permission, so the copy names the disk.
+        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Foreign))) => {
+            UI.fs_foreign_device
+        }
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => UI.fs_full,
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Quota))) => UI.fs_quota,
         // Io also reaches here from READ (open, metadata), so the copy must not
@@ -2250,6 +2275,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::Service(V::Quota))) => UI.fs_quota_compact,
         Status::Failed(UiError::Storage(S::Service(V::Io))) => UI.fs_io_failed_compact,
         Status::Failed(UiError::Storage(S::Service(V::Access))) => UI.fs_access_denied_compact,
+        Status::Failed(UiError::Storage(S::Service(V::Foreign))) => UI.fs_foreign_device_compact,
         _ if status_label(status) == FAILED => UI.fs_failed_compact,
         _ => status_label(status),
     }
@@ -2843,6 +2869,7 @@ impl Paint<'_> {
         self.canvas()
             .cursor(cursor::Role::Default, scale, hotspot, style);
     }
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.palette;
         let high = self.high_contrast;
@@ -3540,6 +3567,10 @@ impl Paint<'_> {
             color,
         );
     }
+}
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+impl Paint<'_> {
     fn orb(&mut self, x: u32, y: u32, diameter: u32, color: u32) {
         let f = self.scale.factor();
         self.canvas().ellipse(
@@ -3623,6 +3654,9 @@ impl Paint<'_> {
             color,
         );
     }
+}
+
+impl Paint<'_> {
     fn outlined(&mut self, r: Rect, fill: u32, border: u32, radius: u32) {
         self.rounded(r, border, radius);
         if r.width > 2 && r.height > 2 {

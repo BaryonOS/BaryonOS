@@ -48,9 +48,8 @@ python3 -B ui/native/verify.py
 ```
 
 That runs the real host scenarios, Clippy, fmt, scalar-none build and object scan.
-`verification/checks.json` binds files, the shared CSS token source and
-all other existing source-v3 inputs to the built archives. The root image harness includes ui/native, ui/surface-protocol and tokens.css
-in source-v3. This source binding does not replace native execution acceptance.
+`verification/checks.json` binds files, the Orbital v2 token source (`ui/design/system/tokens.source.json`) and
+all other existing source-v3 inputs to the built archives. The root image harness includes ui/native and ui/surface-protocol in source-v3. This source binding does not replace native execution acceptance.
 
 The host harness uses the actual capability engine and volume Service on
 ordered RAM sectors. 18 scenarios cover, among other things, real PS2 bytes,
@@ -68,9 +67,11 @@ budgets, UI operation and cold encrypted storage have not yet been demonstrated.
 
 Font source, chosen features and notices are in [THIRD-PARTY.md](THIRD-PARTY.md).
 Native colours, vector icons and system titles share the standalone
-[graphics layer](../graphics/README.md) with the compositor. Existing compact
-spacing/radius tokens continue to come from [tokens.css](../prototype/tokens.css).
-The prototype is not used as runtime and does no work on behalf of the OS.
+[graphics layer](../graphics/README.md) with the compositor. Colours, spacing and radii in
+`src/design.rs` come from the generated Orbital v2 tokens
+(`ui/graphics/src/tokens.rs`, from `ui/design/system/tokens.source.json` via
+`tools/gen_design_tokens.py`). The frozen `ui/prototype/tokens.css` is not an
+input.
 Document text deliberately keeps its existing monospaced grid and caret metrics;
 proportional labels never change the document bytes or selection positions.
 

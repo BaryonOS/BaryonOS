@@ -34,6 +34,7 @@ fn main() {
         "NOS_VOLUME_APP_ELF",
         "NOS_DEST_SERVICE_ELF",
         "NOS_DEST_DIALOG_ELF",
+        "NOS_DEST_PORTAL_ELF",
         "NOS_UPDATE_SERVICE_ELF",
     ] {
         println!("cargo:rerun-if-env-changed={name}");
@@ -44,6 +45,7 @@ fn main() {
     for name in [
         "NOS_WINDOW_INIT_ELF",
         "NOS_WINDOW_COMPOSITOR_ELF",
+        "NOS_WINDOW_ASSIST_ELF",
         "NOS_CALCULATOR_ELF",
         "NOS_IMAGE_VIEWER_ELF",
         "NOS_TABLE_EDITOR_ELF",

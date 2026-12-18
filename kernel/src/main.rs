@@ -68,6 +68,40 @@ compile_error!("B01-T2 keyring fixtures are only for the native-keyring profile"
 // The kernel contract refuses a combined S7 + legacy build; the arm exists only in the current m2 kernel.
 #[cfg(all(feature = "native-tpm-s7-anchor", feature = "native-smp-legacy"))]
 compile_error!("native-tpm-s7-anchor (REL-05 S7) cannot be combined with native-smp-legacy");
+// The legacy SMP tree keeps only the M2-M4 SMP code; its product modules were removed.
+#[cfg(all(
+    feature = "native-smp-legacy",
+    any(
+        feature = "display-input",
+        feature = "fpu-context",
+        feature = "ipc-wait",
+        feature = "milestone-m5",
+        feature = "milestone-m6a",
+        feature = "milestone-m6b",
+        feature = "milestone-m6c",
+        feature = "native-cap-digest-bench",
+        feature = "native-display-probe",
+        feature = "native-keyring",
+        feature = "native-memory",
+        feature = "native-qsim",
+        feature = "native-qsim-job",
+        feature = "native-sdk-app",
+        feature = "native-supervisor",
+        feature = "native-system",
+        feature = "native-system-images",
+        feature = "native-system-materiaal",
+        feature = "native-system-net",
+        feature = "native-system-random",
+        feature = "native-tpm-crb",
+        feature = "native-update",
+        feature = "native-volume",
+        feature = "native-window-session",
+        feature = "process-memory"
+    )
+))]
+compile_error!(
+    "native-smp-legacy has no product modules; build product features on the current m2 kernel"
+);
 mod memory;
 mod serial;
 #[cfg(all(

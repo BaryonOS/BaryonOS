@@ -576,7 +576,6 @@ mod tests {
         use crate::theme;
         let pairs = [ORBITAL].into_iter().chain(
             [
-                theme::MATERIAAL,
                 theme::HIGH_CONTRAST,
                 theme::ORBITAAL_DARK,
                 theme::ORBITAAL_LIGHT,

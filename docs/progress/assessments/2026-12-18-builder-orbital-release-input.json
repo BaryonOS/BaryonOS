@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "600aaf1348218b025a9cda9f032da59471092462",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-one-token-source",
+  "task": "Orbital S1 release inputs for Files and Calculator",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The regular and HiDPI product builds pass check_orbital_integrity.py --release-manifest with zero legacy build inputs. The separate native-system-session-preview walkthrough passes. The packaged native-window-session-net cold workflow passes on two QEMU boots with raw exit 0 each under host control. This does not establish guest shutdown, full visual conformance, hardware or human acceptance. The source gate still counts 196 baseline findings."
+}

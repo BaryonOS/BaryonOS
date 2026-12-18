@@ -90,7 +90,6 @@ import network_slirp_oracle as slirp
 from product_serial import normalise_serial
 from run_net_link import LinkControl, check_qmp
 import run_settings
-from run_settings import settings_value
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
@@ -187,15 +186,15 @@ END = b"WINDOWNET:CASE:PASS\nM1:PASS\n"
 # empty disposable volume: service defaults with SHOWN|DEFAULTED (window-session settings::REPORT).
 RELINK_SLOT, RELINK_VECTOR, RELINK_GENERATION = 4, 6, 2
 SHOWN, DEFAULTED, NOT_SAVED, UNAVAILABLE = 1 << 56, 1 << 57, 1 << 58, 1 << 59
-RELINK_SHOWN = settings_value(0, True, 100) | SHOWN | DEFAULTED
+RELINK_SHOWN = run_settings.settings_value(0, True, 100) | SHOWN | DEFAULTED
 RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 # Settings recovery (window-session settings::REPORT flags). settings-corrupt: the only
 # domain-2 record fails its digest, so the service reports DEFAULTED; the ordinary-UI
 # Motion change is refused (FAILED: corrupt storage is never reformatted) and the shell
 # adds NOT_SAVED. settings-fallback: the newer copy fails its digest and the older valid
 # record (Light, reduced motion off) is shown without input.
-SETTINGS_DAMAGED = settings_value(2, False, 100)
-SETTINGS_OLDER = settings_value(1, False, 100)
+SETTINGS_DAMAGED = run_settings.settings_value(2, False, 100)
+SETTINGS_OLDER = run_settings.settings_value(1, False, 100)
 # settings-unavailable: the service answered UNAVAILABLE (the record's chunk fails the volume
 # checksum); settings-write-fail: the one valid record, then the injected COMMIT failure and
 # its resync add NOT_SAVED; settings-reopen (its boot 2): the same record, no input.

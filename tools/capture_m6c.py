@@ -15,6 +15,7 @@ from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from m6c_disk import Volume, synthetic_initial, verify_volume
 from run_m6c import BOOT, CUTS, FAILURES, WINDOWS_CRASH_EXIT, normal_success, unique_markers, outcome_valid
 from build import M6C_FAULT_CASES
+from m6_observer import OBSERVER_CASES
 from run import is_success
 from test_m6c import test_sources
 
@@ -105,9 +106,9 @@ def required_groups():
         name='normal-'+suffix
         groups += [(name,'normal',None),(name+'-cold-recovery','recover',name)]
     groups += [('same-binary-two-canary-images',None,None)]
-    for case in ('errors','full','corrupt','legacy','vm-cut-before-rename','vm-cut-after-rename') + M6C_FAULT_CASES:
+    for case in ('errors','full','corrupt','legacy','vm-cut-before-rename','vm-cut-after-rename') + M6C_FAULT_CASES + tuple(OBSERVER_CASES):
         groups += [(case,case,None)]
-        if case not in ('corrupt','legacy'): groups += [(case+'-cold-recovery','recover',case)]
+        if case not in ('corrupt','legacy',*OBSERVER_CASES): groups += [(case+'-cold-recovery','recover',case)]
     return groups+[('m1-regression-after-m6c','m1',None)]
 
 
@@ -223,7 +224,7 @@ def capture(destination=None):
                 expected_hashes=group.get('log_sha256')
                 host_files.extend(check_host_group(name,evidence,expected_hashes,host_seen))
                 host_hashes.update(expected_hashes)
-    required_runs = 15 + 2 * len(M6C_FAULT_CASES)
+    required_runs = 15 + 2 * len(M6C_FAULT_CASES) + len(OBSERVER_CASES)
     if len(runs)!=required_runs or len({r['run_directory'] for r in runs})!=required_runs:
         raise ValueError(f'Gate requires {required_runs} distinct real VM invocations')
     destination.parent.mkdir(parents=True,exist_ok=True)

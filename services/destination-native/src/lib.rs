@@ -13,6 +13,8 @@
 
 #[cfg(feature = "test-dest-id")]
 pub mod dialog;
+#[cfg(feature = "test-dest-id")]
+pub mod export;
 
 use core::fmt::{self, Write};
 use destination_core::catalog::Catalog;

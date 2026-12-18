@@ -21,7 +21,8 @@ def rust_test_id() -> bytes:
 class DestServiceFeatureGate(unittest.TestCase):
     def test_dest_negative_profiles_are_single_feature_builds(self):
         negative = ("test-volume-dest-format-red", "test-volume-dest-format-revoke",
-                    "test-volume-dest-format-closed")
+                    "test-volume-dest-format-closed", "test-volume-dest-grant-once-red",
+                    "test-volume-dest-export-red")
         for profile in negative:
             build.validate_dest_negative_profile(profile)
             with self.subTest(profile=profile), self.assertRaisesRegex(
@@ -36,10 +37,14 @@ class DestServiceFeatureGate(unittest.TestCase):
 
     def test_loss_code_is_only_in_the_two_negative_dialog_builds(self):
         base = "destination-native/test-dest-id"
-        for profile in ("test-volume-dest-format", "test-volume-dest-format-red"):
+        for profile in ("test-volume-dest-format", "test-volume-dest-format-red",
+                        "test-volume-dest-grant-once", "test-volume-dest-grant-once-red"):
             self.assertEqual(build.dest_example_features(profile), base)
         for profile in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
             self.assertEqual(build.dest_example_features(profile), base + ",facility-loss-test")
+        # The portal and the dialog's export script exist only in the two export builds.
+        for profile in ("test-volume-dest-export", "test-volume-dest-export-red"):
+            self.assertEqual(build.dest_example_features(profile), base + ",export-test")
 
     def test_dest_profiles_get_the_fixed_id(self):
         for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
@@ -64,15 +69,16 @@ class DestServiceFeatureGate(unittest.TestCase):
 
     def test_dest_dialog_elf_reaches_only_a_dest_kernel(self):
         # B's D3 on #821: the same gate as test-dest-id, in both env sources.
-        elf = {"NOS_DEST_DIALOG_ELF": "dialog.elf"}
-        for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
-            build.refuse_dest_dialog(profile, elf, {})
-            build.refuse_dest_dialog(profile, None, elf)
-        for profile in (None, "", "native-volume", "test-volume-archive-device",
-                        "test-volume-dest-", "xtest-volume-dest-format"):
-            for extra, environ in ((elf, {}), (None, elf)):
-                with self.subTest(profile=profile, inherited=not extra), self.assertRaises(SystemExit):
-                    build.refuse_dest_dialog(profile, extra, environ)
+        for elf in ({"NOS_DEST_DIALOG_ELF": "dialog.elf"}, {"NOS_DEST_PORTAL_ELF": "portal.elf"}):
+            for profile in ("test-volume-dest-format", "test-volume-dest-export"):
+                build.refuse_dest_dialog(profile, elf, {})
+                build.refuse_dest_dialog(profile, None, elf)
+            for profile in (None, "", "native-volume", "test-volume-archive-device",
+                            "test-volume-dest-", "xtest-volume-dest-format"):
+                for extra, environ in ((elf, {}), (None, elf)):
+                    with self.subTest(profile=profile, elf=elf, inherited=not extra), \
+                            self.assertRaises(SystemExit):
+                        build.refuse_dest_dialog(profile, extra, environ)
             build.refuse_dest_dialog(profile, {"NOS_DEST_SERVICE_ELF": "x"}, {})
 
     def test_no_other_manifest_names_the_fixed_id_feature(self):

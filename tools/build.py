@@ -44,9 +44,12 @@ VOLUME_SETTINGS_CASES = ("settings", "settings-recover")
 VOLUME_SEARCH_CASES = ("search",)
 # S09 R5 destination stages on the device-1 disk (docs/implementation/S09-R5-DEST-FORMAT.md).
 # RED_* stages are red controls: they must fail (raw exit 35) and never count as green.
-VOLUME_DEST_RED_CASES = ("dest-format-red",)
+VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red", "dest-export-red")
 VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
-VOLUME_DEST_CASES = ("dest-format", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
+# dest-export (S09-DESTINATION-SERVICE.md 4.3, 7) boots a third dest process, the portal.
+VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red")
+VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", *VOLUME_DEST_RED_CASES,
+                     *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
@@ -61,6 +64,10 @@ SUPERVISOR_FEATURES = ("native-supervisor", *(f"test-supervisor-{case}" for case
 KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", "no-reset-ack")
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
+# B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
+PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test")
+# B04 TEST policy ingress loader: signers from a signed ESP policy envelope.
+POLICY_LOADERS = ("policy-ingress-test",)
 NETWORK_SYSTEM_FEATURES = ("native-system-net", "test-system-net-recover")
 # H04-T3 link loss/reconnect test profiles (normal/nostatus share the first build).
 NETWORK_LINK_FEATURES = ("test-system-net-link", "test-system-net-link-storm", "test-system-net-link-txdown",
@@ -82,6 +89,8 @@ PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
+# U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
+WINDOW_FEATURES += ("test-window-session-assist",)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -95,7 +104,9 @@ IMAGE_FEATURES = ("native-system-images",)
 DEST_PROFILE_PREFIX = "test-volume-dest-"
 DEST_NEGATIVE_FEATURES = frozenset(("test-volume-dest-format-red",
                                     "test-volume-dest-format-revoke",
-                                    "test-volume-dest-format-closed"))
+                                    "test-volume-dest-format-closed",
+                                    "test-volume-dest-grant-once-red",
+                                    "test-volume-dest-export-red"))
 
 
 def validate_dest_negative_profile(kernel_feature):
@@ -122,6 +133,8 @@ def dest_example_features(kernel_feature):
     base = "destination-native/" + dest_service_features(kernel_feature)[0]
     if kernel_feature in ("test-volume-dest-format-revoke", "test-volume-dest-format-closed"):
         return base + ",facility-loss-test"
+    if kernel_feature in ("test-volume-dest-export", "test-volume-dest-export-red"):
+        return base + ",export-test"
     return base
 
 
@@ -131,14 +144,15 @@ def dest_profile(kernel_feature):
 
 
 def refuse_dest_dialog(kernel_feature, extra_env, environ):
-    """B's D3: the test-only dest-dialog ELF reaches only a `test-volume-dest-*` kernel.
+    """B's D3: the test-only dest-dialog and dest-portal ELFs reach only a
+    `test-volume-dest-*` kernel.
 
     Checked in both the builder's own env and the inherited environment, since
     the kernel build sees their union.
     """
-    if not dest_profile(kernel_feature) and any(
-            "NOS_DEST_DIALOG_ELF" in env for env in (extra_env or {}, environ)):
-        raise SystemExit(f"NOS_DEST_DIALOG_ELF refused for profile {kernel_feature!r}")
+    for name in ("NOS_DEST_DIALOG_ELF", "NOS_DEST_PORTAL_ELF"):
+        if not dest_profile(kernel_feature) and any(name in env for env in (extra_env or {}, environ)):
+            raise SystemExit(f"{name} refused for profile {kernel_feature!r}")
 SYSTEM_CLOCK_FEATURES = ("native-system-clock",)
 POWER_SYSTEM_FEATURES = ("native-system-power", "test-system-power-flush-error", "test-system-power-flush-timeout", "test-system-s3", "test-system-s3-reinit", "test-system-s3-held-completion")
 # H05-T5c: virtio-blk re-init after the wake and its labelled quarantine injections.
@@ -190,8 +204,6 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "test-m2-absent", "test-m2-kernel-fault", "test-m2-double-fault",
                    "milestone-m3", "test-m3-idle", "test-m3-syscall-spin", "test-m3-large-image", *(f"test-m3-{case}" for case in M3_CASES),
                    "milestone-m4", *(f"test-m4-{case}" for case, _ in M4_CASES),
-                   "native-smp-m4-revoke",
-                   "native-smp-m3-exit",
                    "milestone-m5", *(f"test-m5-{case}" for case in M5_CASES),
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
                    "milestone-m6b", *(f"test-m6b-{case}" for case in M6B_CASES),
@@ -446,10 +458,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE),
-            session_preview=kernel_feature == "native-session-route",
+            session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
             auth=kernel_feature == "native-window-session-auth",
+            assist=kernel_feature == "test-window-session-assist",
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -674,7 +687,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/destination/build.py"),
                         "--features", features], "build-destination",
                        extra_env={"CARGO_TARGET_DIR": str(dest_target)})
-            for name in ("service", "dialog"):
+            portal = ("portal",) if "export-test" in features else ()
+            for name in ("service", "dialog", *portal):
                 binary = dest_target / f"x86_64-unknown-none/release/dest-{name}"
                 qsim_report.update({f"dest_{name}_sha256": sha256(binary), f"dest_{name}_elf": inspect_user(binary)})
                 extra_env[f"NOS_DEST_{name.upper()}_ELF"] = str(binary.resolve())
@@ -850,7 +864,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     esp = BUILD / "esp"
     (esp / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
     shutil.copy2(loader, esp / "EFI/BOOT/BOOTX64.EFI")
-    if loader_feature in ("signed-boot-test", "signed-policy-probe-test"):
+    if loader_feature in ("signed-boot-test", "signed-policy-probe-test", *PRODUCT_LOADERS, *POLICY_LOADERS):
         # B03: the signed loader only boots from the slot store; leave no
         # unsigned fallback target on the ESP at all.
         (esp / "kernel.elf").unlink(missing_ok=True)
@@ -864,7 +878,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test"])
+    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", *PRODUCT_LOADERS, *POLICY_LOADERS])
     parser.add_argument("--image-version", type=int, help="B03: NOS_IMAGE_VERSION of an update kernel")
     parser.add_argument("--kernel-feature", choices=KERNEL_FEATURES)
     args = parser.parse_args()

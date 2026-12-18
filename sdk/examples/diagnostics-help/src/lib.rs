@@ -557,6 +557,8 @@ impl App {
         );
         match event {
             Event::PointerLeave => {}
+            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
+            Event::Appearance { .. } => {}
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
@@ -706,7 +708,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::MATERIAAL,
+            palette: theme::ORBITAAL_DARK,
         };
         self.paint(&mut paint);
         Ok(Tile {
@@ -737,7 +739,7 @@ impl App {
         let palette = p.palette;
         p.canvas.clear(palette.background);
         p.fill(0, 0, width, layout.header, palette.surface);
-        p.fill(0, layout.header + layout.tabs - 1, width, 1, theme::DIVIDER);
+        p.fill(0, layout.header + layout.tabs - 1, width, 1, palette.border);
         let title = if layout.compact {
             p.text(
                 PAD,
@@ -859,7 +861,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         if self.tab == Tab::Help {
             let switch = if self.dutch_help {
                 "Shift+F1 English"
