@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "7a2903583825d357ccc250b63423f193aeb693b1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/player-stat-rights",
+  "task": "FR-A06 stop playback after lost stream rights on STAT",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. 37 player and broker tests passed on the host. Freestanding compilation and fixture requests do not establish native transport, audio output, hardware or release acceptance."
+}
