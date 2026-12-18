@@ -34,7 +34,8 @@ ELF = BUILD / "users/format-app/image-viewer-app.elf"
 # Reference RGBA8 of the fixture the app embeds (alpha.png), kept by the codec.
 FIXTURE = ROOT / "services/image-codec/fixtures/alpha.png.rgba"
 FIXTURE_SIZE = (128, 96)
-BACKGROUND = (0x20, 0x20, 0x20)
+# Independent RGB expectation for Orbital dark COLOR_SURFACE_PANEL.
+BACKGROUND = (0x0D, 0x10, 0x20)
 READONLY_BUDGET = 512 * 1024
 END = b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"
 RECOVERY_TEXT = b"alive"

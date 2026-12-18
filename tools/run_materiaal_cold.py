@@ -61,21 +61,23 @@ SETTINGS_OBJECTS = tuple(volume_disk.SYSTEM_DOMAIN * volume_disk.PER_DOMAIN + sl
 # and the record the Motion control then saves: the shell has no System theme, so Dark.
 SETTINGS_DEFAULT = settings_oracle.settings_value(0, True, 100)
 SETTINGS_MOTION_OFF = settings_oracle.settings_value(2, False, 100)
-# The Theme control then cycles Dark -> Light -> Contrast; Contrast is stored as Dark + high contrast.
-SETTINGS_LIGHT = settings_oracle.settings_value(1, False, 100)
-SETTINGS_CONTRAST = settings_oracle.settings_value(2, False, 100, 1)
+# Schema 3: byte 5 selects Large and byte 6 keeps the pointer visible.
+LARGE_POINTER = 1 << 40
+POINTER_PREFERENCES = LARGE_POINTER | 1 << 48
+SETTINGS_LIGHT = settings_oracle.settings_value(1, False, 100) | POINTER_PREFERENCES
+SETTINGS_CONTRAST = settings_oracle.settings_value(2, False, 100, 1) | POINTER_PREFERENCES
 SETTINGS_BOOT_1 = tuple(word | SETTINGS_SHOWN for word in (
-    SETTINGS_DEFAULT | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF, SETTINGS_LIGHT, SETTINGS_CONTRAST))
+    SETTINGS_DEFAULT | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF, SETTINGS_MOTION_OFF | LARGE_POINTER,
+    SETTINGS_MOTION_OFF | POINTER_PREFERENCES, SETTINGS_LIGHT, SETTINGS_CONTRAST))
 SETTINGS_BOOT_2 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
-# Desktop F3 search "ins" opens Settings; Tab/Enter reach Accessibility, then its Motion control;
-# Up focuses Theme and each Enter advances it once (pinned by
-# sdk/examples/window-session/tests/settings_client.rs). Boot 2 reopens Accessibility only.
+# Desktop search opens Settings. In Accessibility activate Motion, Pointer size and
+# Keep pointer visible, then return to Theme and advance twice. Boot 2 only reads.
 SETTINGS_REOPEN_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret")
 SETTINGS_KEYS = (*SETTINGS_REOPEN_KEYS, *("tab",) * 5, "ret")
-SETTINGS_THEME_KEYS = (("up", "ret"), ("ret",))
+SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"), ("ret",))
 # Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
 # dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white). The box
-# around the untouched default pointer at (640,360) is excluded.
+# around the stationary pointer at (640,360) is excluded.
 SETTINGS_PANEL = (160, 44, 1120, 720)
 SETTINGS_POINTER = (600, 320, 720, 460)
 # A pane column right of every control: a partial repaint leaves app pixels in it.
@@ -503,7 +505,8 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
         scope = volume_disk.scope_for(manifest["kernel_feature"])
         settings = scope == volume_disk.VOLUME_SECTORS_V4
-        report["settings_scope"] = ("Settings profile: boot 1 turns reduced motion off and selects the Contrast "
+        report["settings_scope"] = ("Settings profile: boot 1 disables reduced motion, selects Large, enables keep-visible, "
+                                    "then selects the Contrast "
                                     "theme through the ordinary Settings UI and the service saves it in volume "
                                     "domain 2; after leaving Settings the shell header, desktop, dock and both app "
                                     "windows paint it; boot 2's shell shows that record before input and every "
@@ -690,7 +693,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         entry["settings_input_s"] = time.monotonic() - start
                         # Each Enter waits for its confirmed reply: a change while a SET is in
                         # flight would be dropped.
-                        for step, codes in enumerate((SETTINGS_KEYS, *SETTINGS_THEME_KEYS), 2):
+                        for step, codes in enumerate((SETTINGS_KEYS, *SETTINGS_CHANGE_KEYS), 2):
                             for code in codes:
                                 keys(code)
                             while (settings_progress(observe(), SETTINGS_BOOT_1) < step

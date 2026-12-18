@@ -845,7 +845,8 @@ fn compact_pointer_pages_both_ways_and_restores_only_the_selected_row() {
                     .find(|n| n.id == id)
                     .expect("paging button");
                 assert!(arrow.enabled && arrow.actions.activate);
-                assert_eq!((arrow.bounds.width, arrow.bounds.height), (44 * s, 44 * s));
+                // `.btn` icon squares (36), like the list pagers.
+                assert_eq!((arrow.bounds.width, arrow.bounds.height), (36 * s, 36 * s));
                 let bounds = arrow.bounds;
                 input.click(&mut ui, bounds);
                 assert_eq!(ui.view().focus, Focus::DeletedItem(index));
@@ -1114,7 +1115,8 @@ fn resize_preserves_enabled_page_focus_until_both_rows_fit() {
                 ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
                     .unwrap();
                 let layout = Frame::new(ui.view()).layout();
-                assert_eq!(layout.form_cancel.width, 168);
+                // Back keeps the footer after two 36 px pagers and their 8 px gaps.
+                assert_eq!(layout.form_cancel.width, 184);
                 if page == Focus::Previous {
                     for _ in 0..3 {
                         input.press(&mut ui, PhysicalKey::Tab);

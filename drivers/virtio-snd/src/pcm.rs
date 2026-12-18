@@ -419,12 +419,7 @@ impl Stream {
         if !matches!(self.state, State::Ready | State::Configured) {
             return Err(Error::BadState);
         }
-        if period_bytes == 0
-            || period_bytes > MAX_PERIOD_BYTES
-            || !period_bytes.is_multiple_of(FRAME_BYTES)
-            || periods == 0
-            || periods > MAX_PERIODS
-        {
+        if !valid_period(period_bytes) || periods == 0 || periods > MAX_PERIODS {
             return Err(Error::Range);
         }
         let buffer_bytes = period_bytes.checked_mul(periods).ok_or(Error::Overflow)?;
@@ -648,6 +643,32 @@ fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, Error> {
     Ok(u32::from_le_bytes(
         raw.try_into().map_err(|_| Error::Length)?,
     ))
+}
+
+fn valid_period(bytes: u32) -> bool {
+    bytes != 0 && bytes <= MAX_PERIOD_BYTES && bytes.is_multiple_of(FRAME_BYTES)
+}
+
+/// H03-T3b `0xC1`: the broker's fixed one-page PCM window in its DATA region.
+/// One page and at most one period, so a valid copy never crosses a page.
+pub const PCM_WINDOW_LEN: u64 = 0x1000;
+const _: () = assert!(MAX_PERIOD_BYTES as u64 <= PCM_WINDOW_LEN);
+
+/// Checks one `0xC1` submit before any user byte is read: `len` is exactly
+/// the negotiated period, `offset` is 4-byte aligned and the overflow-checked
+/// end stays inside the window.
+pub fn submit_window(offset: u64, len: u64, period_bytes: u32) -> Result<(), Error> {
+    if !valid_period(period_bytes)
+        || len != u64::from(period_bytes)
+        || !offset.is_multiple_of(u64::from(FRAME_BYTES))
+    {
+        return Err(Error::Range);
+    }
+    match offset.checked_add(len) {
+        Some(end) if end <= PCM_WINDOW_LEN => Ok(()),
+        Some(_) => Err(Error::Range),
+        None => Err(Error::Overflow),
+    }
 }
 
 #[cfg(test)]

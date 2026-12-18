@@ -323,3 +323,26 @@ fn a_label_longer_than_one_request_is_refused_before_encoding() {
     let result = Upload::create(Unreached, GENERATION, &label);
     assert_eq!(result.err(), Some(Status::Invalid));
 }
+
+#[test]
+fn a_label_of_exactly_one_request_is_encoded() {
+    // The boundary of the test above: `wire::DATA` bytes are sent whole.
+    struct Echo;
+    impl Lane for Echo {
+        fn call(&mut self, request: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
+            let mut header = wire::header(request);
+            assert_eq!(
+                (header.length, header.name_length),
+                (wire::DATA as u32, wire::DATA as u32)
+            );
+            assert_eq!(request[SIZE - wire::DATA..], [b'a'; wire::DATA]);
+            header.entry = 1;
+            header.length = 0;
+            header.name_length = 0;
+            Ok(wire::encode(&header, &[]))
+        }
+    }
+    let label = [b'a'; wire::DATA];
+    let upload = Upload::create(Echo, GENERATION, &label).unwrap();
+    assert_eq!(upload.entry(), 1);
+}

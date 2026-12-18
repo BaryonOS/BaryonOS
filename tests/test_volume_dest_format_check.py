@@ -234,6 +234,7 @@ class GrantOnce(unittest.TestCase):
 class Export(unittest.TestCase):
     """dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the sealed entry must be
     the export stage's archive byte for byte."""
+    CASE = "dest-export"
     REFERENCE = bytes((i * 7 + 3) & 0xFF for i in range(1000))  # 2 sectors, 7 APPENDs
 
     def image(self, extent: bytes | None = None) -> bytes:
@@ -270,7 +271,7 @@ class Export(unittest.TestCase):
 
     def check(self, stdout=None, after=None, reference=REFERENCE, code=33):
         return fc.check_export(self.output() if stdout is None else stdout, code, blank(),
-                               self.image() if after is None else after, reference)
+                               self.image() if after is None else after, reference, self.CASE)
 
     def test_good_export_passes(self):
         self.assertEqual(self.check(), [])
@@ -316,13 +317,166 @@ class Export(unittest.TestCase):
                 (root / name).write_bytes(data)
             script = Path(fc.__file__)
             base = [sys.executable, "-B", str(script), str(root / "before"), str(root / "after"),
-                    str(root / "serial"), "33", "--case", "dest-export"]
+                    str(root / "serial"), "33", "--case", self.CASE]
             good = subprocess.run(base + ["--reference", str(root / "reference")], capture_output=True, text=True)
             self.assertEqual(good.returncode, 0, good.stdout)
-            self.assertIn("DEST:CASE:dest-export:HOST-CHECK:PASS", good.stdout)
+            self.assertIn(f"DEST:CASE:{self.CASE}:HOST-CHECK:PASS", good.stdout)
             missing = subprocess.run(base, capture_output=True, text=True)
             self.assertEqual(missing.returncode, 1)
             self.assertIn("FAIL no reference archive from the export stage", missing.stdout)
+
+
+class ExportTail(Export):
+    """dest-export-tail: the export of case 39, then UNBIND, revoke and the
+    portal's refusal probes; nothing written after the revoke."""
+
+    CASE = "dest-export-tail"
+
+    def output(self, **changes) -> str:
+        values = {**fc.TAIL, "DEST:IO:PORTAL_REPLIES=": 9 + fc.TAIL_LANE_SENDS,
+                  "DEST:IO:PORTAL_LANE_SENDS=": 9 + fc.TAIL_LANE_SENDS}
+        values.update(changes)
+        return super().output(**values).replace("DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS")
+
+    def test_each_tail_value_is_pinned(self):
+        for key, value in fc.TAIL.items():
+            with self.subTest(key=key):
+                self.assertTrue(self.check(self.output(**{key: None})))
+                self.assertTrue(self.check(self.output(**{key: value + 1})))
+
+    def test_a_write_after_the_revoke_fails(self):
+        self.assertIn("DEST:IO:WRITES_AFTER_REVOKE= is 1, expected 0",
+                      self.check(self.output(**{"DEST:IO:WRITES_AFTER_REVOKE=": 1})))
+
+    def test_the_case_39_pass_line_does_not_count(self):
+        stdout = self.output().replace("dest-export-tail:PASS", "dest-export:PASS")
+        self.assertIn("missing DEST:CASE:dest-export-tail:PASS", self.check(stdout))
+
+
+class ExportSecond(unittest.TestCase):
+    """dest-export-2 (spec 7): a second entry behind the first; the first
+    extent and record stay as they were."""
+    REFERENCE = Export.REFERENCE
+
+    def image(self, entries: int, second: bytes | None = None) -> bytes:
+        reference = self.REFERENCE
+        sectors = -(-len(reference) // S)
+        trailer = int.from_bytes(reference[-8:], "little")
+        records = [{"id": n + 1, "first": dd.DATA_START + n * sectors, "length": len(reference),
+                    "trailer": trailer, "label": fc.EXPORT_LABEL.hex()} for n in range(entries)]
+        copy = dd.encode_copy(fc.TEST_ID, 1 + entries, 1 + entries, dd.DATA_START + entries * sectors,
+                              fc.SCOPE_SECTORS, records)
+        image = bytearray(blank())
+        image[LO:LO + dd.COPY] = copy
+        image[LO + dd.COPY:LO + 2 * dd.COPY] = copy
+        for n in range(entries):
+            data = LO + dd.AREA + n * sectors * S
+            extent = second if n == 1 and second is not None else reference
+            image[data:data + len(extent)] = extent
+        return bytes(image)
+
+    def output(self, **changes) -> str:
+        reference, sectors, appends = self.REFERENCE, 2, 7
+        order, order2 = fc.export_order(4, False)
+        values = {"DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": 20, "DEST:DENIALS=": 0,
+                  "DEST:FORMATTED=": fc.SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
+                  "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": 20, "DEST:IO:WRITES=": 8 + sectors,
+                  "DEST:IO:FLUSHES=": 4, "DEST:IO:DATA_SECTORS=": sectors, "DEST:IO:DATA_FIRST=": 18,
+                  "DEST:IO:SERVICE_REPLIES=": 3, "DEST:IO:READS=": (16 + sectors) * 4,
+                  "DEST:HANDLES:ESCAPE_PROBES=": fc.EXPORT_PROBES,
+                  "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1, "DEST:IO:PORTAL_REPLIES=": 2 + appends,
+                  "DEST:IO:PORTAL_LANE_SENDS=": 2 + appends, "DEST:IO:PORTAL_VOLUME_SENDS=": 40,
+                  "DEST:EXPORT:ENTRY=": 2, "DEST:EXPORT:LENGTH=": len(reference),
+                  "DEST:EXPORT:TRAILER=": int.from_bytes(reference[-8:], "little"),
+                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES}
+        values.update(changes)
+        return "\n".join(["DEST:ID:TEST-ONLY", "DEST:CASE:dest-export-2:PASS"]
+                         + [f"{key}{value}" for key, value in values.items() if value is not None])
+
+    def check(self, stdout=None, before=None, after=None, code=33):
+        return fc.check_export(self.output() if stdout is None else stdout, code,
+                               self.image(1) if before is None else before,
+                               self.image(2) if after is None else after, self.REFERENCE, "dest-export-2")
+
+    def test_good_second_export_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_order_without_format(self):
+        self.assertEqual(fc.export_order(0, False), (0xFDF0123F4567F, 0))
+        order, order2 = fc.export_order(0)
+        self.assertTrue(self.check(self.output(**{"DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2})))
+
+    def test_a_changed_first_extent_fails(self):
+        after = bytearray(self.image(2))
+        after[LO + dd.AREA + 10] ^= 1
+        self.assertIn("the first entry's extent changed", self.check(after=bytes(after)))
+
+    def test_a_flipped_second_extent_fails(self):
+        flipped = bytearray(self.REFERENCE)
+        flipped[3] ^= 1
+        self.assertIn("the extent differs from the export stage's archive",
+                      self.check(after=self.image(2, bytes(flipped))))
+
+    def test_input_without_the_first_entry_fails(self):
+        self.assertIn("the input destination does not hold exactly the first export's entry",
+                      self.check(before=blank()))
+
+    def test_the_data_run_start_is_pinned(self):
+        self.assertTrue(self.check(self.output(**{"DEST:IO:DATA_FIRST=": 16})))
+
+
+class Badseal(unittest.TestCase):
+    """dest-export-badseal: SEAL refused the altered upload, so the catalog is
+    the formatted one although the upload's sectors were written."""
+    REFERENCE = Export.REFERENCE
+
+    def image(self, records=(), first_byte_flipped=True) -> bytes:
+        copy = dd.encode_copy(fc.TEST_ID, 1 + len(records), 1 + len(records), dd.DATA_START + 2 * len(records),
+                              fc.SCOPE_SECTORS, list(records))
+        image = bytearray(blank())
+        image[LO:LO + dd.COPY] = copy
+        image[LO + dd.COPY:LO + 2 * dd.COPY] = copy
+        upload = bytearray(self.REFERENCE)
+        upload[0] ^= int(first_byte_flipped)
+        image[LO + dd.AREA:LO + dd.AREA + len(upload)] = upload
+        return bytes(image)
+
+    def test_check_red_dest_export_badseal(self):
+        import run_volume as rv
+        red = rv.RED["dest-export-badseal"]
+        out = "\n".join(red)
+        disk = self.image()
+        rv.check_red("dest-export-badseal", 35, False, out, blank(), disk, self.REFERENCE)
+        for name, lines in {
+            "extra panic": (*red, "KERNEL:PANIC"),
+            "guest success": (*red, "M1:PASS"),
+            "resource success": (*red, "VOLUME:RESOURCES:PASS"),
+            "other success": (*red, "VOLUME:CASE:normal:PASS"),
+            "wrong cut": (*red, "VOLUME:CUT:DATA"),
+            "other failure": (*red, "VOLUME:FAIL:OTHER_REASON"),
+            "contradictory count": (*red, "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000002"),
+            "duplicate": (*red, red[-1]),
+            "wrong order": red[::-1],
+            "missing evidence": red[:-1],
+        }.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                rv.check_red("dest-export-badseal", 35, False, "\n".join(lines), blank(), disk, self.REFERENCE)
+
+    def test_refused_seal_passes(self):
+        self.assertEqual(fc.check_badseal(blank(), self.image(), self.REFERENCE), [])
+
+    def test_a_recorded_entry_fails(self):
+        record = {"id": 1, "first": dd.DATA_START, "length": len(self.REFERENCE),
+                  "trailer": int.from_bytes(self.REFERENCE[-8:], "little"), "label": fc.EXPORT_LABEL.hex()}
+        self.assertTrue(fc.check_badseal(blank(), self.image([record]), self.REFERENCE))
+
+    def test_an_unaltered_upload_fails(self):
+        self.assertIn("the refused entry's sectors do not hold the altered upload",
+                      fc.check_badseal(blank(), self.image(first_byte_flipped=False), self.REFERENCE))
+
+    def test_no_reference_fails(self):
+        self.assertEqual(fc.check_badseal(blank(), self.image(), None),
+                         ["no reference archive from the export stage"])
 
 
 if __name__ == "__main__":

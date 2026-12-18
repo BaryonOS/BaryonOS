@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "9986d2aef8ca9c274f6e3364e8e10bed276dbf3f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/builder-orbital",
+  "task": "Orbital S2 Files dialog, row, toolbar and document menu geometry",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The native UI host suite passes, including five disjoint menu targets at 100 and 200 percent. The packaged native-window-session-net product passed the cold workflow with two QEMU exits of 0, including reopening saved content. The release-input check found no legacy build input. This does not establish full FR-U04 visual conformance, human usability or hardware behaviour."
+}

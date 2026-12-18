@@ -354,7 +354,13 @@ catalog! {
     light: "Settings · Light", "Instellingen · Licht";
     contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
-    reduce: "Reduce motion", "Beweging verminderen";
+    reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
+    pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
+    pointer_large: "Pointer size · Large", "Aanwijzergrootte · Groot";
+    pointer_extra_large: "Pointer size · Extra large", "Aanwijzergrootte · Extra groot";
+    keep_pointer_on: "Keep pointer visible · On", "Aanwijzer altijd tonen · Aan";
+    keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
+    pointer_changed: "Pointer setting changed.", "Aanwijzerinstelling aangepast.";
     permissions: "View permissions", "Toegangsrechten bekijken";
     recovery: "Recovery settings", "Herstelinstellingen";
     lock: "Lock screen", "Scherm vergrendelen";

@@ -5,7 +5,9 @@
 //! `destination_native::dialog::Script` (INFO, FORMAT, INFO) on the control
 //! lane and checks every reply. It exists only with `test-dest-id` (B's D3).
 //!
-//! The `export-test` build is the dialog of case 39 (`dest-export`) instead.
+//! The `export-test` build is the dialog of case 39 (`dest-export`) instead;
+//! with `export-tail` that of case 40 (UNBIND and revoke after the export) and
+//! with `export-second` that of case 41 (a second export, no FORMAT).
 //!
 //! Startup words: 56 reply RECV, 64 control SEND. Report words: 600 entries,
 //! 608 formatted, 616 next_free, 648 failure (0 none); 40 status 1 on a pass,
@@ -20,8 +22,12 @@ mod support;
 use destination_core::wire::SIZE;
 #[cfg(any(feature = "facility-loss-test", feature = "export-test"))]
 use destination_core::wire::{self, Header};
-#[cfg(any(not(feature = "facility-loss-test"), feature = "export-test"))]
+#[cfg(all(
+    any(not(feature = "facility-loss-test"), feature = "export-test"),
+    not(feature = "export-second")
+))]
 use destination_native::dialog::Failure;
+#[cfg(not(feature = "export-second"))]
 use destination_native::dialog::Script;
 #[cfg(feature = "export-test")]
 use destination_native::export::{bind, bound, GENERATION, LANE};
@@ -55,9 +61,20 @@ pub extern "C" fn _start() -> ! {
     {
         loss_case(reply, control)
     }
-    #[cfg(feature = "export-test")]
+    #[cfg(all(
+        feature = "export-test",
+        not(any(feature = "export-tail", feature = "export-second"))
+    ))]
     {
         export_case(reply, control)
+    }
+    #[cfg(feature = "export-tail")]
+    {
+        tail_case(reply, control)
+    }
+    #[cfg(feature = "export-second")]
+    {
+        second_case(reply, control)
     }
     #[cfg(not(any(feature = "facility-loss-test", feature = "export-test")))]
     {
@@ -100,7 +117,10 @@ pub extern "C" fn _start() -> ! {
 
 /// 16 * kind + step of a script failure: 16-18 Echo, 32-34 Status, 48-50
 /// Value, 64 Done.
-#[cfg(any(not(feature = "facility-loss-test"), feature = "export-test"))]
+#[cfg(all(
+    any(not(feature = "facility-loss-test"), feature = "export-test"),
+    not(feature = "export-second")
+))]
 fn script_code(failure: Failure) -> u64 {
     match failure {
         Failure::Echo(step) => 16 + u64::from(step),
@@ -198,7 +218,10 @@ fn exchange(reply: ReceiveEndpoint, control: SendEndpoint, body: &[u8; SIZE]) ->
 /// 10-14: 128 + `script_code` for a script failure (144-146, 160-162,
 /// 176-178, 192), 80 BIND refused, 81 INFO after the export not one entry,
 /// 82 no portal-exit gate within `POLL_LIMIT` yields.
-#[cfg(feature = "export-test")]
+#[cfg(all(
+    feature = "export-test",
+    not(any(feature = "export-tail", feature = "export-second"))
+))]
 fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
     let mut script = Script::new(SCOPE);
     let mut formatted = 0;
@@ -260,6 +283,127 @@ fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
     support::put(456, 1);
     support::put(40, 1);
     native::exit(0)
+}
+
+/// BIND of lane 1 for an export with `request_id`, then SEND on that lane to
+/// the portal with the generation (4.3); cases 40 and 41.
+#[cfg(any(feature = "export-tail", feature = "export-second"))]
+fn hand_over(reply: ReceiveEndpoint, control: SendEndpoint, request_id: u64) {
+    let body = exchange(reply, control, &bind(request_id, LANE, GENERATION));
+    if bound(&body, request_id).is_err() {
+        fail(80);
+    }
+    let hand = SendEndpoint::from_handle(handle(support::word(72)));
+    let mut message = Outgoing::new(TAG, &GENERATION.to_le_bytes()).unwrap_or_else(|_| fail(11));
+    message
+        .push_cap(Capability {
+            handle: handle(support::word(80)),
+            rights: Rights::SEND,
+        })
+        .unwrap_or_else(|_| fail(11));
+    if native::send(hand, &message).is_err() {
+        fail(11);
+    }
+}
+
+/// Waits until the kernel gate (word 464) reaches `at_least`; code 90 if not.
+#[cfg(any(feature = "export-tail", feature = "export-second"))]
+fn wait(at_least: u64) {
+    for _ in 0..POLL_LIMIT {
+        if support::word(464) >= at_least {
+            return;
+        }
+        let _ = native::yield_now();
+    }
+    fail(90);
+}
+
+/// One control-lane exchange that must answer `operation` with status 0.
+#[cfg(any(feature = "export-tail", feature = "export-second"))]
+fn checked(reply: ReceiveEndpoint, control: SendEndpoint, request: Header, code: u64) -> Header {
+    let header = wire::header(&exchange(reply, control, &wire::encode(&request, &[])));
+    if header.operation != request.operation
+        || header.request_id != request.request_id
+        || header.status != 0
+    {
+        fail(code);
+    }
+    header
+}
+
+/// The closing INFO: `entries` entries; reports words 600-616 and passes.
+#[cfg(any(feature = "export-tail", feature = "export-second"))]
+fn finish(
+    reply: ReceiveEndpoint,
+    control: SendEndpoint,
+    request_id: u64,
+    entries: u32,
+    formatted: u64,
+) -> ! {
+    let info = checked(
+        reply,
+        control,
+        Header::new(wire::INFO, request_id, 0, 0),
+        93,
+    );
+    support::put(600, u64::from(info.count));
+    support::put(608, formatted);
+    // INFO's aux is the free sector count (2.2); the report word is next_free.
+    support::put(616, SCOPE.wrapping_sub(info.aux));
+    if info.count != entries {
+        fail(93);
+    }
+    support::put(648, 0);
+    support::put(40, 1);
+    native::exit(0)
+}
+
+/// TEST-only dialog of kernel case 40 (S09-DESTINATION-SERVICE.md 4.3): case
+/// 39's FORMAT, BIND and hand-over; once the portal sealed and probed (gate
+/// 1), UNBIND of lane 1 (phase 1); once the portal saw the lane released
+/// (gate 2), revoke of the lane SEND it handed over (phase 2); after the
+/// portal's exit (gate 3), INFO for the one entry. Codes: 128 +
+/// `script_code` a script failure, 80 BIND refused, 90 a gate not reached, 91 UNBIND refused, 92
+/// revoke refused, 93 the closing INFO not one entry.
+#[cfg(feature = "export-tail")]
+fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
+    let mut script = Script::new(SCOPE);
+    let mut formatted = 0;
+    while let Some(request) = script.request() {
+        match script.reply(&exchange(reply, control, &request)) {
+            Ok(Some(report)) => formatted = report.formatted,
+            Ok(None) => {}
+            Err(failure) => fail(128 + script_code(failure)),
+        }
+    }
+    hand_over(reply, control, 4);
+    wait(1);
+    let mut unbind = Header::new(wire::UNBIND, 5, 0, 0);
+    unbind.count = LANE;
+    checked(reply, control, unbind, 91);
+    support::put(456, 1);
+    wait(2);
+    if native::revoke(handle(support::word(80))).is_err() {
+        fail(92);
+    }
+    support::put(456, 2);
+    wait(3);
+    finish(reply, control, 6, 1, formatted)
+}
+
+/// TEST-only dialog of kernel case 41 (S09-DESTINATION-SERVICE.md 7): INFO
+/// on the destination case 39 left (one entry, no FORMAT), BIND and
+/// hand-over, then after the portal's exit (gate 1) INFO for two entries.
+/// Codes: 80 BIND refused, 90 the gate not reached, 93 the closing INFO not
+/// two entries, 94 the first INFO not one entry.
+#[cfg(feature = "export-second")]
+fn second_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
+    if checked(reply, control, Header::new(wire::INFO, 1, 0, 0), 94).count != 1 {
+        fail(94);
+    }
+    hand_over(reply, control, 2);
+    wait(1);
+    finish(reply, control, 3, 2, 0)
 }
 
 #[panic_handler]

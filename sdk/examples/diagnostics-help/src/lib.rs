@@ -179,6 +179,8 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
+    /// System high contrast from the compositor's Appearance event.
+    high_contrast: bool,
 }
 
 const DUTCH: bool = matches!(UI.language_tag.as_bytes(), b"nl");
@@ -261,6 +263,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
+            high_contrast: false,
         })
     }
 
@@ -554,11 +557,11 @@ impl App {
             self.open,
             self.scroll,
             self.dutch_help,
+            self.high_contrast,
         );
         match event {
             Event::PointerLeave => {}
-            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
-            Event::Appearance { .. } => {}
+            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
@@ -598,6 +601,7 @@ impl App {
             self.open,
             self.scroll,
             self.dutch_help,
+            self.high_contrast,
         ) != before
         {
             self.changed()?;
@@ -708,7 +712,11 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::ORBITAAL_DARK,
+            palette: if self.high_contrast {
+                theme::ORBITAAL_CONTRAST
+            } else {
+                theme::ORBITAAL_DARK
+            },
         };
         self.paint(&mut paint);
         Ok(Tile {

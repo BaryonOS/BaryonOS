@@ -61,7 +61,7 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
                "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
                "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
-               "dest-export", "dest-export-red")}}
+               "dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal", "dest-export-2")}}
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
@@ -82,7 +82,8 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
                "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
                "dest-format-closed": "DEST_FORMAT_CLOSED", "dest-grant-once": "DEST_GRANT_ONCE",
-               "dest-export": "DEST_EXPORT"}
+               "dest-export": "DEST_EXPORT", "dest-export-tail": "DEST_EXPORT_TAIL",
+               "dest-export-2": "DEST_EXPORT_2"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
@@ -104,7 +105,14 @@ RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
        # 4.1/4.2 kill: the volume exception widened to the dialog (SEND on the
        # domain-0 ingress) is refused by the reach check at the manifest,
        # before any process runs, so neither disk changes.
-       "dest-export-red": ("VOLUME:FAIL:DEST_ESCAPE",)}
+       "dest-export-red": ("VOLUME:FAIL:DEST_ESCAPE",),
+       # The real SEAL verifier (2.3): the portal uploads the export stage's
+       # archive with its first byte flipped, so the digest of the appended
+       # bytes matches and only the verifier refuses; SEAL answers Corrupt (the
+       # kernel counts that reply) and the portal fails with 300 + 18.
+       "dest-export-badseal": ("VOLUME:DEST:PORTAL_FAILURE:00000000000000000318",
+                               "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000001",
+                               "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT")}
 ALLOWED_PARENTS = frozenset({
     ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
@@ -114,7 +122,10 @@ ALLOWED_PARENTS = frozenset({
     ("archive-disk-export", "archive-export"), ("archive-disk-absent", "archive-export"),
     ("archive-disk-small", "archive-export"),
     # S09 R5 dest-export: the export stage's volume is the portal's source.
-    ("dest-export", "archive-export"),
+    ("dest-export", "archive-export"), ("dest-export-tail", "archive-export"),
+    ("dest-export-badseal", "archive-export"),
+    # dest-export-2: a second export into the destination dest-export left.
+    ("dest-export-2", "dest-export"),
     ("archive-disk-restore", "archive-disk-export"),
     ("archive-disk-wrong", "archive-disk-export"),
     ("archive-disk-cut", "archive-disk-export"),
@@ -451,8 +462,9 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
     elif case in ("dest-format", "dest-format-red", "dest-format-revoke", "dest-format-closed",
-                  "dest-grant-once", "dest-grant-once-red", "dest-export", "dest-export-red"):
-        if case == "dest-export":
+                  "dest-grant-once", "dest-grant-once-red", "dest-export", "dest-export-red",
+                  "dest-export-tail", "dest-export-badseal", "dest-export-2"):
+        if case in ("dest-export", "dest-export-tail", "dest-export-badseal", "dest-export-2"):
             # Disk 0 is the export stage's image in a directory of its own, so
             # that stage stays the parent of its other children; the archive it
             # stored is the byte-exact reference of the portal's entry.
@@ -460,13 +472,18 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
             archive_reference = stored_archive(exported)
             volume_dir = BUILD / "run" / f"volume-image-{uuid.uuid4().hex[:10]}"
             volume_dir.mkdir(parents=True)
+            parent_disk1 = given / "archive.img"
             (volume_dir / "volume.img").write_bytes(exported)
             (volume_dir / "volume.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-        # Disk 1: canaries around the blank destination scope FORMAT requires.
-        blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
-        lo = dest_format_check.SCOPE_FIRST * SECTOR
-        blank[lo:lo + dest_format_check.SCOPE_SECTORS * SECTOR] = bytes(dest_format_check.SCOPE_SECTORS * SECTOR)
-        disk1 = bytes(blank)
+        if case == "dest-export-2":
+            # Disk 1 is the destination with the parent's one entry.
+            disk1 = parent_disk1.read_bytes()
+        else:
+            # Disk 1: canaries around the blank destination scope FORMAT requires.
+            blank = bytearray(disk1_image(dest_format_check.DISK_SECTORS))
+            lo = dest_format_check.SCOPE_FIRST * SECTOR
+            blank[lo:lo + dest_format_check.SCOPE_SECTORS * SECTOR] = bytes(dest_format_check.SCOPE_SECTORS * SECTOR)
+            disk1 = bytes(blank)
         (volume_dir / "archive.img").write_bytes(disk1)
     elif case in RESTORED:
         # Source loss: a fresh image that holds only the exported archive range.
@@ -541,8 +558,9 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                   volume_docs=manifest.get("volume_docs"), stdout=out, stderr=err, passed=False)
     try:
         if case in RED:
-            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes())
-            if case == "dest-export-red" and after != before:
+            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes(),
+                                                       archive_reference)
+            if case in ("dest-export-red", "dest-export-badseal") and after != before:
                 raise ValueError("red control: disk 0 changed")
             report["red_control"] = True
         else:
@@ -596,11 +614,11 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                     raise ValueError("; ".join(failures))
                 oracle = {"grant_once": dest_format_check.markers(out)[0],
                           "volume": volume_disk.analyse(image.read_bytes())}
-            elif case == "dest-export":
+            elif case in ("dest-export", "dest-export-tail", "dest-export-2"):
                 failures = dest_format_check.check_export(out, rc, disk1, archive_image.read_bytes(),
-                                                          archive_reference)
+                                                          archive_reference, case)
                 if after != before:
-                    failures.append("disk 0 changed during dest-export")
+                    failures.append(f"disk 0 changed during {case}")
                 # Spec 7: the extent parses with the format reader; check_export
                 # holds it byte-identical to this reference.
                 try:
@@ -713,20 +731,30 @@ def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
     return {"events": expected, "latch": {label: evidence[label] for label in LATCH44_EVIDENCE}}
 
 
-def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes) -> dict:
-    """A red control passes only when the guest fails exactly as specified: raw
-    exit 35, every pinned failure line of RED (so a failure for another reason
-    is refused), no pass marker, and disk 1 unchanged because the dialog stops
-    before FORMAT writes."""
-    lines = out.splitlines()
+def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes, disk1_after: bytes,
+              reference: bytes | None = None) -> dict:
+    """Require the ordered failure for this control and the corresponding disk state."""
     if rc != 35 or timed_out:
         raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
-    missing = [line for line in RED[case] if line not in lines]
-    if missing or any(line.startswith("DEST:CASE:") for line in lines) or "VOLUME:PASS" in lines:
-        raise ValueError(f"red control: missing {missing} or a pass marker present")
+    # A red control may reach boot and startup but cannot complete a stage.
+    for marker in controlled(out):
+        if marker not in BOOT and marker not in ("VOLUME:MANIFEST:PASS", "VOLUME:READY"):
+            raise ValueError(f"red control: unexpected marker {marker}")
+    # Include conflicting values for pinned counters and any unrelated failure.
+    prefixes = tuple(line.rstrip("0123456789") for line in RED[case])
+    observed = tuple(line for line in out.splitlines()
+                     if line.startswith(prefixes) or any(marker in line for marker in FAILURES))
+    if observed != RED[case]:
+        raise ValueError(f"red control: unexpected failure sequence {observed!r}")
     if case == "dest-grant-once-red":
         # The N32 kill fires after a complete FORMAT: disk 1 is a valid format.
         problems = dest_format_check.check_image(disk1_before, disk1_after)
+        if problems:
+            raise ValueError("red control: " + "; ".join(problems))
+    elif case == "dest-export-badseal":
+        # FORMAT and the refused entry's data writes happened; the catalog
+        # is still the formatted one with no entry.
+        problems = dest_format_check.check_badseal(disk1_before, disk1_after, reference)
         if problems:
             raise ValueError("red control: " + "; ".join(problems))
     elif disk1_after != disk1_before:
@@ -764,7 +792,7 @@ def new_directory(case: str) -> bool:
     """Does the stage write a new image directory (True) or its parent's in place?
     tests/test_volume_l2_native.py walks PLAN with it: every parent must be the
     stage that last wrote that directory, which last-stage.json enforces."""
-    return (case in FRESH or case in DISK_CASES or case in ("archive-full", "archive-ustar", "dest-export")
+    return (case in FRESH or case in DISK_CASES or case in ("archive-full", "archive-ustar", "dest-export", "dest-export-tail", "dest-export-badseal", "dest-export-2")
             or case in RESTORED)
 
 

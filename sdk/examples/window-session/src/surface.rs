@@ -48,12 +48,9 @@ impl TrackedReceiver {
             self.frame_started = true;
         }
         if let Ok(Action::Cursor(code, _)) = result {
-            // shortcut: `hidden` draws `default` until the slice 4 "keep pointer
-            // visible" override exists (ADR-CURSOR-APP-ROLE-20261217 item 8).
-            self.cursor = match Role::from_wire(code) {
-                Role::Hidden => Role::Default,
-                role => role,
-            };
+            // `hidden` is stored as asked; the scene draws it only when the
+            // keep-pointer-visible setting is off (ADR item 8).
+            self.cursor = Role::from_wire(code);
         }
         if matches!(result, Ok(Action::Retain(_))) {
             // Retain starts/advances a frame without creating pixel staging.

@@ -456,28 +456,48 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     assert!(deliver(&mut shell, &frame, COMMITTED, off));
     assert!(!shell.reduced_motion);
     assert_eq!(shell.settings_report(), off | settings::SHOWN);
-    // Then (QMP qcodes up, ret, ret) Up focuses Theme and two activations
-    // walk Dark -> Light -> Contrast; the runner waits for each COMMITTED.
-    key(&mut shell, PhysicalKey::Up);
-    key(&mut shell, PhysicalKey::Enter);
-    let light = record(RecordTheme::Light, 100, false, Contrast::Standard);
-    let (set, frame) = request(&mut shell);
-    assert_eq!((set.op, set.value), (proto::OP_SET, light));
-    assert_eq!(
-        shell.settings().theme(),
-        Theme::Dark,
-        "not before COMMITTED"
-    );
-    assert!(deliver(&mut shell, &frame, COMMITTED, light));
-    assert_eq!(shell.settings_report(), light | settings::SHOWN);
-    key(&mut shell, PhysicalKey::Enter);
-    // The shell's Contrast theme is stored as Dark with high contrast.
-    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
-    let (set, frame) = request(&mut shell);
-    assert_eq!((set.op, set.value), (proto::OP_SET, contrast));
-    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
-    assert_eq!(shell.settings().theme(), Theme::Contrast);
-    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
+    // Move down from Motion to size and then keep-visible. Each Enter
+    // must finish its SET before the next change.
+    for keep in [false, true] {
+        let before = shell.pointer;
+        key(&mut shell, PhysicalKey::Down);
+        key(&mut shell, PhysicalKey::Enter);
+        let want = encode(
+            Record::new(RecordTheme::Dark, 100, false)
+                .unwrap()
+                .with_pointer(PointerSize::Large, keep),
+        );
+        let (set, frame) = request(&mut shell);
+        assert_eq!((set.op, set.value), (proto::OP_SET, want));
+        assert_eq!(shell.pointer, before, "not before COMMITTED");
+        assert!(deliver(&mut shell, &frame, COMMITTED, want));
+        assert_eq!(shell.pointer, (PointerSize::Large, keep));
+        assert_eq!(shell.settings_report(), want | settings::SHOWN);
+    }
+    // Back to Theme. Both writes must preserve both pointer settings.
+    for _ in 0..3 {
+        key(&mut shell, PhysicalKey::Up);
+    }
+    for (base, contrast, theme) in [
+        (RecordTheme::Light, Contrast::Standard, Theme::Light),
+        (RecordTheme::Dark, Contrast::High, Theme::Contrast),
+    ] {
+        let before = shell.settings().theme();
+        key(&mut shell, PhysicalKey::Enter);
+        let want = encode(
+            Record::new(base, 100, false)
+                .unwrap()
+                .with_contrast(contrast)
+                .with_pointer(PointerSize::Large, true),
+        );
+        let (set, frame) = request(&mut shell);
+        assert_eq!((set.op, set.value), (proto::OP_SET, want));
+        assert_eq!(shell.settings().theme(), before, "not before COMMITTED");
+        assert!(deliver(&mut shell, &frame, COMMITTED, want));
+        assert_eq!(shell.settings().theme(), theme);
+        assert_eq!(shell.pointer, (PointerSize::Large, true));
+        assert_eq!(shell.settings_report(), want | settings::SHOWN);
+    }
     // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
     // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
     // to its last row, Restart. Only the final Enter issues a command; init
@@ -517,13 +537,19 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
 /// n, s, ret, tab x9, ret) only looks: it writes nothing.
 #[test]
 fn the_cold_run_reopen_keys_show_the_saved_contrast_without_writing() {
-    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let contrast = encode(
+        Record::new(RecordTheme::Dark, 100, false)
+            .unwrap()
+            .with_contrast(Contrast::High)
+            .with_pointer(PointerSize::Large, true),
+    );
     let mut shell = Shell::new(false);
     shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
     assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
     assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.pointer, (PointerSize::Large, true));
     let keys = [
         PhysicalKey::F3,
         PhysicalKey::I,
@@ -685,6 +711,84 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     let mut stray = startup([0; 4]);
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
+}
+
+#[test]
+fn accessibility_checks_follow_confirmed_flags_only() {
+    let mut shell = connected(COMMITTED, committed_light());
+    let checked = |shell: &Shell, label| {
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .find(|c| c.label == label)
+            .expect("accessibility control")
+            .icon
+            == nieuw_os_graphics::Icon::Check
+    };
+    for (off, on) in [
+        (UI.reduce, UI.reduce_on),
+        (UI.keep_pointer, UI.keep_pointer_on),
+    ] {
+        assert!(!checked(&shell, off), "{off}");
+        click(&mut shell, off);
+        let (set, frame) = request(&mut shell);
+        assert!(!checked(&shell, off), "still awaiting confirmation");
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+        assert!(checked(&shell, on), "{on}");
+    }
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.keep_pointer);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    assert!(!checked(&shell, UI.keep_pointer));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
+fn the_pointer_controls_store_the_size_and_keep_visible_setting() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.pointer_standard);
+    let (set, frame) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::Large);
+    assert!(!wanted.keep_pointer_visible());
+    assert_eq!(wanted.text_scale_percent(), 125);
+    assert_eq!(
+        shell.pointer.0,
+        PointerSize::Standard,
+        "not before COMMITTED"
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.pointer, (PointerSize::Large, false));
+    // The label follows the committed size; keep-visible keeps the size.
+    click(&mut shell, UI.keep_pointer);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.pointer, (PointerSize::Large, true));
+    assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+    assert_eq!(shell.settings_report() & settings::SHOWN_DEFAULTED, 0);
+    click(&mut shell, UI.keep_pointer_on);
+    let (set, _) = request(&mut shell);
+    let wanted = proto::decode(set.value).unwrap();
+    assert_eq!(wanted.pointer_size(), PointerSize::Large);
+    assert!(!wanted.keep_pointer_visible());
+}
+
+#[test]
+fn a_resync_with_the_old_pointer_size_cannot_confirm_a_refused_change() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.pointer_standard);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.pointer, (PointerSize::Standard, false));
+    assert_eq!(
+        shell.settings_report(),
+        committed_light() | settings::SHOWN | settings::NOT_SAVED
+    );
 }
 
 /// #1327 review: a timeout or an unrelated read never clears a change the

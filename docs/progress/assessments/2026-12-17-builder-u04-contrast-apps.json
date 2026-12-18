@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "8fb594271afb00e4ac39a08b659426234bdcbdfd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u04-contrast-apps",
+  "task": "Apply the system high-contrast Appearance event in the remaining native apps (U04 follow-up on the system contrast slice).",
+  "previous_score": 49,
+  "criteria": ["U04"],
+  "summary": "49/100 unchanged. U04 follow-up slice; no criterion is accepted. Diagnostics/Help and Downloads now switch to the token-derived Orbital v2 contrast palette (the shell's palette) on the compositor's Appearance event and back to their default palette when it ends; selection and band text keep at least 7:1; a repeated value starts no frame. Host tests drive the event and check the rendered tiles. Open: Image Viewer has no app palette (only image samples over a fixed letterbox colour) and Table Editor uses its own fixed colours with text always drawn in one colour, so both still ignore the event; no native QEMU run of these two apps in contrast mode; no hosted CI. No hardware."
+}

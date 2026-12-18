@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -161,6 +162,7 @@ pub struct Viewer<'a> {
     next_ack: u64,
     presented: bool,
     attached: bool,
+    high_contrast: Option<bool>,
 }
 
 impl<'a> Viewer<'a> {
@@ -185,6 +187,7 @@ impl<'a> Viewer<'a> {
             next_ack: 0,
             presented: false,
             attached: true,
+            high_contrast: None,
         })
     }
 
@@ -212,6 +215,7 @@ impl<'a> Viewer<'a> {
         if self.attached {
             self.changed()?;
             self.attached = false;
+            self.high_contrast = None;
         }
         self.drag = None;
         self.focused = false;
@@ -543,8 +547,15 @@ impl<'a> Viewer<'a> {
         }
         match event {
             Event::PointerLeave => self.drag = None,
-            // shortcut: this app has no high-contrast palette yet, so it keeps its own; add one to follow the system setting.
-            Event::Appearance { .. } => {}
+            Event::Appearance { high_contrast } => {
+                if self.high_contrast != Some(high_contrast) {
+                    // A pending load also carries the generation and must remain valid.
+                    if self.state == State::Ready {
+                        self.changed()?;
+                    }
+                    self.high_contrast = Some(high_contrast);
+                }
+            }
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
@@ -606,6 +617,16 @@ impl<'a> Viewer<'a> {
         Ok(())
     }
 
+    /// The window session can present before its first confirmed INP1
+    /// appearance. Keep the contrast matte until normal mode is confirmed.
+    pub fn window_matte(&self) -> u32 {
+        if self.high_contrast == Some(false) {
+            nieuw_os_graphics::theme::ORBITAAL_DARK.background
+        } else {
+            ORBITAAL_CONTRAST.background
+        }
+    }
+
     /// Render oriented source samples into one caller-owned BGRX tile. No
     /// whole-image conversion allocation; original 16-bit samples are retained.
     pub fn render_tile(&self, index: u64, background: u32, out: &mut [u32]) -> Result<Tile, Error> {
@@ -618,6 +639,11 @@ impl<'a> Viewer<'a> {
         if background & 0xff00_0000 != 0 {
             return Err(Error::Configuration);
         }
+        let background = if self.high_contrast == Some(true) {
+            ORBITAAL_CONTRAST.background
+        } else {
+            background
+        };
         let rectangle = self.geometry.rectangle(index).map_err(|_| Error::Tile)?;
         let count = rectangle.bytes() / 4;
         if out.len() < count {

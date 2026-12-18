@@ -320,12 +320,15 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<160>,
     pub reduced_motion: bool,
+    /// Stored pointer size and keep-pointer-visible; defaults until the
+    /// settings service answers.
+    pub pointer: (settings::PointerSize, bool),
     /// Present only when the boot manifest names a settings service.
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
     /// The user's last requested value, until a stored record equals it.
-    wanted: Option<(settings::Theme, bool)>,
+    wanted: Option<(settings::Theme, bool, (settings::PointerSize, bool))>,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
     clock: [u8; 5],
@@ -377,6 +380,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
+            pointer: (settings::PointerSize::Standard, false),
             service: None,
             service_out: None,
             service_now: 0,
@@ -512,12 +516,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Outcome::Applied {
                 theme,
                 reduced_motion,
+                pointer,
                 defaulted,
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.pointer = pointer;
                 // Only a stored record equal to the user's choice settles it.
-                if !defaulted && self.wanted == Some((theme, reduced_motion)) {
+                if !defaulted && self.wanted == Some((theme, reduced_motion, pointer)) {
                     self.wanted = None;
                 }
                 self.unsaved = self.wanted.is_some();
@@ -559,15 +565,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Local mode applies at once; service mode only sends and waits.
-    fn change_setting(&mut self, theme: settings::Theme, reduced_motion: bool, notice: &str) {
+    fn change_setting(
+        &mut self,
+        theme: settings::Theme,
+        reduced_motion: bool,
+        pointer: (settings::PointerSize, bool),
+        notice: &str,
+    ) {
         let Some(client) = self.service.as_mut() else {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
+            self.pointer = pointer;
             self.set_settings_notice(notice);
             return;
         };
-        let choice = Some((theme, reduced_motion));
-        match client.set(self.service_now, theme, reduced_motion) {
+        let choice = Some((theme, reduced_motion, pointer));
+        match client.set(self.service_now, theme, reduced_motion, pointer) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
             // A repeat of the change already in flight.
             None if self.wanted == choice => {}
@@ -588,6 +601,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query: self.query(),
             focus: self.focus,
             reduced_motion: self.reduced_motion,
+            pointer: self.pointer,
             app_count: self.app_count,
             network_detail: self.network_detail(),
             persistent: self
@@ -1530,7 +1544,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     UI.theme_changed
                 };
-                self.change_setting(self.settings.theme(), on, notice);
+                self.change_setting(self.settings.theme(), on, self.pointer, notice);
             }
             10 => self.notice.set(UI.service_missing),
             11 => self.open(Page::Settings),
@@ -1554,7 +1568,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
-            64..=85 => return self.activate_setting(action),
+            64..=87 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
                     if self.quantum_pending {
@@ -1608,10 +1622,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.change_setting(
                     self.settings.theme().next(),
                     self.reduced_motion,
+                    self.pointer,
                     UI.theme_changed,
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::PointerSize => {
+                let size = match self.pointer.0 {
+                    settings::PointerSize::Standard => settings::PointerSize::Large,
+                    settings::PointerSize::Large => settings::PointerSize::ExtraLarge,
+                    settings::PointerSize::ExtraLarge => settings::PointerSize::Standard,
+                };
+                let (theme, motion, keep) =
+                    (self.settings.theme(), self.reduced_motion, self.pointer.1);
+                self.change_setting(theme, motion, (size, keep), UI.pointer_changed);
+            }
+            SettingTarget::KeepPointer => {
+                let (theme, motion, pointer) =
+                    (self.settings.theme(), self.reduced_motion, self.pointer);
+                self.change_setting(theme, motion, (pointer.0, !pointer.1), UI.pointer_changed);
+            }
             SettingTarget::Access => self.set_settings_notice(UI.rights_error),
             SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
@@ -2587,8 +2617,8 @@ mod profile_input_tests {
                 AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
             )));
             assert!(shell.notice().starts_with(UI.retry_prefix));
-            // Settings → Accessibility → Motion via the ordinary keyboard route.
-            for tabs in [9, 5] {
+            // Reach Motion, Pointer size and Keep visible through Settings.
+            for tabs in [9, 5, 1, 1] {
                 for _ in 0..tabs {
                     type_key(&mut shell, PhysicalKey::Tab, KeyboardModifiers::default());
                 }
@@ -2597,6 +2627,12 @@ mod profile_input_tests {
             }
             assert_eq!(shell.unsaved, connected);
             assert_eq!(shell.reduced_motion, connected);
+            let expected = if connected {
+                (settings::PointerSize::Standard, false)
+            } else {
+                (settings::PointerSize::Large, true)
+            };
+            assert_eq!(shell.pointer, expected);
             assert!(shell.flow.identity().is_none());
         }
     }

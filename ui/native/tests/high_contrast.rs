@@ -213,22 +213,26 @@ fn default_source_fingerprints() {
     // Orbital v2 board geometry (17 Dec 2026, B-ORBITAL-S1): Files buttons and
     // fields take `.btn`/`.inp` 36 px with 11 px corners, dialogs `.btn.lg` 44,
     // menus 14 and dialogs 16 px corners (tokens::component). All twelve changed.
+    // Orbital v2 Files geometry (17 Dec 2026, B-ORBITAL-S2): the dialog buttons
+    // take the 13 px `.btn.lg` corner and Refresh and Tool sit one 8 px button
+    // gap after New and Back. Host renders against the prior head differ only
+    // in those three areas; all twelve changed.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0x1772f96bf9829f97,
-            0xb4e5f38797274f32,
-            0xf97a90b2d5ec7833,
-            0xae22f6cfd922b413,
-            0x7129028844907875,
-            0x221cd108b8cb871d,
+            0xac13688876874817,
+            0x72afc91e95a3f97a,
+            0x50fc8edf2686e973,
+            0x2579d93125a4bcbb,
+            0x549864c3d8471b75,
+            0xbeafac3ce6d1e265,
         ],
         "nl" => [
-            0x39d329619f27dde7,
-            0x145c9fc2ac1be4b7,
-            0xd319ee6a6baf308e,
-            0x6f148f75bbd57991,
-            0x25359db715a523e1,
-            0x795dad90934fdbf4,
+            0x36f7c08c7ae7eca7,
+            0x460f9ff9ef750687,
+            0xa16eefd62d57a8ae,
+            0xa78f1199a87132e1,
+            0x4b6925f24d958ea1,
+            0x46d7f2317fd4a1a4,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
