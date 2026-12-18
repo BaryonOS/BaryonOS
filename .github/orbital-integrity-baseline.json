@@ -69,7 +69,7 @@
       "sdk/examples/window-session/src/network.rs": 5,
       "sdk/examples/window-session/src/orbit.rs": 5,
       "sdk/examples/window-session/src/principal_tests.rs": 1,
-      "sdk/examples/window-session/src/scene.rs": 10,
+      "sdk/examples/window-session/src/scene.rs": 8,
       "sdk/examples/window-session/src/settings.rs": 1,
       "sdk/examples/window-session/src/shell.rs": 1,
       "ui/graphics/src/binding.rs": 14,

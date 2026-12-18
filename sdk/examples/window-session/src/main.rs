@@ -455,6 +455,8 @@ fn run() -> ! {
     let mut input_backlog = false;
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
+    // Nothing delivered yet: apps may have kept a value from a previous compositor.
+    let mut appearance = None;
     loop {
         // One clock read for this turn's shell clock and input polling; a
         // second one below covers SUR1 expiry and the ingress batch. Every
@@ -587,6 +589,12 @@ fn run() -> ! {
                         scene.shell.cancel_pointer();
                         pass
                     }
+                    // Appearance is compositor-owned: one from the input service is dropped.
+                    Event::Appearance { .. } => nieuw_os_window_session::shell::Effect {
+                        consumed: true,
+                        changed: false,
+                        command: ShellCommand::None,
+                    },
                 };
                 if effect.changed {
                     scene.cancel_pointer();
@@ -709,6 +717,7 @@ fn run() -> ! {
                             }
                             app_pointer_hover = None;
                         }
+                        Event::Appearance { .. } => {}
                         Event::Mouse { input: mouse, x, y } => {
                             last_buttons = u64::from(mouse.buttons.bits());
                             let recipient = scene
@@ -883,6 +892,17 @@ fn run() -> ! {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
             }
             support::put(settings::REPORT, scene.shell.settings_report());
+        }
+        // The confirmed system contrast reaches every app as compositor-owned state.
+        if let Some(contrast) = scene.appearance_change(appearance, &mut damage) {
+            for queue in queues.iter_mut() {
+                queue
+                    .push(Event::Appearance {
+                        high_contrast: contrast,
+                    })
+                    .unwrap_or_else(|_| fail(43));
+            }
+            appearance = Some(contrast);
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
