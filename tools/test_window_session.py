@@ -23,6 +23,18 @@ def image(width,height,color):
 
 
 class WindowRunnerTests(unittest.TestCase):
+    def test_foreign_save_requires_a_fresh_error_and_the_same_unsaved_draft(self):
+        before = window.snapshots(block(SCREEN=2, DIRTY=1, DRAFT_BYTES=1,
+                                        DRAFT_SUM=window.volume_disk.fnv(b"a")), "MATERIAL")[0]
+        after = dict(before, GEN=3, ERRORS=1)
+        self.assertTrue(window.foreign_save_refused(before, after))
+        self.assertFalse(window.foreign_save_refused(dict(before, ERRORS=1), after))
+        for field, value in (("SAVE_ACKS", 1), ("REVISION", 1), ("ERRORS", 0), ("ERRORS", 2),
+                             ("PID", 5), ("GEN", 2), ("SERVICE_GENERATION", 2), ("OBJECT", 1),
+                             ("SCREEN", 1), ("DIRTY", 0), ("DRAFT_BYTES", 0), ("DRAFT_SUM", 0)):
+            with self.subTest(field=field, value=value):
+                self.assertFalse(window.foreign_save_refused(before, dict(after, **{field: value})))
+
     def test_switcher_key_edge_observes_real_ordered_pointer_barrier_not_unsampled_key_counter(self):
         for scale in (1, 2):
             width = window.switcher_geometry(scale)[0]
