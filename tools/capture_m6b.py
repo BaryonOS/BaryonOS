@@ -15,6 +15,7 @@ from run_m6b import BOOT, CUTS, FAILURES, WINDOWS_CRASH_EXIT, normal_success, un
 from run import is_success
 from test_m6b import test_sources
 from build import M6B_FAULT_CASES
+from m6_observer import OBSERVER_CASES
 
 
 # These are the fixed outputs of run_m6b.py and an ordinary run.py M1 run.
@@ -96,10 +97,15 @@ def required_groups():
         name='normal-'+suffix
         groups += [(name,'normal',None),(name+'-cold-recovery','recover',name)]
     groups += [('same-binary-two-canary-images',None,None)]
-    for case in ('errors','full','corrupt','vm-cut-before-ack','vm-cut-after-flush') + M6B_FAULT_CASES:
+    for case in ('errors','full','corrupt','vm-cut-before-ack','vm-cut-after-flush') + M6B_FAULT_CASES + tuple(OBSERVER_CASES):
         groups += [(case,case,None)]
-        if case!='corrupt': groups += [(case+'-cold-recovery','recover',case)]
+        if case!='corrupt' and case not in OBSERVER_CASES: groups += [(case+'-cold-recovery','recover',case)]
     return groups+[('m1-regression-after-m6b','m1',None)]
+
+
+def required_runs():
+    # Every group with a VM mode is one real invocation; host-only groups have none.
+    return sum(1 for _,mode,_ in required_groups() if mode)
 
 
 def check_run(directory,report,frozen):
@@ -204,8 +210,9 @@ def capture(destination=None):
                 host_files.append(evidence)
             else:
                 host_files.extend(check_host_group(name,evidence,host_seen))
-    if len(runs)!=28 or len({r['run_directory'] for r in runs})!=28:
-        raise ValueError('Gate requires 28 distinct real VM invocations')
+    runs_needed=required_runs()
+    if len(runs)!=runs_needed or len({r['run_directory'] for r in runs})!=runs_needed:
+        raise ValueError(f'Gate requires {runs_needed} distinct real VM invocations')
     destination.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='m6b-capture-',dir=BUILD) as temporary:
         staged=Path(temporary)/'archive'; staged.mkdir()

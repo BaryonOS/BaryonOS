@@ -7,6 +7,7 @@ from common import ROOT, BUILD, run_logged, save_json, sha256, source_hash
 from build import build, M6C_FAULT_CASES
 from run import run_guest
 from run_m6c import run_m6c
+from m6_observer import OBSERVER_CASES
 
 
 HOST_LOG_STEMS = {
@@ -88,10 +89,11 @@ def test_m6c():
         save_json(comparison_path, comparison)
         record('same-binary-two-canary-images', comparison['passed'], comparison_path,
                ['M6C-EXTERNAL-DISK-ORACLE'], log_sha256={comparison_path.name: sha256(comparison_path)})
-        for case in ('errors','full','corrupt','legacy','vm-cut-before-rename','vm-cut-after-rename') + M6C_FAULT_CASES:
+        for case in ('errors','full','corrupt','legacy','vm-cut-before-rename','vm-cut-after-rename') + M6C_FAULT_CASES + tuple(OBSERVER_CASES):
             build(kernel_feature='test-m6c-'+case,label='m6c-'+case)
             result,volume=guest(case,case)
-            if case not in ('corrupt','legacy'): recovery(result,volume,case+'-cold-recovery')
+            # Observer cases end in the normal catalog state, whose cold recovery normal-a/b already prove.
+            if case not in ('corrupt','legacy',*OBSERVER_CASES): recovery(result,volume,case+'-cold-recovery')
         baseline=build()
         regression=run_guest('m1-after-m6c',
             expected_kernel_sha256=baseline['kernel']['sha256'],

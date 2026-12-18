@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "1bbf654b8d620d66c63cbc8b20f93107011df2c6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/orbital-one-token-source",
+  "task": "B-ORBITAL-S1: one Orbital v2 token source for the native UI (owner decision of 17 Dec 2026), with Files geometry mapped onto the board component tokens",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49; U02-U06 stay open. ui/native/src/design.rs no longer parses the frozen ui/prototype/tokens.css: colours are the theme::ORBITAAL_DARK roles and geometry comes from the generated tokens and tokens::component (buttons and fields 36, dialog actions and rows 44, corners 11/14/16). theme::MATERIAAL and DIVIDER are removed and every user draws with ORBITAAL_DARK. save-recovery.svg is generated from tokens.source.json. The orbital integrity baseline drops from 294 to 196 findings. Evidence is local only: host suites pass apart from a compositor clippy lint that also fails on the parent; native window-session workspace runs at scale 1 and 2, the Materiaal normal and recover probes and the diagnostics-help and download-portal smokes exit raw 33 with their end markers; the packaged product cold run passes with raw exit 0 per boot. Screenshots were compared with the parent. Fourteen frozen fingerprints were re-recorded in labelled commits: two download-portal regions for the palette and twelve default render hashes (en and nl) for the board geometry. Not covered: hosted CI, HIGH_CONTRAST migration, other surfaces' raw colours and geometry, and human or independent design acceptance."
+}

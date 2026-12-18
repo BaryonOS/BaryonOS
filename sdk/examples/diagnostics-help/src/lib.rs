@@ -715,7 +715,7 @@ impl App {
             palette: if self.high_contrast {
                 theme::ORBITAAL_CONTRAST
             } else {
-                theme::MATERIAAL
+                theme::ORBITAAL_DARK
             },
         };
         self.paint(&mut paint);
@@ -747,7 +747,7 @@ impl App {
         let palette = p.palette;
         p.canvas.clear(palette.background);
         p.fill(0, 0, width, layout.header, palette.surface);
-        p.fill(0, layout.header + layout.tabs - 1, width, 1, theme::DIVIDER);
+        p.fill(0, layout.header + layout.tabs - 1, width, 1, palette.border);
         let title = if layout.compact {
             p.text(
                 PAD,
@@ -869,7 +869,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         if self.tab == Tab::Help {
             let switch = if self.dutch_help {
                 "Shift+F1 English"

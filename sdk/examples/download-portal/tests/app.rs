@@ -3,7 +3,8 @@ use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
 
-const ACCENT: u32 = 0x14655e;
+// Orbital dark `--color-focus`: the accent role of `theme::ORBITAAL_DARK`.
+const ACCENT: u32 = nieuw_os_graphics::theme::rgb(nieuw_os_graphics::tokens::dark::COLOR_FOCUS);
 
 fn geometry(width: u16, height: u16) -> Geometry {
     Geometry {

@@ -474,7 +474,7 @@ impl App {
             palette: if self.high_contrast {
                 theme::ORBITAAL_CONTRAST
             } else {
-                theme::MATERIAAL
+                theme::ORBITAAL_DARK
             },
         };
         self.paint(&mut paint);
@@ -609,7 +609,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         p.text(
             PAD,
             footer + 8,

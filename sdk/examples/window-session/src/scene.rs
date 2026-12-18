@@ -339,10 +339,7 @@ impl Scene {
 
     /// Seed the surface pixels visible before the first app tiles arrive.
     pub fn initialize_backing(&self, backing: &mut [u32; MAX_PIXELS]) {
-        // Files and Calculator precede the optional apps, even when slot 2 is empty.
-        let (desktop, extra) = backing.split_at_mut(self.windows[2].offset);
-        desktop.fill(theme::ORBITAAL_DARK.background);
-        extra.fill(theme::MATERIAAL.background);
+        backing.fill(theme::ORBITAAL_DARK.background);
     }
 
     pub fn active_count(&self) -> usize {
@@ -1633,6 +1630,19 @@ impl Scene {
         } else {
             Rect::new(0, 0, self.width, self.height)
         }
+    }
+    /// The system appearance to deliver to every app: the confirmed shown value
+    /// when it differs from `delivered`, which starts `None` so a replacement
+    /// compositor also corrects apps that kept an older value. A change damages
+    /// the whole viewport: a Settings page change damages only its panel, while
+    /// the surround changes colour too.
+    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
+        let contrast = self
+            .shell
+            .confirmed_high_contrast()
+            .filter(|&contrast| delivered != Some(contrast))?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(contrast)
     }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {

@@ -1156,6 +1156,26 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, contrast=contrast)
 
+    def test_five_app_clock_excludes_settings_and_requires_its_own_ink(self):
+        frame = bytearray(contrast_scene())
+        start = len(frame) - 1280 * 720 * 3
+
+        def fill(x, y, width, height, rgb):
+            for row in range(y, y + height):
+                at = start + (row * 1280 + x) * 3
+                frame[at:at + width * 3] = rgb * width
+
+        # Five open apps place Settings at x=740 and the clock at x=805.
+        fill(726, 652, 114, 56, bytes(3))
+        fill(744, 660, 40, 40, b"\x80\x80\x80")
+        fill(760, 676, 8, 8, b"\xff\xff\xff")
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame), viewer=True)
+        fill(859, 672, 50, 2, b"\xff\xff\xff")
+        runner.product_contrast_frame(bytes(frame), viewer=True)
+        with self.assertRaisesRegex(ValueError, "dock-clock"):
+            runner.product_contrast_frame(bytes(frame))
+
     def test_the_system_contrast_frame_is_observed_per_region(self):
         result = runner.product_contrast_frame(contrast_scene())
         self.assertEqual(set(result["system_contrast_regions"]), set(runner.CONTRAST_REGIONS))
@@ -1170,6 +1190,19 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         for frame in (contrast_scene(ink=False), settings_panel_frame(False)):
             with self.assertRaisesRegex(ValueError, "system contrast"):
                 runner.product_contrast_frame(frame)
+        # A non-black dock border in either app layout (two or five apps) lies outside the
+        # desktop strips: a correctly painted contrast desktop passes with either dock.
+        docked = bytearray(contrast_scene())
+        for left, right in ((433, 847), (355, 925)):
+            for x in range(left, right):
+                for y in (648, 711):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+            for y in range(648, 712):
+                for x in (left, right - 1):
+                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
+                    docked[at:at + 3] = b"\x80\x80\x80"
+        runner.product_contrast_frame(bytes(docked))
         with self.assertRaisesRegex(ValueError, "pane"):
             runner.product_frame(contrast_scene(), contrast=False)
 

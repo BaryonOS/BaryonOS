@@ -96,6 +96,15 @@ struct AppEvidence {
     /// committed, skipped/omitted, provenance mismatches, length, status.
     l2: [u64; 7],
 }
+/// Processes of the native volume profile: the service, then its clients.
+/// S09 R5 dest-export (case 39, spec 4.3) adds the test-only portal as slot 3.
+const SLOTS: usize = if cfg!(feature = "test-volume-dest-export") {
+    4
+} else {
+    3
+};
+const APPS: usize = SLOTS - 1;
+
 const NO_APP: AppEvidence = AppEvidence {
     exited: false,
     code: 0,
@@ -187,8 +196,8 @@ struct Runtime {
     cut_base: Option<(u64, u64)>,
     requests: [u64; 2],
     replies_sent: u64,
-    app_device_denials: [u64; 2],
-    apps: [AppEvidence; 2],
+    app_device_denials: [u64; APPS],
+    apps: [AppEvidence; APPS],
     service_startup: u64,
     finish: bool,
     /// Block object of the portal's archive range (archive fixtures only).
@@ -223,8 +232,8 @@ static mut RUNTIME: Runtime = Runtime {
     cut_base: None,
     requests: [0; 2],
     replies_sent: 0,
-    app_device_denials: [0; 2],
-    apps: [NO_APP; 2],
+    app_device_denials: [0; APPS],
+    apps: [NO_APP; APPS],
     service_startup: 0,
     finish: false,
     archive_key: None,
@@ -740,15 +749,18 @@ mod dest_test {
         feature = "test-volume-dest-format-closed"
     ))]
     use super::m4;
-    use super::{fail, print_number, put, runtime, serial, word, Runtime, State};
+    #[cfg(not(feature = "test-volume-dest-export"))]
+    use super::{fail, put, Runtime};
+    use super::{print_number, runtime, serial, word, State};
     #[cfg(any(
         feature = "test-volume-dest-format-revoke",
         feature = "test-volume-dest-format-closed"
     ))]
     use capability_core::Error as CapError;
+    #[cfg(not(feature = "test-volume-dest-export"))]
+    use capability_core::{BlockScope, Message};
     use capability_core::{
-        BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, DERIVE, RECV, REVOKE,
-        SEND, TRANSFER,
+        Engine, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, DERIVE, RECV, REVOKE, SEND, TRANSFER,
     };
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use kernel_core::dest_scope;
@@ -758,10 +770,16 @@ mod dest_test {
     const BLOCK: u64 = BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH;
     /// The write/flush order nibbles: F a flush, 0-7 a scope sector.
     const FLUSH_NIBBLE: u64 = 0xF;
-    const ORDER_MAX: u64 = 16;
+    /// Case 39 adds the export's data run and seal: a second order word.
+    const ORDER_MAX: u64 = if cfg!(feature = "test-volume-dest-export") {
+        32
+    } else {
+        16
+    };
 
     static KEY: AtomicU64 = AtomicU64::new(u64::MAX);
     /// Service send handle, driver send handle.
+    #[cfg(not(feature = "test-volume-dest-export"))]
     static SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
     static OPS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
     static ORDER: AtomicU64 = AtomicU64::new(0);
@@ -771,6 +789,7 @@ mod dest_test {
     /// Masks: service block, control, reply; driver control, reply; then the
     /// handle counts of service and driver; then the escape probes refused.
     static HANDLES: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+    #[cfg(not(feature = "test-volume-dest-export"))]
     static REPLIES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
     /// Service words 600..=648, driver words 600..=616 and 648.
     static SERVICE: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
@@ -820,6 +839,7 @@ mod dest_test {
 
     /// Case 34: the volume service's ingress and reply endpoints are its own,
     /// so no dest process holds or can be given any of them.
+    #[cfg(not(feature = "test-volume-dest-export"))]
     pub(super) fn volume_endpoints(e: &mut Engine, service: u64, r: &mut Runtime) {
         for domain in 0..2 {
             let ingress = e.create_endpoint(service).unwrap();
@@ -835,6 +855,7 @@ mod dest_test {
     /// READ|WRITE|FLUSH on the D1 scope, RECV on the control endpoint it owns,
     /// SEND on the driver's reply endpoint; driver SEND on control, RECV on
     /// its reply endpoint. Nothing else, proven by counts and every rights bit.
+    #[cfg(not(feature = "test-volume-dest-export"))]
     pub(super) fn grant(s: &mut State, e: &mut Engine, volume: [u64; 5]) {
         let (owner, service, driver) = (s.processes[0].pid, s.processes[1].pid, s.processes[2].pid);
         let pids = [owner, service, driver];
@@ -991,18 +1012,25 @@ mod dest_test {
             Operation::Read { .. } => (0, None),
             Operation::Write { sector } => (
                 1,
-                Some(sector.wrapping_sub(dest_scope::FIRST_SECTOR)).filter(|n| *n < 8),
+                write_nibble(sector.wrapping_sub(dest_scope::FIRST_SECTOR)),
             ),
-            Operation::Flush => (2, Some(FLUSH_NIBBLE)),
+            Operation::Flush => (2, Some(Some(FLUSH_NIBBLE))),
         };
         OPS[index].fetch_add(1, Relaxed);
         if index == 0 {
             return;
         }
         match nibble {
-            Some(nibble) if ORDER_LEN.load(Relaxed) < ORDER_MAX => {
-                ORDER.store(ORDER.load(Relaxed) << 4 | nibble, Relaxed);
-                ORDER_LEN.fetch_add(1, Relaxed);
+            // A continued case-39 data run adds no nibble.
+            Some(None) => {}
+            Some(Some(nibble)) if ORDER_LEN.load(Relaxed) < ORDER_MAX => {
+                #[cfg(not(feature = "test-volume-dest-export"))]
+                {
+                    ORDER_LEN.fetch_add(1, Relaxed);
+                    ORDER.store(ORDER.load(Relaxed) << 4 | nibble, Relaxed);
+                }
+                #[cfg(feature = "test-volume-dest-export")]
+                export::push(nibble, ORDER_LEN.fetch_add(1, Relaxed));
             }
             _ => {
                 ORDER_BAD.store(1, Relaxed);
@@ -1010,7 +1038,17 @@ mod dest_test {
         }
     }
 
+    /// A write's order nibble: a catalog sector 0-7, nothing else; `None`
+    /// is refused.
+    #[cfg(not(feature = "test-volume-dest-export"))]
+    fn write_nibble(relative: u64) -> Option<Option<u64>> {
+        (relative < 8).then_some(Some(relative))
+    }
+    #[cfg(feature = "test-volume-dest-export")]
+    use export::write_nibble;
+
     /// SG4: only the granted SEND handles, and never an attached handle.
+    #[cfg(not(feature = "test-volume-dest-export"))]
     pub(super) fn sent(slot: usize, handle: u64, message: &Message) {
         if slot == 0 || handle != SENDS[slot - 1].load(Relaxed) {
             fail(b"DEST_SEND_HANDLE");
@@ -1038,7 +1076,7 @@ mod dest_test {
 
     /// TEST gate only: the service exits after the dialog. Closed keeps the
     /// dialog alive until the service has handled both post-loss requests.
-    pub(super) fn gates(_s: &State, gates: &mut [u64; 2]) {
+    pub(super) fn gates(_s: &State, gates: &mut [u64; super::APPS]) {
         #[cfg(feature = "test-volume-dest-format-revoke")]
         {
             if runtime().apps[1].exited {
@@ -1084,10 +1122,18 @@ mod dest_test {
         }
         #[cfg(not(any(
             feature = "test-volume-dest-format-revoke",
-            feature = "test-volume-dest-format-closed"
+            feature = "test-volume-dest-format-closed",
+            feature = "test-volume-dest-export"
         )))]
         {
             *gates = [u64::from(runtime().apps[1].exited), 0];
+        }
+        // Case 39: the dialog waits for the portal's exit, the service for
+        // the dialog's; the portal needs no gate.
+        #[cfg(feature = "test-volume-dest-export")]
+        {
+            let apps = &runtime().apps;
+            *gates = [u64::from(apps[1].exited), u64::from(apps[2].exited), 0];
         }
     }
 
@@ -1111,10 +1157,15 @@ mod dest_test {
                 print_number(b"VOLUME:DEST:DIALOG_FAILURE:", DRIVER[3].load(Relaxed));
             }
         }
+        #[cfg(feature = "test-volume-dest-export")]
+        if slot == 3 {
+            export::snapshot(s);
+        }
     }
 
     /// Kernel-side invariants: every disk-1 operation is the service's, disk 0
     /// saw no write or flush, the order fit, and each side sent at least once.
+    #[cfg(not(feature = "test-volume-dest-export"))]
     pub(super) fn io_ok(r: &Runtime) -> bool {
         let ops = OPS.each_ref().map(|op| op.load(Relaxed));
         let replies = REPLIES.each_ref().map(|n| n.load(Relaxed));
@@ -1279,6 +1330,470 @@ mod dest_test {
                 print_number(label, value);
             }
         }
+        #[cfg(feature = "test-volume-dest-export")]
+        export::report();
+    }
+
+    /// S09 R5 dest-export (S09-DESTINATION-SERVICE.md 4.3, 7; kernel case 39).
+    /// The service owns the control endpoint and three operation lanes and
+    /// holds RECV on each; the dialog holds SEND on control and
+    /// SEND|TRANSFER|REVOKE on each lane; the dialog owns the control reply
+    /// endpoint and the portal (slot 3) its reply endpoint and the
+    /// dialog-to-portal endpoint, each with one SEND for the other side. The
+    /// 4.1/4.2 exception: the portal alone holds SEND on the volume service's
+    /// domain-0 ingress and RECV on its own volume reply endpoint, while the
+    /// volume service holds BLOCK_READ only. Nothing else, proven by counts,
+    /// every rights bit and the reach of every process.
+    #[cfg(feature = "test-volume-dest-export")]
+    pub(super) mod export {
+        use super::super::{fail, m4, print_number, put, runtime, word, Runtime, State};
+        use super::{
+            block_mask, endpoint_mask, object, BLOCK, DRIVER, HANDLES, KEY, OPS, ORDER, ORDER_BAD,
+        };
+        use capability_core::{
+            BlockScope, Engine, Message, BLOCK_READ, RECV, REVOKE, SEND, TRANSFER,
+        };
+        use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+        use kernel_core::dest_scope;
+
+        /// The dialog's rights on each operation lane (4.3).
+        const LANE: u64 = SEND | TRANSFER | REVOKE;
+        /// destination_core::DATA_START: the first extent sector.
+        const DATA_START: u64 = 16;
+        /// The order nibble of one contiguous data run.
+        const DATA_NIBBLE: u64 = 0xD;
+
+        /// Order nibbles 17-32.
+        static ORDER2: AtomicU64 = AtomicU64::new(0);
+        static DATA_NEXT: AtomicU64 = AtomicU64::new(DATA_START);
+        static DATA_OPEN: AtomicU64 = AtomicU64::new(0);
+        /// Service SEND: control reply, portal reply.
+        static SERVICE_SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
+        /// Dialog SEND: control, hand-over; its lane-1 handle.
+        static DIALOG_SENDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
+        static DIALOG_LANE: AtomicU64 = AtomicU64::new(u64::MAX);
+        static LANE_OBJECT: AtomicU64 = AtomicU64::new(u64::MAX);
+        /// Portal: volume ingress SEND, volume reply RECV, hand-over RECV,
+        /// and the lane handle it received (MAX until then).
+        static PORTAL: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
+        #[cfg(feature = "test-volume-dest-export-red")]
+        static RED: AtomicU64 = AtomicU64::new(u64::MAX);
+        /// Service control replies, service portal replies, dialog control
+        /// sends, hand-overs, portal lane sends, portal volume sends.
+        static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+        /// Portal words 600, 608, 616, 648.
+        static REPORT: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+        /// Rights masks of the 4.3 handles beyond HANDLES, then the portal's
+        /// handle count and its received lane mask.
+        static MASKS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
+        /// Dialog and portal PIDs, for the hand-over check.
+        static PIDS: [AtomicU64; 2] = [const { AtomicU64::new(u64::MAX) }; 2];
+
+        /// The volume endpoints: domain 0 is the portal's (the only process
+        /// with SEND on the ingress and RECV on the reply endpoint, which it
+        /// owns); domain 1 stays the service's own, as in case 34.
+        pub(in super::super) fn volume_endpoints(
+            e: &mut Engine,
+            service: u64,
+            [_dialog, portal]: [u64; 2],
+            r: &mut Runtime,
+        ) {
+            let ingress = e.create_endpoint(service).unwrap();
+            let reply = e.create_endpoint(portal).unwrap();
+            PORTAL[0].store(
+                e.bootstrap_delegate(service, ingress, portal, SEND)
+                    .unwrap(),
+                Relaxed,
+            );
+            // RED control only: the exception widened to the dialog, which
+            // the reach check below must refuse (DEST_ESCAPE).
+            #[cfg(feature = "test-volume-dest-export-red")]
+            RED.store(
+                e.bootstrap_delegate(service, ingress, _dialog, SEND)
+                    .unwrap(),
+                Relaxed,
+            );
+            r.roots[0] = e.derive(service, ingress, RECV).unwrap();
+            r.replies[0] = e.bootstrap_delegate(portal, reply, service, SEND).unwrap();
+            PORTAL[1].store(e.derive(portal, reply, RECV).unwrap(), Relaxed);
+            e.close(service, ingress).unwrap();
+            e.close(portal, reply).unwrap();
+            let ingress = e.create_endpoint(service).unwrap();
+            let reply = e.create_endpoint(service).unwrap();
+            r.roots[1] = e.derive(service, ingress, RECV).unwrap();
+            r.replies[1] = e.derive(service, reply, SEND).unwrap();
+            e.close(service, ingress).unwrap();
+            e.close(service, reply).unwrap();
+        }
+
+        /// An endpoint `owner` creates: its RECV and one SEND for `sender`.
+        fn owned(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
+            let endpoint = e.create_endpoint(owner).unwrap();
+            let recv = e.derive(owner, endpoint, RECV).unwrap();
+            let send = e.bootstrap_delegate(owner, endpoint, sender, SEND).unwrap();
+            e.close(owner, endpoint).unwrap();
+            (recv, send)
+        }
+
+        pub(in super::super) fn grant(s: &mut State, e: &mut Engine, volume: [u64; 5]) {
+            let pids = [0, 1, 2, 3].map(|slot| s.processes[slot].pid);
+            let [owner, service, dialog, portal] = pids;
+            let usage = |e: &Engine| pids.map(|pid| e.process_usage(pid).unwrap().handles);
+            let (before, held) = (e.stats(), usage(e));
+            let scope = BlockScope {
+                device: dest_scope::DEVICE,
+                first_sector: dest_scope::absolute(0, dest_scope::SECTORS)
+                    .unwrap_or_else(|| fail(b"DEST_SCOPE")),
+                sector_count: dest_scope::SECTORS,
+            };
+            match runtime().lanes[1].device.as_ref() {
+                Some(d) if scope.first_sector + scope.sector_count < d.capacity => {}
+                _ => fail(b"DEST_SCOPE"),
+            }
+            let block = e
+                .create_block_device_with_rights(service, scope, BLOCK)
+                .unwrap();
+            // Lane 0 is control (dialog SEND); lanes 1-3 carry operations.
+            let mut service_recv = [0; 4];
+            let mut dialog_lanes = [0; 4];
+            for lane in 0..4 {
+                let endpoint = e.create_endpoint(service).unwrap();
+                service_recv[lane] = e.derive(service, endpoint, RECV).unwrap();
+                let rights = if lane == 0 { SEND } else { LANE };
+                dialog_lanes[lane] = e
+                    .bootstrap_delegate(service, endpoint, dialog, rights)
+                    .unwrap();
+                e.close(service, endpoint).unwrap();
+            }
+            let (dialog_recv, service_control) = owned(e, dialog, service);
+            let (portal_recv, service_portal) = owned(e, portal, service);
+            let (portal_hand, dialog_hand) = owned(e, portal, dialog);
+            let masks = [
+                block_mask(e, service, block),
+                endpoint_mask(e, service, service_recv[0]),
+                endpoint_mask(e, service, service_control),
+                endpoint_mask(e, dialog, dialog_lanes[0]),
+                endpoint_mask(e, dialog, dialog_recv),
+            ];
+            let more = [
+                endpoint_mask(e, service, service_recv[1]),
+                endpoint_mask(e, service, service_recv[2]),
+                endpoint_mask(e, service, service_recv[3]),
+                endpoint_mask(e, service, service_portal),
+                endpoint_mask(e, dialog, dialog_lanes[1]),
+                endpoint_mask(e, dialog, dialog_lanes[2]),
+                endpoint_mask(e, dialog, dialog_lanes[3]),
+                endpoint_mask(e, dialog, dialog_hand),
+                endpoint_mask(e, portal, portal_recv),
+                endpoint_mask(e, portal, portal_hand),
+                endpoint_mask(e, portal, PORTAL[0].load(Relaxed)),
+                endpoint_mask(e, portal, PORTAL[1].load(Relaxed)),
+                block_mask(e, owner, volume[4]),
+            ];
+            if masks != [BLOCK, RECV, SEND, SEND, RECV]
+                || more
+                    != [
+                        RECV, RECV, RECV, SEND, LANE, LANE, LANE, SEND, RECV, RECV, SEND, RECV,
+                        BLOCK_READ,
+                    ]
+            {
+                fail(b"DEST_HANDLE_RIGHTS");
+            }
+            let auth = e.check_block(service, block, BLOCK).unwrap();
+            if auth.scope() != scope {
+                fail(b"DEST_SCOPE");
+            }
+            // One object per endpoint, reached by exactly its two sides.
+            let lanes = [0, 1, 2, 3].map(|lane| object(e, service, service_recv[lane]));
+            let pairs = [
+                (lanes[0], object(e, dialog, dialog_lanes[0])),
+                (lanes[1], object(e, dialog, dialog_lanes[1])),
+                (lanes[2], object(e, dialog, dialog_lanes[2])),
+                (lanes[3], object(e, dialog, dialog_lanes[3])),
+                (
+                    object(e, dialog, dialog_recv),
+                    object(e, service, service_control),
+                ),
+                (
+                    object(e, portal, portal_recv),
+                    object(e, service, service_portal),
+                ),
+                (
+                    object(e, portal, portal_hand),
+                    object(e, dialog, dialog_hand),
+                ),
+                (
+                    object(e, owner, volume[0]),
+                    object(e, portal, PORTAL[0].load(Relaxed)),
+                ),
+                (
+                    object(e, portal, PORTAL[1].load(Relaxed)),
+                    object(e, owner, volume[2]),
+                ),
+            ];
+            for (index, (a, b)) in pairs.iter().enumerate() {
+                if a.is_none() || a != b || pairs[..index].iter().any(|(c, _)| c == a) {
+                    fail(b"DEST_ENDPOINTS");
+                }
+            }
+            // Who may reach which object, as [owner, service, dialog, portal];
+            // every other (process, handle value) pair must miss it.
+            const OWNER: [bool; 4] = [true, false, false, false];
+            const SERVICE_DIALOG: [bool; 4] = [false, true, true, false];
+            let guarded = [
+                (object(e, service, block), [false, true, false, false]),
+                (pairs[0].0, SERVICE_DIALOG),
+                (pairs[1].0, SERVICE_DIALOG),
+                (pairs[2].0, SERVICE_DIALOG),
+                (pairs[3].0, SERVICE_DIALOG),
+                (pairs[4].0, SERVICE_DIALOG),
+                (pairs[5].0, [false, true, false, true]),
+                (pairs[6].0, [false, false, true, true]),
+                (pairs[7].0, [true, false, false, true]),
+                (pairs[8].0, [true, false, false, true]),
+                (object(e, owner, volume[1]), OWNER),
+                (object(e, owner, volume[3]), OWNER),
+                (object(e, owner, volume[4]), OWNER),
+            ];
+            let values = [
+                block,
+                service_recv[0],
+                service_recv[1],
+                service_recv[2],
+                service_recv[3],
+                service_control,
+                service_portal,
+                dialog_lanes[0],
+                dialog_lanes[1],
+                dialog_lanes[2],
+                dialog_lanes[3],
+                dialog_recv,
+                dialog_hand,
+                portal_recv,
+                portal_hand,
+                PORTAL[0].load(Relaxed),
+                PORTAL[1].load(Relaxed),
+                volume[0],
+                volume[1],
+                volume[2],
+                volume[3],
+                volume[4],
+                #[cfg(feature = "test-volume-dest-export-red")]
+                RED.load(Relaxed),
+            ];
+            let mut refused = 0;
+            for (index, pid) in pids.into_iter().enumerate() {
+                for value in values {
+                    let reached = object(e, pid, value);
+                    for (target, allowed) in guarded {
+                        if target.is_some() && reached == target && !allowed[index] {
+                            fail(b"DEST_ESCAPE");
+                        }
+                    }
+                    refused += u64::from(reached.is_none());
+                }
+            }
+            // SG2: after the originals are closed, exactly one block object,
+            // seven endpoints and fifteen handles were added, and each dest
+            // process holds exactly its 4.3 set (the portal's volume pair
+            // came with the volume endpoints).
+            let after = e.stats();
+            if (after.block_objects, after.endpoints, after.handles)
+                != (
+                    before.block_objects + 1,
+                    before.endpoints + 7,
+                    before.handles + 15,
+                )
+                || usage(e) != [held[0], 7, 6, 4]
+                || held[1..] != [0, 0, 2]
+            {
+                fail(b"DEST_HANDLE_COUNT");
+            }
+            for (slot, value) in masks.into_iter().chain([7, 6, refused]).enumerate() {
+                HANDLES[slot].store(value, Relaxed);
+            }
+            for (slot, value) in more.into_iter().chain([4]).enumerate() {
+                MASKS[slot].store(value, Relaxed);
+            }
+            KEY.store(auth.object_key(), Relaxed);
+            SERVICE_SENDS[0].store(service_control, Relaxed);
+            SERVICE_SENDS[1].store(service_portal, Relaxed);
+            DIALOG_SENDS[0].store(dialog_lanes[0], Relaxed);
+            DIALOG_SENDS[1].store(dialog_hand, Relaxed);
+            DIALOG_LANE.store(dialog_lanes[1], Relaxed);
+            LANE_OBJECT.store(lanes[1].unwrap(), Relaxed);
+            PORTAL[2].store(portal_hand, Relaxed);
+            PIDS[0].store(dialog, Relaxed);
+            PIDS[1].store(portal, Relaxed);
+            // The volume service serves domain 0 for the portal alone.
+            put(s, 0, 160, portal);
+            for (offset, value) in [
+                (48, block),
+                (56, service_recv[0]),
+                (64, service_control),
+                (72, service_portal),
+                (80, service_recv[1]),
+                (88, service_recv[2]),
+                (96, service_recv[3]),
+                (160, portal),
+            ] {
+                put(s, 1, offset, value);
+            }
+            for (offset, value) in [
+                (56, dialog_recv),
+                (64, dialog_lanes[0]),
+                (72, dialog_hand),
+                (80, dialog_lanes[1]),
+                (176, service),
+            ] {
+                put(s, 2, offset, value);
+            }
+            for (offset, value) in [
+                (56, portal_recv),
+                (64, portal_hand),
+                (72, PORTAL[0].load(Relaxed)),
+                (80, PORTAL[1].load(Relaxed)),
+                (160, dialog),
+                (168, service),
+                (176, owner),
+            ] {
+                put(s, 3, offset, value);
+            }
+        }
+
+        /// SG4: each process sends only on its granted SEND handles; the one
+        /// handle in flight is the dialog's single hand-over of SEND on lane 1.
+        pub(in super::super) fn sent(slot: usize, handle: u64, message: &Message) {
+            let counter = match slot {
+                1 if handle == SERVICE_SENDS[0].load(Relaxed) => 0,
+                1 if handle == SERVICE_SENDS[1].load(Relaxed) => 1,
+                2 if handle == DIALOG_SENDS[0].load(Relaxed) => 2,
+                2 if handle == DIALOG_SENDS[1].load(Relaxed) => 3,
+                3 if handle == PORTAL[3].load(Relaxed) => 4,
+                3 if handle == PORTAL[0].load(Relaxed) => 5,
+                _ => fail(b"DEST_SEND_HANDLE"),
+            };
+            let handover = message.cap_count == 1
+                && message.caps[0].handle == DIALOG_LANE.load(Relaxed)
+                && message.caps[0].rights == SEND;
+            if (counter == 3) != (message.cap_count != 0)
+                || counter == 3 && (!handover || COUNTS[3].load(Relaxed) != 0)
+            {
+                fail(b"DEST_CAP_ATTACHED");
+            }
+            COUNTS[counter].fetch_add(1, Relaxed);
+        }
+
+        /// The portal's received lane handle is SEND only, on lane 1's object.
+        pub(in super::super) fn received(slot: usize, handle: u64, message: &Message) {
+            if message.cap_count == 0 {
+                return;
+            }
+            let e = m4::engine();
+            let (cap, portal) = (message.caps[0].handle, PIDS[1].load(Relaxed));
+            let mask = endpoint_mask(e, portal, cap);
+            if slot != 3
+                || handle != PORTAL[2].load(Relaxed)
+                || message.cap_count != 1
+                || message.sender_pid != PIDS[0].load(Relaxed)
+                || PORTAL[3].load(Relaxed) != u64::MAX
+                || mask != SEND
+                || object(e, portal, cap) != Some(LANE_OBJECT.load(Relaxed))
+            {
+                fail(b"DEST_CAP_RECEIVED");
+            }
+            MASKS[14].store(mask, Relaxed);
+            PORTAL[3].store(cap, Relaxed);
+        }
+
+        /// Order of a write: catalog sectors 0-7, then one nibble for each
+        /// contiguous data run from DATA_START (a run continues only while no
+        /// other nibble came between); `None` is refused.
+        pub(super) fn write_nibble(relative: u64) -> Option<Option<u64>> {
+            if relative < 8 {
+                return Some(Some(relative));
+            }
+            let next = DATA_NEXT.load(Relaxed);
+            if relative != next || next != DATA_START && DATA_OPEN.load(Relaxed) == 0 {
+                return None;
+            }
+            DATA_NEXT.store(next + 1, Relaxed);
+            Some((next == DATA_START).then_some(DATA_NIBBLE))
+        }
+
+        pub(super) fn push(nibble: u64, length: u64) {
+            let word = if length < 16 { &ORDER } else { &ORDER2 };
+            word.store(word.load(Relaxed) << 4 | nibble, Relaxed);
+            DATA_OPEN.store(u64::from(nibble == DATA_NIBBLE), Relaxed);
+        }
+
+        pub(super) fn snapshot(s: &State) {
+            for (index, offset) in [600, 608, 616, 648].into_iter().enumerate() {
+                REPORT[index].store(word(s, 3, offset), Relaxed);
+            }
+            if REPORT[3].load(Relaxed) != 0 {
+                print_number(b"VOLUME:DEST:PORTAL_FAILURE:", REPORT[3].load(Relaxed));
+            }
+        }
+
+        /// Every disk-1 operation is the service's, disk 0 saw no write or
+        /// flush, the order fit, and every exchange was answered: control
+        /// requests by control replies, lane requests by portal replies.
+        pub(in super::super) fn io_ok(r: &Runtime) -> bool {
+            let ops = OPS.each_ref().map(|op| op.load(Relaxed));
+            let counts = COUNTS.each_ref().map(|n| n.load(Relaxed));
+            r.device_ops[1] == ops
+                && r.device_ops[0][1..] == [0, 0]
+                && ORDER_BAD.load(Relaxed) == 0
+                && counts[0] == 5
+                && counts[2] == 5
+                && counts[3] == 1
+                && counts[1] == counts[4]
+                && counts[4] >= 3
+                && counts[5] != 0
+                && PORTAL[3].load(Relaxed) != u64::MAX
+                && DRIVER[3].load(Relaxed) == 0
+                && REPORT[3].load(Relaxed) == 0
+        }
+
+        pub(super) fn report() {
+            let counts = COUNTS.each_ref().map(|n| n.load(Relaxed));
+            let masks = MASKS.each_ref().map(|n| n.load(Relaxed));
+            let portal = REPORT.each_ref().map(|n| n.load(Relaxed));
+            for (label, value) in [
+                (&b"DEST:IO:ORDER2="[..], ORDER2.load(Relaxed)),
+                (
+                    b"DEST:IO:DATA_SECTORS=",
+                    DATA_NEXT.load(Relaxed) - DATA_START,
+                ),
+                (b"DEST:IO:SERVICE_REPLIES=", counts[0]),
+                (b"DEST:IO:PORTAL_REPLIES=", counts[1]),
+                (b"DEST:IO:DIALOG_SENDS=", counts[2]),
+                (b"DEST:IO:HANDOVERS=", counts[3]),
+                (b"DEST:IO:PORTAL_LANE_SENDS=", counts[4]),
+                (b"DEST:IO:PORTAL_VOLUME_SENDS=", counts[5]),
+                (b"DEST:HANDLES:SERVICE:LANE1=", masks[0]),
+                (b"DEST:HANDLES:SERVICE:LANE2=", masks[1]),
+                (b"DEST:HANDLES:SERVICE:LANE3=", masks[2]),
+                (b"DEST:HANDLES:SERVICE:PORTAL_REPLY=", masks[3]),
+                (b"DEST:HANDLES:DRIVER:LANE1=", masks[4]),
+                (b"DEST:HANDLES:DRIVER:LANE2=", masks[5]),
+                (b"DEST:HANDLES:DRIVER:LANE3=", masks[6]),
+                (b"DEST:HANDLES:DRIVER:HANDOVER=", masks[7]),
+                (b"DEST:HANDLES:PORTAL:REPLY=", masks[8]),
+                (b"DEST:HANDLES:PORTAL:HANDOVER=", masks[9]),
+                (b"DEST:HANDLES:PORTAL:VOLUME_SEND=", masks[10]),
+                (b"DEST:HANDLES:PORTAL:VOLUME_REPLY=", masks[11]),
+                (b"DEST:HANDLES:VOLUME:BLOCK=", masks[12]),
+                (b"DEST:HANDLES:PORTAL:COUNT=", masks[13]),
+                (b"DEST:HANDLES:PORTAL:LANE=", masks[14]),
+                (b"DEST:EXPORT:ENTRY=", portal[0]),
+                (b"DEST:EXPORT:LENGTH=", portal[1]),
+                (b"DEST:EXPORT:TRAILER=", portal[2]),
+            ] {
+                print_number(label, value);
+            }
+        }
     }
 }
 
@@ -1318,6 +1833,17 @@ compile_error!("dest-format red, revoke and closed are separate TEST boots");
     )
 ))]
 compile_error!("dest-grant-once is a separate TEST boot");
+
+#[cfg(all(
+    feature = "test-volume-dest-export",
+    any(
+        feature = "test-volume-dest-format-red",
+        feature = "test-volume-dest-format-revoke",
+        feature = "test-volume-dest-format-closed",
+        feature = "test-volume-dest-grant-once"
+    )
+))]
+compile_error!("dest-export is a separate TEST boot");
 
 #[cfg(all(
     feature = "test-volume-k5",
@@ -1409,6 +1935,9 @@ fn case() -> u64 {
         // Native case 37 for wire opcode SEARCH (24): A's app in both slots
         // (VOLUME-CONTENT-SEARCH.md); results judged by tools/run_search.py.
         37
+    } else if cfg!(feature = "test-volume-dest-export") {
+        // S09 R5 dest-export: dest-format, then the portal's sealed export.
+        39
     } else if cfg!(feature = "test-volume-dest-grant-once") {
         // S09 R5 N32: the dest-format flow, then the post-exit grant census.
         38
@@ -1427,7 +1956,7 @@ fn read_only() -> bool {
 /// export) writes only the archive range: the device stays writable, but the
 /// volume service receives READ alone.
 fn service_read_only() -> bool {
-    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36 | 38)
+    read_only() || matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 34..=36 | 38 | 39)
 }
 /// Portal flow for word 112: the archive-device cases reuse the device-0
 /// flows (the portal addresses its scope relatively); absent (15) and the
@@ -1455,7 +1984,7 @@ fn archive_case() -> bool {
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38 | 39)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -1492,6 +2021,7 @@ fn marker() -> &'static [u8] {
         36 => b"DEST:CASE:dest-format-closed:PASS\n",
         37 => b"VOLUME:CASE:SEARCH:PASS\n",
         38 => b"DEST:CASE:dest-grant-once:PASS\n",
+        39 => b"DEST:CASE:dest-export:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -1714,19 +2244,25 @@ fn releasable_frames(s: &State) -> usize {
 }
 
 pub fn manifest(s: &mut State) {
-    if s.amount != 3 {
+    if s.amount != SLOTS {
         fail(b"PROCESS_COUNT");
     }
     let e = m4::engine();
-    for slot in 0..3 {
+    for slot in 0..SLOTS {
         e.register(s.processes[slot].pid).unwrap();
     }
     let service = s.processes[0].pid;
     let clients = [s.processes[1].pid, s.processes[2].pid];
     let r = runtime();
     // S09 R5 case 34: no dest process may reach the volume service (SG3).
-    #[cfg(feature = "test-volume-dest-format")]
+    #[cfg(all(
+        feature = "test-volume-dest-format",
+        not(feature = "test-volume-dest-export")
+    ))]
     dest_test::volume_endpoints(e, service, r);
+    // Case 39: the 4.1/4.2 exception, domain 0 for the portal alone.
+    #[cfg(feature = "test-volume-dest-export")]
+    dest_test::export::volume_endpoints(e, service, [s.processes[2].pid, s.processes[3].pid], r);
     #[cfg(not(feature = "test-volume-dest-format"))]
     for (domain, client) in clients.into_iter().enumerate() {
         let ingress = e.create_endpoint(service).unwrap();
@@ -1758,7 +2294,7 @@ pub fn manifest(s: &mut State) {
             rights,
         )
         .unwrap();
-    for slot in 0..3 {
+    for slot in 0..SLOTS {
         for (offset, value) in [
             (0, slot as u64),
             (32, 1),
@@ -1810,8 +2346,17 @@ pub fn manifest(s: &mut State) {
     if archive_case() {
         archive_grant(s, e, service, clients, block);
     }
-    #[cfg(feature = "test-volume-dest-format")]
+    #[cfg(all(
+        feature = "test-volume-dest-format",
+        not(feature = "test-volume-dest-export")
+    ))]
     dest_test::grant(
+        s,
+        e,
+        [r.roots[0], r.roots[1], r.replies[0], r.replies[1], block],
+    );
+    #[cfg(feature = "test-volume-dest-export")]
+    dest_test::export::grant(
         s,
         e,
         [r.roots[0], r.roots[1], r.replies[0], r.replies[1], block],
@@ -2555,9 +3100,16 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
 }
 
 pub fn sent(_s: &State, slot: usize, handle: u64, _message: &Message) {
-    #[cfg(feature = "test-volume-dest-format")]
+    #[cfg(all(
+        feature = "test-volume-dest-format",
+        not(feature = "test-volume-dest-export")
+    ))]
     if slot > 0 {
         return dest_test::sent(slot, handle, _message);
+    }
+    #[cfg(feature = "test-volume-dest-export")]
+    if slot > 0 {
+        return dest_test::export::sent(slot, handle, _message);
     }
     let r = runtime();
     if slot == 0 {
@@ -2569,7 +3121,11 @@ pub fn sent(_s: &State, slot: usize, handle: u64, _message: &Message) {
         r.requests[slot - 1] += 1;
     }
 }
-pub fn received(_s: &State, _slot: usize, _handle: u64, _message: &Message) {}
+pub fn received(_s: &State, _slot: usize, _handle: u64, _message: &Message) {
+    // Case 39: only the portal's one hand-over may carry a handle (4.3).
+    #[cfg(feature = "test-volume-dest-export")]
+    dest_test::export::received(_slot, _handle, _message);
+}
 pub fn cap_event(_slot: usize, _number: u64) {}
 
 fn snapshot(s: &State, slot: usize) {
@@ -2623,16 +3179,16 @@ fn barriers(s: &State) {
     // Fixture-only ordering of the quota/full phases, and in the S09 archive
     // cases of slot 2 after the portal's archive I/O. Gates carry no
     // authority: the service still authorizes every request by endpoint.
-    for slot in 1..3 {
+    for slot in 1..SLOTS {
         if s.processes[slot].status != Status::Dead {
             runtime().apps[slot - 1].phase = word(s, slot, 456);
         }
     }
     let r = runtime();
     let (a, b) = (r.apps[0].phase, r.apps[1].phase);
-    let mut gates = [0u64; 2];
+    let mut gates = [0u64; APPS];
     if a >= 1 && b >= 1 {
-        gates = [1, 1];
+        gates[..2].fill(1);
     }
     if a >= 2 && gates[1] >= 1 {
         gates[1] = 2;
@@ -2647,7 +3203,7 @@ fn barriers(s: &State) {
     k5_test::gates(&mut gates);
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::gates(s, &mut gates);
-    for slot in 1..3 {
+    for slot in 1..SLOTS {
         if s.processes[slot].status != Status::Dead {
             put(s, slot, 464, gates[slot - 1]);
         }
@@ -2661,7 +3217,7 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
         fail(b"USER_OR_PROTOCOL");
     }
     if s.ticks >= RUN_TICKS {
-        for slot in 1..3 {
+        for slot in 1..SLOTS {
             if s.processes[slot].status != Status::Dead {
                 print_number(b"VOLUME:APP_SLOT:", slot as u64);
                 print_number(b"VOLUME:APP_PHASE:", word(s, slot, 456));
@@ -2814,7 +3370,9 @@ fn finish(s: &mut State) -> ! {
             fail(b"ARCHIVE_IO");
         }
         // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
-        if !matches!(case(), 34..=36 | 38) && r.app_device_denials.iter().any(|count| *count == 0) {
+        if !matches!(case(), 34..=36 | 38 | 39)
+            && r.app_device_denials.iter().any(|count| *count == 0)
+        {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");
         }
     }
@@ -2856,7 +3414,8 @@ fn finish(s: &mut State) -> ! {
         fail(b"L2_RESULT");
     }
     serial::write(b"VOLUME:READY\n");
-    for (index, app) in r.apps.iter().enumerate() {
+    // The A and B lines cover slots 1 and 2; case 39's portal reports its own.
+    for (index, app) in r.apps.iter().take(2).enumerate() {
         let prefix: [&[u8]; 6] = if index == 0 {
             [
                 b"VOLUME:A:DOCS:",
@@ -2964,11 +3523,15 @@ fn finish(s: &mut State) -> ! {
     k5_test::report(r);
     print_number(
         b"VOLUME:APP_DEVICE_DENIALS:",
-        r.app_device_denials[0] + r.app_device_denials[1],
+        r.app_device_denials.iter().sum::<u64>(),
     );
     #[cfg(feature = "test-volume-dest-format")]
     {
-        if !dest_test::io_ok(r) {
+        #[cfg(not(feature = "test-volume-dest-export"))]
+        let io = dest_test::io_ok(r);
+        #[cfg(feature = "test-volume-dest-export")]
+        let io = dest_test::export::io_ok(r);
+        if !io {
             fail(b"DEST_IO");
         }
         dest_test::report();

@@ -33,7 +33,7 @@ M6b-v1 volume is rejected and not migrated. Suites share build outputs: run
 them one after another. The last command restores the M6c build after the gate
 has checked the ordinary M1 boot; this is not an additional VM run.
 
-The current M6c/M6d gate comprises **35 groups / 31 VM invocations**; the separate
+The current M6c/M6d gate comprises **41 groups / 37 VM invocations**; the separate
 M6b regression comprises **18 groups / 14 VM invocations**. Recorded results,
 source binding and archives: [M6D-ACCEPTANCE.md](verification/M6D-ACCEPTANCE.md)
 for the original Linux run and

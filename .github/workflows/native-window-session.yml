@@ -1077,6 +1077,12 @@ jobs:
           sbom="$RUNNER_TEMP/image-sbom.cdx.json"
           python3 -B tools/image_sbom.py --manifest "$NOS_BUILD_DIR/manifest.json" --esp "$NOS_BUILD_DIR/esp" --output "$sbom"
           echo "image SBOM sha256 $(sha256sum "$sbom" | cut -d' ' -f1)" | tee "$CI_EVIDENCE_DIR/image-sbom-digest.txt"
+      - name: Orbital release-input check of the product image
+        if: ${{ success() }}
+        # ADR-ORBITAL-V2-DESIGN-INTEGRITY-20261217: every ELF of both normal product images, bound by
+        # SHA-256 to its cargo dep-info, must not compile a legacy record or the competing shell beyond
+        # the shrinking "release-input" baseline. Fail-closed in every event.
+        run: python3 -B -I tools/check_orbital_integrity.py --release-manifest "$NOS_BUILD_DIR/manifest.json" --target-dir "$NOS_TARGET_DIR" | tee "$CI_EVIDENCE_DIR/orbital-release-input.txt"
       - name: Allow unprivileged user namespaces for the network boot smoke
         if: ${{ success() && matrix.scale == 1 }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04

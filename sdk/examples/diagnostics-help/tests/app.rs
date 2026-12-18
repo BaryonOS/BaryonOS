@@ -542,8 +542,8 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
                 (24 * scale, (176 - 24) * scale),
                 hint,
                 font,
-                theme::MATERIAAL.surface,
-                theme::MATERIAAL.muted,
+                theme::ORBITAAL_DARK.surface,
+                theme::ORBITAAL_DARK.muted,
             );
         }
     }
@@ -573,8 +573,8 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
                     scale,
                     (24, row_y + 7),
                     item.title,
-                    theme::MATERIAAL.accent_soft,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.accent_soft,
+                    theme::ORBITAAL_DARK.text,
                 );
                 app.input(mouse(40 + 40 * scale, 20 + (row_y + 10) * scale, false))
                     .unwrap();
@@ -587,8 +587,8 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
                     scale,
                     (24, row_y + 7),
                     item.title,
-                    theme::MATERIAAL.accent_soft,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.accent_soft,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
             // Footer pixels are never a hidden topic's hit target.
@@ -646,8 +646,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                         scale,
                         (24, 112 + row as u32 * 24),
                         line,
-                        theme::MATERIAAL.background,
-                        theme::MATERIAAL.text,
+                        theme::ORBITAAL_DARK.background,
+                        theme::ORBITAAL_DARK.text,
                     );
                 }
             }
@@ -676,8 +676,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (24, 112 + row as u32 * 24),
                     line,
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
             let entries: Vec<_> = (1..=8)
@@ -692,8 +692,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (24, 112),
                     &sequence.to_string(),
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.muted,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.muted,
                 );
                 visible_text(
                     &app,
@@ -701,8 +701,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (96, 112),
                     "Info",
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
         }
@@ -798,7 +798,7 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
             .unwrap();
         assert_eq!(
             pixels[((y % 8) * 32 + x % 32) as usize],
-            theme::MATERIAAL.accent
+            theme::ORBITAAL_DARK.accent
         );
         let check_page = |app: &App, labels: [&str; 2]| {
             for (row, label) in labels.into_iter().enumerate() {
@@ -808,8 +808,8 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                     s,
                     (24, 71 + row as u32 * 28),
                     label,
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
         };

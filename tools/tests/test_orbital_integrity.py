@@ -1,7 +1,12 @@
 """Orbital Design Integrity Gate: synthetic trees only, plus the real tree against its baseline."""
 from pathlib import Path
+import hashlib
+import io
+import json
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_orbital_integrity as gate
@@ -72,6 +77,63 @@ class Ratchet(unittest.TestCase):
     def test_update_never_raises_an_entry(self):
         self.assertEqual(gate.lowered({"native-colour": {"a.rs": 9, "new.rs": 2}}, self.BASE),
                          {"native-colour": {"a.rs": 3}})
+
+
+class Release(unittest.TestCase):
+    """--release-manifest: synthetic manifests and cargo dep-info, bound by SHA-256."""
+    RAW = str(gate.ROOT / "sdk/examples/calculator/src/../../../../ui/native/src/../../prototype/tokens.css")
+
+    def image(self, inputs, profile="native-window-session-net", bytes_on_disk=None):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        elves = {"loader": ("x86_64-unknown-uefi", "os-loader.efi", [str(gate.ROOT / "boot/loader/src/main.rs")]),
+                 "kernel": ("x86_64-unknown-none", "os-kernel", [str(gate.ROOT / "kernel/src/main.rs")]),
+                 **{name: (f"materiaal-x/x86_64-unknown-none", name, deps) for name, deps in inputs.items()}}
+        manifest = {"schema_version": 1, "kernel_feature": profile, "materiaal": {"apps": []}}
+        for name, (triple, output, deps) in elves.items():
+            release = target / triple / "release"
+            release.mkdir(parents=True, exist_ok=True)
+            data = name.encode()
+            (release / output).write_bytes(data if bytes_on_disk is None else bytes_on_disk)
+            (release / output.removesuffix(".efi")).with_suffix(".d").write_text(
+                f"{release / output}: {' '.join(deps)}\n", encoding="utf-8")
+            record = {"sha256": hashlib.sha256(data).hexdigest()}
+            if name in ("loader", "kernel"):
+                manifest[name] = record
+            else:
+                manifest["materiaal"]["apps"].append({"name": name, **record})
+        path = target / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return path, target
+
+    def test_a_legacy_input_is_found_through_an_unnormalised_dep_info_path(self):
+        found = gate.release_scan(*self.image({"calculator-app": [self.RAW, str(gate.ROOT / "ui/graphics/src/lib.rs")]}))
+        self.assertEqual(found, {"calculator-app": {"ui/prototype/tokens.css": 1}})
+        self.assertEqual(len(gate.compare(found, {})), 1)  # not in the baseline: a reintroduction
+        self.assertEqual(len(gate.compare({}, found)), 1)  # removed but still allowed: a stale baseline
+
+    def test_a_new_legacy_input_fails_against_the_real_baseline(self):
+        manifest, target = self.image({"materiaal-app": [self.RAW, str(gate.ROOT / "sdk/examples/compositor/src/lib.rs")]})
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main(["--release-manifest", str(manifest), "--target-dir", str(target)]), 1)
+        self.assertIn("materiaal-app: sdk/examples/compositor/src/lib.rs: 1 found, baseline allows 0", out.getvalue())
+
+    def test_dep_info_parsing_unescapes_spaces_and_drops_paths_outside_the_repository(self):
+        depinfo = Path(self.enterContext(tempfile.TemporaryDirectory())) / "a.d"
+        depinfo.write_text(f"/out/a: {gate.ROOT}/ui/design/concepts/x\\ y.html /registry/serde/lib.rs\n"
+                           f"{gate.ROOT}/kernel/src/lib.rs:\n", encoding="utf-8")
+        self.assertEqual(gate.dep_inputs(depinfo), {"ui/design/concepts/x y.html"})
+
+    def test_an_elf_without_bound_dep_info_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "no cargo dep-info"):
+            gate.release_scan(*self.image({"calculator-app": [self.RAW]}, bytes_on_disk=b"rebuilt"))
+
+    def test_dep_info_from_another_checkout_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "no file of this checkout"):
+            gate.release_scan(*self.image({"calculator-app": ["/elsewhere/ui/prototype/tokens.css"]}))
+
+    def test_a_test_only_profile_is_refused_not_judged(self):
+        with self.assertRaisesRegex(ValueError, "not a product image"):
+            gate.release_scan(*self.image({"calculator-app": []}, profile="native-system-materiaal"))
 
 
 class RealTree(unittest.TestCase):
