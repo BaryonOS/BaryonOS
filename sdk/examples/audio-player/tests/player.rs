@@ -348,3 +348,26 @@ fn starting_inside_the_clip_still_requires_open_authority() {
         Some(PlayError::Sink(Error::Denied))
     );
 }
+
+#[test]
+fn volume_preserves_signed_extremes_on_retries_and_pads_after_attenuation() {
+    let mock = Mock {
+        submits: [Err(Error::Busy), Ok(())].into(),
+        ..Mock::default()
+    };
+    let samples = [1i16, -1, i16::MIN, i16::MAX, -3, 3];
+    let file = ok_wav(&samples.map(i16::to_le_bytes).concat());
+    let mut p = Player::new_at_frame(mock, &file, 1).unwrap();
+    p.set_volume_percent(50).unwrap();
+    let invalid = Err(PlayError::Sink(Error::Invalid));
+    assert_eq!(p.set_volume_percent(101), invalid);
+    p.play().unwrap();
+    assert_eq!(p.set_volume_percent(0), invalid);
+    let mut expected = [-16384i16, 16383, -1, 1].map(i16::to_le_bytes).concat();
+    expected.resize(PERIOD * Format::FRAME_BYTES, 0);
+    let periods = p.sink().submits();
+    assert_eq!(periods.len(), 2);
+    for period in periods {
+        assert_eq!(period.as_slice(), expected);
+    }
+}

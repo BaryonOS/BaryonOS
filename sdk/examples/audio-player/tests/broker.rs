@@ -481,3 +481,21 @@ fn stat_reports_underruns() {
 fn bootstrap_slot_is_pending() {
     assert_eq!(broker_slot(), Err(Error::NoSys));
 }
+
+#[test]
+fn volume_changes_use_only_pcm_writes_on_the_next_period() {
+    let data = pcm(3 * PERIOD_BYTES);
+    let file = wav(48_000, 2, 16, &data);
+    let mut broker = FakeBroker::default();
+    let mut p = Player::new(BrokerSink::new(&mut broker), &file).unwrap();
+    assert!(p.step().unwrap());
+    p.set_volume_percent(0).unwrap();
+    assert!(p.step().unwrap());
+    p.set_volume_percent(100).unwrap();
+    assert!(!p.step().unwrap());
+    assert_eq!(broker.played[0], data[..PERIOD_BYTES]);
+    assert_eq!(broker.played[1], [0; PERIOD_BYTES]);
+    assert_eq!(broker.played[2], data[2 * PERIOD_BYTES..]);
+    assert_eq!(broker.count(wire::OP_WRITE), 3 * WRITES_PER_PERIOD);
+    assert_eq!(broker.count(wire::OP_COMMIT), 3);
+}
