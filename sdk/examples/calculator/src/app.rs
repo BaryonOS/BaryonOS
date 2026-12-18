@@ -234,7 +234,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                     self.model.focus_gained();
                     self.model.keyboard(key);
                 }
-                Event::Cancel(_) => self.model.cancel_focus(),
+                Event::Cancel(_) => self.cancel_focus(),
                 Event::Appearance { high_contrast } => self.model.system_appearance(high_contrast),
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
@@ -299,7 +299,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 }
                 Ok(AckOutcome::Superseded) => {
                     increment(&mut self.evidence.superseded)?;
-                    self.model.cancel_focus();
+                    self.cancel_focus();
                 }
                 Err(error) => {
                     self.input_failed = true;
@@ -320,9 +320,13 @@ impl<I: Transport, S: Transport> App<I, S> {
         self.input_failed = true;
         self.evidence.ready = false;
         let _ = self.input.close();
-        self.model.cancel_focus();
+        self.cancel_focus();
         increment(&mut self.evidence.errors)?;
         Err(Error::Surface(error))
+    }
+    fn cancel_focus(&mut self) {
+        self.model.cancel_focus();
+        self.want_cursor(CURSOR_DEFAULT);
     }
     fn want_cursor(&mut self, code: u32) {
         if self.cursor.is_some() {
@@ -426,7 +430,12 @@ impl<I: Transport, S: Transport> App<I, S> {
         if !self.surface_failed {
             if let Some(code) = self.cursor {
                 if let Err(error) = self.surface.set_cursor(code) {
-                    return self.surface_failure(error);
+                    // Retire both owners, preserving the original input fault
+                    // unless cleanup itself exhausted the evidence counter.
+                    return match self.surface_failure(error) {
+                        Err(Error::Surface(_)) if input.is_err() => input,
+                        result => result,
+                    };
                 }
             }
         }

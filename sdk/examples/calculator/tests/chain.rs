@@ -105,6 +105,7 @@ struct Host {
     closed: Vec<u64>,
     drop_input: bool,
     drop_cursor: bool,
+    cancel_on_ack: u8,
     drop_blit: bool,
     cursors: Vec<u32>,
     drop_final_blit: bool,
@@ -173,6 +174,7 @@ impl Host {
             closed: vec![],
             drop_input: false,
             drop_cursor: false,
+            cancel_on_ack: 0,
             drop_blit: false,
             cursors: Vec::new(),
             drop_final_blit: false,
@@ -438,6 +440,12 @@ impl Transport for Port {
         if self.1 == 0 && message.tag == iw::TAG {
             let request =
                 Request::decode(&message.data[..message.len as usize], h.input_epoch).unwrap();
+            if request.operation == Operation::Ack && h.cancel_on_ack > 0 {
+                h.cancel_on_ack -= 1;
+                if h.cancel_on_ack == 0 {
+                    h.actor(false, Operation::Focus, 0, 0);
+                }
+            }
             if request.operation == Operation::Ack && h.clipboard_sequence == Some(request.arg0) {
                 h.clipboard_trace.push(ClipboardTrace::AckAttempted);
                 match h.clipboard_fault {
@@ -580,6 +588,55 @@ fn cursor_failure_closes_both_owners_and_a_fresh_binding_can_request_text() {
 }
 
 #[test]
+fn cursor_restore_failure_preserves_the_original_input_error_and_closes_both_owners() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    h.borrow_mut().mouse(
+        geometry().assigned.x + r.x + 8,
+        geometry().assigned.y + r.y + 4,
+        0,
+    );
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1]);
+    let errors = a.evidence().errors;
+    h.borrow_mut().drop_input = true;
+    h.borrow_mut().drop_cursor = true;
+    assert!(matches!(a.step(), Err(Error::Input(_))));
+    assert_eq!(a.evidence().errors, errors + 2);
+    assert!(!a.evidence().ready);
+    assert_closed_pairs(&h.borrow(), h.borrow().pairs);
+}
+
+#[test]
+fn superseded_hover_cannot_publish_text() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().mouse(x, y - 5, 0);
+    finish(&mut a);
+    assert!(h.borrow().cursors.is_empty());
+    // Supersede the fourth offer. Its cancellation arrives in the next step.
+    for key in [0x2a, 0xaa, 0x2a] {
+        h.borrow_mut().key(key);
+    }
+    h.borrow_mut().mouse(x, y, 0);
+    h.borrow_mut().cancel_on_ack = 4;
+    a.step().unwrap();
+    assert_eq!(a.evidence().superseded, 1);
+    assert!(h.borrow().cursors.is_empty());
+    assert!(!a.model().active());
+}
+
+#[test]
 fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() {
     use nieuw_os_calculator::render::{Layout, Viewport};
     let g = geometry();
@@ -614,6 +671,11 @@ fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() 
         finish(&mut a);
     }
     assert_eq!(h.borrow().cursors, [1, 0, 1]);
+    h.borrow_mut().actor(false, Operation::Focus, 0, 0);
+    a.step().unwrap();
+    h.borrow_mut().actor(false, Operation::Focus, 101, 0);
+    keys(&h, &mut a, &[0x2a, 0xaa]);
+    assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
     assert!(h.borrow().engine.check_invariants());
 }
 
