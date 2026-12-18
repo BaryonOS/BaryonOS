@@ -48,10 +48,17 @@ runs:
           # T: the merge base of the queue commit and protected main. Any doubt fails closed,
           # because no trusted copy of the tools could be identified.
           main=refs/remotes/origin/main
-          if ! git fetch --no-tags --quiet origin "+refs/heads/main:$main"; then
-            echo "::error::Could not fetch main; failing closed."
-            exit 1
-          fi
+          # A transient connection timeout must not strand every job in a merge group.
+          for attempt in 1 2; do
+            if timeout -k 5s 90s git fetch --no-tags --quiet origin "+refs/heads/main:$main"; then
+              break
+            fi
+            if [ "$attempt" = 2 ]; then
+              echo "::error::Could not fetch main; failing closed."
+              exit 1
+            fi
+            sleep 5
+          done
           base="$(git merge-base "$tested" "$main")" || base=""
           if ! [[ "$base" =~ ^[0-9a-f]{40}$ ]] \
               || ! git merge-base --is-ancestor "$base" "$main" \

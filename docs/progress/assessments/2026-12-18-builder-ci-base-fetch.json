@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "f40816f0d74801b2805cf5c8997a808c78bd63f7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-base-fetch",
+  "task": "#494. Bound trusted main fetches and reuse the exact scan base across host checks.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Actionlint, 157 workflow tests and 128 impact tests passed. A disposable local Git fixture checked recovery from one failed attempt, fail-closed behaviour after two failures with a stale ref, and exact scan-base selection. No hosted throughput or release claim."
+}
