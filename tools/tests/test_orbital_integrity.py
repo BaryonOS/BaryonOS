@@ -79,8 +79,8 @@ class BrandColour(unittest.TestCase):
     def test_prefixed_roles_and_imports_are_checked_without_matching_prose(self):
         found = self.found({
             "ui/native/src/home.rs": "HOME_BRAND_BLUE",
-            "ui/native/src/imports.rs": "use crate::{brand as b, x}; use brand as colours;",
-            "ui/native/src/about.rs": "// Keep the brand as a visual identity.",
+            "ui/native/src/imports.rs": "use crate::{ /* identity */ brand as b, x}; use brand as colours;",
+            "ui/native/src/about.rs": "// We use brand as a visual identity.",
             "ui/graphics/src/mark.rs": "ALERT_STATUS_OK APP_PLACE_NAS P_NETWORK_ACTIVE",
             "ui/graphics/src/cursor.rs": "X_COLOR_DANGER X_MATERIAL_KERN_WARN_IC",
         })

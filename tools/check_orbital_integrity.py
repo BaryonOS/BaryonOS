@@ -85,7 +85,8 @@ BRAND_SURFACES = (
 )
 # shortcut: a constant re-exported under another name from a brand surface is not traced; review
 # catches that until the gate resolves Rust paths.
-BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\buse\b|::|[{,])\s*brand\s+as\b|(?:\b|_)BRAND_[A-Z0-9]")
+BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\b|_)BRAND_[A-Z0-9]"
+                         r"|\bbrand\s+as\b(?=\s*(?:(?:r#)?\w+\s*)?[,};/])")
 SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
                             r"|--material-kern-warn-|(?:\b|_)MATERIAL_KERN_WARN_"
                             r"|(?:\b|_)(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|(?:\b|_)COLOR_(?:SUCCESS|WARNING|DANGER)\b")

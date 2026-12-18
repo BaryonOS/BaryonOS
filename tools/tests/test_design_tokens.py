@@ -123,6 +123,12 @@ class DesignTokenGenerator(unittest.TestCase):
             self.assertIn("pub const NODE_RED_END:", brand)
             self.assertNotIn("pub const NODE_RED:", brand)
 
+    def test_brand_override_outside_the_brand_module_keeps_the_prefix(self):
+        source = copy.deepcopy(self.source)
+        rule = self.first_rule(source, "contrast")
+        rule["decls"][0].append(["--brand-node-red", "#FF4A3D"])
+        self.assertIn("pub const BRAND_NODE_RED: u32 = 0xFFFF4A3D;", gen.render_rust(source))
+
     def test_rust_colour_conversion_rounds_alpha_half_up_and_skips_non_colours(self):
         self.assertEqual(gen.argb("#000"), 0xFF000000)
         self.assertEqual(gen.argb("rgba(255,93,80,.5)"), 0x80FF5D50)  # 127.5 -> 128
