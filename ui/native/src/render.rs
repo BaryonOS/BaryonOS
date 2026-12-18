@@ -5,38 +5,46 @@ use crate::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
-use nieuw_os_graphics::tokens::dark;
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
-/// Drops the token alpha: these roles are drawn opaque.
-const fn rgb(argb: u32) -> u32 {
-    argb & 0x00ff_ffff
-}
-// Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
-// wallpaper. Glass is the opaque `transparency_opaque` material.
-const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
-const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
-const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
-const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
-const INK: u32 = rgb(dark::COLOR_TEXT);
-const SHELL_DANGER: u32 = rgb(dark::MATERIAL_KERN_WARN_IC);
+const SHELL_DANGER: u32 = d::DANGER;
 // High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
 const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
-/// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
-const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
-// App tile and mark: neutral tile tokens with dark ink, no teal.
-const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
-const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
-const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
-const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
-const SHADE: u32 = rgb(dark::COLOR_BG);
-/// Base of the translucent white-ish glass tints (hover, hairlines).
-const LIGHT: u32 = rgb(dark::COLOR_HOVER);
-const RIM: u32 = rgb(dark::COLOR_RIM_A);
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+use preview_colors::*;
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+mod preview_colors {
+    use super::theme;
+    use nieuw_os_graphics::tokens::dark;
+
+    /// Drops the token alpha: these roles are drawn opaque.
+    pub(super) const fn rgb(argb: u32) -> u32 {
+        argb & 0x00ff_ffff
+    }
+    // Orbitaal dark shell roles (ds-1.1 tokens). Kept here: only the shell draws on
+    // wallpaper. Glass is the opaque `transparency_opaque` material.
+    pub(super) const GLASS: u32 = rgb(dark::transparency_opaque::MATERIAL_GLASS);
+    pub(super) const GLASS_RAISED: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const GLASS_HOVER: u32 = theme::ORBITAAL_DARK.accent_soft;
+    pub(super) const GLASS_EDGE: u32 = rgb(dark::COLOR_LINE);
+    pub(super) const SHELL_MUTED: u32 = rgb(dark::COLOR_TEXT_MUTED);
+    pub(super) const INK: u32 = rgb(dark::COLOR_TEXT);
+    /// Former mint "private" accent; Orbitaal has no accent hue (MF2): silver rim light.
+    pub(super) const PRIVATE: u32 = rgb(dark::COLOR_SILVER);
+    // App tile and mark: neutral tile tokens with dark ink, no teal.
+    pub(super) const TILE: u32 = rgb(dark::MATERIAL_TILE_FG);
+    pub(super) const TILE_LIGHT: u32 = rgb(dark::MATERIAL_TILE_PC);
+    pub(super) const ON_TILE: u32 = rgb(dark::COLOR_BUTTON_PRIMARY_TEXT);
+    pub(super) const HALO: u32 = rgb(dark::COLOR_SURFACE_RAISED);
+    pub(super) const SHADE: u32 = rgb(dark::COLOR_BG);
+    /// Base of the translucent white-ish glass tints (hover, hairlines).
+    pub(super) const LIGHT: u32 = rgb(dark::COLOR_HOVER);
+    pub(super) const RIM: u32 = rgb(dark::COLOR_RIM_A);
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -96,14 +104,17 @@ impl Layout {
         } else {
             d::PAD
         };
-        let button_width = (width - 2 * d::PAD - 2 * d::SPACE) / 2;
+        let button_width = (width - 2 * d::PAD - d::BUTTON_GAP) / 2;
+        // `.btn.lg` footer halves: panel insets and one button gap between them.
+        let new_width = 164;
+        let back_width = 100;
         let modal = Rect {
             x: d::PAD,
             y: (height - 208) / 2,
             width: width - 2 * d::PAD,
             height: 208,
         };
-        let modal_button = (modal.width - 40) / 2;
+        let modal_button = (modal.width - 2 * d::PANEL_INSET - d::BUTTON_GAP) / 2;
         let panel = Rect {
             x: 16,
             y: 16,
@@ -112,104 +123,124 @@ impl Layout {
         };
         let short = height < 360;
         let form_y = panel.y + if short { 44 } else { 100 };
-        let footer_y = panel.y + panel.height - 48;
+        let footer_y = panel.y + panel.height - d::ROW_PITCH;
+        let half = panel.width / 2 - d::PANEL_INSET - d::BUTTON_GAP / 2;
         Self {
             search: Rect {
                 x: content_left,
                 y: if compact { 96 } else { 140 },
                 width: width - content_left - d::PAD - 136,
-                height: 44,
+                height: d::FIELD_HEIGHT,
             },
             filter: Rect {
                 x: width - d::PAD - 128,
                 y: if compact { 96 } else { 140 },
                 width: 128,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             rename: Rect {
                 x: 136,
                 y: d::PAD,
                 width: 120,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             organize: Rect {
                 x: 264,
                 y: d::PAD,
                 width: 104,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             history: Rect {
                 x: 376,
                 y: d::PAD,
                 width: 132,
-                height: 44,
+                height: d::BUTTON_HEIGHT,
             },
             workspace_panel: panel,
             form_input: Rect {
-                x: panel.x + 16,
+                x: panel.x + d::PANEL_INSET,
                 y: form_y,
-                width: panel.width - 32,
-                height: 44,
+                width: panel.width - 2 * d::PANEL_INSET,
+                height: d::FIELD_HEIGHT,
             },
             form_confirm: Rect {
-                x: panel.x + panel.width / 2 + 4,
+                x: panel.x + d::PANEL_INSET + half + d::BUTTON_GAP,
                 y: footer_y,
-                width: panel.width / 2 - 20,
-                height: 44,
+                width: half,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_cancel: Rect {
-                x: panel.x + 16,
+                x: panel.x + d::PANEL_INSET,
                 y: footer_y,
-                width: panel.width / 2 - 20,
-                height: 44,
+                width: half,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             form_restore: Rect::default(),
             preview: Rect {
-                x: panel.x + 16,
+                x: panel.x + d::PANEL_INSET,
                 y: panel.y + 164,
-                width: panel.width - 32,
+                width: panel.width - 2 * d::PANEL_INSET,
                 height: panel.height.saturating_sub(232),
             },
             new: Rect {
                 x: content_left,
                 y: controls_y,
-                width: if width >= 560 { 164 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                width: if width >= 560 {
+                    new_width
+                } else {
+                    button_width
+                },
+                height: d::BUTTON_HEIGHT,
             },
             refresh: Rect {
                 x: content_left
                     + if width >= 560 {
-                        176
+                        new_width
                     } else {
-                        button_width + 2 * d::SPACE
-                    },
+                        button_width
+                    }
+                    + d::BUTTON_GAP,
                 y: controls_y,
-                width: if width >= 560 { 44 } else { button_width },
-                height: d::CONTROL_HEIGHT,
+                width: if width >= 560 {
+                    d::ICON_BUTTON
+                } else {
+                    button_width
+                },
+                height: d::BUTTON_HEIGHT,
             },
             back: Rect {
                 x: d::PAD,
                 y: d::PAD,
-                width: if width < 480 { 44 } else { 100 },
-                height: d::CONTROL_HEIGHT,
+                width: if width < 480 {
+                    d::ICON_BUTTON
+                } else {
+                    back_width
+                },
+                height: d::BUTTON_HEIGHT,
             },
             save: Rect {
                 x: width - d::PAD - if width < 480 { 100 } else { 112 },
                 y: d::PAD,
                 width: if width < 480 { 100 } else { 112 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             tool: Rect {
-                x: d::PAD + if width < 480 { 52 } else { 112 },
+                x: d::PAD
+                    + if width < 480 {
+                        d::ICON_BUTTON
+                    } else {
+                        back_width
+                    }
+                    + d::BUTTON_GAP,
                 y: d::PAD,
                 width: if width < 480 { 108 } else { 156 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             context_menu: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: 68,
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             editor: Rect {
                 x: d::PAD,
@@ -227,41 +258,41 @@ impl Layout {
             list_top: if compact { 144 } else { 204 },
             title_y: if compact { 16 } else { 20 },
             list_previous: Rect {
-                x: width - d::PAD - 96,
+                x: width - d::PAD - 2 * d::ICON_BUTTON - d::BUTTON_GAP,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             list_next: Rect {
-                x: width - d::PAD - 44,
+                x: width - d::PAD - d::ICON_BUTTON,
                 y: if compact { 4 } else { 20 },
-                width: 44,
-                height: 44,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             modal,
             modal_save: Rect {
-                x: modal.x + 16,
+                x: modal.x + d::PANEL_INSET,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_cancel: Rect {
-                x: modal.x + 24 + modal_button,
+                x: modal.x + d::PANEL_INSET + modal_button + d::BUTTON_GAP,
                 y: modal.y + 104,
                 width: modal_button,
-                height: d::CONTROL_HEIGHT,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             modal_discard: Rect {
-                x: modal.x + 16,
-                y: modal.y + 156,
-                width: modal.width - 32,
-                height: d::CONTROL_HEIGHT,
+                x: modal.x + d::PANEL_INSET,
+                y: modal.y + 104 + d::DIALOG_BUTTON_HEIGHT + d::BUTTON_GAP,
+                width: modal.width - 2 * d::PANEL_INSET,
+                height: d::DIALOG_BUTTON_HEIGHT,
             },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
-                y: height - if compact { 36 } else { 60 } - d::CONTROL_HEIGHT,
+                y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
                 width: if width >= 560 { 168 } else { 104 },
-                height: d::CONTROL_HEIGHT,
+                height: d::BUTTON_HEIGHT,
             },
             width,
             height,
@@ -309,95 +340,110 @@ impl Layout {
         };
         layout.workspace_panel = panel;
         layout.form_input = Rect {
-            x: panel.x + 16,
+            x: panel.x + d::PANEL_INSET,
             y: panel.y + if compact { 36 } else { 100 },
-            width: panel.width - 32,
-            height: 44,
+            width: panel.width - 2 * d::PANEL_INSET,
+            height: d::FIELD_HEIGHT,
         };
+        let half = panel.width / 2 - d::PANEL_INSET - d::BUTTON_GAP / 2;
         layout.form_confirm = Rect {
-            x: panel.x + panel.width / 2 + 4,
-            y: panel.y + panel.height - 48,
-            width: panel.width / 2 - 20,
-            height: 44,
+            x: panel.x + d::PANEL_INSET + half + d::BUTTON_GAP,
+            y: panel.y + panel.height - d::ROW_PITCH,
+            width: half,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         layout.form_cancel = Rect {
-            x: panel.x + 16,
-            y: panel.y + panel.height - 48,
-            width: panel.width / 2 - 20,
-            height: 44,
+            x: panel.x + d::PANEL_INSET,
+            y: panel.y + panel.height - d::ROW_PITCH,
+            width: half,
+            height: d::DIALOG_BUTTON_HEIGHT,
         };
         if screen == Screen::Deleted {
             // Two-row footer: the selection's actions, then Terug at full width.
             layout.form_restore = Rect {
-                y: layout.form_cancel.y - 48,
+                y: layout.form_cancel.y - d::ROW_PITCH,
                 ..layout.form_cancel
             };
-            layout.form_confirm.y -= 48;
-            layout.form_cancel.width = panel.width - 32;
+            layout.form_confirm.y -= d::ROW_PITCH;
+            layout.form_cancel.width = panel.width - 2 * d::PANEL_INSET;
         }
         layout.preview = Rect {
-            x: panel.x + 16,
+            x: panel.x + d::PANEL_INSET,
             y: panel.y + if compact { 92 } else { 164 },
-            width: panel.width - 32,
+            width: panel.width - 2 * d::PANEL_INSET,
             height: panel.height.saturating_sub(if compact { 164 } else { 232 }),
         };
         layout
     }
     pub fn collection_slot(self, index: usize) -> Rect {
-        let gap = 8;
-        let width = (self.workspace_panel.width - 32 - 3 * gap) / 4;
+        let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - 3 * d::GAP) / 4;
         Rect {
-            x: self.workspace_panel.x + 16 + index as u32 * (width + gap),
+            x: self.workspace_panel.x + d::PANEL_INSET + index as u32 * (width + d::GAP),
             y: self.form_input.y + if self.height < 360 { 48 } else { 52 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn filter_slot(self, index: usize) -> Rect {
         let columns = if self.height < 360 { 3 } else { 2 };
-        let width = (self.workspace_panel.width - 32 - (columns - 1) * 8) / columns;
+        let width =
+            (self.workspace_panel.width - 2 * d::PANEL_INSET - (columns - 1) * d::GAP) / columns;
         Rect {
-            x: self.workspace_panel.x + 16 + (index as u32 % columns) * (width + 8),
-            y: self.workspace_panel.y + 52 + (index as u32 / columns) * 48,
+            x: self.workspace_panel.x
+                + d::PANEL_INSET
+                + (index as u32 % columns) * (width + d::GAP),
+            y: self.workspace_panel.y + 52 + (index as u32 / columns) * d::ROW_PITCH,
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn history_slot(self, selector: usize) -> Rect {
-        let width = (self.workspace_panel.width - 40) / 2;
+        let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - d::GAP) / 2;
         Rect {
-            x: self.workspace_panel.x + 16 + (selector.saturating_sub(1) as u32) * (width + 8),
+            x: self.workspace_panel.x
+                + d::PANEL_INSET
+                + (selector.saturating_sub(1) as u32) * (width + d::GAP),
             y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 },
             width,
-            height: 44,
+            height: d::ROW_HEIGHT,
         }
     }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
         let mut layout = Self::for_screen(viewport, screen);
         if screen == Screen::Deleted && deleted > layout.deleted_rows() {
+            // `.btn` icon squares like the list pagers, centred on the Back row.
             let back = &mut layout.form_cancel;
-            layout.list_previous = Rect { width: 44, ..*back };
+            let step = d::ICON_BUTTON + d::BUTTON_GAP;
+            layout.list_previous = Rect {
+                x: back.x,
+                y: back.y + (back.height - d::ICON_BUTTON) / 2,
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
+            };
             layout.list_next = Rect {
-                x: back.x + 52,
+                x: back.x + step,
                 ..layout.list_previous
             };
-            back.x += 104;
-            back.width -= 104;
+            back.x += 2 * step;
+            back.width -= 2 * step;
         }
         layout
     }
     /// One "Recent verwijderd" row per line between the heading and the footer.
     pub fn deleted_slot(self, row: usize) -> Rect {
         Rect {
-            x: self.workspace_panel.x + 16,
-            y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 } + row as u32 * 48,
-            width: self.workspace_panel.width - 32,
-            height: 44,
+            x: self.workspace_panel.x + d::PANEL_INSET,
+            y: self.workspace_panel.y
+                + if self.height < 360 { 40 } else { 100 }
+                + row as u32 * d::ROW_PITCH,
+            width: self.workspace_panel.width - 2 * d::PANEL_INSET,
+            height: d::ROW_HEIGHT,
         }
     }
     pub fn deleted_rows(self) -> usize {
         let top = self.deleted_slot(0).y;
-        ((self.form_confirm.y.saturating_sub(top) + 4) / 48).max(1) as usize
+        // The last row needs no gap below it before the footer.
+        ((self.form_confirm.y.saturating_sub(top) + d::SPACE) / d::ROW_PITCH).max(1) as usize
     }
     pub fn text_font(self) -> Font {
         Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
@@ -686,6 +732,7 @@ impl<'a> Frame<'a> {
                 .map(|(x, y)| (x / viewport.scale().factor(), y / viewport.scale().factor())),
         };
         paint.pixels.fill(p.background);
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             paint.desktop(desktop, self.view);
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
@@ -1196,7 +1243,7 @@ impl<'a> Frame<'a> {
             } else {
                 blend(p.text, p.background, 24)
             });
-            paint.outlined(layout.modal, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
@@ -1218,26 +1265,29 @@ impl<'a> Frame<'a> {
                 layout.modal.width - 32,
                 p.text,
             );
-            paint.button(
+            paint.shaped(
                 layout.modal_save,
                 UI.editor_save,
                 self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
+                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.button(
+            paint.shaped(
                 layout.modal_cancel,
                 UI.editor_cancel,
                 self.view.focus == Focus::KeepEditing,
                 true,
                 ButtonStyle::Secondary,
+                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.button(
+            paint.shaped(
                 layout.modal_discard,
                 UI.editor_discard,
                 self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
+                d::DIALOG_BUTTON_RADIUS,
             );
         }
         if let Some(menu) = self
@@ -1258,7 +1308,7 @@ impl<'a> Frame<'a> {
                     )
                     .map_err(|_| Error::Tile)?;
             }
-            paint.outlined(menu.bounds, p.surface, p.border, d::SURFACE_RADIUS);
+            paint.outlined(menu.bounds, p.surface, p.border, d::MENU_RADIUS);
             for index in 0..5 {
                 paint.button(
                     menu.item(index),
@@ -1301,6 +1351,7 @@ impl<'a> Frame<'a> {
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             visit(SemanticNode {
                 id: SemanticId::Window,
@@ -2056,6 +2107,7 @@ pub enum Role {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticId {
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     Desktop(crate::desktop::Target),
     Empty,
     Window,
@@ -2342,27 +2394,27 @@ impl Paint<'_> {
         let palette = self.palette;
         self.outlined(r, palette.surface, palette.border, d::CONTROL_RADIUS);
         if focused {
-            self.control_focus(r);
+            self.control_focus(r, d::CONTROL_RADIUS);
         }
         let shown = if value.is_empty() { placeholder } else { value };
         if selected && !value.is_empty() {
             self.fill(
                 Rect {
-                    x: r.x + 12,
+                    x: r.x + d::FIELD_INSET,
                     y: r.y + 8,
                     width: self
                         .measure(value, Size::Body, Weight::Regular)
-                        .min(r.width - 24),
+                        .min(r.width - 2 * d::FIELD_INSET),
                     height: 26,
                 },
                 palette.accent_soft,
             );
         }
         self.elided(
-            r.x + 12,
+            r.x + d::FIELD_INSET,
             r.y + 10,
             shown,
-            r.width - 24,
+            r.width - 2 * d::FIELD_INSET,
             (Size::Body, Weight::Regular),
             if value.is_empty() {
                 palette.muted
@@ -2372,7 +2424,7 @@ impl Paint<'_> {
         );
         if focused && !selected {
             let x = r.x
-                + 12
+                + d::FIELD_INSET
                 + self
                     .measure(value, Size::Body, Weight::Regular)
                     .min(r.width - 28);
@@ -2466,7 +2518,7 @@ impl Paint<'_> {
                         let collection = workspace.collections()[i];
                         let name = core::str::from_utf8(collection.name())
                             .unwrap_or(UI.fs_unreadable_name);
-                        self.button(
+                        self.shaped(
                             l.collection_slot(i),
                             if name.is_empty() { UI.new } else { name },
                             view.focus == Focus::CollectionSlot(i),
@@ -2476,6 +2528,7 @@ impl Paint<'_> {
                             } else {
                                 ButtonStyle::Secondary
                             },
+                            d::ROW_RADIUS,
                         );
                     }
                 }
@@ -2491,12 +2544,13 @@ impl Paint<'_> {
                 } else {
                     full_label
                 };
-                self.button(
+                self.shaped(
                     l.form_confirm,
                     label,
                     view.focus == Focus::FormConfirm,
                     view.can_save && !workspace.form().is_empty(),
                     ButtonStyle::Primary,
+                    d::DIALOG_BUTTON_RADIUS,
                 );
             }
             Screen::Filter => {
@@ -2512,12 +2566,13 @@ impl Paint<'_> {
                         core::str::from_utf8(workspace.collections()[i - 2].name())
                             .unwrap_or(UI.fs_unreadable_name)
                     };
-                    self.button(
+                    self.shaped(
                         l.filter_slot(i),
                         label,
                         view.focus == Focus::FilterSlot(i),
                         true,
                         ButtonStyle::Secondary,
+                        d::ROW_RADIUS,
                     );
                 }
             }
@@ -2531,7 +2586,7 @@ impl Paint<'_> {
                             UI.editor_revision,
                             stat.history[i - 1].revision
                         );
-                        self.button(
+                        self.shaped(
                             l.history_slot(i),
                             label.as_str(),
                             view.focus == Focus::HistoryVersion(i),
@@ -2541,6 +2596,7 @@ impl Paint<'_> {
                             } else {
                                 ButtonStyle::Secondary
                             },
+                            d::ROW_RADIUS,
                         );
                     }
                 }
@@ -2613,12 +2669,13 @@ impl Paint<'_> {
                         );
                     }
                 }
-                self.button(
+                self.shaped(
                     l.form_confirm,
                     UI.editor_restore,
                     view.focus == Focus::RestoreHistory,
                     workspace.preview().is_some() && view.can_save,
                     ButtonStyle::Primary,
+                    d::DIALOG_BUTTON_RADIUS,
                 );
             }
             Screen::Deleted => {
@@ -2631,7 +2688,7 @@ impl Paint<'_> {
                     .take(l.deleted_rows())
                 {
                     let title = &workspace.deleted_labels[i];
-                    self.button(
+                    self.shaped(
                         l.deleted_slot(i - scroll),
                         title.as_str(),
                         view.focus == Focus::DeletedItem(i),
@@ -2641,6 +2698,7 @@ impl Paint<'_> {
                         } else {
                             ButtonStyle::Secondary
                         },
+                        d::ROW_RADIUS,
                     );
                 }
                 if workspace.deleted().is_empty() {
@@ -2654,21 +2712,23 @@ impl Paint<'_> {
                         palette.muted,
                     );
                 }
-                self.button(
+                self.shaped(
                     l.form_restore,
                     UI.fs_restore,
                     view.focus == Focus::RestoreDeleted,
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Primary,
+                    d::DIALOG_BUTTON_RADIUS,
                 );
                 let fits = self.measure(UI.fs_purge_short, Size::Body, Weight::Semibold)
                     <= l.form_confirm.width.saturating_sub(16);
-                self.button(
+                self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge_short } else { UI.fs_erase },
                     view.focus == Focus::FormConfirm,
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
+                    d::DIALOG_BUTTON_RADIUS,
                 );
                 let rows = l.deleted_rows();
                 if workspace.deleted().len() > rows {
@@ -2690,17 +2750,18 @@ impl Paint<'_> {
                 );
                 let fits = self.measure(UI.fs_purge, Size::Body, Weight::Semibold)
                     <= l.form_confirm.width.saturating_sub(16);
-                self.button(
+                self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge } else { UI.fs_delete },
                     view.focus == Focus::FormConfirm,
                     true,
                     ButtonStyle::Danger,
+                    d::DIALOG_BUTTON_RADIUS,
                 );
             }
             _ => {}
         }
-        self.button(
+        self.shaped(
             l.form_cancel,
             if view.screen == Screen::ConfirmPurge {
                 UI.editor_cancel
@@ -2710,6 +2771,7 @@ impl Paint<'_> {
             view.focus == Focus::FormCancel,
             true,
             ButtonStyle::Secondary,
+            d::DIALOG_BUTTON_RADIUS,
         );
         self.elided(
             area.x,
@@ -2849,6 +2911,7 @@ impl Paint<'_> {
         self.canvas()
             .cursor(cursor::Role::Default, scale, hotspot, style);
     }
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.palette;
         let high = self.high_contrast;
@@ -3523,12 +3586,17 @@ impl Paint<'_> {
         );
     }
     fn focus(&mut self, r: Rect) {
-        self.focus_outline(r, d::NAVIGATION_FOCUS_WIDTH, d::NAVIGATION_FOCUS_WIDTH);
+        self.focus_outline(
+            r,
+            d::NAVIGATION_FOCUS_WIDTH,
+            d::NAVIGATION_FOCUS_WIDTH,
+            d::CONTROL_RADIUS,
+        );
     }
-    fn control_focus(&mut self, r: Rect) {
-        self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH);
+    fn control_focus(&mut self, r: Rect, radius: u32) {
+        self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH, radius);
     }
-    fn focus_outline(&mut self, r: Rect, outset: u32, width: u32) {
+    fn focus_outline(&mut self, r: Rect, outset: u32, width: u32, radius: u32) {
         let color = self.palette.accent;
         let r = r.physical(self.scale);
         let factor = self.scale.factor();
@@ -3541,11 +3609,15 @@ impl Paint<'_> {
                 r.width.saturating_add(2 * pad),
                 r.height.saturating_add(2 * pad),
             ),
-            (d::CONTROL_RADIUS + outset) * factor,
+            (radius + outset) * factor,
             width * factor,
             color,
         );
     }
+}
+
+#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+impl Paint<'_> {
     fn orb(&mut self, x: u32, y: u32, diameter: u32, color: u32) {
         let f = self.scale.factor();
         self.canvas().ellipse(
@@ -3629,6 +3701,9 @@ impl Paint<'_> {
             color,
         );
     }
+}
+
+impl Paint<'_> {
     fn outlined(&mut self, r: Rect, fill: u32, border: u32, radius: u32) {
         self.rounded(r, border, radius);
         if r.width > 2 && r.height > 2 {
@@ -3645,6 +3720,18 @@ impl Paint<'_> {
         }
     }
     fn button(&mut self, r: Rect, label: &str, focused: bool, enabled: bool, style: ButtonStyle) {
+        self.shaped(r, label, focused, enabled, style, d::CONTROL_RADIUS);
+    }
+    /// A `button` with the corner of its board component (`.btn.lg`, `.row`).
+    fn shaped(
+        &mut self,
+        r: Rect,
+        label: &str,
+        focused: bool,
+        enabled: bool,
+        style: ButtonStyle,
+        radius: u32,
+    ) {
         let p = self.palette;
         let margin = if focused { d::FOCUS_OFFSET + 2 } else { 0 };
         let paint_bounds = Rect {
@@ -3686,10 +3773,10 @@ impl Paint<'_> {
                 ),
             }
         };
-        self.outlined(r, background, border, d::CONTROL_RADIUS);
+        self.outlined(r, background, border, radius);
         if self.high_contrast && !enabled {
             // A dashed boundary distinguishes unavailable controls without color.
-            for x in (r.x + d::CONTROL_RADIUS..r.x + r.width - d::CONTROL_RADIUS).step_by(8) {
+            for x in (r.x + radius..r.x + r.width - radius).step_by(8) {
                 for y in [r.y, r.y + r.height - 1] {
                     self.fill(
                         Rect {
@@ -3702,7 +3789,7 @@ impl Paint<'_> {
                     );
                 }
             }
-            for y in (r.y + d::CONTROL_RADIUS..r.y + r.height - d::CONTROL_RADIUS).step_by(8) {
+            for y in (r.y + radius..r.y + r.height - radius).step_by(8) {
                 for x in [r.x, r.x + r.width - 1] {
                     self.fill(
                         Rect {
@@ -3719,7 +3806,7 @@ impl Paint<'_> {
         if focused {
             match style {
                 ButtonStyle::MenuItem => self.focus(r),
-                _ => self.control_focus(r),
+                _ => self.control_focus(r, radius),
             }
         }
         let width = self
@@ -3761,7 +3848,7 @@ impl Paint<'_> {
             );
         }
         if focused {
-            self.control_focus(r);
+            self.control_focus(r, d::CONTROL_RADIUS);
         }
     }
     // Share one copy across both lists within the native 176 KiB code budget.
@@ -3792,14 +3879,14 @@ impl Paint<'_> {
         for row in 0..13u32 {
             let delta = row.abs_diff(6);
             let x = if previous {
-                r.x + 19 + delta
+                r.x + r.width / 2 - 3 + delta
             } else {
-                r.x + 25 - delta
+                r.x + r.width / 2 + 3 - delta
             };
             self.fill(
                 Rect {
                     x,
-                    y: r.y + 16 + row,
+                    y: r.y + r.height / 2 - 6 + row,
                     width: 2,
                     height: 2,
                 },
@@ -3964,12 +4051,15 @@ fn clipped_focus_matches_an_interior_crop() {
                 scale,
                 cursor: None,
             };
-            paint.control_focus(Rect {
-                x: shift,
-                y: shift + 1,
-                width: 38,
-                height: 25,
-            });
+            paint.control_focus(
+                Rect {
+                    x: shift,
+                    y: shift + 1,
+                    width: 38,
+                    height: 25,
+                },
+                d::CONTROL_RADIUS,
+            );
             pixels
         };
         let interior = tile(8);

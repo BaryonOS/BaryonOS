@@ -152,6 +152,36 @@ impl<T: Transport> NetConnector<T> {
     }
 }
 
+// A refused NET1 open accepts nothing. Time can disappear during the
+// subsequent wait, so each new attempt needs a fresh check.
+fn open_net1(
+    limits: Limits,
+    clock: &dyn TimeProvider,
+    mut open: impl FnMut() -> Result<Connection, Net1Error>,
+) -> Result<Connection, Refused> {
+    for _ in 0..limits.polls {
+        clock.current_time().ok_or(Refused::Time)?;
+        match open() {
+            Ok(connection) => return Ok(connection),
+            Err(error) if net1_end(error).is_none() => (limits.pause)(),
+            Err(_) => break,
+        }
+    }
+    Err(Refused::Net1Open)
+}
+
+fn timed_handshake(
+    clock: &dyn TimeProvider,
+    handshake: impl FnOnce() -> Result<(), Refused>,
+) -> Result<(), Refused> {
+    clock.current_time().ok_or(Refused::Time)?;
+    handshake()?;
+    // Rustls checks certificate validity. Also refuse handoff if the clock
+    // became unavailable while completing the exchange.
+    clock.current_time().ok_or(Refused::Time)?;
+    Ok(())
+}
+
 impl<T: Transport> Connector for NetConnector<T> {
     type Link = NetLink<T>;
 
@@ -184,25 +214,13 @@ impl<T: Transport> Connector for NetConnector<T> {
             return self.refuse(Refused::Random);
         };
         let (address, port) = self.destination;
-        // A refusal that accepted nothing (no lease yet, busy) is asked again
-        // within the poll budget; every other NET1 error refuses the open.
-        let mut connection = None;
-        for _ in 0..self.limits.polls {
-            let opened =
-                self.session
-                    .borrow_mut()
-                    .open(address, port, self.limits.open_timeout_ticks);
-            match opened {
-                Ok(opened) => {
-                    connection = Some(opened);
-                    break;
-                }
-                Err(error) if net1_end(error).is_none() => (self.limits.pause)(),
-                Err(_) => break,
-            }
-        }
-        let Some(connection) = connection else {
-            return self.refuse(Refused::Net1Open);
+        let connection = match open_net1(self.limits, self.clock.as_ref(), || {
+            self.session
+                .borrow_mut()
+                .open(address, port, self.limits.open_timeout_ticks)
+        }) {
+            Ok(connection) => connection,
+            Err(reason) => return self.refuse(reason),
         };
         // From here `Drop` closes the NET1 connection on every refusal.
         let mut link = NetLink {
@@ -220,12 +238,16 @@ impl<T: Transport> Connector for NetConnector<T> {
         if link.established().is_none() {
             return self.refuse(Refused::Net1State);
         }
-        if link.handshake().is_err() {
-            return self.refuse(if link.unknown_issuer {
-                Refused::UnknownIssuer
-            } else {
-                Refused::Handshake
-            });
+        if let Err(reason) = timed_handshake(self.clock.as_ref(), || {
+            link.handshake().map_err(|_| {
+                if link.unknown_issuer {
+                    Refused::UnknownIssuer
+                } else {
+                    Refused::Handshake
+                }
+            })
+        }) {
+            return self.refuse(reason);
         }
         Some(link)
     }
@@ -529,6 +551,49 @@ impl<T: Transport> Drop for NetLink<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use core::sync::atomic::{AtomicBool, Ordering};
+    use rustls::pki_types::UnixTime;
+
+    #[derive(Debug)]
+    struct LosingClock(AtomicBool);
+
+    impl TimeProvider for LosingClock {
+        fn current_time(&self) -> Option<UnixTime> {
+            self.0
+                .swap(false, Ordering::Relaxed)
+                .then(|| UnixTime::since_unix_epoch(core::time::Duration::from_secs(1)))
+        }
+    }
+
+    #[test]
+    fn lost_time_prevents_open_retry() {
+        let limits = Limits {
+            open_timeout_ticks: 1,
+            polls: 2,
+            pause: || {},
+        };
+        for status in [Net1Status::Again, Net1Status::Busy] {
+            let clock = LosingClock(AtomicBool::new(true));
+            let mut attempts = 0;
+            let result = open_net1(limits, &clock, || {
+                attempts += 1;
+                Err(Net1Error::Service(status))
+            });
+            assert_eq!(result, Err(Refused::Time));
+            assert_eq!(attempts, 1);
+        }
+    }
+
+    #[test]
+    fn lost_time_prevents_handshake_or_handoff() {
+        let clock = LosingClock(AtomicBool::new(true));
+        assert_eq!(timed_handshake(&clock, || Ok(())), Err(Refused::Time));
+        assert_eq!(
+            timed_handshake(&clock, || panic!("no handshake without time")),
+            Err(Refused::Time)
+        );
+    }
 
     #[test]
     fn only_a_refusal_that_accepted_nothing_may_be_asked_again() {

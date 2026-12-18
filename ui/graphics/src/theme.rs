@@ -18,18 +18,6 @@ pub struct Palette {
     pub accent_soft: u32,
     pub border: u32,
 }
-pub const MATERIAAL: Palette = Palette {
-    desktop_start: 0x18242f,
-    desktop_end: 0x344850,
-    glow: 0xc1b5a0,
-    surface: 0xffffff,
-    background: 0xf2f1ec,
-    text: 0x20262d,
-    muted: 0x5c6570,
-    accent: 0x14655e,
-    accent_soft: 0xe3ede8,
-    border: 0xd9ddda,
-};
 /// App-local high contrast: explicit roles, never a filter over default pixels.
 pub const HIGH_CONTRAST: Palette = Palette {
     desktop_start: 0,
@@ -45,7 +33,7 @@ pub const HIGH_CONTRAST: Palette = Palette {
 };
 pub const HIGH_CONTRAST_DANGER: u32 = 0xffb4b4;
 /// Drops the token alpha: `Palette` roles are opaque `0xRRGGBB`.
-const fn rgb(argb: u32) -> u32 {
+pub const fn rgb(argb: u32) -> u32 {
     argb & 0x00ff_ffff
 }
 /// Source-over composite of a `0xAARRGGBB` token onto an opaque colour, rounded like `blend`.
@@ -96,7 +84,6 @@ pub const ORBITAAL_DARK: Palette = orbitaal!(dark);
 pub const ORBITAAL_LIGHT: Palette = orbitaal!(light);
 /// Orbitaal high-contrast theme: opaque black surfaces, white text, yellow focus.
 pub const ORBITAAL_CONTRAST: Palette = orbitaal!(contrast);
-pub const DIVIDER: u32 = 0xdeddd6;
 /// Shell text roles over the actual wallpaper, including its haze and ribbon.
 /// SHELL_MUTED preserves main's current status-grey role; clipping tests cover
 /// the integrated palette.
@@ -116,6 +103,11 @@ pub fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, p: Palette) {
     }
     if p == ORBITAAL_DARK {
         binding::wallpaper(canvas, screen);
+        return;
+    }
+    // High contrast has no decorative backdrop: one opaque background colour.
+    if p == ORBITAAL_CONTRAST {
+        canvas.fill_rect(screen, p.desktop_start);
         return;
     }
     let (w, h) = (i64::from(screen.width), i64::from(screen.height));
@@ -254,5 +246,23 @@ mod tests {
         for bg in [p.surface, p.background, p.accent_soft] {
             assert!(ratio(p.text, bg) >= 7.0 && ratio(p.muted, bg) >= 7.0);
         }
+    }
+
+    #[test]
+    fn contrast_wallpaper_is_one_opaque_colour_and_respects_clipping() {
+        // Any value the contrast fill cannot produce.
+        let sentinel = u32::MAX;
+        let mut pixels = [sentinel; 64];
+        let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut pixels).unwrap();
+        wallpaper(&mut canvas, Rect::new(0, 0, 8, 4), ORBITAAL_CONTRAST);
+        assert!(pixels[..32]
+            .iter()
+            .all(|p| *p == ORBITAAL_CONTRAST.desktop_start));
+        assert!(pixels[32..].iter().all(|p| *p == sentinel));
+        // The dark wallpaper is not a flat fill.
+        let mut dark = [0; 64];
+        let mut canvas = Canvas::new(Rect::new(0, 0, 8, 8), &mut dark).unwrap();
+        wallpaper(&mut canvas, Rect::new(0, 0, 8, 8), ORBITAAL_DARK);
+        assert!(dark.iter().any(|p| *p != 0));
     }
 }

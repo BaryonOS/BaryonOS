@@ -175,6 +175,19 @@ fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_
             assert!(menu.bounds.x >= 8 && menu.bounds.y >= 8);
             assert!(menu.bounds.x + menu.bounds.width + 8 <= w / scale.factor());
             assert!(menu.bounds.y + menu.bounds.height + 8 <= h / scale.factor());
+            let bounds = menu.bounds.physical(scale);
+            let items = [0, 1, 2, 3, 4].map(|i| menu.item(i).physical(scale));
+            for (i, item) in items.iter().enumerate() {
+                assert!(item.width > 0 && item.height > 0);
+                assert!(bounds.contains(item.x, item.y));
+                assert!(bounds.contains(item.x + item.width - 1, item.y + item.height - 1));
+                assert!(items[..i].iter().all(|other| !item.intersects(*other)));
+            }
+            let left = items[4];
+            let right = items[3];
+            assert_eq!(left.y, right.y);
+            assert_eq!(left.height, right.height);
+            assert!(left.x + left.width <= right.x);
             activate(ui, SemanticId::CancelDocumentMenu);
         }
         assert_eq!(host.borrow().requests.len(), requests);
@@ -552,12 +565,13 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 510,
                 Scale::Percent100,
                 Rect {
-                    x: 812,
+                    x: 820,
                     y: 68,
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                 },
-                // Keyboard menu follows the editor, which sits one control row
+                // The menu button is a board `.btn` icon square (36); its menu
+                // opens below it. Keyboard menu follows the editor, which sits one control row
                 // lower at widths >= 700 (Rename/Organize/History row, U04).
                 Rect {
                     x: 44,
@@ -567,7 +581,7 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 },
                 Rect {
                     x: 624,
-                    y: 112,
+                    y: 104,
                     width: 248,
                     height: 208,
                 },
@@ -577,10 +591,10 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 660,
                 Scale::Percent200,
                 Rect {
-                    x: 984,
+                    x: 1000,
                     y: 136,
-                    width: 88,
-                    height: 88,
+                    width: 72,
+                    height: 72,
                 },
                 Rect {
                     x: 88,
@@ -590,7 +604,7 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 },
                 Rect {
                     x: 608,
-                    y: 224,
+                    y: 208,
                     width: 496,
                     height: 416,
                 },

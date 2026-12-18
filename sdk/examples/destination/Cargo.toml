@@ -13,16 +13,34 @@ publish = false
 native = []
 # Only the two opt-in facility-loss profiles may build the negative dialog.
 facility-loss-test = []
+# Only the two dest-export profiles may build the exporting dialog.
+export-test = []
+# Each only for its own dest-export stage: the UNBIND/revoke tail with the
+# portal's ring-3 refusal probes, an altered upload that SEAL must refuse, and
+# a second export into the already formatted destination.
+export-tail = ["export-test"]
+export-badseal = ["export-test"]
+export-second = ["export-test"]
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }
-destination-core = { path = "../../../services/destination" }
+# SEAL and VERIFY run the production archive verifier (spec 2.3).
+destination-core = { path = "../../../services/destination", features = ["volume-verifier"] }
 destination-native = { path = "../../../services/destination-native" }
+volume-core = { path = "../../../services/volume", default-features = false }
 
 [[bin]]
 name = "dest-service"
 path = "src/service.rs"
 required-features = ["native"]
+test = false
+bench = false
+
+# The test-only export portal of kernel case 39 (dest-export, spec 4.3).
+[[bin]]
+name = "dest-portal"
+path = "src/portal.rs"
+required-features = ["native", "export-test"]
 test = false
 bench = false
 

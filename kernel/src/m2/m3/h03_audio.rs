@@ -4,7 +4,7 @@
 //! four ingresses. Row 4 (`test-h03-audio-full`) saturates one data ingress
 //! and proves Flush progress, drain and resumption. Row 5
 //! (`test-h03-audio-right`) issues the manifest-only AUDIO right to the broker
-//! and adds `0xC0 audio_status`; the PCM output path is a later slice.
+//! and adds `0xC0 audio_status`. Row 6 exercises `0xC1 audio_submit` on a synthetic period.
 use super::*;
 use capability_core::{Cap, Error, Message, DERIVE, RECV, SEND};
 
@@ -39,7 +39,7 @@ pub fn manifest(state: &mut State) {
     state.spawn_process_from(CLIENTS[1], SDK_APP_ELF);
     #[cfg(feature = "test-h03-audio-ipc")]
     state.spawn_process_from(CLIENTS[1], H03_IPC_ELF);
-    state.audit();
+    audit(state);
     let broker = state.processes[BROKER].pid;
     let clients = [
         state.processes[CLIENTS[0]].pid,
@@ -175,16 +175,18 @@ pub fn observe_exit(_state: &mut State, _slot: usize, _counter: u64) {
     fail(b"UNEXPECTED_EXIT")
 }
 
+#[cfg(feature = "test-h03-audio-pcm")]
+pub use ipc::waiting_for_pcm;
 #[cfg(feature = "test-h03-audio-ipc")]
 pub use ipc::{observe_exit, poll};
 
 /// H03-T3b row 5: `0xC0 audio_status(handle)`, RDX = 0. Every result,
 /// including success, leaves authority and queues unchanged (CE4); the
-/// rest of the 0xC0-0xCF block is reserved and returns -2.
+/// PCM fixture adds submit while unassigned numbers still return -2.
 #[cfg(feature = "test-h03-audio-right")]
 pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
-    if number != 0xC0 {
-        return (Error::NoSys.code(), 0);
+    if let Some(result) = route(state, slot, number, args) {
+        return result;
     }
     if args[1..].iter().any(|&arg| arg != 0) {
         return (Error::Invalid.code(), 0);
@@ -211,6 +213,8 @@ pub fn observe_fault(_state: &mut State, _slot: usize, _context: &[u64; 22], _co
 // Row 4 reuses the module and leaves row-3-only items unused.
 #[cfg_attr(feature = "test-h03-audio-full", allow(dead_code, unused_imports))]
 mod ipc {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    use super::super::super::snd;
     use super::*;
     use capability_core::TRANSFER;
 
@@ -294,6 +298,10 @@ mod ipc {
         transfer_row: usize,
         exit_row: usize,
         broker_exited: bool,
+        #[cfg(feature = "test-h03-audio-pcm")]
+        drained: bool,
+        #[cfg(feature = "test-h03-audio-pcm")]
+        drain_rows: [usize; 3],
         // Row 4 bindings: see `full::Mark`; row 5: see `right`.
         #[cfg(any(feature = "test-h03-audio-full", feature = "test-h03-audio-right"))]
         marks: [usize; 10],
@@ -315,6 +323,10 @@ mod ipc {
         transfer_row: 0,
         exit_row: 0,
         broker_exited: false,
+        #[cfg(feature = "test-h03-audio-pcm")]
+        drained: false,
+        #[cfg(feature = "test-h03-audio-pcm")]
+        drain_rows: [usize::MAX; 3],
         #[cfg(feature = "test-h03-audio-right")]
         audio: 0,
         #[cfg(feature = "test-h03-audio-right")]
@@ -426,6 +438,8 @@ mod ipc {
         plan().ingress = b.ingress_send;
         #[cfg(feature = "test-h03-audio-right")]
         right::issue(broker, clients);
+        #[cfg(feature = "test-h03-audio-pcm")]
+        pcm::prepare(state, plan().audio);
 
         for (i, client) in CLIENTS.into_iter().enumerate() {
             let token = Cap {
@@ -518,10 +532,21 @@ mod ipc {
                 s.call(state, 0x10, token_root[i], 0, 0, 0, 0, 0);
                 s.send(state, ingress[1], BAD_CAP, CLOSED);
                 s.send(state, token_send[i], BAD_CAP, CLOSED);
+                // The broker waits for DONE. Yield on the TEST client's own
+                // flag while the M3 tick reclaims the TX and the voice drains.
+                #[cfg(feature = "test-h03-audio-pcm")]
+                if snd::attached() {
+                    put(state, client, pcm::DRAINED, 0);
+                    plan().drain_rows[client] = s.call(state, 0x104, pcm::DRAINED, 1, 0, 0, 0, 0);
+                }
                 // The broker exits only after this, so nothing is revoked yet.
                 s.send(state, ingress[0], DONE, 0);
             }
             s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            #[cfg(feature = "test-h03-audio-pcm")]
+            if i == 0 {
+                plan().drain_rows[client] = s.count - 1;
+            }
             // After broker exit the ingress and the ordinary handle the
             // broker transferred both report Revoked.
             s.send(state, ingress[0], BAD_CAP, REVOKED);
@@ -577,6 +602,10 @@ mod ipc {
                 if i == 0 { REPLY_CAP } else { REPLY },
                 0,
             );
+        }
+        #[cfg(feature = "test-h03-audio-pcm")]
+        {
+            plan().drain_rows[BROKER] = s.count;
         }
         s.receive(state, b.ingress_recv[1][0], clients[1], TAG_DONE);
         plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
@@ -653,11 +682,28 @@ mod ipc {
             fail(b"BROKER_ROWS");
         }
         verify(state, slot, &p.rows[slot][..p.exit_row]);
-        p.broker_exited = true;
+        p.broker_exited = exit_fence();
         for client in CLIENTS {
             put(state, client, DATA + 96, 1);
         }
         serial::write(b"H03:IPC:BROKER:PASS\n");
+    }
+
+    /// The broker awaits DONE, client 0 awaits broker exit and client 1
+    /// awaits the running drain. Only the timer can make progress. User row
+    /// counters are scheduling hints, never used as indices or proof.
+    #[cfg(feature = "test-h03-audio-pcm")]
+    pub fn waiting_for_pcm(state: &State) -> bool {
+        let p = plan();
+        !p.broker_exited
+            && !p.drained
+            && snd::attached()
+            && state.amount == p.drain_rows.len()
+            && p.drain_rows.iter().enumerate().all(|(slot, &row)| {
+                state.processes[slot].status == Status::Ready
+                    && row < p.count[slot]
+                    && word(state, slot, DATA + 40) == row as u64
+            })
     }
 
     pub fn poll(state: &mut State) -> Option<*const u64> {
@@ -666,10 +712,15 @@ mod ipc {
         }
         let p = plan();
         if !p.broker_exited {
+            #[cfg(feature = "test-h03-audio-pcm")]
+            if snd::take_drain() {
+                p.drained = true;
+                put(state, CLIENTS[1], pcm::DRAINED, 1);
+            }
             // The m3 event/select loop alone schedules; idle observers must not recurse.
             return None;
         }
-        if state.processes[BROKER].status != Status::Dead {
+        if exit_reclaim(state.processes[BROKER].status) != Status::Dead {
             fail(b"LIFECYCLE");
         }
         for client in CLIENTS {
@@ -766,7 +817,7 @@ mod ipc {
         const AUDIO_CAP: u64 = MSG + 0x400;
         const TAG_AUDIO: u64 = 0x4803_0008;
         const STATUS: usize = 0;
-        const RESERVED: usize = 1;
+        const C1_ROW: usize = 1;
         const DERIVE_ROW: usize = 2;
         const TRANSFER_ROW: usize = 3;
         const UNUSED_ROW: usize = 4;
@@ -799,9 +850,15 @@ mod ipc {
                 s.call(state, 0xC0, handle, 0, 0, TYPE, 0, 0);
             }
             s.call(state, 0xC0, 0, 0, 0, BAD_HANDLE, 0, 0);
+            #[cfg(feature = "test-h03-audio-pcm")]
+            {
+                s.call(state, 0xC1, own[0], pcm::OFFSET, pcm::LEN, TYPE, 0, 0);
+                s.call(state, 0xC1, 0, pcm::OFFSET, pcm::LEN, BAD_HANDLE, 0, 0);
+                s.call(state, 0xC2, own[0], 0, 0, NOSYS, 0, 0);
+            }
         }
 
-        /// Broker status, a reserved number, a nonzero unused argument, then
+        /// Broker status, the profile-specific 0xC1 call, a nonzero unused argument,
         /// derive and an ordinary-IPC attachment of the AUDIO handle. The
         /// attachment uses its own tag, so client 0's next receive on that
         /// endpoint proves it was not queued.
@@ -813,7 +870,8 @@ mod ipc {
             };
             message(state, BROKER, AUDIO_CAP, TAG_AUDIO, b"AUDI", &[cap]);
             plan().marks[STATUS] = s.call(state, 0xC0, audio, 0, 0, 0, 0, 0);
-            plan().marks[RESERVED] = s.call(state, 0xC1, audio, 0, 0, NOSYS, 0, 0);
+            let (offset, len, result) = c1();
+            plan().marks[C1_ROW] = s.call(state, 0xC1, audio, offset, len, result, 0, 0);
             plan().marks[UNUSED_ROW] = s.call(state, 0xC0, audio, 1, 0, INVALID, 0, 0);
             plan().marks[DERIVE_ROW] = s.call(state, 0x11, audio, AUDIO, 0, INVALID, 0, 0);
             plan().marks[TRANSFER_ROW] = s.send(state, ordinary, AUDIO_CAP, INVALID);
@@ -824,8 +882,10 @@ mod ipc {
             let is = |r: Row, op: u64, arg1: u64, rax: i64| {
                 r.op == op && r.arg0 == p.audio && r.arg1 == arg1 && r.rax == rax
             };
+            let (offset, len, result) = c1();
             if !is(row(STATUS), 0xC0, 0, 0)
-                || !is(row(RESERVED), 0xC1, 0, NOSYS)
+                || !is(row(C1_ROW), 0xC1, offset, result)
+                || row(C1_ROW).arg2 != len
                 || !is(row(UNUSED_ROW), 0xC0, 1, INVALID)
             {
                 fail(b"STATUS_BINDING");
@@ -860,6 +920,32 @@ mod ipc {
                 fail(b"AUDIO_AFTER_EXIT");
             }
             serial::write(b"H03:RIGHT:EXIT_ENDED:PASS\n");
+            #[cfg(feature = "test-h03-audio-pcm")]
+            {
+                let mut calls = p.rows[client][..p.count[client]]
+                    .iter()
+                    .filter(|r| r.op == 0xC1);
+                for (handle, expected) in [(p.ingress[1][0], TYPE), (0, BAD_HANDLE)] {
+                    if !calls.next().is_some_and(|r| {
+                        r.arg0 == handle && r.arg1 == offset && r.arg2 == len && r.rax == expected
+                    }) {
+                        fail(b"PCM_CLIENT_BINDING");
+                    }
+                }
+                if calls.next().is_some() {
+                    fail(b"PCM_CLIENT_EXTRA");
+                }
+                // The client flag is only a wakeup, never evidence.
+                if p.drained != (result == 0) {
+                    fail(b"PCM_DRAIN");
+                }
+                if result == 0 {
+                    serial::write(b"H03:PCM:SUBMIT:PASS\n");
+                } else {
+                    serial::write(b"H03:PCM:OFFLINE:PASS\n");
+                }
+                serial::write(b"H03:PCM:CLIENT_REFUSED:PASS\n");
+            }
         }
     }
 
@@ -1133,4 +1219,106 @@ mod ipc {
             serial::write(b"H03:FULL:RESUMED:PASS\n");
         }
     }
+    #[cfg(feature = "test-h03-audio-right")]
+    fn c1() -> (u64, u64, i64) {
+        #[cfg(not(feature = "test-h03-audio-pcm"))]
+        return (0, 0, NOSYS);
+        #[cfg(feature = "test-h03-audio-pcm")]
+        {
+            let result = if snd::attached() {
+                0
+            } else {
+                Error::Invalid.code()
+            };
+            (pcm::OFFSET, pcm::LEN, result)
+        }
+    }
+
+    #[cfg(feature = "test-h03-audio-pcm")]
+    mod pcm {
+        use super::super::super::h03_pcm::{submit, window, PCM_WINDOW};
+        use super::*;
+        use nieuw_os_virtio_snd::{
+            pcm::PCM_WINDOW_LEN,
+            queue::{Pattern, FIXTURE_PERIOD_BYTES, FIXTURE_PERIOD_FRAMES},
+        };
+
+        pub const DRAINED: u64 = DATA + 104;
+        // Exercise the nonzero offset at the last valid whole period.
+        pub const LEN: u64 = FIXTURE_PERIOD_BYTES as u64;
+        pub const OFFSET: u64 = PCM_WINDOW_LEN - LEN;
+        const _: () = assert!(LEN.is_multiple_of(8));
+
+        pub fn prepare(state: &mut State, audio: u64) {
+            if CLIENTS
+                .into_iter()
+                .any(|slot| window(&state.processes[slot]).is_some())
+            {
+                fail(b"PCM_CLIENT_WINDOW");
+            }
+            // Kernel preflight, independent of the ring-3 result checks.
+            for args in [
+                [audio, 0, 0, 0, 0, 0],
+                [audio, 0, LEN - 4, 0, 0, 0],
+                [audio, 1, LEN, 0, 0, 0],
+                [audio, OFFSET + 4, LEN, 0, 0, 0],
+                [audio, u64::MAX - 3, LEN, 0, 0, 0],
+                [audio, OFFSET, LEN, 1, 0, 0],
+            ] {
+                if submit(state, BROKER, args) != (Error::Invalid.code(), 0) {
+                    fail(b"PCM_RANGE");
+                }
+            }
+            serial::write(b"H03:PCM:RANGE_REFUSED:PASS\n");
+
+            // Seed only the broker's test page. The IPC probe has no new write op.
+            for n in (0..FIXTURE_PERIOD_FRAMES).step_by(2) {
+                let pair = data(&Pattern::A.frame(n)) | (data(&Pattern::A.frame(n + 1)) << 32);
+                put(state, BROKER, PCM_WINDOW + OFFSET + u64::from(n) * 4, pair);
+            }
+        }
+    }
+}
+
+/// Row 6: the broker's PCM window is mapped before the manifest audit.
+/// Appended at the end so earlier panic locations stay unchanged.
+#[inline(always)]
+fn audit(state: &mut State) {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::h03_pcm::map_window(state, BROKER);
+    state.audit();
+}
+
+/// Row 6: `0xC0` stays above; `0xC1` goes to `h03_pcm::submit` in the pcm
+/// profile, and every other number returns -2. Appended for the K3 note.
+#[cfg(feature = "test-h03-audio-right")]
+#[inline(always)]
+fn route(_state: &mut State, _slot: usize, number: u64, _args: [u64; 6]) -> Option<(i64, u64)> {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    if number == 0xC1 {
+        return Some(super::h03_pcm::submit(_state, _slot, _args));
+    }
+    (number != 0xC0).then_some((Error::NoSys.code(), 0))
+}
+
+/// Row 6 broker exit in B2 order: reject and the bounded fence here
+/// (`snd::exit_fence`), AUDIO Revoked by the exit cleanup, then the reclaim
+/// from `poll` once the broker is Dead. Identities elsewhere; appended for
+/// the K3 note.
+#[cfg(feature = "test-h03-audio-ipc")]
+#[inline(always)]
+fn exit_fence() -> bool {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::super::snd::exit_fence();
+    true
+}
+
+#[cfg(feature = "test-h03-audio-ipc")]
+#[inline(always)]
+fn exit_reclaim(status: Status) -> Status {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    if status == Status::Dead {
+        super::super::snd::exit_reclaim();
+    }
+    status
 }

@@ -180,6 +180,10 @@ pub fn response(request: Request, client: u64, event: Option<(u64, u64, Event)>)
                 };
             }
             Event::PointerLeave => bytes[40] = 4,
+            Event::Appearance { high_contrast } => {
+                bytes[40] = 5;
+                bytes[41] = u8::from(high_contrast);
+            }
         }
     }
     bytes

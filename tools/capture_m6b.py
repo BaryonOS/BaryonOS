@@ -103,6 +103,11 @@ def required_groups():
     return groups+[('m1-regression-after-m6b','m1',None)]
 
 
+def required_runs():
+    # Every group with a VM mode is one real invocation; host-only groups have none.
+    return sum(1 for _,mode,_ in required_groups() if mode)
+
+
 def check_run(directory,report,frozen):
     require_artifacts(report, 'm6b')
     raw_checks(directory,report,frozen, BUILD)
@@ -205,8 +210,9 @@ def capture(destination=None):
                 host_files.append(evidence)
             else:
                 host_files.extend(check_host_group(name,evidence,host_seen))
-    if len(runs)!=34 or len({r['run_directory'] for r in runs})!=34:
-        raise ValueError('Gate requires 34 distinct real VM invocations')
+    runs_needed=required_runs()
+    if len(runs)!=runs_needed or len({r['run_directory'] for r in runs})!=runs_needed:
+        raise ValueError(f'Gate requires {runs_needed} distinct real VM invocations')
     destination.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='m6b-capture-',dir=BUILD) as temporary:
         staged=Path(temporary)/'archive'; staged.mkdir()

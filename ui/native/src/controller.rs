@@ -145,6 +145,7 @@ pub struct InputEnvelope {
 pub struct View<'a> {
     pub draw_pointer: bool,
     pub high_contrast: bool,
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     pub desktop: Option<&'a crate::desktop::Desktop>,
     pub viewport: Viewport,
     pub generation: u64,
@@ -206,12 +207,12 @@ impl DocumentMenu {
     /// Annuleren (3), so five items fit the 208 px menu at 240 px heights.
     pub fn item(self, index: usize) -> Rect {
         let width = self.bounds.width - 20;
-        let half = (width - 8) / 2;
+        let half = (width - design::BUTTON_GAP) / 2;
         Rect {
             x: self.bounds.x + 10 + if index == 3 { width - half } else { 0 },
-            y: self.bounds.y + 10 + index.min(3) as u32 * 48,
+            y: self.bounds.y + 10 + index.min(3) as u32 * design::ROW_PITCH,
             width: if index >= 3 { half } else { width },
-            height: 44,
+            height: design::ROW_HEIGHT,
         }
     }
 }
@@ -251,6 +252,9 @@ impl PaintDamage {
 pub struct Controller<'a, T> {
     draw_pointer: bool,
     high_contrast: bool,
+    /// Last system high-contrast value from the compositor, if any.
+    system_contrast: Option<bool>,
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     desktop: Option<crate::desktop::Desktop>,
     document: DocumentSession<'a, T>,
     editable: bool,
@@ -312,6 +316,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(Self {
             draw_pointer: true,
             high_contrast: false,
+            system_contrast: None,
+            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             desktop: None,
             document,
             editable: mode == EditMode::ReadWrite,
@@ -443,6 +449,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
+            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             desktop: self.desktop.as_ref(),
             viewport: self.viewport,
             generation: self.generation,
@@ -494,6 +501,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
 
+    /// The compositor's system high-contrast setting. A local toggle
+    /// (`set_high_contrast`) lasts until the system value changes: a repeated
+    /// identical value keeps it, a different value replaces it.
+    pub fn system_appearance(&mut self, high_contrast: bool) -> Result<(), Error> {
+        if self.system_contrast == Some(high_contrast) {
+            return Ok(());
+        }
+        self.system_contrast = Some(high_contrast);
+        self.set_high_contrast(high_contrast)
+    }
+
     /// The validated native adapter enables this only when a separate compositor
     /// draws the system cursor. Local hover/input state is preserved.
     pub fn set_compositor_cursor(&mut self, enabled: bool) -> Result<(), Error> {
@@ -519,8 +537,20 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn paint_damage(&self) -> PaintDamage {
         self.paint_damage
     }
+    fn desktop_overlay(&self) -> bool {
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        {
+            self.desktop.as_ref().is_some_and(|d| d.overlay())
+        }
+        #[cfg(all(target_os = "none", not(feature = "session-preview")))]
+        {
+            false
+        }
+    }
+
     /// Explicit public VM profile only. This does not revoke document caps or
     /// protect data; secure login requires an independent native session broker.
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     pub fn enable_vm_desktop(&mut self) -> Result<(), Error> {
         if self.document.is_dirty() || self.document.is_saving() {
             return Err(Error::InvalidInput);
@@ -529,6 +559,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         self.invalidate()
     }
+    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     fn desktop_action(&mut self, action: crate::desktop::Action) -> Result<(), Error> {
         if action == crate::desktop::Action::OpenMaterial {
             self.screen = Screen::Material;
@@ -544,6 +575,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn resize(&mut self, viewport: Viewport) -> Result<(), Error> {
         self.dismiss_document_menu();
         self.viewport = viewport;
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
         }
@@ -580,6 +612,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InputEpoch);
         }
         self.dismiss_document_menu();
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_input();
         }
@@ -620,6 +653,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Drops press, drag, cursor and menu press; true when any was active.
     fn clear_pointer(&mut self) -> bool {
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
         }
@@ -1398,6 +1432,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             };
             return self.activate_menu_item(index);
         }
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let SemanticId::Desktop(target) = id {
             let desktop = self.desktop.as_mut().ok_or(Error::InvalidInput)?;
             let action = desktop.activate(target);
@@ -1508,6 +1543,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         value: &str,
     ) -> Result<(), Error> {
         let (enabled, actions) = self.semantic_actions(id, expected_generation)?;
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
         if let SemanticId::Desktop(target) = id {
             if !enabled || !actions.set_value {
                 return Err(Error::InvalidInput);
@@ -1843,7 +1879,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             || self.document.is_saving()
             || self.document.is_closed()
             || self.view().contents.is_none()
-            || self.desktop.as_ref().is_some_and(|d| d.overlay())
+            || self.desktop_overlay()
         {
             return Ok(());
         }
@@ -1984,10 +2020,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.ensure_caret();
         let view = self.view();
         if previous != (view.status, view.can_save, view.document_dirty, view.scroll)
-            || self
-                .desktop
-                .as_ref()
-                .is_some_and(|desktop| desktop.overlay())
+            || self.desktop_overlay()
         {
             return self.invalidate();
         }
@@ -2088,10 +2121,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.screen == Screen::Editor
             && self.document_menu.is_none()
             && self.focus == Focus::Document
-            && !self
-                .desktop
-                .as_ref()
-                .is_some_and(|desktop| desktop.overlay())
+            && !self.desktop_overlay()
             && !self.document.is_saving()
             && !self.document.is_closed()
             && !self.document.is_uncertain()
@@ -2806,13 +2836,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return Err(Error::InvalidInput);
             }
         }
+        // A replayed older envelope must not revert the contrast either.
         if envelope.sequence <= self.last_input {
             return Err(Error::StaleInput);
         }
         self.last_input = envelope.sequence;
+        // Presentation state, not input: no focus or status change.
+        if let Event::Appearance { high_contrast } = envelope.event {
+            return self.system_appearance(high_contrast);
+        }
         if let Event::Cancel(reason) = envelope.event {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {
+                #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
                 }
@@ -2840,6 +2876,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::StaleInput);
         }
         if envelope.generation != self.focus_generation {
+            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             if let Some(desktop) = &mut self.desktop {
                 desktop.cancel_input();
             }
@@ -2870,7 +2907,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
-            event if self.desktop.as_ref().is_some_and(|d| d.overlay()) => {
+            Event::Appearance { .. } => Ok(()),
+            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            event if self.desktop_overlay() => {
                 self.dismiss_document_menu();
                 if let Event::Mouse { x, y, .. } = event {
                     self.cursor = Some((x, y));
@@ -2878,6 +2917,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let action = self.desktop.as_mut().unwrap().deliver(event, self.viewport);
                 self.desktop_action(action)
             }
+            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             Event::Key(key)
                 if key.key == PhysicalKey::Escape
                     && key.action == KeyAction::Press

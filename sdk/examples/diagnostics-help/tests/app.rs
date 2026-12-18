@@ -542,8 +542,8 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
                 (24 * scale, (176 - 24) * scale),
                 hint,
                 font,
-                theme::MATERIAAL.surface,
-                theme::MATERIAAL.muted,
+                theme::ORBITAAL_DARK.surface,
+                theme::ORBITAAL_DARK.muted,
             );
         }
     }
@@ -573,8 +573,8 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
                     scale,
                     (24, row_y + 7),
                     item.title,
-                    theme::MATERIAAL.accent_soft,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.accent_soft,
+                    theme::ORBITAAL_DARK.text,
                 );
                 app.input(mouse(40 + 40 * scale, 20 + (row_y + 10) * scale, false))
                     .unwrap();
@@ -587,8 +587,8 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
                     scale,
                     (24, row_y + 7),
                     item.title,
-                    theme::MATERIAAL.accent_soft,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.accent_soft,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
             // Footer pixels are never a hidden topic's hit target.
@@ -646,8 +646,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                         scale,
                         (24, 112 + row as u32 * 24),
                         line,
-                        theme::MATERIAAL.background,
-                        theme::MATERIAAL.text,
+                        theme::ORBITAAL_DARK.background,
+                        theme::ORBITAAL_DARK.text,
                     );
                 }
             }
@@ -676,8 +676,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (24, 112 + row as u32 * 24),
                     line,
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
             let entries: Vec<_> = (1..=8)
@@ -692,8 +692,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (24, 112),
                     &sequence.to_string(),
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.muted,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.muted,
                 );
                 visible_text(
                     &app,
@@ -701,8 +701,8 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                     scale,
                     (96, 112),
                     "Info",
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
         }
@@ -798,7 +798,7 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
             .unwrap();
         assert_eq!(
             pixels[((y % 8) * 32 + x % 32) as usize],
-            theme::MATERIAAL.accent
+            theme::ORBITAAL_DARK.accent
         );
         let check_page = |app: &App, labels: [&str; 2]| {
             for (row, label) in labels.into_iter().enumerate() {
@@ -808,8 +808,8 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                     s,
                     (24, 71 + row as u32 * 28),
                     label,
-                    theme::MATERIAAL.background,
-                    theme::MATERIAAL.text,
+                    theme::ORBITAAL_DARK.background,
+                    theme::ORBITAAL_DARK.text,
                 );
             }
         };
@@ -879,4 +879,57 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         assert_eq!(export(&app), before);
         assert_eq!(app.generation(), generation + 2);
     }
+}
+
+#[test]
+fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
+    // WCAG 2.x contrast ratio of two opaque 0xRRGGBB colours.
+    fn ratio(a: u32, b: u32) -> f64 {
+        let luminance = |c: u32| {
+            let lin = |v: u32| {
+                let s = f64::from(v & 255) / 255.0;
+                if s <= 0.040_45 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c)
+        };
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+    let p = theme::ORBITAAL_CONTRAST;
+    assert!(ratio(p.text, p.accent_soft) >= 7.0);
+    let mut app = app();
+    let default = present(&mut app);
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert!(app.generation() > generation);
+    let contrast = present(&mut app);
+    assert_eq!(contrast[0], p.surface);
+    // The selected topic is Orbital contrast text on the Orbital contrast selection.
+    let selected: Vec<_> = (0..400)
+        .filter(|y| contrast[y * 640 + 600] == p.accent_soft)
+        .collect();
+    assert!(!selected.is_empty());
+    let ink = selected
+        .iter()
+        .flat_map(|y| contrast[y * 640 + 24..y * 640 + 600].iter());
+    assert!(ink.clone().any(|pixel| *pixel == p.text));
+    // A repeated value starts no frame; the default value restores the default frame.
+    let generation = app.generation();
+    app.input(Event::Appearance {
+        high_contrast: true,
+    })
+    .unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input(Event::Appearance {
+        high_contrast: false,
+    })
+    .unwrap();
+    assert_eq!(present(&mut app), default);
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "505a7b360e36616393096497dc84b7a199fc694c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-app-role",
+  "task": "Orbital v2 cursor slice 3: SUR1 Cursor operation and compositor role selection (#1286)",
+  "previous_score": 49,
+  "summary": "No criterion changes and the score stays 49. Implements ADR-CURSOR-APP-ROLE-20261217: fixed wire codes in ui/graphics, SUR1 operation 7 with receiver and client opt-in, per-surface role storage in the window-session receiver, and a per-pass scene-state precedence predicate with flood-bounded damage. Host tests only. No app requests a role yet, and native product-image evidence stays in slice 6, so U02 and U04 stay open."
+}

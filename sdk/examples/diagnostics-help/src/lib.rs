@@ -179,6 +179,8 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
+    /// System high contrast from the compositor's Appearance event.
+    high_contrast: bool,
 }
 
 const DUTCH: bool = matches!(UI.language_tag.as_bytes(), b"nl");
@@ -261,6 +263,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
+            high_contrast: false,
         })
     }
 
@@ -554,9 +557,11 @@ impl App {
             self.open,
             self.scroll,
             self.dutch_help,
+            self.high_contrast,
         );
         match event {
             Event::PointerLeave => {}
+            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
@@ -596,6 +601,7 @@ impl App {
             self.open,
             self.scroll,
             self.dutch_help,
+            self.high_contrast,
         ) != before
         {
             self.changed()?;
@@ -706,7 +712,11 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: theme::MATERIAAL,
+            palette: if self.high_contrast {
+                theme::ORBITAAL_CONTRAST
+            } else {
+                theme::ORBITAAL_DARK
+            },
         };
         self.paint(&mut paint);
         Ok(Tile {
@@ -737,7 +747,7 @@ impl App {
         let palette = p.palette;
         p.canvas.clear(palette.background);
         p.fill(0, 0, width, layout.header, palette.surface);
-        p.fill(0, layout.header + layout.tabs - 1, width, 1, theme::DIVIDER);
+        p.fill(0, layout.header + layout.tabs - 1, width, 1, palette.border);
         let title = if layout.compact {
             p.text(
                 PAD,
@@ -859,7 +869,7 @@ impl App {
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
-        p.fill(0, footer, width, 1, theme::DIVIDER);
+        p.fill(0, footer, width, 1, palette.border);
         if self.tab == Tab::Help {
             let switch = if self.dutch_help {
                 "Shift+F1 English"

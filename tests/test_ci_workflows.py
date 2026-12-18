@@ -2595,6 +2595,48 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertNotIn("CI_EVIDENCE_DIR/image-sbom.cdx", sbom["run"])
         self.assertNotIn("upload", sbom["run"])
 
+    def test_reproducibility_rebuilds_and_packages_the_product_image_on_both_runners(self):
+        """R03: the packaged product image is built twice per runner and compared within and across runners."""
+        workflow = self.workflows[".github/workflows/reproducibility.yml"]
+        product_env = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["env"]
+        self.assertIn("'native-window-session-net'", product_env["NOS_WINDOW_NORMAL_FEATURE"])  # same profile as packaged
+        for host in ("24-04", "26-04"):
+            with self.subTest(host=host):
+                steps = workflow["jobs"][f"build-ubuntu-{host}"]["steps"]
+                names = [step.get("name", "") for step in steps]
+                firmware = names.index("Pinned OVMF for the product package")
+                self.assertEqual(steps[firmware]["uses"], "./.github/actions/setup-qemu")
+                # The app builders run offline, so the locked dependencies are fetched first.
+                self.assertEqual(steps[firmware + 1]["uses"], "./.github/actions/fetch-locked-deps")
+                product = steps[firmware + 2]
+                self.assertEqual(product["name"], "Two isolated product-image builds and packages")
+                self.assertIn("repro-build.log", product["run"])  # a failed build keeps its log tail
+                self.assertNotIn("continue-on-error", product)
+                self.assertNotIn("if", product)
+                self.assertIn("--kernel-feature native-window-session-net", product["run"])
+                self.assertIn('--canonical-source "$GITHUB_WORKSPACE" --expected-source "$GITHUB_SHA"', product["run"])
+                self.assertIn("tools/package_windows_qemu.py", product["run"])
+                self.assertTrue(product["run"].rstrip().endswith(
+                    'cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"'))
+        compare = workflow["jobs"]["compare"]
+        self.assertEqual(compare["if"], "${{ !cancelled() }}")
+        run = next(step["run"] for step in compare["steps"] if step.get("name") == "Compare builds across runners")
+        for host in ("24-04", "26-04"):
+            label = "ubuntu-" + host.replace("-", ".")
+            self.assertIn(f"{label}=build/reproducibility-ubuntu-{host}/product-report.json", run)
+            for index in (0, 1):
+                self.assertIn(f"--package {label}=build/reproducibility-ubuntu-{host}/package-{index}.json", run)
+        self.assertTrue(run.rstrip().endswith('exit "$status"'))  # both comparisons are written, either fails
+        # A pull request that changes a local action or packaging import of these jobs must run this check.
+        paths = workflow["on"]["pull_request"]["paths"]
+        actions = {step["uses"][2:] for job in workflow["jobs"].values() for step in job["steps"]
+                   if step.get("uses", "").startswith("./.github/actions/")}
+        self.assertTrue(actions)
+        for action in sorted(actions):
+            self.assertIn(f"{action}/**", paths)
+        for tool in ("tools/volume_disk.py", "tools/build_users.py", "tools/common.py"):
+            self.assertIn(tool, paths)
+
     def test_release_image_gate_blocks_the_product_esp_outside_pull_requests(self):
         """A-GATE (owner, 17 Dec 2026): R-1, R-2 and R-4 block the release image; pull requests only report."""
         job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
@@ -2848,6 +2890,22 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                                 step["run"].index(f"tools/run_task_grant.py --case {case}\n"))
                 self.assertIn(f"build/ci-task-grant-{case}/native-task-grant-{case}.json",
                               preserve["with"]["path"])
+
+    def test_orbital_release_input_check_runs_on_both_product_images(self):
+        """ADR-ORBITAL-V2-DESIGN-INTEGRITY: the release-input check follows the SBOM on every normal leg."""
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        check = job["steps"][names.index("Orbital release-input check of the product image")]
+        self.assertEqual(names.index(check["name"]), names.index("Per-image SBOM of the product image (R03 item 3)") + 1)
+        self.assertEqual(check["if"], "${{ success() }}")  # both scales, not only the SBOM leg
+        self.assertNotIn("continue-on-error", check)
+        self.assertIn('--release-manifest "$NOS_BUILD_DIR/manifest.json" --target-dir "$NOS_TARGET_DIR"', check["run"])
+        # The tool refuses any profile it does not know as a product image; keep both lists equal.
+        spec = importlib.util.spec_from_file_location("check_orbital_integrity", ROOT / "tools/check_orbital_integrity.py")
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        features = set(re.findall(r"'(native-window-session-[a-z]+)'", job["env"]["NOS_WINDOW_NORMAL_FEATURE"]))
+        self.assertEqual(features, set(gate.RELEASE_PROFILES))
 
 
 class SessionPrincipalGateTests(unittest.TestCase):

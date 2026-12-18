@@ -245,6 +245,8 @@ pub struct View<'a> {
     pub reduced_motion: bool,
     pub app_count: usize,
     pub network_detail: &'a str,
+    /// The settings service keeps these choices across a restart.
+    pub persistent: bool,
 }
 
 /// Geometry shared by drawing, hit-testing and SEM1, in logical pixels.
@@ -391,7 +393,8 @@ impl Settings {
             CATEGORIES[self.category].0
         }
     }
-    pub fn detail(&self, query: &str) -> &'static str {
+    /// `persistent`: a settings service keeps the choices across a restart.
+    pub fn detail(&self, query: &str, persistent: bool) -> &'static str {
         if !query.is_empty() {
             return UI.choose_category;
         }
@@ -402,6 +405,7 @@ impl Settings {
             5 => UI.profile_scope,
             6 => UI.storage_scope,
             7 => UI.input_scope,
+            8 if persistent => UI.saved,
             8 => UI.temporary,
             PRIVACY => UI.no_access,
             11 => UI.identity,
@@ -506,7 +510,7 @@ impl Settings {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
-            self.detail(view.query)
+            self.detail(view.query, view.persistent)
         };
         wrapped_text(
             c,
@@ -647,11 +651,18 @@ pub enum Kind {
 
 /// Compositor report word 928, printed by the kernel as WINDOW:SETTINGS:SHOWN:
 /// 0 until a service reply is shown; then the SET1 value of the record the
-/// service confirmed, with `SHOWN`, plus `SHOWN_DEFAULTED` when the service had
-/// no saved record. Local defaults and failed requests never change it.
+/// service confirmed (bytes 0 to 6), with `SHOWN`, plus `SHOWN_DEFAULTED` when
+/// the service had no saved record. Local defaults and failed requests never
+/// change the value. `NOT_SAVED`: a change the user requested is not yet
+/// confirmed by a stored record equal to it (the shell's not-saved notice,
+/// unless the lockout countdown owns the notice); a timeout or another read
+/// does not clear it. Never set before the first reply.
+/// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
+/// the schema-3 pointer fields.
 pub const REPORT: u64 = 928;
-pub const SHOWN: u64 = 1 << 40;
-pub const SHOWN_DEFAULTED: u64 = 1 << 41;
+pub const SHOWN: u64 = 1 << 56;
+pub const SHOWN_DEFAULTED: u64 = 1 << 57;
+pub const NOT_SAVED: u64 = 1 << 58;
 
 /// Client of the resident settings service (SET1). At most one request is in
 /// flight; a change requested meanwhile is dropped. State shown by the shell
@@ -700,6 +711,11 @@ impl Client {
             return None;
         }
         self.start(now, proto::OP_GET, Kind::Get, 0)
+    }
+    /// The service holds a stored record (a GET that found one, or a confirmed
+    /// SET): its choices are kept across a restart. A defaulted GET is not.
+    pub const fn persistent(&self) -> bool {
+        self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.

@@ -159,7 +159,7 @@ impl Transport for Port {
             .unwrap()
         {
             Action::Staged => None,
-            Action::Info(reply) | Action::Retain(reply) => Some(reply),
+            Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply) => Some(reply),
             Action::Commit(token) => {
                 let mut bytes = None;
                 let reply = host

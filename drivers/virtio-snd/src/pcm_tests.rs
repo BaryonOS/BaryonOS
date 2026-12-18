@@ -763,3 +763,42 @@ fn f17_stale_tally_fences_after_bound() {
         (MAX_INVALID_EVENTS + 1, 0)
     );
 }
+
+#[test]
+fn submit_window_accepts_only_an_exact_aligned_period_inside_the_window() {
+    let period = 1920;
+    let p = u64::from(period);
+    assert_eq!(submit_window(0, p, period), Ok(()));
+    // end == window length is the last accepted placement.
+    assert_eq!(submit_window(PCM_WINDOW_LEN - p, p, period), Ok(()));
+    for (offset, len, expected) in [
+        (PCM_WINDOW_LEN - p + 4, p, Error::Range),
+        (PCM_WINDOW_LEN, p, Error::Range),
+        (u64::MAX - 3, p, Error::Overflow),
+        (2, p, Error::Range),
+        (0, p - 1, Error::Range),
+        (0, p + 1, Error::Range),
+        (0, 0, Error::Range),
+    ] {
+        assert_eq!(
+            submit_window(offset, len, period),
+            Err(expected),
+            "{offset} {len}"
+        );
+    }
+    assert_eq!(submit_window(0, 0, 0), Err(Error::Range));
+}
+
+#[test]
+fn submit_window_never_accepts_an_invalid_period_as_a_length() {
+    for period in [1, FRAME_BYTES - 1, MAX_PERIOD_BYTES + FRAME_BYTES] {
+        assert_eq!(
+            submit_window(0, u64::from(period), period),
+            Err(Error::Range)
+        );
+    }
+    for period in [FRAME_BYTES, MAX_PERIOD_BYTES] {
+        let len = u64::from(period);
+        assert_eq!(submit_window(PCM_WINDOW_LEN - len, len, period), Ok(()));
+    }
+}

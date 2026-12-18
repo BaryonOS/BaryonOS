@@ -14,8 +14,8 @@ use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::{Palette, ORBITAAL_DARK};
-use nieuw_os_graphics::tokens::dark;
+use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK};
+use nieuw_os_graphics::tokens::{contrast, dark};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -29,16 +29,74 @@ const fn opaque(argb: u32) -> u32 {
 }
 /// Raised trusted surface: unfocused controls and the active dock button.
 const RAISED: u32 = opaque(dark::COLOR_SURFACE_RAISED);
+/// Colour roles of the trusted shell, desktop and dock. Dark is the default;
+/// the system high-contrast setting selects [`Chrome::CONTRAST`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Chrome {
+    pub palette: Palette,
+    pub raised: u32,
+    pub danger: u32,
+    /// Opaque dock glass; also the fallback without a Frost backdrop.
+    pub dock_bar: u32,
+    pub dock_hover: u32,
+    pub dock_text: u32,
+    pub dock_icon: u32,
+    pub dock_marker: u32,
+    pub dock_line: u32,
+    pub menu: u32,
+    pub menu_line: u32,
+    pub line_strong: u32,
+    pub blade: u32,
+    pub selection: u32,
+    pub hover_strong: u32,
+}
+impl Chrome {
+    pub const DARK: Self = Self {
+        palette: P,
+        raised: RAISED,
+        danger: opaque(dark::COLOR_DANGER),
+        dock_bar: opaque(dark::transparency_opaque::MATERIAL_GLASS),
+        dock_hover: P.accent_soft,
+        dock_text: P.text,
+        dock_icon: P.muted,
+        dock_marker: opaque(dark::COLOR_LINE_STRONG),
+        dock_line: opaque(dark::COLOR_LINE),
+        menu: opaque(dark::COLOR_SURFACE),
+        menu_line: opaque(dark::COLOR_LINE),
+        line_strong: opaque(dark::COLOR_LINE_STRONG),
+        blade: opaque(dark::COLOR_BLADE),
+        selection: dark::COLOR_SELECTION,
+        hover_strong: dark::COLOR_HOVER_STRONG,
+    };
+    /// Opaque black surfaces, white text and lines, yellow focus.
+    pub const CONTRAST: Self = Self {
+        palette: ORBITAAL_CONTRAST,
+        raised: opaque(contrast::COLOR_SURFACE_RAISED),
+        danger: opaque(contrast::COLOR_DANGER),
+        dock_bar: opaque(contrast::MATERIAL_GLASS),
+        dock_hover: ORBITAAL_CONTRAST.accent_soft,
+        dock_text: ORBITAAL_CONTRAST.text,
+        dock_icon: ORBITAAL_CONTRAST.muted,
+        dock_marker: opaque(contrast::COLOR_LINE_STRONG),
+        dock_line: opaque(contrast::MATERIAL_GLASS_LINE),
+        menu: opaque(contrast::COLOR_SURFACE),
+        menu_line: opaque(contrast::COLOR_LINE),
+        line_strong: opaque(contrast::COLOR_LINE_STRONG),
+        blade: opaque(contrast::COLOR_BLADE),
+        selection: contrast::COLOR_SELECTION,
+        hover_strong: contrast::COLOR_HOVER_STRONG,
+    };
+}
 // Trusted dock roles on the Orbitaal dark desktop; contrast is computed in tests.
 /// Opaque dock glass: the reduced-transparency path and the fallback until the
 /// compositor has a Frost backdrop (`Scene::refresh_frost`).
-pub const DOCK_BAR: u32 = opaque(dark::transparency_opaque::MATERIAL_GLASS);
-pub const DOCK_HOVER: u32 = P.accent_soft;
-pub const DOCK_ACTIVE: u32 = RAISED;
-pub const DOCK_TEXT: u32 = P.text;
-pub const DOCK_ICON: u32 = P.muted;
+pub const DOCK_BAR: u32 = Chrome::DARK.dock_bar;
+pub const DOCK_HOVER: u32 = Chrome::DARK.dock_hover;
+pub const DOCK_ACTIVE: u32 = Chrome::DARK.raised;
+pub const DOCK_TEXT: u32 = Chrome::DARK.dock_text;
+pub const DOCK_ICON: u32 = Chrome::DARK.dock_icon;
 pub const DOCK_ACCENT: u32 = P.accent;
-pub const DOCK_MARKER: u32 = opaque(dark::COLOR_LINE_STRONG);
+pub const DOCK_MARKER: u32 = Chrome::DARK.dock_marker;
 /// Stable slot metadata. Use Orbit::item for physical geometry.
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
     (16, 152, UI.search, Icon::Search, 2),
@@ -266,8 +324,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
-    /// The value of the last SET, until a reply or resync settles it.
+    /// The user's last requested value, until a stored record equals it.
     wanted: Option<(settings::Theme, bool)>,
+    /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
+    unsaved: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -321,6 +381,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             wanted: None,
+            unsaved: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -363,6 +424,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub const fn settings(&self) -> &Settings {
         &self.settings
     }
+    /// The shown system high-contrast setting (the Contrast theme).
+    pub fn high_contrast(&self) -> bool {
+        self.settings.theme() == settings::Theme::Contrast
+    }
+    /// The shown high-contrast setting once confirmed: at once without a
+    /// settings service, otherwise once a service reply is shown. The default
+    /// shown before that reply is never delivered to apps.
+    pub fn confirmed_high_contrast(&self) -> Option<bool> {
+        self.service
+            .as_ref()
+            .is_none_or(|client| client.report() & settings::SHOWN != 0)
+            .then(|| self.high_contrast())
+    }
+    /// Colour roles of the trusted shell for the shown theme. Light applies
+    /// only to Settings; the shell keeps dark for it.
+    pub fn chrome(&self) -> Chrome {
+        if self.high_contrast() {
+            Chrome::CONTRAST
+        } else {
+            Chrome::DARK
+        }
+    }
     /// Connects the resident settings service and queues the start-up GET.
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
         let mut client = settings::Client::new(pid, epoch, timeout);
@@ -372,7 +455,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The `settings::REPORT` word; 0 without a service.
     pub fn settings_report(&self) -> u64 {
-        self.service.as_ref().map_or(0, settings::Client::report)
+        let report = self.service.as_ref().map_or(0, settings::Client::report);
+        if report != 0 && self.unsaved {
+            report | settings::NOT_SAVED
+        } else {
+            report
+        }
     }
     /// The frame to send to the service, at most once per request.
     pub fn take_settings_request(&mut self) -> Option<[u8; proto::SIZE]> {
@@ -428,29 +516,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } => {
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
-                let unsaved = self
-                    .wanted
-                    .take()
-                    .is_some_and(|w| w != (theme, reduced_motion));
-                if defaulted {
-                    self.set_settings_notice(UI.settings_defaulted);
-                } else if unsaved {
+                // Only a stored record equal to the user's choice settles it.
+                if !defaulted && self.wanted == Some((theme, reduced_motion)) {
+                    self.wanted = None;
+                }
+                self.unsaved = self.wanted.is_some();
+                // A failed change outranks "defaults in use": the resync GET
+                // after a refused write to a corrupt store answers DEFAULTED.
+                if self.unsaved {
                     self.set_settings_notice(UI.settings_not_saved);
+                } else if defaulted {
+                    self.set_settings_notice(UI.settings_defaulted);
                 } else if !self.countdown {
                     self.notice.clear();
                 }
             }
             Outcome::Failed(Kind::Set) => {
+                self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved);
                 // A timed-out SET may still have committed: resync from the service.
                 if let Some(client) = self.service.as_mut() {
                     self.service_out = client.get(self.service_now);
                 }
             }
-            Outcome::Failed(Kind::Get) if self.wanted.take().is_some() => {
-                self.set_settings_notice(UI.settings_not_saved);
+            Outcome::Failed(Kind::Get) => {
+                // A lost read settles nothing: an unconfirmed choice stays unsaved.
+                self.unsaved = self.wanted.is_some();
+                let text = if self.unsaved {
+                    UI.settings_not_saved
+                } else {
+                    UI.no_settings
+                };
+                self.set_settings_notice(text);
             }
-            Outcome::Failed(Kind::Get) => self.set_settings_notice(UI.no_settings),
         }
         true
     }
@@ -468,17 +566,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.set(notice);
             return;
         };
+        let choice = Some((theme, reduced_motion));
         match client.set(self.service_now, theme, reduced_motion) {
-            Some((Kind::Set, frame)) => {
-                self.service_out = Some(frame);
-                self.wanted = Some((theme, reduced_motion));
-            }
-            Some((Kind::Get, frame)) => {
-                self.service_out = Some(frame);
+            Some((Kind::Set, frame)) => self.service_out = Some(frame),
+            // A repeat of the change already in flight.
+            None if self.wanted == choice => {}
+            // Deferred to a GET (no confirmed record) or refused (busy).
+            other => {
+                if let Some((_, frame)) = other {
+                    self.service_out = Some(frame);
+                }
+                self.unsaved = true;
                 self.notice.set(UI.settings_not_saved);
             }
-            None => {}
         }
+        // The choice is kept until a stored record confirms it.
+        self.wanted = choice;
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -487,6 +590,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             reduced_motion: self.reduced_motion,
             app_count: self.app_count,
             network_detail: self.network_detail(),
+            persistent: self
+                .service
+                .as_ref()
+                .is_some_and(settings::Client::persistent),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -634,7 +741,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn notice(&self) -> &str {
-        self.notice.as_str()
+        let text = self.notice.as_str();
+        if self.page == Page::Settings && self.unsaved && !self.countdown && text.is_empty() {
+            UI.settings_not_saved
+        } else {
+            text
+        }
     }
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
@@ -731,7 +843,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Settings if self.settings.category() == 2 && self.query().is_empty() => {
                 self.network_detail()
             }
-            Page::Settings => self.settings.detail(self.query()),
+            Page::Settings => self.settings.detail(
+                self.query(),
+                self.service
+                    .as_ref()
+                    .is_some_and(settings::Client::persistent),
+            ),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
             Page::Launcher if self.quantum_retired => UI.quantum_failed,
@@ -1781,18 +1898,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         backdrop: Option<(Rect, &[u32])>,
     ) {
         let s = scale as i32;
+        let k = self.chrome();
+        let pal = k.palette;
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        c.fill_rect(Rect::new(0, 0, width, 44 * scale), P.background);
-        c.text(24 * s, 12 * s, UI.product, bold, P.text);
+        c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
+        c.text(24 * s, 12 * s, UI.product, bold, pal.text);
         c.text(
             (width / scale) as i32 * s - 328 * s,
             12 * s,
             self.network.label(),
             small,
-            P.muted,
+            pal.muted,
         );
         if self.blocks_apps() {
             c.text(
@@ -1800,13 +1919,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 10 * s,
                 self.clock(),
                 bold,
-                P.text,
+                pal.text,
             );
         }
         c.symbol(
             Rect::new(width as i32 - 42 * s, 13 * s, 18 * scale, 18 * scale),
             Symbol::User,
-            P.text,
+            pal.text,
         );
         if self.page == Page::Desktop {
             let states: [State; MAX_APPS] = core::array::from_fn(|i| {
@@ -1830,6 +1949,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 &states[..self.app_count],
                 self.clock(),
                 self.orbit_date(),
+                k,
             );
             return;
         }
@@ -1837,7 +1957,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // receive its hit targets, labels, badge or input queue.
         c.fill_rect(
             Rect::new(0, 44 * s, width, height - 44 * scale),
-            P.desktop_start,
+            pal.desktop_start,
         );
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
@@ -1862,7 +1982,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             };
             let clock_y = p.y + 40 * s;
             let date_y = clock_y + clock.height() as i32 + 16 * s;
-            c.text(p.x + 28 * s, clock_y, text, clock, P.text);
+            c.text(p.x + 28 * s, clock_y, text, clock, pal.text);
             c.text(
                 p.x + 28 * s,
                 date_y + 30 * s,
@@ -1872,39 +1992,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.clock_missing
                 },
                 body,
-                P.muted,
+                pal.muted,
             );
             if self.clock_valid {
-                c.text(p.x + 28 * s, date_y, self.date(), body, P.muted);
+                c.text(p.x + 28 * s, date_y, self.date(), body, pal.muted);
             }
             c.text(
                 p.x + 28 * s,
                 date_y + 74 * s,
                 UI.lock_caption,
                 title,
-                P.text,
+                pal.text,
             );
         } else if matches!(self.page, Page::Launcher | Page::Search) {
             // Opaque Orbital material keeps the app framebuffer out of the
             // trusted layer. The preview uses manifest metadata only.
-            c.rounded_rect(p, 24 * scale, P.surface);
-            c.stroke_rounded_rect(p, 24 * scale, scale, P.border);
+            c.rounded_rect(p, 24 * scale, pal.surface);
+            c.stroke_rounded_rect(p, 24 * scale, scale, pal.border);
             if self.page == Page::Launcher {
                 c.symbol(
                     Rect::new(p.x + 24 * s, p.y + 22 * s, 24 * scale, 24 * scale),
                     Symbol::Apps,
-                    P.text,
+                    pal.text,
                 );
-                c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, P.text);
+                c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
             }
-            c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), P.border);
+            c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), pal.border);
             let detail = self.menu_detail_bounds(p, scale);
-            c.text(detail.x, detail.y, self.detail(), body, P.muted);
+            c.text(detail.x, detail.y, self.detail(), body, pal.muted);
             if let Some(column) = Self::menu_divider(p, scale) {
                 let x = p.x + column as i32;
                 c.fill_rect(
                     Rect::new(x, p.y + 68 * s, scale, p.height.saturating_sub(92 * scale)),
-                    P.border,
+                    pal.border,
                 );
                 // Enter on the field activates the first filtered result. Map its
                 // action back to the manifest slot, never the filtered row index.
@@ -1950,28 +2070,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         top + 60 * s,
                         slot.label,
                         title,
-                        P.text,
+                        pal.text,
                     );
                     c.text(
                         center - body.measure(label) as i32 / 2,
                         top + 96 * s,
                         label,
                         body,
-                        P.muted,
+                        pal.muted,
                     );
                 }
             }
         } else {
-            c.rounded_rect(p, 12 * scale, P.surface);
-            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, P.text);
-            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, P.muted);
+            c.rounded_rect(p, 12 * scale, pal.surface);
+            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
+            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, pal.muted);
             for (n, label) in self.lines().iter().enumerate() {
                 c.text(
                     p.x + 28 * s,
                     p.y + (120 + n as i32 * 34) * s,
                     label,
                     body,
-                    P.text,
+                    pal.text,
                 );
             }
         }
@@ -1988,19 +2108,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 8
             } * scale;
             if self.selected_result(i) {
-                draw_selected_result(c, b, scale);
+                draw_selected_result(c, b, scale, pal);
             } else {
                 c.rounded_rect(
                     b,
                     radius,
                     if i == self.focus {
-                        P.accent_soft
+                        pal.accent_soft
                     } else {
-                        RAISED
+                        k.raised
                     },
                 );
                 if i == self.focus {
-                    c.stroke_rounded_rect(b, radius, 3 * scale, P.accent);
+                    c.stroke_rounded_rect(b, radius, 3 * scale, pal.accent);
                 }
             }
             let glyph = Rect::new(
@@ -2032,7 +2152,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Rect::new(b.x + 4 * s, b.y + 4 * s, 40 * scale, b.height - 8 * scale),
                 );
             } else {
-                c.symbol(glyph, app.unwrap_or_else(|| control.icon.symbol()), P.muted);
+                c.symbol(
+                    glyph,
+                    app.unwrap_or_else(|| control.icon.symbol()),
+                    pal.muted,
+                );
             }
             let available = b.width.saturating_sub(72 * scale);
             let secret = self.secret_len(control.action);
@@ -2042,11 +2166,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 for n in 0..dots as i32 {
                     let dot =
                         Rect::new(b.x + (46 + 14 * n) * s, b.y + 18 * s, 8 * scale, 8 * scale);
-                    c.rounded_rect(dot, 4 * scale, P.text);
+                    c.rounded_rect(dot, 4 * scale, pal.text);
                 }
                 if i == self.focus {
                     let caret = b.x + (50 + 14 * dots as i32) * s;
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, P.text);
+                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
                 }
                 continue;
             }
@@ -2074,11 +2198,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 b.y + 12 * s,
                 label,
                 body,
-                if placeholder { P.muted } else { P.text },
+                if placeholder { pal.muted } else { pal.text },
             );
             if !typed.is_empty() && i == self.focus {
                 let caret = b.x + 46 * s + body.measure(label) as i32;
-                c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, P.text);
+                c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
             }
         }
         if !self.notice().is_empty() {
@@ -2087,13 +2211,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 p.y + p.height as i32 - 22 * s,
                 self.notice(),
                 small,
-                opaque(dark::COLOR_DANGER),
+                k.danger,
             );
         }
         c.icon(
             Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
             Icon::Shield,
-            P.muted,
+            pal.muted,
             scale,
         );
         c.text(
@@ -2101,14 +2225,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             height as i32 - 34 * s,
             UI.guest_warning,
             small,
-            P.muted,
+            pal.muted,
         );
     }
 }
 /// Orbital G7. The keycap is an action hint within the row's single hit target.
-pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32) {
-    c.rounded_rect(row, 12 * scale, P.accent_soft);
-    c.stroke_rounded_rect(row, 12 * scale, 2 * scale, P.accent);
+pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32, pal: Palette) {
+    c.rounded_rect(row, 12 * scale, pal.accent_soft);
+    c.stroke_rounded_rect(row, 12 * scale, 2 * scale, pal.accent);
     let font = Font::new(Size::Small, Weight::Regular, scale == 2);
     let width = font.measure(UI.enter_key) + 16 * scale;
     let height = 24 * scale;
@@ -2121,13 +2245,13 @@ pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32) {
         width,
         height,
     );
-    c.stroke_rounded_rect(cap, 6 * scale, scale, P.muted);
+    c.stroke_rounded_rect(cap, 6 * scale, scale, pal.muted);
     c.text(
         cap.x + 8 * scale as i32,
         cap.y + ((height - font.height()) / 2) as i32,
         UI.enter_key,
         font,
-        P.muted,
+        pal.muted,
     );
 }
 
