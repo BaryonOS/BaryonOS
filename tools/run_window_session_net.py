@@ -961,11 +961,9 @@ def reopen(directory: Path, command: list[str], env: dict, timeout: int, check, 
     first.mkdir()
     for name in ("serial.txt", "stderr.txt"):
         (directory / name).rename(first / name)
-    try:
+    if "-qmp" in command:
         at = command.index("-qmp")
         command = command[:at] + command[at + 2:]
-    except ValueError:
-        pass
     boot = stopped_boot("settings-reopen", command, directory, env, timeout, check)
     passed, error = check("settings-reopen", boot["serial"], None)
     if boot["control_error"]:
