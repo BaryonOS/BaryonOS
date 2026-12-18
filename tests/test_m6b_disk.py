@@ -205,6 +205,16 @@ class DiskOracle(unittest.TestCase):
         out[d.FIRST*d.SECTOR:(d.FIRST+1)*d.SECTOR] = first
         return bytes(out)
 
+    def test_live_observer_rejection_preserves_exact_preceding_writes(self):
+        initial, written = self.volume.initial, self.timeout_image()
+        for case in ('observer-live-order', 'observer-live-write', 'observer-live-flush'):
+            for image in (initial, written, self.timeout_image(record(0, 0, 1, request_id=11))):
+                with self.subTest(case=case, sequence=d.scan(image)['sequence']):
+                    self.volume.path.write_bytes(image)
+                    result = d.verify_volume(self.volume, '', case=case, before=initial)
+                    self.assertEqual(result['passed'], image == (
+                        initial if case == 'observer-live-order' else written))
+
     def test_published_write_may_land_but_suppressed_flush_keeps_one_record(self):
         initial = self.volume.initial
         written = self.timeout_image()

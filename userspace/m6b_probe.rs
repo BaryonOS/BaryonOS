@@ -33,6 +33,9 @@ mod rt {
             }
             return result;
         }
+        if let case @ 20..=22 = observer_case() {
+            return super::raw_rt::live_observer_call(case - 20, number, args);
+        }
         if observer_case() != 0
             && word(352) == 0
             && matches!((number, word(192)), (0x42, 2) | (0x43, 3))
@@ -44,7 +47,7 @@ mod rt {
 
     /// #1305 negative observer cases, injected by the object service only.
     fn observer_case() -> u64 {
-        if word(0) == 0 && (14..=19).contains(&word(112)) {
+        if word(0) == 0 && (14..=22).contains(&word(112)) {
             word(112)
         } else {
             0
@@ -386,7 +389,7 @@ fn client() -> ! {
     }
     wait(256);
     authority_probes(object);
-    if matches!(case, 7..=13) {
+    if matches!(case, 7..=13 | 20..=22) {
         uncertain_client(domain, object);
     }
     if case == 1 {

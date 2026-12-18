@@ -366,7 +366,8 @@ class RequiredArtifactBinding(unittest.TestCase):
 class ObserverCasesInGate(unittest.TestCase):
     # Literal names (#1305): deriving them from OBSERVER_CASES would not catch a dropped entry.
     OBSERVERS = ('observer-order', 'observer-repeat-write', 'observer-repeat-flush',
-                 'observer-busy', 'observer-abi', 'observer-get-abi')
+                 'observer-busy', 'observer-abi', 'observer-get-abi',
+                 'observer-live-order', 'observer-live-write', 'observer-live-flush')
 
     def test_gate_runs_each_observer_case_in_the_captured_group_order(self):
         calls = []

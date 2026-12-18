@@ -40,6 +40,23 @@ pub fn put(offset: u64, value: u64) {
     // SAFETY: Same fixed private startup page; one user thread, aligned u64.
     unsafe { ((DATA + offset) as *mut u64).write_volatile(value); }
 }
+/// TEST probes only. Return the actual denial to the service before its
+/// mutation can be acknowledged. The two replays follow completed I/O.
+pub fn live_observer_call(case: u64, number: u64, args: [u64; 6]) -> (i64, u64) {
+    let flush = [args[0], 0, 0, 0, 0, 0];
+    match (case, number, word(192)) {
+        (0, 0x42, 2) => return call(0x43, flush),
+        (1, 0x42, 2) => put(344, args[1]),
+        (1, 0x43, 3) => return call(0x42, [args[0], word(344), SECTOR, 512, 0, 0]),
+        (2, 0x41, 3) => {
+            let poll = call(number, args);
+            return if poll == (0, 0) { call(0x43, flush) } else { poll };
+        }
+        _ => {}
+    }
+    call(number, args)
+}
+
 pub fn call(number: u64, args: [u64; 6]) -> (i64, u64) {
     put(8, word(8).wrapping_add(1));
     let mut primary = number;

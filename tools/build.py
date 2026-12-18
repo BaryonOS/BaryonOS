@@ -12,7 +12,7 @@ from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
-from m6_observer import OBSERVER_CASES
+from m6_observer import LIVE_CASES, OBSERVER_CASES
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
@@ -22,7 +22,7 @@ M6A_CASES = ("service-errors", "device-rights", "full", "write-error", "flush-er
              "stale-generation", "no-device", *(f"service-cut-{i}" for i in range(1, 7)),
              *(f"vm-cut-{i}" for i in range(1, 7)), "recover")
 M6B_TIMEOUT_CASES = ("write-timeout", "flush-timeout", "reset-timeout", "write-poll-limit", "flush-poll-limit")
-M6B_FAULT_CASES = ("write-error", "flush-error") + M6B_TIMEOUT_CASES
+M6B_FAULT_CASES = ("write-error", "flush-error") + M6B_TIMEOUT_CASES + LIVE_CASES
 M6B_CASES = ("recover", "errors", "full", "corrupt", "vm-cut-before-ack", "vm-cut-after-flush") + M6B_FAULT_CASES + tuple(OBSERVER_CASES)
 M6C_CASES = ("recover", "errors", "full", "corrupt", "legacy", "vm-cut-before-rename", "vm-cut-after-rename") + M6C_FAULT_CASES + tuple(OBSERVER_CASES)
 VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", "archive-conflict",

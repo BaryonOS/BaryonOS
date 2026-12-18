@@ -19,6 +19,9 @@ CASES = (
     "bad-descriptor",
     "used-write",
     "used-flush",
+    "observer-live-order",
+    "observer-live-write",
+    "observer-live-flush",
     "full",
     "corrupt",
 )
@@ -169,8 +172,8 @@ def main() -> int:
                 )
                 report["recoveries"].append(recovery)
                 save_json(result_path, report)
-        require(report["real_vm_invocations"] == 19, "expected exactly 19 VM invocations")
-        require(len(report["cases"]) == 10 and len(report["recoveries"]) == 9, "case coverage incomplete")
+        require(report["real_vm_invocations"] == 25, "expected exactly 25 VM invocations")
+        require(len(report["cases"]) == 13 and len(report["recoveries"]) == 12, "case coverage incomplete")
         require(git_head() == head and source_hash() == frozen, "source moved after gate")
         report.update(status="completed", passed=True)
     except Exception as exc:

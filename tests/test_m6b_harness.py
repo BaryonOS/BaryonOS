@@ -14,6 +14,15 @@ class NativeHarness(unittest.TestCase):
                   'sys.stdout.flush(); time.sleep('+repr(hold)+'); os._exit('+repr(status)+')')
         return execute([sys.executable,'-u','-c',source],dict(os.environ),cut=cut,timeout=timeout)
 
+    def test_live_rejection_needs_one_denial_without_io_and_unknown_outcome(self):
+        for case in ('observer-live-order', 'observer-live-write', 'observer-live-flush'):
+            output = '\n'.join(case_markers(case)) + '\n'
+            self.assertTrue(normal_success(33, output, False, case), case)
+            for marker in ('OBSERVER:DENIALS:1', 'OBSERVER:INVALID_CALLS:1',
+                           'OBSERVER:INVALID_NO_IO:PASS', 'OUTCOME:UNKNOWN', 'NO_REPLAY:PASS'):
+                self.assertFalse(normal_success(33, output.replace(marker, ''), False, case), marker)
+            self.assertFalse(normal_success(0, output, False, case))
+
     def test_observer_cases_require_exact_counts_and_no_io_marker(self):
         for case, (denials, calls) in OBSERVER_CASES.items():
             output = '\n'.join(case_markers(case)) + '\n'
