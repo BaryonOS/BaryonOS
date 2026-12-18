@@ -77,13 +77,5 @@
       "ui/native/verification/checks.json": 1
     }
   },
-  "release-input": {
-    "calculator-app": {
-      "ui/prototype/tokens.css": 1
-    },
-    "materiaal-app": {
-      "ui/native/src/desktop.rs": 1,
-      "ui/prototype/tokens.css": 1
-    }
-  }
+  "release-input": {}
 }
