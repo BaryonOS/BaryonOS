@@ -563,7 +563,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(client) = self.service.as_mut() else {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
-            self.notice.set(notice);
+            self.set_settings_notice(notice);
             return;
         };
         let choice = Some((theme, reduced_motion));
@@ -577,7 +577,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.service_out = Some(frame);
                 }
                 self.unsaved = true;
-                self.notice.set(UI.settings_not_saved);
+                self.set_settings_notice(UI.settings_not_saved);
             }
         }
         // The choice is kept until a stored record confirms it.
@@ -2569,6 +2569,30 @@ mod profile_input_tests {
             720,
             1,
         );
+    }
+
+    #[test]
+    fn late_lockout_notice_survives_local_and_deferred_settings_changes() {
+        for connected in [false, true] {
+            let mut shell = entry();
+            type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+            shell.submit();
+            let request = shell.auth_request().unwrap();
+            shell.open(Page::Settings);
+            if connected {
+                shell.connect_settings(42, 1, 100, 0);
+            }
+            assert!(shell.broker_reply(BrokerReply::denied(
+                request,
+                AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
+            )));
+            assert!(shell.notice().starts_with(UI.retry_prefix));
+            shell.activate_setting(SettingTarget::Motion.action());
+            assert_eq!(shell.unsaved, connected);
+            assert_eq!(shell.reduced_motion, connected);
+            assert!(shell.notice().starts_with(UI.retry_prefix));
+            assert!(shell.flow.identity().is_none());
+        }
     }
 
     #[test]
