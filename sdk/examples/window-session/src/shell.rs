@@ -576,7 +576,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
-            self.notice.set(notice);
+            self.set_settings_notice(notice);
             return;
         };
         let choice = Some((theme, reduced_motion, pointer));
@@ -590,7 +590,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.service_out = Some(frame);
                 }
                 self.unsaved = true;
-                self.notice.set(UI.settings_not_saved);
+                self.set_settings_notice(UI.settings_not_saved);
             }
         }
         // The choice is kept until a stored record confirms it.
@@ -1535,7 +1535,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             7 | 8 => {
                 self.flow.clear_password();
-                self.notice.set(UI.method_unavailable);
+                self.set_settings_notice(UI.method_unavailable);
             }
             9 => {
                 let on = !self.reduced_motion;
@@ -1546,7 +1546,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 self.change_setting(self.settings.theme(), on, self.pointer, notice);
             }
-            10 => self.notice.set(UI.service_missing),
+            10 => self.set_settings_notice(UI.service_missing),
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
@@ -1588,9 +1588,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
-            self.notice.set(UI.not_installed);
+            self.set_settings_notice(UI.not_installed);
         } else if self.closed[index] {
-            self.notice.set(UI.closed);
+            self.set_settings_notice(UI.closed);
         } else {
             self.hidden[index] = false;
             self.open(Page::Desktop);
@@ -1609,14 +1609,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.query.fill(0);
                 self.query_len = 0;
                 self.focus = index + 1;
-                self.notice.clear();
+                self.set_settings_notice("");
             }
             SettingTarget::About => {
                 self.settings.select(settings::CATEGORIES.len());
                 self.query.fill(0);
                 self.query_len = 0;
                 self.focus = settings::CATEGORIES.len() + 1;
-                self.notice.clear();
+                self.set_settings_notice("");
             }
             SettingTarget::Theme => {
                 self.change_setting(
@@ -1642,8 +1642,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (self.settings.theme(), self.reduced_motion, self.pointer);
                 self.change_setting(theme, motion, (pointer.0, !pointer.1), UI.pointer_changed);
             }
-            SettingTarget::Access => self.notice.set(UI.rights_error),
-            SettingTarget::Recovery => self.notice.set(UI.recovery_error),
+            SettingTarget::Access => self.set_settings_notice(UI.rights_error),
+            SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
             SettingTarget::Users => return self.activate(1),
             SettingTarget::OpenApp(index) => return self.activate_window(index),
@@ -1764,7 +1764,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         .first_match(self.query())
                         .map(|index| 65 + index as u8);
                     if action.is_none() {
-                        self.notice.set(UI.no_results);
+                        self.set_settings_notice(UI.no_results);
                     }
                     action
                 }
@@ -1797,10 +1797,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             self.focus = 0;
-            self.notice.clear();
-            if self.page == Page::Search && self.results()[0].is_none() {
-                self.notice.set(UI.search_empty);
-            }
+            self.set_settings_notice(
+                if self.page == Page::Search && self.results()[0].is_none() {
+                    UI.search_empty
+                } else {
+                    ""
+                },
+            );
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
@@ -2599,6 +2602,88 @@ mod profile_input_tests {
             720,
             1,
         );
+    }
+
+    #[test]
+    fn local_feedback_respects_an_active_retry_notice() {
+        let modifiers = KeyboardModifiers::default();
+        for locked in [false, true] {
+            for (page, tabs, feedback) in [
+                (Page::Auth, 2, UI.method_unavailable),
+                (Page::Auth, 3, UI.method_unavailable),
+                (Page::Capability, 1, UI.service_missing),
+                (Page::Search, 0, UI.search_empty),
+            ] {
+                let mut shell = entry();
+                if locked {
+                    type_key(&mut shell, PhysicalKey::A, modifiers);
+                    shell.submit();
+                }
+                if page != Page::Auth {
+                    shell.open(page);
+                }
+                if locked {
+                    let request = shell.auth_request().unwrap();
+                    assert!(shell.broker_reply(BrokerReply::denied(
+                        request,
+                        AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
+                    )));
+                    assert!(shell.notice().starts_with(UI.retry_prefix));
+                }
+                if page == Page::Search {
+                    for _ in 0..4 {
+                        type_key(&mut shell, PhysicalKey::A, modifiers);
+                    }
+                    assert!(shell.results()[0].is_none());
+                } else {
+                    for _ in 0..tabs {
+                        type_key(&mut shell, PhysicalKey::Tab, modifiers);
+                    }
+                    type_key(&mut shell, PhysicalKey::Enter, modifiers);
+                }
+                if locked {
+                    assert!(shell.notice().starts_with(UI.retry_prefix));
+                } else {
+                    assert_eq!(shell.notice(), feedback);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn late_lockout_notice_survives_local_and_deferred_settings_changes() {
+        for connected in [false, true] {
+            let mut shell = entry();
+            type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+            shell.submit();
+            let request = shell.auth_request().unwrap();
+            shell.open(Page::Settings);
+            if connected {
+                shell.connect_settings(42, 1, 100, 0);
+            }
+            assert!(shell.broker_reply(BrokerReply::denied(
+                request,
+                AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
+            )));
+            assert!(shell.notice().starts_with(UI.retry_prefix));
+            // Reach Motion, Pointer size and Keep visible through Settings.
+            for tabs in [9, 5, 1, 1] {
+                for _ in 0..tabs {
+                    type_key(&mut shell, PhysicalKey::Tab, KeyboardModifiers::default());
+                }
+                type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+                assert!(shell.notice().starts_with(UI.retry_prefix));
+            }
+            assert_eq!(shell.unsaved, connected);
+            assert_eq!(shell.reduced_motion, connected);
+            let expected = if connected {
+                (settings::PointerSize::Standard, false)
+            } else {
+                (settings::PointerSize::Large, true)
+            };
+            assert_eq!(shell.pointer, expected);
+            assert!(shell.flow.identity().is_none());
+        }
     }
 
     #[test]

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "6d07bf364a84d75d87f54d02d90a9f0e90b8039f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-lockout-notice",
+  "task": "U05 preserve a lockout countdown across Settings feedback",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Host regressions covered both local and deferred updates through keyboard navigation. The net product settings-corrupt case passed. No live broker interleaving, hardware or human acceptance claimed."
+}
