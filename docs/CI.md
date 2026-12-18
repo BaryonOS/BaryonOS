@@ -160,6 +160,13 @@ checks all gated workspaces. Vendored and third-party trees are not gated. A
 licence outside the set fails the check; Specialist J reviews it, and an
 approved licence is added as a per-crate exception with a reason.
 
+The same workspaces are then checked against the RustSec advisory database
+(`tools/deny_licences.py --check advisories`). A known vulnerability or another
+advisory denied by default fails the check; the fix is a patched version, or a
+reviewed ignore entry in `deny.toml` with the advisory ID and a reason. Only
+changed workspaces are checked, so a newly published advisory fails the change
+that touches that workspace rather than unrelated changes.
+
 The main QEMU gate retains six starts:
 
 | Check | Starts on complete success |

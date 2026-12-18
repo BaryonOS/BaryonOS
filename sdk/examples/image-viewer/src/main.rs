@@ -29,7 +29,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
-const BACKGROUND: u32 = 0x0020_2020;
+const BACKGROUND: u32 = nieuw_os_graphics::theme::ORBITAAL_DARK.background;
 /// Same bytes as the runner's host oracle (`alpha.png.rgba`); 128x96 RGBA8.
 const FIXTURE: &[u8] = include_bytes!("../../../../services/image-codec/fixtures/alpha.png");
 const SELECTION: Selection = Selection {
@@ -280,8 +280,13 @@ pub extern "C" fn viewer_main() -> ! {
                 next_tile = 0;
             }
             let mut pixels = [0u32; 256];
+            let background = if window_session {
+                viewer.window_matte()
+            } else {
+                BACKGROUND
+            };
             let tile = viewer
-                .render_tile(next_tile, BACKGROUND, &mut pixels)
+                .render_tile(next_tile, background, &mut pixels)
                 .unwrap_or_else(|_| fail(40));
             let r = tile.rectangle();
             let mut bytes = [0u8; 1024];

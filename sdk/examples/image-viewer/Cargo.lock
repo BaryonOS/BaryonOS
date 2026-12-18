@@ -25,6 +25,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nieuw-os-graphics"
+version = "0.1.0"
+
+[[package]]
 name = "nieuw-os-heap-allocator"
 version = "0.1.0"
 dependencies = [
@@ -47,6 +51,7 @@ name = "nieuw-os-image-viewer"
 version = "0.1.0"
 dependencies = [
  "capability-core",
+ "nieuw-os-graphics",
  "nieuw-os-heap-allocator",
  "nieuw-os-image-codec",
  "nieuw-os-input-client",
