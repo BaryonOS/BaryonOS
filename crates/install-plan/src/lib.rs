@@ -1,10 +1,9 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
-//! Installer slice S1: a pure installation-plan model over a read-only disk
+//! Installation plans over a read-only disk
 //! inventory (IN-01 and IN-02 of the installer specification, and the
-//! VM-level storage rules of FR-O08). The caller reads and classifies disks;
-//! this crate only decides and binds consent to an exact plan. It performs no
-//! I/O and exposes no mutation API, so it cannot write to any disk.
+//! VM-level storage rules of FR-O08). The caller provides read access and
+//! a stable target identity. There is no disk mutation API.
 
 /// Longest accepted target identity, in bytes.
 pub const MAX_IDENTITY: usize = 64;
@@ -66,6 +65,35 @@ pub struct DiskEntry {
     pub identity: DiskIdentity,
     pub capacity_sectors: u64,
     pub classification: Classification,
+}
+
+/// Check an unclassified target for a blank installation plan. Bind the
+/// reader to the same stable, full target as the identity and capacity.
+/// Repeat the scan on the current binding before `execute_allowed`.
+///
+/// The reader returns the exact byte count or `None` on error or cancellation.
+/// Stop on the first inconclusive sector. Nonzero bytes rule out a blank
+/// target but cannot identify its format. Leave that to the volume detector.
+pub fn scan_for_blank(
+    identity: DiskIdentity,
+    capacity_sectors: u64,
+    mut read: impl FnMut(u64, &mut [u8; 512]) -> Option<usize>,
+) -> DiskEntry {
+    let blank = capacity_sectors != 0
+        && (0..capacity_sectors).all(|sector| {
+            // A partial fill must not inherit zeros from the preceding read.
+            let mut bytes = [0xff; 512];
+            read(sector, &mut bytes) == Some(bytes.len()) && bytes == [0; 512]
+        });
+    DiskEntry {
+        identity,
+        capacity_sectors,
+        classification: if blank {
+            Classification::Blank
+        } else {
+            Classification::Unknown
+        },
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
