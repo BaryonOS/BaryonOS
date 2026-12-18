@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "f1aff8af8fae9c45689e45e87345bfbc8c7fff18",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/u05-write-failure-ci-2",
+  "task": "Run the native settings recovery checks in CI",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. actionlint and 157 workflow tests plus 128 CI impact tests passed. The parent revision passed the product unavailable case and the isolated write-failure case including cold reopen. This verifies local behavior only. Hosted integration and release acceptance remain open."
+}
