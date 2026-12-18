@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "98fdc367197080d5c2a9c3835f394f2e80bf1f35",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-baryon-e-decision",
+  "task": "Builder: ADR recording the project-owner decisions of 17 and 18 December 2026 that cursor direction E (Baryon) is exclusive and built from the nine primitives of the logo, plus the work-in-progress E design record",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Governance and design record only: a new ADR and a scratch-free concept board under ui/design/concepts. No native code, no gate change and no criterion, rubric or weight change; U02 and U04 stay open."
+}
