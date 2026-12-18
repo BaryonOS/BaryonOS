@@ -308,6 +308,11 @@ pub mod fixtures {
     use crate::SigningKeys;
     use ed25519_dalek::Signer as _;
 
+    /// The public synthetic TEST root (seeds 0x71/0x72) of every policy fixture.
+    pub fn test_root() -> SigningKeys {
+        SigningKeys::from_seeds(&[0x71; 32], &[0x72; 32])
+    }
+
     /// Encode an already sorted table into caller-owned storage, returning the
     /// exact envelope length. Unused output capacity is not part of the envelope.
     pub fn encode_policy(

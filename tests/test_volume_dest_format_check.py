@@ -231,5 +231,99 @@ class GrantOnce(unittest.TestCase):
         self.assertTrue(self.check(self.good(), rc=35))
 
 
+class Export(unittest.TestCase):
+    """dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the sealed entry must be
+    the export stage's archive byte for byte."""
+    REFERENCE = bytes((i * 7 + 3) & 0xFF for i in range(1000))  # 2 sectors, 7 APPENDs
+
+    def image(self, extent: bytes | None = None) -> bytes:
+        reference = self.REFERENCE
+        sectors = -(-len(reference) // S)
+        record = {"id": 1, "first": dd.DATA_START, "length": len(reference),
+                  "trailer": int.from_bytes(reference[-8:], "little"), "label": fc.EXPORT_LABEL.hex()}
+        copy = dd.encode_copy(fc.TEST_ID, 2, 2, dd.DATA_START + sectors, fc.SCOPE_SECTORS, [record])
+        image = bytearray(blank())
+        image[LO:LO + dd.COPY] = copy
+        image[LO + dd.COPY:LO + 2 * dd.COPY] = copy
+        data = LO + dd.AREA
+        image[data:data + len(reference)] = reference if extent is None else extent
+        return bytes(image)
+
+    def output(self, **changes) -> str:
+        reference = self.REFERENCE
+        sectors, appends = 2, 7
+        order, order2 = fc.export_order(0)
+        values = {"DEST:CATALOG:SEQ=": 2, "DEST:ENTRIES=": 1, "DEST:NEXT_FREE=": 18, "DEST:DENIALS=": 0,
+                  "DEST:FORMATTED=": fc.SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": fc.SCOPE_SECTORS,
+                  "DEST:DIALOG:ENTRIES=": 1, "DEST:DIALOG:NEXT_FREE=": 18, "DEST:IO:WRITES=": 16 + sectors,
+                  "DEST:IO:FLUSHES=": 6, "DEST:IO:DATA_SECTORS=": sectors, "DEST:IO:SERVICE_REPLIES=": 5,
+                  "DEST:IO:READS=": (fc.SCOPE_SECTORS + 16 + sectors) * 4,
+                  "DEST:HANDLES:ESCAPE_PROBES=": fc.EXPORT_PROBES,
+                  "DEST:IO:DIALOG_SENDS=": 5, "DEST:IO:HANDOVERS=": 1, "DEST:IO:PORTAL_REPLIES=": 2 + appends,
+                  "DEST:IO:PORTAL_LANE_SENDS=": 2 + appends, "DEST:IO:PORTAL_VOLUME_SENDS=": 40,
+                  "DEST:EXPORT:ENTRY=": 1, "DEST:EXPORT:LENGTH=": len(reference),
+                  "DEST:EXPORT:TRAILER=": int.from_bytes(reference[-8:], "little"),
+                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES}
+        values.update(changes)
+        return "\n".join(["DEST:ID:TEST-ONLY", "DEST:CASE:dest-export:PASS"]
+                         + [f"{key}{value}" for key, value in values.items() if value is not None])
+
+    def check(self, stdout=None, after=None, reference=REFERENCE, code=33):
+        return fc.check_export(self.output() if stdout is None else stdout, code, blank(),
+                               self.image() if after is None else after, reference)
+
+    def test_good_export_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_order_of_either_target_copy(self):
+        self.assertEqual(fc.export_order(0), (0xF0123F4567FDF012, 0x3F4567F))
+        self.assertEqual(fc.export_order(4), (0xF0123F4567FDF456, 0x7F0123F))
+        order, order2 = fc.export_order(4)
+        self.assertEqual(self.check(self.output(**{"DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2})), [])
+
+    def test_a_flipped_extent_byte_fails(self):
+        flipped = bytearray(self.REFERENCE)
+        flipped[500] ^= 1
+        self.assertIn("the extent differs from the export stage's archive", self.check(after=self.image(bytes(flipped))))
+
+    def test_another_reference_fails(self):
+        self.assertTrue(self.check(reference=self.REFERENCE[:-1] + b"\x00"))
+        self.assertEqual(self.check(reference=None), ["no reference archive from the export stage"])
+
+    def test_a_mixed_or_reordered_commit_fails(self):
+        # Copy A first, then copy A again instead of B; and no flush after the data run.
+        self.assertTrue(self.check(self.output(**{"DEST:IO:ORDER2=": fc.export_order(4)[1]})))
+        order, _ = fc.export_order(0)
+        self.assertTrue(self.check(self.output(**{"DEST:IO:ORDER=": order & ~0xF000 | 0x0000})))
+
+    def test_each_kernel_count_and_mask_is_pinned(self):
+        for key in ("DEST:IO:HANDOVERS=", "DEST:HANDLES:PORTAL:LANE=", "DEST:HANDLES:DRIVER:LANE1=",
+                    "DEST:HANDLES:VOLUME:BLOCK=", "DEST:IO:PORTAL_REPLIES=", "DEST:IO:PORTAL_VOLUME_SENDS="):
+            with self.subTest(key=key):
+                self.assertTrue(self.check(self.output(**{key: None})))
+                self.assertTrue(self.check(self.output(**{key: 0})))
+
+    def test_exit_other_than_33_fails(self):
+        self.assertIn("raw exit 35, not 33", self.check(code=35))
+
+    def test_the_command_line_judges_the_export_case(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, data in (("before", blank()), ("after", self.image()), ("reference", self.REFERENCE),
+                               ("serial", self.output().encode())):
+                (root / name).write_bytes(data)
+            script = Path(fc.__file__)
+            base = [sys.executable, "-B", str(script), str(root / "before"), str(root / "after"),
+                    str(root / "serial"), "33", "--case", "dest-export"]
+            good = subprocess.run(base + ["--reference", str(root / "reference")], capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stdout)
+            self.assertIn("DEST:CASE:dest-export:HOST-CHECK:PASS", good.stdout)
+            missing = subprocess.run(base, capture_output=True, text=True)
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("FAIL no reference archive from the export stage", missing.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
