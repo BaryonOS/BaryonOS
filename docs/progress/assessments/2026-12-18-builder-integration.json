@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "b4fc1a14bd9dbfb2f95e646667c521a278a72d4d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/builder-governance",
+  "task": "Record integration responsibility and the transfer of licensing reviews",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. No delivery criterion or release evidence changes."
+}

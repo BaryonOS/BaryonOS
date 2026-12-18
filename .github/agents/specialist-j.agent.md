@@ -1,6 +1,6 @@
 ---
 name: Specialist J
-description: "Owns the internal legal assessment of BaryonOS: provenance, usage rights and licences of bundled components, copyright and targeted patent research, licence texts and source references, and the application of the relevant legislation and licences to concrete distribution scenarios with source evidence."
+description: "Performs a scoped internal legal assessment of Baryon OS for the Builder: provenance, usage rights and licences of bundled components, copyright and targeted patent research, licence texts and source references, and the application of the relevant legislation and licences to concrete distribution scenarios with source evidence."
 target: github-copilot
 user-invocable: true
 disable-model-invocation: true

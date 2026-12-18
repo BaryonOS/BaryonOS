@@ -1134,27 +1134,78 @@ pub fn recover_with_state_scoped(
     out: &mut Table,
     sectors: u64,
 ) -> Result<bool, Status> {
+    match recover_or_unclaimed(disk, out, sectors)? {
+        Recovered::Mounted(initialized) => Ok(initialized),
+        Recovered::Unclaimed => Err(Status::Corrupt),
+    }
+}
+
+/// What a scoped recovery found (#1209).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recovered {
+    /// The scope is ours or blank: `true` once the format marker or a table
+    /// is present, as `recover_with_state_scoped` returns it.
+    Mounted(bool),
+    /// No format marker and no sealed table sector in either copy, yet the
+    /// scope is not zero: it holds data that was never ours. `out` is left
+    /// empty. A torn copy of our own (any sealed sector) stays `Corrupt`.
+    Unclaimed,
+}
+
+/// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
+/// from a damaged volume of ours. Reads only.
+pub fn recover_or_unclaimed(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    sectors: u64,
+) -> Result<Recovered, Status> {
     let zero = SlotScan::scan(0, |index| read_sector(disk, address(0, index)), out)?;
     let one = SlotScan::scan(1, |index| read_sector(disk, address(1, index)), out)?;
-    match choose([zero, one])? {
+    let sealed = [zero, one].iter().any(|scan| {
+        scan.format_marker
+            || scan
+                .states
+                .iter()
+                .any(|state| matches!(state, SectorState::Valid(..)))
+    });
+    let chosen = match choose([zero, one]) {
+        // Our writer seals every table sector it writes, so table slots that
+        // hold bytes but no seal or marker were never ours (#1209: md v1.2
+        // and LUKS2 secondary headers lie there).
+        Err(Status::Corrupt) if !sealed => {
+            *out = Table::EMPTY;
+            return Ok(Recovered::Unclaimed);
+        }
+        chosen => chosen?,
+    };
+    match chosen {
         None => {
             let initialized = zero.format_marker_only();
             if !initialized {
-                if !zero.all_zero() || !one.all_zero() {
-                    return Err(Status::Corrupt);
-                }
-                for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V4) {
-                    if read_sector(disk, index)?.iter().any(|byte| *byte != 0) {
-                        return Err(Status::Corrupt);
+                let mut empty = zero.all_zero() && one.all_zero();
+                if empty {
+                    for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V4) {
+                        if read_sector(disk, index)?.iter().any(|byte| *byte != 0) {
+                            empty = false;
+                            break;
+                        }
                     }
+                }
+                if !empty {
+                    *out = Table::EMPTY;
+                    return if sealed {
+                        Err(Status::Corrupt)
+                    } else {
+                        Ok(Recovered::Unclaimed)
+                    };
                 }
             }
             *out = Table::EMPTY;
-            Ok(initialized)
+            Ok(Recovered::Mounted(initialized))
         }
         Some(slot) => {
             Table::decode_from(slot, |index| read_sector(disk, address(slot, index)), out)?;
-            Ok(true)
+            Ok(Recovered::Mounted(true))
         }
     }
 }

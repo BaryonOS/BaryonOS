@@ -351,10 +351,6 @@ fn dispatch(
                 }
                 let message = Message::decode(&snapshot)?;
                 engine().send(pid, args[0], &message)?;
-                #[cfg(all(feature = "milestone-m5", not(feature = "milestone-m6a")))]
-                super::m5::sent(state, slot, &message);
-                #[cfg(all(feature = "milestone-m6a", not(feature = "native-system")))]
-                super::m5::sent(state, slot, args[0], &message);
                 Ok(0)
             } else {
                 // Full output validation precedes all node/slot/queue commits.
@@ -364,8 +360,6 @@ fn dispatch(
                 write_plan(&copy, &bytes);
                 assert_eq!(read_plan(&copy), bytes, "complete receive output mismatch");
                 assert!(bytes[64 + length as usize..].iter().all(|byte| *byte == 0));
-                #[cfg(all(feature = "milestone-m6a", not(feature = "native-system")))]
-                super::m5::received(state, slot, args[0], &message);
                 Ok(length)
             }
         }
@@ -407,8 +401,6 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
     }
     match result {
         Ok(value) => {
-            #[cfg(feature = "milestone-m5")]
-            super::m5::cap_event(slot, number);
             #[cfg(all(
                 not(feature = "milestone-m5"),
                 not(feature = "native-qsim-job"),
