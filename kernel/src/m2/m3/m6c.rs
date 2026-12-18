@@ -392,6 +392,21 @@ pub fn syscall(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> (i64, u64) {
     if observer_case() && slot == 0 && result.is_err() && !(n == 0x41 && result == Err(-8)) {
         // Every injected rejection leaves I/O accounting and the live ticket intact.
         assert_eq!(io_view(r), before);
+        if live_observer_case() {
+            assert!(fault_target(r) && !live_request && terminal);
+            let active = r.active.as_ref().unwrap();
+            assert!(active.candidate.is_some());
+            assert_eq!(result, Err(-1));
+            assert_eq!(
+                (n, active.write_done, active.flush_done),
+                match case() {
+                    22 => (0x43, false, false),
+                    23 => (0x42, true, false),
+                    _ => (0x43, true, true),
+                }
+            );
+            mark_fault(r);
+        }
         r.invalid_calls += 1;
     }
     if slot == 0 && !uncertain_before && r.observer_denials == denials_before {
@@ -1261,7 +1276,9 @@ fn verify_unknown(s: &State, r: &Runtime) {
         assert!(!untouched.present && untouched.revision == 0);
     }
     let (publications, completions) = match case() {
-        13 => ([128, 1, 2], [128, 1, 2]),
+        13 | 22 => ([128, 1, 2], [128, 1, 2]),
+        23 => ([128, 2, 2], [128, 2, 2]),
+        24 => ([128, 2, 3], [128, 2, 3]),
         8 | 10 | 12 | 14 => ([128, 2, 2], [128, 1, 2]),
         9 | 11 | 15 => ([128, 2, 3], [128, 2, 2]),
         _ => unreachable!(),
@@ -1284,8 +1301,14 @@ fn verify_unknown(s: &State, r: &Runtime) {
         }
     } else {
         assert!(!r.quarantined && r.offline == 0);
-        assert_eq!(r.resets, u64::from(case() != 13));
+        assert_eq!(r.resets, u64::from(case() != 13 && !live_observer_case()));
         assert_eq!(r.policy.phase(), Phase::Ready);
+    }
+    if live_observer_case() {
+        assert_eq!((r.observer_denials, r.invalid_calls), (1, 1));
+        number(b"M6C:OBSERVER:DENIALS:", r.observer_denials);
+        number(b"M6C:OBSERVER:INVALID_CALLS:", r.invalid_calls);
+        serial::write(b"M6C:OBSERVER:INVALID_NO_IO:PASS\n");
     }
     serial::write(b"M6C:OUTCOME:UNKNOWN\n");
     number(b"M6C:UNKNOWN_REPLIES:", r.unknown_received);
@@ -1504,11 +1527,13 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
     serial::exit(0x10)
 }
 fn fault_case() -> bool {
-    (8..=15).contains(&case())
+    (8..=15).contains(&case()) || live_observer_case()
 }
-/// #1305: the service injects rejected block syscalls; the scenario stays normal.
+fn live_observer_case() -> bool {
+    matches!(case(), 22..=24)
+}
 fn observer_case() -> bool {
-    (16..=21).contains(&case())
+    (16..=21).contains(&case()) || live_observer_case()
 }
 fn fault_target(r: &Runtime) -> bool {
     fault_case()
@@ -1531,6 +1556,9 @@ fn mark_fault(r: &mut Runtime) {
         13 => b"M6C:FAULT_INJECTED:BAD_DESCRIPTOR\n",
         14 => b"M6C:FAULT_INJECTED:USED_WRITE\n",
         15 => b"M6C:FAULT_INJECTED:USED_FLUSH\n",
+        22 => b"M6C:FAULT_INJECTED:OBSERVER_LIVE_ORDER\n",
+        23 => b"M6C:FAULT_INJECTED:OBSERVER_LIVE_WRITE\n",
+        24 => b"M6C:FAULT_INJECTED:OBSERVER_LIVE_FLUSH\n",
         _ => unreachable!(),
     });
 }
@@ -1577,6 +1605,12 @@ fn case() -> u8 {
         20
     } else if cfg!(feature = "test-m6c-observer-get-abi") {
         21
+    } else if cfg!(feature = "test-m6c-observer-live-order") {
+        22
+    } else if cfg!(feature = "test-m6c-observer-live-write") {
+        23
+    } else if cfg!(feature = "test-m6c-observer-live-flush") {
+        24
     } else {
         0
     }
@@ -1603,6 +1637,9 @@ fn marker() -> &'static [u8] {
         19 => b"M6C:CASE:OBSERVER_BUSY:PASS\n",
         20 => b"M6C:CASE:OBSERVER_ABI:PASS\n",
         21 => b"M6C:CASE:OBSERVER_GET_ABI:PASS\n",
+        22 => b"M6C:CASE:OBSERVER_LIVE_ORDER:PASS\n",
+        23 => b"M6C:CASE:OBSERVER_LIVE_WRITE:PASS\n",
+        24 => b"M6C:CASE:OBSERVER_LIVE_FLUSH:PASS\n",
         _ => b"M6C:FAIL:CRASH_NOT_OBSERVED\n",
     }
 }

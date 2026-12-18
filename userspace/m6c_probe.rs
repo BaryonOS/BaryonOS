@@ -73,6 +73,13 @@ mod rt {
                 fail(88);
             }
         }
+        // The PUT must finish first. Target the subsequent RENAME only.
+        if let case @ 22..=24 = observer_case() {
+            if word(128) == 1 {
+                return super::raw_rt::live_observer_call(case - 22, number, args);
+            }
+            return super::raw_rt::call(number, args);
+        }
         if observer_case() != 0
             && word(352) == 0
             && matches!((number, word(192)), (0x42, 2) | (0x43, 3))
@@ -84,7 +91,7 @@ mod rt {
 
     /// #1305 negative observer cases, injected by the catalog service only.
     fn observer_case() -> u64 {
-        if word(0) == 0 && (16..=21).contains(&word(112)) {
+        if word(0) == 0 && (16..=24).contains(&word(112)) {
             word(112)
         } else {
             0
@@ -672,7 +679,7 @@ fn client() -> ! {
     if case == 1 {
         document_session_probe::recover(domain, object);
     }
-    if (8..=15).contains(&case) {
+    if matches!(case, 8..=15 | 22..=24) {
         if domain == 0 {
             put(10, object, 0);
             rename(11, object, 1, wire::Status::Unknown);

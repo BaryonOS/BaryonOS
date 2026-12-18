@@ -33,14 +33,8 @@ mod rt {
             }
             return result;
         }
-        // After the first FLUSH completes, repeat it before the PUT can
-        // reply. Pass the actual rejection back to the service.
-        if observer_case() == 22 && number == 0x41 && word(192) == 3 {
-            let result = super::raw_rt::call(number, args);
-            if result == (0, 0) {
-                return super::raw_rt::call(0x43, [args[0], 0, 0, 0, 0, 0]);
-            }
-            return result;
+        if let case @ 20..=22 = observer_case() {
+            return super::raw_rt::live_observer_call(case - 20, number, args);
         }
         if observer_case() != 0
             && word(352) == 0
@@ -67,14 +61,6 @@ mod rt {
     // The first mutation record's own WRITE (word 192 == 2) or FLUSH (3):
     // injected calls run beside that live request and must not disturb it.
     fn observer_mutation(number: u64, args: [u64; 6]) -> (i64, u64) {
-        match (observer_case(), number) {
-            (20, 0x42) => return super::raw_rt::call(0x43, [args[0], 0, 0, 0, 0, 0]),
-            (21, 0x42) => put(344, args[1]),
-            (21, 0x43) => {
-                return super::raw_rt::call(0x42, [args[0], word(344), SECTOR, 512, 0, 0]);
-            }
-            _ => {}
-        }
         let result = super::raw_rt::call(number, args);
         if result.0 != 0 || result.1 == 0 {
             fail(100);

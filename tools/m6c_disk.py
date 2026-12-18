@@ -279,7 +279,7 @@ def verify_volume(volume: Volume, stdout: str, *, case: str, before: bytes):
                         *[object_summary() for _ in range(3)]]
             checks["expected_final_state"] = seq == revision and objects == expected
         elif case in M6C_FAULT_CASES:
-            possible = ((1,) if case == "bad-descriptor" else (1, 2)
+            possible = ((1,) if case in ("bad-descriptor", "observer-live-order") else (1, 2)
                         if case in ("write-timeout", "reset-timeout") else (2,))
             expected = [object_summary(seq, True, fixture_value(0, 1), fixture_name(0, seq)),
                         *[object_summary() for _ in range(3)]]

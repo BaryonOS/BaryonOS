@@ -34,6 +34,14 @@ def prefix_image(initial, count):
 
 
 class FaultEvidence(unittest.TestCase):
+    def test_live_rejections_require_exact_observer_counts_and_no_io(self):
+        for case in ("observer-live-order", "observer-live-write", "observer-live-flush"):
+            good = fault_output(case)
+            self.assertTrue(normal_success(33, good, False, case), case)
+            for marker in ("OBSERVER:DENIALS:1", "OBSERVER:INVALID_CALLS:1",
+                           "OBSERVER:INVALID_NO_IO:PASS", "ACKS:1", "NO_REPLAY:PASS"):
+                self.assertFalse(normal_success(33, good.replace(marker, ""), False, case), marker)
+
     def test_all_faults_require_terminal_unknown_and_real_case_identity(self):
         for case in FAULT_CASES:
             good = fault_output(case)
@@ -94,7 +102,7 @@ class FaultDiskOracle(unittest.TestCase):
 
     def test_actual_prefix_depends_on_publication_boundary(self):
         for case in FAULT_CASES:
-            allowed = {1} if case == "bad-descriptor" else {1, 2} if case in (
+            allowed = {1} if case in ("bad-descriptor", "observer-live-order") else {1, 2} if case in (
                 "write-timeout", "reset-timeout") else {2}
             for count in (0, 1, 2):
                 with self.subTest(case=case, records=count):

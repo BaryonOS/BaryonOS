@@ -628,6 +628,9 @@ test-m6c-observer-repeat-flush = ["milestone-m6c"]
 test-m6c-observer-busy = ["milestone-m6c"]
 test-m6c-observer-abi = ["milestone-m6c"]
 test-m6c-observer-get-abi = ["milestone-m6c"]
+test-m6c-observer-live-order = ["milestone-m6c"]
+test-m6c-observer-live-write = ["milestone-m6c"]
+test-m6c-observer-live-flush = ["milestone-m6c"]
 
 # M6e/S04-S05 scalable volume: separate service/app ELFs, generic broker.
 native-volume = ["milestone-m6a"]

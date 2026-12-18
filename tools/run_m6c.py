@@ -55,9 +55,11 @@ def kill_for_crash(process):
 def case_markers(case):
     name = "NORMAL" if case == "normal" else case.upper().replace("-", "_")
     ready = () if case in ("corrupt", "legacy") else ("M6C:READY",)
-    fault = ((f"M6C:FAULT_INJECTED:{name}", "M6C:OUTCOME:UNKNOWN", "M6C:NO_REPLAY:PASS")
-             + (("M6C:QUARANTINE:PASS",) if case == "reset-timeout" else ())
-             if case in M6C_FAULT_CASES else observer_markers("M6C", case))
+    fault = observer_markers("M6C", case)
+    if case in M6C_FAULT_CASES:
+        fault = (f"M6C:FAULT_INJECTED:{name}",) + fault + ("M6C:OUTCOME:UNKNOWN", "M6C:NO_REPLAY:PASS")
+        if case == "reset-timeout":
+            fault += ("M6C:QUARANTINE:PASS",)
     return BOOT + ready + fault + (f"M6C:CASE:{name}:PASS", "M6C:SURVIVOR_PROGRESS:PASS",
                    "M6C:RESOURCES:PASS", "M6C:PASS", "M1:PASS")
 
@@ -328,7 +330,7 @@ def run_m6c(case="normal", *, volume: Volume | None = None, label=None, timeout=
         "stderr_sha256": sha256(run_dir / "stderr.txt"),
         "previous_stage": str(previous) if previous else None, "outcome_marker_passed": outcome_pass,
         "fault_injection_scope": ("native broker fault path on real QEMU I/O; local completion snapshot, "
-            "bounded hidden completion/reset ack, or prepublication rejection; not a physical device failure"
+            "bounded hidden completion/reset ack, prepublication or observer rejection; not a physical device failure"
             if case in M6C_FAULT_CASES else None),
         "execution_error": execution_error, "oracle_error": oracle_error,
         "run_directory": str(run_dir), "stdout": out, "stderr": err,
