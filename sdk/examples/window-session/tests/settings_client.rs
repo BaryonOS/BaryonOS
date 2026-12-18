@@ -456,28 +456,48 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
     assert!(deliver(&mut shell, &frame, COMMITTED, off));
     assert!(!shell.reduced_motion);
     assert_eq!(shell.settings_report(), off | settings::SHOWN);
-    // Then (QMP qcodes up, ret, ret) Up focuses Theme and two activations
-    // walk Dark -> Light -> Contrast; the runner waits for each COMMITTED.
-    key(&mut shell, PhysicalKey::Up);
-    key(&mut shell, PhysicalKey::Enter);
-    let light = record(RecordTheme::Light, 100, false, Contrast::Standard);
-    let (set, frame) = request(&mut shell);
-    assert_eq!((set.op, set.value), (proto::OP_SET, light));
-    assert_eq!(
-        shell.settings().theme(),
-        Theme::Dark,
-        "not before COMMITTED"
-    );
-    assert!(deliver(&mut shell, &frame, COMMITTED, light));
-    assert_eq!(shell.settings_report(), light | settings::SHOWN);
-    key(&mut shell, PhysicalKey::Enter);
-    // The shell's Contrast theme is stored as Dark with high contrast.
-    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
-    let (set, frame) = request(&mut shell);
-    assert_eq!((set.op, set.value), (proto::OP_SET, contrast));
-    assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
-    assert_eq!(shell.settings().theme(), Theme::Contrast);
-    assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
+    // Move down from Motion to size and then keep-visible. Each Enter
+    // must finish its SET before the next change.
+    for keep in [false, true] {
+        let before = shell.pointer;
+        key(&mut shell, PhysicalKey::Down);
+        key(&mut shell, PhysicalKey::Enter);
+        let want = encode(
+            Record::new(RecordTheme::Dark, 100, false)
+                .unwrap()
+                .with_pointer(PointerSize::Large, keep),
+        );
+        let (set, frame) = request(&mut shell);
+        assert_eq!((set.op, set.value), (proto::OP_SET, want));
+        assert_eq!(shell.pointer, before, "not before COMMITTED");
+        assert!(deliver(&mut shell, &frame, COMMITTED, want));
+        assert_eq!(shell.pointer, (PointerSize::Large, keep));
+        assert_eq!(shell.settings_report(), want | settings::SHOWN);
+    }
+    // Back to Theme. Both writes must preserve both pointer settings.
+    for _ in 0..3 {
+        key(&mut shell, PhysicalKey::Up);
+    }
+    for (base, contrast, theme) in [
+        (RecordTheme::Light, Contrast::Standard, Theme::Light),
+        (RecordTheme::Dark, Contrast::High, Theme::Contrast),
+    ] {
+        let before = shell.settings().theme();
+        key(&mut shell, PhysicalKey::Enter);
+        let want = encode(
+            Record::new(base, 100, false)
+                .unwrap()
+                .with_contrast(contrast)
+                .with_pointer(PointerSize::Large, true),
+        );
+        let (set, frame) = request(&mut shell);
+        assert_eq!((set.op, set.value), (proto::OP_SET, want));
+        assert_eq!(shell.settings().theme(), before, "not before COMMITTED");
+        assert!(deliver(&mut shell, &frame, COMMITTED, want));
+        assert_eq!(shell.settings().theme(), theme);
+        assert_eq!(shell.pointer, (PointerSize::Large, true));
+        assert_eq!(shell.settings_report(), want | settings::SHOWN);
+    }
     // The shortest ordinary-UI Restart from here (QMP qcodes esc, menu, up,
     // ret): Escape leaves Settings, Menu opens the session menu and Up wraps
     // to its last row, Restart. Only the final Enter issues a command; init
@@ -517,13 +537,19 @@ fn the_cold_run_keys_save_motion_off_and_report_what_is_shown() {
 /// n, s, ret, tab x9, ret) only looks: it writes nothing.
 #[test]
 fn the_cold_run_reopen_keys_show_the_saved_contrast_without_writing() {
-    let contrast = record(RecordTheme::Dark, 100, false, Contrast::High);
+    let contrast = encode(
+        Record::new(RecordTheme::Dark, 100, false)
+            .unwrap()
+            .with_contrast(Contrast::High)
+            .with_pointer(PointerSize::Large, true),
+    );
     let mut shell = Shell::new(false);
     shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, contrast));
     assert_eq!(shell.settings_report(), contrast | settings::SHOWN);
     assert_eq!(shell.settings().theme(), Theme::Contrast);
+    assert_eq!(shell.pointer, (PointerSize::Large, true));
     let keys = [
         PhysicalKey::F3,
         PhysicalKey::I,
