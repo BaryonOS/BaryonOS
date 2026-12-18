@@ -206,21 +206,30 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
                 "WINDOW:RESTART_GENERATION"}:
         raise ValueError("a session process ended or restarted")
     shown = []
+    served, before = 0, None
+    serving = False
     for name, value in marks:
-        if name == "WINDOW:SETTINGS:SHOWN" and value and (not shown or shown[-1] != value):
-            shown.append(value)
+        if name == "WINDOW:SETTINGS:SERVING":
+            if value not in (0, 1) or (serving and not value):
+                raise ValueError("the settings service stopped serving")
+            serving = value == 1
+        elif name == "WINDOW:SETTINGS:SERVED":
+            if value < served:
+                raise ValueError("the settings service counter decreased")
+            served = value
+        elif name == "WINDOW:SETTINGS:SHOWN":
+            # Initial zeros precede the first service reply. A later zero loses it.
+            if not shown and value:
+                before = served
+                shown.append(value)
+            elif shown and value != shown[-1]:
+                shown.append(value)
     if shown != SETTINGS_SHOWN[case]:
         raise ValueError(f"the shell showed {shown}, expected {SETTINGS_SHOWN[case]}")
     if case == "settings-fallback":
         if control is not None:
             raise ValueError("settings-fallback takes no input")
         return
-    served, before = 0, None
-    for name, value in marks:
-        if name == "WINDOW:SETTINGS:SERVED":
-            served = value
-        elif name == "WINDOW:SETTINGS:SHOWN" and value == RELINK_SHOWN and before is None:
-            before = served
     if before is None or served < before + 2:
         raise ValueError("the service did not answer the change and its resync")
     if not isinstance(control, dict) or [a.get("keys") for a in control.get("actions") or []] \

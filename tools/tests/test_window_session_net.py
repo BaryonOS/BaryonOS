@@ -796,6 +796,15 @@ class SettingsRecovery(unittest.TestCase):
     def verdict(self, case, serial, control=None):
         return runner.evaluate_product(case, serial, control)
 
+    def test_recovery_rejects_lost_state_or_regressing_service_counters(self):
+        fallback = MANIFESTS + record() + trio(2) + window("SETTINGS:SHOWN", OLDER)
+        for case, log, control in (("settings-corrupt", REFUSED, MOTION_CONTROL),
+                                   ("settings-fallback", fallback, None)):
+            for event in (window("SETTINGS:SHOWN", 0), window("SETTINGS:SERVING", 0),
+                          trio(1) + trio(5)):
+                with self.subTest(case=case, event=event):
+                    self.assertFalse(self.verdict(case, log + event, control)[0])
+
     def test_the_seeds_are_valid_v4_volumes_with_damaged_settings_records(self):
         settings, disk = runner.run_settings, runner.volume_disk
         for case, status, kinds in (("settings-corrupt", (0, 0, settings.CORRUPT), ["bad", "blank"]),
