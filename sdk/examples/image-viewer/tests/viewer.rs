@@ -504,7 +504,10 @@ fn appearance_changes_the_matte_without_replacing_the_load_or_image() {
     let ticket = v.begin(selection()).unwrap();
     let appearance = |high_contrast| Event::Appearance { high_contrast };
     v.input(appearance(true)).unwrap();
+    assert_eq!(v.state(), State::Loading);
+    assert_eq!(v.selection(), Some(selection()));
     let pixels = Pixels::Rgba8(vec![255, 0, 0, 255, 0, 255, 0, 128]);
+
     v.decoded(ticket, selection(), image(2, 1, pixels)).unwrap();
     let mut out = [0; 16];
     assert_eq!(
@@ -523,6 +526,44 @@ fn appearance_changes_the_matte_without_replacing_the_load_or_image() {
     v.render_tile(0, 0xff, &mut out).unwrap();
     assert_eq!(&out[..4], &[0xff; 4]);
     assert_eq!(&out[4..8], &[0xff0000, 0xff0000, 0x00807f, 0x00807f]);
+    assert_eq!(v.state(), State::Ready);
+    assert_eq!(v.selection(), Some(selection()));
+    let Pixels::Rgba8(bytes) = &v.image().unwrap().pixels else {
+        panic!("appearance changed the pixel format");
+    };
+    assert_eq!(bytes, &[255, 0, 0, 255, 0, 255, 0, 128]);
+}
+
+#[test]
+fn contrast_is_replayed_only_by_the_new_presentation() {
+    let old = geometry(4, 4);
+    let mut v = Viewer::new(old, 1).unwrap();
+    let ticket = v.begin(selection()).unwrap();
+    v.decoded(
+        ticket,
+        selection(),
+        image(2, 1, Pixels::Rgba8(vec![255; 8])),
+    )
+    .unwrap();
+    let contrast = Event::Appearance {
+        high_contrast: true,
+    };
+    let mut out = [0; 16];
+    let stale = v.render_tile(0, 0xff, &mut out).unwrap();
+    v.detach_presentation().unwrap();
+    assert_eq!(v.input(contrast), Err(Error::Detached));
+    v.rebind_presentation(Geometry {
+        epoch: old.epoch + 1,
+        ..old
+    })
+    .unwrap();
+    assert_eq!(v.acknowledge(stale), Err(Error::ObsoleteFrame));
+    v.render_tile(0, 0xff, &mut out).unwrap();
+    assert_eq!(&out[..4], &[0xff; 4]);
+    v.input(contrast).unwrap();
+    v.render_tile(0, 0xff, &mut out).unwrap();
+    assert_eq!(&out[..4], &[0; 4]);
+    assert_eq!(v.selection(), Some(selection()));
 }
 
 #[test]
