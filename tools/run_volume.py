@@ -736,11 +736,14 @@ def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes
     """Require the ordered failure for this control and the corresponding disk state."""
     if rc != 35 or timed_out:
         raise ValueError(f"red control: raw exit {rc}, timeout {timed_out}, expected 35")
+    # A red control may reach boot and startup but cannot complete a stage.
+    for marker in controlled(out):
+        if marker not in BOOT and marker not in ("VOLUME:MANIFEST:PASS", "VOLUME:READY"):
+            raise ValueError(f"red control: unexpected marker {marker}")
     # Include conflicting values for pinned counters and any unrelated failure.
     prefixes = tuple(line.rstrip("0123456789") for line in RED[case])
     observed = tuple(line for line in out.splitlines()
-                     if line.startswith((*prefixes, "DEST:CASE:", "VOLUME:PASS"))
-                     or any(marker in line for marker in FAILURES))
+                     if line.startswith(prefixes) or any(marker in line for marker in FAILURES))
     if observed != RED[case]:
         raise ValueError(f"red control: unexpected failure sequence {observed!r}")
     if case == "dest-grant-once-red":

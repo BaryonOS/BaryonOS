@@ -401,12 +401,20 @@ mod tail {
         let mut call = |mut header: Header, data: &[u8], want: i32, probe: u64| {
             id += 1;
             header.request_id = id;
-            let status = match lane.call(&wire::encode(&header, data)) {
-                Ok(body) => wire::header(&body).status,
-                Err(_) => fail(1000 * probe + 999),
-            };
-            if status != want {
-                fail(1000 * probe + u64::from(status.unsigned_abs()));
+            let body = lane
+                .call(&wire::encode(&header, data))
+                .unwrap_or_else(|_| fail(1000 * probe + 999));
+            let reply = wire::header(&body);
+            if u16::from_le_bytes([body[0], body[1]]) != wire::VERSION
+                || reply.operation != header.operation
+                || reply.request_id != id
+                || reply.epoch != header.epoch
+                || reply.entry != header.entry
+            {
+                fail(1000 * probe + 998);
+            }
+            if reply.status != want {
+                fail(1000 * probe + u64::from(reply.status.unsigned_abs()));
             }
         };
         let info = Header::new(wire::INFO, 0, GENERATION, 0);

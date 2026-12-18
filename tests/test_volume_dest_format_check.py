@@ -449,6 +449,10 @@ class Badseal(unittest.TestCase):
         rv.check_red("dest-export-badseal", 35, False, out, blank(), disk, self.REFERENCE)
         for name, lines in {
             "extra panic": (*red, "KERNEL:PANIC"),
+            "guest success": (*red, "M1:PASS"),
+            "resource success": (*red, "VOLUME:RESOURCES:PASS"),
+            "other success": (*red, "VOLUME:CASE:normal:PASS"),
+            "wrong cut": (*red, "VOLUME:CUT:DATA"),
             "other failure": (*red, "VOLUME:FAIL:OTHER_REASON"),
             "contradictory count": (*red, "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000002"),
             "duplicate": (*red, red[-1]),
