@@ -1574,9 +1574,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
-            self.notice.set(UI.not_installed);
+            self.set_settings_notice(UI.not_installed);
         } else if self.closed[index] {
-            self.notice.set(UI.closed);
+            self.set_settings_notice(UI.closed);
         } else {
             self.hidden[index] = false;
             self.open(Page::Desktop);
@@ -1595,14 +1595,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.query.fill(0);
                 self.query_len = 0;
                 self.focus = index + 1;
-                self.notice.clear();
+                self.set_settings_notice("");
             }
             SettingTarget::About => {
                 self.settings.select(settings::CATEGORIES.len());
                 self.query.fill(0);
                 self.query_len = 0;
                 self.focus = settings::CATEGORIES.len() + 1;
-                self.notice.clear();
+                self.set_settings_notice("");
             }
             SettingTarget::Theme => {
                 self.change_setting(
@@ -1612,8 +1612,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Motion => return self.activate(9),
-            SettingTarget::Access => self.notice.set(UI.rights_error),
-            SettingTarget::Recovery => self.notice.set(UI.recovery_error),
+            SettingTarget::Access => self.set_settings_notice(UI.rights_error),
+            SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
             SettingTarget::Users => return self.activate(1),
             SettingTarget::OpenApp(index) => return self.activate_window(index),
@@ -1734,7 +1734,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         .first_match(self.query())
                         .map(|index| 65 + index as u8);
                     if action.is_none() {
-                        self.notice.set(UI.no_results);
+                        self.set_settings_notice(UI.no_results);
                     }
                     action
                 }
@@ -1767,7 +1767,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             self.focus = 0;
-            self.notice.clear();
+            self.set_settings_notice("");
             if self.page == Page::Search && self.results()[0].is_none() {
                 self.notice.set(UI.search_empty);
             }
@@ -2587,10 +2587,16 @@ mod profile_input_tests {
                 AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
             )));
             assert!(shell.notice().starts_with(UI.retry_prefix));
-            shell.activate_setting(SettingTarget::Motion.action());
+            // Settings → Accessibility → Motion via the ordinary keyboard route.
+            for tabs in [9, 5] {
+                for _ in 0..tabs {
+                    type_key(&mut shell, PhysicalKey::Tab, KeyboardModifiers::default());
+                }
+                type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+                assert!(shell.notice().starts_with(UI.retry_prefix));
+            }
             assert_eq!(shell.unsaved, connected);
             assert_eq!(shell.reduced_motion, connected);
-            assert!(shell.notice().starts_with(UI.retry_prefix));
             assert!(shell.flow.identity().is_none());
         }
     }
