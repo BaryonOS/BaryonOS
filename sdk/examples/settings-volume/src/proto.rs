@@ -153,7 +153,8 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         return None;
     }
     let status = word(bytes, 24);
-    (status <= FAILED).then(|| (status, word(bytes, 32)))
+    let value = word(bytes, 32);
+    (status <= FAILED && (status != UNAVAILABLE || value == 0)).then_some((status, value))
 }
 
 /// What GET reports; kept in step with the medium by `refresh`.
