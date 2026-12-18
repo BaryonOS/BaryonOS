@@ -39,7 +39,10 @@ const USAGE: &str = "usage:
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
   update-tool header --active A|B [--generation N]
-  update-tool inspect --manifest FILE";
+  update-tool inspect --manifest FILE
+  update-tool policy-test --keys DIR --signers LABEL[:revoked],... --version N
+       [--min-image M] [--predecessor POLICY] --out FILE
+  update-tool binding-test --keys DIR --label LABEL --policy POLICY --manifest FILE --out FILE";
 
 fn run(args: Vec<String>) -> Result<(), String> {
     let Some(command) = args.first() else {
@@ -54,6 +57,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "pack" => pack(&options),
         "header" => header(&options),
         "inspect" => inspect(&options),
+        "policy-test" => policy_test(&options),
+        "binding-test" => binding_test(&options),
         other => Err(format!("unknown command {other}\n{USAGE}")),
     }
 }
@@ -376,5 +381,89 @@ fn inspect(options: &Options) -> Result<(), String> {
         hex(&manifest.ed25519_key_id),
         hex(&manifest.mldsa_key_id)
     );
+    Ok(())
+}
+
+/// B04: a policy envelope signed by the public synthetic TEST root that the
+/// `policy-ingress-test` loader pins. Every signer window is [1, u64::MAX].
+fn policy_test(options: &Options) -> Result<(), String> {
+    use update_core::policy::Signer;
+    use update_core::policy_envelope::{fixtures, verify_policy, MAX_POLICY_ENVELOPE_LEN};
+    let dir = required(options, "keys")?;
+    let mut signers = Vec::new();
+    for item in required(options, "signers")?.split(',') {
+        let (label, revoked) = match item.strip_suffix(":revoked") {
+            Some(label) => (label, true),
+            None => (item, false),
+        };
+        let keys = load_keys(&Options::from([
+            ("keys".to_string(), dir.to_string()),
+            ("label".to_string(), label.to_string()),
+        ]))?;
+        signers.push(Signer {
+            anchors: keys.anchors(),
+            first_version: 1,
+            last_version: u64::MAX,
+            revoked,
+        });
+    }
+    // The envelope requires a strictly ascending table of complete pairs.
+    signers.sort_by(|a, b| {
+        (a.anchors.ed25519, a.anchors.mldsa65).cmp(&(b.anchors.ed25519, b.anchors.mldsa65))
+    });
+    let version = number(options, "version", None)?;
+    let min_image = number(options, "min-image", Some(1))?;
+    let root = fixtures::test_root();
+    // The predecessor is named by its authenticated body digest, never by a raw value.
+    let predecessor = match options.get("predecessor") {
+        Some(path) => verified_policy_digest(Path::new(path))?,
+        None => [0; 32],
+    };
+    let mut bytes = vec![0u8; MAX_POLICY_ENVELOPE_LEN];
+    let length = fixtures::encode_policy(
+        version,
+        min_image,
+        &predecessor,
+        &signers,
+        &root,
+        &mut bytes,
+    )
+    .map_err(|r| format!("policy rejected: {r:?}"))?;
+    bytes.truncate(length);
+    verify_policy(&bytes, &root.anchors()).map_err(|r| format!("self-check failed: {r:?}"))?;
+    let out = PathBuf::from(required(options, "out")?);
+    fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!(
+        "policy version {version} ({} signers, {length} bytes) -> {}",
+        signers.len(),
+        out.display()
+    );
+    Ok(())
+}
+
+/// Body digest of a policy envelope authenticated by the B04 TEST root.
+fn verified_policy_digest(path: &Path) -> Result<[u8; 32], String> {
+    use update_core::policy_envelope::{fixtures, verify_policy};
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let policy = verify_policy(&bytes, &fixtures::test_root().anchors())
+        .map_err(|r| format!("{}: policy rejected: {r:?}", path.display()))?;
+    Ok(policy.digest())
+}
+
+/// B04: bind one signed manifest to one TEST policy with the manifest's own
+/// release pair (`policy_envelope::fixtures::sign_binding`).
+fn binding_test(options: &Options) -> Result<(), String> {
+    use update_core::policy_envelope::fixtures;
+    let keys = load_keys(options)?;
+    let digest = verified_policy_digest(Path::new(required(options, "policy")?))?;
+    let manifest: [u8; MANIFEST_LEN] =
+        read_exact(Path::new(required(options, "manifest")?), MANIFEST_LEN)?
+            .try_into()
+            .unwrap();
+    let binding = fixtures::sign_binding(&digest, &manifest, &keys)
+        .map_err(|r| format!("binding rejected: {r:?}"))?;
+    let out = PathBuf::from(required(options, "out")?);
+    fs::write(&out, binding).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("binding ({} bytes) -> {}", binding.len(), out.display());
     Ok(())
 }

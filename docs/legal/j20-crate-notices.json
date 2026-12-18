@@ -546,17 +546,18 @@
     },
     {
       "name": "curve25519-dalek",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "profile": "B",
       "upstream_licence": "BSD-3-Clause",
       "elected": "BSD-3-Clause",
       "source": "crates.io",
       "licence_files": {
-        "LICENSE": "403c53069750101aeb9df7e15f127056ceaf7e4e92d0b919a1f4c084afd5f1d4"
+        "LICENSE": "9a4eec2812a40c48df5d728f1829c7ca081178ff4baad9ba2c5ff424bf656077"
       },
       "copyright": [
         "Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.",
-        "Copyright (c) 2016-2021 Henry de Valence. All rights reserved."
+        "Copyright (c) 2016-2021 Henry de Valence. All rights reserved.",
+        "Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved."
       ]
     },
     {
@@ -740,7 +741,7 @@
     },
     {
       "name": "heapless",
-      "version": "0.9.3",
+      "version": "0.9.4",
       "profile": "A",
       "upstream_licence": "MIT OR Apache-2.0",
       "elected": "Apache-2.0",

@@ -7,9 +7,12 @@ from run_fpu import private_path, publish, publish_json
 
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
-                hid_probe=False, image_viewer=False, auth=False):
+                hid_probe=False, image_viewer=False, auth=False, assist=False):
     if auth and (not window_session or probe or fault_injection or session_preview or hid_probe or image_viewer):
         raise ValueError("AUTH requires its separate window-session build profile")
+    if assist and (not window_session or auth or probe or fault_injection or session_preview or hid_probe
+                   or image_viewer):
+        raise ValueError("The ASSIST broker requires its separate window-session TEST profile")
     if image_viewer and (not window_session or probe or fault_injection or session_preview or hid_probe):
         raise ValueError("Photos requires the interactive networked app profile")
     if hid_probe and (not window_session or probe or fault_injection or session_preview):
@@ -33,6 +36,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
                            ("calculator","calculator-app","NOS_CALCULATOR_ELF")]
     if auth:
         specifications.append(("window-session", "window-auth", "NOS_WINDOW_AUTH_ELF"))
+    if assist:
+        specifications.append(("window-session", "window-assist", "NOS_WINDOW_ASSIST_ELF"))
     if image_viewer:
         specifications += [
             ("image-viewer", "image-viewer-app", "NOS_IMAGE_VIEWER_ELF"),
@@ -62,8 +67,10 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         if package not in built:
             command=[sys.executable, "-B", str(ROOT / "sdk/examples" / package / "build.py")]
             if package == "window-session" and auth: command.append("--auth-principal")
+            if package == "window-session" and assist: command.append("--assist-broker")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
-            if package=="window-session" and session_preview: command.append("--session-preview")
+            if session_preview and package == ("window-session" if window_session else "materiaal"):
+                command.append("--session-preview")
             if package in ("input-service", "window-session") and hid_probe: command.append("--hid-probe")
             run_logged(command,
                        "build-materiaal-" + package,

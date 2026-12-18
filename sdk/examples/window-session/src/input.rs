@@ -88,6 +88,14 @@ impl Queue {
         })
     }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
+        self.reset(reason, None)
+    }
+    /// Cancellation discards input, not presentation state. Unacknowledged
+    /// system appearances, then `arriving`, collapse to the last two distinct
+    /// values ending with the newest. Apps replace a local override only when
+    /// the value changes, so this has the effect of delivering every one; an
+    /// identical repeat collapses to one and keeps the override.
+    fn reset(&mut self, reason: CancelReason, arriving: Option<Event>) -> Result<(), Error> {
         if self.retired {
             return Ok(());
         }
@@ -96,12 +104,22 @@ impl Queue {
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
         self.next.checked_add(1).ok_or(Error::CounterExhausted)?;
+        let mut kept = [None; 2];
+        let queued = (0..self.length).filter_map(|n| self.items[(self.head + n) % CAPACITY]);
+        for event in queued.map(|item| item.event).chain(arriving) {
+            if matches!(event, Event::Appearance { .. }) && kept[1] != Some(event) {
+                kept = [kept[1], Some(event)];
+            }
+        }
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;
         self.offered = None;
         self.push(Event::Cancel(reason))?;
         self.generation = next_generation;
+        for event in kept.into_iter().flatten() {
+            self.push(event)?;
+        }
         Ok(())
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
@@ -109,7 +127,9 @@ impl Queue {
             return Ok(());
         }
         if self.length == CAPACITY {
-            return self.cancel(CancelReason::QueueFull);
+            // Overflow drops queued and arriving input, never an appearance.
+            let arriving = matches!(event, Event::Appearance { .. }).then_some(event);
+            return self.reset(CancelReason::QueueFull, arriving);
         }
         let sequence = self.next;
         self.next = self.next.checked_add(1).ok_or(Error::CounterExhausted)?;
@@ -265,6 +285,78 @@ mod tests {
             word(&q.handle(42, &req(Operation::Focus, 2, 0)).unwrap(), 24),
             Error::WrongRole as u64
         );
+    }
+    fn events(q: &Queue) -> std::vec::Vec<Event> {
+        (0..q.length)
+            .map(|n| q.items[(q.head + n) % CAPACITY].unwrap().event)
+            .collect()
+    }
+    #[test]
+    fn cancellation_keeps_an_unacknowledged_appearance() {
+        let on = Event::Appearance {
+            high_contrast: true,
+        };
+        let off = Event::Appearance {
+            high_contrast: false,
+        };
+        let cancel = Event::Cancel(CancelReason::FocusLost);
+        // The last two distinct values remain: an app holding system on with a
+        // local off must see off then on, which replaces the override.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for event in [off, on, Event::PointerLeave] {
+            q.push(event).unwrap();
+        }
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert_eq!(events(&q), [cancel, off, on]);
+        // Identical repeats collapse to one, which keeps a local override.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for event in [on, off, on, on] {
+            q.push(event).unwrap();
+        }
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert_eq!(events(&q), [cancel, off, on]);
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(on).unwrap();
+        q.push(on).unwrap();
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert_eq!(events(&q), [cancel, on]);
+        // An acknowledged appearance is not delivered again.
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(on).unwrap();
+        let offer = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        assert_eq!((offer[40], offer[41]), (5, 1));
+        q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+            .unwrap();
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert_eq!(q.length, 1);
+    }
+    #[test]
+    fn overflow_collapses_queued_and_arriving_appearances_alike() {
+        let on = Event::Appearance {
+            high_contrast: true,
+        };
+        let off = Event::Appearance {
+            high_contrast: false,
+        };
+        let full = Event::Cancel(CancelReason::QueueFull);
+        for (queued, arriving, expected) in [
+            (&[][..], on, &[full, on][..]),
+            (&[Event::PointerLeave][..], Event::PointerLeave, &[full][..]),
+            (&[off][..], on, &[full, off, on][..]),
+            (&[on][..], on, &[full, on][..]),
+            (&[on, off][..], on, &[full, off, on][..]),
+            (&[off][..], Event::PointerLeave, &[full, off][..]),
+        ] {
+            let mut q = Queue::new(42, 1, 7).unwrap();
+            for &event in queued {
+                q.push(event).unwrap();
+            }
+            while q.length < CAPACITY {
+                q.push(Event::PointerLeave).unwrap();
+            }
+            q.push(arriving).unwrap();
+            assert_eq!(events(&q), expected, "{queued:?} then {arriving:?}");
+        }
     }
     #[test]
     fn delayed_reply_refresh_never_delivers_superseded_offer() {

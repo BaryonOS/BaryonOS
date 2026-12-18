@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "070d9448f3e132ae80af7423607c786153f3acad",
+  "assessment_basis": "parent_commit",
+  "branch": "claude-ci/cleanup-listing-reread",
+  "task": "Retired merge group cleanup: re-read a status-filtered run listing whose total_count briefly exceeds its own page before failing closed",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. CI reliability only. Over 48 hours the cleanup failed 208 of 331 runs (63%) on one deterministic cause: GitHub's status-filtered total_count counted one run more than its single page returned, and the listing check failed closed. The listing is now re-read up to twice, 3 s apart; a persistent mismatch, a truncated page and a listing above 1,000 runs still fail closed. The snapshot only nominates candidates, every cancel still re-reads the run, both queue refs and the PR first, and no gate or check result changes. The after-measurement is pending on main."
+}

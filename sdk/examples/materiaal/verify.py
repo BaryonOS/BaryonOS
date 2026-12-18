@@ -114,7 +114,7 @@ def main() -> int:
                 continue
             if path.suffix in (".rs", ".toml", ".ld", ".py", ".lock"):
                 paths.append(path)
-    paths += [ROOT / "ui/prototype/tokens.css", ROOT / "sdk/examples/system/src/support.rs", ROOT / "tools/common.py", ROOT / "rust-toolchain.toml"]
+    paths += [ROOT / "ui/design/system/tokens.source.json", ROOT / "sdk/examples/system/src/support.rs", ROOT / "tools/common.py", ROOT / "rust-toolchain.toml"]
     inputs = {str(p.relative_to(ROOT)): digest(p) for p in sorted(set(paths))}
     combined = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     output = EXAMPLE / "verification"

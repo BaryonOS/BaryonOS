@@ -739,7 +739,7 @@ class Relink(unittest.TestCase):
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + restarted + window("SETTINGS:SHOWN", SHOWN))[0])
 
     def test_defaults_other_than_the_service_record_or_a_premature_fault_fail(self):
-        other = runner.settings_value(2, False, 100) | runner.SHOWN
+        other = runner.run_settings.settings_value(2, False, 100) | runner.SHOWN
         self.assertFalse(self.verdict(BEFORE + FAULT + RESTART + AFTER + window("SETTINGS:SHOWN", other))[0])
         early = MANIFESTS + record() + trio(1) + FAULT + window("SETTINGS:SHOWN", SHOWN) + RESTART + AFTER
         self.assertFalse(self.verdict(early)[0])
@@ -812,7 +812,7 @@ class SettingsRecovery(unittest.TestCase):
         self.assertEqual(self.verdict("settings-corrupt", REFUSED, MOTION_CONTROL), (True, None))
 
     def test_a_saved_or_unreported_change_fails(self):
-        saved = BEFORE + trio(2) + window("SETTINGS:SHOWN", runner.settings_value(2, False, 100) | runner.SHOWN)
+        saved = BEFORE + trio(2) + window("SETTINGS:SHOWN", runner.run_settings.settings_value(2, False, 100) | runner.SHOWN)
         for log in (BEFORE + trio(3), saved, REFUSED + window("SETTINGS:SHOWN", SHOWN),
                     BEFORE + window("SETTINGS:SHOWN", NOT_SAVED) + trio(2)):
             with self.subTest(log=log):
@@ -908,7 +908,7 @@ class SettingsFailurePaths(unittest.TestCase):
         self.assertFalse(self.verdict("settings-write-fail", WRITE_FAIL + served(0, 3), MOTION_CONTROL)[0])
         unmarked = WRITE_FAIL.replace(served(2, 2), trio(2)).replace(served(2, 3), trio(3))
         saved = WRITE_FAIL.replace(window("SETTINGS:SHOWN", FAILED_FLAGGED),
-                                   window("SETTINGS:SHOWN", runner.settings_value(1, True, 100) | runner.SHOWN))
+                                   window("SETTINGS:SHOWN", runner.run_settings.settings_value(1, True, 100) | runner.SHOWN))
         for bad, control in ((WRITE_FAIL, None), (unmarked, MOTION_CONTROL), (saved, MOTION_CONTROL),
                              (WRITE_FAIL.replace(served(2, 3), b""), MOTION_CONTROL),
                              (WRITE_FAIL + served(1, 4), MOTION_CONTROL)):
@@ -1054,7 +1054,7 @@ class SettingsFailurePaths(unittest.TestCase):
         settings = runner.run_settings
         first, second = settings.SLOT_OBJECTS_SYSTEM
         written = settings.system_image((first, settings.encode_record(1, runner.SETTINGS_OLDER, None)),
-                                        (second, settings.encode_record(2, runner.settings_value(1, True, 100),
+                                        (second, settings.encode_record(2, runner.run_settings.settings_value(1, True, 100),
                                                                         runner.SETTINGS_OLDER)))
         report, commands, _ = self.run_two_boots(boot_one_disk=written)
         self.assertFalse(report["passed"])

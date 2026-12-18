@@ -16,3 +16,9 @@ test-dest-id = []
 
 [dependencies]
 destination-core = { path = "../destination" }
+
+[dev-dependencies]
+# The export rehearsal (tests/export.rs) builds a real v1 archive with the
+# host volume service and seals it through the production verifier.
+volume-core = { path = "../volume", default-features = false }
+destination-core = { path = "../destination", features = ["volume-verifier"] }

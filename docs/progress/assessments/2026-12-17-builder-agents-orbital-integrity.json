@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "cd7c4319c26395b0104c1292b6eec3c85a4c31a0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/agents-orbital-integrity",
+  "task": "Record the owner's permanent Orbital v2 design-integrity rule as a durable AGENTS.md working agreement",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Governance text only: Orbital v2 as the exclusive design system, the single token source, no legacy presentation and the CI-owned Orbital Design Integrity Gate as a merge and release requirement. No criterion is advanced; the migration and the gate are separate PRs."
+}

@@ -10,7 +10,7 @@ fn scene(c: &mut Canvas<'_>) {
     nieuw_os_graphics::theme::wallpaper(
         c,
         Rect::new(0, 0, 64, 64),
-        nieuw_os_graphics::theme::MATERIAAL,
+        nieuw_os_graphics::theme::ORBITAAL_LIGHT,
     );
     c.soft_shadow(Rect::new(3, 3, 50, 34), 12, 0x202229, 40)
         .unwrap();
@@ -151,7 +151,7 @@ fn wallpaper_handles_screen_heights_smaller_than_fade_divisors() {
         nieuw_os_graphics::theme::wallpaper(
             &mut canvas,
             frame,
-            nieuw_os_graphics::theme::MATERIAAL,
+            nieuw_os_graphics::theme::ORBITAAL_LIGHT,
         );
     }
 }

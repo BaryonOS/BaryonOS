@@ -22,8 +22,9 @@ def main() -> int:
              *path_remaps(environment)]
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-materiaal"))
+    features = "native,session-preview" if "--session-preview" in sys.argv else "native"
     command = ["cargo", "+1.100.0", "build", "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
+               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", features,
                "--bin", "materiaal-app", "--target", "x86_64-unknown-none"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode

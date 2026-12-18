@@ -682,3 +682,178 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
 }
+
+/// #1327 review: a timeout or an unrelated read never clears a change the
+/// service did not store; only a stored record equal to the choice does.
+#[test]
+fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
+    type Row = (&'static str, fn() -> Shell);
+    let rows: [Row; 4] = [
+        ("no record: the deferred GET and its retry time out", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            assert!(shell.settings_tick(1_000_000));
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET, "retried");
+            assert!(shell.settings_tick(2_000_000));
+            shell
+        }),
+        ("no record: the deferred GET returns another record", || {
+            let mut shell = connected(UNAVAILABLE, 0);
+            click_theme(&mut shell);
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            let other = record(RecordTheme::Dark, 125, true, Contrast::High);
+            assert!(deliver(&mut shell, &frame, COMMITTED, other));
+            assert_eq!(
+                shell.settings().theme(),
+                Theme::Contrast,
+                "Light was dropped"
+            );
+            assert_eq!(
+                shell.settings_report(),
+                other | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+        ("busy: a change dropped while another SET commits", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_theme(&mut shell);
+            let (set, frame) = request(&mut shell);
+            click_theme(&mut shell);
+            assert_eq!(shell.notice(), "", "a repeat of the change in flight");
+            click_motion(&mut shell);
+            assert!(shell.take_settings_request().is_none(), "one in flight");
+            assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+            assert_eq!(
+                shell.settings_report(),
+                set.value | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell
+        }),
+        ("a refused SET, then its resync GET times out", || {
+            let mut shell = connected(COMMITTED, committed_light());
+            click_motion(&mut shell);
+            let (set, frame) = request(&mut shell);
+            assert!(deliver(&mut shell, &frame, FAILED, set.value));
+            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            assert!(shell.settings_tick(1_000_000));
+            shell
+        }),
+    ];
+    for (name, run) in rows {
+        let mut shell = run();
+        assert_eq!(shell.notice(), UI.settings_not_saved, "{name}");
+        if shell.settings_report() & settings::SHOWN == 0 {
+            // An unavailable medium has no confirmed record to update. The
+            // pending retry must establish one before the next change.
+            assert_eq!(
+                shell.settings_report(),
+                settings::UNAVAILABLE | settings::NOT_SAVED
+            );
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            assert!(deliver(
+                &mut shell,
+                &frame,
+                COMMITTED,
+                encode(proto::defaults())
+            ));
+            assert_eq!(shell.notice(), UI.settings_not_saved);
+        }
+        let theme = theme_label(&shell);
+        click(&mut shell, theme);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.op, proto::OP_SET);
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value), "{name}");
+        assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+        assert_eq!(shell.notice(), "", "{name}");
+    }
+}
+
+#[test]
+fn the_restart_label_follows_the_settings_service() {
+    let shell = enter();
+    assert_eq!(shell.detail(), UI.temporary);
+    let shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.detail(), UI.saved);
+    // A service without a confirmed record keeps nothing yet.
+    for status in [UNAVAILABLE, FAILED, REJECTED] {
+        assert_eq!(connected(status, 0).detail(), UI.temporary, "{status}");
+    }
+    // A blank or corrupt store answers with defaults: nothing is stored until
+    // a SET is confirmed.
+    let mut shell = connected(DEFAULTED, encode(proto::defaults()));
+    assert_eq!(shell.detail(), UI.temporary);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.detail(), UI.saved);
+}
+
+#[test]
+fn apps_receive_only_a_confirmed_system_contrast() {
+    // Before the service answers, the default is not delivered: it would
+    // replace a local override that a stored Contrast keeps.
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    assert_eq!(shell.confirmed_high_contrast(), None);
+    assert!(deliver(
+        &mut shell,
+        &frame,
+        DEFAULTED,
+        encode(proto::defaults())
+    ));
+    assert_eq!(shell.confirmed_high_contrast(), Some(false));
+    let stored = record(RecordTheme::Dark, 125, true, Contrast::High);
+    assert_eq!(
+        connected(COMMITTED, stored).confirmed_high_contrast(),
+        Some(true)
+    );
+}
+
+#[test]
+fn only_a_shown_contrast_theme_switches_the_system_chrome() {
+    use nieuw_os_window_session::shell::Chrome;
+    let shell = connected(COMMITTED, committed_light());
+    assert!(!shell.high_contrast());
+    assert_eq!(
+        shell.chrome(),
+        Chrome::DARK,
+        "Light applies only to Settings"
+    );
+    let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
+    let mut shell = connected(COMMITTED, contrast);
+    assert!(shell.high_contrast());
+    assert_eq!(shell.chrome(), Chrome::CONTRAST);
+    // A change in flight is not shown: the chrome stays until the service applies it.
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    assert!(shell.high_contrast());
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.chrome(), Chrome::DARK);
+}
+
+#[test]
+fn matching_factory_defaults_do_not_confirm_a_refused_write() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 100, false, Contrast::Standard),
+    );
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    let defaults = encode(proto::defaults());
+    assert!(deliver(&mut shell, &frame, DEFAULTED, defaults));
+    assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert_eq!(
+        shell.settings_report(),
+        defaults | settings::SHOWN | settings::SHOWN_DEFAULTED | settings::NOT_SAVED
+    );
+}

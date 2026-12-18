@@ -20,6 +20,7 @@ sectors; the default 580-sector scope still refuses it.
 from __future__ import annotations
 import hashlib
 import json
+import zlib
 from pathlib import Path
 import struct
 import uuid
@@ -660,8 +661,28 @@ def scope_for(kernel_feature: str) -> int:
 
 # #1209: signatures in device sectors 0 to 3, outside the volume scope, that
 # the volume service must treat as a device in use (volume_core::foreign).
+def gpt_header() -> bytes:
+    """A valid GPT header for sector 1 (UEFI 2.10, section 5.3.2): 92 bytes,
+    CRC32 over the header with its CRC field zero, 128 zero entries at LBA 2."""
+    header = bytearray(92)
+    header[0:8] = b"EFI PART"
+    for at, size, value in ((8, 4, 0x0001_0000), (12, 4, 92), (24, 8, 1), (32, 8, IMAGE_SECTORS - 1),
+                            (40, 8, 34), (48, 8, IMAGE_SECTORS - 34), (72, 8, 2), (80, 4, 128),
+                            (84, 4, 128), (88, 4, zlib.crc32(bytes(128 * 128)))):
+        header[at:at + size] = value.to_bytes(size, "little")
+    header[56:72] = bytes(range(1, 17))
+    header[16:20] = zlib.crc32(header).to_bytes(4, "little")
+    return bytes(header)
+
+
+# #1209 device fixtures: (device sector, offset, bytes). Most sit in the head
+# (sectors 0 to 3); the `unclaimed` ones leave the head zero and put data in
+# the volume scope's data area, which was never formatted by us.
 FOREIGN_SIGNATURES = {
-    "gpt": ((0, 510, b"\x55\xaa"), (1, 0, b"EFI PART")),
+    # A protective MBR (one type 0xEE entry) and a valid GPT header.
+    "gpt": ((0, 0x1BE + 4, b"\xee"), (0, 510, b"\x55\xaa"), (1, 0, gpt_header())),
+    # The GPT signature without a valid header.
+    "gpt-corrupt": ((0, 510, b"\x55\xaa"), (1, 0, b"EFI PART")),
     "mbr": ((0, 510, b"\x55\xaa"),),
     "ext": ((2, 0x38, b"\x53\xef"),),
     "luks": ((0, 0, b"LUKS\xba\xbe"),),
@@ -672,7 +693,35 @@ FOREIGN_SIGNATURES = {
     "lvm2": ((1, 0, b"LABELONE"),),
     "lvm2-s2": ((2, 0, b"LABELONE"),),
     "lvm2-s3": ((3, 0, b"LABELONE"),),
+    # Non-zero data that no prober recognises.
+    "unknown": ((2, 100, b"not a known signature"),),
+    # A Btrfs primary superblock magic at 64 KiB (sector 128, offset 0x40).
+    "unclaimed-btrfs": ((128, 0x40, b"_BHRfS_M"),),
+    # Data in the scope at no known signature location.
+    "unclaimed": ((300, 17, b"not ours"),),
+    # Inside the table slots: an md v1.2 superblock at 4 KiB and a LUKS2
+    # secondary header at 16 or 32 KiB, neither sealed by us.
+    "unclaimed-md": ((8, 0, b"\xfc\x4e\x2b\xa9"),),
+    "unclaimed-luks": ((32, 0, b"SKUL\xba\xbe"),),
+    "unclaimed-luks-32k": ((64, 0, b"SKUL\xba\xbe"),),
+    # A zero image whose head read fails: the runner injects EIO on sector 0.
+    "unreadable": (),
 }
+# Fixtures served through QEMU blkdebug with a read error on this device sector.
+READ_ERROR_SECTORS = {"unreadable": 0}
+
+BLANK_HEAD = 2
+# The head word the volume service reports for each fixture (`foreign::Content::code`):
+# state in bits 0..8 (1 foreign, 2 blank, 3 unknown, 4 corrupt, 5 unreadable), format kind in bits 8..16.
+HEAD_CODES = {"gpt": 1 | 1 << 8, "gpt-corrupt": 4 | 1 << 8, "mbr": 1 | 2 << 8, "ext": 1 | 3 << 8,
+              "luks": 1 | 4 << 8, "xfs": 1 | 5 << 8, "lvm2-s0": 1 | 6 << 8, "lvm2": 1 | 6 << 8,
+              "lvm2-s2": 1 | 6 << 8, "lvm2-s3": 1 | 6 << 8,
+              "unknown": 3, "unclaimed-btrfs": BLANK_HEAD, "unclaimed": BLANK_HEAD,
+              "unclaimed-md": BLANK_HEAD, "unclaimed-luks": BLANK_HEAD, "unclaimed-luks-32k": BLANK_HEAD, "unreadable": 5}
+# The scope word (`foreign::scope`) for fixtures whose head is blank.
+SCOPE_CODES = {"unclaimed-btrfs": 1 | 7 << 8, "unclaimed": 3,
+               "unclaimed-md": 1 | 15 << 8, "unclaimed-luks": 4 | 4 << 8,
+               "unclaimed-luks-32k": 4 | 4 << 8}
 
 
 def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:

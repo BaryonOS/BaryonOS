@@ -50,7 +50,8 @@ on:
     types: [in_progress, completed]
     # Main-push activities cannot affect a pull request hold; filter them before
     # GitHub creates a skipped re-check job. Merge-queue refs use gh-readonly-queue/.
-    branches-ignore: [main]
+    # The job only handles pull_request runs; merge-queue runs would start it only to skip.
+    branches-ignore: [main, gh-readonly-queue/**]
 
 # The job block below replaces these for its token.
 permissions:

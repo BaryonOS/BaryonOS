@@ -54,15 +54,6 @@ mod fault {
     }
 }
 
-#[cfg(not(feature = "test-write-fault"))]
-mod fault {
-    use volume_core::{wire, Status};
-
-    pub fn fire(_: &[u8; wire::SIZE]) -> Result<(), Status> {
-        Ok(())
-    }
-}
-
 fn fail(step: u64) -> ! {
     support::put(240, step);
     support::put(40, 0x100 + step);
@@ -83,6 +74,7 @@ struct Native {
 
 impl Transport for Native {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        #[cfg(feature = "test-write-fault")]
         fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
         let mut sent = false;
