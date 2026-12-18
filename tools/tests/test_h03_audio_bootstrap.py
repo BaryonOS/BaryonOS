@@ -12,7 +12,8 @@ FEATURE = "test-h03-audio-bootstrap"
 IPC_FEATURE = "test-h03-audio-ipc"
 FULL_FEATURE = "test-h03-audio-full"
 RIGHT_FEATURE = "test-h03-audio-right"
-H03_FEATURES = {FEATURE, IPC_FEATURE, FULL_FEATURE, RIGHT_FEATURE}
+PCM_FEATURE = "test-h03-audio-pcm"
+H03_FEATURES = {FEATURE, IPC_FEATURE, FULL_FEATURE, RIGHT_FEATURE, PCM_FEATURE}
 sys.path.insert(0, str(ROOT / "tools"))
 
 

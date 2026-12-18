@@ -16,9 +16,12 @@ milestone-m2 = []
 if0-device-window = []
 # H02: isolated single-CPU QEMU VT-d/xHCI DMA gate; no service/IRQ authority.
 native-xhci-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:driver-core", "dep:nieuw-os-xhci"]
+# Internal: the virtio-snd transport (pinned bounce pool, bring-up, TX path).
+# Not a profile; it grants no device capability. Select a profile below.
+virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virtio-snd"]
 # H03-T3a: kernel-only virtio-snd PCM output fixture (QEMU virtio-sound-pci at
 # 00:08.0, IF0, polling). No syscall, ring-3 path or capability.
-native-virtio-snd-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:nieuw-os-virtio-snd"]
+native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
 native-usb-hid-probe = ["native-xhci-probe", "dep:nieuw-os-usb-core"]
@@ -247,6 +250,8 @@ test-h03-audio-ipc = ["test-h03-audio-bootstrap"]
 test-h03-audio-full = ["test-h03-audio-ipc"]
 # H03-T3b row 5: TEST-only AUDIO right (0xC0 audio_status) on the row-3 IPC case.
 test-h03-audio-right = ["test-h03-audio-ipc"]
+# H03-T3b row 6: TEST-only 0xC1 audio_submit through the broker PCM window.
+test-h03-audio-pcm = ["test-h03-audio-right", "virtio-snd-transport"]
 # L01 S1: sealed read-only artifact window at PDPT entry 2; single CPU.
 native-ai-artifact = ["milestone-m4"]
 # L01 R3c: ring-3 fill (0xA4 artifact_write, 0xA5 artifact_seal); base keeps -2.
