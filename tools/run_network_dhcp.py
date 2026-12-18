@@ -123,6 +123,8 @@ class LinkHandshake:
     only after the peer withdrew the old lease and the service observed the
     down epoch. The QMP client and its private-socket checks are run_net_link's.
     """
+    toggle_limit = 2
+
     def __init__(self, machine, run_dir, deadline, connect=None):
         self.machine, self.run_dir, self.deadline = machine, run_dir, deadline
         self.connect = connect or LinkControl._connect
@@ -132,7 +134,7 @@ class LinkHandshake:
     def toggle(self, up, process):
         if self.qmp is None:
             self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-        if len(self.actions) >= 2:
+        if len(self.actions) >= self.toggle_limit:
             raise RuntimeError("link toggle budget of the harness exceeded")
         # Through the shared allowlist: only qmp_capabilities and set_link.
         reply = LinkControl.command(self, "set_link", {"name": NETDEV, "up": up})

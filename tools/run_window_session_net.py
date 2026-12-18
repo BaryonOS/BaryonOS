@@ -96,13 +96,15 @@ from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, eva
 # The apps and release profiles include the resident service from -net.
 FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
-CASES = {"default": FEATURES, "product-link": FEATURES, "no-nic": FEATURES,
+# #1043: 513 complete cycles cross the historical 1024-edge lifetime limit.
+LINK_CYCLES = {"product-link": 1, "product-link-sustained": 513}
+CASES = {"default": FEATURES, **dict.fromkeys(LINK_CYCLES, FEATURES), "no-nic": FEATURES,
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
          "relink": ("test-window-session-net-relink",),
          "settings-corrupt": FEATURES, "settings-fallback": FEATURES, "settings-unavailable": FEATURES,
          "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # Product-image cases: runner-stopped while the session still runs.
-PRODUCT = ("default", "product-link", "no-nic")
+PRODUCT = ("default", *LINK_CYCLES, "no-nic")
 # #1198 recovery: product images on a host-damaged domain-2 settings store, runner-stopped.
 PRODUCT_SETTINGS = ("settings-corrupt", "settings-fallback", "settings-unavailable")
 # Plus the TEST write-fault profile (two boots); "settings-reopen" is its boot 2, not a CLI case.
@@ -338,16 +340,27 @@ def evaluate(serial: bytes) -> tuple[bool, str | None]:
     return True, None
 
 
-def link_order(serial: bytes) -> None:
-    """One down/up cycle in serial order: the down edge, then the withdrawn
-    record (no stale route kept), then the up edge, then the fresh lease."""
-    events = [line for line in serial.split(b"\n") if line.startswith(b"NETLINK:EVENT:")]
-    if events != LINK_EVENTS:
+def link_order(serial: bytes, cycles: int = 1) -> None:
+    """Require withdrawal before the first return and a fresh lease after the last."""
+    events = list(re.finditer(rb"^NETLINK:EVENT:.*$", serial, re.M))
+    if len(events) != 2 * cycles + 1:
+        raise ValueError("unexpected number of kernel link events")
+    if cycles > 1:
+        observed = list(re.finditer(rb"^NETLINK:(?:EVENT|QUERY):.*$", serial, re.M))
+        expected = [b"NETLINK:%s:%s:%020d" % (kind, b"UP" if n % 2 else b"DOWN", n)
+                    for n in range(1, 2 * cycles + 2) for kind in (b"EVENT", b"QUERY")]
+        if [m[0] for m in observed] != expected:
+            raise ValueError("the resident service did not observe every carrier epoch in order")
+    elif [event[0] for event in events] != LINK_EVENTS:
         raise ValueError("kernel link events differ from one down/up cycle")
     blocks = [m.start() for m in re.finditer(rb"NET:STATUS:BEGIN\n", serial)]
     starts = [at for at, r in zip(blocks, records(serial)) if r.get("LEASES", 0) > 0]
-    down, up = (serial.index(event) for event in LINK_EVENTS[1:])
-    if not starts[0] < down < starts[1] < up < starts[2]:
+    if cycles > 1:
+        if not (observed[1].start() < starts[0] < observed[2].start()
+                < observed[3].start() < starts[1] < observed[4].start()
+                < observed[-1].start() < starts[2]):
+            raise ValueError("lease change precedes the service observation or follows the next edge")
+    elif not starts[0] < events[1].start() < starts[1] < events[2].start() < starts[2]:
         raise ValueError("status records and link edges are out of order")
 
 
@@ -504,12 +517,15 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
                 raise ValueError("a link line without a NIC")
             return True, None
         leased = [r for r in found if r.get("LEASES", 0) > 0]
+        cycles = LINK_CYCLES[case]
         if leased != PRODUCT_LINK:
-            raise ValueError(f"unexpected status records {leased}")
+            raise ValueError(f"expected a lease, withdrawal and final fresh lease, got {len(leased)} records")
+        if cycles > 1 and found[found.index(EXPECTED):] != PRODUCT_LINK:
+            raise ValueError("unexpected status change after initial lease")
         if link_control is None:
             raise ValueError("no QMP link control evidence")
-        check_qmp("link", link_control, {"toggles": [False, True]})
-        link_order(serial)
+        check_qmp("link", link_control, {"toggles": [False, True] * cycles})
+        link_order(serial, cycles)
     except (ValueError, KeyError, TypeError, IndexError) as error:
         return False, f"{type(error).__name__}: {error}"
     return True, None
@@ -680,13 +696,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                            + "serial=NOS-SYSTEM-TEST")]
-    if case in ("default", "product-link", "relink", *SETTINGS_CASES):
+    if case in ("default", *LINK_CYCLES, "relink", *SETTINGS_CASES):
         command += NETWORK
     elif case == "no-nic":
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", "product-link", "relink", *SETTINGS_INPUT):
+    if case in ("link", *LINK_CYCLES, "relink", *SETTINGS_INPUT):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
@@ -701,6 +717,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
+                            "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                             "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
                             **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                                for name in PRODUCT_SETTINGS},
@@ -762,6 +779,8 @@ PRODUCT_SCOPES = {
     "product-link": "product image: the default boot smoke plus one QMP set_link off/on of the libslirp netdev; "
                     "the resident service withdraws and re-acquires its lease through syscall 0x74; "
                     "runner-stopped, one cycle only (not the FR-R02 24 h run), no internet, no hardware",
+    "product-link-sustained": "product image: service-confirmed QMP cycles beyond the old lifetime "
+                              "budget, runner-stopped. No FR-R02 cadence, internet or hardware claim.",
     "no-nic": "product image without any NIC (-nic none): the resident service degrades instead of exiting "
               "and the session keeps running (B C2 on #998); runner-stopped, no hardware"}
 
@@ -783,6 +802,27 @@ class ProductLinkHandshake(LinkHandshake):
             self.toggle(True, process)
             self.phase = "wait-release"
         elif self.phase == "wait-release" and leased[2:3] == PRODUCT_LINK[2:3]:
+            self.phase = "done"
+
+
+class SustainedLinkHandshake(ProductLinkHandshake):
+    """Wait for each 0x74 observation. Only the last up epoch settles into a new lease."""
+    toggle_limit = 2 * LINK_CYCLES["product-link-sustained"]
+
+    def __call__(self, serial, process):
+        if self.phase == "done":
+            return
+        edges = len(self.actions)
+        epoch = edges + 1
+        query = b"NETLINK:QUERY:%s:%020d" % (b"UP" if epoch % 2 else b"DOWN", epoch)
+        if query not in serial:
+            return
+        if edges < 2:
+            super().__call__(serial, process)
+        elif edges < self.toggle_limit:
+            self.phase = "cycling"
+            self.toggle(bool(edges % 2), process)
+        else:
             self.phase = "done"
 
 
@@ -886,7 +926,8 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
     after which QEMU is stopped while the session still runs."""
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault}
+    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
+             "product-link-sustained": SustainedLinkHandshake}
     if case in SETTINGS_INPUT:
         control = SettingsInput(directory, time.monotonic() + timeout, case=case)
     else:
@@ -911,6 +952,8 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
                     break
                 if control is not None:
                     control(text, process)
+                    if case == "product-link-sustained" and control.phase != "done":
+                        continue
                 evidence = control.evidence() if control is not None else None
                 # Only reuse a live verdict for identical bytes and QMP evidence.
                 # Liveness, deadlines and the independent post-stop check remain fresh.
@@ -1043,11 +1086,12 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--timeout", type=int)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--case", choices=tuple(CASES), default="default",
-                        help="default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
+                        help="product-link-sustained: 513 service-confirmed carrier cycles; "
+                             "default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
                              "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
                              "settings-fallback/settings-unavailable: product image on a damaged settings "
@@ -1062,6 +1106,8 @@ def main(argv: list[str] | None = None) -> int:
                              "(4: 1280x720, the VM-FR shape; 16: 1920x1080; 2: 800x600 fallback)")
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.timeout is None:
+        args.timeout = 900 if args.case == "product-link-sustained" else 240
     if args.display_memory != 4 and args.case not in PRODUCT:
         parser.error("--display-memory applies to the product cases only")
     if args.tpm != "none" and args.case == "settings-write-fail":

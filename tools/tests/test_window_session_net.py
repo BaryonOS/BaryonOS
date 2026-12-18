@@ -290,6 +290,31 @@ class ProductCases(unittest.TestCase):
     def test_product_link_cycle_passes(self):
         self.assertEqual(runner.evaluate_product("product-link", CYCLE, control()), (True, None))
 
+    def test_sustained_link_needs_all_1026_edges_and_the_last_lease(self):
+        parts = [MANIFESTS + SERVED + STARTING]
+        for epoch in range(1, 1028):
+            event = EVENT % (b"UP" if epoch % 2 else b"DOWN", epoch)
+            parts.extend((event, event.replace(b"EVENT", b"QUERY")))
+            if epoch == 1:
+                parts.append(record())
+            elif epoch == 2:
+                parts.append(WITHDRAWN)
+        serial = b"".join(parts)
+        trace = control([False, True] * 513)
+        check = runner.evaluate_product
+        case = "product-link-sustained"
+        self.assertEqual(check(case, serial + RELEASED, trace), (True, None))
+        self.assertFalse(check(case, serial + RELEASED, control([False, True] * 512))[0])
+        self.assertFalse(check(case, serial, trace)[0])
+        self.assertFalse(check(case, serial.replace(parts[-3], b"") + RELEASED, trace)[0])
+        self.assertFalse(check(case, serial.replace(parts[-2], RELEASED + parts[-2]), trace)[0])
+        self.assertFalse(check(case, serial + RELEASED + NO_NIC, trace)[0])
+        self.assertFalse(check(case, serial.replace(parts[-1], RELEASED + parts[-1]), trace)[0])
+        for i, status in ((2, record()), (5, WITHDRAWN)):
+            early = serial.replace(parts[i] + status, status + parts[i])
+            self.assertFalse(check(case, early + RELEASED, trace)[0])
+        self.assertFalse(check("product-link", serial + RELEASED, trace)[0])
+
     def test_product_link_needs_withdrawal_and_release(self):
         for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
                            CYCLE + record(LEASES=3, WITHDRAWALS=2),
