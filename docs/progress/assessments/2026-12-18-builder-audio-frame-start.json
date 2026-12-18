@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "c7d9e9b5208a6c3578fb67cbfeac31cc012fc901",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/audio-frame-start",
+  "task": "FR-A06 / A04 audio playback from an exact frame",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The WAV player checks the selected stereo frame before opening a stream. Tests cover the final sample, EOF, overflow, denied open and zero padding. Host and bare-metal library build evidence only. Native playback, live seek, broker and device verification remain outstanding."
+}
