@@ -112,6 +112,42 @@ class GitRepositoryTests(unittest.TestCase):
         self.assertIn("title=Advisory gate", out)
         self.assertNotIn("Specialist J", out)
 
+    def test_batch_refreshes_advisories_once_and_fails_closed(self):
+        (self.repo / "deny.toml").write_text("")
+        other = self.repo / "second"
+        other.mkdir()
+        (other / "Cargo.toml").write_text("[workspace]\n")
+        (other / "Cargo.lock").write_text("version = 4\n")
+        self.commit("audit both workspaces")
+        real_run = subprocess.run
+        for failure in (None, "db", "index", "advisories"):
+            calls = []
+
+            def invoke(command, *args, **kwargs):
+                if command[:2] != ["cargo", "deny"]:
+                    return real_run(command, *args, **kwargs)
+                calls.append(command)
+                return subprocess.CompletedProcess(command, int(command[-1] == failure))
+
+            with self.subTest(failure=failure), unittest.mock.patch.object(subprocess, "run", invoke):
+                status, _ = self.run_gate("HEAD", "--check", "advisories")
+                self.assertEqual(status, int(failure is not None))
+                self.assertEqual(calls[0][-2:], ["fetch", "db"])
+                self.assertNotIn("--offline", calls[0])
+                if failure == "db":
+                    self.assertEqual(len(calls), 1)
+                    continue
+                self.assertEqual([cmd[-1] for cmd in calls].count("db"), 1)
+                for manifest in ("Cargo.toml", "second/Cargo.toml"):
+                    steps = [cmd for cmd in calls if manifest in cmd]
+                    self.assertEqual(steps[0][-2:], ["fetch", "index"])
+                    self.assertNotIn("--offline", steps[0])
+                    if failure == "index":
+                        self.assertEqual(len(steps), 1)
+                    else:
+                        self.assertEqual(steps[1][-3:], ["--offline", "check", "advisories"])
+                        self.assertIn("--locked", steps[1])
+
     def test_an_unknown_check_is_refused(self):
         with self.assertRaises(SystemExit):
             self.run_gate("HEAD", "--check", "bans")

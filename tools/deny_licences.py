@@ -99,14 +99,31 @@ def main() -> int:
     if not roots:
         print(f"deny-{args.check}: no gated Cargo.lock or deny policy changed")
         return 0
+    deny = ["cargo", "deny", "--locked", "--config", CONFIG]
+    batch = args.check == "advisories" and len(roots) > 1
+    if batch:
+        # Never use a previous run's advisory database after a failed refresh.
+        try:
+            if subprocess.run([*deny, "fetch", "db"]).returncode:
+                print(f"::error title={title}::Could not refresh the advisory database")
+                return 1
+        except OSError as error:
+            print(f"cargo deny could not start: {error}", flush=True)
+            return 1
     failed = []
     for root in roots:
-        command = ["cargo", "deny", "--locked", "--config", CONFIG,
-                   "--manifest-path", str(PurePosixPath(root, "Cargo.toml")),
-                   "--workspace", "--all-features", "check", args.check]
+        command = [*deny, "--manifest-path", str(PurePosixPath(root, "Cargo.toml")),
+                   "--workspace", "--all-features"]
         print(f"::group::cargo deny {args.check}: {root}", flush=True)
         try:
-            status = subprocess.run(command).returncode
+            # Offline also affects crate resolution. Refresh each graph first so
+            # every workspace still gets its own dependencies and yank checks.
+            if batch and subprocess.run([*command, "fetch", "index"]).returncode:
+                status = 1
+            else:
+                if batch:
+                    command.append("--offline")
+                status = subprocess.run([*command, "check", args.check]).returncode
         except OSError as error:
             print(f"cargo deny could not start: {error}", flush=True)
             status = 1
