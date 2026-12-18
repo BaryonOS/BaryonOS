@@ -373,3 +373,53 @@ fn clipboard_status_is_visible_only_in_its_trusted_desktop_region() {
         "clipboard text under cover",
     );
 }
+
+#[test]
+fn a_local_contrast_change_in_settings_repaints_the_surround() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::settings::CATEGORIES;
+    let pixels = backing();
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let (w, h, s) = (scene.width, scene.height, scene.scale);
+    let mut damage = Damage::new(w, h).unwrap();
+    // Without a settings service the shown default is confirmed: a fresh
+    // compositor delivers it, false included, and then only a change.
+    let delivered = scene.appearance_change(None, &mut damage);
+    assert_eq!(delivered, Some(false));
+    assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+    scene.shell.open(Page::Settings);
+    let click = |scene: &mut Scene, label: &str| {
+        let b = scene
+            .shell
+            .controls(w, h, s)
+            .into_iter()
+            .flatten()
+            .find(|c| c.label == label)
+            .unwrap()
+            .bounds;
+        let p = (
+            (b.x + b.width as i32 / 2) as u32,
+            (b.y + b.height as i32 / 2) as u32,
+        );
+        scene.shell.mouse(p, true, true, w, h, s);
+        scene.shell.mouse(p, false, false, w, h, s);
+    };
+    click(&mut scene, CATEGORIES[8].0);
+    let mut screen = reference(&scene, &pixels);
+    let mut damage = Damage::new(w, h).unwrap();
+    // Dark -> Light -> Contrast, each with the damage the native loop marks.
+    for label in [UI.dark, UI.light] {
+        let (was_blocked, was_hidden) = (scene.shell.blocks_apps(), scene.shell.hidden);
+        let was_panel = scene.shell.panel(w, h, s);
+        click(&mut scene, label);
+        damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+    }
+    assert!(scene.shell.high_contrast());
+    assert_eq!(scene.appearance_change(delivered, &mut damage), Some(true));
+    repaint(&scene, &pixels, &mut damage, &mut screen);
+    assert_screen(
+        &screen,
+        &reference(&scene, &pixels),
+        "local contrast change",
+    );
+}

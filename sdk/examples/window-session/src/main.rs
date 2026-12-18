@@ -455,8 +455,8 @@ fn run() -> ! {
     let mut input_backlog = false;
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
-    // Apps start in their default palette; only a shown change is pushed.
-    let mut appearance = false;
+    // Nothing delivered yet: apps may have kept a value from a previous compositor.
+    let mut appearance = None;
     loop {
         // One clock read for this turn's shell clock and input polling; a
         // second one below covers SUR1 expiry and the ingress batch. Every
@@ -893,9 +893,8 @@ fn run() -> ! {
             }
             support::put(settings::REPORT, scene.shell.settings_report());
         }
-        // The shown system contrast reaches every app as compositor-owned state.
-        let contrast = scene.shell.high_contrast();
-        if contrast != appearance {
+        // The confirmed system contrast reaches every app as compositor-owned state.
+        if let Some(contrast) = scene.appearance_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
                     .push(Event::Appearance {
@@ -903,7 +902,7 @@ fn run() -> ! {
                     })
                     .unwrap_or_else(|_| fail(43));
             }
-            appearance = contrast;
+            appearance = Some(contrast);
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
