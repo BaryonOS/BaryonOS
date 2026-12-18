@@ -657,6 +657,38 @@ class WorkflowContractTests(unittest.TestCase):
             for job_id, job in workflow["jobs"].items():
                 yield path, job_id, job
 
+    def test_python_cold_cache_rejects_bad_download_before_extraction(self):
+        steps = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"]
+        setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
+        self.assertGreater(setup, 0)
+        warm = steps[setup - 1]
+        self.assertEqual(warm["if"], steps[setup]["if"])
+        with tempfile.TemporaryDirectory() as root:
+            env = dict(os.environ, RUNNER_TEMP=root, RUNNER_TOOL_CACHE=root, ImageOS="ubuntu24", RUNNER_ARCH="X64")
+            env.pop("AGENT_TOOLSDIRECTORY", None)
+            version = steps[setup]["with"]["python-version"]
+            cache = Path(root) / "Python" / version
+            # Keep the actual checksum command. No network or extraction.
+            script = """curl() { echo fetch; printf broken > python.tar.gz; }
+tar() { echo extracted; exit 99; }
+""" + warm["run"]
+            def run():
+                return subprocess.run(["bash", "-eo", "pipefail", "-c", script],
+                                      env=env, text=True, capture_output=True)
+            cold = run()
+            self.assertEqual(cold.returncode, 1, cold.stderr)
+            self.assertIn("fetch", cold.stdout)
+            self.assertNotIn("extracted", cold.stdout)
+            self.assertFalse(cache.exists())
+            (cache / "x64").mkdir(parents=True)
+            partial = run()
+            self.assertNotEqual(partial.returncode, 0)
+            self.assertNotIn("fetch", partial.stdout)
+            (cache / "x64.complete").touch()
+            hit = run()
+            self.assertEqual(hit.returncode, 0, hit.stderr)
+            self.assertNotIn("fetch", hit.stdout)
+
     def test_rust_coverage_report_survives_the_actual_collection_step(self):
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
