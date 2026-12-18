@@ -3105,6 +3105,8 @@ WINDOW_PROOF_NAMES = {
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
 WINDOW_INVOCATIONS = {
+    frozenset({"--smoke-only", "--foreign-disk"} | ROMS),
+    frozenset({"--smoke-only", "--foreign-disk", "--foreign-marked"} | ROMS),
     frozenset({"--session-route"} | ROMS),
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
@@ -3121,7 +3123,7 @@ WINDOW_LEGS = {
     "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
-    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
+    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800 + 6 * 90),
     "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
     "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
@@ -3240,6 +3242,22 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         problems = window_step_problems(jobs)
         self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
         self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + six, problems)
+
+    def test_foreign_media_runs_on_the_existing_probe_before_leaf_loss(self):
+        """#1209: every device head state and the marked control keep separate evidence."""
+        job = "native-window-session"
+        smoke = self.step(job, "--foreign-disk")
+        leaf = self.step(job, "--leaf-loss")
+        self.assertEqual(smoke["if"], leaf["if"])
+        steps = self.jobs[job]["steps"]
+        self.assertLess(steps.index(smoke), steps.index(leaf))
+        run = smoke["run"]
+        self.assertIn("for variant in gpt gpt-corrupt unknown unreadable unclaimed-btrfs", run)
+        self.assertIn('--foreign-disk "$variant"', run)
+        self.assertIn("--foreign-disk gpt --foreign-marked", run)
+        self.assertEqual(run.count("--timeout 90"), 2)
+        for label in ("$variant", "marked"):
+            self.assertIn(f'"$CI_EVIDENCE_DIR/foreign-{label}.json"', run)
 
     def test_harness_flag_sets_are_unchanged(self):
         invocations = set()
