@@ -1112,15 +1112,18 @@ fn process_elf(_slot: usize) -> &'static [u8] {
 
 // Out of line: its frame must not sit under the SMP self-tests on MAIN (5d-2).
 #[inline(never)]
-#[cfg_attr(feature = "native-smp-m3", allow(unused_mut))]
 pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! {
     arch::reset_debug();
     let image = user::parse(process_elf(0)).expect("embedded user ELF");
     assert_eq!(image.entry, 0x40000000);
     kernel_enter();
-    // native-smp-m3: `smp::start` already recorded every CPU's slot (K-2).
-    #[cfg(not(feature = "native-smp-m3"))]
-    kernel.begin_scratch(frames);
+    // The SMP and H03 PCM boot paths have already registered their scratch slots.
+    if !cfg!(any(
+        feature = "native-smp-m3",
+        feature = "test-h03-audio-pcm"
+    )) {
+        kernel.begin_scratch(frames);
+    }
     #[cfg(feature = "tpm-crb-core")]
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
@@ -1825,6 +1828,16 @@ impl State {
             wait::refresh(self);
             #[cfg(feature = "tpm-crb-core")]
             tpm_fixture::poll(self.ticks);
+            // The TEST-only PCM fixture leaves all three scripts waiting
+            // on IRQ0. Recheck on each wake without spending script retries.
+            #[cfg(feature = "test-h03-audio-pcm")]
+            if sdk_app::waiting_for_pcm(self) {
+                continuation = None;
+                if let Some(next) = self.wait_idle_once() {
+                    return next;
+                }
+                continue;
+            }
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
@@ -2011,7 +2024,7 @@ impl State {
             self.idle()
         }
     }
-    #[cfg(feature = "ipc-wait")]
+    #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
     fn wait_idle_once(&mut self) -> Option<*const u64> {
         arch::activate(self.kernel.root);
         arch::process_stack(arch::service_stack());
@@ -2036,13 +2049,16 @@ impl State {
         };
         self.ticks = self.ticks.saturating_add(interrupts);
         self.timer_interrupts = self.timer_interrupts.saturating_add(interrupts);
-        self.wait_metrics.idle_irqs = self.wait_metrics.idle_irqs.saturating_add(interrupts);
+        #[cfg(feature = "ipc-wait")]
+        {
+            self.wait_metrics.idle_irqs = self.wait_metrics.idle_irqs.saturating_add(interrupts);
+        }
         if interrupts != 0 {
             let now = clock();
             if self.last_tick != 0 {
                 self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
             }
-            self.last_tick = now;
+            self.last_tick = pcm_tick(now);
         }
         // Even a wake with zero PIT delta must poll actual brokers/observers;
         // it cannot complete a timer-only wait before the absolute deadline.
@@ -2633,7 +2649,7 @@ fn event(source: *const u64) -> *const u64 {
             state.max_tick_gap =
                 core::cmp::max(state.max_tick_gap, begin.saturating_sub(state.last_tick));
         }
-        state.last_tick = begin;
+        state.last_tick = pcm_tick(begin);
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
@@ -2842,7 +2858,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
-        // H03-T3b row 5: the 0xC0-0xCF AUDIO block; 0xC1-0xCF are reserved (-2).
+        // H03 AUDIO: status 0xC0 and, in the PCM fixture only, submit 0xC1.
         #[cfg(feature = "test-h03-audio-right")]
         let supervisor_call = supervisor_call || matches!(number, 0xC0..=0xCF);
         #[cfg(feature = "test-h03-audio-right")]
@@ -4090,4 +4106,31 @@ fn smp_fpu_evidence(state: &State) {
     let (saves, restores) = fpu::counts();
     assert!(saves > 0 && restores > 0);
     print_decimal(b"SMP:M3:FPU:PASS:PROCESSES=", checked);
+}
+
+// H03-T3b row 6 (K3): the PCM fixture is single-CPU IF0 and owns its device;
+// appended at the end so earlier panic locations stay unchanged.
+#[cfg(all(
+    feature = "test-h03-audio-pcm",
+    any(
+        feature = "native-smp",
+        feature = "native-xhci-probe",
+        feature = "framebuffer",
+        feature = "native-virtio-snd-probe",
+        feature = "native-ai-artifact",
+        feature = "native-system",
+        feature = "test-h03-audio-full"
+    )
+))]
+compile_error!("test-h03-audio-pcm is a separate single-CPU IF0 TEST fixture");
+// H03-T3b row 6: the broker PCM window (end of file, see the K3 note above).
+#[cfg(feature = "test-h03-audio-pcm")]
+mod h03_pcm;
+// H03-T3b row 6: the timer tick drains PCM completions and events (bounded,
+// see `snd::drain`); an identity elsewhere. Appended for the K3 note.
+#[inline(always)]
+fn pcm_tick(begin: u64) -> u64 {
+    #[cfg(feature = "test-h03-audio-pcm")]
+    super::snd::drain();
+    begin
 }

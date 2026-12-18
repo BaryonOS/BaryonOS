@@ -347,7 +347,7 @@ native cases are in the [A03 session kernel fixture](A03-SESSION-KERNEL-FIXTURE.
 | `0xD3` | `session_set_state` | handle, key, state (1 Active, 2 Locked), 0, 0, 0 | RDX=`unlock_epoch` | `SESSION_ISSUE` |
 | `0xD4` | `session_retire` | handle, key, 0, 0, 0, 0 | RDX=number of bound processes ended | `SESSION_ISSUE` |
 
-### H03-T3b AUDIO right (`test-h03-audio-right` profile)
+### H03-T3b AUDIO right (TEST profiles)
 
 ADR-H-AUDIO-HW-OWNER-20261127 B1/B2 gives the audio output right the rights
 bit `AUDIO = 1 << 21` and the syscall block `0xC0`–`0xCF` (row 5 spec,
@@ -358,14 +358,25 @@ AUDIO object for the ring-3 broker through `create_audio`, and a second create
 returns `-7 Quota`. The right carries no `DERIVE`, `TRANSFER` or `REVOKE`, so
 `derive`, `bootstrap_delegate` and attachment to a message are refused with
 `-1 EINVAL`; close and broker exit end the object. AUDIO grants no DMA, MMIO,
-port I/O or device memory. Every other profile returns `-2 ENOSYS` for
-`0xC0`, and every profile does so for the reserved numbers `0xC1`–`0xCF`
-(PCM submit is a later row). The existing ABI version applies. Every unused
+port I/O or device memory. The single-CPU `test-h03-audio-pcm` profile also has
+`0xC0` and alone implements `0xC1`. All other profiles return `-2 ENOSYS`
+for unsupported calls, including `0xC1` in row 5. All profiles reserve
+`0xC2`–`0xCF` and return `-2 ENOSYS`. The existing ABI version applies. Every unused
 argument must be 0, else `-1 EINVAL`.
 
 | No. | Name | Arguments (register order) | Result on success | Right |
 |---|---|---|---|---|
 | `0xC0` | `audio_status` | handle, 0, 0, 0, 0, 0 | RAX=0, RDX=0 | `AUDIO` |
+| `0xC1` | `audio_submit` (PCM test only) | handle, offset, length, 0, 0, 0 | RAX=0, RDX=0 | `AUDIO` |
+
+After checking authority, the kernel verifies the caller's own writable,
+non-executable PCM page at `DATA + 0x4000`. Offset and length describe a
+frame-aligned, in-page range of exactly one negotiated period. The kernel
+copies the bytes into a bounded driver slot. No user pointer or device right
+is transferred. A missing device or invalid range returns `Invalid`, a
+temporarily unavailable slot returns `Again`, and RDX remains zero.
+The fixture uses 480 stereo PCM16 frames at byte offset 2176. This is a
+synthetic broker test with no application playback or physical audio claim.
 
 `audio_status` checks the handle through the engine only. A handle of another
 type returns `Type`, an unknown handle `BadHandle`. Every result, including

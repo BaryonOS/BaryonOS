@@ -24,7 +24,7 @@ mod rtc;
 mod sleep;
 #[cfg(feature = "native-smp")]
 pub(crate) mod smp;
-#[cfg(feature = "native-virtio-snd-probe")]
+#[cfg(feature = "virtio-snd-transport")]
 mod snd;
 #[cfg(feature = "native-xhci-probe")]
 mod xhci;
@@ -170,7 +170,7 @@ extern "C" fn run() -> ! {
     #[cfg(feature = "acpi-s3-core")]
     let s3_prepared = sleep::prepare(frames, &mut paging, wake_page);
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
-    #[cfg(feature = "native-virtio-snd-probe")]
+    #[cfg(feature = "virtio-snd-transport")]
     let snd_pool = snd::prepare(frames, &mut paging);
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
@@ -189,7 +189,7 @@ extern "C" fn run() -> ! {
         #[cfg(feature = "session-xhci-hid")]
         xhci::start_session(_discovery, frames, &mut paging);
     }
-    #[cfg(feature = "native-virtio-snd-probe")]
+    #[cfg(feature = "virtio-snd-transport")]
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
