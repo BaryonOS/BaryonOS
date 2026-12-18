@@ -696,10 +696,21 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
         ("no record: the deferred GET and its retry time out", || {
             let mut shell = connected(UNAVAILABLE, 0);
             click_theme(&mut shell);
-            assert_eq!(request(&mut shell).0.op, proto::OP_GET);
+            let (get, first) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            assert_eq!(shell.settings_report(), 0);
+            assert_eq!(shell.notice(), UI.settings_not_saved);
             assert!(shell.settings_tick(1_000_000));
-            assert_eq!(request(&mut shell).0.op, proto::OP_GET, "retried");
+            let (retry, late) = request(&mut shell);
+            assert_eq!(retry.op, proto::OP_GET);
+            assert_ne!(retry.id, get.id);
             assert!(shell.settings_tick(2_000_000));
+            let desired = record(RecordTheme::Light, 100, true, Contrast::Standard);
+            for stale in [first, late] {
+                assert!(!deliver(&mut shell, &stale, COMMITTED, desired));
+                assert_eq!(shell.settings_report(), 0);
+                assert_eq!(shell.notice(), UI.settings_not_saved);
+            }
             shell
         }),
         ("no record: the deferred GET returns another record", || {
@@ -748,15 +759,29 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
     for (name, run) in rows {
         let mut shell = run();
         assert_eq!(shell.notice(), UI.settings_not_saved, "{name}");
-        // Confirming the current choice is what clears it.
-        if shell.settings_report() != 0 {
-            let theme = theme_label(&shell);
-            click(&mut shell, theme);
-            let (set, frame) = request(&mut shell);
-            assert!(deliver(&mut shell, &frame, COMMITTED, set.value), "{name}");
-            assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
-            assert_eq!(shell.notice(), "", "{name}");
+        if shell.settings_report() == 0 {
+            // Report 928 has no value before the first answer. Continue through
+            // the outstanding retry to prove the warning survives recovery.
+            let (get, frame) = request(&mut shell);
+            assert_eq!(get.op, proto::OP_GET);
+            let stored = record(RecordTheme::Dark, 125, true, Contrast::Standard);
+            assert!(deliver(&mut shell, &frame, COMMITTED, stored));
+            assert_eq!(
+                shell.settings_report(),
+                stored | settings::SHOWN | settings::NOT_SAVED
+            );
+            shell.open(Page::Desktop);
+            shell.open(Page::Settings);
+            click(&mut shell, settings::CATEGORIES[8].0);
+            assert_eq!(shell.notice(), UI.settings_not_saved);
         }
+        click_theme(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.op, proto::OP_SET, "{name}");
+        assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0, "{name}");
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value), "{name}");
+        assert_eq!(shell.settings_report(), set.value | settings::SHOWN);
+        assert_eq!(shell.notice(), "", "{name}");
     }
 }
 
