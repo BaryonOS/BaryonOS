@@ -99,7 +99,7 @@ pub fn head(sectors: &[[u8; SECTOR]; 4]) -> Content {
         // md v1.1 superblock at the start of the device.
         Some(Kind::LinuxRaid)
     } else if s1[..8] == *GPT {
-        return if gpt_header_valid(s1) {
+        return if primary_gpt_header_valid(s1) {
             Content::Foreign(Kind::Gpt)
         } else {
             Content::Corrupt(Kind::Gpt)
@@ -153,11 +153,31 @@ pub fn scope(sectors: &[[u8; SECTOR]; SCOPE_SECTORS.len()]) -> Content {
     }
 }
 
-/// UEFI 2.10 section 5.3.2: header size 92 to 512 bytes, CRC32 at offset 16
-/// over the header with that field zero.
-fn gpt_header_valid(sector: &[u8; SECTOR]) -> bool {
+/// UEFI 2.11 §5.3. Check only what the primary header can establish.
+/// The head grant cannot verify device capacity, the array CRC or the backup.
+fn primary_gpt_header_valid(sector: &[u8; SECTOR]) -> bool {
     let size = le32(sector, 12) as usize;
-    if !(92..=SECTOR).contains(&size) {
+    let alternate = le64(sector, 32);
+    let first = le64(sector, 40);
+    let last = le64(sector, 48);
+    let table = le64(sector, 72);
+    let entries = u64::from(le32(sector, 80));
+    let stride = u64::from(le32(sector, 84));
+    // Two u32 fields fit in a u64 product. Reserve at least 16 KiB per array.
+    let blocks = (entries * stride).max(16_384).div_ceil(SECTOR as u64);
+    if !(92..=SECTOR).contains(&size)
+        || sector[size..].iter().any(|&byte| byte != 0)
+        || le32(sector, 20) != 0
+        || le64(sector, 24) != 1
+        || entries == 0
+        || stride < 128
+        // Earlier GPT revisions allowed any eight-byte multiple.
+        || !stride.is_multiple_of(8)
+        || table < 2
+        || first.saturating_sub(table) < blocks
+        || first > last
+        || alternate.saturating_sub(last) <= blocks
+    {
         return false;
     }
     let mut header = [0u8; SECTOR];
@@ -202,7 +222,15 @@ mod tests {
         device[0][0x1BE + 4] = 0xEE;
         let header = &mut device[1];
         header[..8].copy_from_slice(GPT);
+        header[8..12].copy_from_slice(&0x0001_0000u32.to_le_bytes());
         header[12..16].copy_from_slice(&92u32.to_le_bytes());
+        header[24..32].copy_from_slice(&1u64.to_le_bytes());
+        header[32..40].copy_from_slice(&2047u64.to_le_bytes());
+        header[40..48].copy_from_slice(&34u64.to_le_bytes());
+        header[48..56].copy_from_slice(&2014u64.to_le_bytes());
+        header[72..80].copy_from_slice(&2u64.to_le_bytes());
+        header[80..84].copy_from_slice(&128u32.to_le_bytes());
+        header[84..88].copy_from_slice(&128u32.to_le_bytes());
         let crc = crc32(&header[..92]) ^ u32::from(!valid);
         header[16..20].copy_from_slice(&crc.to_le_bytes());
         device
@@ -239,6 +267,52 @@ mod tests {
         ] {
             assert_eq!(head(&device), Content::Foreign(kind), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn gpt_checksum_cannot_validate_impossible_primary_geometry() {
+        for (at, value) in [
+            (24, 2u64),
+            (32, 2014),
+            (40, 33),
+            (48, 33),
+            (72, 1),
+            (72, u64::MAX),
+            (80, u64::MAX),
+        ] {
+            let mut device = gpt(true);
+            let header = &mut device[1];
+            header[at..at + 8].copy_from_slice(&value.to_le_bytes());
+            header[16..20].fill(0);
+            let crc = crc32(&header[..92]);
+            header[16..20].copy_from_slice(&crc.to_le_bytes());
+            assert_eq!(head(&device), Content::Corrupt(Kind::Gpt), "offset {at}");
+        }
+    }
+
+    #[test]
+    fn gpt_legacy_entry_size_still_needs_aligned_entries_and_reserved_space() {
+        for (stride, expected) in [
+            (136u32, Content::Foreign(Kind::Gpt)),
+            (132, Content::Corrupt(Kind::Gpt)),
+        ] {
+            let mut device = gpt(true);
+            let header = &mut device[1];
+            header[40..48].copy_from_slice(&36u64.to_le_bytes());
+            header[48..56].copy_from_slice(&2012u64.to_le_bytes());
+            header[84..88].copy_from_slice(&stride.to_le_bytes());
+            header[16..20].fill(0);
+            let crc = crc32(&header[..92]);
+            header[16..20].copy_from_slice(&crc.to_le_bytes());
+            assert_eq!(head(&device), expected);
+        }
+    }
+
+    #[test]
+    fn gpt_reserved_tail_is_outside_the_header_checksum() {
+        let mut device = gpt(true);
+        device[1][511] = 1;
+        assert_eq!(head(&device), Content::Corrupt(Kind::Gpt));
     }
 
     #[test]
