@@ -200,7 +200,9 @@ impl Transport for SurfacePort {
         // A rejected RETAIN or blit is a test failure, never a silent skip.
         *reply = match receiver.accept(APP, now, payload).unwrap() {
             surface::Action::Staged => None,
-            surface::Action::Info(r) | surface::Action::Retain(r) => Some(r.bytes().to_vec()),
+            surface::Action::Info(r)
+            | surface::Action::Retain(r)
+            | surface::Action::Cursor(_, r) => Some(r.bytes().to_vec()),
             surface::Action::Commit(token) => {
                 let r = receiver
                     .commit_with(token, now, |r, b| {
