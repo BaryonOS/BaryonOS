@@ -103,6 +103,13 @@ class BrandColour(unittest.TestCase):
             "ui/native/src/group.rs": 1, "ui/native/src/path.rs": 1, "ui/native/src/nested.rs": 1,
             "ui/helpers.mjs": 1}})
 
+    def test_char_literals_and_precise_capture_are_not_imports(self):
+        found = self.found({
+            "ui/native/src/quote.rs": r"""const Q: char = '\"'; use dark::brand as b; const S: &str = "x";""",
+            "ui/native/src/fn.rs": "fn f(brand: u16) -> impl Copy + use<> { [brand as u8] }",
+        })
+        self.assertEqual(found, {"brand-colour": {"ui/native/src/quote.rs": 1}})
+
     def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
         self.assertEqual(self.found({
             "ui/graphics/src/cursor.rs": "use crate::tokens::dark::brand; let r = brand::NODE_RED;",

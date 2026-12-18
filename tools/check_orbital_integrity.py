@@ -92,7 +92,7 @@ SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:suc
 
 
 # Only an import can alias the module. A cast such as "brand as u8" is unrelated.
-IMPORT_TOKEN = re.compile(r"""//[^\n]*|/\*|(?:br|r)(#*)".*?"\1|'"'|"(?:\\.|[^"\\])*"|(?:r#)?\w+|[^\s]""", re.S)
+IMPORT_TOKEN = re.compile(r"""//[^\n]*|/\*|(?:[bc]?r)(#*)".*?"\1|'\\?"'|"(?:\\.|[^"\\])*"|(?:r#)?\w+|[^\s]""", re.S)
 COMMENT_EDGE = re.compile(r"/\*|\*/")
 
 
@@ -118,7 +118,8 @@ def brand_aliases(path: str, text: str) -> int:
             else:
                 break
             continue
-        if token in ("use", ";"):
+        # A precise capture (use<...>) in an impl Trait bound is not an import.
+        if token in ("use", ";", "<"):
             importing = token == "use"
         if importing and after_brand and token == "as":
             count += 1
