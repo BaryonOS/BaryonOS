@@ -177,7 +177,7 @@ smoltcp 0.14.0
 managed 0.8.0
   Licence used: 0BSD
   Copyright (C) 2017 whitequark@whitequark.org
-heapless 0.9.3
+heapless 0.9.4
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2017 Jorge Aparicio
 hash32 0.3.1
@@ -196,10 +196,11 @@ stable_deref_trait 1.2.1
 Included only when the boot loader is built with signed boot
 ========================================================================
 
-curve25519-dalek 5.0.0
+curve25519-dalek 5.1.0
   Licence used: BSD-3-Clause (offered as: BSD-3-Clause)
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+  Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 ed25519-dalek 3.0.0
   Licence used: BSD-3-Clause (offered as: BSD-3-Clause)
@@ -320,10 +321,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-curve25519-dalek 5.0.0 - BSD-3-Clause licence text as published
+curve25519-dalek 5.1.0 - BSD-3-Clause licence text as published
 ========================================================================
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are

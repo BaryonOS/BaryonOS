@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import time
 
 from common import ROOT, BUILD, TARGET, sha256, source_identity

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "e476d8836d589209dd2241cd79a4f0416d59bb57",
+  "assessment_basis": "tested_branch_commit",
+  "branch": "claude/u04-native-settings",
+  "task": "Prove the contrast theme and reduced motion through the native settings service across a cold reboot of the packaged product (U04, #1198).",
+  "previous_score": 49,
+  "summary": "U04 remains open and the score is unchanged. The packaged-product cold reopen on the 676-sector settings profile now turns reduced motion off and selects the Contrast theme through the ordinary Settings UI in boot 1 (keyboard only), requires domain 2 to hold exactly the contrast record, requires boot 2's shell to show it before any input, and observes the Settings panel palette: dark before the change, contrast after it, and contrast again when boot 2 reopens Accessibility without activating a control. In local QEMU (TCG, pc-q35-8.2, OVMF) at this commit local equivalents of the workflow's normal build, package and cold-reopen steps passed in 37 s with settings_domain2_verified, ordinary_ui_reopen_verified and independent_disk_verification true and raw QEMU exit 0 after QMP quit on both boots (this leg has no exit-33 contract); boot 2's SERVED count stayed 1 after the reopen keys. The service theme restyles only the Settings surface; the desktop, taskbar and apps do not follow it (apps keep their own Ctrl+Alt+H), and native rendering has no animation, so reduced motion is proven as changeable, persisted and restored, not as reduced animation. The Accessibility page still states that its choices are lost after restart. Hosted CI, scale 2, the apps profile, the screen-reader broker and keyboard-only task flows have not run."
+}

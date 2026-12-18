@@ -355,16 +355,20 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("serial", type=Path)
     parser.add_argument("exit_code", type=int)
-    parser.add_argument("--case", choices=("dest-format", "dest-grant-once"), default="dest-format")
+    parser.add_argument("--case", choices=("dest-format", "dest-grant-once", "dest-export"), default="dest-format")
+    parser.add_argument("--reference", type=Path, help="dest-export: the archive the export stage stored")
     args = parser.parse_args()
     serial = args.serial.read_text(errors="replace")
     before, after = args.before.read_bytes(), args.after.read_bytes()
     if args.case == "dest-grant-once":
         problems = check_grant_once(serial, args.exit_code, before, after)
+    elif args.case == "dest-export":
+        reference = args.reference.read_bytes() if args.reference else None
+        problems = check_export(serial, args.exit_code, before, after, reference)
     else:
         problems = (check_output(serial, args.exit_code) + check_kernel(serial) + check_reported(serial)
                     + check_image(before, after))
     for problem in problems:
         print(f"FAIL {problem}")
-    print("DEST:CASE:dest-format:HOST-CHECK:" + ("FAIL" if problems else "PASS"))
+    print(f"DEST:CASE:{args.case}:HOST-CHECK:" + ("FAIL" if problems else "PASS"))
     sys.exit(1 if problems else 0)

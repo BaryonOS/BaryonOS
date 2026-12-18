@@ -489,7 +489,9 @@ impl Host {
                 };
                 match action {
                     surface::Action::Staged => None,
-                    surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
+                    surface::Action::Info(reply) | surface::Action::Cursor(_, reply) => {
+                        Some(reply.bytes().to_vec())
+                    }
                     surface::Action::Retain(reply) => {
                         if self.drop_blit {
                             return;

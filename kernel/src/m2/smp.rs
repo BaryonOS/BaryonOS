@@ -371,9 +371,9 @@ fn serial_lines() {
     let cpu = cpu_index() as u64;
     for seq in 0..SERIAL_LINES {
         serial::write(b"SMP:SER:");
-        decimal(cpu);
+        serial::decimal(cpu);
         serial::write(b":");
-        decimal(seq);
+        serial::decimal(seq);
         serial::write(b"\n");
         SERIAL_DONE.fetch_add(1, Ordering::Relaxed);
         SYNC_WORK[cpu as usize].bump();
@@ -1200,19 +1200,6 @@ pub fn ist_fault_marker(
     None
 }
 
-fn decimal(mut value: u64) {
-    let mut digits = [0u8; 20];
-    let mut index = digits.len();
-    loop {
-        index -= 1;
-        digits[index] = b'0' + (value % 10) as u8;
-        value /= 10;
-        if value == 0 {
-            break;
-        }
-    }
-    serial::write(&digits[index..]);
-}
 fn unavailable(reason: &[u8]) {
     serial::write(b"SMP:UNAVAILABLE:");
     serial::write(reason);
@@ -1303,11 +1290,11 @@ pub fn start(
     calibrate_tsc();
     let cpus = madt.cpus();
     serial::write(b"SMP:MADT:CPUS=");
-    decimal(cpus.len() as u64);
+    serial::decimal(cpus.len() as u64);
     serial::write(b":DISABLED=");
-    decimal(u64::from(madt.disabled));
+    serial::decimal(u64::from(madt.disabled));
     serial::write(b":HOTPLUG=");
-    decimal(u64::from(madt.online_capable));
+    serial::decimal(u64::from(madt.online_capable));
     serial::write(b"\n");
     let page = match prepared {
         Ok(page) => page,
@@ -1358,7 +1345,7 @@ pub fn start(
         }
         let (outcome, quarantined) = bring_up(online, cpu.apic_id, vector);
         serial::write(b"SMP:AP:");
-        decimal(u64::from(cpu.apic_id));
+        serial::decimal(u64::from(cpu.apic_id));
         serial::write(match outcome {
             Start::Online => b":ONLINE\n".as_slice(),
             Start::Timeout => b":TIMEOUT\n",
@@ -1377,19 +1364,19 @@ pub fn start(
     }
     if x2apic != 0 {
         serial::write(b"SMP:SKIPPED:X2APIC=");
-        decimal(x2apic);
+        serial::decimal(x2apic);
         serial::write(b"\n");
     }
     if capacity != 0 {
         serial::write(b"SMP:SKIPPED:CAPACITY=");
-        decimal(capacity);
+        serial::decimal(capacity);
         serial::write(b"\n");
     }
     ONLINE_CPUS.store((1 << (online + 1)) - 1, Ordering::Release);
     serial::write(b"SMP:ONLINE:");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"/");
-    decimal(cpus.len() as u64);
+    serial::decimal(cpus.len() as u64);
     serial::write(b"\n");
     bsp_timer_init();
     GO.store(true, Ordering::Release);
@@ -1413,19 +1400,19 @@ pub fn start(
         }
         if let Progress::Stalled(cpu) = finished {
             serial::write(b"SMP:SYNC:STALLED:CPU=");
-            decimal(cpu as u64);
+            serial::decimal(cpu as u64);
             serial::write(b":DONE=");
         } else {
             serial::write(b"SMP:SYNC:TIMEOUT:DONE=");
         }
-        decimal(
+        serial::decimal(
             NOS_SMP_AP_CONTEXTS[..online]
                 .iter()
                 .filter(|context| finished_stress(context))
                 .count() as u64,
         );
         serial::write(b":TOTAL=");
-        decimal(ATOMIC_TOTAL.load(Ordering::Acquire));
+        serial::decimal(ATOMIC_TOTAL.load(Ordering::Acquire));
         serial::write(b"\n");
         let stalled = matches!(finished, Progress::Stalled(_));
         if cfg!(feature = "test-smp-sync-stall") && stalled
@@ -1460,12 +1447,12 @@ pub fn start(
     serial::write(b"SMP:SERIAL:PASS\n");
     // The wait was alive; whether it was fast enough is the host's verdict.
     serial::write(b"SMP:SYNC:WAIT_MS=");
-    decimal(u64::from(waited_ms));
+    serial::decimal(u64::from(waited_ms));
     serial::write(b":STALL_MS=");
-    decimal(u64::from(quiet_ms));
+    serial::decimal(u64::from(quiet_ms));
     serial::write(b"\n");
     serial::write(b"SMP:SYNC:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     ipis(online, cpus.len(), frames, paging);
 }
@@ -1533,11 +1520,11 @@ pub fn margins() {
         }
         serial::write(b"SMP:MARGIN:");
         serial::write(MARGIN_KINDS[(word >> 62) as usize]);
-        decimal(word >> 48 & 0x3fff);
+        serial::decimal(word >> 48 & 0x3fff);
         serial::write(b":");
-        decimal(word & 0xff_ffff);
+        serial::decimal(word & 0xff_ffff);
         serial::write(b"/");
-        decimal(word >> 24 & 0xff_ffff);
+        serial::decimal(word >> 24 & 0xff_ffff);
         serial::write(b"\n");
     }
     if MARGIN_LOST.load(Ordering::Relaxed) {
@@ -1660,9 +1647,9 @@ fn quarantine_all(online: usize, total: usize) {
     (0..online).for_each(quarantine_cpu);
     ONLINE_CPUS.store(1, Ordering::Release);
     serial::write(b"SMP:QUARANTINED:APS=");
-    decimal(online as u64);
+    serial::decimal(online as u64);
     serial::write(b"\nSMP:ONLINE:1/");
-    decimal(total as u64);
+    serial::decimal(total as u64);
     serial::write(b"\n");
 }
 
@@ -1715,9 +1702,9 @@ fn stop_if_held(slot: usize) {
         return;
     };
     serial::write(b"SMP:QUARANTINE:LOCK_HELD:");
-    decimal(u64::from(level));
+    serial::decimal(u64::from(level));
     serial::write(b":CPU=");
-    decimal(slot as u64 + 1);
+    serial::decimal(slot as u64 + 1);
     serial::write(b"\n");
     if cfg!(any(
         feature = "test-smp-quarantine-lock-held",
@@ -1807,7 +1794,7 @@ fn ipis(
                 })
             {
                 serial::write(b"SMP:IPI:TIMEOUT:APIC=");
-                decimal(u64::from(apic));
+                serial::decimal(u64::from(apic));
                 serial::write(b"\n");
                 return quarantine_all(online, total);
             }
@@ -1827,9 +1814,9 @@ fn ipis(
         serial::fail(b"SMP_IPI_COUNT");
     }
     serial::write(b"SMP:IPI:PASS:ROUNDS=");
-    decimal(u64::from(IPI_ROUNDS));
+    serial::decimal(u64::from(IPI_ROUNDS));
     serial::write(b":CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     if cfg!(feature = "test-smp-lock-stuck") && online != 0 {
         // F5 (DG-1): the first AP must report the wait within LOCK_STUCK_MS.
@@ -1876,7 +1863,7 @@ fn ipis(
     if cfg!(feature = "native-smp-m3") {
         // Step 5d-2: the APs stay in their home loop until `m3_go`.
         serial::write(b"SMP:M3:WAITING:APS=");
-        decimal(online as u64);
+        serial::decimal(online as u64);
         serial::write(b"\n");
         return;
     }
@@ -1887,13 +1874,13 @@ fn ipis(
             || !within_ms(ACK_MS, || context.state.load(Ordering::Acquire) == PARKED)
         {
             serial::write(b"SMP:PARK:TIMEOUT:SLOT=");
-            decimal(slot as u64);
+            serial::decimal(slot as u64);
             serial::write(b"\n");
             return quarantine_all(online, total);
         }
     }
     serial::write(b"SMP:PARKED:APS=");
-    decimal(online as u64);
+    serial::decimal(online as u64);
     serial::write(b"\n");
 }
 
@@ -1953,7 +1940,7 @@ fn shootdown(
     paging.audit(frames);
     if !skipped {
         serial::write(b"SMP:SHOOTDOWN:PASS:CPUS=");
-        decimal(online as u64 + 1);
+        serial::decimal(online as u64 + 1);
         serial::write(b"\n");
     }
     probe_visibility(online, total, skipped)
@@ -1964,7 +1951,7 @@ fn shootdown(
 /// Call with no lock held: `quarantine_all` takes the run queues.
 fn frame_quarantined(failed: Quarantined, online: usize, total: usize) -> bool {
     serial::write(b"SMP:SHOOTDOWN:TIMEOUT:APIC=");
-    decimal(u64::from(failed.0));
+    serial::decimal(u64::from(failed.0));
     serial::write(b"\nSMP:SHOOTDOWN:FRAME_QUARANTINED\n");
     quarantine_all(online, total);
     false
@@ -2166,13 +2153,13 @@ fn probe_visibility(online: usize, total: usize, skipped: bool) -> bool {
         .count();
     if skipped {
         serial::write(b"SMP:SHOOTDOWN:STALE:APS=");
-        decimal(stale as u64);
+        serial::decimal(stale as u64);
         serial::write(b"\n");
     } else if stale != 0 || read_window() != u32::from(NEW_PATTERN) {
         serial::fail(b"SMP_SHOOTDOWN_STALE");
     } else {
         serial::write(b"SMP:SHOOTDOWN:VISIBLE:CPUS=");
-        decimal(online as u64 + 1);
+        serial::decimal(online as u64 + 1);
         serial::write(b"\n");
     }
     true
@@ -2298,9 +2285,9 @@ pub fn irq_depth() -> u32 {
 /// Only the deliberate negative profiles count it as a pass.
 pub fn lockdep_order(order: smp_lock::Order) -> ! {
     serial::write(b"SMP:LOCKDEP:ORDER:");
-    decimal(u64::from(order.held));
+    serial::decimal(u64::from(order.held));
     serial::write(b"->");
-    decimal(u64::from(order.wanted));
+    serial::decimal(u64::from(order.wanted));
     serial::write(b"\n");
     if cfg!(any(
         feature = "test-smp-lockdep-order",
@@ -2315,7 +2302,7 @@ pub fn lockdep_order(order: smp_lock::Order) -> ! {
 /// handler, `SMP:LOCKDEP:IN_HANDLER:<level>`.
 pub fn lockdep_in_handler(level: u8) -> ! {
     serial::write(b"SMP:LOCKDEP:IN_HANDLER:");
-    decimal(u64::from(level));
+    serial::decimal(u64::from(level));
     serial::write(b"\n");
     if cfg!(feature = "test-smp-lock-in-handler") {
         serial::exit(0x10);
@@ -2327,9 +2314,9 @@ pub fn lockdep_in_handler(level: u8) -> ! {
 /// `SMP:LOCKDEP:LIFO:<held>-><released>`. Its saved IF must not be restored.
 pub fn lockdep_lifo(order: smp_lock::Order) -> ! {
     serial::write(b"SMP:LOCKDEP:LIFO:");
-    decimal(u64::from(order.held));
+    serial::decimal(u64::from(order.held));
     serial::write(b"->");
-    decimal(u64::from(order.wanted));
+    serial::decimal(u64::from(order.wanted));
     serial::write(b"\n");
     serial::fail(b"SMP_LOCKDEP_LIFO")
 }
@@ -2605,7 +2592,7 @@ fn preemption(online: usize, total: usize) -> bool {
             })
         } {
             serial::write(b"SMP:PREEMPT:TIMEOUT:APIC=");
-            decimal(u64::from(apic));
+            serial::decimal(u64::from(apic));
             serial::write(b"\n");
             quarantine_all(online, total);
             return false;
@@ -2649,7 +2636,7 @@ fn preemption(online: usize, total: usize) -> bool {
         }
     }
     serial::write(b"SMP:PREEMPT:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -2717,7 +2704,7 @@ fn spin_window(online: usize, total: usize) -> bool {
             || !within_ms(ACK_MS, || local.spun.load(Ordering::Acquire) == 1)
         {
             serial::write(b"SMP:SPIN:TIMEOUT:APIC=");
-            decimal(u64::from(apic));
+            serial::decimal(u64::from(apic));
             serial::write(b"\n");
             quarantine_all(online, total);
             return false;
@@ -2726,7 +2713,7 @@ fn spin_window(online: usize, total: usize) -> bool {
     // Every AP now waits with IF=0; an invlpg of the current window is harmless.
     if let Err(failed) = shootdown_kernel(paging::SHOOTDOWN_WINDOW, 1) {
         serial::write(b"SMP:SPIN:SHOOTDOWN_TIMEOUT:APIC=");
-        decimal(u64::from(failed.0));
+        serial::decimal(u64::from(failed.0));
         serial::write(b"\n");
         quarantine_all(online, total);
         drop(held);
@@ -2745,7 +2732,7 @@ fn spin_window(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_SPIN_COUNT");
     }
     serial::write(b"SMP:SPIN:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -2869,7 +2856,7 @@ fn bsp_timer_init() {
     TSC_PER_MS.store(per_ms.max(1), Ordering::Release);
     // LAPIC ticks per PIT IRQ0 tick: 100 ms hold PIT_HZ / 10 / PIT_DIVISOR.
     serial::write(b"SMP:TIMER:RATIO:");
-    decimal(lapic * 10 * u64::from(PIT_DIVISOR) / PIT_HZ);
+    serial::decimal(lapic * 10 * u64::from(PIT_DIVISOR) / PIT_HZ);
     serial::write(b"\n");
     // BT-2: LINT0 delivers the PIC (ExtINT), LINT1 the NMI (vector 2, gated
     // by the M2 IDT); every other local source but the still-masked timer is
@@ -3269,7 +3256,7 @@ fn clock(online: usize, total: usize) -> bool {
         (b":OWN_US=", own_us),
     ] {
         serial::write(label);
-        decimal(value);
+        serial::decimal(value);
     }
     serial::write(b"\n");
     if cfg!(any(
@@ -3292,25 +3279,25 @@ fn clock(online: usize, total: usize) -> bool {
     }
     if !matches!(verdict, clock::Verdict::Pass(_)) {
         serial::write(b"SMP:CLOCK:CALIBRATION:TSC_PER_MS=");
-        decimal(per_ms);
+        serial::decimal(per_ms);
         serial::write(b"\n");
         for index in 0..CLOCK_SEGMENTS {
             serial::write(b"SMP:CLOCK:SAMPLE=");
-            decimal(index as u64);
+            serial::decimal(index as u64);
             serial::write(b":TICKS=");
-            decimal(ticks[index]);
+            serial::decimal(ticks[index]);
             serial::write(b":TSC=");
-            decimal(cycles[index]);
+            serial::decimal(cycles[index]);
             serial::write(b":NORMALIZED_US=");
-            decimal(samples[index]);
+            serial::decimal(samples[index]);
             serial::write(b":OBSERVER_START_LAG_TSC=");
-            decimal(observer_start_lag[index]);
+            serial::decimal(observer_start_lag[index]);
             serial::write(b":OBSERVER_END_LAG_TSC=");
-            decimal(observer_end_lag[index]);
+            serial::decimal(observer_end_lag[index]);
             serial::write(b"\n");
         }
         serial::write(b"SMP:CLOCK:DRIFT:US=");
-        decimal(us);
+        serial::decimal(us);
         serial::write(b"\n");
         serial::fail(if matches!(verdict, clock::Verdict::HostBound(_)) {
             b"SMP_CLOCK_HOST_BOUND".as_slice()
@@ -3328,7 +3315,7 @@ fn clock(online: usize, total: usize) -> bool {
         if !send_ipi(apic, IPI_FIXED | IPI_VECTOR as u32) {
             CLOCK_LOAD.store(false, Ordering::Release);
             serial::write(b"SMP:CLOCK:TIMEOUT:APIC=");
-            decimal(u64::from(apic));
+            serial::decimal(u64::from(apic));
             serial::write(b"\n");
             quarantine_all(online, total);
             return false;
@@ -3351,7 +3338,7 @@ fn clock(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_CLOCK_NO_LOAD");
     }
     serial::write(b"SMP:CLOCK:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -3406,7 +3393,7 @@ fn bsp_preempt(online: usize) -> bool {
         serial::fail(b"SMP_BSP_PREEMPT_CONTEXT_CORRUPT");
     }
     serial::write(b"SMP:BSP_PREEMPT:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -3452,7 +3439,7 @@ fn bsp_spin(online: usize, total: usize) -> bool {
         || !within_ms(ACK_MS, || BSP_SPIN.load(Ordering::Acquire) == STEP_HELD)
     {
         serial::write(b"SMP:BSP_SPIN:TIMEOUT:APIC=");
-        decimal(u64::from(apic));
+        serial::decimal(u64::from(apic));
         serial::write(b"\n");
         quarantine_all(online, total);
         return false;
@@ -3460,7 +3447,7 @@ fn bsp_spin(online: usize, total: usize) -> bool {
     drop(lock::KERNEL.lock_irqsave());
     if BSP_SPIN.swap(0, Ordering::AcqRel) != STEP_ACKED {
         serial::write(b"SMP:SPIN:SHOOTDOWN_TIMEOUT:APIC=");
-        decimal(u64::from(BSP_APIC_ID.load(Ordering::Relaxed)));
+        serial::decimal(u64::from(BSP_APIC_ID.load(Ordering::Relaxed)));
         serial::write(b"\n");
         if cfg!(feature = "test-smp-bsp-spin-irq-off") {
             serial::exit(0x10);
@@ -3471,7 +3458,7 @@ fn bsp_spin(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_BSP_SPIN_WINDOW_OPEN");
     }
     serial::write(b"SMP:BSP_SPIN:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -3554,7 +3541,7 @@ extern "C" fn nos_smp_bsp_defer() -> ! {
 
 fn idle_timeout(apic: u32, online: usize, total: usize) -> bool {
     serial::write(b"SMP:IDLE:TIMEOUT:APIC=");
-    decimal(u64::from(apic));
+    serial::decimal(u64::from(apic));
     serial::write(b"\n");
     quarantine_all(online, total);
     false
@@ -3591,7 +3578,7 @@ fn idle(online: usize, total: usize) -> bool {
     );
     let latency = woke.saturating_sub(sent) * 1000 / TSC_PER_MS.load(Ordering::Acquire);
     serial::write(b"SMP:IDLE:WAKE_US=");
-    decimal(latency);
+    serial::decimal(latency);
     serial::write(b"\n");
     if sent == 0 || woke == 0 || latency >= 100_000 {
         serial::fail(b"SMP_IDLE_WAKE");
@@ -3640,7 +3627,7 @@ fn idle(online: usize, total: usize) -> bool {
     }
     IDLE_PHASE.store(0, Ordering::Release);
     serial::write(b"SMP:IDLE:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -3893,7 +3880,7 @@ extern "C" fn nos_smp_sched_thread(tid: u64) -> ! {
 
 fn sched_timeout(apic: u32, online: usize, total: usize) -> bool {
     serial::write(b"SMP:SCHED:TIMEOUT:APIC=");
-    decimal(u64::from(apic));
+    serial::decimal(u64::from(apic));
     serial::write(b"\n");
     quarantine_all(online, total);
     false
@@ -3971,7 +3958,7 @@ fn schedule(online: usize, total: usize) -> bool {
         }
     }
     serial::write(b"SMP:SCHED:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -4102,7 +4089,7 @@ extern "C" fn nos_smp_bw_thread(tid: u64) -> ! {
 fn kill_timeout(apic: u32, online: usize, total: usize) -> bool {
     // INV-5; a deaf CPU that holds a lock stops the system (IQ-3).
     serial::write(b"SMP:KILL:TIMEOUT:APIC=");
-    decimal(u64::from(apic));
+    serial::decimal(u64::from(apic));
     serial::write(b"\n");
     quarantine_all(online, total);
     false
@@ -4154,15 +4141,15 @@ fn block_wake_kill(online: usize, total: usize) -> bool {
     }) || SCHED_FAULT.load(Ordering::Acquire) != 0
     {
         serial::write(b"SMP:WAKE:TIMEOUT:A=");
-        decimal(rounds(0));
+        serial::decimal(rounds(0));
         serial::write(b":B=");
-        decimal(rounds(1));
+        serial::decimal(rounds(1));
         serial::write(b"\n");
         quarantine_all(online, total);
         return false;
     }
     serial::write(b"SMP:WAKE:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     let (slot, state) = (bw_slot(KILLED), &THREAD_STATE[KILLED]);
     let apic = apic_of(slot);
@@ -4208,7 +4195,7 @@ fn block_wake_kill(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_KILL_NOT_DEAD");
     }
     serial::write(b"SMP:KILL:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     stop_scheduler(online, total)
 }
@@ -4233,7 +4220,7 @@ pub fn scratch_cross() -> ! {
         park();
     }
     serial::write(b"SMP:SCRATCH:CROSS:CPU=");
-    decimal(cpu_index() as u64);
+    serial::decimal(cpu_index() as u64);
     serial::write(b"\n");
     if cfg!(feature = "test-smp-shared-scratch") {
         serial::exit(0x10);
@@ -4301,7 +4288,7 @@ fn scratch(online: usize, total: usize, frames: &mut Frames<FRAME_COUNT>) -> boo
         let apic = context.apic_id.load(Ordering::Relaxed);
         if !send_ipi(apic, IPI_FIXED | IPI_VECTOR as u32) {
             serial::write(b"SMP:SCRATCH:TIMEOUT:APIC=");
-            decimal(u64::from(apic));
+            serial::decimal(u64::from(apic));
             serial::write(b"\n");
             quarantine_all(online, total);
             return false;
@@ -4326,7 +4313,7 @@ fn scratch(online: usize, total: usize, frames: &mut Frames<FRAME_COUNT>) -> boo
         let stalled = matches!(finished, Progress::Stalled(1));
         if let Progress::Stalled(cpu) = finished {
             serial::write(b"SMP:SCRATCH:STALLED:CPU=");
-            decimal(cpu as u64);
+            serial::decimal(cpu as u64);
             serial::write(b"\n");
         } else {
             serial::write(b"SMP:SCRATCH:TIMEOUT\n");
@@ -4373,12 +4360,12 @@ fn scratch(online: usize, total: usize, frames: &mut Frames<FRAME_COUNT>) -> boo
         }
     }
     serial::write(b"SMP:SCRATCH:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     // Alive; whether 500 ms was enough is the host's verdict (ADR-082 D2).
     serial::write(b":WAIT_MS=");
-    decimal(u64::from(waited_ms));
+    serial::decimal(u64::from(waited_ms));
     serial::write(b":STALL_MS=");
-    decimal(u64::from(quiet_ms));
+    serial::decimal(u64::from(quiet_ms));
     serial::write(b"\n");
     true
 }
@@ -4426,7 +4413,7 @@ fn lock_pairs(online: usize, total: usize) -> bool {
         let apic = context.apic_id.load(Ordering::Relaxed);
         if !send_ipi(apic, IPI_FIXED | IPI_VECTOR as u32) {
             serial::write(b"SMP:LOCKPAIR:TIMEOUT:APIC=");
-            decimal(u64::from(apic));
+            serial::decimal(u64::from(apic));
             serial::write(b"\n");
             quarantine_all(online, total);
             return false;
@@ -4457,7 +4444,7 @@ fn lock_pairs(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_LOCKPAIR_LOCKDEP_LEFT");
     }
     serial::write(b"SMP:LOCKPAIR:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -4549,7 +4536,7 @@ fn icr_verdict(marker: &[u8]) -> ! {
 fn icr(online: usize, total: usize) -> bool {
     if online < 2 {
         serial::write(b"SMP:ICR:SKIPPED:CPUS=");
-        decimal(online as u64 + 1);
+        serial::decimal(online as u64 + 1);
         serial::write(b"\n");
         return true;
     }
@@ -4593,9 +4580,9 @@ fn icr(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_ICR_RACE_MISSED");
     }
     serial::write(b"SMP:ICR:PASS:ROUNDS=");
-    decimal(u64::from(ICR_ROUNDS));
+    serial::decimal(u64::from(ICR_ROUNDS));
     serial::write(b":CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -4879,7 +4866,7 @@ fn proc_shootdown(
         serial::fail(b"SMP_ISOLATION");
     }
     serial::write(b"SMP:ISOLATION:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     RACE_RUN.store(true, Ordering::Release);
     if !within_ms(WORK_MS, || RACE_READS.load(Ordering::Acquire) != 0) {
@@ -4902,7 +4889,7 @@ fn proc_shootdown(
             return sched_timeout(apic_of(0), online, total);
         }
         serial::write(b"SMP:PROC_DEAF:LOCK_FREE:CPUS=");
-        decimal(online as u64 + 1);
+        serial::decimal(online as u64 + 1);
         serial::write(b"\n");
     }
     let before: [u32; MAX_APS] =
@@ -4963,7 +4950,7 @@ fn proc_shootdown(
         serial::fail(b"SMP_UNMAP_RACE_RECLAIM");
     }
     serial::write(b"SMP:UNMAP_RACE:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     if !stop_scheduler(online, total) {
         return false;
@@ -5119,7 +5106,7 @@ fn gs_switch(local: &CpuLocal, rsp: u64) -> Resume {
 
 fn gs_timeout(apic: u32, online: usize, total: usize) -> bool {
     serial::write(b"SMP:GS:TIMEOUT:APIC=");
-    decimal(u64::from(apic));
+    serial::decimal(u64::from(apic));
     serial::write(b"\n");
     quarantine_all(online, total);
     false
@@ -5132,7 +5119,7 @@ fn gs_user(online: usize, total: usize) -> bool {
         return true;
     }
     serial::write(b"SMP:GS:CR4=");
-    decimal(control_registers()[CR4]);
+    serial::decimal(control_registers()[CR4]);
     serial::write(b"\n");
     if !build_gs_root() {
         serial::fail(b"SMP_GS_FIXTURE");
@@ -5209,7 +5196,7 @@ fn gs_user(online: usize, total: usize) -> bool {
         serial::fail(b"SMP_GS_LOCKDEP_LEFT");
     }
     serial::write(b"SMP:GS:PASS:CPUS=");
-    decimal(online as u64 + 1);
+    serial::decimal(online as u64 + 1);
     serial::write(b"\n");
     true
 }
@@ -5279,13 +5266,13 @@ pub fn m3_recovery_reset(original_mask: u64) {
         let held = local.lockdep.load(Ordering::Acquire);
         if local.m3_entering.load(Ordering::SeqCst) || held != 0 {
             serial::write(b"SMP:QUARANTINE:LOCK_HELD:");
-            decimal(if held == 0 {
+            serial::decimal(if held == 0 {
                 u64::from(level::KERNEL)
             } else {
                 u64::from(held.trailing_zeros())
             });
             serial::write(b":CPU=");
-            decimal(cpu as u64);
+            serial::decimal(cpu as u64);
             serial::write(b"\n");
             serial::fail(b"SMP_M3_RECOVERY_LOCK_HELD_OR_WAITING");
         }
@@ -5351,7 +5338,7 @@ pub fn m3_wait_end(start: Option<(u64, u32)>) {
     local.m3_deferred_max.fetch_max(deferred, Ordering::Relaxed);
     if ms > LOCK_STUCK_MS || deferred > M3_FAIR_TICKS {
         serial::write(b"SMP:FAIR:FAIL:CPU=");
-        decimal(cpu_index() as u64);
+        serial::decimal(cpu_index() as u64);
         serial::write(b"\n");
         serial::fail(b"SMP_FAIR");
     }
@@ -5370,15 +5357,15 @@ pub fn m3_fairness_report() {
             &CPU_LOCAL[cpu - 1]
         };
         serial::write(b"SMP:FAIR:CPU=");
-        decimal(cpu as u64);
+        serial::decimal(cpu as u64);
         serial::write(b":WAIT_MS=");
-        decimal(local.m3_wait_max.load(Ordering::Relaxed));
+        serial::decimal(local.m3_wait_max.load(Ordering::Relaxed));
         serial::write(b":DEFERRED=");
-        decimal(u64::from(local.m3_deferred_max.load(Ordering::Relaxed)));
+        serial::decimal(u64::from(local.m3_deferred_max.load(Ordering::Relaxed)));
         serial::write(b":LIMIT_MS=");
-        decimal(LOCK_STUCK_MS);
+        serial::decimal(LOCK_STUCK_MS);
         serial::write(b":LIMIT_TICKS=");
-        decimal(u64::from(M3_FAIR_TICKS));
+        serial::decimal(u64::from(M3_FAIR_TICKS));
         serial::write(b"\n");
     }
 }
@@ -5445,7 +5432,7 @@ pub fn m3_go(timer: u64) {
         }
     }
     serial::write(b"SMP:M3:GO:CPUS=");
-    decimal(u64::from(online.count_ones()));
+    serial::decimal(u64::from(online.count_ones()));
     serial::write(b"\n");
 }
 

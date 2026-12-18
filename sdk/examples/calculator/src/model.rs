@@ -93,6 +93,8 @@ impl Notice {
 #[derive(Clone, Debug)]
 pub struct Model {
     high_contrast: bool,
+    /// Last system high-contrast value from the compositor, if any.
+    system_contrast: Option<bool>,
     bytes: [u8; MAX_INPUT],
     length: usize,
     caret: usize,
@@ -318,6 +320,7 @@ impl Model {
     pub(crate) const fn with_focus(active: bool) -> Self {
         Self {
             high_contrast: false,
+            system_contrast: None,
             bytes: [0; MAX_INPUT],
             length: 0,
             caret: 0,
@@ -464,6 +467,15 @@ impl Model {
         if !self.exhausted && self.high_contrast != enabled {
             self.high_contrast = enabled;
             self.force_full_repaint();
+        }
+    }
+    /// The compositor's system high-contrast setting. Ctrl+Alt+H toggles
+    /// only this window until the system value changes: a repeated identical
+    /// value keeps the local choice, a different value replaces it.
+    pub fn system_appearance(&mut self, high_contrast: bool) {
+        if self.system_contrast != Some(high_contrast) {
+            self.system_contrast = Some(high_contrast);
+            self.set_high_contrast(high_contrast);
         }
     }
     pub const fn recent_count(&self) -> usize {

@@ -47,6 +47,7 @@ fn handle(raw: u64) -> Handle {
 /// Codes: 10 bad handle; 12 no message; 14 a hand-over that is not exactly
 /// SEND on one lane from the dialog; 15 panic; 100 + n a destination status
 /// -n of CREATE, 200 + n of APPEND during the export, 300 + n of SEAL.
+/// 400 + n reports volume status -n when export fails without an APPEND refusal.
 fn fail(code: u64) -> ! {
     support::put(648, code);
     support::put(40, 2);
@@ -201,9 +202,21 @@ pub extern "C" fn _start() -> ! {
     };
     let (dialog, service) = (support::word(160), support::word(168));
     // 4.3: the dialog hands over SEND on one lane and tells the generation.
-    let given = (0..POLL_LIMIT)
-        .find_map(|_| native::receive(hand).map_err(|_| native::yield_now()).ok())
-        .unwrap_or_else(|| fail(12));
+    let mut given = None;
+    for _ in 0..POLL_LIMIT {
+        match native::receive(hand) {
+            Ok(message) => {
+                given = Some(message);
+                break;
+            }
+            // Only an empty queue is worth waiting for.
+            Err(error) if error.is_again() => {
+                let _ = native::yield_now();
+            }
+            Err(_) => fail(12),
+        }
+    }
+    let given = given.unwrap_or_else(|| fail(12));
     let lane = match given.cap(0) {
         Some(cap)
             if given.cap_count() == 1
@@ -238,8 +251,12 @@ pub extern "C" fn _start() -> ! {
         offset: 0,
     };
     let mut client = Client::new(volume, support::word(32), 1);
-    if archive::export(&mut client, 0, &mut entry).is_err() {
-        fail(code(200, entry.error.unwrap_or(DestStatus::Unknown)));
+    if let Err(status) = archive::export(&mut client, 0, &mut entry) {
+        match entry.error {
+            Some(refused) => fail(code(200, refused)),
+            // No append was refused: the volume side failed, so report it as such.
+            None => fail(400 + (-(status as i32)) as u64),
+        }
     }
     let sealed = entry
         .upload

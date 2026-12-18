@@ -552,12 +552,13 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 510,
                 Scale::Percent100,
                 Rect {
-                    x: 812,
+                    x: 820,
                     y: 68,
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                 },
-                // Keyboard menu follows the editor, which sits one control row
+                // The menu button is a board `.btn` icon square (36); its menu
+                // opens below it. Keyboard menu follows the editor, which sits one control row
                 // lower at widths >= 700 (Rename/Organize/History row, U04).
                 Rect {
                     x: 44,
@@ -567,7 +568,7 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 },
                 Rect {
                     x: 624,
-                    y: 112,
+                    y: 104,
                     width: 248,
                     height: 208,
                 },
@@ -577,10 +578,10 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 660,
                 Scale::Percent200,
                 Rect {
-                    x: 984,
+                    x: 1000,
                     y: 136,
-                    width: 88,
-                    height: 88,
+                    width: 72,
+                    height: 72,
                 },
                 Rect {
                     x: 88,
@@ -590,7 +591,7 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
                 },
                 Rect {
                     x: 608,
-                    y: 224,
+                    y: 208,
                     width: 496,
                     height: 416,
                 },

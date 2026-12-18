@@ -233,7 +233,7 @@ catalog! {
     choose_window: "Arrow keys to select · Enter to open", "Pijltjes kiezen · Enter activeren";
     internet_unverified: "Internet access has not been verified.", "Internettoegang is niet vastgesteld.";
     closed: "This app is closed.", "Deze app is gesloten.";
-    theme_changed: "Settings appearance changed for this session.", "Weergave van Instellingen aangepast voor deze sessie.";
+    theme_changed: "Appearance changed for this session.", "Weergave aangepast voor deze sessie.";
     rights_error: "Cannot retrieve permissions right now.", "Toegangsrechten kunnen nu niet worden opgehaald.";
     recovery_error: "Recovery settings are currently unavailable.", "Herstelinstellingen zijn nu niet beschikbaar.";
     lock_welcome: "Welcome", "Welkom";
@@ -365,12 +365,13 @@ catalog! {
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
-    display_scope: "This appearance applies only to Settings.", "Deze weergavekeuze geldt alleen voor Instellingen.";
+    display_scope: "High contrast applies to the desktop and apps that support it. Light applies only to Settings.", "Hoog contrast geldt voor het bureaublad en apps die het ondersteunen. Licht geldt alleen voor Instellingen.";
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     input_scope: "English · Keyboard and mouse", "Nederlands · Toetsenbord en muis";
     temporary: "These choices are lost after restart.", "Deze keuzes worden niet na een herstart bewaard.";
+    saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";

@@ -127,6 +127,7 @@ impl Host {
             let reply = match self.receiver.accept(message.sender_pid, self.now, payload) {
                 Ok(Action::Staged) => None,
                 Ok(Action::Info(reply)) => Some(reply),
+                Ok(Action::Cursor(_, reply)) => Some(reply),
                 Ok(Action::Retain(reply)) => {
                     if matches!(self.fault, Fault::Drop) {
                         None
@@ -351,6 +352,40 @@ fn roundtrip_impl() {
     client.close().unwrap();
     client.close().unwrap();
     assert_eq!(host.borrow().closed.len(), 2);
+}
+fn cursor_impl() {
+    // ADR-CURSOR-APP-ROLE-20261217 items 5 and 6: opt-in, change-only sending.
+    let host = Host::new();
+    host.borrow_mut().receiver.enable_cursor();
+    let mut client = session(&host);
+    assert_eq!(client.enable_cursor(), Err(ClientError::NotReady));
+    let g = client.geometry().unwrap();
+    assert_eq!(client.set_cursor(1), Err(ClientError::Configuration));
+    client.enable_cursor().unwrap();
+    client.set_cursor(0).unwrap();
+    client.set_cursor(1).unwrap();
+    client.set_cursor(1).unwrap();
+    for code in CURSOR_COMPOSITOR_OWNED {
+        assert_eq!(client.set_cursor(code), Err(ClientError::Configuration));
+    }
+    client.set_cursor(18).unwrap();
+    let sent: Vec<u32> = host
+        .borrow()
+        .payloads
+        .iter()
+        .filter(|p| u16::from_le_bytes([p[6], p[7]]) == Operation::Cursor as u16)
+        .map(|p| u32::from_le_bytes(p[40..44].try_into().unwrap()))
+        .collect();
+    assert_eq!(sent, [1, 18]);
+    let pixels = [12, 34, 56, 0].repeat(256);
+    client.blit(1, 0, g.rectangle(0).unwrap(), &pixels).unwrap();
+    assert!(!client.is_closed());
+    host.borrow_mut().fault = Fault::WrongPixels;
+    assert!(matches!(
+        client.set_cursor(1),
+        Err(ClientError::Protocol { .. })
+    ));
+    assert!(client.is_closed());
 }
 fn wrong_binding_impl() {
     for fault in [
@@ -1033,7 +1068,9 @@ impl Batch {
             let payload = &message.data[..message.len as usize];
             let reply = match h.receiver.accept(message.sender_pid, h.now, payload) {
                 Ok(Action::Staged) => None,
-                Ok(Action::Info(reply) | Action::Retain(reply)) => Some(reply),
+                Ok(Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply)) => {
+                    Some(reply)
+                }
                 Ok(Action::Commit(token)) => {
                     let blits = &mut h.blits;
                     h.receiver
@@ -1393,6 +1430,10 @@ fn batch_cap_impl() {
     client.blit_batch(1, &over[..BATCH_MAX_TILES]).unwrap();
     assert_eq!(client.counts().committed_tiles, BATCH_MAX_TILES as u64);
 }
+scenario!(
+    cursor_is_opt_in_change_only_and_never_sends_compositor_owned_roles,
+    cursor_impl
+);
 scenario!(
     blit_batch_refuses_more_than_batch_max_tiles_before_any_send,
     batch_cap_impl
