@@ -28,3 +28,5 @@ The role inventory, the basis for each principle and the evidence limits are in 
 - Legal basis (Specialist J, 17 December 2026; an AI legal assessment, not qualified counsel): the EAA applies to the OS as a whole, and Annex I Section I point 2 (c), (f) and (j) are open gaps (j70 A.1–A.2). Counsel question Q-13 stays open (j70 A.3). J's cursor-specific classification, not yet in a J-owned document, adds that the EAA prescribes no cursor metrics and that EN 301 549 v3.2.1 clause 11 and WCAG 2.2 are guidance. See CURSOR-SYSTEM.md §6.
 
 **Rollback:** revert the PR that introduces `ui/graphics::cursor`; both renderers return to their previous inline pointer drawing. No stored data or protocol depends on it yet.
+
+**Amendment (18 December 2026):** the visual geometry of the roles is superseded by [ADR-CURSOR-BARYON-E-20261218](ADR-CURSOR-BARYON-E-20261218.md) (project-owner decisions of 17 and 18 December 2026). The role vocabulary, single rasteriser, hotspot invariant and compositor authority above are unchanged.
