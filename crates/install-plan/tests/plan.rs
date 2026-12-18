@@ -153,3 +153,65 @@ fn minimum_target_follows_the_volume_geometry() {
     // Four reserved sectors before the volume grant, then the v4 volume.
     assert_eq!(MIN_TARGET_SECTORS, 4 + volume_core::VOLUME_SECTORS_V4);
 }
+
+#[test]
+fn confirmation_requires_a_fresh_blank_scan_through_the_last_byte() {
+    let count = MIN_TARGET_SECTORS + 1;
+    let mut image = vec![0; count as usize * volume_core::SECTOR];
+    let scan = |bytes: &[u8]| {
+        let mut next = 0;
+        let entry = install_plan::scan_for_blank(id("vm"), count, |sector, out| {
+            assert_eq!(sector, next);
+            next += 1;
+            let start = sector as usize * out.len();
+            out.copy_from_slice(&bytes[start..start + volume_core::SECTOR]);
+            Some(out.len())
+        });
+        assert_eq!(next, count);
+        entry
+    };
+    let original = scan(&image);
+    let planned = plan(&[original], &id("vm")).unwrap();
+    assert!(execute_allowed(&[scan(&image)], planned.confirm().unwrap()));
+
+    // The volume-sized prefix is still empty. The target as a whole is not.
+    *image.last_mut().unwrap() = 1;
+    let changed = scan(&image);
+    assert_eq!(changed.classification, Classification::Unknown);
+    assert!(!execute_allowed(&[changed], planned.confirm().unwrap()));
+}
+
+#[test]
+fn an_empty_range_never_proves_a_blank_device() {
+    let entry = install_plan::scan_for_blank(id("vm"), 0, |_, _| unreachable!());
+    assert_eq!(entry.classification, Classification::Unknown);
+}
+
+#[test]
+fn scan_for_blank_rejects_faulty_and_dishonest_reads() {
+    let identity = id("bus0");
+    let capacity = MIN_TARGET_SECTORS;
+    for (written, reported) in [
+        (512, None),
+        (512, Some(511)),
+        (512, Some(513)),
+        (511, Some(512)),
+    ] {
+        let mut reads = 0;
+        let entry = install_plan::scan_for_blank(identity, capacity, |sector, buf| {
+            reads += 1;
+            if sector == capacity / 2 {
+                buf[..written].fill(0);
+                return reported;
+            }
+            buf.fill(0);
+            Some(buf.len())
+        });
+        assert_eq!(reads, capacity / 2 + 1);
+        assert_eq!(entry.classification, Classification::Unknown);
+        let inventory = [entry];
+        let planned = plan(&inventory, &identity).unwrap();
+        assert_eq!(planned.action(), Action::Refuse(Refusal::NotBlank));
+        assert!(planned.confirm().is_none());
+    }
+}
