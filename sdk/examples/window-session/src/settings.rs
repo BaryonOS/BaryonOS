@@ -234,9 +234,9 @@ impl Target {
         match self {
             Self::Search => Icon::Search,
             Self::Category(i) => CATEGORIES[i].1,
-            Self::About | Self::Theme => Icon::Settings,
-            Self::Motion | Self::KeepPointer => Icon::Check,
-            Self::PointerSize => Icon::Settings,
+            Self::About | Self::Theme | Self::Motion | Self::KeepPointer | Self::PointerSize => {
+                Icon::Settings
+            }
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
@@ -486,7 +486,11 @@ impl Settings {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
                 label: target.label(self.theme, view.reduced_motion, view.pointer),
-                icon: target.icon(),
+                icon: match target {
+                    Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::KeepPointer if view.pointer.1 => Icon::Check,
+                    _ => target.icon(),
+                },
             });
             at += 1;
         };

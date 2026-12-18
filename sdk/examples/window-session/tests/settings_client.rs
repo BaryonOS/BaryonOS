@@ -714,6 +714,38 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 }
 
 #[test]
+fn accessibility_checks_follow_confirmed_flags_only() {
+    let mut shell = connected(COMMITTED, committed_light());
+    let checked = |shell: &Shell, label| {
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .find(|c| c.label == label)
+            .expect("accessibility control")
+            .icon
+            == nieuw_os_graphics::Icon::Check
+    };
+    for (off, on) in [
+        (UI.reduce, UI.reduce_on),
+        (UI.keep_pointer, UI.keep_pointer_on),
+    ] {
+        assert!(!checked(&shell, off), "{off}");
+        click(&mut shell, off);
+        let (set, frame) = request(&mut shell);
+        assert!(!checked(&shell, off), "still awaiting confirmation");
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+        assert!(checked(&shell, on), "{on}");
+    }
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.keep_pointer);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    assert!(!checked(&shell, UI.keep_pointer));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
 fn the_pointer_controls_store_the_size_and_keep_visible_setting() {
     let mut shell = connected(COMMITTED, committed_light());
     click(&mut shell, UI.pointer_standard);
