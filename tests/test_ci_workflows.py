@@ -3706,7 +3706,9 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "57")
+        self.assertEqual(self.job["timeout-minutes"], "75")
+        timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
+        self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
@@ -3718,6 +3720,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         network = next(step for step in steps if "tools/run_window_session_net.py" in step.get("run", ""))
         self.assertLess(steps.index(network), steps.index(package))
         self.assertIn("--timeout 600", network["run"])
+        self.assertIn("--case settings-unavailable --timeout 240", network["run"])
+        self.assertEqual(network["timeout-minutes"], "18")
 
     def test_archive_path_traversal_and_aliases_are_rejected_before_child_execution(self):
         for name in ("../outside.txt", "/absolute.txt", "a/../outside.txt", "a//b", "a\\b", "ESP/kernel.elf"):

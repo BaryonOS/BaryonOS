@@ -973,15 +973,10 @@ jobs:
     # Explicit: a skipped merge-group gate must not skip this job through implicit success().
     if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}
     runs-on: ubuntu-24.04
-    # Normal build (4 s) and packaging (1 s) plus about 2 min setup on run 45424451804;
-    # Main #998 includes the separate C4 resolve gate (600 s) in this budget.
-    # Keep it alongside the product smoke, two-boot cold UI check (180 s) and the
-    # VM-FR swTPM boot (about 15 s locally; --timeout 300 in an 8-minute step) and
-    # the parallel 1080p/800x600 product legs (#1209, about 3 min; 15-minute step).
-    # Measured 4-5 min on main; 57 covers the worst-case sum of the step timeouts
-    # (relink 12 + settings write-fail 12 + 5 + 8 + 15 min) plus setup, so a slow
-    # step never cuts the evidence steps.
-    timeout-minutes: 57
+    # Scale 1 budgets 18 min for network, 12 each for relink and write
+    # failure, 5 for cold UI, 8 for VM-FR and 15 for display modes.
+    # Reserve another 5 min for setup, packaging and evidence collection.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -1095,6 +1090,9 @@ jobs:
           unshare --user --map-root-user --net --mount true
       - name: Check packaged network boot and the independent C4 resolve profile
         if: ${{ success() && matrix.scale == 1 }}
+        # Smoke and C4 run concurrently (10 min), then the unavailable
+        # record check (4 min), with 4 min for build and cleanup.
+        timeout-minutes: 18
         run: |
           # Run C4 in its own build tree and network namespace. A failed
           # build must stop this subshell before it can boot a stale image.
@@ -1122,7 +1120,7 @@ jobs:
           wait "$resolve_pid"
           if [ "$smoke_status" = 0 ]; then
             # #1198: the same product image on a seeded disk whose only settings record is unreadable.
-            python3 -B -u tools/run_window_session_net.py --case settings-unavailable \
+            python3 -B -u tools/run_window_session_net.py --case settings-unavailable --timeout 240 \
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
               2>&1 | tee "$CI_EVIDENCE_DIR/settings-unavailable.txt"
