@@ -72,7 +72,7 @@ class PcmEvidence(unittest.TestCase):
                 check("pcm", output.replace(marker + "\n", ""), 33, False, self.path)
         for text, rc, timeout in (
             (output, 35, False), (output, 33, True),
-            (output.replace("SND:EXIT:RECLAIM", "SND:QUARANTINED"), 33, False),
+            (output.replace("SND:EXIT:RECLAIM", "SND:EXIT:QUARANTINED"), 33, False),
             (output.replace("SND:EXIT:FENCE:ACK\nSND:USED:STABLE",
                             "SND:USED:STABLE\nSND:EXIT:FENCE:ACK"), 33, False),
             (serial(False), 33, False),
