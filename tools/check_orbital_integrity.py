@@ -85,8 +85,12 @@ BRAND_SURFACES = (
 )
 # shortcut: a constant re-exported under another name from a brand surface is not traced; review
 # catches that until the gate resolves Rust paths.
+# Match renamed Rust imports, including grouped ones, without counting prose
+# such as "same brand as before". Comments can separate import tokens.
+RUST_GAP = r"(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*"
 BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\b|_)BRAND_[A-Z0-9]"
-                         r"|\bbrand\s+as\b(?=\s*(?:(?:r#)?\w+\s*)?[,};/])")
+                         rf"|(?:\buse\b|::|[{{,]){RUST_GAP}(?:r#)?brand\b{RUST_GAP}\bas\b"
+                         rf"{RUST_GAP}(?:r#)?\w+{RUST_GAP}(?=[,}};])")
 SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
                             r"|--material-kern-warn-|(?:\b|_)MATERIAL_KERN_WARN_"
                             r"|(?:\b|_)(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|(?:\b|_)COLOR_(?:SUCCESS|WARNING|DANGER)\b")

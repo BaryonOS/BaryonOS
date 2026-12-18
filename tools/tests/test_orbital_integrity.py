@@ -89,6 +89,15 @@ class BrandColour(unittest.TestCase):
             "brand-semantic": {"ui/graphics/src/mark.rs": 3, "ui/graphics/src/cursor.rs": 2},
         })
 
+    def test_alias_prose_does_not_hide_a_real_import(self):
+        found = self.found({
+            "ui/native/src/about.rs": '// Same brand as before;\nlet copy = "brand as identity;";',
+            "ui/native/src/group.rs": "use tokens::dark::{PLACE_NAS, brand as r#logo};",
+            "ui/native/src/path.rs": "use tokens::light::brand /* identity */ as mark;",
+        })
+        self.assertEqual(found, {"brand-colour": {
+            "ui/native/src/group.rs": 1, "ui/native/src/path.rs": 1}})
+
     def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
         self.assertEqual(self.found({
             "ui/graphics/src/cursor.rs": "use crate::tokens::dark::brand; let r = brand::NODE_RED;",
