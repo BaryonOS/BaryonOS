@@ -57,6 +57,7 @@ runs:
               echo "::error::Could not fetch main; failing closed."
               exit 1
             fi
+            sleep 5
           done
           base="$(git merge-base "$tested" "$main")" || base=""
           if ! [[ "$base" =~ ^[0-9a-f]{40}$ ]] \
