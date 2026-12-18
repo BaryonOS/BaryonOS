@@ -1535,7 +1535,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             7 | 8 => {
                 self.flow.clear_password();
-                self.notice.set(UI.method_unavailable);
+                self.set_settings_notice(UI.method_unavailable);
             }
             9 => {
                 let on = !self.reduced_motion;
@@ -1546,7 +1546,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 self.change_setting(self.settings.theme(), on, self.pointer, notice);
             }
-            10 => self.notice.set(UI.service_missing),
+            10 => self.set_settings_notice(UI.service_missing),
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
@@ -1797,10 +1797,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             self.focus = 0;
-            self.set_settings_notice("");
-            if self.page == Page::Search && self.results()[0].is_none() {
-                self.notice.set(UI.search_empty);
-            }
+            self.set_settings_notice(
+                if self.page == Page::Search && self.results()[0].is_none() {
+                    UI.search_empty
+                } else {
+                    ""
+                },
+            );
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
@@ -2599,6 +2602,52 @@ mod profile_input_tests {
             720,
             1,
         );
+    }
+
+    #[test]
+    fn local_feedback_respects_an_active_retry_notice() {
+        let modifiers = KeyboardModifiers::default();
+        for locked in [false, true] {
+            for (page, tabs, feedback) in [
+                (Page::Auth, 2, UI.method_unavailable),
+                (Page::Auth, 3, UI.method_unavailable),
+                (Page::Capability, 1, UI.service_missing),
+                (Page::Search, 0, UI.search_empty),
+            ] {
+                let mut shell = entry();
+                if locked {
+                    type_key(&mut shell, PhysicalKey::A, modifiers);
+                    shell.submit();
+                }
+                if page != Page::Auth {
+                    shell.open(page);
+                }
+                if locked {
+                    let request = shell.auth_request().unwrap();
+                    assert!(shell.broker_reply(BrokerReply::denied(
+                        request,
+                        AuthFailure::TemporarilyLocked(crate::session::RetryPolicy::new(10_000)),
+                    )));
+                    assert!(shell.notice().starts_with(UI.retry_prefix));
+                }
+                if page == Page::Search {
+                    for _ in 0..4 {
+                        type_key(&mut shell, PhysicalKey::A, modifiers);
+                    }
+                    assert!(shell.results()[0].is_none());
+                } else {
+                    for _ in 0..tabs {
+                        type_key(&mut shell, PhysicalKey::Tab, modifiers);
+                    }
+                    type_key(&mut shell, PhysicalKey::Enter, modifiers);
+                }
+                if locked {
+                    assert!(shell.notice().starts_with(UI.retry_prefix));
+                } else {
+                    assert_eq!(shell.notice(), feedback);
+                }
+            }
+        }
     }
 
     #[test]
