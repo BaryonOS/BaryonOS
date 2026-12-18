@@ -72,6 +72,9 @@ pub struct Player<'a, S: Sink> {
     offset: usize,
     /// Read once at open so a changing adapter cannot overrun the pad buffer.
     period_bytes: usize,
+    /// Linear attenuation applied to every period still to be submitted;
+    /// only this player's samples, never a device or wire setting.
+    volume_percent: u8,
 }
 
 impl<'a, S: Sink> Player<'a, S> {
@@ -105,7 +108,20 @@ impl<'a, S: Sink> Player<'a, S> {
             payload,
             offset: start_frame * Format::FRAME_BYTES,
             period_bytes: period_frames * Format::FRAME_BYTES,
+            volume_percent: 100,
         })
+    }
+
+    /// Set the per-player output attenuation for the periods still to be
+    /// submitted: `0` is exact silence, `100` is the original samples. The
+    /// samples already submitted are untouched. `> 100` or a finished player
+    /// are rejected and leave the player unchanged.
+    pub fn set_volume_percent(&mut self, percent: u8) -> Result<(), PlayError> {
+        if self.stream.is_none() || percent > 100 {
+            return Err(PlayError::Sink(Error::Invalid));
+        }
+        self.volume_percent = percent;
+        Ok(())
     }
 
     /// Submit one period. Returns `Ok(true)` while more periods remain; after
@@ -172,10 +188,20 @@ impl<'a, S: Sink> Player<'a, S> {
         let period_bytes = self.period_bytes;
         let rest = &self.payload[self.offset..];
         let mut padded = [0u8; MAX_PERIOD_FRAMES * Format::FRAME_BYTES];
-        let period = if rest.len() >= period_bytes {
-            &rest[..period_bytes]
+        let len = rest.len().min(period_bytes);
+        let period = if self.volume_percent == 100 && len == period_bytes {
+            &rest[..len]
         } else {
-            padded[..rest.len()].copy_from_slice(rest);
+            padded[..len].copy_from_slice(&rest[..len]);
+            if self.volume_percent != 100 {
+                let volume = i32::from(self.volume_percent);
+                for chunk in padded[..len].as_chunks_mut::<2>().0 {
+                    let sample = i32::from(i16::from_le_bytes(*chunk));
+                    // Gain never exceeds unity. Division rounds toward zero.
+                    let scaled = (sample * volume / 100) as i16;
+                    *chunk = scaled.to_le_bytes();
+                }
+            }
             &padded[..period_bytes]
         };
         let mut retries = 0;
@@ -185,7 +211,7 @@ impl<'a, S: Sink> Player<'a, S> {
                 result => break result?,
             }
         }
-        self.offset += period_bytes.min(rest.len());
+        self.offset += len;
         Ok(())
     }
 }

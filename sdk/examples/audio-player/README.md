@@ -15,6 +15,10 @@ the broker bootstrap slot is pending (A-989-c), so `broker_slot()` returns
 - The WAV is parsed and validated by `sdk/examples/audio-clip`; its errors are
   reported as `PlayError::Wav`. Anything other than 48 kHz signed 16-bit
   stereo PCM is `PlayError::Unsupported`: the broker does not resample.
+- `set_volume_percent` changes the next unsubmitted period on this player.
+  Gain is linear from 0 (silence) to 100 (unchanged, the default). Signed
+  samples round toward zero. Out-of-range values and closed streams return
+  `Invalid`. This does not change the device volume or broker protocol.
 - One `Sink::submit` per period of exactly `period_frames()` frames; only the
   final short period is zero-padded. Splitting a period on the wire is the
   adapter's job.
