@@ -103,6 +103,56 @@ class BrandColour(unittest.TestCase):
             "ui/native/src/group.rs": 1, "ui/native/src/path.rs": 1, "ui/native/src/nested.rs": 1,
             "ui/helpers.mjs": 1}})
 
+    def test_non_rust_aliases_require_an_import_or_reexport(self):
+        found = self.found({
+            "ui/imports.py": "import brand as logo\nfrom tokens import (brand as mark)\n",
+            "ui/alias.mjs": "import x, {a, brand /* id */ as b} from 'm'; export {brand as c};",
+            "ui/copy.txt": "Same brand as well, brand as u8;",
+            "ui/notes.py": "# import brand as token\ntext = 'brand as mark;'",
+            "ui/notes.js": "// import {brand as b} from 'm';\nlet name = 'brand as text;';",
+        })
+        self.assertEqual(found, {"brand-colour": {"ui/imports.py": 2, "ui/alias.mjs": 2}})
+
+    def test_quotes_outside_a_binding_cannot_hide_a_brand_import(self):
+        found = self.found({
+            "ui/quote.mjs": "const apostrophe = /'/; import {brand as logo} from './tokens.js';",
+            "ui/embed.html": """<p>Don't</p><script type="module">
+                import {brand as logo} from './tokens.js';</script>""",
+            "ui/example.html": "<pre>import {brand as logo} from './tokens.js';</pre>",
+        })
+        self.assertEqual(found, {"brand-colour": {"ui/quote.mjs": 1, "ui/embed.html": 1}})
+
+    def test_regexp_literals_and_line_terminators_preserve_later_imports(self):
+        for prefix in ("const re = /[/'a]/;", "const r = () => /'/;", "function r(){return /'/;}"):
+            for end in ("\r", "\n", "\u2028", "\u2029"):
+                with self.subTest(prefix=prefix, end=end):
+                    statement = prefix + " import { // first" + end + "brand as b } from 'm';"
+                    self.assertEqual(self.found({"ui/file.mjs": statement}),
+                                     {"brand-colour": {"ui/file.mjs": 1}})
+
+    def test_named_bindings_allow_trailing_line_comments(self):
+        found = self.found({
+            "ui/string.mjs": "import { 'x//y' as x, brand as b } from 'm';",
+            "ui/source.js": """const copy = "import {brand as b} from 'm';";""",
+            "ui/default.mjs": "import x // default\n, {brand as logo} from './tokens';",
+            "ui/export.mjs": "export {brand as logo // {identity}\n} from './tokens';",
+            "ui/line.mjs": "import { // first\n brand as logo } from './tokens';",
+            "ui/multi.js": "export {x, // second\n brand as mark};",
+            "ui/comment.js": "import {x, // brand as ignored,\n y} from './tokens';",
+            "ui/url.js": "const url = 'https://example.invalid/x//y'; import {brand as b} from 'm';",
+        })
+        self.assertEqual(found, {"brand-colour": {
+            "ui/string.mjs": 1, "ui/default.mjs": 1, "ui/export.mjs": 1,
+            "ui/line.mjs": 1, "ui/multi.js": 1, "ui/url.js": 1}})
+
+    def test_comments_are_whitespace_across_the_whole_binding(self):
+        for prefix in (("import",), ("import", "x", ","), ("export",)):
+            for gap in (" ", "/* } */", "// }\n", "/* id */ // }\n"):
+                with self.subTest(prefix=prefix, gap=gap):
+                    clause = gap.join((*prefix, "{", "brand", "as", "logo", "}", "from './tokens';"))
+                    self.assertEqual(self.found({"ui/file.mjs": clause}),
+                                     {"brand-colour": {"ui/file.mjs": 1}})
+
     def test_char_literals_and_precise_capture_are_not_imports(self):
         found = self.found({
             "ui/native/src/quote.rs": r"""const Q: char = '\"'; use dark::brand as b; const S: &str = "x";""",

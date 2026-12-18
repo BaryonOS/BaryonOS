@@ -48,6 +48,7 @@ Usage: python3 -B tools/check_orbital_integrity.py [--update-baseline]
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -97,9 +98,25 @@ COMMENT_EDGE = re.compile(r"/\*|\*/")
 
 
 def brand_aliases(path: str, text: str) -> int:
-    if not path.endswith(".rs"):
-        return len(re.findall(r"\bbrand\s+as\b(?=\s*(?:(?:r#)?\w+\s*)?[,};/])", text))
-    if "brand" not in text or "use" not in text:
+    if "brand" not in text or "as" not in text:
+        return 0
+    if path.endswith(".py"):
+        return sum(isinstance(node, ast.alias) and node.asname is not None
+                   and node.name.split(".")[-1] == "brand" for node in ast.walk(ast.parse(text)))
+    if path.endswith(".html"):
+        scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", text, re.I | re.S)
+        return sum(brand_aliases("inline.js", script) for script in scripts)
+    if path.endswith((".js", ".mjs")):
+        # Skip literals and comments together so "//" in a module name cannot hide a binding.
+        # shortcut: this is a lexical gate, not a JS parser. Review ambiguous division/regexp contexts.
+        code = re.sub(
+            r"""//[^\r\n\u2028\u2029]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|"""
+            r"""`(?:\\.|[^`\\])*`|(?:^|[=(:,!;>]|\breturn\b)\s*/(?![*/])"""
+            r"""(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/\[\\\r\n])+/""",
+            " ", text, flags=re.S)
+        groups = re.findall(r"\b(?:import|export)\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}", code)
+        return sum(len(re.findall(r"(?:^|,)\s*brand\s+as\b", group)) for group in groups)
+    if not path.endswith(".rs") or "use" not in text:
         return 0
     count = pos = 0
     importing = after_brand = False
