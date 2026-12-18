@@ -130,7 +130,7 @@ def brand_aliases(path: str, text: str) -> int:
         # shortcut: this is a lexical gate, not a JS parser. Review ambiguous division/regexp contexts.
         code = re.sub(
             r"""//[^\r\n\u2028\u2029]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|"""
-            r"""`(?:\\.|[^`\\])*`|(?:^|[=(:,!;>]|\breturn\b)\s*/(?![*/])"""
+            r"""`(?:\\.|[^`\\])*`|(?:^|[=(:,!;>\[]|\breturn\b)\s*/(?![*/])"""
             r"""(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/\[\\\r\n])+/""",
             " ", text, flags=re.S)
         groups = re.findall(r"\b(?:import|export)\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}", code)

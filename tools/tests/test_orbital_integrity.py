@@ -126,12 +126,21 @@ class BrandColour(unittest.TestCase):
         binding = "import {brand as b} from 'm';"
         for end in ("</script\t\n bar>", "</SCRIPT/>", "</script>"):
             with self.subTest(end=end):
-                page = (f"<script data-x='>'>{binding}{end}<pre>{binding}</pre>"
-                        f"<script>{binding}</script>")
+                opening = "<script data-x='>'>"
+                self.assertEqual(self.found({"ui/file.html": f"{opening}{binding}{end}"}),
+                                 {"brand-colour": {"ui/file.html": 1}})
+                self.assertEqual(self.found({"ui/file.html": f"{opening}{end}<pre>{binding}</pre>"}), {})
+                page = f"{opening}{end}<script>{binding}</script>"
                 self.assertEqual(self.found({"ui/file.html": page}),
-                                 {"brand-colour": {"ui/file.html": 2}})
+                                 {"brand-colour": {"ui/file.html": 1}})
 
         self.assertEqual(self.found({"ui/file.html": f"<!-- <script>{binding}</script> -->"}), {})
+
+    def test_array_regexp_is_not_a_binding(self):
+        prefix = "const r = [/import {brand as b}/];"
+        self.assertEqual(self.found({"ui/file.mjs": prefix}), {})
+        self.assertEqual(self.found({"ui/file.mjs": prefix + " import {brand as b} from 'm';"}),
+                         {"brand-colour": {"ui/file.mjs": 1}})
 
     def test_regexp_literals_and_line_terminators_preserve_later_imports(self):
         for prefix in ("const re = /[/'a]/;", "const r = () => /'/;", "function r(){return /'/;}"):
