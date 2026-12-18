@@ -318,7 +318,7 @@ def _rust_items(decls: dict[str, str], indent: str, paired: set[str]) -> list[st
 
     for token, value in decls.items():
         value = value.strip()
-        name = token[2:].upper().replace("-", "_")
+        name = token.removeprefix(BRAND_PREFIX).removeprefix("--").upper().replace("-", "_")
         note = None if value.startswith("#") else value
         if token.startswith("--elev-") or token.endswith("-sh"):
             layers = shadows(token, value)
@@ -407,7 +407,7 @@ def render_rust(source: dict) -> str:
         semantic = {n: v for n, v in blocks[selector].items() if not n.startswith(BRAND_PREFIX)}
         out += _rust_items(semantic, "    ", paired)
         # Brand identity colours live apart from the semantic roles (DESIGN-SYSTEM.md section 22).
-        brand = {"--" + n[len(BRAND_PREFIX):]: v for n, v in blocks[selector].items() if n.startswith(BRAND_PREFIX)}
+        brand = {n: v for n, v in blocks[selector].items() if n.startswith(BRAND_PREFIX)}
         if brand:
             out += ["", "    /// Brand identity colours: never a place, status or network signal.", "    pub mod brand {"]
             out += _rust_items(brand, "        ", paired) + ["    }"]

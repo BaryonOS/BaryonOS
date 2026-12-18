@@ -110,6 +110,19 @@ class DesignTokenGenerator(unittest.TestCase):
         # mark-light.svg also holds its ground and an unused silver gradient; its bond is the ink.
         self.assertEqual(brand["light"], hexes("mark-light.svg") - {"#F3F5F8", "#F4F6F9", "#D7DCE3", "#A7B0BC"})
 
+    def test_brand_gradient_keeps_its_paired_names_in_solid_themes(self):
+        source = copy.deepcopy(self.source)
+        css = source["base_css"]
+        i = next(i for i, line in enumerate(css) if "--brand-node-red:" in line)
+        css[i] = "  --brand-node-red: linear-gradient(180deg,#FF4A3D,#D9342A);"
+        text = gen.render_rust(source)
+        for theme in gen.THEME_SELECTORS:
+            module = text.split(f"pub mod {theme} {{", 1)[1].split("\n}\n", 1)[0]
+            brand = module.split("    pub mod brand {", 1)[1].split("    }", 1)[0]
+            self.assertIn("pub const NODE_RED_START:", brand)
+            self.assertIn("pub const NODE_RED_END:", brand)
+            self.assertNotIn("pub const NODE_RED:", brand)
+
     def test_rust_colour_conversion_rounds_alpha_half_up_and_skips_non_colours(self):
         self.assertEqual(gen.argb("#000"), 0xFF000000)
         self.assertEqual(gen.argb("rgba(255,93,80,.5)"), 0x80FF5D50)  # 127.5 -> 128

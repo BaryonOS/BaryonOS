@@ -76,6 +76,19 @@ class BrandColour(unittest.TestCase):
             "ui/graphics/src/cursor_theme.rs": 1, "ui/design/brandx/a.svg": 1, "ui/native/src/lock.rs": 1}})
         self.assertEqual(len(gate.compare(found, {})), 5)
 
+    def test_prefixed_roles_and_imports_are_checked_without_matching_prose(self):
+        found = self.found({
+            "ui/native/src/home.rs": "HOME_BRAND_BLUE",
+            "ui/native/src/imports.rs": "use crate::{brand as b, x}; use brand as colours;",
+            "ui/native/src/about.rs": "// Keep the brand as a visual identity.",
+            "ui/graphics/src/mark.rs": "ALERT_STATUS_OK APP_PLACE_NAS P_NETWORK_ACTIVE",
+            "ui/graphics/src/cursor.rs": "X_COLOR_DANGER X_MATERIAL_KERN_WARN_IC",
+        })
+        self.assertEqual(found, {
+            "brand-colour": {"ui/native/src/home.rs": 1, "ui/native/src/imports.rs": 2},
+            "brand-semantic": {"ui/graphics/src/mark.rs": 3, "ui/graphics/src/cursor.rs": 2},
+        })
+
     def test_a_brand_token_on_a_brand_surface_or_in_the_generated_tokens_passes(self):
         self.assertEqual(self.found({
             "ui/graphics/src/cursor.rs": "use crate::tokens::dark::brand; let r = brand::NODE_RED;",
