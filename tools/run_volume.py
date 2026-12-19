@@ -242,10 +242,16 @@ L2_CUT_COMMITS = 6
 L2_CUT_TORN = 4
 # N38 case 31: the archive grant spans [0,5), [5,6) and [6,end).
 # Only the first range sees WRITEs before the sectorless FLUSH error.
-# Sector 1 succeeds, sector 2 may land despite the injected error.
+# Sector 1 succeeds on retry after reset, sector 2 may land despite the injected error.
+LATCH_READ_TIMEOUT = 500  # TIMEOUT in kernel/src/m2/m3/volume.rs, 100 Hz ticks.
 LATCH_WRITTEN, LATCH_REFUSED = b"\xa5" * SECTOR, b"\x5a" * SECTOR
 LATCH_INJECTED = "VOLUME:FAULT_INJECTED:ARCHIVE_DISK_WRITE_ERROR"
 LATCH_EVIDENCE = {
+    # (k) The sector-1 WRITE got -8 during reset, with the READ's -13
+    # still pending. Only the identical retry after ACK and poll published.
+    "VOLUME:BROKER:TIMEOUTS:": 1, "VOLUME:LATCH:RESET_WRITE_LATCHED:": 0,
+    "VOLUME:LATCH:RESET_WRITES:": 0, "VOLUME:LATCH:RESET_POLLS:": 0,
+    "VOLUME:LATCH:READ_TIMEOUT_POLL:": 13, "VOLUME:LATCH:RETRY_WRITES:": 1,
     # (b) read at the injected completion, before any 0x41 poll of the device.
     "VOLUME:LATCH:LATCHED_AT_COMPLETION:": 1, "VOLUME:LATCH:POLLS_BEFORE_MARKER:": 0,
     "VOLUME:LATCH:INJECTED:": 1, "VOLUME:LATCH:ENTRIES:": 3, "VOLUME:LATCH:LATCHED:": 3,
@@ -256,9 +262,10 @@ LATCH_EVIDENCE = {
     "VOLUME:LATCH:REFUSALS:": 5, "VOLUME:LATCH:WRITES_AT_REFUSAL:": 2,
     "VOLUME:BROKER:ARCHIVE_DISK_WRITES:": 2, "VOLUME:ARCHIVE:WRITES:": 2,
     # (c, g) one successful READ and FLUSH after the WRITE error, then
-    # the failed FLUSH. The first READ failed before the WRITE error.
+    # the failed FLUSH. A timeout and a separate READ error precede the WRITE error.
     "VOLUME:LATCH:ARCHIVE_READS_AFTER:": 1, "VOLUME:LATCH:ARCHIVE_FLUSHES_AFTER:": 2,
-    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 2, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 2,
+    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 3, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 2,
+    "VOLUME:ARCHIVE:READS:": 3,
     "VOLUME:ARCHIVE:DEVICE:": 1, "VOLUME:ARCHIVE:DISK_FOUND:": 1, "VOLUME:ARCHIVE:DISK_OFFLINE:": 0,
 }
 # S09 O13 N38 slice 2, case (f) (M6e PLAN stage o13-latch-0x44): syscall 0x44 on the
@@ -672,7 +679,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
 
 
 def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:
-    """Check the three simulated errors in order and all admitted disk writes."""
+    """Check the READ timeout, three simulated errors and all admitted disk writes."""
     lines = stdout.splitlines()
     if lines.count(LATCH_INJECTED) != 1:
         raise ValueError("the WRITE device error was not injected exactly once")
@@ -687,10 +694,16 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
     at = lines.index(LATCH_INJECTED)
     if lines[at + 1:at + 3] != [marker("LATCHED_AT_COMPLETION"), marker("POLLS_BEFORE_MARKER")]:
         raise ValueError("the latch marker does not follow the injected completion")
-    order = [marker("READ_ERROR_LATCHED"), LATCH_INJECTED, marker("BEFORE_FLUSH_ERROR"),
+    elapsed = evidence.get("VOLUME:LATCH:READ_TIMEOUT_TICKS:", 0)
+    if elapsed < LATCH_READ_TIMEOUT:
+        raise ValueError("the archive READ did not reach its timeout")
+    order = [f"VOLUME:LATCH:READ_TIMEOUT_TICKS:{elapsed:020d}",
+             marker("RESET_WRITE_LATCHED"), marker("RESET_WRITES"), marker("RESET_POLLS"),
+             "VOLUME:LATCH:RESET_ACK", marker("READ_TIMEOUT_POLL"), marker("RETRY_WRITES"),
+             marker("READ_ERROR_LATCHED"), LATCH_INJECTED, marker("BEFORE_FLUSH_ERROR"),
              marker("FLUSH_ERROR_LATCHED"), "VOLUME:READY"]
     if [line for line in lines if line in order] != order:
-        raise ValueError("the READ and FLUSH errors must bracket the WRITE error before READY")
+        raise ValueError("missing or reordered timeout, reset, retry or error evidence before READY")
     # (e) the service's device-0 WRITEs after the latch were admitted.
     if evidence.get("VOLUME:LATCH:VOLUME_WRITES_AFTER:", 0) < 1:
         raise ValueError("no device-0 WRITE after the latch")
@@ -705,6 +718,7 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
     if changed != [1] or LATCH_REFUSED in disk1_after:
         raise ValueError(f"device 1 changed outside the admitted WRITEs: sectors {changed[:8]}")
     return {"latch": {label: evidence[label] for label in LATCH_EVIDENCE},
+            "read_timeout_ticks": elapsed,
             "volume_writes_after_latch": evidence["VOLUME:LATCH:VOLUME_WRITES_AFTER:"],
             "injected_sector_stored": sector(disk1_after, 2) == LATCH_WRITTEN}
 

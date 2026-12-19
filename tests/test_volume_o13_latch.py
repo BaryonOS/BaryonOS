@@ -18,9 +18,14 @@ SECTORS = 16
 
 def transcript(values: dict[str, int] | None = None, *, injected: bool = True) -> str:
     """A passing kernel transcript of the o13-latch case, with `values` replaced."""
-    evidence = dict(rv.LATCH_EVIDENCE, **{"VOLUME:LATCH:VOLUME_WRITES_AFTER:": 36})
+    evidence = dict(rv.LATCH_EVIDENCE, **{"VOLUME:LATCH:VOLUME_WRITES_AFTER:": 36,
+                                         "VOLUME:LATCH:READ_TIMEOUT_TICKS:": 500})
     evidence.update(values or {})
     marker = ["VOLUME:MANIFEST:PASS"]
+    for name in ("READ_TIMEOUT_TICKS", "RESET_WRITE_LATCHED", "RESET_WRITES", "RESET_POLLS",
+                 "RESET_ACK", "READ_TIMEOUT_POLL", "RETRY_WRITES"):
+        label = f"VOLUME:LATCH:{name}"
+        marker.append(label if name == "RESET_ACK" else f"{label}:{evidence.pop(label + ':'):020d}")
     marker.append(f"VOLUME:LATCH:READ_ERROR_LATCHED:{evidence.pop('VOLUME:LATCH:READ_ERROR_LATCHED:'):020d}")
     if injected:
         marker.append(rv.LATCH_INJECTED)
@@ -60,6 +65,27 @@ class LatchOracle(unittest.TestCase):
             check(transcript(injected=False))
         with self.assertRaisesRegex(ValueError, "INJECTED"):
             check(transcript({"VOLUME:LATCH:INJECTED:": 0}))
+
+    def test_timeout_needs_a_busy_unlatched_write_before_the_poll_and_one_retry(self):
+        for label, value in (("VOLUME:BROKER:TIMEOUTS:", 0), ("VOLUME:BROKER:TIMEOUTS:", 2),
+                             ("VOLUME:LATCH:READ_TIMEOUT_TICKS:", 499),
+                             ("VOLUME:LATCH:RESET_WRITE_LATCHED:", 1),
+                             ("VOLUME:LATCH:RESET_WRITES:", 1), ("VOLUME:LATCH:RESET_POLLS:", 1),
+                             ("VOLUME:LATCH:READ_TIMEOUT_POLL:", 12), ("VOLUME:LATCH:RETRY_WRITES:", 0),
+                             ("VOLUME:BROKER:ARCHIVE_DISK_READS:", 2), ("VOLUME:ARCHIVE:READS:", 2)):
+            with self.subTest(label=label, value=value), self.assertRaises(ValueError):
+                check(transcript({label: value}))
+
+    def test_reset_ack_poll_and_retry_cannot_be_omitted_duplicated_or_swapped(self):
+        lines = transcript().splitlines()
+        for name in ("READ_TIMEOUT_TICKS", "RESET_WRITE_LATCHED", "RESET_WRITES", "RESET_POLLS",
+                     "RESET_ACK", "READ_TIMEOUT_POLL", "RETRY_WRITES"):
+            i = next(i for i, line in enumerate(lines) if line.startswith(f"VOLUME:LATCH:{name}"))
+            current, following = lines[i:i + 2]
+            for change in ([following], [current, current, following], [following, current]):
+                altered = lines[:i] + change + lines[i + 2:]
+                with self.subTest(name=name, change=change), self.assertRaises(ValueError):
+                    check("\n".join(altered))
 
     def test_open_latch_or_a_poll_first_is_refused(self):
         # An open entry at the completion is the "latch set at the poll" mutation.
