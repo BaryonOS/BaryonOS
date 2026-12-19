@@ -431,6 +431,7 @@ An endpoint belongs to exactly one owner. Closing or revoking that owner's last 
 |---|---|
 | Processes / threads | 16 / one per process |
 | User frames per process | 2048 = 8 MiB, including image/heap/stack |
+| Atomic heap growth | At most 64 pages per syscall; larger SDK requests yield between chunks |
 | User virtual mappings | At most 2048; no automatic extension |
 | Cap slots | 256 per process, of which slot 0 is unusable |
 | Cap nodes / tree depth | 1024 global / 8 |

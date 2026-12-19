@@ -212,7 +212,7 @@ extern "C" fn image_main() -> ! {
     // the SDK instead of interpreting that unrelated startup value as a version.
     check(native::check_abi().is_ok(), 1);
     support::put(START, native::monotonic_ticks().unwrap_or_else(|_| fail(2)));
-    let pages = native::heap_grow(PAGES).unwrap_or_else(|_| fail(3));
+    let pages = native::heap_grow_chunked(PAGES).unwrap_or_else(|_| fail(3));
     check(
         pages.base_address() == memory::HEAP_BASE + memory::INITIAL_HEAP_BYTES
             && pages.page_count() == PAGES,
