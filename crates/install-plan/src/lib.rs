@@ -69,7 +69,7 @@ pub struct DiskEntry {
 
 /// Check an unclassified target for a blank installation plan. Bind the
 /// reader to the same stable, full target as the identity and capacity.
-/// Repeat the scan on the current binding before `execute_allowed`.
+/// Use [`revalidate_target`] to repeat the scan against an open handle.
 ///
 /// The reader returns the exact byte count or `None` on error or cancellation.
 /// Stop on the first inconclusive sector. Nonzero bytes rule out a blank
@@ -179,6 +179,8 @@ pub fn plan(inventory: &[DiskEntry], target: &DiskIdentity) -> Option<Plan> {
 /// inventory yields the identical `FormatBlank` plan: same identity, capacity
 /// and classification. Removal, duplication, resizing or reclassification of
 /// the target after confirmation all invalidate it.
+/// This checks only inventory data. Use [`revalidate_target`] to check the
+/// actual device as well.
 ///
 /// The confirmation is consumed, so one consent authorises at most one
 /// execution, even against a stale inventory that still lists the disk as
@@ -195,4 +197,34 @@ pub fn execute_allowed(inventory_now: &[DiskEntry], confirmation: Confirmation) 
     let confirmed = confirmation.plan;
     confirmed.action == Action::FormatBlank
         && plan(inventory_now, &confirmed.target.identity) == Some(confirmed)
+}
+
+/// A read-only view of one open device. The identity must distinguish media
+/// replacements, including reconnection at the same path. Return `None` if
+/// the binding is lost or cannot be verified.
+pub trait ReadOnlyTarget {
+    /// Current identity and whole-device capacity in 512-byte sectors.
+    fn binding(&self) -> Option<(DiskIdentity, u64)>;
+
+    /// Read from that device under the byte-count contract of `scan_for_blank`.
+    fn read_sector(&mut self, sector: u64, out: &mut [u8; 512]) -> Option<usize>;
+}
+
+/// Recheck consent against the current inventory and the actual open handle.
+/// Return that same handle only after a fresh blank scan with unchanged binding.
+/// The caller must keep the binding stable through use and never reopen by path.
+pub fn revalidate_target<T: ReadOnlyTarget>(
+    inventory_now: &[DiskEntry],
+    confirmation: Confirmation,
+    mut target: T,
+) -> Option<T> {
+    let entry = confirmation.plan.target;
+    let expected = (entry.identity, entry.capacity_sectors);
+    if !execute_allowed(inventory_now, confirmation) || target.binding()? != expected {
+        return None;
+    }
+    let scanned = scan_for_blank(entry.identity, entry.capacity_sectors, |sector, out| {
+        target.read_sector(sector, out)
+    });
+    (scanned == entry && target.binding()? == expected).then_some(target)
 }
