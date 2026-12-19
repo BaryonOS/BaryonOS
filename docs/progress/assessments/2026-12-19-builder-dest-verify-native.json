@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "02ed2df5b3f1c217149fe18c8ec767d8d6613b5a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/verify-sealed-backup",
+  "task": "S09 R6 native VERIFY for intact and damaged sealed backups",
+  "previous_score": 49,
+  "summary": "The native TEST portal verifies a sealed export without a source volume. Both valid and damaged media remain unchanged. The TCG gate passed all 50 stages and caught 103 of 103 mutations. This covers the VERIFY path in N3 and N7 only. Ordinary product integration, full R6 and S09 acceptance remain open. No score change."
+}
