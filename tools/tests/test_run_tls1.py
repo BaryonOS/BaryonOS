@@ -40,6 +40,8 @@ PEERS = {
                      close_notify=True, suite="Some(TLS13_AES_256_GCM_SHA384)", group="Some(X25519MLKEM768)",
                      probe_connections=0, exchange=True),
     "wrong-cert": dict(case="other-ca", connections=1, probe_connections=0, exchange=False),
+    "wrong-name": dict(case="genuine", connections=1, probe_connections=0, exchange=False),
+    "wrong-pin": dict(case="genuine", connections=1, probe_connections=0, exchange=False),
     "no-time": dict(case="genuine", connections=0, probe_connections=0, exchange=False),
 }
 
@@ -63,6 +65,19 @@ class Verdict(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.evaluate("wrong-cert", 33, False, serial("wrong-cert"),
                             dict(PEERS["wrong-cert"], case="genuine"))
+
+    def test_peer_identity_refusals_require_the_exact_reason_before_plaintext(self):
+        for case, reason in (("wrong-cert", 8), ("wrong-name", 9), ("wrong-pin", 10)):
+            with self.subTest(case=case):
+                runner.evaluate(case, 33, False, serial(case, REFUSED=reason), PEERS[case])
+                for other in (0, 7, 8, 9, 10):
+                    if other != reason:
+                        with self.assertRaises(ValueError):
+                            runner.evaluate(case, 33, False, serial(case, REFUSED=other), PEERS[case])
+                for change in (dict(client_leaf_exact=False), dict(request_exact=True), dict(exchange=True),
+                               dict(connections=0), dict(probe_connections=1)):
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, 33, False, serial(case), dict(PEERS[case], **change))
 
     def test_time_and_zero_write_measurement_are_required(self):
         for change in (dict(TIME=1), dict(STACK_PEAK=524288 - 8), dict(ERROR_CODE=1)):
@@ -198,7 +213,7 @@ class ProductImage(unittest.TestCase):
         for env in ({}, {"CARGO_TARGET_DIR": "target"}, {"CARGO_TARGET_DIR": str(ROOT / "shared")}):
             with self.subTest(env=env):
                 paths = {module.target_dir(profile, env) for profile in module.PROFILES}
-                self.assertEqual(len(paths), 3)
+                self.assertEqual(len(paths), 5)
                 if env:
                     root = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
                     self.assertEqual(paths, {root / f"tls-principal-{p}" for p in module.PROFILES})

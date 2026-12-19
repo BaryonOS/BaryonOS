@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "9690fc413ca8d79eae70dd21adda4d515fc5046a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/install-target-binding",
+  "task": "#1209 R01 recheck a confirmed blank target on the open device handle",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Read-only inventory and binding checks, fresh 512-byte sector scan through the end, recheck and return the same handle. Host tests and freestanding compilation only. The native broker must guarantee stable exclusive access through use. No write, installation or acceptance."
+}

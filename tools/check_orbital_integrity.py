@@ -13,6 +13,9 @@ tracked product tree and counts, per file and rule:
   font-fallback       a Cargo.toml that links ui/graphics without its inter-atlas feature (the legacy
                       Open Sans atlas instead of the Orbital Inter face)
   native-colour       a raw 0xRRGGBB or 0xAARRGGBB literal in native UI Rust outside tokens.rs
+  brand-colour        a brand identity token (--brand-*, brand::, BRAND_*) outside the brand surfaces
+  brand-semantic      a semantic place, status, warning or network colour token on a brand surface
+                      (ADR-ORBITAL-BRAND-COLOURS-20261217; DESIGN-SYSTEM.md section 22)
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
 a new file fails: that is a reintroduction. A lower count also fails until the baseline
@@ -45,12 +48,14 @@ Usage: python3 -B tools/check_orbital_integrity.py [--update-baseline]
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +76,95 @@ TRIPLE = re.compile(r"\(\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-f]{2})\s*,\s*0x([0-9a-
 # Not a serial marker such as b"MATERIAAL:FAIL:" (a single colon follows the word there).
 GRAPHICS_DEP = re.compile(r'^[^#\n]*path\s*=\s*"[^"]*ui/graphics"[^\n]*$', re.M)
 LEGACY_SYMBOL = re.compile(r"\b(?:MATERIAAL|HIGH_CONTRAST)\b(?!:(?!:))")
+# Brand surfaces: exact files, or a directory that holds nothing but the mark or the cursor. Extending
+# this list is a reviewed gate change; the generated token files define both groups and are exempt.
+BRAND_SURFACES = (
+    "ui/design/brand/",
+    "ui/design/cursor/",
+    "ui/graphics/src/cursor.rs",
+    "ui/graphics/src/cursor_geometry.rs",
+    "ui/graphics/src/mark.rs",
+)
+# shortcut: a constant re-exported under another name from a brand surface is not traced; review
+# catches that until the gate resolves Rust paths.
+BRAND_TOKEN = re.compile(r"--brand-[a-z0-9]|\bbrand::|(?:\b|_)BRAND_[A-Z0-9]")
+SEMANTIC_TOKEN = re.compile(r"--(?:place|status|network)-[a-z0-9]|--color-(?:success|warning|danger)\b"
+                            r"|--material-kern-warn-|(?:\b|_)MATERIAL_KERN_WARN_"
+                            r"|(?:\b|_)(?:PLACE|STATUS|NETWORK)_[A-Z0-9]|(?:\b|_)COLOR_(?:SUCCESS|WARNING|DANGER)\b")
+
+
+# Only an import can alias the module. A cast such as "brand as u8" is unrelated.
+IMPORT_TOKEN = re.compile(r"""//[^\n]*|/\*|(?:[bc]?r)(#*)".*?"\1|'\\?"'|"(?:\\.|[^"\\])*"|(?:r#)?\w+|[^\s]""", re.S)
+COMMENT_EDGE = re.compile(r"/\*|\*/")
+
+
+class InlineScripts(HTMLParser):
+    in_script = False
+    aliases = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script:
+            self.aliases += brand_aliases("inline.js", data)
+
+
+def brand_aliases(path: str, text: str) -> int:
+    if "brand" not in text or "as" not in text:
+        return 0
+    if path.endswith(".py"):
+        return sum(isinstance(node, ast.alias) and node.asname is not None
+                   and node.name.split(".")[-1] == "brand" for node in ast.walk(ast.parse(text)))
+    if path.endswith(".html"):
+        scripts = InlineScripts()
+        scripts.feed(text)
+        scripts.close()
+        return scripts.aliases
+    if path.endswith((".js", ".mjs")):
+        # Skip literals and comments together so "//" in a module name cannot hide a binding.
+        # shortcut: this is a lexical gate, not a JS parser. Review ambiguous division/regexp contexts.
+        code = re.sub(
+            r"""//[^\r\n\u2028\u2029]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|"""
+            r"""`(?:\\.|[^`\\])*`|(?:^|[=(:,!;>\[]|\breturn\b)\s*/(?![*/])"""
+            r"""(?:\\.|\[(?:\\.|[^\]\\\r\n])*\]|[^/\[\\\r\n])+/""",
+            " ", text, flags=re.S)
+        groups = re.findall(r"\b(?:import|export)\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}", code)
+        return sum(len(re.findall(r"(?:^|,)\s*brand\s+as\b", group)) for group in groups)
+    if not path.endswith(".rs") or "use" not in text:
+        return 0
+    count = pos = 0
+    importing = after_brand = False
+    while match := IMPORT_TOKEN.search(text, pos):
+        token, pos = match[0], match.end()
+        if token.startswith("//"):
+            continue
+        if token == "/*":
+            # Rust block comments may nest and can contain unmatched quotes.
+            depth = 1
+            for edge in COMMENT_EDGE.finditer(text, pos):
+                depth += 1 if edge[0] == "/*" else -1
+                if not depth:
+                    pos = edge.end()
+                    break
+            else:
+                break
+            continue
+        # A precise capture (use<...>) in an impl Trait bound is not an import.
+        if token in ("use", ";", "<"):
+            importing = token == "use"
+        if importing and after_brand and token == "as":
+            count += 1
+        after_brand = token in ("brand", "r#brand")
+    return count
+
+
+def brand_surface(path: str) -> bool:
+    return any(path.startswith(s) if s.endswith("/") else path == s for s in BRAND_SURFACES)
 
 
 def colours(text: str) -> set[str]:
@@ -107,6 +201,9 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             "legacy-symbol": len(LEGACY_SYMBOL.findall(text)) if path.endswith(".rs") else 0,
             "legacy-font": 0 if path in CANONICAL else text.count("Segoe"),
             "native-colour": len(RAW_COLOUR.findall(text)) if NATIVE_UI.match(path) and path not in CANONICAL else 0,
+            "brand-colour": 0 if path in CANONICAL or brand_surface(path) else (
+                len(BRAND_TOKEN.findall(text)) + brand_aliases(path, text)),
+            "brand-semantic": len(SEMANTIC_TOKEN.findall(text)) if brand_surface(path) else 0,
         }
         for rule, n in counts.items():
             if n:

@@ -104,7 +104,10 @@ struct Host {
     framebuffer: Vec<u32>,
     closed: Vec<u64>,
     drop_input: bool,
+    drop_cursor: bool,
+    cancel_on_ack: u8,
     drop_blit: bool,
+    cursors: Vec<u32>,
     drop_final_blit: bool,
     fail_blit: bool,
     fail_close: bool,
@@ -170,7 +173,10 @@ impl Host {
             framebuffer: vec![0; 800 * 600],
             closed: vec![],
             drop_input: false,
+            drop_cursor: false,
+            cancel_on_ack: 0,
             drop_blit: false,
+            cursors: Vec::new(),
             drop_final_blit: false,
             fail_blit: false,
             fail_close: false,
@@ -302,7 +308,12 @@ impl Host {
                 .unwrap()
             {
                 surface::Action::Staged => None,
-                surface::Action::Info(reply) | surface::Action::Cursor(_, reply) => {
+                surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
+                surface::Action::Cursor(code, reply) => {
+                    self.cursors.push(code);
+                    if self.drop_cursor {
+                        return;
+                    }
                     Some(reply.bytes().to_vec())
                 }
                 surface::Action::Retain(reply) => {
@@ -429,6 +440,12 @@ impl Transport for Port {
         if self.1 == 0 && message.tag == iw::TAG {
             let request =
                 Request::decode(&message.data[..message.len as usize], h.input_epoch).unwrap();
+            if request.operation == Operation::Ack && h.cancel_on_ack > 0 {
+                h.cancel_on_ack -= 1;
+                if h.cancel_on_ack == 0 {
+                    h.actor(false, Operation::Focus, 0, 0);
+                }
+            }
             if request.operation == Operation::Ack && h.clipboard_sequence == Some(request.arg0) {
                 h.clipboard_trace.push(ClipboardTrace::AckAttempted);
                 match h.clipboard_fault {
@@ -535,6 +552,133 @@ fn keys(h: &Rc<RefCell<Host>>, a: &mut App<Port, Port>, bytes: &[u8]) {
         a.step().unwrap();
     }
 }
+#[test]
+fn cursor_failure_closes_both_owners_and_a_fresh_binding_can_request_text() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().drop_cursor = true;
+    h.borrow_mut().mouse(x, y, 0);
+    assert!(matches!(a.step(), Err(Error::Surface(_))));
+    assert!(!a.evidence().ready);
+    assert!(!a.can_idle());
+    assert_closed_pairs(&h.borrow(), h.borrow().pairs);
+    h.borrow_mut().replace_services();
+    h.borrow_mut().drop_cursor = false;
+    h.borrow_mut().surface.enable_cursor();
+    let epoch = h.borrow().input_epoch;
+    let (input, surface, g) = replacement_sessions(&h, epoch);
+    a.rebind_presentation(input, surface, g).unwrap();
+    finish(&mut a);
+    // The new input epoch has not supplied a pointer location yet.
+    assert_eq!(h.borrow().cursors, [1]);
+    h.borrow_mut().mouse(x, y, 0);
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1, 1]);
+    h.borrow_mut().drop_input = true;
+    assert!(matches!(a.step(), Err(Error::Input(_))));
+    assert_eq!(h.borrow().cursors, [1, 1, 0]);
+    assert!(!a.evidence().ready);
+    assert!(h.borrow().engine.check_invariants());
+}
+
+#[test]
+fn cursor_restore_failure_preserves_the_original_input_error_and_closes_both_owners() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    h.borrow_mut().mouse(
+        geometry().assigned.x + r.x + 8,
+        geometry().assigned.y + r.y + 4,
+        0,
+    );
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1]);
+    let errors = a.evidence().errors;
+    h.borrow_mut().drop_input = true;
+    h.borrow_mut().drop_cursor = true;
+    assert!(matches!(a.step(), Err(Error::Input(_))));
+    assert_eq!(a.evidence().errors, errors + 2);
+    assert!(!a.evidence().ready);
+    assert_closed_pairs(&h.borrow(), h.borrow().pairs);
+}
+
+#[test]
+fn superseded_hover_cannot_publish_text() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().mouse(x, y - 5, 0);
+    finish(&mut a);
+    assert!(h.borrow().cursors.is_empty());
+    // Supersede the fourth offer. Its cancellation arrives in the next step.
+    for key in [0x2a, 0xaa, 0x2a] {
+        h.borrow_mut().key(key);
+    }
+    h.borrow_mut().mouse(x, y, 0);
+    h.borrow_mut().cancel_on_ack = 4;
+    a.step().unwrap();
+    assert_eq!(a.evidence().superseded, 1);
+    assert!(h.borrow().cursors.is_empty());
+    assert!(!a.model().active());
+}
+
+#[test]
+fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() {
+    use nieuw_os_calculator::render::{Layout, Viewport};
+    let g = geometry();
+    let layout = Layout::new(
+        Viewport::new(u32::from(g.assigned.width), u32::from(g.assigned.height), 1).unwrap(),
+    );
+    let field = (
+        g.assigned.x + layout.expression.x + 8,
+        g.assigned.y + layout.expression.y + 4,
+    );
+    let outside = (
+        g.assigned.x + 2,
+        g.assigned.y + g.assigned.height as u32 - 2,
+    );
+    // Without the window-session opt-in nothing is sent.
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    finish(&mut a);
+    h.borrow_mut().mouse(field.0, field.1, 0);
+    finish(&mut a);
+    assert!(h.borrow().cursors.is_empty());
+    // With it: text over the field, default elsewhere, each sent once.
+    let h = Host::new();
+    h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_retained().unwrap();
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    for (x, y) in [field, (field.0 + 4, field.1), outside, field] {
+        h.borrow_mut().mouse(x, y, 0);
+        finish(&mut a);
+    }
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
+    h.borrow_mut().actor(false, Operation::Focus, 0, 0);
+    a.step().unwrap();
+    h.borrow_mut().actor(false, Operation::Focus, 101, 0);
+    keys(&h, &mut a, &[0x2a, 0xaa]);
+    assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
+    assert!(h.borrow().engine.check_invariants());
+}
+
 #[test]
 fn proportional_expression_click_and_drag_use_actual_input_pipeline() {
     use nieuw_os_calculator::render::{Layout, Viewport};

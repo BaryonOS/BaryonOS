@@ -215,3 +215,57 @@ fn scan_for_blank_rejects_faulty_and_dishonest_reads() {
         assert!(planned.confirm().is_none());
     }
 }
+
+struct Reader {
+    binding: Option<(DiskIdentity, u64)>,
+    after: Option<(DiskIdentity, u64)>,
+    last_byte: Option<u8>,
+    reads: u64,
+}
+
+impl install_plan::ReadOnlyTarget for Reader {
+    fn binding(&self) -> Option<(DiskIdentity, u64)> {
+        self.binding
+    }
+
+    fn read_sector(&mut self, sector: u64, out: &mut [u8; 512]) -> Option<usize> {
+        assert_eq!(self.binding, Some((id("vm"), MIN_TARGET_SECTORS)));
+        assert_eq!(sector, self.reads);
+        self.reads += 1;
+        out.fill(0);
+        if self.reads == MIN_TARGET_SECTORS {
+            self.binding = self.after;
+            out[511] = self.last_byte?;
+        }
+        Some(out.len())
+    }
+}
+
+#[test]
+fn bound_target_rechecks_the_handle_and_the_final_sector() {
+    let entry = disk("vm", MIN_TARGET_SECTORS, Classification::Blank);
+    let expected = Some((entry.identity, entry.capacity_sectors));
+    let check = |inventory: &[DiskEntry], binding, after, last_byte| {
+        let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+        let reader = Reader {
+            binding,
+            after,
+            last_byte,
+            reads: 0,
+        };
+        install_plan::revalidate_target(inventory, consent, reader)
+    };
+    let reader = check(&[entry], expected, expected, Some(0)).unwrap();
+    assert_eq!(reader.reads, MIN_TARGET_SECTORS);
+    assert!(check(&[entry], expected, expected, Some(1)).is_none());
+    assert!(check(&[entry], expected, expected, None).is_none());
+    assert!(check(&[entry, entry], expected, expected, Some(0)).is_none());
+    for stale in [
+        None,
+        Some((id("other"), MIN_TARGET_SECTORS)),
+        Some((entry.identity, MIN_TARGET_SECTORS + 1)),
+    ] {
+        assert!(check(&[entry], stale, expected, Some(0)).is_none());
+        assert!(check(&[entry], expected, stale, Some(0)).is_none());
+    }
+}

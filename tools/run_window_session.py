@@ -247,7 +247,7 @@ SNAPSHOT_FIELDS = {
                  "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
-    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
+    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED", "POINTER_ROLE"},
 }
 
 
@@ -1574,6 +1574,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 calc = calculated["CALCULATOR"][-1]
                 if any(calc[field] != value for field,value in {"EXPRESSION_BYTES":3,"EXPRESSION_SUM":volume_disk.fnv(b"2+3"),"EVALUATIONS":1,"CURRENT":1,"CARET":3,"FAILURES":0}.items()):
                     raise ValueError("Actual calculator model differs from typed 2+3")
+                # Cursor slice 6: the focused calculator asks for `text` (1) over
+                # its expression field (32x24 logical in from its body); the
+                # compositor draws it there and `default` (0) once the pointer leaves.
+                move(calculator_body[0] + 40 * scale, calculator_body[1] + 30 * scale)
+                observe("text pointer over the expression", lambda raw: comp(raw).get("POINTER_ROLE") == 1)
+                move(width - 20, 50 * scale)
+                observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
                 move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,

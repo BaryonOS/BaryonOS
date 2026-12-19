@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "899d6f9387f9d80188e03978af1409e5e4b19246",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/tls-peer-identity",
+  "task": "N03 exercise exact peer identity failures in the TLS1 native matrix",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Native TEST TLS1 verified mutual exchange, untrusted issuer, DNS mismatch, SPKI mismatch and unavailable time on disposable QEMU boots with raw exit 33. The four refusals received zero bytes and no probe connection succeeded. The signed TEST clock is not product time. Production authority, product integration, further refusal cases and full N03 acceptance remain open."
+}

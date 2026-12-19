@@ -46,6 +46,8 @@ def test_material(image: bytes) -> list[str]:
 
 # TEST-only profiles (K and B decisions on #1017); never a product image.
 PROFILES = {"product": "native", "tls1-fixture": "native,test-tls1-fixture",
+            "tls1-wrong-name": "native,test-tls1-wrong-name",
+            "tls1-wrong-pin": "native,test-tls1-wrong-pin",
             "tls1-no-time": "native,test-tls1-no-time"}
 
 
@@ -61,7 +63,7 @@ def target_dir(profile: str, env: dict[str, str]) -> Path:
 def main() -> int:
     profile = sys.argv[1] if len(sys.argv) > 1 else "product"
     if len(sys.argv) > 2 or profile not in PROFILES:
-        raise ValueError("usage: build.py [product|tls1-fixture|tls1-no-time]")
+        raise ValueError("usage: build.py [" + "|".join(PROFILES) + "]")
     features = PROFILES[profile]
     env = toolchain_environment()
     # common.environment intentionally keeps the kernel's 1.90 linker first.

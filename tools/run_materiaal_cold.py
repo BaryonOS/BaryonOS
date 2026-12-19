@@ -72,8 +72,9 @@ SETTINGS_BOOT_1 = tuple(word | SETTINGS_SHOWN for word in (
 SETTINGS_BOOT_2 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
 # Desktop search opens Settings. In Accessibility activate Motion, Pointer size and
 # Keep pointer visible, then return to Theme and advance twice. Boot 2 only reads.
-SETTINGS_REOPEN_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret")
-SETTINGS_KEYS = (*SETTINGS_REOPEN_KEYS, *("tab",) * 5, "ret")
+SETTINGS_OPEN = ("f3", "i", "n", "s", "ret")
+SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
+SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"), ("ret",))
 # Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
 # dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white). The box

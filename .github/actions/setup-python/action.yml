@@ -10,6 +10,30 @@ inputs:
 runs:
   using: composite
   steps:
+    # On a download timeout the action can outlive the job even after a
+    # successful retry. Prime only the missing hosted image entry with the
+    # same python-versions release. setup-python still selects the interpreter.
+    - name: Bound the Ubuntu 24.04 x64 Python download
+      if: ${{ inputs.system-python != 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "${ImageOS:-}" == ubuntu24 && "$RUNNER_ARCH" == X64 ]] || exit 0
+        cache="$RUNNER_TOOL_CACHE/Python/3.15.3/x64"
+        [[ -d "$cache" && -f "$cache.complete" ]] && exit 0
+        # The release installer replaces existing directories. Never let it
+        # touch an incomplete entry or a different tool cache.
+        [[ ! -e "$cache" && ! -L "$cache" && "${AGENT_TOOLSDIRECTORY-$RUNNER_TOOL_CACHE}" == "$RUNNER_TOOL_CACHE" ]]
+        cd "$(mktemp -d "$RUNNER_TEMP/python.XXXXXXXX")"
+        curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 90 \
+          --retry 2 --retry-all-errors --retry-delay 2 -o python.tar.gz \
+          https://github.com/actions/python-versions/releases/download/3.15.3-48195386273/python-3.15.3-linux-24.04-x64.tar.gz
+        echo '8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db  python.tar.gz' | sha256sum --check
+        mkdir dist
+        tar -xzf python.tar.gz -C dist
+        cd dist
+        timeout -k 10s 120s bash ./setup.sh
+        test -f "$cache.complete"
     - name: Python 3.15.3
       if: ${{ inputs.system-python != 'true' }}
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

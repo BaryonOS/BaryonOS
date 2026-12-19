@@ -347,6 +347,12 @@ class ExportTail(Export):
                 self.assertTrue(self.check(self.output(**{key: None})))
                 self.assertTrue(self.check(self.output(**{key: value + 1})))
 
+    def test_n22_requires_a_silent_denial_before_handover(self):
+        for key, value, expected in (("DEST:PORTAL:REPLYQ=", 1, 0), ("DEST:DENIALS=", 4, 5),
+                                     ("DEST:IO:DIALOG_LANE_SENDS=", 0, 1)):
+            with self.subTest(key=key):
+                self.assertIn(f"{key} is {value}, expected {expected}", self.check(self.output(**{key: value})))
+
     def test_a_write_after_the_revoke_fails(self):
         self.assertIn("DEST:IO:WRITES_AFTER_REVOKE= is 1, expected 0",
                       self.check(self.output(**{"DEST:IO:WRITES_AFTER_REVOKE=": 1})))

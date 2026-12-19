@@ -1,7 +1,7 @@
 //! The BaryonOS mark, drawn per pixel from the fixed-point tables that
 //! `ui/design/brand/generate_mark.py` emits into `mark_geometry.rs`.
 //! Integer only; every pixel depends on its own coordinates, so tiles match.
-use crate::{blend, Canvas, Rect};
+use crate::{blend, theme::rgb, tokens::dark::brand, Canvas, Rect};
 
 pub(crate) struct Geometry {
     pub offset: (i32, i32),
@@ -31,9 +31,13 @@ pub struct Colors {
 
 /// The canonical dark-surface colours from docs/design/BRAND.md.
 pub const ON_DARK: Colors = Colors {
-    nodes: [0xff4a3d, 0x33c46b, 0x2585ff],
-    bond_light: 0xf4f6f9,
-    bond_shade: 0xa7b0bc,
+    nodes: [
+        rgb(brand::NODE_RED),
+        rgb(brand::NODE_GREEN),
+        rgb(brand::NODE_BLUE),
+    ],
+    bond_light: rgb(brand::BOND_HI),
+    bond_shade: rgb(brand::BOND_LO),
 };
 
 const SUB: i64 = 4; // 4x4 samples per pixel
