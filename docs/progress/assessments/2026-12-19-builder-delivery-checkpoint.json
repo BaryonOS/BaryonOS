@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "b06f9b48daf47876728bf5321bb8ec724cd423d5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/native-delivery-checkpoint",
+  "task": "Integration handoff after #1198 and #1392",
+  "previous_score": 49,
+  "summary": "The existing resume route now links the ordinary product check to the protected revision and the next shared session authority dependency. Desktop preference persistence has bounded native evidence. Per-account settings and the accessibility broker remain open. No criterion or score changes."
+}
