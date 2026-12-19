@@ -3,6 +3,11 @@
 ## Integration handoff — 19 December 2026
 
 Resume with the [delivery workflow](../CODEX-WORKFLOW.md#1-resuming-without-starting-over).
+The current QEMU package boots a read-only GPT/FAT32 disk. Compare the full
+`boot.img` against each build as well as the separate writable volume template
+([R03 evidence](progress/assessments/2026-12-19-builder-repro-boot-disk.json)).
+Older ESP-only results cannot establish disk reproducibility.
+
 The packaged desktop now restores Light and the reduced-motion preference
 across a cold restart ([#1392](https://github.com/BaryonOS/BaryonOS/pull/1392),
 [verified run](https://github.com/BaryonOS/BaryonOS/actions/runs/50475229779)).
