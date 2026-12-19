@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "010290608927476221b4ff7d3386c48e27757435",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/daybreak-cold-replay-guard-1219",
+  "task": "B02 — fail closed when cold key-state restore has no trusted freshness floor",
+  "previous_score": 49,
+  "summary": "A fresh Key Service now refuses a persistent-state restore when the caller provides no independently trusted generation floor. The fixed native TEST profile binds its expected key generation and record revision into the inspected executable, and the complete FR-I01 normal, recovery and relay gate passes in QEMU. Dynamic product recovery still requires the approved monotonic anchor, protected integration and independent review, so B02 remains open and the score is unchanged."
+}

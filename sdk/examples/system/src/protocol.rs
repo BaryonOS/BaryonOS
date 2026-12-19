@@ -28,6 +28,10 @@ pub const SEALED_NAME: &[u8] = b"verzegeld";
 /// First domain-1 object: the encrypted key-state snapshot (owned by init).
 pub const KEYSTATE_OBJECT: u64 = 8;
 pub const KEYSTATE_NAME: &[u8] = b"sleutelstatus";
+/// TEST-only freshness commitment embedded in the inspected system image.
+/// The replayable volume cannot select either expected value.
+pub const KEYSTATE_GENERATION: u64 = 3;
+pub const SEALED_REVISION: u64 = 1;
 pub fn tick() {
     super::support::put(8, super::support::word(8).wrapping_add(1));
 }

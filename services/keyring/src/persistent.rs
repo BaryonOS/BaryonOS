@@ -356,6 +356,9 @@ impl Service {
     /// again and revocations are unioned. Different master/volume lineages may
     /// only be imported into an unused instance. `minimum_generation` must come
     /// from an independently trusted source to protect a cold boot from replay.
+    /// A zero floor is treated as unavailable for an unused instance and fails
+    /// closed; live same-lineage merges may still use zero because their local
+    /// allocation and revocation state is merged monotonically.
     ///
     /// Refused with `Invalid` once write-ahead mode is engaged: a merged
     /// snapshot was not committed through this instance's store, so its state
@@ -404,6 +407,9 @@ impl Service {
         if recovered_generation < minimum_generation {
             return Err(Status::Auth);
         }
+        let unanchored_cold_restore = minimum_generation == 0
+            && self.persistent_volume.is_none()
+            && self.domains.iter().all(|domain| domain.created == 0);
         let same_master = self.master == plain[..KEY_BYTES];
         if !same_master
             && (self.domains.iter().any(|domain| domain.created != 0)
@@ -431,6 +437,12 @@ impl Service {
             includes_local_state |= domain.created != created || domain.revoked != revoked;
             changes_local_state |=
                 domain.created != current.created || domain.revoked != current.revoked;
+        }
+        // AEAD and schema validation happen first so malformed input keeps its
+        // established error semantics. No recovered state is committed without
+        // a trusted cold-boot freshness floor.
+        if unanchored_cold_restore {
+            return Err(Status::Auth);
         }
         let mut generation = if same_master {
             recovered_generation.max(self.key_generation)

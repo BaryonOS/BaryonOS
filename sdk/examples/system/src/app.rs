@@ -113,7 +113,7 @@ fn sealed_context() -> RecordContext {
         volume: VOLUME_ID,
         domain: 0,
         object: SEALED_OBJECT,
-        revision: 1,
+        revision: SEALED_REVISION,
         chunk: 0,
         length: MAX_PLAINTEXT as u16,
         kind: RecordKind::Content,
@@ -136,8 +136,9 @@ fn admin_ops_denied_on_domain_endpoint(probe: &mut RawKeyProbe) {
     let export = kw::export_persistent_request(id, &VOLUME_ID, &secret).unwrap_or_else(|| fail(44));
     probe.reply(&export, KeyStatus::Invalid);
     bump(RECORD_ADMIN_DENIED);
-    let restore = kw::restore_persistent_request(id + 1, &VOLUME_ID, &secret, 0, &blob)
-        .unwrap_or_else(|| fail(45));
+    let restore =
+        kw::restore_persistent_request(id + 1, &VOLUME_ID, &secret, KEYSTATE_GENERATION, &blob)
+            .unwrap_or_else(|| fail(45));
     probe.reply(&restore, KeyStatus::Invalid);
     bump(RECORD_ADMIN_DENIED);
 }
@@ -587,12 +588,15 @@ fn document(recover: bool, sealed: &mut [u8; MAX_SEALED]) -> u64 {
         check(document.create(SEALED_OBJECT, SEALED_NAME).is_ok(), 70);
         check(document.replace_range(0..0, sealed).is_ok(), 71);
         check(
-            document.save() == Ok(SaveOutcome::Saved { revision: 1 }),
+            document.save()
+                == Ok(SaveOutcome::Saved {
+                    revision: SEALED_REVISION,
+                }),
             72,
         );
         let metadata = document.metadata().unwrap_or_else(|_| fail(73));
         check(
-            metadata.revision == 1
+            metadata.revision == SEALED_REVISION
                 && metadata.length == MAX_SEALED
                 && metadata.content_sum == checksum_update(FNV_OFFSET, sealed),
             73,

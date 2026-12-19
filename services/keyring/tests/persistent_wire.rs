@@ -183,7 +183,8 @@ fn export_restores_exact_state_and_record_keys_into_a_cold_instance() {
     assert_eq!(blob[12..28], VOLUME);
 
     let (mut cold, mut other) = ready(2);
-    let request = wire::restore_persistent_request(9, &VOLUME, &SECRET, 0, &blob).unwrap();
+    let request =
+        wire::restore_persistent_request(9, &VOLUME, &SECRET, info.generation, &blob).unwrap();
     let (header, reply) = admin(&mut cold, &mut other, &request);
     assert_eq!(header.status, Status::Ok.code());
     assert_eq!(usize::from(header.length), wire::SNAPSHOT_INFO);
@@ -219,7 +220,7 @@ fn pre_migration_persistent_blob_restores_record_key_in_a_cold_instance() {
             &PRE_MIGRATION_VOLUME,
             &SECRET,
             &PRE_MIGRATION_BLOB,
-            0,
+            1,
             &mut source,
         ),
         Ok(SnapshotInfo {
@@ -279,6 +280,11 @@ fn wrong_secret_floor_and_foreign_volume_are_refused_without_namespace_changes()
     assert_denied(&request, &reply, Status::Auth);
     // The floor refusal is not an AEAD failure; the counter stays at one.
     assert_eq!(cold.counters.auth_failures, 1);
+    let request = wire::restore_persistent_request(5, &VOLUME, &SECRET, 0, &blob).unwrap();
+    let reply = admin(&mut cold, &mut other, &request);
+    assert_denied(&request, &reply, Status::Auth);
+    assert_eq!(cold.snapshot_info(), before);
+    assert_eq!(cold.counters.auth_failures, 1);
     let other_volume = *b"wire-volume-0002";
     let request = wire::restore_persistent_request(3, &other_volume, &SECRET, 0, &blob).unwrap();
     let reply = admin(&mut cold, &mut other, &request);
@@ -290,7 +296,7 @@ fn wrong_secret_floor_and_foreign_volume_are_refused_without_namespace_changes()
     let (header, _) = admin(&mut cold, &mut other, &request);
     assert_eq!(header.status, Status::Ok.code());
     // A volume-bound instance refuses an export under another identity.
-    let request = wire::export_persistent_request(5, &other_volume, &SECRET).unwrap();
+    let request = wire::export_persistent_request(6, &other_volume, &SECRET).unwrap();
     let reply = admin(&mut cold, &mut other, &request);
     assert_denied(&request, &reply, Status::Invalid);
 }
@@ -447,8 +453,10 @@ fn persistence_respects_service_readiness() {
     let reply = admin(&mut blocked, &mut source, &request);
     assert_denied(&request, &reply, Status::NotReady);
     let (mut live, mut live_source) = ready(7);
-    let (blob, _) = export(&mut live, &mut live_source);
-    let request = wire::restore_persistent_request(2, &VOLUME, &SECRET, 0, &blob).unwrap();
+    live.generate(0, &mut live_source).unwrap();
+    let (blob, info) = export(&mut live, &mut live_source);
+    let request =
+        wire::restore_persistent_request(2, &VOLUME, &SECRET, info.generation, &blob).unwrap();
     let reply = admin(&mut blocked, &mut source, &request);
     assert_denied(&request, &reply, Status::NotReady);
 }
