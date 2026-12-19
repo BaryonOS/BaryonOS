@@ -497,3 +497,88 @@ fn dismissed_overlay_over_the_dock_owns_its_button_up_and_not_the_next_press() {
         assert!(!scene.veld_owns_pointer(dock.0, dock.1));
     }
 }
+
+#[test]
+fn show_desktop_round_trip_preserves_focus_minimization_and_key_ownership() {
+    for (w, h, s) in DISPLAYS {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.minimize(0, &mut damage).unwrap();
+        scene.toggle_focus(&mut damage);
+        let before = scene.shell.hidden;
+        let key = with_super(PhysicalKey::D);
+        let mut modified = key;
+        modified.modifiers.left_shift = true;
+        assert!(!trusted_shell_key(modified));
+        assert!(!scene.shell.key(modified, w, h, s).consumed);
+        open_overlay(&mut scene, &mut damage, 0);
+        assert!(!scene.palette_key(key, &mut damage).unwrap());
+        assert!(!scene.overlay_is_open());
+        let effect = scene.shell.key(key, w, h, s);
+        assert!(effect.changed && effect.consumed);
+        assert!(!scene.focused_visible());
+        assert!(scene.shell.hidden.iter().all(|hidden| *hidden));
+        let mut up = plain(PhysicalKey::LeftSuper);
+        up.action = KeyAction::Release;
+        scene.shell.key(up, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        let mut tail = plain(PhysicalKey::D);
+        for action in [KeyAction::Repeat, KeyAction::Release] {
+            tail.action = action;
+            assert!(scene.shell.key(tail, w, h, s).consumed);
+            assert!(!scene.focused_visible());
+        }
+        assert!(scene.shell.key(key, w, h, s).changed);
+        assert_eq!(scene.shell.hidden, before);
+        assert_eq!(scene.workspace_mode(), WorkspaceMode::Focus);
+        assert_eq!(scene.focused, 1);
+        assert!(scene.focused_visible());
+        scene.shell.lock();
+        scene.shell.key(key, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Lock);
+        assert_eq!(scene.shell.hidden, before);
+    }
+}
+
+#[test]
+fn show_desktop_does_not_revive_closed_windows_or_override_a_new_selection() {
+    let (w, h, s) = DISPLAYS[0];
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    let mut damage = Damage::new(w, h).unwrap();
+    let key = with_super(PhysicalKey::D);
+    scene.shell.key(key, w, h, s);
+    scene.select(0).unwrap();
+    scene.shell.key(key, w, h, s);
+    assert!(!scene.visible(0) && !scene.visible(1));
+    scene.shell.key(key, w, h, s);
+    assert!(scene.visible(0) && !scene.visible(1));
+    scene.select(1).unwrap();
+    scene.shell.key(key, w, h, s);
+    scene.close_leaf(0, &mut damage).unwrap();
+    scene.shell.key(key, w, h, s);
+    assert!(!scene.visible(0) && scene.visible(1));
+}
+
+#[test]
+fn show_desktop_reserves_live_focus_if_the_active_leaf_exits_while_hidden() {
+    let (w, h, s) = DISPLAYS[0];
+    for closed in [false, true] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.toggle_focus(&mut damage);
+        let gone = scene.focused;
+        let key = with_super(PhysicalKey::D);
+        scene.shell.key(key, w, h, s);
+        if closed {
+            scene.close_leaf(gone, &mut damage).unwrap();
+        } else {
+            scene.retire_leaf(gone, &mut damage).unwrap();
+        }
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        assert!(!scene.focused_visible());
+        scene.shell.key(key, w, h, s);
+        assert_eq!(scene.focused, 1 - gone);
+        assert!(scene.focused_visible());
+        assert!(!scene.visible(gone));
+    }
+}

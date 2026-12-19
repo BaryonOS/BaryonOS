@@ -975,7 +975,6 @@ impl Scene {
         if let Some(selected) = self.switcher {
             if commit {
                 self.select(selected)?;
-                self.shell.hidden[selected] = false;
             }
             self.switcher = None;
             damage.mark(self.switcher_bounds());
@@ -1708,10 +1707,8 @@ impl Scene {
         self.retired[index] = true;
         self.release_leaf(index, damage);
         if self.focused == index {
-            if let Some(peer) = (0..self.active_count)
-                .find(|peer| !self.retired[*peer] && !self.shell.hidden[*peer])
-            {
-                self.select(peer)?;
+            if let Some(peer) = self.live_peer() {
+                self.focus(peer)?;
             }
         }
         self.mark_leaves(damage);
@@ -1740,10 +1737,8 @@ impl Scene {
         self.shell.closed[index] = true;
         self.shell.hidden[index] = true;
         if self.focused == index {
-            if let Some(peer) = (0..self.active_count)
-                .find(|peer| !self.retired[*peer] && !self.shell.hidden[*peer])
-            {
-                self.select(peer)?;
+            if let Some(peer) = self.live_peer() {
+                self.focus(peer)?;
             } else if self.shell.page() == crate::shell::Page::Desktop {
                 // No window remains to focus: hand focus to Start, never past a lock.
                 self.shell.open(crate::shell::Page::Search);
@@ -1787,6 +1782,17 @@ impl Scene {
         if self.shell.closed[index] {
             return Ok(());
         }
+        self.focus(index)?;
+        self.shell.reveal(index);
+        Ok(())
+    }
+
+    fn live_peer(&self) -> Option<usize> {
+        (0..self.active_count).find(|i| !self.retired[*i] && !self.shell.minimized(*i))
+    }
+
+    // Replacing an exited leaf must not reveal a peer over Show Desktop.
+    fn focus(&mut self, index: usize) -> Result<(), Invalid> {
         if index != self.focused {
             let switches = self.switches.checked_add(1).ok_or(Invalid)?;
             let position = self.order[..self.active_count]
@@ -1798,7 +1804,6 @@ impl Scene {
             self.focused = index;
             self.switches = switches;
         }
-        self.shell.hidden[index] = false;
         Ok(())
     }
 
@@ -1928,7 +1933,6 @@ impl Scene {
                     .find(|index| self.switcher_card(*index).contains(x as i32, y as i32));
                 if let Some(index) = hit {
                     self.select(index)?;
-                    self.shell.hidden[index] = false;
                     self.switcher = None;
                 } else if !self.switcher_bounds().contains(x as i32, y as i32) {
                     self.switcher = None;
