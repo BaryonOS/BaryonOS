@@ -508,19 +508,27 @@ fn named(op: Op, namespace: [u8; 32]) -> Frame {
 /// shared KEY1 RECV (administrator word 624, 0 in every other stage).
 const SPOOF_SEND: u64 = 624;
 
+// KEY1 STATUS (request 1) before any key allocation. Even a blocked
+// service replies Ok, so check the body and canonical padding as well.
+const INITIAL_STATUS: [u8; KEY1_SIZE] = {
+    let mut reply = [0; KEY1_SIZE];
+    reply[0] = 0x81;
+    reply[2] = 14;
+    reply[4] = 1;
+    reply[16] = 1; // Ready, no health failure, zero keys in both domains.
+    reply[23] = 4; // 1024 startup entropy bytes, little-endian at 22..30.
+    reply
+};
+
 fn admin(recover: bool) -> ! {
     if support::word(SPOOF_SEND) != 0 {
         // Before the invitation, so the message is queued ahead of the guest's
         // KEY1 STATUS. It copies the Key Service's STATUS reply exactly, so
         // only the kernel-stamped sender PID can make the guest drop it.
-        let mut spoof = [0u8; KEY1_SIZE];
-        spoof[0] = 0x81;
-        spoof[2..4].copy_from_slice(&14u16.to_le_bytes());
-        spoof[4..12].copy_from_slice(&1u64.to_le_bytes());
         send(
             SendEndpoint::from_handle(handle(SPOOF_SEND)),
             KEY1_TAG,
-            &spoof,
+            &INITIAL_STATUS,
         )
         .unwrap_or_else(|_| fail(191));
     }
@@ -681,7 +689,7 @@ fn domain1_pair() {
 
 /// Receives one message on the shared RECV and classifies it on the
 /// kernel-stamped sender PID and the shape only.
-fn next(shared: &mut SharedRecv, from: ReceiveEndpoint) -> (Result<Accepted, Dropped>, [u8; 16]) {
+fn next(shared: &mut SharedRecv, from: ReceiveEndpoint) -> Result<Accepted, Dropped> {
     for _ in 0..LIMIT {
         bump(8);
         match native::receive(from) {
@@ -692,11 +700,10 @@ fn next(shared: &mut SharedRecv, from: ReceiveEndpoint) -> (Result<Accepted, Dro
                 }
                 let payload = message.payload();
                 let kind = shared.classify(message.sender(), message.tag(), payload.len(), caps);
-                let mut head = [0u8; 16];
                 if kind == Ok(Accepted::Key1) {
-                    head.copy_from_slice(&payload[..16]);
+                    check(payload == INITIAL_STATUS, 183);
                 }
-                return (kind, head);
+                return kind;
             }
             Err(error) if error.is_again() => native::yield_now().unwrap_or_else(|_| fail(184)),
             Err(_) => fail(185),
@@ -715,7 +722,7 @@ fn key_status() {
     let mode = support::word(112);
     if mode == REPAIR {
         // The first queued blob, outside any custody operation, is dropped.
-        check(next(&mut shared, from).0 == Err(Dropped::Blob), 187);
+        check(next(&mut shared, from) == Err(Dropped::Blob), 187);
     }
     let exited = mode == REVOKE_REPAIR;
     if exited {
@@ -739,16 +746,8 @@ fn key_status() {
         shared.exited(support::word(560));
     }
     loop {
-        let (kind, reply) = next(&mut shared, from);
+        let kind = next(&mut shared, from);
         if kind == Ok(Accepted::Key1) {
-            // STATUS | REPLY, request 1, status Ok, 14-byte body.
-            check(
-                reply[0] == 0x81
-                    && reply[2..4] == 14u16.to_le_bytes()
-                    && reply[4..12] == 1u64.to_le_bytes()
-                    && reply[12..16] == [0; 4],
-                183,
-            );
             support::put(KEY1_ACCEPTED, 1);
             break;
         }

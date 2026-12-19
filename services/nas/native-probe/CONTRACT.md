@@ -184,13 +184,17 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 616 | 0 | 0 | normal: 1 after a domain-0 STAT on the domain-1 pair came back `Access` | 0 |
 | 632 | 0 | 0 | normal: 1 after every domain-1 object and collection was served, empty | 0 |
 
-The guest writes words 576–608; the kernel only reads them. Where the guest
-runs the main flow (normal, recover, repair, revoke repair and the screen
-stages) it sends one KEY1 STATUS and receives the reply through the shared
-RECV demux, which accepts only the kernel-recorded sender PID and the expected
-shape. At the guest exit the kernel requires words 576–608 to be
-`[1, 0, 0, 0, 0]` in those stages and all zero elsewhere (`KEY1_DEMUX`), with
-two exceptions. Repair (flood): the recovery principal queues four blobs
+The guest writes words 576–608. The kernel only reads them. In the main
+flow the guest sends one KEY1 STATUS request. The shared RECV demultiplexer
+checks the kernel-recorded sender PID and message shape. Before counting a
+reply, the guest also requires the canonical STATUS for request 1, index 0,
+with Ready state, no health failure, zero keys in both domains, 1,024 startup
+entropy bytes and zero padding. An Ok reply alone does not establish readiness.
+
+At guest exit the kernel normally requires words 576–608 to be
+`[1, 0, 0, 0, 0]` for the main flow and all zero elsewhere (`KEY1_DEMUX`).
+The flood, interrupted-receive and spoof cases have distinct expectations.
+In the repair stage the recovery principal queues four blobs
 outside any custody operation before the STATUS; the guest drops at least one
 and still accepts the reply, so 576 is 1 and 600 is at least 1. Revoke repair
 and fault-purge repair open a shared receive operation. The guest submits

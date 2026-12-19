@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "6aa84b0c61ead668121a1ee2b15d1346fb6049a9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nas-guest-ready",
+  "task": "P02-T3 guest Key Service readiness and identical sender control",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The native NAS guest requires the canonical fresh service reply after sender validation. All 19 TCG stages passed. A controlled Blocked reply with Ok reproduced the old false pass and is now refused. No key allocation, publication, persistent queue, cross-boot queue restore or new authority is claimed."
+}
