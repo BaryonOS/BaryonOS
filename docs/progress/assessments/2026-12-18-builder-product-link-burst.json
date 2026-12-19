@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "a9f8002733f997713a9df40bfbb70c1bac86f727",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/link-sustained-1043",
+  "task": "#1043 product carrier observation and burst boundary",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The ordinary native-window-session-apps image passed one cycle, 1026 service-paced link changes and 1303 burst attempts under KVM. The burst withdrew the route and stopped accepting changes. These are controlled stops with raw exit 0. Real-cadence FR-R02, hardware and formal acceptance remain open."
+}

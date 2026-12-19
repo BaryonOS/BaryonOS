@@ -1225,6 +1225,8 @@ fn run() -> ! {
             (504, u64::from(scene.pointer.1)),
             (512, last_buttons),
             (520, scene.shell.page() as u64),
+            // Drawn cursor role, for the native slice-6 gate.
+            (544, u64::from(scene.pointer_role().wire())),
         ] {
             support::put(at, v);
         }

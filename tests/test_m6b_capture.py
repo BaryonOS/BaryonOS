@@ -29,10 +29,10 @@ M6B_KEYS = M1_KEYS | {'OVMF_VARS.fd', 'test-disk.before.img', 'test-disk.after.i
 
 
 class RequiredRunCount(unittest.TestCase):
-    def test_run_count_is_34_and_follows_the_observer_case_list(self):
-        self.assertEqual(capture.required_runs(), 34)
+    def test_run_count_is_40_and_follows_the_observer_case_list(self):
+        self.assertEqual(capture.required_runs(), 40)
         with patch.object(capture, 'OBSERVER_CASES', tuple(capture.OBSERVER_CASES) + ('observer-extra',)):
-            self.assertEqual(capture.required_runs(), 35)
+            self.assertEqual(capture.required_runs(), 41)
 
 
 class HostEvidenceBinding(unittest.TestCase):

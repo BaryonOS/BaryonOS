@@ -657,6 +657,38 @@ class WorkflowContractTests(unittest.TestCase):
             for job_id, job in workflow["jobs"].items():
                 yield path, job_id, job
 
+    def test_python_cold_cache_rejects_bad_download_before_extraction(self):
+        steps = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"]
+        setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
+        self.assertGreater(setup, 0)
+        warm = steps[setup - 1]
+        self.assertEqual(warm["if"], steps[setup]["if"])
+        with tempfile.TemporaryDirectory() as root:
+            env = dict(os.environ, RUNNER_TEMP=root, RUNNER_TOOL_CACHE=root, ImageOS="ubuntu24", RUNNER_ARCH="X64")
+            env.pop("AGENT_TOOLSDIRECTORY", None)
+            version = steps[setup]["with"]["python-version"]
+            cache = Path(root) / "Python" / version
+            # Keep the actual checksum command. No network or extraction.
+            script = """curl() { echo fetch; printf broken > python.tar.gz; }
+tar() { echo extracted; exit 99; }
+""" + warm["run"]
+            def run():
+                return subprocess.run(["bash", "-eo", "pipefail", "-c", script],
+                                      env=env, text=True, capture_output=True)
+            cold = run()
+            self.assertEqual(cold.returncode, 1, cold.stderr)
+            self.assertIn("fetch", cold.stdout)
+            self.assertNotIn("extracted", cold.stdout)
+            self.assertFalse(cache.exists())
+            (cache / "x64").mkdir(parents=True)
+            partial = run()
+            self.assertNotEqual(partial.returncode, 0)
+            self.assertNotIn("fetch", partial.stdout)
+            (cache / "x64.complete").touch()
+            hit = run()
+            self.assertEqual(hit.returncode, 0, hit.stderr)
+            self.assertNotIn("fetch", hit.stdout)
+
     def test_rust_coverage_report_survives_the_actual_collection_step(self):
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
@@ -3105,6 +3137,8 @@ WINDOW_PROOF_NAMES = {
 ROMS = {"--bios-rom", "--vga-rom", "--timeout"}
 # Harness flag sets per mode (U02-U06 window gates).
 WINDOW_INVOCATIONS = {
+    frozenset({"--smoke-only", "--foreign-disk"} | ROMS),
+    frozenset({"--smoke-only", "--foreign-disk", "--foreign-marked"} | ROMS),
     frozenset({"--session-route"} | ROMS),
     frozenset({"--clipboard", "--workspace", "--scale"} | ROMS),
     frozenset({"--library"} | ROMS),
@@ -3121,7 +3155,7 @@ WINDOW_LEGS = {
     "library": ("library", "1", "native-window-session-probe", "native-window-library-write-proof", 3 * 900),
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
-    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800),
+    "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800 + 6 * 90),
     "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
     "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
@@ -3240,6 +3274,22 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         problems = window_step_problems(jobs)
         self.assertIn("library-write.txt: assert report[\"raw_qemu_exit\"] == 33 and " + write, problems)
         self.assertIn("--library-cold-parent: assert report[\"raw_qemu_exit\"] == 33 and " + six, problems)
+
+    def test_foreign_media_runs_on_the_existing_probe_before_leaf_loss(self):
+        """#1209: every device head state and the marked control keep separate evidence."""
+        job = "native-window-session"
+        smoke = self.step(job, "--foreign-disk")
+        leaf = self.step(job, "--leaf-loss")
+        self.assertEqual(smoke["if"], leaf["if"])
+        steps = self.jobs[job]["steps"]
+        self.assertLess(steps.index(smoke), steps.index(leaf))
+        run = smoke["run"]
+        self.assertIn("for variant in gpt gpt-corrupt unknown unreadable unclaimed-btrfs", run)
+        self.assertIn('--foreign-disk "$variant"', run)
+        self.assertIn("--foreign-disk gpt --foreign-marked", run)
+        self.assertEqual(run.count("--timeout 90"), 2)
+        for label in ("$variant", "marked"):
+            self.assertIn(f'"$CI_EVIDENCE_DIR/foreign-{label}.json"', run)
 
     def test_harness_flag_sets_are_unchanged(self):
         invocations = set()

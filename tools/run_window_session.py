@@ -247,7 +247,7 @@ SNAPSHOT_FIELDS = {
                  "SAVE_ACKS", "REVISION", "SAVED_BYTES", "SAVED_SUM", "SCREEN", "DIRTY", "DRAFT_BYTES", "DRAFT_SUM", "OBJECT", "SCALE", "ERRORS", "PROBES", "BATCH_TICKS"},
     "CALCULATOR": {"PID", "SERVICE_GENERATION", "SURFACE_EPOCH", "INPUT_EPOCH", "READY", "GEN", "FRAMES",
                    "EVALUATIONS", "FAILURES", "EXPRESSION_BYTES", "EXPRESSION_SUM", "CURRENT", "CARET", "ACTIVE", "SCALE", "ERRORS", "ANSWER_LOW", "ANSWER_HIGH", "HAS_ANSWER", "PROBES"},
-    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED"},
+    "COMPOSITOR": {"GENERATION", "PID", "COMMITS", "INPUT", "REJECTED", "FOCUSED", "MOVES", "SWITCHES", "MATERIAL", "CALCULATOR", "FATAL", "POINTER_X", "POINTER_Y", "BUTTONS", "SHELL", "SHELL_READY", "RETIRED", "POINTER_ROLE"},
 }
 
 
@@ -472,6 +472,15 @@ def keyboard_only_inputs(trace: list) -> bool:
             return bool(arguments.get("keys")) and all(k.get("type") == "qcode" for k in arguments["keys"])
         return bool(arguments.get("events")) and all(e.get("type") == "key" for e in arguments["events"])
     return bool(inputs) and all(keys_only(r) for r in inputs)
+
+
+def foreign_save_refused(before: dict, after: dict) -> bool:
+    """A fresh editor error with the same unsaved byte and no save acknowledgement."""
+    return (before["ERRORS"] == 0 and after["ERRORS"] == 1 and after["GEN"] > before["GEN"]
+            and all(before[k] == after[k] for k in ("PID", "SERVICE_GENERATION", "OBJECT", "REVISION"))
+            and all(s["SCREEN"] == 2 and s["DIRTY"] == 1 and s["SAVE_ACKS"] == 0
+                    and s["DRAFT_BYTES"] == 1 and s["DRAFT_SUM"] == volume_disk.fnv(b"a")
+                    for s in (before, after)))
 
 
 def snapshots(raw: bytes, role: str) -> list[dict]:
@@ -1066,6 +1075,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raw = observe("foreign refusal held",
                                       lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
                                       timeout_s=30)
+                    key("ret")
+                    observe("foreign editor", lambda raw: snapshots(raw, "MATERIAL")[-1]["SCREEN"] == 2,
+                            timeout_s=30)
+                    key("a")
+                    # An empty new document is already dirty. Wait for the typed byte.
+                    raw = observe("foreign draft", lambda raw: snapshots(raw, "MATERIAL")[-1]["DRAFT_BYTES"] == 1,
+                                  timeout_s=30)
+                    before_save = snapshots(raw, "MATERIAL")[-1]
+                    key("ctrl", "s")
+                    observe("foreign save refused", lambda raw: snapshots(raw, "MATERIAL")[-1]["ERRORS"] > 0,
+                            timeout_s=30)
                     report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
@@ -1554,6 +1574,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 calc = calculated["CALCULATOR"][-1]
                 if any(calc[field] != value for field,value in {"EXPRESSION_BYTES":3,"EXPRESSION_SUM":volume_disk.fnv(b"2+3"),"EVALUATIONS":1,"CURRENT":1,"CARET":3,"FAILURES":0}.items()):
                     raise ValueError("Actual calculator model differs from typed 2+3")
+                # Cursor slice 6: the focused calculator asks for `text` (1) over
+                # its expression field (32x24 logical in from its body); the
+                # compositor draws it there and `default` (0) once the pointer leaves.
+                move(calculator_body[0] + 40 * scale, calculator_body[1] + 30 * scale)
+                observe("text pointer over the expression", lambda raw: comp(raw).get("POINTER_ROLE") == 1)
+                move(width - 20, 50 * scale)
+                observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
                 move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
@@ -1892,6 +1919,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
                 if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
                     raise ValueError("Foreign disk image changed")
+                if not foreign_save_refused(before_save, snapshots(raw, "MATERIAL")[-1]):
+                    raise ValueError("Missing foreign save refusal with an intact draft")
+                report["foreign_disk"]["save_refused"] = True
                 report["foreign_disk"]["image_unchanged"] = True
             else:
                 # The zero head of the disposable image must read as blank; a leg

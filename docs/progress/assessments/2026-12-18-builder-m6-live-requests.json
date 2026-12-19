@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "cee9c476150131f8c4536a557d5a2605acb06460",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/m6b-live-request",
+  "task": "#1305. Reject out-of-order and repeated calls during live M6b PUT and M6c RENAME operations.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. M6b and M6c captures verified 40 and 43 distinct VM runs. S08 completed 13 cases and 12 cold recoveries. The SDK adapter passed normal and repeated-FLUSH smoke tests. TEST observer evidence only. No change to product broker policy or physical storage claims."
+}

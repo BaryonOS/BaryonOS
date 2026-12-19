@@ -7,7 +7,7 @@ use nieuw_os_sdk_runtime::{native, Error, Handle, Outgoing, ReceiveEndpoint, Sen
 #[allow(dead_code)]
 #[path = "m6_runtime.rs"]
 mod fixture;
-pub use fixture::{expect, fail, put, word, LIMIT, OUT, SECTOR};
+pub use fixture::{expect, fail, live_observer_call, put, word, LIMIT, OUT, SECTOR};
 
 fn before_sdk_call() {
     put(8, word(8).wrapping_add(1));

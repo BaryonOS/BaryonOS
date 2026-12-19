@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "fdb76524851bfba2f2d48f79885fcd89194e6f54",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-primary-gpt",
+  "task": "#1209 classify inconsistent primary GPT headers before serving a volume",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The mismatched MyLBA fixture was reproduced as 257 and corrected to 260. Six native window probes and an ordinary native-window-session-apps boot passed. A separate disposable product boot with that fixture reported 260, foreign refusal, zero writes and flushes and byte equality after controlled stop. Primary header checks do not validate the array CRC, device capacity or backup. No physical or release acceptance."
+}

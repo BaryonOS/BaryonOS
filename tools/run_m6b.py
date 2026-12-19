@@ -64,7 +64,7 @@ def case_markers(case):
         fault += (('M6B:INJECT:RESET_ACK_MASKED', 'M6B:RESET:QUARANTINED', 'M6B:POOL_PINNED:PASS')
                   if case == 'reset-timeout' else
                   ('M6B:RESET:ACKNOWLEDGED', 'M6B:POOL_REUSE_AFTER_ACK:PASS'))
-    elif case in M6B_FAULT_CASES:
+    elif case in ("write-error", "flush-error"):
         fault = (f"M6B:INJECT:{name.removesuffix('_ERROR')}_IOERR_SNAPSHOT",)
     else:
         fault = observer_markers("M6B", case)

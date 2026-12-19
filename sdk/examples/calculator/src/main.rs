@@ -145,6 +145,7 @@ pub extern "C" fn calculator_main() -> ! {
     let window_session = support::word(656) == 1;
     if window_session {
         app.enable_retained().unwrap_or_else(|_| fail(8));
+        app.enable_cursor().unwrap_or_else(|_| fail(20));
     }
     let mut paused = false;
     loop {

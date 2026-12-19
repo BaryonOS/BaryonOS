@@ -1,7 +1,9 @@
 """Host contracts for explicitly injected native M6c uncertainty cases."""
 
+from m6_observer import LIVE_CASES
+
 FAULT_CASES = ("write-error", "flush-error", "write-timeout", "flush-timeout",
-               "reset-timeout", "bad-descriptor", "used-write", "used-flush")
+               "reset-timeout", "bad-descriptor", "used-write", "used-flush") + LIVE_CASES
 
 
 def outcome_valid(stdout, case):
