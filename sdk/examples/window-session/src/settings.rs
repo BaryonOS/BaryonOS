@@ -335,11 +335,11 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
     let extra_accessibility = !category_matches(ACCESSIBILITY, query)
         && [&ENGLISH, &DUTCH].into_iter().any(|labels| {
             // Search the action, independent of the current toggle or size.
-            let contrast = labels
-                .contrast
-                .split_once(" · ")
-                .map_or(labels.contrast, |(_, name)| name);
-            matches(contrast, query)
+            let theme_matches = [labels.dark, labels.light, labels.contrast]
+                .into_iter()
+                .map(|label| label.split_once(" · ").map_or(label, |(_, name)| name))
+                .any(|name| matches(name, query));
+            theme_matches
                 || [labels.reduce, labels.pointer_standard, labels.keep_pointer]
                     .into_iter()
                     .any(|label| {
