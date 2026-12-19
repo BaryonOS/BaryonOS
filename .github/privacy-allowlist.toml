@@ -39,3 +39,88 @@ rule = "private-ip"
 paths = ["tools/network_slirp_oracle.py", "tools/tests/test_network_slirp_oracle.py", "tools/n02_internet_netns.sh", "docs/DECISIONS.md", "docs/decisions/*.md"]
 cidr = "169.254.169.254/32"
 reason = "Well-known cloud metadata address; a negative egress probe and policy text, not a host."
+
+# Exact public protocol fixtures in the reviewed smoltcp 0.14.0 archive. These
+# version-bound paths are dependency source, examples and tests, not deployment data.
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/phy/tracer.rs"]
+cidr = "10.0.0.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv4.rs"]
+cidr = "172.18.1.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv4.rs"]
+cidr = "172.24.23.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv4.rs"]
+cidr = "172.24.24.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/CHANGELOG.md", "services/net-stack-vendor/smoltcp-0.14.0/src/parsers.rs"]
+cidr = "192.168.1.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/README.md", "services/net-stack-vendor/smoltcp-0.14.0/examples/benchmark.rs"]
+cidr = "192.168.69.0/24"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv6.rs"]
+cidr = "fd00:0:0:201::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv6.rs"]
+cidr = "fd01:0:0:201::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv6.rs"]
+cidr = "fd02:0:0:201::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/README.md"]
+cidr = "fdaa::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv6.rs"]
+cidr = "fdbe::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/README.md", "services/net-stack-vendor/smoltcp-0.14.0/examples/sixlowpan.rs", "services/net-stack-vendor/smoltcp-0.14.0/examples/sixlowpan_benchmark.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/iface/interface/tests/ipv6.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/parsers.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/wire/ipv6.rs"]
+cidr = "fe80::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "private-ip"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/wire/ipv6.rs"]
+cidr = "fe80:0:0:101::/64"
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+[[allow]]
+rule = "mac-address"
+paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/parsers.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/phy/tracer.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/wire/pretty_print.rs"]
+reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
