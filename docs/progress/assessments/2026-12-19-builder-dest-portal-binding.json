@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "359fe970fd36786a74cf5f59ca7f282e20b4d41b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dest-portal-binding",
+  "task": "S09 R4 volume endpoint bindings for the native R5 TEST portal",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Native export and restore exercise read-only and create-only volume bindings and check three denied operations per portal. The live tail closes both volume handles before UNBIND. Full multi-owner N20, live rebind, user consent, independent activation review and product acceptance remain open."
+}
