@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "ce3b253d731466590f42ea0731456f68a47e7fc2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/release-product-notices",
+  "task": "R03 / FR-R04 package notices bound to image components",
+  "previous_score": 49,
+  "summary": "The desktop ZIP derives public credits from the private SBOM component collector, checks shipped font licence digests and keeps the SBOM private. The net product passed release image and package enforcement, Orbital integrity and three packaged QEMU TCG cold boots with search and settings persistence. The apps ZIP passed component and package checks only. It is not a release profile in the Orbital gate. No final independent release reproduction, policy activation, Windows execution, human validation, release authorization or R03 acceptance is claimed. Score unchanged."
+}
