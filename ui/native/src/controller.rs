@@ -2174,7 +2174,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else if self.document.is_closed() {
             Status::Failed(Error::Storage(StorageError::Closed))
         } else if self.document.is_dirty() {
-            Status::Dirty
+            // Further typing cannot make a foreign device writable.
+            match self.status {
+                Status::Failed(Error::Storage(StorageError::Service(
+                    volume_core::Status::Foreign,
+                ))) => self.status,
+                _ => Status::Dirty,
+            }
         } else {
             Status::Opened
         };
