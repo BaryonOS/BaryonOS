@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "2b933e74d55b8c863affaef4aca3d5fe8a88dc8b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/bounded-python-fetch",
+  "task": "#494 and #1303 bound cold acquisition of the pinned Python release",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The Ubuntu 24.04 x64 path uses the same official CPython archive with an exact checksum, bounded transfer and the upstream installer. Existing setup-python, interpreter check and host dependency pins remain. Workflow tests and a private throwaway tool cache rehearsal passed. No hosted timing or acceptance claim."
+}
