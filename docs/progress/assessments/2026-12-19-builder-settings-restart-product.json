@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "be5bfdd9ef4150a40889766d75f6cc07497fafcb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-restart-product",
+  "task": "U05 / #1198: verify persisted appearance before input from the packaged native product on each cold reopen.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Three QEMU boots on one disk verify Light with reduced motion off, then Contrast. The session serves settings before input and the check correlates rendered controls with the independent volume read. This covers the English product at scale 1, without physical hardware, per-account or full U05 acceptance."
+}
