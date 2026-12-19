@@ -123,6 +123,70 @@ fn settings_shortcut_belongs_to_the_desktop_and_does_not_type_into_search() {
 }
 
 #[test]
+fn files_shortcut_restores_the_existing_window_and_owns_the_key_until_release() {
+    use nieuw_os_window_session::shell::Command;
+    let (w, h, s) = DISPLAYS[0];
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    let mut damage = Damage::new(w, h).unwrap();
+    scene.minimize(0, &mut damage).unwrap();
+    assert_eq!(scene.focused, 1);
+    let key = with_super(PhysicalKey::E);
+    let mut modified = key;
+    modified.modifiers.left_shift = true;
+    assert!(!trusted_shell_key(modified));
+    assert!(!scene.shell.key(modified, w, h, s).consumed);
+    assert!(scene.shell.hidden[0]);
+    assert!(trusted_shell_key(key));
+    let effect = scene.shell.key(key, w, h, s);
+    assert!(effect.consumed && effect.changed);
+    assert_eq!(effect.command, Command::Activate(0));
+    scene.select(0).unwrap();
+    assert!(scene.focused_visible());
+    let mut up = plain(PhysicalKey::LeftSuper);
+    up.action = KeyAction::Release;
+    scene.shell.key(up, w, h, s);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    let mut held = plain(PhysicalKey::E);
+    held.action = KeyAction::Repeat;
+    assert!(scene.shell.key(held, w, h, s).consumed);
+    up.key = PhysicalKey::E;
+    assert!(scene.shell.key(up, w, h, s).consumed);
+    assert!(!scene.shell.key(plain(PhysicalKey::E), w, h, s).consumed);
+
+    scene.shell.closed[0] = true;
+    assert_eq!(scene.shell.key(key, w, h, s).command, Command::None);
+    assert!(scene.shell.closed[0]);
+    scene.shell.key(up, w, h, s);
+    scene.shell.lock();
+    assert_eq!(scene.shell.key(key, w, h, s).command, Command::None);
+    assert_eq!(scene.shell.page(), Page::Lock);
+}
+
+#[test]
+fn files_shortcut_leaves_the_next_bare_super_available_after_an_overlay() {
+    let (w, h, s) = DISPLAYS[0];
+    for overlay in [0, 2] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        open_overlay(&mut scene, &mut damage, overlay);
+        let down = with_super(PhysicalKey::LeftSuper);
+        let mut up = plain(PhysicalKey::LeftSuper);
+        up.action = KeyAction::Release;
+        let mut e_up = with_super(PhysicalKey::E);
+        e_up.action = KeyAction::Release;
+        for key in [down, with_super(PhysicalKey::E), e_up, up, down, up] {
+            if !scene.switcher_key(key, &mut damage).unwrap()
+                && !scene.palette_key(key, &mut damage).unwrap()
+            {
+                scene.shell.key(key, w, h, s);
+            }
+        }
+        assert!(!scene.overlay_is_open());
+        assert_eq!(scene.shell.page(), Page::Search);
+    }
+}
+
+#[test]
 fn trusted_shell_keys_close_every_veld_overlay_and_reach_the_shell() {
     let trusted = [
         (with_super(PhysicalKey::L), Some(Page::Lock)),

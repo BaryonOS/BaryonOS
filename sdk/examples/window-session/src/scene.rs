@@ -19,7 +19,7 @@ use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
-use crate::shell::{settings_shortcut, Shell};
+use crate::shell::{desktop_shortcut, Shell};
 use nieuw_os_graphics::icon::orbital::Symbol;
 
 pub mod sem1;
@@ -108,7 +108,7 @@ pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
 /// Keys that always reach the trusted shell or the outer native routes.
 /// Shift+F10 remains the application context-menu chord.
 pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
-    settings_shortcut(key)
+    desktop_shortcut(key)
         || (matches!(key.key, PhysicalKey::L | PhysicalKey::A) && key.modifiers.super_key())
         || matches!(
             key.key,

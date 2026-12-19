@@ -21,8 +21,8 @@ use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
-pub(crate) fn settings_shortcut(key: KeyboardEvent) -> bool {
-    key.key == PhysicalKey::I
+pub(crate) fn desktop_shortcut(key: KeyboardEvent) -> bool {
+    matches!(key.key, PhysicalKey::E | PhysicalKey::I)
         && key.modifiers.super_key()
         && !key.modifiers.control()
         && !key.modifiers.alt()
@@ -1665,11 +1665,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
-        // Only these three keys activate controls. Keep the compositor stack bounded.
+        // Only these keys activate controls. Keep the compositor stack bounded.
         let activation = match key.key {
             PhysicalKey::Enter => 1,
             PhysicalKey::Space => 2,
             PhysicalKey::I => 4,
+            PhysicalKey::E => 8,
             _ => 0,
         };
         if key.action == KeyAction::Release {
@@ -1700,17 +1701,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         if self.page == Page::Desktop {
-            if key.modifiers.super_key()
-                && !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper)
-            {
-                self.super_chord = true;
+            if key.modifiers.super_key() {
+                if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
+                    self.super_chord = true;
+                } else if key.action == KeyAction::Press
+                    && !(key.modifiers.left_super && key.modifiers.right_super)
+                {
+                    // An overlay can own the previous Super release.
+                    self.super_chord = false;
+                }
             }
             if key.modifiers.super_key() && key.key == PhysicalKey::L {
                 self.lock();
                 return Effect::take(true, Command::None);
             }
-            if settings_shortcut(key) && key.action == KeyAction::Press {
+            if desktop_shortcut(key) && key.action == KeyAction::Press {
                 self.activators |= activation;
+                if key.key == PhysicalKey::E {
+                    return Effect::take(true, self.activate_window(0));
+                }
                 self.open(Page::Settings);
                 return Effect::take(true, Command::None);
             }
