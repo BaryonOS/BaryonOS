@@ -49,6 +49,7 @@ VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
 # dest-export (S09-DESTINATION-SERVICE.md 4.3, 7) boots a third dest process, the portal.
 VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal",
                             "dest-export-2", "dest-restore")
+VOLUME_DEST_PORTAL_FEATURES = frozenset(f"test-volume-{case}" for case in VOLUME_DEST_EXPORT_CASES)
 VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2", "dest-restore",
                      *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
@@ -656,7 +657,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in VOLUME_FEATURES:
         from build_users import inspect_user
         volume_target = TARGET / "volume-docs"
-        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py")],
+        volume_args = ["--r5-portal"] if kernel_feature in VOLUME_DEST_PORTAL_FEATURES else []
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), *volume_args],
                    "build-volume-docs", extra_env={"CARGO_TARGET_DIR": str(volume_target)})
         app = volume_target / "x86_64-unknown-none/release/volume-app"
         service = volume_target / "x86_64-unknown-none/release/volume-service"

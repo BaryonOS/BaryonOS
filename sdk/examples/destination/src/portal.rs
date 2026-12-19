@@ -16,6 +16,7 @@
 //! 2 on a failure, so the kernel fails the run.
 //! Case 42 instead reads sealed entry 2, verifies and restores it to a new
 //! volume. Words 608 and 616 report restored and conflicting slot masks.
+//! Word 680 counts the three volume binding refusals (N19 or N20).
 //!
 //! `export-tail` (case 40) keeps the portal for the UNBIND and revoke tail and
 //! adds its own refusal probes (see `tail`); report word 656 is their count.
@@ -198,6 +199,60 @@ fn code(base: u64, status: DestStatus) -> u64 {
     base + (-(status as i32)) as u64
 }
 
+// FINAL_A in volume-docs: slot 1 holds the same 129-byte note after restore.
+const PROBE_SLOT: u64 = 1;
+
+fn snapshot(client: &mut Client<Volume>) -> (volume_core::client::Stat, [u8; 129]) {
+    let stat = client.stat(PROBE_SLOT).unwrap_or_else(|_| fail(901));
+    let mut bytes = [0; 129];
+    if stat.length != bytes.len()
+        || client.read(PROBE_SLOT, stat.revision, stat.length, |at, part| {
+            bytes[at..at + part.len()].copy_from_slice(part);
+        }) != Ok(bytes.len())
+    {
+        fail(902);
+    }
+    (stat, bytes)
+}
+
+fn probe_binding(client: &mut Client<Volume>) {
+    let before = snapshot(client);
+    let revision = before.0.revision;
+    #[cfg(not(feature = "export-restore"))]
+    {
+        // Zero streamed bytes exercises BEGIN alone, even on an unexpected grant.
+        if client.write_partial(PROBE_SLOT, revision, b"Probe", 1, 0, |_, _| fail(903))
+            != Err(Status::Access)
+        {
+            fail(903);
+        }
+        if client.meta(PROBE_SLOT, revision, 0, 0, 0) != Err((Status::Access, 0)) {
+            fail(904);
+        }
+    }
+    if client.delete(PROBE_SLOT, revision) != Err((Status::Access, 0)) {
+        fail(905);
+    }
+    #[cfg(feature = "export-restore")]
+    {
+        if client.rename(PROBE_SLOT, revision, b"Probe") != Err(Status::Access) {
+            fail(906);
+        }
+        // A valid COMMIT without a matching BEGIN, outside the client's ID sequence.
+        let mut commit = wire::Header::new(wire::COMMIT, u64::MAX, client.epoch, PROBE_SLOT);
+        commit.revision = revision;
+        commit.aux = before.0.length as u64;
+        if client.exchange(&commit, &[]).map(|(reply, _)| reply.status) != Ok(Status::Access as i32)
+        {
+            fail(907);
+        }
+    }
+    if snapshot(client) != before {
+        fail(908);
+    }
+    support::put(680, 3);
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -253,6 +308,8 @@ pub extern "C" fn _start() -> ! {
     {
         #[cfg(feature = "export-tail")]
         let mut probes = tail::before(dest_reply, hand, &volume, lane);
+        let mut client = Client::new(volume, support::word(32), 1);
+        probe_binding(&mut client);
         let upload = Upload::create(
             DestLane {
                 send: lane,
@@ -269,7 +326,6 @@ pub extern "C" fn _start() -> ! {
             #[cfg(feature = "export-badseal")]
             offset: 0,
         };
-        let mut client = Client::new(volume, support::word(32), 1);
         if let Err(status) = archive::export(&mut client, 0, &mut entry) {
             match entry.error {
                 Some(refused) => fail(code(200, refused)),
@@ -291,6 +347,10 @@ pub extern "C" fn _start() -> ! {
                 receive: dest_reply,
                 service,
             };
+            // The tail stays alive across UNBIND. Release both volume handles
+            // before the dialog is allowed to end the destination lane.
+            native::close(client.transport.send.handle()).unwrap_or_else(|_| fail(909));
+            native::close(client.transport.receive.handle()).unwrap_or_else(|_| fail(910));
             probes += tail::after(&mut lane, &sealed);
             support::put(656, probes);
         }
@@ -343,9 +403,12 @@ fn restore(mut lane: DestLane, volume: Volume) {
     support::put(600, 2);
     support::put(608, u64::from(report.restored));
     support::put(616, u64::from(report.conflicts));
-    if report.restored == 0 || report.conflicts | report.bare | report.uncollected != 0 {
+    if report.restored & (1 << PROBE_SLOT) == 0
+        || report.conflicts | report.bare | report.uncollected != 0
+    {
         fail(900);
     }
+    probe_binding(&mut client);
 }
 
 /// Case 40 (S09-DESTINATION-SERVICE.md 4.3, 7): refusals the portal must

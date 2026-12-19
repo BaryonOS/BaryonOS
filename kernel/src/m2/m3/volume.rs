@@ -1150,6 +1150,9 @@ mod dest_test {
         {
             let apps = &runtime().apps;
             let portal = if apps[2].exited { 3 } else { apps[2].phase };
+            if portal == 1 {
+                export::check_volume_closed();
+            }
             // Gate 1 releases the hand-over only after the silent denial.
             let denied = export::sender_gate(apps[0].phase);
             *gates = [u64::from(apps[1].exited), portal + denied, apps[1].phase];
@@ -1458,8 +1461,9 @@ mod dest_test {
         /// Service control replies, service portal replies, dialog control
         /// sends, hand-overs, portal lane sends, portal volume sends, dialog lane sends.
         static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
-        /// Portal words 600, 608, 616, 648.
-        static REPORT: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+        /// Portal words 600, 608, 616, 648, 680.
+        static REPORT: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+        pub(in super::super) static VOLUME_ACCESS: AtomicU64 = AtomicU64::new(0);
         /// Rights masks of the 4.3 handles beyond HANDLES, then the portal's
         /// handle count and its received lane mask.
         static MASKS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
@@ -1812,6 +1816,20 @@ mod dest_test {
             }
         }
 
+        // Both handles are unique, non-derivable and non-transferable. The
+        // portal must lose its volume ingress before UNBIND, not just at exit.
+        #[cfg(feature = "test-volume-dest-export-tail")]
+        pub(super) fn check_volume_closed() {
+            let engine = m4::engine();
+            let portal = PIDS[1].load(Relaxed);
+            if PORTAL[..2]
+                .iter()
+                .any(|handle| object(engine, portal, handle.load(Relaxed)).is_some())
+            {
+                fail(b"DEST_VOLUME_STILL_OPEN");
+            }
+        }
+
         /// The dialog's revoke of its lane node (case 40): disk-1 writes and
         /// flushes at that moment, so that the report can show none followed.
         #[cfg(feature = "test-volume-dest-export-tail")]
@@ -1876,7 +1894,7 @@ mod dest_test {
         }
 
         pub(super) fn snapshot(s: &State) {
-            for (index, offset) in [600, 608, 616, 648].into_iter().enumerate() {
+            for (index, offset) in [600, 608, 616, 648, 680].into_iter().enumerate() {
                 REPORT[index].store(word(s, 3, offset), Relaxed);
             }
             #[cfg(feature = "test-volume-dest-export-tail")]
@@ -1933,6 +1951,8 @@ mod dest_test {
                 && PORTAL[3].load(Relaxed) != u64::MAX
                 && DRIVER[3].load(Relaxed) == 0
                 && REPORT[3].load(Relaxed) == 0
+                && REPORT[4].load(Relaxed) == 3
+                && VOLUME_ACCESS.load(Relaxed) == 3
         }
 
         pub(super) fn report() {
@@ -1951,6 +1971,11 @@ mod dest_test {
                 (b"DEST:IO:HANDOVERS=", counts[3]),
                 (b"DEST:IO:PORTAL_LANE_SENDS=", counts[4]),
                 (b"DEST:IO:PORTAL_VOLUME_SENDS=", counts[5]),
+                (
+                    b"DEST:IO:VOLUME_ACCESS_REPLIES=",
+                    VOLUME_ACCESS.load(Relaxed),
+                ),
+                (b"DEST:PORTAL:VOLUME_REFUSALS=", portal[4]),
                 (b"DEST:HANDLES:SERVICE:LANE1=", masks[0]),
                 (b"DEST:HANDLES:SERVICE:LANE2=", masks[1]),
                 (b"DEST:HANDLES:SERVICE:LANE3=", masks[2]),
@@ -2573,7 +2598,12 @@ pub fn manifest(s: &mut State) {
         (80, r.roots[1]),
         (88, r.replies[0]),
         (72, r.replies[1]),
-        (120, u64::from(service_read_only())),
+        // Bit 1 requires the restricted R5 service even on a read-only mount.
+        (
+            120,
+            u64::from(service_read_only())
+                | (u64::from(cfg!(feature = "test-volume-dest-export")) << 1),
+        ),
         (192, 0),
         (232, 0),
     ] {
@@ -3375,6 +3405,16 @@ pub fn sent(_s: &State, slot: usize, handle: u64, _message: &Message) {
     if slot == 0 {
         if handle != r.replies[0] && handle != r.replies[1] {
             fail(b"SERVICE_SEND_HANDLE");
+        }
+        // Count Access on the kernel-owned domain-0 reply path independently
+        // of the portal report. This fixture uses ordinary volume v6 messages.
+        #[cfg(feature = "test-volume-dest-export")]
+        if handle == r.replies[0]
+            && _message.tag == 0x4d36_454c_4b00_0006
+            && _message.len == 224
+            && _message.data[44..48] == (-5i32).to_le_bytes()
+        {
+            dest_test::export::VOLUME_ACCESS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
         r.replies_sent += 1;
     } else if handle == r.client_send[slot - 1] {

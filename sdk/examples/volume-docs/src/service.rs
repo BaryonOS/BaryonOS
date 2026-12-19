@@ -91,8 +91,10 @@ use nieuw_os_sdk_runtime::{
     WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 use volume_core::{
-    foreign, service::Service, table::Table, upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
-    VOLUME_SECTORS_V4,
+    foreign,
+    service::{Binding, Service},
+    table::Table,
+    upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
 };
 
 fn evidence(service: &Service) {
@@ -212,9 +214,11 @@ pub extern "C" fn _start() -> ! {
     let epoch = support::word(32);
     // Explicit mount mode from the bootstrap; the block capability separately
     // enforces the same boundary (READ only) for read-only mounts.
-    let read_only = match support::word(120) {
-        0 => false,
-        1 => true,
+    // The R5 TEST kernel sets bit 1. Refuse either service/profile mismatch
+    // before recovery. A global read-only mount alone could mask Full access.
+    let read_only = match (support::word(120), cfg!(feature = "r5-portal")) {
+        (0, false) | (2, true) => false,
+        (1, false) | (3, true) => true,
         _ => startup_error(Status::Invalid),
     };
     let device = BlockDevice::from_handle(handle(support::word(48)));
@@ -242,6 +246,15 @@ pub extern "C" fn _start() -> ! {
         || ingresses == 3 && clients[2] == clients[0]
         || ingresses == 3 && clients[2] == clients[1]
     {
+        startup_error(Status::Invalid);
+    }
+    // Only the R5 TEST manifest assigns ingress 0 solely to a portal. Check
+    // the kernel's flow and mount mode before even a blank volume can change.
+    #[cfg(feature = "r5-portal")]
+    if !matches!(
+        (support::word(112), read_only, ingresses),
+        (39..=41, true, 2) | (42, false, 2)
+    ) {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
@@ -289,12 +302,27 @@ pub extern "C" fn _start() -> ! {
         (_, true) => 1 | head.code() << 8 | scope << 24,
         (_, false) => 2 | head.code() << 8,
     };
+    // One operation per boot, with no lane reuse or second holder of SEND.
+    // The service and its binding die together when this fixture terminates.
+    #[cfg(feature = "r5-portal")]
+    let first = if read_only {
+        Binding::ReadOnly
+    } else {
+        Binding::CreateOnly(
+            service
+                .open_create_only(0)
+                .unwrap_or_else(|e| startup_error(e)),
+        )
+    };
+    #[cfg(not(feature = "r5-portal"))]
+    let first = Binding::Full;
     support::put(224, outcome);
     let service = &mut service;
     serve(
         service,
         &mut disk,
         ServeContext {
+            first,
             epoch,
             idle_wait,
             ingresses,
@@ -308,6 +336,7 @@ pub extern "C" fn _start() -> ! {
 }
 
 struct ServeContext {
+    first: Binding,
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
@@ -323,6 +352,7 @@ struct ServeContext {
 #[inline(never)]
 fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) -> ! {
     let ServeContext {
+        first,
         epoch,
         idle_wait,
         ingresses,
@@ -373,6 +403,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             } else {
                 None
             };
+            let binding = if domain == 0 { first } else { Binding::Full };
             let mut reply = if let Some(refusal) = refused {
                 service.counters.rejected += 1;
                 let error = wire::error_reply(&wire::header(&body), epoch, refusal, 0);
@@ -386,9 +417,9 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             } else if token_bound {
                 // Sender is kernel-delivered envelope metadata, already
                 // matched to this ingress's authorized client above.
-                service.handle_for(domain, message.sender(), &body, disk)
+                service.handle_for_bound(domain, message.sender(), binding, &body, disk)
             } else {
-                service.handle(domain, &body, disk)
+                service.handle_bound(domain, binding, &body, disk)
             };
             evidence(service);
             let done = wire::header(&reply);

@@ -234,6 +234,9 @@ class GrantOnce(unittest.TestCase):
         self.assertTrue(self.check(self.good(), rc=35))
 
 
+VOLUME_PROBES = {"DEST:PORTAL:VOLUME_REFUSALS=": 3, "DEST:IO:VOLUME_ACCESS_REPLIES=": 3}
+
+
 class Export(unittest.TestCase):
     """dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the sealed entry must be
     the export stage's archive byte for byte."""
@@ -267,7 +270,7 @@ class Export(unittest.TestCase):
                   "DEST:IO:PORTAL_LANE_SENDS=": 2 + appends, "DEST:IO:PORTAL_VOLUME_SENDS=": 40,
                   "DEST:EXPORT:ENTRY=": 1, "DEST:EXPORT:LENGTH=": len(reference),
                   "DEST:EXPORT:TRAILER=": int.from_bytes(reference[-8:], "little"),
-                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES}
+                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES, **VOLUME_PROBES}
         values.update(changes)
         return "\n".join(["DEST:ID:TEST-ONLY", "DEST:CASE:dest-export:PASS"]
                          + [f"{key}{value}" for key, value in values.items() if value is not None])
@@ -396,7 +399,7 @@ class ExportSecond(unittest.TestCase):
                   "DEST:IO:PORTAL_LANE_SENDS=": 2 + appends, "DEST:IO:PORTAL_VOLUME_SENDS=": 40,
                   "DEST:EXPORT:ENTRY=": 2, "DEST:EXPORT:LENGTH=": len(reference),
                   "DEST:EXPORT:TRAILER=": int.from_bytes(reference[-8:], "little"),
-                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES}
+                  "DEST:IO:ORDER=": order, "DEST:IO:ORDER2=": order2, **fc.EXPORT_HANDLES, **VOLUME_PROBES}
         values.update(changes)
         return "\n".join(["DEST:ID:TEST-ONLY", "DEST:CASE:dest-export-2:PASS"]
                          + [f"{key}{value}" for key, value in values.items() if value is not None])
@@ -467,6 +470,16 @@ class Restore(unittest.TestCase):
             wrong = self.output.replace(f"DEST:{key}=", f"DEST:{key}=9")
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
                 fc.check_restore(wrong, 33, self.before, self.after)
+
+    def test_n19_n20_require_both_counts_on_every_transfer(self):
+        for key in VOLUME_PROBES:
+            for value in (None, 2, 4):
+                with self.subTest(key=key, count=value):
+                    for stage in (Export(), ExportTail(), ExportSecond()):
+                        self.assertTrue(stage.check(stage.output(**{key: value})), type(stage).__name__)
+                    wrong = self.output.replace(f"{key}3", "" if value is None else f"{key}{value}")
+                    with self.assertRaisesRegex(ValueError, key):
+                        fc.check_restore(wrong, 33, self.before, self.after)
 
     def test_catalog_extents_and_canaries_unchanged(self):
         for index in (0, LO, LO + dd.AREA, LO + dd.AREA + 2 * S, -1):

@@ -11,6 +11,10 @@ native = []
 # `build.py --volume-fault` only for the NAS fault stages, never by default.
 test-volume-fault = []
 
+# The shared volume service has a second TEST profile declared only by volume-docs.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("r5-portal"))'] }
+
 [[bin]]
 name = "nas-probe"
 path = "src/main.rs"
