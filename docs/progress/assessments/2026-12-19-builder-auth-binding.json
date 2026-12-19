@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "2fb7fe6ab837883927c1835b08e38784e05d283d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/auth-verify-binding",
+  "task": "FR-S02 sign-in lifecycle prerequisite for FR-S03 and U04",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. AUTH groups verifier work by attempt within the same service instance. The active account is available only inside the service after the complete unlock path succeeds. Host tests and no_std build only. A product verifier, hardware binding, trusted session issuance, per-account settings, native failure tests and acceptance remain open."
+}
