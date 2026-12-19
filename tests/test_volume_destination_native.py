@@ -56,7 +56,7 @@ class DestServiceFeatureGate(unittest.TestCase):
         actual = {f"test-volume-{case}" for case in build.VOLUME_DEST_CASES
                   if "export-test" in build.dest_example_features(f"test-volume-{case}").split(",")}
         self.assertEqual(build.VOLUME_DEST_PORTAL_FEATURES, actual)
-        self.assertNotIn("native-volume", actual)
+        self.assertNotIn("native-volume", build.VOLUME_DEST_PORTAL_FEATURES)
         self.assertIn("test-volume-dest-restore", actual)
 
     def test_dest_profiles_get_the_fixed_id(self):

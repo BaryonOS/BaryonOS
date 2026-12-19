@@ -302,7 +302,6 @@ pub extern "C" fn _start() -> ! {
         (_, true) => 1 | head.code() << 8 | scope << 24,
         (_, false) => 2 | head.code() << 8,
     };
-    support::put(224, outcome);
     // One operation per boot, with no lane reuse or second holder of SEND.
     // The service and its binding die together when this fixture terminates.
     #[cfg(feature = "r5-portal")]
@@ -317,6 +316,7 @@ pub extern "C" fn _start() -> ! {
     };
     #[cfg(not(feature = "r5-portal"))]
     let first = Binding::Full;
+    support::put(224, outcome);
     let service = &mut service;
     serve(
         service,
