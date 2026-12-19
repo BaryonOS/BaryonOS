@@ -201,20 +201,25 @@ def validate_font_provenance() -> dict:
     return provenance
 
 
-def legal_notices() -> dict[str, bytes]:
+def legal_notices() -> tuple[dict[str, bytes], list[str]]:
     """The legal notice texts, each bound to its sha256 in the legal notice set (fail closed)."""
     notices = load_json(ROOT / NOTICE_SET, "notice set").get("notices")
     if not isinstance(notices, dict):
         raise ValueError("Notice set has no notices object")
     result = {}
+    index = ["Baryon OS — Third-party notices", "", "Firmware and bundled licence texts"]
     for key, package_name in LEGAL_NOTICES:
         record = notices.get(key)
         expected = record.get("sha256") if isinstance(record, dict) else None
         data = regular_file(ROOT / "docs/legal" / key, f"Legal notice {key}", MAX_LICENSE_BYTES).read_bytes()
         if not isinstance(expected, str) or not HEX.fullmatch(expected) or hashlib.sha256(data).hexdigest() != expected:
             raise ValueError(f"Legal notice differs from the notice set: {key}")
+        licence = record.get("spdx")
+        if not isinstance(licence, str) or not licence.strip():
+            raise ValueError(f"Missing licence identifier for {key}")
+        index.append(f"{package_name} — {licence}")
         result[package_name] = data
-    return result
+    return result, index
 
 
 def file_record(path: Path, label: str, limit: int) -> tuple[bytes, dict]:
@@ -248,7 +253,7 @@ def package_bundle(
 ) -> dict:
     build, manifest = validate_build(build_directory, verify_source=verify_source)
     font = validate_font_provenance()
-    notices = legal_notices()
+    notices, index = legal_notices()
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite existing package: {output}")
     parent = Path(os.path.abspath(output.parent))
@@ -297,6 +302,31 @@ def package_bundle(
             raise ValueError(f"Build artifact changed while packaging: {relative}")
         payload[relative] = data
         hashes[relative] = record
+
+    # The SBOM collector imports this module for the profile and font tables.
+    import image_sbom
+
+    # Only public credits derived from the image components go into the ZIP.
+    blobs = {name: payload["esp/" + name] for name in image_sbom.ESP_FILES}
+    components = image_sbom.third_party(manifest, image_sbom.embedded(manifest, ROOT), blobs, ROOT)
+    index.extend(["", "Linked crates and fonts", "Crate terms and copyright notices are in licenses/THIRD-PARTY-CRATES.txt."])
+    for component in components:
+        props = {p["name"]: p["value"] for p in component["properties"]}
+        if component["type"] == "library":
+            index.append(f"{component['name']} {component['version']} — {props['baryonos:elected-licence']}")
+            if "baryonos:font-data-licence" not in props:
+                continue
+            licence = props["baryonos:font-data-licence"]
+        else:
+            licence = component["licenses"][0]["expression"]
+        text, digest = props["baryonos:licence-text"].rsplit(" sha256:", 1)
+        if hashes.get(text, {}).get("sha256") != digest:
+            raise ValueError(f"Packaged font licence differs from image SBOM: {text}")
+        index.append(f"{component['name']} font data — {licence} — {text}")
+    name = "licenses/THIRD-PARTY-NOTICES.txt"
+    data = ("\n".join(index) + "\n").encode()
+    payload[name] = data
+    hashes[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
 
     if verify_source and source_hash() != manifest["source_sha256"]:
         raise ValueError("Source changed while packaging")

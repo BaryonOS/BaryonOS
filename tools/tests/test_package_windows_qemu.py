@@ -14,8 +14,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_materiaal
+import image_sbom
 import package_windows_qemu as package
 import run_fpu
+import release_image_gate
 
 
 class WindowsQemuPackageTests(unittest.TestCase):
@@ -28,6 +30,10 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.esp_boot.mkdir(parents=True)
         self.apps_dir = self.build / "users/materiaal"
         self.apps_dir.mkdir(parents=True)
+        # Synthetic ELF fixtures have no Cargo build. Use a recorded font-data crate.
+        record = json.loads((package.ROOT / image_sbom.crate_notices.NOTICES).read_bytes())
+        noto = next(c for c in record["crates"] if c["name"] == "noto-sans-mono-bitmap")
+        self.enterContext(patch.object(image_sbom, "link_set", return_value={(noto["name"], noto["version"])}))
         self.apps = {}
         kernel = bytearray(b"kernel")
         for name in package.APP_NAMES:
@@ -139,8 +145,10 @@ class WindowsQemuPackageTests(unittest.TestCase):
     def save_manifest(self):
         (self.build / "manifest.json").write_text(json.dumps(self.manifest))
 
-    @staticmethod
-    def graphics_fixture(repo):
+    def graphics_fixture(self, repo):
+        # The isolated roots exercise file and firmware checks without a source tree.
+        self.enterContext(patch.object(image_sbom, "embedded", return_value=[]))
+        self.enterContext(patch.object(image_sbom, "third_party", return_value=[]))
         graphics = repo / "ui/graphics"
         (graphics / "assets").mkdir(parents=True)
         (graphics / "licenses").mkdir()
@@ -498,6 +506,33 @@ class WindowsQemuPackageTests(unittest.TestCase):
             ovmf_version="test-ovmf",
             verify_source=False,
             )
+
+    def test_release_notices_cover_the_shipped_components_without_a_private_sbom(self):
+        output = self.root / "product.zip"
+        self.package_to(output)
+        self.assertEqual(release_image_gate.check_package(output), [])
+        with zipfile.ZipFile(output) as archive:
+            notices = archive.read("licenses/THIRD-PARTY-NOTICES.txt")
+            record = json.loads(archive.read("manifest.json"))["files"]["licenses/THIRD-PARTY-NOTICES.txt"]
+            self.assertEqual(record["sha256"], hashlib.sha256(notices).hexdigest())
+            self.assertIn(b"noto-sans-mono-bitmap", notices)
+            self.assertIn(b"licenses/NotoSansMono-OFL.txt", notices)
+            self.assertNotIn(b"baryonos:embedded-in", notices)
+            self.assertFalse(any(name.endswith(".cdx.json") for name in archive.namelist()))
+
+    def test_changed_font_licence_cannot_be_packaged_against_the_image_record(self):
+        output = self.root / "wrong-font.zip"
+        original = package.file_record
+
+        def changed(path, label, limit):
+            if label == "ui/native/licenses/NotoSansMono-OFL.txt":
+                return b"other", {"size_bytes": 5, "sha256": hashlib.sha256(b"other").hexdigest()}
+            return original(path, label, limit)
+
+        with patch.object(package, "file_record", side_effect=changed):
+            with self.assertRaisesRegex(ValueError, "Packaged font licence"):
+                self.package_to(output)
+        self.assertFalse(output.exists())
 
     def test_normalizes_parent_components_before_creating_output(self):
         output = self.root / "unused" / ".." / "packages" / "bundle.zip"
