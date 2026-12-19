@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "bd7cb22a166185a49e45998b6d03f665cf8e4cd4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-desktop-keys",
+  "task": "Complete the desktop Files and Show Desktop shortcuts with bilingual offline help",
+  "previous_score": 49,
+  "summary": "U02 remains open. Ordinary native-window-session-apps QMP checks cover three display modes at 100%, restored focus and retained drafts. The packaged native-window-session-net image passed the three cold UI boots. No interaction budget, physical input, personal session, 200% product or human acceptance is claimed. U04 and U05 stay open."
+}

@@ -22,7 +22,15 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         title: "Vensters en toetsen",
         lines: &[
-            "In deze versie verplaats je met F6 de focus naar het",
+            "Super is de toets met het logo.",
+            "Super+D verbergt alle vensters.",
+            "Nogmaals Super+D zet ze terug.",
+            "Super+E gaat naar Bestanden.",
+            "Super+I opent Instellingen.",
+            "Super+L schermt je werk af.",
+            "Dit beveiligt je account niet.",
+            "",
+            "Met F6 verplaats je de focus naar het",
             "volgende venster. Toetsen gaan alleen naar het venster",
             "dat de focus heeft.",
             "",
@@ -102,6 +110,14 @@ pub const ENGLISH_TOPICS: &[Topic] = &[
     Topic {
         title: "Windows and keys",
         lines: &[
+            "Super is the key with the logo.",
+            "Press Super+D to show the desktop.",
+            "Press again to restore windows.",
+            "Super+E focuses Files.",
+            "Super+I opens Settings.",
+            "Super+L covers the screen.",
+            "This does not secure an account.",
+            "",
             "Press F6 to move focus to the",
             "next window. Only the focused window",
             "receives keystrokes.",
