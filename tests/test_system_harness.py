@@ -133,6 +133,7 @@ class ColdHarnessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cold_image(system_image(), "replay")
         self.assertEqual(COLD_ANTIROLLBACK["status"], "TEST_FIXTURE_BOUND")
+        self.assertTrue(COLD_ANTIROLLBACK["replay"].startswith("NOT_DETECTABLE"))
         limitation = COLD_ANTIROLLBACK["limitation"]
         self.assertIn("exact pinned values is not detected", limitation)
         self.assertIn("without a product monotonic anchor", limitation)

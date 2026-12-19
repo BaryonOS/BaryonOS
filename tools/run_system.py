@@ -172,7 +172,9 @@ COLD_FORBIDDEN = ("SYSTEM:CASE:", "M1:PASS", "SYSTEM:BROKERS:", "SYSTEM:CLEANUP:
                   "SYSTEM:POWER:", "SYSTEM:KEYSTATE_")
 # The fixed TEST profile binds both expected values into the inspected system
 # image, outside the replayable volume. This is not a product monotonic anchor.
-COLD_ANTIROLLBACK = {"status": "TEST_FIXTURE_BOUND", "limitation": (
+COLD_ANTIROLLBACK = {"status": "TEST_FIXTURE_BOUND",
+                     "replay": "NOT_DETECTABLE: exact pinned values lack a product monotonic anchor",
+                     "limitation": (
     "snapshots below key generation 3 or outside sealed-record revision 1 are refused; "
     "replay at those exact pinned values is not detected without a product monotonic anchor")}
 MAX_TIMEOUT = 180
