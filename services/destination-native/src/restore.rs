@@ -26,8 +26,13 @@ pub fn bound(body: &[u8; SIZE], request_id: u64, entry: u64) -> Result<(), Statu
     checked_reply(body, Header::new(wire::BIND, request_id, 0, entry)).map(|_| ())
 }
 
+/// Case 43 keeps the two sealed entries and only binds lane 1.
+pub fn verify_info(body: &[u8; SIZE], request_id: u64, scope: u64, generation: u64) -> bool {
+    verify_info_with_entries(body, request_id, scope, generation, 2)
+}
+
 /// The TEST profile pins the sealed entry count before and after binding lane 1.
-pub fn verify_info(
+pub fn verify_info_with_entries(
     body: &[u8; SIZE],
     request_id: u64,
     scope: u64,

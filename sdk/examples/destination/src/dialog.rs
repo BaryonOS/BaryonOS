@@ -353,14 +353,14 @@ fn wait(at_least: u64) {
 fn checked(reply: ReceiveEndpoint, control: SendEndpoint, request: Header, code: u64) -> Header {
     let body = exchange(reply, control, &wire::encode(&request, &[]));
     #[cfg(any(feature = "export-verify", feature = "export-full"))]
-    {
+    if request.operation == wire::INFO {
         let generation = if request.request_id == 1 {
             0
         } else {
             GENERATION
         };
         let entries = if cfg!(feature = "export-full") { 11 } else { 2 };
-        if !destination_native::restore::verify_info(
+        if !destination_native::restore::verify_info_with_entries(
             &body,
             request.request_id,
             SCOPE,

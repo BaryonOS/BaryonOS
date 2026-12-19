@@ -578,12 +578,12 @@ fn verify_dialog_checks_the_mounted_id_scope_and_lane_generations() {
     let (mut h, _) = two_exports();
     let request = wire::encode(&wire::Header::new(wire::INFO, 1, 0, 0), &[]);
     let mut info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
-    assert!(restore::verify_info(&info, 1, SCOPE, 0, 2));
+    assert!(restore::verify_info(&info, 1, SCOPE, 0));
     for at in [
         0, 4, 8, 24, 32, 40, 44, 48, 52, 63, 64, 80, 88, 96, 104, 112,
     ] {
         info[at] ^= 1;
-        assert!(!restore::verify_info(&info, 1, SCOPE, 0, 2));
+        assert!(!restore::verify_info(&info, 1, SCOPE, 0));
         info[at] ^= 1;
     }
     for (expected, wrong) in [(2, [1, 3, 11]), (11, [10, 12, 2])] {
@@ -591,15 +591,22 @@ fn verify_dialog_checks_the_mounted_id_scope_and_lane_generations() {
         header.count = expected;
         header.aux = 44;
         let valid = wire::encode(&header, wire::data(&info));
-        assert!(restore::verify_info(&valid, 1, SCOPE, 0, expected));
+        assert!(restore::verify_info_with_entries(
+            &valid, 1, SCOPE, 0, expected
+        ));
+        assert_eq!(restore::verify_info(&valid, 1, SCOPE, 0), expected == 2);
         for count in wrong {
             header.count = count;
             let other = wire::encode(&header, wire::data(&info));
-            assert!(!restore::verify_info(&other, 1, SCOPE, 0, expected));
+            assert!(!restore::verify_info_with_entries(
+                &other, 1, SCOPE, 0, expected
+            ));
         }
         let mut other_id = valid;
         other_id[64] ^= 1;
-        assert!(!restore::verify_info(&other_id, 1, SCOPE, 0, expected));
+        assert!(!restore::verify_info_with_entries(
+            &other_id, 1, SCOPE, 0, expected
+        ));
     }
 }
 
@@ -607,7 +614,7 @@ fn verify_fixture() -> (Harness, Vec<u8>) {
     let (mut h, bytes) = two_exports();
     let request = wire::encode(&wire::Header::new(wire::INFO, 1, 0, 0), &[]);
     let info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
-    assert!(restore::verify_info(&info, 1, SCOPE, 0, 2));
+    assert!(restore::verify_info(&info, 1, SCOPE, 0));
     let bind = restore::bind_verify(2, LANE, GRANT, ENTRY);
     assert_eq!(
         wire::validate(&bind).unwrap().name_length,
@@ -648,7 +655,7 @@ fn verify_refuses_append_and_read_before_checking_only_the_selected_entry() {
         }
         let request = wire::encode(&wire::Header::new(wire::INFO, 3, 0, 0), &[]);
         let info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
-        assert!(restore::verify_info(&info, 3, SCOPE, GRANT, 2));
+        assert!(restore::verify_info(&info, 3, SCOPE, GRANT));
         assert!(h.disk.log.is_empty());
     }
 }
