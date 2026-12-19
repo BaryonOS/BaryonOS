@@ -196,6 +196,9 @@ EXPORT_HANDLES = {"DEST:HANDLES:SERVICE:BLOCK=": 97, "DEST:HANDLES:SERVICE:CONTR
 # processes times 22 values, less the 57 pairs that name a live handle.
 EXPORT_PROBES = 31
 
+# R4 N19/N20: the portal counts refused probes and the kernel counts the volume's Access replies.
+VOLUME_REFUSALS = {"DEST:PORTAL:VOLUME_REFUSALS=": 3, "DEST:IO:VOLUME_ACCESS_REPLIES=": 3}
+
 
 # dest-export-tail (case 40): the portal's own refusal count and the kernel's
 # count of the service's Access replies to it (BIND, APPEND, CREATE while
@@ -256,7 +259,7 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
             "DEST:IO:SERVICE_REPLIES=": 5, "DEST:IO:DIALOG_SENDS=": 5, "DEST:IO:HANDOVERS=": 1,
             "DEST:IO:PORTAL_REPLIES=": lane_sends, "DEST:IO:PORTAL_LANE_SENDS=": lane_sends,
             "DEST:EXPORT:ENTRY=": entry, "DEST:EXPORT:LENGTH=": length, "DEST:EXPORT:TRAILER=": trailer,
-            **EXPORT_HANDLES}
+            **EXPORT_HANDLES, **VOLUME_REFUSALS}
     if case == "dest-export-tail":
         want.update(TAIL)
     if second:
@@ -336,7 +339,8 @@ def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tu
     chunks = -(-len(data) // WIRE_DATA)
     crossings = sum(1 for offset in range(dd.SECTOR, len(data), dd.SECTOR) if offset % WIRE_DATA)
     lane_sends = 2 + chunks  # Refused READ of entry 1, LIST, then READs of entry 2.
-    want = {**EXPORT_HANDLES, "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:VOLUME:BLOCK=": 97,
+    want = {**EXPORT_HANDLES, **VOLUME_REFUSALS,
+            "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:VOLUME:BLOCK=": 97,
             "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES,
             "DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": catalog["next_free"],
             "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,

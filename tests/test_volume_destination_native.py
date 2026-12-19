@@ -52,6 +52,13 @@ class DestServiceFeatureGate(unittest.TestCase):
                                ("test-volume-dest-restore", "restore")):
             self.assertEqual(build.dest_example_features(profile), base + ",export-test,export-" + stage)
 
+    def test_bound_volume_service_matches_exactly_the_portal_profiles(self):
+        actual = {f"test-volume-{case}" for case in build.VOLUME_DEST_CASES
+                  if "export-test" in build.dest_example_features(f"test-volume-{case}").split(",")}
+        self.assertEqual(build.VOLUME_DEST_PORTAL_FEATURES, actual)
+        self.assertNotIn("native-volume", actual)
+        self.assertIn("test-volume-dest-restore", actual)
+
     def test_dest_profiles_get_the_fixed_id(self):
         for profile in ("test-volume-dest-format", "test-volume-dest-export-2", "test-volume-dest-restore"):
             self.assertEqual(build.dest_service_features(profile), ("test-dest-id",))

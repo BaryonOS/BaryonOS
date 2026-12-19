@@ -11,6 +11,8 @@ archive-portal = []
 # S09 phase 3 portal build of volume-app, used only by the L2 kernel cases
 # (25-28); mutually exclusive with archive-portal.
 l2-portal = []
+# Only the R5 destination TEST service, with a portal-only volume ingress.
+r5-portal = []
 
 # `src/service.rs` is shared with `services/nas/native-probe`, the only crate
 # that declares `test-volume-fault`; this crate never enables it.
