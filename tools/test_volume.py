@@ -44,8 +44,9 @@ through the S09-DESTINATION-SERVICE.md 4.3 grant) with its red twin;
 dest-export-tail (the same export, then UNBIND and revoke of the portal's lane
 with the portal's own refusal probes), dest-export-badseal (red control of the
 real SEAL verifier: an altered upload refused, the catalog unchanged) and
-dest-export-2 (a second export into the destination dest-export left), and
-dest-restore (a cold restore of entry 2 to an empty volume without the source).
+dest-export-2 (a second export into the destination dest-export left), a cold restore
+of entry 2 without the source (dest-restore), and a second boot of the same
+image with damage to a copy of that entry (dest-corrupt, N7 portal refusal).
 Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
@@ -104,7 +105,8 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         # Its tail (UNBIND, revoke, ring-3 refusal probes), the SEAL verifier's
         # red control, and a second export into the same destination (spec 7).
         ("dest-export-tail", "archive-export"), ("dest-export-badseal", "archive-export"),
-        ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2")]
+        ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
+        ("dest-corrupt", "dest-export-2")]
 
 
 def main() -> int:
