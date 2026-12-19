@@ -70,8 +70,12 @@ class Tree:
         return [path for path in self.files if Path(path).name == name]
 
 
+def vendor_directory(name: str) -> bool:
+    return name == "vendor" or name.endswith("-vendor")
+
+
 def in_vendor(path: str) -> bool:
-    return "vendor" in Path(path).parts[:-1]
+    return any(vendor_directory(part) for part in Path(path).parts[:-1])
 
 
 def lock_packages(tree: Tree, lock: str) -> list[dict]:
@@ -118,7 +122,7 @@ def vendored(tree: Tree) -> list[dict]:
     components = []
     for manifest in tree.named("Cargo.toml"):
         directory = Path(manifest).parent
-        if directory.parent.name != "vendor":
+        if not vendor_directory(directory.parent.name):
             continue
         package = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {})
         name, version, licence = package.get("name"), package.get("version"), package.get("license")

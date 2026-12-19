@@ -76,7 +76,8 @@ def build_features(package: str, root: Path = ROOT) -> str:
 def vendored(path: Path, root: Path = ROOT) -> bool:
     """A path crate counts as third-party when it sits in a vendor directory inside the repository."""
     try:
-        return "vendor" in path.resolve().relative_to(root.resolve()).parts
+        return any(part == "vendor" or part.endswith("-vendor")
+                   for part in path.resolve().relative_to(root.resolve()).parts)
     except ValueError:
         return True  # outside the repository: third-party, so a missing notice fails closed
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 CRATE = "smoltcp-0.14.0"
+ARCHIVE_SHA256 = "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f"
 
 
 def sha256(data: bytes) -> str:
@@ -57,7 +58,8 @@ def verify(base: Path = BASE) -> dict[str, object]:
     vendor = base.parent / "net-stack-vendor"
     proof = json.loads((vendor / "upstream/source-verification.json").read_text())
     archive = vendor / f"upstream/{CRATE}.crate"
-    if sha256(archive.read_bytes()) != proof["archive_sha256"]:
+    if (proof.get("archive_sha256") != ARCHIVE_SHA256
+            or sha256(archive.read_bytes()) != ARCHIVE_SHA256):
         raise ValueError("upstream archive checksum mismatch")
 
     original = upstream(archive)
@@ -72,17 +74,20 @@ def verify(base: Path = BASE) -> dict[str, object]:
     changed = sorted(name for name in original if original[name] != actual[name])
     if changed != proof["changed_files"]:
         raise ValueError("vendored change set changed")
-    diff = "".join(
-        "".join(
-            difflib.unified_diff(
-                original[name].decode().splitlines(keepends=True),
-                actual[name].decode().splitlines(keepends=True),
-                fromfile=f"a/{CRATE}/{name}",
-                tofile=f"b/{CRATE}/{name}",
+    try:
+        diff = "".join(
+            "".join(
+                difflib.unified_diff(
+                    original[name].decode().splitlines(keepends=True),
+                    actual[name].decode().splitlines(keepends=True),
+                    fromfile=f"a/{CRATE}/{name}",
+                    tofile=f"b/{CRATE}/{name}",
+                )
             )
-        )
-        for name in changed
-    ).encode()
+            for name in changed
+        ).encode()
+    except UnicodeDecodeError as error:
+        raise ValueError("vendored source is not UTF-8") from error
     patch = (vendor / "upstream/fork.patch").read_bytes()
     if sha256(patch) != proof["fork_patch_sha256"] or patch != diff:
         raise ValueError("fork patch does not describe the exact source delta")

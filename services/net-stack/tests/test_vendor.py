@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import shutil
 import tempfile
 import unittest
@@ -22,6 +23,38 @@ class VendorTests(unittest.TestCase):
         source = root / "net-stack-vendor/smoltcp-0.14.0/src/socket/tcp.rs"
         source.write_bytes(source.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "vendored source tree changed"):
+            VERIFY_VENDOR.verify(base)
+
+    def test_archive_digest_cannot_be_redefined_by_the_vendor_ledger(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "services"
+        base = root / "net-stack"
+        base.mkdir(parents=True)
+        vendor = root / "net-stack-vendor"
+        shutil.copytree(BASE.parent / "net-stack-vendor", vendor)
+        archive = vendor / "upstream/smoltcp-0.14.0.crate"
+        archive.write_bytes(archive.read_bytes() + b"\x00")
+        ledger = vendor / "upstream/source-verification.json"
+        proof = json.loads(ledger.read_text())
+        proof["archive_sha256"] = VERIFY_VENDOR.sha256(archive.read_bytes())
+        ledger.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, "archive checksum mismatch"):
+            VERIFY_VENDOR.verify(base)
+
+    def test_non_utf8_source_is_a_clear_validation_error(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "services"
+        base = root / "net-stack"
+        base.mkdir(parents=True)
+        vendor = root / "net-stack-vendor"
+        shutil.copytree(BASE.parent / "net-stack-vendor", vendor)
+        source = vendor / "smoltcp-0.14.0/src/socket/tcp.rs"
+        source.write_bytes(source.read_bytes() + b"\xff")
+        ledger = vendor / "upstream/source-verification.json"
+        proof = json.loads(ledger.read_text())
+        proof["local_tree_sha256"] = VERIFY_VENDOR.tree_hash(
+            VERIFY_VENDOR.local(vendor / "smoltcp-0.14.0")
+        )
+        ledger.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, "vendored source is not UTF-8"):
             VERIFY_VENDOR.verify(base)
 
 

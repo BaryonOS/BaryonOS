@@ -25,7 +25,8 @@ CHECKS = {
 
 def excluded(path: PurePosixPath) -> bool:
     """Vendored and third-party trees keep their own notices and are not gated."""
-    return "vendor" in path.parts or "third-party" in path.parts
+    return (any(part == "vendor" or part.endswith("-vendor") for part in path.parts)
+            or "third-party" in path.parts)
 
 
 def gated_roots(tracked: list[str]) -> list[str]:

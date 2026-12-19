@@ -16,6 +16,7 @@ TRACKED = [
     "Cargo.toml", "Cargo.lock",
     "crates/a/Cargo.toml", "crates/a/Cargo.lock",
     "services/x/vendor/y/Cargo.toml", "services/x/vendor/y/Cargo.lock",
+    "services/net-stack-vendor/y/Cargo.toml", "services/net-stack-vendor/y/Cargo.lock",
     "experiments/quantum/third-party/q/Cargo.toml", "experiments/quantum/third-party/q/Cargo.lock",
     "fixtures/orphan/Cargo.lock",
     "deny.toml",
@@ -57,6 +58,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_a_vendored_lockfile_change_checks_nothing(self):
         for path in ("services/x/vendor/y/Cargo.lock", "services/x/vendor/y/Cargo.toml",
+                     "services/net-stack-vendor/y/Cargo.lock", "services/net-stack-vendor/y/Cargo.toml",
                      "experiments/quantum/third-party/q/Cargo.toml"):
             self.assertEqual(deny_licences.selected([path], self.roots), [])
 
