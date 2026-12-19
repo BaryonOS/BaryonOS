@@ -679,10 +679,9 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
     at = lines.index(LATCH_INJECTED)
     if lines[at + 1:at + 3] != [marker("LATCHED_AT_COMPLETION"), marker("POLLS_BEFORE_MARKER")]:
         raise ValueError("the latch marker does not follow the injected completion")
-    if not (lines.index(marker("READ_ERROR_LATCHED")) < at
-            < lines.index(marker("BEFORE_FLUSH_ERROR"))
-            < lines.index(marker("FLUSH_ERROR_LATCHED"))
-            < lines.index("VOLUME:READY")):
+    order = [marker("READ_ERROR_LATCHED"), LATCH_INJECTED, marker("BEFORE_FLUSH_ERROR"),
+             marker("FLUSH_ERROR_LATCHED"), "VOLUME:READY"]
+    if [line for line in lines if line in order] != order:
         raise ValueError("the READ and FLUSH errors must bracket the WRITE error before READY")
     # (e) the service's device-0 WRITEs after the latch were admitted.
     if evidence.get("VOLUME:LATCH:VOLUME_WRITES_AFTER:", 0) < 1:

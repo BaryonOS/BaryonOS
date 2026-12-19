@@ -1428,7 +1428,7 @@ fn portal(app: &mut App, case: u64) {
             let refused = [0x5a; SECTOR];
             // N38(i) control: the same invalid pointer fails usercopy before
             // the entry is latched, without publishing a device request.
-            check(write_with_invalid_input(device, 3) == -3, 895);
+            check(write_with_invalid_input(device, 3) == -3, 899);
             // (a) A device-1 WRITE answered Ok.
             check(disk.write(1, &written).is_ok(), 882);
             // (g) A failed READ must leave the range writable after reset.
@@ -1474,10 +1474,10 @@ fn portal(app: &mut App, case: u64) {
             // (g) The second FLUSH fails. Both other ranges must refuse
             // WRITEs even before we poll the failed FLUSH.
             let ticket = native::block_flush(device).unwrap_or_else(|_| fail(1100));
-            for sector in [5, 6] {
+            for (sector, step) in [(5, 1101), (6, 1103)] {
                 check(
                     submit(|| native::block_write(device, sector, &refused)) == Err(Kernel(-5)),
-                    1101,
+                    step,
                 );
             }
             check(

@@ -101,6 +101,10 @@ class LatchOracle(unittest.TestCase):
                 with self.subTest(line=line), self.assertRaises(ValueError):
                     check("\n".join(altered))
 
+    def test_missing_ready_reports_the_ordering_failure(self):
+        with self.assertRaisesRegex(ValueError, "before READY"):
+            check(transcript().replace("VOLUME:READY\n", ""))
+
     def test_error_snapshots_must_bracket_the_write_error_before_ready(self):
         lines = transcript().splitlines()
         for label in ("VOLUME:LATCH:READ_ERROR_LATCHED:", "VOLUME:LATCH:FLUSH_ERROR_LATCHED:"):
