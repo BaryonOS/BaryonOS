@@ -1024,6 +1024,7 @@ class WorkflowContractTests(unittest.TestCase):
             prefix + "net-settings-fault/manifest.json",
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
+            prefix + "normal/window-session-net-settings-full-report.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -3492,6 +3493,42 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("--build-dir", package["run"])
         self.assertLess(job["steps"].index(build), job["steps"].index(package))
         self.assertGreaterEqual(int(job["timeout-minutes"]), WINDOW_SETUP_MINUTES)
+
+    def test_settings_full_reuses_the_normal_product_and_fails_before_packaging(self):
+        job = "normal-and-package"
+        steps = self.jobs[job]["steps"]
+        step = self.step(job, "--case settings-full")
+        self.assertIn("matrix.scale == 1", step["if"])
+        self.assertLess(steps.index(self.step(job, "--case settings-unavailable")), steps.index(step))
+        self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
+        self.assertNotIn("continue-on-error", step)
+        fixture = r'''
+python3() {
+    case "$*" in
+        *"--case settings-full"*) role=full ;;
+        *"--case settings-write-fail"*) role=fault ;;
+        *"--kernel-feature test-window-session-net-settings-fault"*) role=build ;;
+        *) return 42 ;;
+    esac
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        for fail in ("none", "full", "build", "fault"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
+                           FAIL=fail, NOS_BUILD_DIR="normal", NOS_TARGET_DIR="target", CARGO_TARGET_DIR="host")
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                self.assertEqual((root / "full").read_text().splitlines(), ["normal", "target", "host"])
+                paths = (root / "build").read_text().splitlines()
+                self.assertTrue(all("net-settings-fault" in p for p in paths))
+                if fail == "build":
+                    self.assertFalse((root / "fault").exists())
+                else:
+                    self.assertEqual((root / "fault").read_text().splitlines(), paths)
 
     def test_scale_one_network_checks_join_before_packaging(self):
         # CI-HOSTED: exercise the Bash join and build isolation with fake exit codes only.

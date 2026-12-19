@@ -1155,23 +1155,33 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
-      - name: Refuse a settings write and show the older record (#1198 TEST profile)
+      - name: Recover settings after a full volume (product) and a failed COMMIT (TEST)
         if: ${{ success() && matrix.scale == 1 }}
         timeout-minutes: 12
-        # Own build tree, like relink. The settings service fails its first COMMIT;
-        # boot 1 must show the change as not saved and a cold boot 2 the older record.
+        # The fault build has its own output tree. Run the full-volume case
+        # on the product image and require both cold reopens before packaging.
         run: |
           set -eo pipefail
-          export CARGO_NET_OFFLINE=true
-          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-settings-fault"
-          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault"
-          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault-host"
-          python3 -B -u tools/build.py --kernel-feature test-window-session-net-settings-fault \
-            2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail-build.txt"
-          python3 -B -u tools/run_window_session_net.py --case settings-write-fail \
+          (
+            export CARGO_NET_OFFLINE=true
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-settings-fault"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault-host"
+            python3 -B -u tools/build.py --kernel-feature test-window-session-net-settings-fault \
+              2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail-build.txt"
+            python3 -B -u tools/run_window_session_net.py --case settings-write-fail \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail.txt"
+          ) &
+          fault_pid=$!
+          full_status=0
+          python3 -B -u tools/run_window_session_net.py --case settings-full --timeout 240 \
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-            2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail.txt"
+            2>&1 | tee "$CI_EVIDENCE_DIR/settings-full.txt" || full_status=$?
+          wait "$fault_pid"
+          exit "$full_status"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1353,6 +1363,7 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem16-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem2-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-unavailable-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-full-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
@@ -1370,8 +1381,13 @@ jobs:
             build/window-session-ci/normal/window-session-net-vgamem16-report.json
             build/window-session-ci/normal/window-session-net-vgamem2-report.json
             build/window-session-ci/normal/window-session-net-settings-unavailable-report.json
+            build/window-session-ci/normal/window-session-net-settings-full-report.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
+            build/window-session-ci/normal/run/*/serial.txt
+            build/window-session-ci/normal/run/*/stderr.txt
+            build/window-session-ci/normal/run/*/boot-1/serial.txt
+            build/window-session-ci/normal/run/*/boot-1/stderr.txt
             build/window-session-ci/net-resolve/manifest.json
             build/window-session-ci/net-resolve/window-session-net-resolve-report.json
             build/window-session-ci/net-resolve/run/*/serial.txt
