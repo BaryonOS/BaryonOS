@@ -216,6 +216,79 @@ fn a_refused_commit_leaves_the_stored_tree_and_queue_untouched() {
 }
 
 #[test]
+fn session_discard_clears_all_buffers_and_replaces_pending_announcements() {
+    let mut a = Buffers::new();
+    let mut b = Buffers::new();
+    for buffers in [&mut a, &mut b] {
+        // Even tails beyond the last snapshot may contain earlier session data.
+        buffers.scratch.fill(0x55);
+        buffers.committed.fill(0x55);
+        buffers.summaries.last_mut().unwrap().text = 1;
+    }
+    let mut trees = [a.tree(1), b.tree(2)];
+    let mut queue = Queue::new(1);
+    let mut status = node(2, 1, Role::Status);
+    status.live = Live::Polite;
+    status.label = "Saving";
+    let mut body = enc(&window_with(&[status]));
+    for tree in &mut trees {
+        send(tree, 1, &body, &mut queue).unwrap();
+    }
+    drain(&mut queue);
+    status.label = "Saved";
+    send(&mut trees[0], 2, &enc(&window_with(&[status])), &mut queue).unwrap();
+    assert!(matches!(queue.pending(), [Event::Announcement { .. }]));
+    body.push(0);
+    assert_eq!(
+        send(&mut trees[1], 2, &body, &mut queue),
+        Err(Error::Trailing)
+    );
+    trees[0].begin(3, CHUNK as u32 + 1).unwrap();
+    trees[0].chunk(3, 0, &[b'x'; CHUNK]).unwrap();
+
+    discard_session(&mut trees, &mut queue, 2);
+    assert_eq!(drain(&mut queue), [Event::Resync { epoch: 2 }]);
+    for tree in &trees {
+        assert!(tree.body().is_empty());
+        assert_eq!(tree.generation(), 0);
+    }
+    assert_eq!(trees[1].begin(2, 1), Err(Error::Stale));
+    for buffers in [a, b] {
+        assert!(buffers.scratch.iter().all(|&byte| byte == 0));
+        assert!(buffers.committed.iter().all(|&byte| byte == 0));
+        assert!(buffers.summaries.iter().all(|s| *s == Summary::default()));
+    }
+}
+
+#[test]
+fn session_discard_retires_partial_uploads_and_requires_a_newer_snapshot() {
+    let mut buffers = Buffers::new();
+    let mut trees = [buffers.tree(7)];
+    let mut queue = Queue::new(1);
+    let body = enc(&window_with(&[]));
+    send(&mut trees[0], 1, &body, &mut queue).unwrap();
+    trees[0].begin(4, CHUNK as u32 + 1).unwrap();
+    trees[0].chunk(4, 0, &[1; CHUNK]).unwrap();
+    discard_session(&mut trees, &mut queue, 2);
+    let tree = &mut trees[0];
+    assert_eq!(tree.chunk(4, CHUNK as u32, &[1]), Err(Error::Sequence));
+    assert_eq!(tree.commit(4, &mut [], &mut queue), Err(Error::Sequence));
+    for generation in 1..=4 {
+        assert_eq!(tree.begin(generation, 1), Err(Error::Stale));
+    }
+    assert_eq!(drain(&mut queue), [Event::Resync { epoch: 2 }]);
+    send(tree, 5, &body, &mut queue).unwrap();
+    assert_eq!(tree.body(), body);
+    assert_eq!(
+        drain(&mut queue),
+        [Event::Structure {
+            surface: 7,
+            generation: 5
+        }]
+    );
+}
+
+#[test]
 fn a_flood_from_one_surface_coalesces_and_leaves_other_surfaces_intact() {
     let mut first = Buffers::new();
     let mut second = Buffers::new();

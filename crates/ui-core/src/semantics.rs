@@ -598,7 +598,7 @@ pub fn decode<'a>(
 /// following the SUR1 chunk rules. A refused call changes no state.
 pub struct Assembler<'b> {
     buffer: &'b mut [u8],
-    committed: u64,
+    retired: u64,
     active: u64,
     length: usize,
     received: usize,
@@ -607,16 +607,24 @@ impl<'b> Assembler<'b> {
     pub fn new(buffer: &'b mut [u8]) -> Self {
         Self {
             buffer,
-            committed: 0,
+            retired: 0,
             active: 0,
             length: 0,
             received: 0,
         }
     }
+    /// Cancel any unfinished snapshot without allowing its generation to be replayed.
+    fn discard(&mut self) {
+        self.buffer.fill(0);
+        self.retired = self.retired.max(self.active);
+        self.active = 0;
+        self.length = 0;
+        self.received = 0;
+    }
     /// Starts `generation`; a newer generation replaces an unfinished one.
     pub fn begin(&mut self, generation: u64, byte_count: u32) -> Result<(), Error> {
         ensure(generation != 0, Error::Generation)?;
-        ensure(generation > self.committed, Error::Stale)?;
+        ensure(generation > self.retired, Error::Stale)?;
         ensure(generation > self.active, Error::Stale)?;
         let length = byte_count as usize;
         ensure(length != 0, Error::Size)?;
@@ -644,7 +652,7 @@ impl<'b> Assembler<'b> {
         ensure(self.active != 0, Error::Sequence)?;
         ensure(generation == self.active, Error::Stale)?;
         ensure(self.received == self.length, Error::Incomplete)?;
-        self.committed = generation;
+        self.retired = generation;
         self.active = 0;
         Ok(&self.buffer[..self.length])
     }

@@ -76,6 +76,7 @@ impl Queue {
         }
     }
     /// A new session epoch replaces every pending event with one `Resync`.
+    /// Use [`discard_session`] to also clear the stored snapshots.
     pub fn set_epoch(&mut self, epoch: u64) {
         self.epoch = epoch;
         self.resync();
@@ -208,6 +209,22 @@ pub struct SurfaceTree<'b> {
     generation: u64,
     summaries: &'b mut [Summary],
     count: usize,
+}
+
+/// Discard the session view at lock or an epoch change. The caller supplies
+/// every surface in the session and the new epoch from the trusted binding.
+/// A retained surface still requires a generation newer than any it began.
+/// This clears the supplied buffers only and makes no physical erasure guarantee.
+pub fn discard_session(trees: &mut [SurfaceTree<'_>], queue: &mut Queue, epoch: u64) {
+    for tree in trees {
+        tree.assembler.discard();
+        tree.committed.fill(0);
+        tree.summaries.fill(Summary::default());
+        tree.length = 0;
+        tree.generation = 0;
+        tree.count = 0;
+    }
+    queue.set_epoch(epoch);
 }
 
 impl<'b> SurfaceTree<'b> {
