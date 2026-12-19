@@ -26,20 +26,27 @@ pub fn bound(body: &[u8; SIZE], request_id: u64, entry: u64) -> Result<(), Statu
     checked_reply(body, Header::new(wire::BIND, request_id, 0, entry)).map(|_| ())
 }
 
-/// Case 43 keeps the two sealed entries and only binds lane 1.
-pub fn verify_info(body: &[u8; SIZE], request_id: u64, scope: u64, generation: u64) -> bool {
+/// The TEST profile pins the sealed entry count before and after binding lane 1.
+pub fn verify_info(
+    body: &[u8; SIZE],
+    request_id: u64,
+    scope: u64,
+    generation: u64,
+    entries: u32,
+) -> bool {
     let mut expected = Header::new(wire::INFO, request_id, 0, 0);
     expected.offset = destination_core::service::CATALOG_LEVEL;
     expected.length = wire::INFO_LENGTH as u32;
-    expected.count = 2;
+    expected.count = entries;
     expected.aux = wire::header(body).aux;
     let mut data = [0; wire::INFO_LENGTH];
     data[..16].copy_from_slice(&crate::TEST_ID);
     data[16..24].copy_from_slice(&scope.to_le_bytes());
     data[24..32].copy_from_slice(&generation.to_le_bytes());
-    scope
-        .checked_sub(expected.aux)
-        .is_some_and(|next| next >= destination_core::DATA_START + 2)
+    matches!(entries, 2 | 11)
+        && scope
+            .checked_sub(expected.aux)
+            .is_some_and(|next| next >= destination_core::DATA_START + u64::from(entries))
         && *body == wire::encode(&expected, &data)
 }
 

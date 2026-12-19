@@ -760,8 +760,8 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 50)
-        self.assertEqual(plan[-18:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        self.assertEqual(len(plan), 52)
+        self.assertEqual(plan[-20:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
                                       ("dest-format", None), ("dest-format-red", None),
                                       ("dest-format-revoke", None), ("dest-format-closed", None),
                                       ("dest-grant-once", None), ("dest-grant-once-red", None),
@@ -770,8 +770,9 @@ class Plan(unittest.TestCase):
                                       ("dest-export-badseal", "archive-export"),
                                       ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
                                       ("dest-corrupt", "dest-export-2"), ("dest-verify", "dest-export-2"),
-                                      ("dest-verify-corrupt", "dest-export-2")])
-        self.assertEqual(plan[-24:-18], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
+                                      ("dest-verify-corrupt", "dest-export-2"),
+                                      ("dest-full", "dest-export-2"), ("dest-full-verify", "dest-full")])
+        self.assertEqual(plan[-26:-20], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
                                      ("l2-corrupt", "l2-export"), ("l2-used", "l2-restore"),
                                      ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut")])
         directory, writer = {}, {}
@@ -791,7 +792,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(rv.FEATURE["dest-verify"], "test-volume-dest-verify")
         self.assertEqual(rv.FEATURE["dest-verify-corrupt"], rv.FEATURE["dest-verify"])
         self.assertIn("dest-verify-corrupt", rv.RED)
-        for case in ("dest-verify", "dest-verify-corrupt"):
+        for case in ("dest-verify", "dest-verify-corrupt", "dest-full-verify"):
             self.assertIn(case, rv.READ_ONLY)
             self.assertNotIn(case, rv.DISK1_READ_ONLY)  # The mount FLUSH must reach device 1.
         self.assertIn("dest-corrupt", rv.SOURCE_LOSS)

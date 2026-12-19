@@ -20,7 +20,8 @@ BASE_FEATURES = "destination-native/test-dest-id"
 LOSS_FEATURES = BASE_FEATURES + ",facility-loss-test"
 EXPORT_FEATURES = BASE_FEATURES + ",export-test"
 # One feature list per further dest-export stage.
-EXPORT_STAGE_FEATURES = tuple(EXPORT_FEATURES + f",export-{stage}" for stage in ("tail", "badseal", "second", "restore", "verify"))
+EXPORT_STAGE_FEATURES = tuple(EXPORT_FEATURES + f",export-{stage}" for stage in (
+    "tail", "badseal", "second", "restore", "verify", "full", "full-verify"))
 ACCEPTED = (BASE_FEATURES, LOSS_FEATURES, EXPORT_FEATURES, *EXPORT_STAGE_FEATURES)
 
 

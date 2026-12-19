@@ -25,6 +25,9 @@ export-second = ["export-test"]
 export-restore = ["export-second"]
 # Same mounted destination, with a verify-only grant and no volume binding.
 export-verify = ["export-second"]
+# N15 uses the mounted export and VERIFY lanes on the nearly full fixture.
+export-full = ["export-second"]
+export-full-verify = ["export-full", "export-verify"]
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }

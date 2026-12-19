@@ -436,6 +436,54 @@ class ExportSecond(unittest.TestCase):
         self.assertTrue(self.check(self.output(**{"DEST:IO:DATA_FIRST=": 16})))
 
 
+class Full(unittest.TestCase):
+    """N15: a refused APPEND may leave complete unsealed sectors, never a new catalog."""
+
+    def test_refusal_before_seal_keeps_prior_exports(self):
+        from test_volume_archive import encode
+        stage = ExportSecond()
+        stage.REFERENCE = encode([], [(0, b"A", 0, 0, 0, 1, b"a" * 65536),
+                                      (1, b"B", 0, 0, 0, 1, b"b" * 26000)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive.img"
+            path.write_bytes(stage.image(2))
+            before = fc.full_image(path, stage.REFERENCE)
+            self.assertEqual(path.read_bytes(), stage.image(2))
+            self.assertEqual(before, stage.image(11))
+            with self.assertRaises(ValueError):
+                fc.full_image(path, stage.REFERENCE[:-1])
+
+            # 44 free sectors fit 140 requests of 160 bytes: 43 complete
+            # sectors reach disk. Request 141 must fail without a write.
+            at = LO + 1996 * S
+            after = before[:at] + stage.REFERENCE[:43 * S] + before[at + 43 * S:]
+            path.write_bytes(after)
+            evidence = {
+                "DEST:CATALOG:SEQ=": 12, "DEST:ENTRIES=": 11, "DEST:NEXT_FREE=": 1996,
+                "DEST:DIALOG:ENTRIES=": 11, "DEST:DIALOG:NEXT_FREE=": 1996,
+                "DEST:IO:READS=": 64, "DEST:IO:WRITES=": 43, "DEST:IO:DATA_SECTORS=": 43,
+                "DEST:IO:DATA_FIRST=": 1996, "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 0xFD,
+                "DEST:IO:PORTAL_LANE_SENDS=": 142, "DEST:IO:PORTAL_REPLIES=": 142,
+                "DEST:IO:APPEND_FULL_REPLIES=": 1, "DEST:PORTAL:APPEND_STATUS=": (1 << 64) - 17,
+                "DEST:EXPORT:ENTRY=": None, "DEST:EXPORT:LENGTH=": None, "DEST:EXPORT:TRAILER=": None,
+            }
+
+            def check(code=33, **changes):
+                output = stage.output(**{**evidence, **changes}).replace("dest-export-2:PASS", "dest-full:PASS")
+                return fc.check_full(output, code, before, path, stage.REFERENCE)
+
+            self.assertEqual(check()["DEST:IO:APPEND_FULL_REPLIES="], 1)
+            with self.assertRaises(ValueError):
+                check(35)
+            for key, value in evidence.items():
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    check(**{key: 1 if value is None else value ^ 1})
+            for offset in (0, LO, LO + dd.COPY, LO + dd.AREA, at - S, at, at + 43 * S, len(after) - 1):
+                path.write_bytes(after[:offset] + bytes([after[offset] ^ 1]) + after[offset + 1:])
+                with self.subTest(offset=offset), self.assertRaises(ValueError):
+                    check()
+
+
 class Verify(unittest.TestCase):
     def test_exact_summary_from_entry_two_without_volume_access(self):
         from test_volume_archive import encode
