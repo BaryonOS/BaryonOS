@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "c72fea1811dfb8a416e0b72de467a675c58ed15a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sem1-session-discard",
+  "task": "U04 SEM1 session discard at the store boundary, part of #1309",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The store discards supplied snapshots and partial transfers, retains the generation floor and replaces pending events with one Resync. Host validation covers buffer contents and stale generation refusal. The existing native TEST assist smoke checks observer and retirement behaviour separately. Production wiring, grant enforcement at use, audio and braille shutdown, memory erasure before S3 and U04 acceptance remain open."
+}
