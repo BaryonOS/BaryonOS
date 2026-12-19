@@ -184,6 +184,20 @@ class MainTests(unittest.TestCase):
         del product["runs"][1]["sha256"]["boot_disk"]
         self.assertEqual(self.run_main({"a": good, "b": json.dumps(product)}, both)[0], 1)
 
+    def test_non_network_packages_require_their_own_reproduced_disk(self):
+        profile = report(kernel=K, loader=L, kernel_feature="native-window-session")
+        for run in profile["runs"]:
+            run["sha256"]["boot_disk"] = DISK
+        plain = json.dumps(profile)
+        both = [(host, package()) for host in ("a", "b") for _ in range(2)]
+        code, result = self.run_main({"a": plain, "b": plain}, both)
+        self.assertEqual(code, 0, result["errors"])
+        profile["kernel_feature"] = "native-window-session-apps"
+        self.assertEqual(self.run_main({"a": plain, "b": json.dumps(profile)}, both)[0], 1)
+        del profile["runs"][0]["sha256"]["boot_disk"]
+        missing = json.dumps(profile)
+        self.assertEqual(self.run_main({"a": missing, "b": missing}, both)[0], 1)
+
     def test_package_for_an_unreported_host_is_a_usage_error(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             repro_compare.main(["--expected-commit", COMMIT, "--package", "c=x", "a=y"])

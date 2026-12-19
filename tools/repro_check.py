@@ -15,8 +15,8 @@ Canonical runs default to that source's build/ directory. An explicit
 NOS_BUILD_DIR must be a physical absolute directory inside that source; native
 builders require both build output and Cargo targets to remain in their checkout.
 
-image_payload hashes the canonical ESP path/content-hash manifest. The ordinary
-network product also reconstructs the complete packaged GPT/FAT32 boot disk
+image_payload hashes the canonical ESP path/content-hash manifest. Each native
+profile also reconstructs the complete packaged GPT/FAT32 boot disk
 from the inspected build outputs, independently of the ZIP writer.
 """
 from __future__ import annotations
@@ -192,7 +192,7 @@ def artifacts(build: Path, target: Path, source: str, *,
         if (not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FIRMWARE_BYTES
                 or path != path.resolve(strict=True)):
             raise ValueError(f"{name} is not a bounded regular artifact")
-        if kernel_feature == "native-window-session-net":
+        if kernel_feature is not None:
             product[name] = path.read_bytes()
             hashes[name] = hashlib.sha256(product[name]).hexdigest()
         else:

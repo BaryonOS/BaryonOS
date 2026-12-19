@@ -7,7 +7,7 @@ passes only if every report passed its own two-build check, names the expected
 clean commit and the same source fingerprint, and every build on every host has
 the same kernel, loader and ESP payload digests.
 
-The ordinary network product also requires the complete GPT/FAT32 boot disk.
+Every native profile also requires the complete GPT/FAT32 boot disk.
 The hosted runners share one checkout path. This does not test path independence.
 
 With --package (records printed by tools/package_windows_qemu.py, two per host), it
@@ -36,8 +36,10 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
     errors: list[str] = []
     digests: dict[str, dict[str, str]] = {}
     fingerprints = set()
-    product = any(isinstance(r, dict) and r.get("kernel_feature") == "native-window-session-net"
-                  for r in reports.values())
+    profiles = [r.get("kernel_feature") for r in reports.values() if isinstance(r, dict)]
+    product = any(profile is not None for profile in profiles)
+    if product and not all(isinstance(p, str) and p and p == profiles[0] for p in profiles):
+        errors.append("native build profiles differ or are missing")
     artifacts = ARTIFACTS + ("boot_disk",) if product else ARTIFACTS
     if len(reports) < 2:
         errors.append("need reports from at least two hosts")
@@ -47,8 +49,6 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
             fingerprints.add(None)
             continue
         source = report.get("build_source") or {}
-        if product and report.get("kernel_feature") != "native-window-session-net":
-            errors.append(f"{host}: expected the network product profile")
         if report.get("passed") is not True:
             errors.append(f"{host}: same-host reproduction did not pass")
         if source.get("commit") != expected_commit:

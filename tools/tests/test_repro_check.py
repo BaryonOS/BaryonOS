@@ -321,6 +321,12 @@ class CanonicalSourceTests(unittest.TestCase):
                          [(self.source, "native-window-session-net")] * 2)
         self.assertNotEqual(self.calls[0][1], self.calls[1][1])
 
+    def test_plain_window_product_also_reconstructs_the_boot_disk(self):
+        report = self.compare(kernel_feature="native-window-session")
+        self.assertTrue(report["passed"])
+        expected = hashlib.sha256(repro.product_image(b"kernel", b"loader")).hexdigest()
+        self.assertEqual([run["sha256"].get("boot_disk") for run in report["runs"]], [expected, expected])
+
     def test_three_app_profile_requires_the_requested_kernel_on_both_builds(self):
         def substitute_second_build(build, target, **kwargs):
             if self.calls:
