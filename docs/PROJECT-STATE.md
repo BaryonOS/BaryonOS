@@ -11,6 +11,10 @@ FR-S03 still needs an authenticated user binding and isolation across account
 changes and restarts. A compositor connection alone cannot establish identity.
 The same session authority is needed for [#1309](https://github.com/BaryonOS/BaryonOS/issues/1309).
 
+For S09 and B05 keep [technical AI review and human audit evidence separate](decisions/ADR-SECURITY-REVIEW-PHASES-20261219.md).
+Both human reviews remain open. S09 production activation still requires
+all R8 conditions and a separate written owner decision.
+
 Resume affected work with the [privacy contract, §5.1](LOCAL-PRIVACY-CONTRACT.md#external-observability).
 It maps external recognition and linkability to existing domains, criteria
 and checks. [The decision](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md)
