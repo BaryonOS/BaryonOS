@@ -4,14 +4,14 @@
 One cold QEMU boot of a test-volume-search build on a blank disposable volume
 image. Both app slots run sdk/examples/search-volume's search-app over their
 own volume domain. A pass needs all of the following:
-- the full marker chain, ending in VOLUME:CASE:SEARCH:PASS, with no failure marker;
+- the full marker chain, including VOLUME:CASE:SEARCH:PASS and ending in M1:PASS, with no failure marker;
 - a raw QEMU exit of 33 and no timeout;
 - the after-image decoded by tools/volume_disk.py, in exactly the state the
   app flow leaves;
 - the report words of both slots equal to the values that the independent
   oracle (tests/test_search_oracle.py) recomputes from that image;
 - the negative-check mask complete, at least MIN_REQUESTS requests per slot,
-  and exactly the REJECTED_PROBES refusals per slot in SERVICE:REJECTED.
+  and a SERVICE:REJECTED total of REJECTED_PROBES times the domain count.
 
 It needs a test-volume-search build (kernel case 37, tools/build.py search
 override) and reuses the QEMU launcher of tools/run_settings.py (#436); without
@@ -39,14 +39,15 @@ MARKERS = BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", "VOLUME:CASE:SEARCH:PA
 TOKENS = ("alpha", "beta")  # own token of domain 0 and domain 1
 # Fixed query set of search-app, in its order; the last entry is the other domain's token.
 COMMON = ("notes", "final", "draft", "budget", "archive", "projects")
-ALL_NEGATIVES = (1 << 12) - 1
-# Per slot: foreign STAT and LIST (Access, N10) and the stale-revision RENAME
-# (Stale, N11); the only requests the service rejects.
-REJECTED_PROBES = 3
-# Lower bound, not an exact count: 6 forced operations (each one mutation plus
-# a LIST, 4 COLLECTION_STAT and a LIST), 3 uploads (BEGIN, APPEND, COMMIT),
-# rename, delete, stale rename and the foreign probes.
-MIN_REQUESTS = 48
+ITINERARIES = (b"Visit the lighthouse", b"Visit the waterfall")
+ITINERARY_IDS = tuple(d * volume_disk.PER_DOMAIN + 3 for d in range(volume_disk.DOMAINS))
+ALL_NEGATIVES = (1 << 16) - 1
+# Per slot: foreign STAT, LIST and SEARCH (Access), stale READ and RENAME.
+REJECTED_PROBES = 5
+# Eight rebuilds (six requests each), four uploads (three each), three
+# collection/meta writes, two renames, two deletes, foreign STAT and LIST,
+# four SEARCH requests and two READ requests.
+MIN_REQUESTS = 75
 WORDS = ("DOCS", "DIGEST", "RECOVERED_REVISION", "RECOVERED_COLLECTION", "RECOVERED_SECOND")
 MAX_TIMEOUT = 600
 
@@ -63,6 +64,7 @@ def expected_state(domain: int):
     objects[base] = (True, 2, f"{own} notes", 1)
     objects[base + 1] = (True, 2, f"{own} final", 0)
     objects[base + 2] = (False, 2, None, 0)
+    objects[ITINERARY_IDS[domain]] = (False, 2, None, 0)
     collections = {(domain, i): (False, 0, None) for i in range(1, volume_disk.COLLECTIONS + 1)}
     collections[(domain, 1)] = (True, 2, "Archive")
     return objects, collections
@@ -79,6 +81,11 @@ def check_state(image_view: dict) -> None:
                    item["collection"] if item["present"] else 0)
             if got != (present, revision, name, collection):
                 raise ValueError(f"object {obj} is {got}, expected {(present, revision, name, collection)}")
+        itinerary = ITINERARY_IDS[domain]
+        versions = image_view["objects"][itinerary]["versions"]
+        if [(v["revision"], v["name"], v["content_hex"]) for v in versions] != [
+                (1, "Itinerary", ITINERARIES[domain].hex())]:
+            raise ValueError(f"object {itinerary} has unexpected retained content")
         for item in image_view["collections"]:
             key = (item["domain"], item["index"])
             if key in collections:
@@ -94,7 +101,8 @@ def oracle_words(image_view: dict, domain: int) -> tuple[int, int, int, int]:
     records = [(o["object"], o["revision"], [o["versions"][0]["name"].encode(), labels.get(o["collection"], b"")])
                for o in image_view["objects"]
                if o["present"] and o["object"] // volume_disk.PER_DOMAIN == domain]
-    value, counts = oracle.FNV_OFFSET, []
+    itinerary = image_view["objects"][ITINERARY_IDS[domain]]["versions"][0]
+    value, counts = oracle.fnv(oracle.FNV_OFFSET, bytes.fromhex(itinerary["content_hex"])), []
     for text in queries(domain):
         hits = [(obj, rev) for obj, rev, fields in records if oracle.matches(fields, text)]
         counts.append(len(hits))
@@ -197,7 +205,10 @@ def main() -> int:
                   app=manifest.get("volume_docs"), before_sha256=before, after_sha256=sha256(image),
                   run_directory=str(run_dir), passed=False)
     try:
-        report.update(verdict(out, rc, timed_out, volume_disk.analyse(image.read_bytes())))
+        # Decode the two text documents verbatim. check_state verifies their
+        # retained bytes. All other objects still use the standard fixture.
+        view = volume_disk.analyse(image.read_bytes(), opaque=ITINERARY_IDS)
+        report.update(verdict(out, rc, timed_out, view))
         report["passed"] = source_hash() == frozen
         if not report["passed"]:
             raise ValueError("source changed during run")
