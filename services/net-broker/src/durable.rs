@@ -145,7 +145,7 @@ pub fn acknowledge(anchor: &mut impl FreshnessAnchor, next: &StoreState) -> Resu
         .map_err(Denied::Anchor)
 }
 
-/// A slot read, write or flush failed.
+/// A slot read, write or flush failed, or the bytes read back differed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MediaError;
 
@@ -189,8 +189,9 @@ pub enum CommitError {
     /// `load` may roll it forward: its outcome is unknown until then, unless a
     /// later successful commit supersedes it. Never report it as refused.
     Media(MediaError),
-    /// `next` is not on top of the accepted state, or `record` does not
-    /// authenticate to exactly `next`; nothing written.
+    /// The readback size differs from the record length, `next` is not on top
+    /// of the accepted state, or `record` does not authenticate to exactly
+    /// `next`. Nothing written.
     Rejected,
     /// A previous acknowledge failed, or the anchor no longer holds (or could
     /// not confirm) the accepted state; nothing written. `load` again before
@@ -296,7 +297,9 @@ impl Session {
     }
 
     /// Commit-then-advance into the slot that does not hold the anchored
-    /// store; that copy stays readable until the anchor has moved past it.
+    /// store. The previous copy stays readable until the anchor advances.
+    /// Supply one full slot as `record` and an equally sized readback buffer,
+    /// which can be reused from `load`.
     pub fn commit(
         &mut self,
         media: &mut impl SlotMedia,
@@ -304,11 +307,13 @@ impl Session {
         anchor: &mut impl FreshnessAnchor,
         record: &[u8],
         next: &StoreState,
+        readback: &mut [u8],
     ) -> Result<(), CommitError> {
         if self.reload {
             return Err(CommitError::Reload);
         }
-        if next.instance != self.state.instance
+        if readback.len() != record.len()
+            || next.instance != self.state.instance
             || next.prev != self.state.anchored()
             || verifier.open(record) != Some(*next)
         {
@@ -323,7 +328,11 @@ impl Session {
         media
             .write(slot, record)
             .and_then(|()| media.flush())
+            .and_then(|()| media.read(slot, readback))
             .map_err(CommitError::Media)?;
+        if readback != record {
+            return Err(CommitError::Media(MediaError));
+        }
         if let Err(denied) = acknowledge(anchor, next) {
             self.reload = true;
             return Err(CommitError::Denied(denied));
@@ -791,6 +800,7 @@ mod tests {
         budget: Option<usize>,
         unreadable: Option<usize>,
         fail_flush: bool,
+        corrupt_on_flush: Option<usize>,
     }
 
     impl Disk {
@@ -801,6 +811,7 @@ mod tests {
                 budget: None,
                 unreadable: None,
                 fail_flush: false,
+                corrupt_on_flush: None,
             }
         }
     }
@@ -829,15 +840,26 @@ mod tests {
 
         fn flush(&mut self) -> Result<(), MediaError> {
             if self.fail_flush {
-                Err(MediaError)
-            } else {
-                Ok(())
+                return Err(MediaError);
             }
+            if let Some(slot) = self.corrupt_on_flush.take() {
+                self.slots[slot][LEN - 1] ^= 1;
+            }
+            Ok(())
         }
     }
 
     fn boot(disk: &mut Disk, anchor: &mut Fake) -> Result<(Session, Startup), Denied> {
         load(disk, &mut Mac, anchor, &mut [0; LEN])
+    }
+
+    fn commit(
+        session: &mut Session,
+        disk: &mut Disk,
+        anchor: &mut Fake,
+        next: &StoreState,
+    ) -> Result<(), CommitError> {
+        session.commit(disk, &mut Mac, anchor, &record(next), next, &mut [0; LEN])
     }
 
     /// S0 rolled forward from genesis into slot 0, then S1 acknowledged in slot 1.
@@ -848,9 +870,7 @@ mod tests {
         let (mut session, how) = boot(&mut disk, &mut anchor).unwrap();
         assert_eq!((how, session.slot), (Startup::RolledForward, 0));
         let s1 = child(&s0, 2);
-        session
-            .commit(&mut disk, &mut Mac, &mut anchor, &record(&s1), &s1)
-            .unwrap();
+        commit(&mut session, &mut disk, &mut anchor, &s1).unwrap();
         assert_eq!(session.slot, 1);
         (disk, anchor, session, s0, s1)
     }
@@ -869,7 +889,7 @@ mod tests {
             disk.fail_flush = true;
             let pre = anchor.writes;
             assert_eq!(
-                session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2),
+                commit(&mut session, &mut disk, &mut anchor, &s2),
                 Err(CommitError::Media(MediaError)),
                 "cut {cut}"
             );
@@ -898,6 +918,60 @@ mod tests {
         }
     }
 
+    #[test]
+    fn wrong_readback_size_is_rejected_before_writing() {
+        let (mut disk, mut anchor, mut session, _, s1) = at_s1();
+        let s2 = child(&s1, 3);
+        let slots = disk.slots;
+        let writes = anchor.writes;
+        for size in [LEN - 1, LEN + 1] {
+            let buf = &mut [0; LEN + 1][..size];
+            assert_eq!(
+                session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2, buf),
+                Err(CommitError::Rejected)
+            );
+            assert_eq!((disk.slots, anchor.writes), (slots, writes));
+        }
+    }
+
+    #[test]
+    fn failed_readback_leaves_the_anchor_and_session_unchanged() {
+        let (mut disk, mut anchor, mut session, _, s1) = at_s1();
+        let s2 = child(&s1, 3);
+        let writes = anchor.writes;
+        disk.unreadable = Some(0);
+        assert_eq!(
+            commit(&mut session, &mut disk, &mut anchor, &s2),
+            Err(CommitError::Media(MediaError))
+        );
+        assert_eq!(
+            (anchor.writes, session.slot, session.state),
+            (writes, 1, s1)
+        );
+        disk.unreadable = None;
+        let (loaded, how) = boot(&mut disk, &mut anchor).unwrap();
+        assert_eq!((how, loaded.state), (Startup::RolledForward, s2));
+    }
+
+    #[test]
+    fn readback_detects_a_changed_last_byte_after_flush() {
+        let (mut disk, mut anchor, mut session, _, s1) = at_s1();
+        let s2 = child(&s1, 3);
+        let writes = anchor.writes;
+        disk.corrupt_on_flush = Some(0);
+        assert_eq!(
+            commit(&mut session, &mut disk, &mut anchor, &s2),
+            Err(CommitError::Media(MediaError))
+        );
+        assert_eq!(
+            (anchor.writes, session.slot, session.state),
+            (writes, 1, s1)
+        );
+        let (loaded, how) = boot(&mut disk, &mut anchor).unwrap();
+        assert_eq!((how, loaded.state), (Startup::Accept, s1));
+        assert_eq!(anchor.writes, writes);
+    }
+
     /// The M1 hostile extend over two slots: neither copy is revived.
     #[test]
     fn hostile_extend_denies_both_slots() {
@@ -916,7 +990,7 @@ mod tests {
         let s2 = child(&s1, 3);
         anchor.lose_next_response = true;
         assert_eq!(
-            session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2),
+            commit(&mut session, &mut disk, &mut anchor, &s2),
             Err(CommitError::Denied(Denied::Anchor(
                 AnchorError::Unavailable
             )))
@@ -924,16 +998,14 @@ mod tests {
         let s3 = child(&s1, 4);
         let slots = disk.slots;
         assert_eq!(
-            session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s3), &s3),
+            commit(&mut session, &mut disk, &mut anchor, &s3),
             Err(CommitError::Reload)
         );
         assert_eq!(disk.slots, slots, "anchored S2 overwritten");
         let (mut session, how) = boot(&mut disk, &mut anchor).unwrap();
         assert_eq!((how, session.slot, session.state), (Startup::Accept, 0, s2));
         let s3 = child(&s2, 4);
-        session
-            .commit(&mut disk, &mut Mac, &mut anchor, &record(&s3), &s3)
-            .unwrap();
+        commit(&mut session, &mut disk, &mut anchor, &s3).unwrap();
         assert_eq!(disk.slots[0], record(&s2), "previous copy kept");
     }
 
@@ -997,13 +1069,11 @@ mod tests {
         let (mut disk, mut anchor, mut first, _, s1) = at_s1();
         let (mut stale, _) = boot(&mut disk, &mut anchor).unwrap();
         let s2 = child(&s1, 3);
-        first
-            .commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2)
-            .unwrap();
+        commit(&mut first, &mut disk, &mut anchor, &s2).unwrap();
         let slots = disk.slots;
         let other = child(&s1, 4);
         assert_eq!(
-            stale.commit(&mut disk, &mut Mac, &mut anchor, &record(&other), &other),
+            commit(&mut stale, &mut disk, &mut anchor, &other),
             Err(CommitError::Reload)
         );
         assert_eq!(disk.slots, slots, "anchored S2 overwritten");
@@ -1018,7 +1088,7 @@ mod tests {
         let s2 = child(&s1, 3);
         disk.fail_flush = true;
         assert_eq!(
-            session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2),
+            commit(&mut session, &mut disk, &mut anchor, &s2),
             Err(CommitError::Media(MediaError))
         );
         let writes = anchor.writes;
@@ -1037,7 +1107,14 @@ mod tests {
             (record(&off_parent), off_parent),
         ] {
             assert_eq!(
-                session.commit(&mut disk, &mut Mac, &mut anchor, &bytes, &next),
+                session.commit(
+                    &mut disk,
+                    &mut Mac,
+                    &mut anchor,
+                    &bytes,
+                    &next,
+                    &mut [0; LEN]
+                ),
                 Err(CommitError::Rejected)
             );
         }
