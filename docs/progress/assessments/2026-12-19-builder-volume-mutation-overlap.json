@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "f6ca77eafd5a4684e6a9a3975ead2642f248d929",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-mutation-overlap",
+  "task": "#494 \u2014 shorten the M6e mutation check without reducing coverage",
+  "previous_score": 49,
+  "summary": "Two isolated suite copies preserve both baselines, all 103 ordered outcomes and the test-input hashes. One local comparison took 204.62 s serial and 130.16 s overlapped. A second comparison including the current portal and latch cases preserved all results. These are local runner measurements. Hosted savings and product acceptance are unverified. No score change."
+}
