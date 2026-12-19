@@ -8,6 +8,8 @@ pub const HEAP_BASE: u64 = 0x6000_0000;
 pub const INITIAL_HEAP_BYTES: u64 = 65536;
 /// Existing process quota includes text, data, stack and heap together.
 pub const MAX_PROCESS_PAGES: u64 = 2048;
+/// Maximum atomic heap growth per syscall; larger SDK requests use chunks.
+pub const MAX_HEAP_GROW_PAGES: u64 = 64;
 pub const HEAP_LIMIT: u64 = HEAP_BASE + MAX_PROCESS_PAGES * PAGE_BYTES;
 /// ABI1.7 physical-frame exhaustion; -9 retains its existing Closed meaning.
 pub const OUT_OF_MEMORY: i64 = -16;
@@ -20,6 +22,21 @@ pub const OUT_OF_MEMORY: i64 = -16;
 pub struct OwnedHeapPages {
     base: u64,
     pages: u64,
+}
+
+/// A chunked request failed after `mapped_pages` had already committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeapGrowthError {
+    error: Error,
+    mapped_pages: u64,
+}
+impl HeapGrowthError {
+    pub const fn error(self) -> Error {
+        self.error
+    }
+    pub const fn mapped_pages(self) -> u64 {
+        self.mapped_pages
+    }
 }
 impl OwnedHeapPages {
     pub const fn base_address(&self) -> u64 {
@@ -51,9 +68,59 @@ pub(crate) fn decode_growth(base: u64, pages: u64) -> Result<OwnedHeapPages, Err
     Ok(OwnedHeapPages { base, pages })
 }
 
+#[cfg_attr(not(all(target_arch = "x86_64", target_os = "none")), allow(dead_code))]
+pub(crate) fn grow_chunked(
+    pages: u64,
+    mut grow: impl FnMut(u64) -> Result<OwnedHeapPages, Error>,
+    mut yield_now: impl FnMut() -> Result<(), Error>,
+) -> Result<OwnedHeapPages, HeapGrowthError> {
+    if pages == 0 || pages <= MAX_HEAP_GROW_PAGES || pages >= MAX_PROCESS_PAGES {
+        return grow(pages).map_err(|error| HeapGrowthError {
+            error,
+            mapped_pages: 0,
+        });
+    }
+    let mut base = 0;
+    let mut mapped_pages = 0;
+    while mapped_pages < pages {
+        let chunk = (pages - mapped_pages).min(MAX_HEAP_GROW_PAGES);
+        let part = grow(chunk).map_err(|error| HeapGrowthError {
+            error,
+            mapped_pages,
+        })?;
+        if mapped_pages == 0 {
+            base = part.base_address();
+        }
+        let expected = base
+            .checked_add(mapped_pages * PAGE_BYTES)
+            .ok_or(HeapGrowthError {
+                error: Error::InvalidReturn,
+                mapped_pages: mapped_pages + chunk,
+            })?;
+        if part.base_address() != expected || part.page_count() != chunk {
+            return Err(HeapGrowthError {
+                error: Error::InvalidReturn,
+                mapped_pages: mapped_pages + chunk,
+            });
+        }
+        mapped_pages += chunk;
+        if mapped_pages < pages {
+            yield_now().map_err(|error| HeapGrowthError {
+                error,
+                mapped_pages,
+            })?;
+        }
+    }
+    decode_growth(base, pages).map_err(|error| HeapGrowthError {
+        error,
+        mapped_pages,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    extern crate std;
     #[test]
     fn fresh_suffix_geometry_and_raw_access_are_preserved() {
         let block = decode_growth(HEAP_BASE + INITIAL_HEAP_BYTES, 33).unwrap();
@@ -93,5 +160,52 @@ mod tests {
             crate::decode_return(OUT_OF_MEMORY, 0),
             Err(Error::Kernel(OUT_OF_MEMORY))
         );
+    }
+
+    #[test]
+    fn large_growth_is_bounded_and_yields_between_atomic_chunks() {
+        let mut next = HEAP_BASE + INITIAL_HEAP_BYTES;
+        let mut requests = std::vec::Vec::new();
+        let mut yields = 0;
+        let block = grow_chunked(
+            129,
+            |pages| {
+                requests.push(pages);
+                let block = decode_growth(next, pages).unwrap();
+                next += pages * PAGE_BYTES;
+                Ok(block)
+            },
+            || {
+                yields += 1;
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(requests, [64, 64, 1]);
+        assert_eq!(yields, 2);
+        assert_eq!(block.base_address(), HEAP_BASE + INITIAL_HEAP_BYTES);
+        assert_eq!(block.page_count(), 129);
+    }
+
+    #[test]
+    fn chunk_failure_reports_the_committed_prefix() {
+        let mut next = HEAP_BASE + INITIAL_HEAP_BYTES;
+        let mut calls = 0;
+        let error = grow_chunked(
+            129,
+            |pages| {
+                calls += 1;
+                if calls == 3 {
+                    return Err(Error::Kernel(OUT_OF_MEMORY));
+                }
+                let block = decode_growth(next, pages).unwrap();
+                next += pages * PAGE_BYTES;
+                Ok(block)
+            },
+            || Ok(()),
+        )
+        .unwrap_err();
+        assert_eq!(error.error(), Error::Kernel(OUT_OF_MEMORY));
+        assert_eq!(error.mapped_pages(), 128);
     }
 }
