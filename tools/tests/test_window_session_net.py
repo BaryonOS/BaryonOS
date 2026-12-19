@@ -448,6 +448,102 @@ class ProductCases(unittest.TestCase):
 
 
 
+class TimedLinkCases(unittest.TestCase):
+    """Host clock and transcript fixtures only. No duration evidence."""
+
+    @staticmethod
+    def trace(cycles):
+        serial = [MANIFESTS, SERVED, STARTING]
+        evidence = control([False, True] * cycles)
+        for i in range(2 * cycles + 1):
+            event = EVENT % (b"DOWN" if i % 2 else b"UP", i + 1)
+            serial.extend((event, event.replace(b"EVENT", b"QUERY")))
+            if i % 2:
+                serial.append(record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=i // 2 + 1, WITHDRAWALS=i // 2 + 1))
+            else:
+                serial.append(record(LEASES=i // 2 + 1, WITHDRAWALS=i // 2))
+            if i < 2 * cycles:
+                evidence["actions"].append({"up": bool(i % 2), "completed_s": 5.0 + i // 2 * 1800 + i % 2 * 60})
+        return b"".join(serial), evidence
+
+    def test_pilot_cannot_count_as_cadence_and_needs_both_service_observations(self):
+        serial, evidence = self.trace(1)
+        case = "product-link-outage"
+        self.assertEqual(runner.evaluate_product(case, serial, evidence), (True, None))
+        self.assertFalse(runner.evaluate_product("product-link-cadence", serial, evidence)[0])
+        for bad in (serial.replace(b"NETLINK:QUERY:DOWN", b"ignored"),
+                    serial.replace(WITHDRAWN, b"").replace(RELEASED, WITHDRAWN + RELEASED),
+                    serial + b"WINDOW:RESTART_GENERATION:00000000000000000002\n",
+                    serial + STARTING, serial + b"NET:MANIFEST:PASS\n"):
+            self.assertFalse(runner.evaluate_product(case, bad, evidence)[0])
+        for when in (64.999, 66.001, float("nan"), True):
+            evidence["actions"][1]["completed_s"] = when
+            self.assertFalse(runner.evaluate_product(case, serial, evidence)[0])
+
+    def test_513_slots_need_each_released_lease_and_the_elapsed_schedule(self):
+        case = "product-link-cadence"
+        serial, evidence = self.trace(513)
+        self.assertEqual(runner.evaluate_product(case, serial, evidence), (True, None))
+        self.assertFalse(runner.evaluate_product(case, *self.trace(512))[0])
+        self.assertFalse(runner.evaluate_product(case, serial.replace(RELEASED, b""), evidence)[0])
+        self.assertFalse(runner.evaluate_product(case, serial.replace(WITHDRAWN, STARTING), evidence)[0])
+        for when in (1804.999, 1806.001):
+            evidence["actions"][2]["completed_s"] = when
+            evidence["actions"][3]["completed_s"] = when + 60
+            self.assertFalse(runner.evaluate_product(case, serial, evidence)[0])
+
+    def test_real_time_hook_waits_for_status_and_slot_without_catching_up(self):
+        with patch.object(runner.time, "monotonic", return_value=0.0) as clock:
+            with self.assertRaisesRegex(ValueError, "insufficient time"):
+                runner.TimedLinkHandshake(Path("."), 240, 513)(STARTING, None)
+            hook = runner.TimedLinkHandshake(Path("."), 4000, 2)
+            hook.toggle = lambda up, _: hook.actions.append(up)
+            hook(STARTING, None)
+            self.assertEqual(hook.actions, [])
+            hook(record(), None)
+            clock.return_value = 59.999
+            hook(record() + WITHDRAWN, None)
+            clock.return_value = 60.0
+            hook(record(), None)
+            self.assertEqual(hook.actions, [False])
+            hook(record() + WITHDRAWN, None)
+            clock.return_value = 1799.999
+            hook(CYCLE, None)
+            clock.return_value = 1800.0
+            hook(record() + WITHDRAWN, None)
+            self.assertEqual(hook.actions, [False, True])
+            hook(CYCLE, None)
+            self.assertEqual(hook.actions, [False, True, False])
+            clock.return_value = 1861.001
+            with self.assertRaisesRegex(ValueError, "missed"):
+                hook(CYCLE, None)
+
+    def test_timed_reader_skips_only_complete_numeric_resource_lines(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner, "SERIAL_LIMIT", 64):
+            path = Path(temporary) / "serial.txt"
+            sample = b"RES:1000:45405:20131:0:1:2:16\n"
+            fail = b"RES:1000:45405:20131:0:1:2:FAIL\n"
+            path.write_bytes(sample * 3 + sample[:8])
+            read = runner.TimedSerial()
+            self.assertEqual(read(path), sample[:8])
+            with path.open("ab") as stream:
+                stream.write(sample[8:] + fail)
+            self.assertEqual(read(path), fail)
+            self.assertEqual(runner.TimedSerial()(path), fail)
+            with (patch.object(runner.TimedSerial, "raw_limit", path.stat().st_size - 1),
+                  self.assertRaisesRegex(ValueError, "oversized")):
+                runner.TimedSerial()(path)
+            with self.assertRaises(ValueError):
+                runner.serial_head(path)
+            with path.open("ab") as stream:
+                stream.write(b"x" * 65)
+            with self.assertRaises(ValueError):
+                read(path)
+            path.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                read(path)
+
+
 class ProductSettleLifecycle(unittest.TestCase):
     """Fake-clock/process tests of the host verdict, never guest evidence."""
 

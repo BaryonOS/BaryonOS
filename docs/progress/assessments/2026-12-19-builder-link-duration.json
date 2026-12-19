@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "f0266fa163973e5fcc2bb1c3a726ad9f39ddca68",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/link-duration",
+  "task": "FR-N01 / FR-R02, #1043: time product link outages and prove recovery from DHCP withdrawal on the VM-FR shape.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. One 60.044 s QMP outage recovered a new lease on the native apps image under KVM without a restart. The runner rejected this pilot as evidence for the 513-cycle schedule. That schedule, the full release workload, scheduled reboots and hardware remain unverified."
+}
