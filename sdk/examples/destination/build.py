@@ -19,8 +19,8 @@ from common import environment as toolchain_environment
 BASE_FEATURES = "destination-native/test-dest-id"
 LOSS_FEATURES = BASE_FEATURES + ",facility-loss-test"
 EXPORT_FEATURES = BASE_FEATURES + ",export-test"
-# One feature list per further dest-export stage (tail, badseal, second export).
-EXPORT_STAGE_FEATURES = tuple(EXPORT_FEATURES + f",export-{stage}" for stage in ("tail", "badseal", "second"))
+# One feature list per further dest-export stage (tail, badseal, second export, restore).
+EXPORT_STAGE_FEATURES = tuple(EXPORT_FEATURES + f",export-{stage}" for stage in ("tail", "badseal", "second", "restore"))
 ACCEPTED = (BASE_FEATURES, LOSS_FEATURES, EXPORT_FEATURES, *EXPORT_STAGE_FEATURES)
 
 

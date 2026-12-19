@@ -27,9 +27,19 @@ pub trait Lane {
 /// The dialog's BIND of `lane` for an export under `generation` (2.3, 4.3);
 /// on the control lane, epoch 0.
 pub fn bind(request_id: u64, lane: u32, generation: u64) -> [u8; SIZE] {
-    let mut header = Header::new(wire::BIND, request_id, 0, 0);
+    bind_request(request_id, lane, generation, wire::BIND_EXPORT, 0)
+}
+
+pub(crate) fn bind_request(
+    request_id: u64,
+    lane: u32,
+    generation: u64,
+    kind: u32,
+    entry: u64,
+) -> [u8; SIZE] {
+    let mut header = Header::new(wire::BIND, request_id, 0, entry);
     header.count = lane;
-    header.name_length = wire::BIND_EXPORT;
+    header.name_length = kind;
     header.aux = generation;
     header.length = ID as u32;
     wire::encode(&header, &TEST_ID)
@@ -37,15 +47,26 @@ pub fn bind(request_id: u64, lane: u32, generation: u64) -> [u8; SIZE] {
 
 /// `Ok` iff `body` is the `Ok` reply to [`bind`] with the same request ID.
 pub fn bound(body: &[u8; SIZE], request_id: u64) -> Result<(), Status> {
+    checked_reply(body, Header::new(wire::BIND, request_id, 0, 0)).map(|_| ())
+}
+
+pub(crate) fn checked_reply(body: &[u8; SIZE], request: Header) -> Result<Header, Status> {
     let h = wire::header(body);
     if u16::from_le_bytes([body[0], body[1]]) != wire::VERSION
-        || h.operation != wire::BIND
-        || h.request_id != request_id
-        || h.epoch != 0
+        || body[4..8] != [0; 4]
+        || h.operation != request.operation
+        || h.request_id != request.request_id
+        || h.epoch != request.epoch
+        || (request.operation != wire::CREATE && h.entry != request.entry)
+        || (request.operation == wire::BIND && h.status == 0 && h != request)
+        || h.length as usize > DATA
+        || body[SIZE - DATA + h.length as usize..]
+            .iter()
+            .any(|b| *b != 0)
     {
         return Err(Status::Protocol);
     }
-    status(h.status)
+    status(h.status).map(|()| h)
 }
 
 /// `Ok` for status 0; otherwise the service's own status, or `Protocol` for
@@ -186,23 +207,10 @@ impl<L: Lane> Upload<L> {
         self.request_id += 1;
         header.request_id = self.request_id;
         let request = wire::encode(&header, data);
-        let result = self.lane.call(&request).and_then(|body| {
-            let h = wire::header(&body);
-            let entry = if header.operation == wire::CREATE {
-                h.entry
-            } else {
-                header.entry
-            };
-            if u16::from_le_bytes([body[0], body[1]]) != wire::VERSION
-                || h.operation != header.operation
-                || h.request_id != header.request_id
-                || h.epoch != header.epoch
-                || h.entry != entry
-            {
-                return Err(Status::Protocol);
-            }
-            status(h.status).map(|()| h)
-        });
+        let result = self
+            .lane
+            .call(&request)
+            .and_then(|body| checked_reply(&body, header));
         // A failed exchange latches: no later request on this upload.
         self.failed = result.is_err();
         result

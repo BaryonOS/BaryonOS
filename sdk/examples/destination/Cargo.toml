@@ -13,7 +13,7 @@ publish = false
 native = []
 # Only the two opt-in facility-loss profiles may build the negative dialog.
 facility-loss-test = []
-# Only the two dest-export profiles may build the exporting dialog.
+# Only the opt-in transfer profiles build the portal.
 export-test = []
 # Each only for its own dest-export stage: the UNBIND/revoke tail with the
 # portal's ring-3 refusal probes, an altered upload that SEAL must refuse, and
@@ -21,6 +21,8 @@ export-test = []
 export-tail = ["export-test"]
 export-badseal = ["export-test"]
 export-second = ["export-test"]
+# Same no-FORMAT dialog, now selecting the second sealed entry for restore.
+export-restore = ["export-second"]
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }

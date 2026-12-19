@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! S09 R5 test-only export portal of kernel case 39 (`dest-export`,
+//! S09 R5 test-only transfer portal of kernel case 39 (`dest-export`,
 //! S09-DESTINATION-SERVICE.md 4.3, 7): receives SEND on operation lane 1
 //! from the dialog, exports volume domain 0 with `volume_core::archive::export`
 //! through its read-only volume binding (4.1/4.2), and uploads the stream as
@@ -14,6 +14,8 @@
 //! destination service PID, 176 volume service PID. Report words: 600 entry,
 //! 608 length, 616 trailer FNV, 648 failure (0 none); 40 status 1 on a pass,
 //! 2 on a failure, so the kernel fails the run.
+//! Case 42 instead reads sealed entry 2, verifies and restores it to a new
+//! volume. Words 608 and 616 report restored and conflicting slot masks.
 //!
 //! `export-tail` (case 40) keeps the portal for the UNBIND and revoke tail and
 //! adds its own refusal probes (see `tail`); report word 656 is their count.
@@ -27,10 +29,13 @@ compile_error!("dest-portal is only for the Baryon OS x86_64-unknown-none target
 mod support;
 
 use destination_core::{wire::SIZE, Status as DestStatus};
-use destination_native::export::{Lane, Upload, GENERATION};
+#[cfg(not(feature = "export-restore"))]
+use destination_native::export::Upload;
+use destination_native::export::{Lane, GENERATION};
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, Rights, SendEndpoint};
+#[cfg(not(feature = "export-restore"))]
+use volume_core::archive::{self, Sink};
 use volume_core::{
-    archive::{self, Sink},
     client::{Client, Transport},
     wire, Status,
 };
@@ -38,6 +43,7 @@ use volume_core::{
 const POLL_LIMIT: usize = 2_000_000;
 /// The destination wire tag of the service and the dialog.
 const TAG: u64 = 1;
+#[cfg(not(feature = "export-restore"))]
 const LABEL: &[u8] = b"dest-export";
 
 fn handle(raw: u64) -> Handle {
@@ -157,6 +163,7 @@ impl Transport for Volume {
 }
 
 /// The archive stream into the entry; the first destination failure is kept.
+#[cfg(not(feature = "export-restore"))]
 struct Entry {
     upload: Upload<DestLane>,
     error: Option<DestStatus>,
@@ -165,6 +172,7 @@ struct Entry {
     offset: u64,
 }
 
+#[cfg(not(feature = "export-restore"))]
 impl Sink for Entry {
     fn put(&mut self, bytes: &[u8]) -> Result<(), Status> {
         #[cfg(feature = "export-badseal")]
@@ -232,52 +240,112 @@ pub extern "C" fn _start() -> ! {
             fail(14)
         }
     };
-    #[cfg(feature = "export-tail")]
-    let mut probes = tail::before(dest_reply, hand, &volume, lane);
-    let upload = Upload::create(
+    #[cfg(feature = "export-restore")]
+    restore(
         DestLane {
             send: lane,
             receive: dest_reply,
             service,
         },
-        GENERATION,
-        LABEL,
-    )
-    .unwrap_or_else(|status| fail(code(100, status)));
-    let mut entry = Entry {
-        upload,
-        error: None,
-        #[cfg(feature = "export-badseal")]
-        offset: 0,
-    };
-    let mut client = Client::new(volume, support::word(32), 1);
-    if let Err(status) = archive::export(&mut client, 0, &mut entry) {
-        match entry.error {
-            Some(refused) => fail(code(200, refused)),
-            // No append was refused: the volume side failed, so report it as such.
-            None => fail(400 + (-(status as i32)) as u64),
-        }
-    }
-    let sealed = entry
-        .upload
-        .seal()
-        .unwrap_or_else(|status| fail(code(300, status)));
-    support::put(600, sealed.entry);
-    support::put(608, sealed.length);
-    support::put(616, sealed.trailer);
-    #[cfg(feature = "export-tail")]
+        volume,
+    );
+    #[cfg(not(feature = "export-restore"))]
     {
-        let mut lane = DestLane {
-            send: lane,
-            receive: dest_reply,
-            service,
+        #[cfg(feature = "export-tail")]
+        let mut probes = tail::before(dest_reply, hand, &volume, lane);
+        let upload = Upload::create(
+            DestLane {
+                send: lane,
+                receive: dest_reply,
+                service,
+            },
+            GENERATION,
+            LABEL,
+        )
+        .unwrap_or_else(|status| fail(code(100, status)));
+        let mut entry = Entry {
+            upload,
+            error: None,
+            #[cfg(feature = "export-badseal")]
+            offset: 0,
         };
-        probes += tail::after(&mut lane, &sealed);
-        support::put(656, probes);
+        let mut client = Client::new(volume, support::word(32), 1);
+        if let Err(status) = archive::export(&mut client, 0, &mut entry) {
+            match entry.error {
+                Some(refused) => fail(code(200, refused)),
+                // No append was refused: the volume side failed, so report it as such.
+                None => fail(400 + (-(status as i32)) as u64),
+            }
+        }
+        let sealed = entry
+            .upload
+            .seal()
+            .unwrap_or_else(|status| fail(code(300, status)));
+        support::put(600, sealed.entry);
+        support::put(608, sealed.length);
+        support::put(616, sealed.trailer);
+        #[cfg(feature = "export-tail")]
+        {
+            let mut lane = DestLane {
+                send: lane,
+                receive: dest_reply,
+                service,
+            };
+            probes += tail::after(&mut lane, &sealed);
+            support::put(656, probes);
+        }
     }
     support::put(648, 0);
     support::put(40, 1);
     native::exit(0)
+}
+
+#[cfg(feature = "export-restore")]
+fn restore(mut lane: DestLane, volume: Volume) {
+    use destination_core::wire::{self, Header};
+    use destination_native::restore::{restore, Error};
+    use volume_core::{archive, CHUNK, COLLECTIONS, MAX_LENGTH, PER_DOMAIN, QUOTA};
+
+    // Both entries exist. The lane for entry 2 must return no bytes for
+    // entry 1 and must not consume ID 1, which LIST will use next.
+    let mut probe = Header::new(wire::READ, 1, GENERATION, 1);
+    probe.aux = 1;
+    let reply = lane
+        .call(&wire::encode(&probe, &[]))
+        .unwrap_or_else(|status| fail(code(500, status)));
+    probe.aux = 0;
+    probe.status = DestStatus::Access as i32;
+    if reply != wire::encode(&probe, &[]) {
+        fail(501);
+    }
+
+    // One v1 domain, bounded by the source volume's live chunk quota.
+    const CAPACITY: usize = archive::HEADER
+        + COLLECTIONS * archive::COLLECTION_RECORD
+        + PER_DOMAIN * archive::OBJECT_RECORD
+        + QUOTA * CHUNK
+        + archive::TRAILER;
+    let mut client = Client::new(volume, support::word(32), 1);
+    let report = restore(
+        &mut lane,
+        GENERATION,
+        2,
+        &mut [0; CAPACITY],
+        &mut [0; MAX_LENGTH],
+        &mut client,
+        0,
+    )
+    .unwrap_or_else(|error| match error {
+        Error::Destination(status) => fail(code(600, status)),
+        Error::Verify(status) => fail(700 + (-(status as i32)) as u64),
+        Error::Restore(status, _) => fail(800 + (-(status as i32)) as u64),
+    });
+    support::put(600, 2);
+    support::put(608, u64::from(report.restored));
+    support::put(616, u64::from(report.conflicts));
+    if report.restored == 0 || report.conflicts | report.bare | report.uncollected != 0 {
+        fail(900);
+    }
 }
 
 /// Case 40 (S09-DESTINATION-SERVICE.md 4.3, 7): refusals the portal must

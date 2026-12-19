@@ -3,6 +3,7 @@ killing mutation of S09-R5-DEST-FORMAT.md section 7 must fail it."""
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -309,7 +310,6 @@ class Export(unittest.TestCase):
 
     def test_the_command_line_judges_the_export_case(self):
         import subprocess
-        import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name, data in (("before", blank()), ("after", self.image()), ("reference", self.REFERENCE),
@@ -429,6 +429,54 @@ class ExportSecond(unittest.TestCase):
 
     def test_the_data_run_start_is_pinned(self):
         self.assertTrue(self.check(self.output(**{"DEST:IO:DATA_FIRST=": 16})))
+
+
+class Restore(unittest.TestCase):
+    """R5 must read entry 2 with no destination write, including a write of identical data."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.after = Path(tmp.name) / "archive.img"
+        stage = ExportSecond()
+        self.second = b"!" + stage.REFERENCE[1:]
+        self.before = stage.image(2, self.second)
+        self.after.write_bytes(self.before)
+        # 1000 bytes in seven READs. One crosses sector 512, so eight sector reads after mount.
+        self.output = stage.output(**{
+            "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:VOLUME:BLOCK=": 97,
+            "DEST:IO:READS=": 96, "DEST:IO:WRITES=": 0, "DEST:IO:FLUSHES=": 1,
+            "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:DATA_FIRST=": None,
+            "DEST:IO:ORDER=": 15, "DEST:IO:ORDER2=": 0, "DEST:DENIALS=": 1,
+            "DEST:IO:PORTAL_ACCESS_REPLIES=": 1, "DEST:RESTORE:ENTRY=": 2,
+            "DEST:RESTORE:RESTORED=": 4, "DEST:RESTORE:CONFLICTS=": 0,
+            "DEST:EXPORT:ENTRY=": None, "DEST:EXPORT:LENGTH=": None, "DEST:EXPORT:TRAILER=": None,
+        }).replace("dest-export-2:PASS", "dest-restore:PASS")
+
+    def test_only_second_extent_and_exact_evidence(self):
+        self.assertEqual(fc.check_restore(self.output, 33, self.before, self.after)[1], self.second)
+        with self.assertRaisesRegex(ValueError, "raw exit"):
+            fc.check_restore(self.output, 35, self.before, self.after)
+        for line in self.output.splitlines():
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "duplicate evidence"):
+                fc.check_restore(self.output + "\n" + line, 33, self.before, self.after)
+        for key in ("IO:WRITES", "IO:READS", "DENIALS", "IO:PORTAL_ACCESS_REPLIES", "RESTORE:ENTRY",
+                    "RESTORE:CONFLICTS", "HANDLES:SERVICE:BLOCK", "HANDLES:VOLUME:BLOCK", "NEXT_FREE"):
+            wrong = self.output.replace(f"DEST:{key}=", f"DEST:{key}=9")
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                fc.check_restore(wrong, 33, self.before, self.after)
+
+    def test_catalog_extents_and_canaries_unchanged(self):
+        for index in (0, LO, LO + dd.AREA, LO + dd.AREA + 2 * S, -1):
+            damaged = bytearray(self.before)
+            damaged[index] ^= 1
+            self.after.write_bytes(damaged)
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "changed destination"):
+                fc.check_restore(self.output, 33, self.before, self.after)
+        for invalid in (ExportSecond().image(1), formatted(), self.before[:-1]):
+            self.after.write_bytes(invalid)
+            with self.assertRaises(ValueError):
+                fc.check_restore(self.output, 33, invalid, self.after)
 
 
 class Badseal(unittest.TestCase):

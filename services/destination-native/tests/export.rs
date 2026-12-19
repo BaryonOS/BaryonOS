@@ -1,4 +1,4 @@
-//! Host rehearsal of the `dest-export` stage (S09-DESTINATION-SERVICE.md 4.3,
+//! Host rehearsal of `dest-export` and `dest-restore` (S09-DESTINATION-SERVICE.md 4.3,
 //! 7): the dialog formats and binds lane 1, the portal uploads a real v1
 //! archive with CREATE, APPEND and SEAL, and SEAL runs the production
 //! verifier. Real destination core on a RAM disk; no kernel, no QEMU.
@@ -14,12 +14,13 @@ use destination_core::{
 use destination_native::{
     dialog::Script,
     export::{bind, bound, Lane, Upload, GENERATION, LANE},
+    restore::{self, Error},
     TestId,
 };
 use volume_core::{
     archive::{self, Sink},
     client::{Client, Transport},
-    service::Service as Volume,
+    service::{Binding, Service as Volume},
     table::Table,
     wire as vwire, Disk, MAX_LENGTH, SECTOR as VSECTOR, VOLUME_SECTORS,
 };
@@ -345,4 +346,212 @@ fn a_label_of_exactly_one_request_is_encoded() {
     let label = [b'a'; wire::DATA];
     let upload = Upload::create(Echo, GENERATION, &label).unwrap();
     assert_eq!(upload.entry(), 1);
+}
+
+const GRANT: u64 = 9;
+const ENTRY: u64 = 2;
+
+/// Two exports on successive boots, then a fresh restore lane for entry 2.
+fn restore_fixture() -> (Harness, Vec<u8>) {
+    let bytes = real_archive();
+    let mut h = Harness::new();
+    h.dialog();
+    assert_eq!(upload(&mut h, PORTAL, &bytes), Ok(1));
+    h.service = Service::boot(SCOPE, PORTAL, &mut h.disk);
+    let reply = h
+        .handle(wire::CONTROL, DIALOG, &bind(1, LANE, GENERATION))
+        .unwrap();
+    bound(&reply, 1).unwrap();
+    assert_eq!(upload(&mut h, PORTAL, &bytes), Ok(ENTRY));
+    h.service = Service::boot(SCOPE, PORTAL, &mut h.disk);
+    let request = restore::bind(1, LANE, GRANT, ENTRY);
+    let reply = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
+    restore::bound(&reply, 1, ENTRY).unwrap();
+    assert_eq!(restore::bound(&reply, 1, 1), Err(Status::Protocol));
+    (h, bytes)
+}
+
+struct Target<'a> {
+    local: Local<'a>,
+    binding: u32,
+    revoke_second: bool,
+}
+
+impl Transport for Target<'_> {
+    fn call(
+        &mut self,
+        request: &[u8; vwire::SIZE],
+    ) -> Result<[u8; vwire::SIZE], volume_core::Status> {
+        let header = vwire::header(request);
+        if self.revoke_second && header.operation == vwire::BEGIN && header.object == 1 {
+            self.local.service.end_binding(self.binding);
+        }
+        Ok(self.local.service.handle_bound(
+            0,
+            Binding::CreateOnly(self.binding),
+            request,
+            self.local.disk,
+        ))
+    }
+}
+
+#[test]
+fn restore_uses_the_selected_entry_and_preserves_partial_reports_on_revocation() {
+    for revoke_second in [false, true] {
+        let (mut h, archive) = restore_fixture();
+        h.disk.sectors[16][0] ^= 1; // The first entry is unusable.
+        let mut disk = Mem(vec![[0; VSECTOR]; VOLUME_SECTORS as usize]);
+        let mut service = Volume::new(EPOCH, Table::EMPTY, false);
+        let binding = service.open_create_only(0).unwrap();
+        let mut client = Client::new(
+            Target {
+                local: Local {
+                    service: &mut service,
+                    disk: &mut disk,
+                },
+                binding,
+                revoke_second,
+            },
+            EPOCH,
+            1,
+        );
+        let mut bytes = vec![0; archive.len()];
+        let result = restore::restore(
+            &mut Portal {
+                harness: &mut h,
+                sender: PORTAL,
+            },
+            GRANT,
+            ENTRY,
+            &mut bytes,
+            &mut [0; MAX_LENGTH],
+            &mut client,
+            0,
+        );
+        assert_eq!(bytes, archive);
+        if revoke_second {
+            assert_eq!(
+                result,
+                Err(Error::Restore(
+                    volume_core::Status::Access,
+                    archive::Report {
+                        restored: 1,
+                        ..Default::default()
+                    }
+                ))
+            );
+        } else {
+            assert_eq!(
+                result.unwrap(),
+                archive::Report {
+                    restored: 3,
+                    ..Default::default()
+                }
+            );
+            let stat = client.stat(1).unwrap();
+            let mut restored = vec![0; stat.length];
+            client
+                .read(1, stat.revision, stat.length, |offset, data| {
+                    restored[offset..offset + data.len()].copy_from_slice(data);
+                })
+                .unwrap();
+            let end = archive.len() - archive::TRAILER;
+            assert_eq!(restored, archive[end - 3000..end]);
+        }
+    }
+}
+
+fn refused(lane: &mut impl Lane, epoch: u64, entry: u64, length: usize) -> Error {
+    struct Untouched;
+    impl Transport for Untouched {
+        fn call(
+            &mut self,
+            _: &[u8; vwire::SIZE],
+        ) -> Result<[u8; vwire::SIZE], volume_core::Status> {
+            panic!("volume request before a successful verification");
+        }
+    }
+    restore::restore(
+        lane,
+        epoch,
+        entry,
+        &mut vec![0; length],
+        &mut [0; MAX_LENGTH],
+        &mut Client::new(Untouched, EPOCH, 1),
+        0,
+    )
+    .unwrap_err()
+}
+
+#[test]
+fn restore_refuses_wrong_grants_short_buffers_and_damaged_archives_before_volume_access() {
+    for (epoch, entry, shorten, damage, expected) in [
+        (GRANT - 1, ENTRY, 0, 0, Error::Destination(Status::Stale)),
+        (GRANT, 1, 0, 0, Error::Destination(Status::Protocol)),
+        (GRANT, ENTRY, 1, 0, Error::Destination(Status::Range)),
+        (GRANT, ENTRY, 0, 1, Error::Destination(Status::Corrupt)),
+        (
+            GRANT,
+            ENTRY,
+            0,
+            17,
+            Error::Verify(volume_core::Status::Corrupt),
+        ),
+    ] {
+        let (mut h, bytes) = restore_fixture();
+        if damage != 0 {
+            let at = h.service.catalog().records[1].first as usize * SECTOR + bytes.len() - damage;
+            h.disk.sectors[at / SECTOR][at % SECTOR] ^= 1;
+        }
+        let mut lane = Portal {
+            harness: &mut h,
+            sender: PORTAL,
+        };
+        assert_eq!(
+            refused(&mut lane, epoch, entry, bytes.len() - shorten),
+            expected
+        );
+    }
+}
+
+#[test]
+fn restore_stops_on_a_malformed_list_or_read_reply() {
+    struct Alter<'a> {
+        lane: Portal<'a>,
+        operation: u16,
+        at: usize,
+    }
+    impl Lane for Alter<'_> {
+        fn call(&mut self, request: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
+            let mut reply = self.lane.call(request)?;
+            if wire::header(request).operation == self.operation {
+                reply[self.at] ^= 1;
+            }
+            Ok(reply)
+        }
+    }
+    // LIST cursor, record length high byte, then READ echo, next offset and size.
+    for (operation, at) in [
+        (wire::LIST, 52),
+        (wire::LIST, 64 + 16 + 7),
+        (wire::READ, 8),
+        (wire::READ, 16),
+        (wire::READ, 24),
+        (wire::READ, 32),
+        (wire::READ, 40),
+    ] {
+        let (mut h, bytes) = restore_fixture();
+        let mut lane = Alter {
+            lane: Portal {
+                harness: &mut h,
+                sender: PORTAL,
+            },
+            operation,
+            at,
+        };
+        assert_eq!(
+            refused(&mut lane, GRANT, ENTRY, bytes.len()),
+            Error::Destination(Status::Protocol)
+        );
+    }
 }
