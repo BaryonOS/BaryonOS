@@ -2,6 +2,7 @@
 reproducible from tracked source."""
 import copy
 import hashlib
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
 
-PINNED_SHA256 = "d4198e2202f6585c6a2bd01c5296392e10f5e298d3140f75eb218f345ebe2231"
+PINNED_SHA256 = "72f8f4b4beabae44b3454355349f37d6513984348e950f1fdb8d69ddbf4843df"
 
 
 class DesignTokenGenerator(unittest.TestCase):
@@ -89,6 +90,44 @@ class DesignTokenGenerator(unittest.TestCase):
             stale.write_text(text.replace("0xFF070912", "0xFF070913"), encoding="utf-8")
             with mock.patch.object(gen, "RUST_OUTPUT", stale):
                 self.assertEqual(gen.main(["--check"]), 1)
+
+    def test_brand_colours_form_a_separate_group_per_theme_and_match_the_brand_mark(self):
+        text = gen.render_rust(self.source)
+        blocks = gen.validate(self.source)
+        for theme, selector in gen.THEME_SELECTORS.items():
+            module = text.split(f"pub mod {theme} {{", 1)[1].split("\n}\n", 1)[0]
+            semantic, brand = module.split("    pub mod brand {", 1)
+            self.assertNotIn("BRAND", semantic)  # no flat brand names beside the semantic roles
+            red = gen.argb(blocks[selector]["--brand-node-red"].strip())
+            self.assertIn(f"        pub const NODE_RED: u32 = 0x{red:08X};", brand)
+            self.assertNotIn("PLACE_", brand.split("    }", 1)[0])
+        # The tokens are the mark's own colours: the generated SVGs and the token source agree.
+        brand = {theme: {v.upper() for n, v in blocks[sel].items() if n.startswith(gen.BRAND_PREFIX)}
+                 for theme, sel in gen.THEME_SELECTORS.items()}
+        svg = gen.ROOT / "ui/design/brand"
+        hexes = lambda name: {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}", (svg / name).read_text())}
+        self.assertEqual(brand["dark"], hexes("mark-primary.svg"))
+        # mark-light.svg also holds its ground and an unused silver gradient; its bond is the ink.
+        self.assertEqual(brand["light"], hexes("mark-light.svg") - {"#F3F5F8", "#F4F6F9", "#D7DCE3", "#A7B0BC"})
+
+    def test_brand_gradient_keeps_its_paired_names_in_solid_themes(self):
+        source = copy.deepcopy(self.source)
+        css = source["base_css"]
+        i = next(i for i, line in enumerate(css) if "--brand-node-red:" in line)
+        css[i] = "  --brand-node-red: linear-gradient(180deg,#FF4A3D,#D9342A);"
+        text = gen.render_rust(source)
+        for theme in gen.THEME_SELECTORS:
+            module = text.split(f"pub mod {theme} {{", 1)[1].split("\n}\n", 1)[0]
+            brand = module.split("    pub mod brand {", 1)[1].split("    }", 1)[0]
+            self.assertIn("pub const NODE_RED_START:", brand)
+            self.assertIn("pub const NODE_RED_END:", brand)
+            self.assertNotIn("pub const NODE_RED:", brand)
+
+    def test_brand_override_outside_the_brand_module_keeps_the_prefix(self):
+        source = copy.deepcopy(self.source)
+        rule = self.first_rule(source, "contrast")
+        rule["decls"][0].append(["--brand-node-red", "#FF4A3D"])
+        self.assertIn("pub const BRAND_NODE_RED: u32 = 0xFFFF4A3D;", gen.render_rust(source))
 
     def test_rust_colour_conversion_rounds_alpha_half_up_and_skips_non_colours(self):
         self.assertEqual(gen.argb("#000"), 0xFF000000)

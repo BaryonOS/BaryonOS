@@ -54,6 +54,7 @@ VALUE_RE = re.compile(r"[^;{}\n]+\Z")
 BLOCK_RE = re.compile(r"^([^\s/@}][^{\n]*?)\s*\{(.*?)^\}", re.S | re.M)
 DECL_RE = re.compile(r"(--[a-z0-9-]+)\s*:\s*([^;]+);")
 MOTION_PREFIX = "--motion-duration-"
+BRAND_PREFIX = "--brand-"
 RUST_AXES = (("contrast", "increased"), ("transparency", "opaque"))
 HEX_RE = re.compile(r"#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\Z")
 RGBA_RE = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\d+)\s*)?\)\Z")
@@ -306,7 +307,7 @@ def font_items(token: str, value: str) -> list[str] | None:
     return items
 
 
-def _rust_items(decls: dict[str, str], indent: str, paired: set[str]) -> list[str]:
+def _rust_items(decls: dict[str, str], indent: str, paired: set[str], prefix: str = "--") -> list[str]:
     out, skipped, names = [], [], set()
 
     def const(name: str, literal: str, note: str | None = None, ty: str = "u32") -> None:
@@ -317,7 +318,7 @@ def _rust_items(decls: dict[str, str], indent: str, paired: set[str]) -> list[st
 
     for token, value in decls.items():
         value = value.strip()
-        name = token[2:].upper().replace("-", "_")
+        name = token.removeprefix(prefix).upper().replace("-", "_")
         note = None if value.startswith("#") else value
         if token.startswith("--elev-") or token.endswith("-sh"):
             layers = shadows(token, value)
@@ -403,7 +404,13 @@ def render_rust(source: dict) -> str:
     out.append("}")
     for theme, selector in THEME_SELECTORS.items():
         out += ["", f"/// `{selector}` theme.", f"pub mod {theme} {{"]
-        out += _rust_items(blocks[selector], "    ", paired)
+        semantic = {n: v for n, v in blocks[selector].items() if not n.startswith(BRAND_PREFIX)}
+        out += _rust_items(semantic, "    ", paired)
+        # Brand identity colours live apart from the semantic roles (DESIGN-SYSTEM.md section 22).
+        brand = {n: v for n, v in blocks[selector].items() if n.startswith(BRAND_PREFIX)}
+        if brand:
+            out += ["", "    /// Brand identity colours: never a place, status or network signal.", "    pub mod brand {"]
+            out += _rust_items(brand, "        ", paired, BRAND_PREFIX) + ["    }"]
         for axis, value in RUST_AXES:
             decls = {
                 name: decl

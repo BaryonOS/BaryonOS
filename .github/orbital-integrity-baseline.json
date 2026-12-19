@@ -61,7 +61,6 @@
       "ui/graphics/src/blur.rs": 38,
       "ui/graphics/src/cursor.rs": 3,
       "ui/graphics/src/lib.rs": 1,
-      "ui/graphics/src/mark.rs": 5,
       "ui/graphics/src/orbital.rs": 14,
       "ui/graphics/src/text.rs": 5,
       "ui/graphics/src/theme.rs": 26,
