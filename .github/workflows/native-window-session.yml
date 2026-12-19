@@ -1390,6 +1390,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/window-session-net-relink-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-settings-fault/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-settings-fault/window-session-net-settings-write-fail-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/image-sbom-digest.txt' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/bundle-sbom-digest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold-pins.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/product-cold.txt' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/product-cold/product-cold-result.json' || '' }}

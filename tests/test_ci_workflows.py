@@ -1057,6 +1057,7 @@ tar() { echo extracted; exit 99; }
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "normal/window-session-net-settings-full-report.json",
+            prefix + "evidence/image-sbom-digest.txt", prefix + "evidence/bundle-sbom-digest.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -3882,7 +3883,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
         self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
-        for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
+        for path in ("evidence/image-sbom-digest.txt", "evidence/bundle-sbom-digest.json",
+                     "evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
             self.assertIn("build/window-session-ci/" + path, preserve["with"]["required-paths"])
         self.assertIn("build/window-session-ci/normal/product-cold/", preserve["with"]["path"])
