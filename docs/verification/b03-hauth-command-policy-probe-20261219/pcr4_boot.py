@@ -39,11 +39,6 @@ RETURNING = b"Returning from EFI Application from Boot Option"
 SEPARATOR = bytes(4)
 # movabs rax, EFI_NOT_FOUND (0x800000000000000E); ret
 RET_NOT_FOUND = b"\x48\xb8" + struct.pack("<Q", 0x800000000000000E) + b"\xc3"
-CC_NAMES = {0x144: "Startup", 0x143: "SelfTest", 0x17A: "GetCapability", 0x182: "PCR_Extend",
-            0x13C: "PCR_Event", 0x17E: "PCR_Read", 0x129: "HierarchyChangeAuth",
-            0x121: "HierarchyControl", 0x17B: "GetRandom", 0x186: "HashSequenceStart",
-            0x15C: "SequenceUpdate", 0x185: "EventSequenceComplete", 0x145: "Shutdown"}
-
 OUT = []
 
 
@@ -176,6 +171,13 @@ def decode_log(path):
     return commands, extends
 
 
+def require_successful_extends(extends):
+    failed = [(pcr, rc) for pcr, _, rc in extends if rc != 0]
+    if failed:
+        raise RuntimeError(f"TPM PCR_Extend failed: {failed}")
+    return extends
+
+
 def extend_fold(seq, alg):
     v = bytes(hashlib.new(alg).digest_size)
     for digest in seq:
@@ -192,6 +194,17 @@ def ctrl_shutdown(path):
     c.close()
 
 
+def wait_for_socket(path, process, timeout=5):
+    deadline = time.monotonic() + timeout
+    while not os.path.exists(path):
+        returncode = process.poll()
+        if returncode is not None:
+            raise RuntimeError(f"swtpm exited before creating {path}: {returncode}")
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"timed out waiting for swtpm socket {path}")
+        time.sleep(0.05)
+
+
 def boot(run_dir, disks, common, timeout=300):
     """disks: [(label, image bytes)] in boot order (bootindex 1, 2, ...)."""
     shutil.rmtree(run_dir, ignore_errors=True)
@@ -202,8 +215,13 @@ def boot(run_dir, disks, common, timeout=300):
     os.makedirs("state")
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", "dir=state",
                            "--ctrl", "type=unixio,path=ctl.sock", "--log", "file=swtpm.log,level=20"])
-    while not os.path.exists("ctl.sock"):
-        time.sleep(0.05)
+    try:
+        wait_for_socket("ctl.sock", sw)
+    except (RuntimeError, TimeoutError):
+        if sw.poll() is None:
+            sw.kill()
+            sw.wait()
+        raise
     qemu = ["qemu-system-x86_64", "-machine", common.qemu_machine(), "-accel", "tcg", "-cpu", "qemu64",
             "-m", "256M", "-nodefaults", "-display", "none", "-nic", "none", "-no-reboot",
             "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={code}",
@@ -300,6 +318,7 @@ def main(work, repo, loader_a):
             log(f"console | {ln}")
         log(f"loader serial markers: {markers}")
         commands, extends = decode_log("swtpm.log")
+        require_successful_extends(extends)
         per = {}
         for pcr, _, _ in extends:
             per[pcr] = per.get(pcr, 0) + 1
@@ -336,7 +355,7 @@ def main(work, repo, loader_a):
     same4 = result["runs"]["A1"]["pcr4"] == result["runs"]["A2"]["pcr4"]
     checks.append(("A1 and A2 PCR 4 sequences identical (determinism)", same4, ""))
     same_all = result["runs"]["A1"]["all_extends_sha256"] == result["runs"]["A2"]["all_extends_sha256"]
-    log(f"\nINFO A1 and A2 full PCR_Extend streams (all PCRs) identical: {same_all}")
+    checks.append(("A1 and A2 full PCR_Extend streams identical (all PCRs)", same_all, ""))
     os.chdir(evidence)
     log("\n# SUMMARY")
     for name, ok, detail in checks:

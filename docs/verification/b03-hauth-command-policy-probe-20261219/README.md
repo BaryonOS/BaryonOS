@@ -274,14 +274,21 @@ Predicted digests, SHA-256 bank (the other three banks are in
 |---|---|
 | `pcr4_boot.py` | Part 1: QEMU/OVMF/swtpm boots, swtpm log decoder, Authenticode implementation and prediction |
 | `hauth_policy.py` | Part 2: raw-command replay and `PolicyAuthorize` read cases |
+| `test_probe.py` | Failure-path regressions for socket startup, TPM disconnect and refused PCR extends |
 | `pcr4-events.json` | Extract: image digests, patches, PCR 4 extends per run in all banks, predicted and observed final values |
 | `transcript-pcr4.txt` | Part 1 output: QEMU command, exit status, boot-manager serial lines, PCR 4 extends, checks, and SHA-256 of each raw swtpm log |
 | `transcript-hauth.txt` | Part 2 output: every command and response in hex (positive twins as response codes only), checks and case table |
 | `SHA256SUMS` | Hashes of the files above |
 
-After the recorded run, five file reads in the two scripts were changed to
-`pathlib` reads that close the file (review hygiene, no behaviour change).
-The transcripts were produced by the scripts at commit `45690dee`.
+The committed transcripts remain the recorded feasibility outputs. After the
+run, file-read hygiene and fail-closed guards were added without changing the
+successful policy path: the scripts now bound swtpm socket startup, refuse a
+TPM disconnect or failed PCR extend, and make full-stream determinism a real
+check. `test_probe.py` covers those failure paths. The current HAUTH script was
+re-executed against the committed PCR input with exit status 0. The current
+PCR 4 script also passed all four cases against a newly built loader; those
+new-loader values are intentionally not substituted for the unchanged Part 1
+historical input in this follow-up bundle.
 
 The raw swtpm logs are not committed. They contain the platform authorization
 value that OVMF set for each disposable TPM (`HierarchyChangeAuth` is present

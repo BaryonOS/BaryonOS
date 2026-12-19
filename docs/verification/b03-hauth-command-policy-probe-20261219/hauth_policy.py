@@ -138,6 +138,16 @@ def policy_auth(session):
     return struct.pack(">I", len(a)) + a
 
 
+def recv_exact(sock, size):
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("TPM disconnected while reading response")
+        data += chunk
+    return data
+
+
 class Tpm:
     def __init__(self, path):
         self.path = path
@@ -150,14 +160,11 @@ class Tpm:
 
     def raw(self, cmd):
         self.sock.sendall(cmd)
-        hdr = b""
-        while len(hdr) < 10:
-            hdr += self.sock.recv(10 - len(hdr))
+        hdr = recv_exact(self.sock, 10)
         size = struct.unpack(">I", hdr[2:6])[0]
-        body = hdr
-        while len(body) < size:
-            body += self.sock.recv(size - len(body))
-        return body
+        if size < len(hdr):
+            raise ValueError(f"invalid TPM response size {size}")
+        return hdr + recv_exact(self.sock, size - len(hdr))
 
     def cmd(self, label, cc, handles=b"", auth=None, params=b"", quiet=False):
         tag = ST_SESSIONS if auth is not None else ST_NO_SESSIONS
