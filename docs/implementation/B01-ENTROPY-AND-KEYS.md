@@ -22,7 +22,10 @@ fixture and profile selection, SDK keyring source, keyring harness/tests and
 this specification. Acceptance commands are `cargo +1.90.0 test --locked -p
 keyring-core`, `python3 -B -m unittest discover -s tests -p 'test_keyring_*.py'`,
 `python3 -B tools/build.py --kernel-feature native-keyring` and kernel formatting.
-The protected gate runs all seven native cases and the wrong-caller counterexample.
+The protected gate runs all seven native cases. Its normal case exercises
+ordinary-app caller denial, while host tests validate the verdict oracle on
+synthetic transcripts. The wrong-caller source mutation remains a separate,
+not-yet-executed scratch check.
 Compilation and host tests do not prove native execution; eventual native
 evidence is QEMU TCG only, not physical RNG quality or an external audit.
 
@@ -210,7 +213,9 @@ the software backends beyond the constant-time implementation of the crates them
 - **Count in the normal case.** The app generates 2 + 1 + 14 = 17 keys
   (after which the quota of 16 per domain gives `Quota`), seals and opens once.
   The native management process exports and restores the recovery material;
-  the mutation counterexample for wrong-caller enforcement remains host-only.
+  the normal native case checks ordinary-app caller denial, while host tests
+  validate its synthetic-transcript oracle. The separate wrong-caller source
+  mutation has not been executed.
 - **Code budget.** The service with the portable crypto backends is 50 KiB of code;
   the example uses its own linker script with 128 KiB of code from
   `0x40030000` and a separate entry page at `0x40000000`, within the
