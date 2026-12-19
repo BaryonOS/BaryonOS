@@ -998,6 +998,11 @@ class ProductBundleTests(unittest.TestCase):
         self.assertEqual(keys[-len(expected):], [[code] for code in expected])
         # The settings change follows the confirmed document save.
         self.assertEqual(keys[-len(expected) - 1], ["ctrl", "s"])
+        # The suffix must come from Calculator, never from typing the expected answer.
+        self.assertEqual(keys[:-len(expected) - 1], [
+            ["ret"], *[[c] for c in "baryon"], ["spc"], ["alt", "tab"],
+            ["4"], ["0"], ["5"], ["2"], ["slash"], ["2"], ["ret"],
+            ["ctrl", "r"], ["ctrl", "c"], ["alt", "tab"], ["ctrl", "v"]])
         light_keys = [item["request"]["arguments"]["keys"][0]["data"]
                       for item in controls[1].trace if item["request"]["execute"] == "send-key"]
         self.assertEqual(light_keys, [*runner.SETTINGS_REOPEN_KEYS, *runner.SETTINGS_CONTRAST_KEYS,

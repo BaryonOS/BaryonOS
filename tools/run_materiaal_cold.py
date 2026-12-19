@@ -696,8 +696,18 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         keys("ret")
                         pause(0.5)
                         screenshot("new-document")
-                        for char in PRODUCT_TEXT.decode("ascii"):
+                        transfer = manifest["kernel_feature"] == "native-window-session-net"
+                        for char in ("baryon " if transfer else PRODUCT_TEXT.decode("ascii")):
                             keys("spc" if char == " " else char)
+                        if transfer:
+                            # Leave the draft open. Only Calculator supplies the saved suffix.
+                            keys("alt", "tab")
+                            for code in ("4", "0", "5", "2", "slash", "2", "ret"):
+                                keys(code)
+                            keys("ctrl", "r")
+                            keys("ctrl", "c")
+                            keys("alt", "tab")
+                            keys("ctrl", "v")
                     elif final_boot:
                         keys("ctrl", "f")
                         for char in PRODUCT_NEGATIVE_QUERY:
