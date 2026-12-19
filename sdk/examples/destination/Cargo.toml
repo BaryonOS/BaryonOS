@@ -23,6 +23,8 @@ export-badseal = ["export-test"]
 export-second = ["export-test"]
 # Same no-FORMAT dialog, now selecting the second sealed entry for restore.
 export-restore = ["export-second"]
+# Same mounted destination, with a verify-only grant and no volume binding.
+export-verify = ["export-second"]
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }

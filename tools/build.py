@@ -48,10 +48,10 @@ VOLUME_DEST_RED_CASES = ("dest-format-red", "dest-grant-once-red", "dest-export-
 VOLUME_DEST_NEGATIVE_CASES = ("dest-format-revoke", "dest-format-closed")
 # dest-export (S09-DESTINATION-SERVICE.md 4.3, 7) boots a third dest process, the portal.
 VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal",
-                            "dest-export-2", "dest-restore")
+                            "dest-export-2", "dest-restore", "dest-verify")
 VOLUME_DEST_PORTAL_FEATURES = frozenset(f"test-volume-{case}" for case in VOLUME_DEST_EXPORT_CASES)
 VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2", "dest-restore",
-                     *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
+                     "dest-verify", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
 VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
@@ -140,7 +140,8 @@ def dest_example_features(kernel_feature):
         return base + ",export-test"
     # Each further export stage builds only its own ring-3 variant.
     stage = {"test-volume-dest-export-tail": "tail", "test-volume-dest-export-badseal": "badseal",
-             "test-volume-dest-export-2": "second", "test-volume-dest-restore": "restore"}.get(kernel_feature)
+             "test-volume-dest-export-2": "second", "test-volume-dest-restore": "restore",
+             "test-volume-dest-verify": "verify"}.get(kernel_feature)
     if stage:
         return base + ",export-test,export-" + stage
     return base

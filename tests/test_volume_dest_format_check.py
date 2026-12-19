@@ -436,6 +436,42 @@ class ExportSecond(unittest.TestCase):
         self.assertTrue(self.check(self.output(**{"DEST:IO:DATA_FIRST=": 16})))
 
 
+class Verify(unittest.TestCase):
+    def test_exact_summary_from_entry_two_without_volume_access(self):
+        from test_volume_archive import encode
+        stage = ExportSecond()
+        stage.REFERENCE = encode([], [(2, b"Note", 0, 1, 0, 9, b"x" * 512)], generation=99)
+        before = stage.image(2)
+        evidence = {
+            "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:ESCAPE_PROBES=": 36,
+            "DEST:HANDLES:PORTAL:COUNT=": 2, "DEST:HANDLES:PORTAL:VOLUME_SEND=": 0,
+            "DEST:HANDLES:PORTAL:VOLUME_REPLY=": 0, "DEST:IO:PORTAL_VOLUME_SENDS=": 0,
+            "DEST:PORTAL:VOLUME_REFUSALS=": 0, "DEST:IO:VOLUME_ACCESS_REPLIES=": 0,
+            "DEST:IO:WRITES=": 0, "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 15, "DEST:IO:ORDER2=": 0,
+            "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:DATA_FIRST=": None,
+            "DEST:IO:PORTAL_LANE_SENDS=": 3, "DEST:IO:PORTAL_REPLIES=": 3,
+            "DEST:IO:PORTAL_ACCESS_REPLIES=": 2, "DEST:DENIALS=": 2,
+            "DEST:VERIFY:ENTRY=": 2, "DEST:VERIFY:GENERATION=": 99, "DEST:VERIFY:OBJECTS=": 1,
+            "DEST:EXPORT:ENTRY=": None, "DEST:EXPORT:LENGTH=": None, "DEST:EXPORT:TRAILER=": None,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "archive.img"
+            image.write_bytes(before)
+
+            def check(**changes):
+                output = stage.output(**{**evidence, **changes}).replace("dest-export-2:PASS", "dest-verify:PASS")
+                return fc.check_verify(output, 33, before, image)
+
+            self.assertEqual(check()["DEST:VERIFY:ENTRY="], 2)
+            for key, value in evidence.items():
+                if value is not None:
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        check(**{key: value ^ 1})
+            image.write_bytes(before[:-1] + bytes([before[-1] ^ 1]))
+            with self.assertRaises(ValueError):
+                check()
+
+
 class Restore(unittest.TestCase):
     """R5 must read entry 2 with no destination write, including a write of identical data."""
 

@@ -17,6 +17,8 @@
 //! Case 42 instead reads sealed entry 2, verifies and restores it to a new
 //! volume. Words 608 and 616 report restored and conflicting slot masks.
 //! Word 680 counts the three volume binding refusals (N19 or N20).
+//! Case 43 has no volume binding. Its VERIFY of entry 2 reports the source
+//! generation and object count in words 608 and 616, respectively.
 //!
 //! `export-tail` (case 40) keeps the portal for the UNBIND and revoke tail and
 //! adds its own refusal probes (see `tail`); report word 656 is their count.
@@ -30,12 +32,13 @@ compile_error!("dest-portal is only for the Baryon OS x86_64-unknown-none target
 mod support;
 
 use destination_core::{wire::SIZE, Status as DestStatus};
-#[cfg(not(feature = "export-restore"))]
+#[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
 use destination_native::export::Upload;
 use destination_native::export::{Lane, GENERATION};
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, Rights, SendEndpoint};
-#[cfg(not(feature = "export-restore"))]
+#[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
 use volume_core::archive::{self, Sink};
+#[cfg(not(feature = "export-verify"))]
 use volume_core::{
     client::{Client, Transport},
     wire, Status,
@@ -44,7 +47,7 @@ use volume_core::{
 const POLL_LIMIT: usize = 2_000_000;
 /// The destination wire tag of the service and the dialog.
 const TAG: u64 = 1;
-#[cfg(not(feature = "export-restore"))]
+#[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
 const LABEL: &[u8] = b"dest-export";
 
 fn handle(raw: u64) -> Handle {
@@ -122,12 +125,14 @@ impl Lane for DestLane {
 }
 
 /// The volume service through the domain-0 binding.
+#[cfg(not(feature = "export-verify"))]
 struct Volume {
     send: SendEndpoint,
     receive: ReceiveEndpoint,
     service: u64,
 }
 
+#[cfg(not(feature = "export-verify"))]
 impl Transport for Volume {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
@@ -164,7 +169,7 @@ impl Transport for Volume {
 }
 
 /// The archive stream into the entry; the first destination failure is kept.
-#[cfg(not(feature = "export-restore"))]
+#[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
 struct Entry {
     upload: Upload<DestLane>,
     error: Option<DestStatus>,
@@ -173,7 +178,7 @@ struct Entry {
     offset: u64,
 }
 
-#[cfg(not(feature = "export-restore"))]
+#[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
 impl Sink for Entry {
     fn put(&mut self, bytes: &[u8]) -> Result<(), Status> {
         #[cfg(feature = "export-badseal")]
@@ -200,8 +205,10 @@ fn code(base: u64, status: DestStatus) -> u64 {
 }
 
 // FINAL_A in volume-docs: slot 1 holds the same 129-byte note after restore.
+#[cfg(not(feature = "export-verify"))]
 const PROBE_SLOT: u64 = 1;
 
+#[cfg(not(feature = "export-verify"))]
 fn snapshot(client: &mut Client<Volume>) -> (volume_core::client::Stat, [u8; 129]) {
     let stat = client.stat(PROBE_SLOT).unwrap_or_else(|_| fail(901));
     let mut bytes = [0; 129];
@@ -215,6 +222,7 @@ fn snapshot(client: &mut Client<Volume>) -> (volume_core::client::Stat, [u8; 129
     (stat, bytes)
 }
 
+#[cfg(not(feature = "export-verify"))]
 fn probe_binding(client: &mut Client<Volume>) {
     let before = snapshot(client);
     let revision = before.0.revision;
@@ -258,6 +266,11 @@ fn probe_binding(client: &mut Client<Volume>) {
 pub extern "C" fn _start() -> ! {
     let dest_reply = ReceiveEndpoint::from_handle(handle(support::word(56)));
     let hand = ReceiveEndpoint::from_handle(handle(support::word(64)));
+    #[cfg(feature = "export-verify")]
+    if support::word(72) != 0 || support::word(80) != 0 || support::word(176) != 0 {
+        fail(650);
+    }
+    #[cfg(not(feature = "export-verify"))]
     let volume = Volume {
         send: SendEndpoint::from_handle(handle(support::word(72))),
         receive: ReceiveEndpoint::from_handle(handle(support::word(80))),
@@ -295,31 +308,23 @@ pub extern "C" fn _start() -> ! {
             fail(14)
         }
     };
+    let destination = DestLane {
+        send: lane,
+        receive: dest_reply,
+        service,
+    };
+    #[cfg(feature = "export-verify")]
+    verify(destination);
     #[cfg(feature = "export-restore")]
-    restore(
-        DestLane {
-            send: lane,
-            receive: dest_reply,
-            service,
-        },
-        volume,
-    );
-    #[cfg(not(feature = "export-restore"))]
+    restore(destination, volume);
+    #[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
     {
         #[cfg(feature = "export-tail")]
         let mut probes = tail::before(dest_reply, hand, &volume, lane);
         let mut client = Client::new(volume, support::word(32), 1);
         probe_binding(&mut client);
-        let upload = Upload::create(
-            DestLane {
-                send: lane,
-                receive: dest_reply,
-                service,
-            },
-            GENERATION,
-            LABEL,
-        )
-        .unwrap_or_else(|status| fail(code(100, status)));
+        let upload = Upload::create(destination, GENERATION, LABEL)
+            .unwrap_or_else(|status| fail(code(100, status)));
         let mut entry = Entry {
             upload,
             error: None,
@@ -358,6 +363,19 @@ pub extern "C" fn _start() -> ! {
     support::put(648, 0);
     support::put(40, 1);
     native::exit(0)
+}
+
+#[cfg(feature = "export-verify")]
+fn verify(mut lane: DestLane) {
+    use destination_native::restore::{verify, VerifyError};
+    let reply = verify(&mut lane, GENERATION, 2).unwrap_or_else(|error| match error {
+        VerifyError::Append => fail(651),
+        VerifyError::Read => fail(652),
+        VerifyError::Destination(status) => fail(code(600, status)),
+    });
+    support::put(600, 2);
+    support::put(608, reply.aux);
+    support::put(616, u64::from(reply.count));
 }
 
 #[cfg(feature = "export-restore")]

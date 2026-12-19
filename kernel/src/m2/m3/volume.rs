@@ -785,7 +785,7 @@ mod dest_test {
     ))]
     use super::m4;
     #[cfg(not(feature = "test-volume-dest-export"))]
-    use super::{fail, put, Runtime};
+    use super::{fail, put};
     use super::{print_number, runtime, serial, word, State};
     #[cfg(any(
         feature = "test-volume-dest-format-revoke",
@@ -872,10 +872,13 @@ mod dest_test {
             .map(|auth| auth.object_key() | 1 << 63)
     }
 
-    /// Case 34: the volume service's ingress and reply endpoints are its own,
+    /// FORMAT and VERIFY: the volume service's ingress and reply endpoints are its own,
     /// so no dest process holds or can be given any of them.
-    #[cfg(not(feature = "test-volume-dest-export"))]
-    pub(super) fn volume_endpoints(e: &mut Engine, service: u64, r: &mut Runtime) {
+    #[cfg(any(
+        not(feature = "test-volume-dest-export"),
+        feature = "test-volume-dest-verify"
+    ))]
+    pub(super) fn volume_endpoints(e: &mut Engine, service: u64, r: &mut super::Runtime) {
         for domain in 0..2 {
             let ingress = e.create_endpoint(service).unwrap();
             let reply = e.create_endpoint(service).unwrap();
@@ -1218,7 +1221,7 @@ mod dest_test {
     /// Kernel-side invariants: every disk-1 operation is the service's, disk 0
     /// saw no write or flush, the order fit, and each side sent at least once.
     #[cfg(not(feature = "test-volume-dest-export"))]
-    pub(super) fn io_ok(r: &Runtime) -> bool {
+    pub(super) fn io_ok(r: &super::Runtime) -> bool {
         let ops = OPS.each_ref().map(|op| op.load(Relaxed));
         let replies = REPLIES.each_ref().map(|n| n.load(Relaxed));
         let expected_replies = if cfg!(feature = "test-volume-dest-format-revoke") {
@@ -1395,8 +1398,7 @@ mod dest_test {
     /// 4.1/4.2 exception: the portal alone holds SEND on the volume service's
     /// domain-0 ingress and RECV on its own volume reply endpoint, while the
     /// volume service holds READ for export and may write only for restore.
-    /// Nothing else, proven by counts,
-    /// every rights bit and the reach of every process.
+    /// VERIFY gets neither volume handle. Check counts, rights and reach.
     #[cfg(feature = "test-volume-dest-export")]
     pub(super) mod export {
         use super::super::{fail, m4, print_number, put, runtime, word, Runtime, State};
@@ -1411,6 +1413,7 @@ mod dest_test {
 
         /// The dialog's rights on each operation lane (4.3).
         const LANE: u64 = SEND | TRANSFER | REVOKE;
+        const VERIFY: bool = cfg!(feature = "test-volume-dest-verify");
         /// destination_core::DATA_START: the first extent sector.
         const DATA_START: u64 = 16;
         /// The order nibble of one contiguous data run.
@@ -1432,6 +1435,7 @@ mod dest_test {
         /// Service replies to the portal by status: Access, Corrupt.
         #[cfg(any(
             feature = "test-volume-dest-restore",
+            feature = "test-volume-dest-verify",
             feature = "test-volume-dest-export-tail",
             feature = "test-volume-dest-export-badseal"
         ))]
@@ -1503,6 +1507,7 @@ mod dest_test {
         /// The volume endpoints: domain 0 is the portal's (the only process
         /// with SEND on the ingress and RECV on the reply endpoint, which it
         /// owns); domain 1 stays the service's own, as in case 34.
+        #[cfg(not(feature = "test-volume-dest-verify"))]
         pub(in super::super) fn volume_endpoints(
             e: &mut Engine,
             service: u64,
@@ -1561,8 +1566,10 @@ mod dest_test {
                 Some(d) if scope.first_sector + scope.sector_count < d.capacity => {}
                 _ => fail(b"DEST_SCOPE"),
             }
-            // Restore mounts the sealed source (one flush) but cannot write it.
-            let (source, target) = if cfg!(feature = "test-volume-dest-restore") {
+            // Both cold readers mount the destination with one flush and no writes.
+            let (source, target) = if VERIFY {
+                (BLOCK_READ | BLOCK_FLUSH, BLOCK_READ)
+            } else if cfg!(feature = "test-volume-dest-restore") {
                 (BLOCK_READ | BLOCK_FLUSH, BLOCK)
             } else {
                 (BLOCK, BLOCK_READ)
@@ -1607,10 +1614,11 @@ mod dest_test {
                 endpoint_mask(e, portal, PORTAL[1].load(Relaxed)),
                 block_mask(e, owner, volume[4]),
             ];
+            let (send, receive, held_volume) = if VERIFY { (0, 0, 0) } else { (SEND, RECV, 2) };
             if masks != [source, RECV, SEND, SEND, RECV]
                 || more
                     != [
-                        RECV, RECV, RECV, SEND, LANE, LANE, LANE, SEND, RECV, RECV, SEND, RECV,
+                        RECV, RECV, RECV, SEND, LANE, LANE, LANE, SEND, RECV, RECV, send, receive,
                         target,
                     ]
             {
@@ -1639,10 +1647,12 @@ mod dest_test {
                     object(e, portal, portal_hand),
                     object(e, dialog, dialog_hand),
                 ),
+                #[cfg(not(feature = "test-volume-dest-verify"))]
                 (
                     object(e, owner, volume[0]),
                     object(e, portal, PORTAL[0].load(Relaxed)),
                 ),
+                #[cfg(not(feature = "test-volume-dest-verify"))]
                 (
                     object(e, portal, PORTAL[1].load(Relaxed)),
                     object(e, owner, volume[2]),
@@ -1666,8 +1676,8 @@ mod dest_test {
                 (pairs[4].0, SERVICE_DIALOG),
                 (pairs[5].0, [false, true, false, true]),
                 (pairs[6].0, [false, false, true, true]),
-                (pairs[7].0, [true, false, false, true]),
-                (pairs[8].0, [true, false, false, true]),
+                (object(e, owner, volume[0]), [true, false, false, !VERIFY]),
+                (object(e, owner, volume[2]), [true, false, false, !VERIFY]),
                 (object(e, owner, volume[1]), OWNER),
                 (object(e, owner, volume[3]), OWNER),
                 (object(e, owner, volume[4]), OWNER),
@@ -1688,7 +1698,9 @@ mod dest_test {
                 dialog_hand,
                 portal_recv,
                 portal_hand,
+                #[cfg(not(feature = "test-volume-dest-verify"))]
                 PORTAL[0].load(Relaxed),
+                #[cfg(not(feature = "test-volume-dest-verify"))]
                 PORTAL[1].load(Relaxed),
                 volume[0],
                 volume[1],
@@ -1712,8 +1724,8 @@ mod dest_test {
             }
             // SG2: after the originals are closed, exactly one block object,
             // seven endpoints and fifteen handles were added, and each dest
-            // process holds exactly its 4.3 set (the portal's volume pair
-            // came with the volume endpoints).
+            // process holds exactly its 4.3 set. Only export and restore
+            // received a volume pair before this grant.
             let after = e.stats();
             if (after.block_objects, after.endpoints, after.handles)
                 != (
@@ -1721,15 +1733,15 @@ mod dest_test {
                     before.endpoints + 7,
                     before.handles + 15,
                 )
-                || usage(e) != [held[0], 7, 6, 4]
-                || held[1..] != [0, 0, 2]
+                || usage(e) != [held[0], 7, 6, 2 + held_volume]
+                || held[1..] != [0, 0, held_volume]
             {
                 fail(b"DEST_HANDLE_COUNT");
             }
             for (slot, value) in masks.into_iter().chain([7, 6, refused]).enumerate() {
                 HANDLES[slot].store(value, Relaxed);
             }
-            for (slot, value) in more.into_iter().chain([4]).enumerate() {
+            for (slot, value) in more.into_iter().chain([2 + held_volume as u64]).enumerate() {
                 MASKS[slot].store(value, Relaxed);
             }
             KEY.store(auth.object_key(), Relaxed);
@@ -1770,11 +1782,11 @@ mod dest_test {
             for (offset, value) in [
                 (56, portal_recv),
                 (64, portal_hand),
-                (72, PORTAL[0].load(Relaxed)),
-                (80, PORTAL[1].load(Relaxed)),
+                (72, if VERIFY { 0 } else { PORTAL[0].load(Relaxed) }),
+                (80, if VERIFY { 0 } else { PORTAL[1].load(Relaxed) }),
                 (160, dialog),
                 (168, service),
-                (176, owner),
+                (176, if VERIFY { 0 } else { owner }),
             ] {
                 put(s, 3, offset, value);
             }
@@ -1817,7 +1829,7 @@ mod dest_test {
                     6
                 }
                 3 if handle == PORTAL[3].load(Relaxed) => 4,
-                3 if handle == PORTAL[0].load(Relaxed) => 5,
+                3 if !VERIFY && handle == PORTAL[0].load(Relaxed) => 5,
                 _ => fail(b"DEST_SEND_HANDLE"),
             };
             let handover = message.cap_count == 1
@@ -1831,6 +1843,7 @@ mod dest_test {
             COUNTS[counter].fetch_add(1, Relaxed);
             #[cfg(any(
                 feature = "test-volume-dest-restore",
+                feature = "test-volume-dest-verify",
                 feature = "test-volume-dest-export-tail",
                 feature = "test-volume-dest-export-badseal"
             ))]
@@ -1932,8 +1945,11 @@ mod dest_test {
             if REPORT[3].load(Relaxed) != 0 {
                 print_number(b"VOLUME:DEST:PORTAL_FAILURE:", REPORT[3].load(Relaxed));
                 // The kernel's own count of Corrupt replies to the portal, so
-                // a SEAL refusal is not only the portal's word (badseal).
-                #[cfg(feature = "test-volume-dest-export-badseal")]
+                // SEAL and VERIFY refusals have independent service evidence.
+                #[cfg(any(
+                    feature = "test-volume-dest-export-badseal",
+                    feature = "test-volume-dest-verify"
+                ))]
                 print_number(
                     b"VOLUME:DEST:PORTAL_CORRUPT_REPLIES:",
                     REFUSALS[1].load(Relaxed),
@@ -1952,7 +1968,8 @@ mod dest_test {
                 6
             } else if cfg!(any(
                 feature = "test-volume-dest-export-2",
-                feature = "test-volume-dest-restore"
+                feature = "test-volume-dest-restore",
+                feature = "test-volume-dest-verify"
             )) {
                 3
             } else {
@@ -1963,11 +1980,14 @@ mod dest_test {
                 || REVOKES.load(Relaxed) == 1
                     && AT_REVOKE[0].load(Relaxed) == ops[1]
                     && AT_REVOKE[1].load(Relaxed) == ops[2];
-            let disks = if cfg!(feature = "test-volume-dest-restore") {
+            let disks = if VERIFY {
+                ops[0] > 0 && ops[1..] == [0, 1] && r.device_ops[0][1..] == [0, 0]
+            } else if cfg!(feature = "test-volume-dest-restore") {
                 ops[0] > 0 && ops[1..] == [0, 1] && r.device_ops[0][1..].iter().all(|n| *n > 0)
             } else {
                 r.device_ops[0][1..] == [0, 0]
             };
+            let volume_refusals = if VERIFY { 0 } else { 3 };
             r.device_ops[1] == ops
                 && disks
                 && ORDER_BAD.load(Relaxed) == 0
@@ -1977,12 +1997,12 @@ mod dest_test {
                 && counts[3] == 1
                 && counts[1] == counts[4]
                 && counts[4] >= 3
-                && counts[5] != 0
+                && (counts[5] == 0) == VERIFY
                 && PORTAL[3].load(Relaxed) != u64::MAX
                 && DRIVER[3].load(Relaxed) == 0
                 && REPORT[3].load(Relaxed) == 0
-                && REPORT[4].load(Relaxed) == 3
-                && VOLUME_ACCESS.load(Relaxed) == 3
+                && REPORT[4].load(Relaxed) == volume_refusals
+                && VOLUME_ACCESS.load(Relaxed) == volume_refusals
         }
 
         pub(super) fn report() {
@@ -2021,11 +2041,20 @@ mod dest_test {
                 (b"DEST:HANDLES:VOLUME:BLOCK=", masks[12]),
                 (b"DEST:HANDLES:PORTAL:COUNT=", masks[13]),
                 (b"DEST:HANDLES:PORTAL:LANE=", masks[14]),
-                #[cfg(not(feature = "test-volume-dest-restore"))]
+                #[cfg(not(any(
+                    feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-verify"
+                )))]
                 (b"DEST:EXPORT:ENTRY=", portal[0]),
-                #[cfg(not(feature = "test-volume-dest-restore"))]
+                #[cfg(not(any(
+                    feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-verify"
+                )))]
                 (b"DEST:EXPORT:LENGTH=", portal[1]),
-                #[cfg(not(feature = "test-volume-dest-restore"))]
+                #[cfg(not(any(
+                    feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-verify"
+                )))]
                 (b"DEST:EXPORT:TRAILER=", portal[2]),
             ] {
                 print_number(label, value);
@@ -2035,6 +2064,13 @@ mod dest_test {
                 print_number(b"DEST:RESTORE:ENTRY=", portal[0]);
                 print_number(b"DEST:RESTORE:RESTORED=", portal[1]);
                 print_number(b"DEST:RESTORE:CONFLICTS=", portal[2]);
+                print_number(b"DEST:IO:PORTAL_ACCESS_REPLIES=", REFUSALS[0].load(Relaxed));
+            }
+            #[cfg(feature = "test-volume-dest-verify")]
+            {
+                print_number(b"DEST:VERIFY:ENTRY=", portal[0]);
+                print_number(b"DEST:VERIFY:GENERATION=", portal[1]);
+                print_number(b"DEST:VERIFY:OBJECTS=", portal[2]);
                 print_number(b"DEST:IO:PORTAL_ACCESS_REPLIES=", REFUSALS[0].load(Relaxed));
             }
             // Case 40: the revoke point and what followed it (kernel counts),
@@ -2118,6 +2154,13 @@ compile_error!("dest-export is a separate TEST boot");
 #[cfg(any(
     all(
         feature = "test-volume-dest-restore",
+        feature = "test-volume-dest-verify"
+    ),
+    all(
+        any(
+            feature = "test-volume-dest-restore",
+            feature = "test-volume-dest-verify"
+        ),
         any(
             feature = "test-volume-dest-export-tail",
             feature = "test-volume-dest-export-2",
@@ -2245,6 +2288,8 @@ fn case() -> u64 {
         41
     } else if cfg!(feature = "test-volume-dest-restore") {
         42
+    } else if cfg!(feature = "test-volume-dest-verify") {
+        43
     } else if cfg!(feature = "test-volume-dest-export") {
         // S09 R5 dest-export: dest-format, then the portal's sealed export.
         39
@@ -2260,7 +2305,7 @@ fn case() -> u64 {
 }
 /// Device-level read-only mount (emulator, virtio negotiation and service).
 fn read_only() -> bool {
-    cfg!(feature = "test-system-recover") || matches!(case(), 1 | 4 | 5 | 21 | 24 | 28 | 30)
+    cfg!(feature = "test-system-recover") || matches!(case(), 1 | 4 | 5 | 21 | 24 | 28 | 30 | 43)
 }
 /// Archive export (also into a too-small target, or followed by the ustar
 /// export) writes only the archive range: the device stays writable, but the
@@ -2292,9 +2337,10 @@ fn archive_case() -> bool {
     matches!(case(), 7..=19 | 25..=33)
 }
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
-/// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
+/// export cases. Destination boots also require FLUSH at mount. The archive
+/// restore, wrong-device, verify and L2 26..=30 cases attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=42)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=43)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2335,6 +2381,7 @@ fn marker() -> &'static [u8] {
         40 => b"DEST:CASE:dest-export-tail:PASS\n",
         41 => b"DEST:CASE:dest-export-2:PASS\n",
         42 => b"DEST:CASE:dest-restore:PASS\n",
+        43 => b"DEST:CASE:dest-verify:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -2567,14 +2614,20 @@ pub fn manifest(s: &mut State) {
     let service = s.processes[0].pid;
     let clients = [s.processes[1].pid, s.processes[2].pid];
     let r = runtime();
-    // S09 R5 case 34: no dest process may reach the volume service (SG3).
+    // FORMAT and VERIFY: no destination process may reach the volume service (SG3).
     #[cfg(all(
         feature = "test-volume-dest-format",
-        not(feature = "test-volume-dest-export")
+        any(
+            not(feature = "test-volume-dest-export"),
+            feature = "test-volume-dest-verify"
+        )
     ))]
     dest_test::volume_endpoints(e, service, r);
     // Case 39: the 4.1/4.2 exception, domain 0 for the portal alone.
-    #[cfg(feature = "test-volume-dest-export")]
+    #[cfg(all(
+        feature = "test-volume-dest-export",
+        not(feature = "test-volume-dest-verify")
+    ))]
     dest_test::export::volume_endpoints(e, service, [s.processes[2].pid, s.processes[3].pid], r);
     #[cfg(not(feature = "test-volume-dest-format"))]
     for (domain, client) in clients.into_iter().enumerate() {
@@ -3666,7 +3719,8 @@ fn finish(s: &mut State) -> ! {
         if r.publications != completions {
             fail(b"IO_ACCOUNTING");
         }
-        if read_only() && r.publications[1..] != [0, 0] {
+        // These counters cover both devices. Only VERIFY mounts disk 1 with a FLUSH.
+        if read_only() && r.publications[1..] != [0, u64::from(case() == 43)] {
             fail(b"READONLY_MUTATED");
         }
         // Export: every write and flush went to the archive range and the
@@ -3741,7 +3795,7 @@ fn finish(s: &mut State) -> ! {
             fail(b"ARCHIVE_IO");
         }
         // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
-        if !matches!(case(), 34..=36 | 38..=42)
+        if !matches!(case(), 34..=36 | 38..=43)
             && r.app_device_denials.iter().any(|count| *count == 0)
         {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");
