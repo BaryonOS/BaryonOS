@@ -2,6 +2,15 @@
 
 ## Integration handoff — 19 December 2026
 
+Resume with the [delivery workflow](../CODEX-WORKFLOW.md#1-resuming-without-starting-over).
+The packaged desktop now restores Light and the reduced-motion preference
+across a cold restart ([#1392](https://github.com/BaryonOS/BaryonOS/pull/1392),
+[verified run](https://github.com/BaryonOS/BaryonOS/actions/runs/50475229779)).
+This closes [#1198](https://github.com/BaryonOS/BaryonOS/issues/1198#issuecomment-7865733099).
+FR-S03 still needs an authenticated user binding and isolation across account
+changes and restarts. A compositor connection alone cannot establish identity.
+The same session authority is needed for [#1309](https://github.com/BaryonOS/BaryonOS/issues/1309).
+
 Resume affected work with the [privacy contract, §5.1](LOCAL-PRIVACY-CONTRACT.md#external-observability).
 It maps external recognition and linkability to existing domains, criteria
 and checks. [The decision](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md)

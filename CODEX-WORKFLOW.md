@@ -24,9 +24,20 @@ A missing checkpoint or unexpected change calls for targeted investigation,
 not blind trust in an old test claim. Uncommitted local work by Claude does
 not automatically appear in another cloud task.
 
-Choose the next feasible task from the existing project status/roadmap.
-Briefly record: **goal; dependency; write files; acceptance command;
-evidence boundary**. First check whether the implementation or PR already exists.
+Trace the next user journey from the release matrix to the ordinary product
+image. Check existing issues, current and historical PRs, preserved worktrees
+and source-bound evidence first. Identify the first missing production link
+or acceptance check. Prefer a shared dependency when it shortens several
+blocked journeys. Record the goal, dependency, write set, acceptance command
+and evidence limit in the existing task record.
+
+Follow the [integration mandate](docs/decisions/ADR-BUILDER-INTEGRATION-20261218.md)
+for ownership and parallel work. Run long checks independently of unrelated
+implementation. Scale concurrency only when verified delivery improves after
+review, build contention and rework. After protected integration, confirm the
+merged source and reconcile the whole requirement. Record the next gap or
+the evidence for closure. Keep probe, product, hardware and human evidence
+distinct from weighted acceptance and release readiness.
 
 ## 2. Targeted feedback first, integration afterwards
 
