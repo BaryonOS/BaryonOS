@@ -1,5 +1,13 @@
 # Current project status
 
+## Integration handoff — 19 December 2026
+
+Resume affected work with the [privacy contract, §5.1](LOCAL-PRIVACY-CONTRACT.md#external-observability).
+It maps external recognition and linkability to existing domains, criteria
+and checks. [The decision](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md)
+is binding. Implementation and acceptance remain open. The integration
+mandate, release matrix and score of 49/100 are unchanged.
+
 ## Integration handoff — 18 December 2026
 
 [ADR-BUILDER-INTEGRATION-20261218](decisions/ADR-BUILDER-INTEGRATION-20261218.md)

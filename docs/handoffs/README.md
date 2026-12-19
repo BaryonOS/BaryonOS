@@ -174,6 +174,11 @@ the project owner. The owner has chosen a real Frost blur, not a substitute.
 - A resuming agent first verifies branch, HEAD, worktree status, ownership and
   the freshness of the handoff, and only then writes.
 - Task state stays out of every `AGENTS.md` file.
+- If a change affects what external observers can learn or link across
+  contexts, apply the [privacy contract on external observability](../LOCAL-PRIVACY-CONTRACT.md#external-observability)
+  through the existing review and evidence requirements for
+  [FR-B04](../FULL-TEST-RELEASE.md#security-updates-integrated-validation-and-delivery)
+  (B06) and the other affected rows.
 - Public text contains no secrets, tokens or local session IDs, and no
   personal usernames (local operating-system account names; the owner's
   public GitHub handle alone is permitted, ADR-USERNAME-CLASSIFICATION-20261202),
