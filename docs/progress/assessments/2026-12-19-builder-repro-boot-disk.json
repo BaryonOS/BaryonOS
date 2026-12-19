@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "577cf939cb4fc2ae49ece8fa4680bf5567a859f8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/r03-boot-disk",
+  "task": "R03 / FR-R04 reproduce and boot the complete QEMU product disk",
+  "previous_score": 49,
+  "summary": "Two clean native-window-session-net builds at a fixed source path with Rust 1.100.0 produced identical kernel, loader, ESP, 64 MiB GPT/FAT32 boot disk and ZIP bytes locally. Boot disk SHA-256 315cab66009783d87bcbd97d80d3c697fae2b5a0a4a2caf2522d804237e90a7e. The extracted FAT files matched both pinned executables. Three cold starts from that read-only disk in QEMU 10.2.1 TCG preserved generations 5, 6 and 7 with raw exits 0. Independent hosted comparison, final release profiles, provenance, Windows, hardware, maintenance, reporting and applicable privacy and accessibility evidence remain separate. R03 stays open. Score unchanged."
+}

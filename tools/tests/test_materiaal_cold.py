@@ -572,6 +572,19 @@ class ProductBundleTests(unittest.TestCase):
     def validate(self):
         return runner.validate_product_bundle(self.bundle, **self.pins)
 
+    def test_product_disk_must_match_the_pinned_executables_even_after_rehashing(self):
+        kernel, loader = (name.encode() for name in runner.PRODUCT_BASE[:2])
+        for payload in (kernel, kernel + b"other"):
+            disk = runner.product_image(payload, loader)
+            (self.bundle / "boot.img").write_bytes(disk)
+            self.manifest["files"]["boot.img"] = {"sha256": hashlib.sha256(disk).hexdigest(), "size_bytes": len(disk)}
+            self.write_manifest()
+            if payload == kernel:
+                self.assertEqual(self.validate(), self.manifest)
+            else:
+                with self.assertRaisesRegex(ValueError, "boot disk"):
+                    self.validate()
+
     def add_codec_notice(self):
         name = "licenses/image-codec-NOTICE.md"
         path = self.bundle / name
@@ -771,7 +784,7 @@ class ProductBundleTests(unittest.TestCase):
         (self.root / "tools").mkdir()
         for name in ("run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                      "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
-                     "run_settings.py", "run_volume.py"):
+                     "run_settings.py", "run_volume.py", "hw_inventory_image.py"):
             (self.root / "tools" / name).write_bytes(name.encode())
         width, height = 1280, 720
         row = b"".join(bytes((x % 256, 90, 50)) for x in range(width))

@@ -7,8 +7,8 @@ name: reproducibility
 # every payload entry must have the same digest except the OVMF code, variables and copyright notice that
 # setup-qemu pins per runner image (recorded as declared runner inputs); the zip container and
 # manifest.json embed those inputs and are compared within a runner only.
-# Evidence limit: ESP payload manifest and package entries (the product boots fat:esp; no FAT disk
-# image exists), one checkout path; not path-independent reproduction.
+# The product ZIP must boot the same complete GPT/FAT32 disk reconstructed from each build.
+# This checks one checkout path and excludes any physical installation.
 # On pull_request GITHUB_SHA is the merge commit, so PR evidence covers the merge tree (both legs agree).
 on:
   workflow_dispatch:
@@ -19,6 +19,8 @@ on:
       - tools/repro_check.py
       - tools/repro_compare.py
       - tools/package_windows_qemu.py
+      - tools/hw_inventory_image.py
+      - tools/windows-qemu/**
       - '.github/actions/fetch-locked-deps/**'
       - '.github/actions/preserve-evidence/**'
       - '.github/actions/setup-python/**'

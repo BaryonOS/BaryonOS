@@ -363,6 +363,12 @@ class WindowsQemuPackageTests(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             self.assertEqual(manifest["kernel_feature"], package.WINDOW_PROFILE)
+            disk = archive.read("boot.img")
+            self.assertEqual(len(disk), 64 * 1024 * 1024)
+            self.assertEqual(disk[512:520], b"EFI PART")
+            self.assertEqual(disk[-512:-504], b"EFI PART")
+            self.assertEqual(disk[1080:1098], "Baryon OS".encode("utf-16-le"))
+            self.assertEqual(hashlib.sha256(disk).hexdigest(), manifest["files"]["boot.img"]["sha256"])
             self.assertEqual(manifest["loader_feature"], "desktop-mode")
             self.assertEqual(manifest["session"], {
                 "classification": "public-workspace-research", "authentication_integrated": False,

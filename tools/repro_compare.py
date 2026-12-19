@@ -7,8 +7,8 @@ passes only if every report passed its own two-build check, names the expected
 clean commit and the same source fingerprint, and every build on every host has
 the same kernel, loader and ESP payload digests.
 
-Like repro_check.py, this covers the ESP payload manifest, not a FAT disk image,
-and the hosted runners share one checkout path; it is not path-independent reproduction.
+Every native profile also requires the complete GPT/FAT32 boot disk.
+The hosted runners share one checkout path. This does not test path independence.
 
 With --package (records printed by tools/package_windows_qemu.py, two per host), it
 also compares the product package: the archives of one host must be byte-identical, and
@@ -28,7 +28,7 @@ from pathlib import Path
 ARTIFACTS = ("kernel", "loader", "image_payload")
 # .github/actions/setup-qemu pins a different OVMF per runner image: recorded, not compared across hosts.
 RUNNER_INPUTS = ("OVMF_CODE.fd", "OVMF_VARS.template.fd", "licenses/OVMF-COPYRIGHT")
-PACKAGE_ESP = {"kernel": "esp/kernel.elf", "loader": "esp/EFI/BOOT/BOOTX64.EFI"}
+PACKAGE_ARTIFACTS = {"kernel": "esp/kernel.elf", "loader": "esp/EFI/BOOT/BOOTX64.EFI", "boot_disk": "boot.img"}
 DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -36,6 +36,11 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
     errors: list[str] = []
     digests: dict[str, dict[str, str]] = {}
     fingerprints = set()
+    profiles = [r.get("kernel_feature") for r in reports.values() if isinstance(r, dict)]
+    product = any(profile is not None for profile in profiles)
+    if product and not all(isinstance(p, str) and p and p == profiles[0] for p in profiles):
+        errors.append("native build profiles differ or are missing")
+    artifacts = ARTIFACTS + ("boot_disk",) if product else ARTIFACTS
     if len(reports) < 2:
         errors.append("need reports from at least two hosts")
     for host, report in sorted(reports.items()):
@@ -56,9 +61,9 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
             errors.append(f"{host}: fewer than two builds")
         for index, run in enumerate(runs):
             sha = (run.get("sha256") if isinstance(run, dict) else None) or {}
-            if set(sha) != set(ARTIFACTS):
+            if set(sha) != set(artifacts):
                 errors.append(f"{host}: build {index} artifact set {sorted(map(str, sha))}")
-            for name in ARTIFACTS:
+            for name in artifacts:
                 if not sha.get(name):
                     errors.append(f"{host}: build {index} has no {name} digest")
                 digests.setdefault(name, {})[f"{host}/{index}"] = sha.get(name)
@@ -77,7 +82,8 @@ def compare(reports: dict[str, dict], expected_commit: str) -> dict:
                    if name not in differences},
         "differences": differences,
         "errors": errors,
-        "image_kind": "canonical ESP payload manifest, not a FAT disk image",
+        "image_kind": ("canonical ESP payload manifest and GPT/FAT32 boot disk"
+                       if product else "canonical ESP payload manifest, not a FAT disk image"),
     }
 
 
@@ -94,7 +100,7 @@ def compare_packages(packages: dict[str, list], expected_commit: str, built: dic
     if len(packages) < 2:
         errors.append("need packages from at least two hosts")
     # A digest that differed across builds is already an error of compare(); report it once, not per package.
-    errors += [f"no reproduced {name} digest to check packages against" for name in PACKAGE_ESP if not built.get(name)]
+    errors += [f"no reproduced {name} digest to check packages against" for name in PACKAGE_ARTIFACTS if not built.get(name)]
     for host, records in sorted(packages.items()):
         if len(records) < 2:
             errors.append(f"{host}: fewer than two packages")
@@ -108,10 +114,10 @@ def compare_packages(packages: dict[str, list], expected_commit: str, built: dic
                 continue
             if record.get("source_commit") != expected_commit:
                 errors.append(f"{key}: packaged {record.get('source_commit')!r}, expected {expected_commit!r}")
-            missing = [name for name in (*RUNNER_INPUTS, *PACKAGE_ESP.values()) if name not in files]
+            missing = [name for name in (*RUNNER_INPUTS, *PACKAGE_ARTIFACTS.values(), "volume.empty.img") if name not in files]
             if missing:
                 errors.append(f"{key}: package lacks {missing}")
-            for name, entry in PACKAGE_ESP.items():
+            for name, entry in PACKAGE_ARTIFACTS.items():
                 if built.get(name) and entry in files and files[entry]["sha256"] != built[name]:
                     errors.append(f"{key}: {entry} is not the reproduced {name}")
             archives[key] = record["sha256"]

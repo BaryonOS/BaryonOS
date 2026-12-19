@@ -308,6 +308,7 @@ class CanonicalSourceTests(unittest.TestCase):
     def test_native_source_and_checker_are_bound_separately(self):
         report = self.compare()
         self.assertTrue(report["passed"])
+        self.assertRegex(report["runs"][0]["sha256"]["boot_disk"], r"^[0-9a-f]{64}$")
         self.assertEqual(report["kernel_feature"], "native-window-session-net")
         self.assertEqual(report["source_sha256"], repro.source_hash(self.source))
         for key, root, commit in (("build_source", self.source, self.expected),
@@ -319,6 +320,12 @@ class CanonicalSourceTests(unittest.TestCase):
         self.assertEqual([x[2:] for x in self.calls],
                          [(self.source, "native-window-session-net")] * 2)
         self.assertNotEqual(self.calls[0][1], self.calls[1][1])
+
+    def test_plain_window_product_also_reconstructs_the_boot_disk(self):
+        report = self.compare(kernel_feature="native-window-session")
+        self.assertTrue(report["passed"])
+        expected = hashlib.sha256(repro.product_image(b"kernel", b"loader")).hexdigest()
+        self.assertEqual([run["sha256"].get("boot_disk") for run in report["runs"]], [expected, expected])
 
     def test_three_app_profile_requires_the_requested_kernel_on_both_builds(self):
         def substitute_second_build(build, target, **kwargs):

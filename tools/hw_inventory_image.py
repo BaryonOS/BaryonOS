@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""H06-T6 removable-media HW-INV image: a deterministic raw GPT disk with one FAT32 ESP.
+"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV only.
 
 Packs the ESP directory of a paired native-hw-inventory/hw-inventory build into a
 fixed-size raw image (protective MBR, GPT, one EFI system partition formatted as
@@ -9,8 +9,8 @@ protocol HW-INV step S1 can compare the medium against the recorded value.
 The same ESP payload always yields the same bytes: GUIDs and the volume serial
 are derived from the payload, and every timestamp is fixed at 1980-01-01. The
 image is only written to a regular file in the build directory; this tool has
-no device-writing mode. GPT/FAT32 removable media is an assumption pending owner
-decision OD-HW-BOOT. QEMU-tested only; not a physical boot or a hardware record.
+no device-writing mode. The QEMU product packager uses only the in-memory encoder.
+Neither path establishes physical boot or hardware acceptance.
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ import zlib
 from pathlib import Path
 
 from common import BUILD, ROOT, sha256_bytes, source_hash
-from package_windows_qemu import check_esp
 
 SECTOR = 512
 IMAGE_BYTES = 64 * 1024 * 1024
@@ -95,7 +94,13 @@ def build_image(esp: Path) -> bytes:
     return _image(_payload(Path(esp)))
 
 
-def _image(tree: dict) -> bytes:
+def product_image(kernel: bytes, loader: bytes) -> bytes:
+    """Encode the two already pinned product entries without reopening the source tree."""
+    return _image({_short("EFI"): {_short("BOOT"): {_short("BOOTX64.EFI"): loader}},
+                   _short("kernel.elf"): kernel}, "Baryon OS")
+
+
+def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
     """Pack one in-memory ESP snapshot; every recorded hash must come from the same snapshot."""
     if not tree:
         raise ImageError("empty ESP")
@@ -170,7 +175,7 @@ def _image(tree: dict) -> bytes:
     entry[0:16] = ESP_TYPE.bytes_le
     entry[16:32] = part_guid.bytes_le
     struct.pack_into("<QQQ", entry, 32, PART_START, PART_END, 0)
-    entry[56:128] = "BaryonOS HW-INV".encode("utf-16-le").ljust(72, b"\0")
+    entry[56:128] = partition.encode("utf-16-le").ljust(72, b"\0")
     entries = bytes(entry) + bytes(127 * 128)
     entries_crc = zlib.crc32(entries)
 
@@ -193,6 +198,8 @@ def _image(tree: dict) -> bytes:
 
 def checked_esp(build_directory: Path) -> tuple[Path, dict, str]:
     """Return (esp, build manifest, source fingerprint) of the paired HW-INV build."""
+    from package_windows_qemu import check_esp
+
     manifest = json.loads((build_directory / "manifest.json").read_text())
     frozen = source_hash()
     if (manifest.get("kernel_feature") != "native-hw-inventory"

@@ -16,6 +16,7 @@ import zipfile
 import volume_disk
 from build_users import inspect_user
 from common import BUILD, ROOT, sha256, source_hash
+from hw_inventory_image import product_image
 
 PROFILE = "native-system-materiaal"
 SESSION_PROFILE = "native-system-session-preview"
@@ -303,6 +304,11 @@ def package_bundle(
         payload[relative] = data
         hashes[relative] = record
 
+    # Keep the inspectable ESP entries and boot exactly those bytes on a read-only disk.
+    disk = product_image(payload["esp/kernel.elf"], payload["esp/EFI/BOOT/BOOTX64.EFI"])
+    payload["boot.img"] = disk
+    hashes["boot.img"] = {"sha256": hashlib.sha256(disk).hexdigest(), "size_bytes": len(disk)}
+
     # The SBOM collector imports this module for the profile and font tables.
     import image_sbom
 
@@ -339,7 +345,7 @@ def package_bundle(
             "automatic WHPX initialization probe with explicit TCG fallback, 256 MiB RAM; "
             + ("QEMU user networking for the resident service; "
                if manifest["kernel_feature"] in NETWORK_PROFILES else "network disabled; ")
-            + "read-only ESP directory exposed via fat:esp; no direct host disk or other host directories configured."
+            + "read-only GPT/FAT32 boot.img and a writable synthetic volume. No host disk or directory passthrough."
         ),
         "source_commit": git_commit(),
         "source_fingerprint_version": manifest["source_fingerprint_version"],

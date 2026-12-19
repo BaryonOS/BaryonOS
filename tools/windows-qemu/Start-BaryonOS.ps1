@@ -76,7 +76,7 @@ $requiredFiles = @(
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
     "licenses/NotoSansMono-NOTICE.md", "licenses/NotoSansMono-OFL.txt",
     "licenses/noto-sans-mono-bitmap-MIT.txt",
-    "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
+    "volume.empty.img", "boot.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
 )
 if ($viewer) { $requiredFiles += "licenses/image-codec-NOTICE.md" }
 foreach ($relative in $requiredFiles) {
@@ -154,7 +154,7 @@ try {
         "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
         "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
         "-drive", "if=pflash,unit=1,format=raw,file=state/OVMF_VARS.fd",
-        "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+        "-drive", "if=virtio,index=0,format=raw,readonly=on,file=boot.img",
         "-drive", "if=none,id=volume,format=raw,cache=writeback,readonly=off,file=state/volume.img",
         "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"
     )

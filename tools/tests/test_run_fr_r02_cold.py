@@ -100,8 +100,12 @@ class ColdStartRunner(unittest.TestCase):
                 self.assertNotIn("VGA,vgamem_mb=16,romfile=VGA.rom", new_args)
                 self.assertIn("VGA,vgamem_mb=16,romfile=VGA.rom", old_args)
                 self.assertNotIn("-bios", new_args + old_args)
-                # Apart from the VGA option ROM both formats boot with identical arguments.
-                self.assertEqual([a for a in old_args if not a.startswith("VGA,")],
+                # Only the VGA option ROM and read-only boot source differ.
+                old_disk = "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"
+                new_disk = "if=virtio,index=0,format=raw,readonly=on,file=boot.img"
+                self.assertEqual(old_args.count(old_disk), 1)
+                self.assertEqual(new_args.count(new_disk), 1)
+                self.assertEqual([new_disk if a == old_disk else a for a in old_args if not a.startswith("VGA,")],
                                  [a for a in new_args if not a.startswith("VGA,")])
                 # A launcher of one format never runs under the other format's pins.
                 for script, firmware in ((current, cold.LEGACY_SEABIOS), (legacy, cold.OVMF_ONLY)):
@@ -127,7 +131,9 @@ class ColdStartRunner(unittest.TestCase):
 
     def test_the_shipped_launcher_passes_the_option_allowlist(self):
         script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
-        self.assertIn("file=fat:esp", " ".join(cold.launcher_args(script, "state/s.txt", "/q.sock")))
+        args = cold.launcher_args(script, "state/s.txt", "/q.sock")
+        self.assertIn("if=virtio,index=0,format=raw,readonly=on,file=boot.img", args)
+        self.assertNotIn("file=fat:esp", " ".join(args))
 
     def test_pinned_device_and_object_entries_cannot_be_dropped_or_duplicated(self):
         script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")

@@ -15,9 +15,9 @@ Canonical runs default to that source's build/ directory. An explicit
 NOS_BUILD_DIR must be a physical absolute directory inside that source; native
 builders require both build output and Cargo targets to remain in their checkout.
 
-These profiles export an ESP directory for QEMU's virtual FAT backend, not
-a disk image. image_payload hashes its canonical path/content-hash manifest;
-this does not compare FAT metadata or prove byte-identical physical disk images.
+image_payload hashes the canonical ESP path/content-hash manifest. Each native
+profile also reconstructs the complete packaged GPT/FAT32 boot disk
+from the inspected build outputs, independently of the ZIP writer.
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ import sys
 import tempfile
 
 from common import BUILD, ROOT, save_json, sha256, source_hash
+from hw_inventory_image import product_image
 from package_windows_qemu import check_esp, load_json, MAX_FIRMWARE_BYTES
 
 
@@ -184,19 +185,26 @@ def artifacts(build: Path, target: Path, source: str, *,
     paths = {"kernel": target / "x86_64-unknown-none/release/os-kernel",
              "loader": target / "x86_64-unknown-uefi/release/os-loader.efi"}
     hashes = {}
+    product = {}
     for name, path in paths.items():
         details = path.lstat()
         # Cargo may hardlink its final output to deps/; these files are only read.
         if (not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FIRMWARE_BYTES
                 or path != path.resolve(strict=True)):
             raise ValueError(f"{name} is not a bounded regular artifact")
-        hashes[name] = sha256(path)
+        if kernel_feature is not None:
+            product[name] = path.read_bytes()
+            hashes[name] = hashlib.sha256(product[name]).hexdigest()
+        else:
+            hashes[name] = sha256(path)
     for name, digest in hashes.items():
         if digest != manifest[name]["sha256"]:
             raise ValueError(f"{name} differs from build manifest")
     esp = check_esp(build, manifest)
     hashes["image_payload"] = hashlib.sha256(
         json.dumps(esp, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+    if product:
+        hashes["boot_disk"] = hashlib.sha256(product_image(**product)).hexdigest()
     return hashes
 
 
@@ -261,7 +269,8 @@ def compare(output: Path, *, kernel_feature: str | None = None,
             "canonical_source_requested": canonical_source is not None,
             "expected_source": expected_source,
             "native_runtime_performed": False,
-            "image_kind": "canonical ESP payload manifest, not a FAT disk image",
+            "image_kind": ("canonical ESP payload manifest and GPT/FAT32 boot disk"
+                           if "boot_disk" in runs[0]["sha256"] else "canonical ESP payload manifest, not a FAT disk image"),
             "runs": runs, "differences": differences, "passed": not differences}
 
 

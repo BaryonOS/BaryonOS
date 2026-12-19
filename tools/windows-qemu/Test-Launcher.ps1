@@ -17,7 +17,7 @@ $files = @(
     "licenses/THIRD-PARTY-CRATES.txt", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/OFL-Inter.txt",
     "licenses/OpenSans-NOTICE.md", "licenses/OpenSans-Apache-2.0.txt",
     "licenses/Native-graphics-README.md", "licenses/OpenSans-font-provenance.json",
-    "volume.empty.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
+    "volume.empty.img", "boot.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
 ) + $notoNotices + $codecNotice
 $passed = 0
 try {
@@ -70,20 +70,23 @@ try {
     $passed++
     [System.IO.File]::WriteAllBytes($helper, $helperOriginal)
 
-    $kernel = Join-Path $root "esp/kernel.elf"
-    $original = [System.IO.File]::ReadAllBytes($kernel)
-    $changed = $original.Clone()
-    $changed[0] = $changed[0] -bxor 1
-    [System.IO.File]::WriteAllBytes($kernel, $changed)
-    $rejected = $false
-    try { & $launcher -QemuPath $QemuPath -CheckOnly } catch {
-        if ($_.Exception.Message -notlike "*hash differs*") { throw }
-        $rejected = $true
+    foreach ($relative in @("boot.img", "esp/kernel.elf")) {
+        $target = Join-Path $root $relative
+        $original = [System.IO.File]::ReadAllBytes($target)
+        $changed = $original.Clone()
+        $changed[0] = $changed[0] -bxor 1
+        [System.IO.File]::WriteAllBytes($target, $changed)
+        $rejected = $false
+        try { & $launcher -QemuPath $QemuPath -CheckOnly } catch {
+            if ($_.Exception.Message -ne "Bundle file hash differs: $relative") { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw "Tampered same-size file was accepted: $relative" }
+        $passed++
+        [System.IO.File]::WriteAllBytes($target, $original)
     }
-    if (-not $rejected) { throw "Tampered same-size kernel was accepted." }
-    $passed++
-    [System.IO.File]::WriteAllBytes($kernel, $original)
 
+    $kernel = Join-Path $root "esp/kernel.elf"
     Remove-Item -LiteralPath $kernel
     $rejected = $false
     try { & $launcher -QemuPath $QemuPath -CheckOnly } catch {

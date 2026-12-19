@@ -63,12 +63,12 @@ class CompareTests(unittest.TestCase):
         self.assertFalse(repro_compare.compare({"a": bare, "b": copy.deepcopy(bare)}, COMMIT)["passed"])
 
 
-K, L, Z = "1" * 64, "2" * 64, "3" * 64
+K, L, Z, DISK = "1" * 64, "2" * 64, "3" * 64, "8" * 64
 
 
 def package(archive=Z, ovmf="4" * 64, **changes):
     entries = {"OVMF_CODE.fd": ovmf, "OVMF_VARS.template.fd": ovmf, "licenses/OVMF-COPYRIGHT": ovmf,
-               "esp/kernel.elf": K, "esp/EFI/BOOT/BOOTX64.EFI": L, "volume.empty.img": "5" * 64}
+               "esp/kernel.elf": K, "esp/EFI/BOOT/BOOTX64.EFI": L, "volume.empty.img": "5" * 64, "boot.img": DISK}
     entries.update(changes)
     return {"sha256": archive, "source_commit": COMMIT,
             "files": {name: {"sha256": value, "size_bytes": 1} for name, value in entries.items() if value is not None}}
@@ -77,7 +77,7 @@ def package(archive=Z, ovmf="4" * 64, **changes):
 class PackageTests(unittest.TestCase):
     def compare(self, first, second, built=None):
         return repro_compare.compare_packages({"ubuntu-24.04": first, "ubuntu-26.04": second}, COMMIT,
-                                              {"kernel": K, "loader": L} if built is None else built)
+                                              {"kernel": K, "loader": L, "boot_disk": DISK} if built is None else built)
 
     def test_only_host_firmware_may_differ_across_hosts(self):
         result = self.compare([package(), package()], [package(archive="6" * 64, ovmf="7" * 64)] * 2)
@@ -102,7 +102,7 @@ class PackageTests(unittest.TestCase):
                 self.assertFalse([error for error in errors if "archives differ" in error], errors)
 
     def test_a_disputed_artifact_digest_is_reported_once_not_per_package(self):
-        errors = self.compare([package()] * 2, [package()] * 2, {"loader": L})["errors"]
+        errors = self.compare([package()] * 2, [package()] * 2, {"loader": L, "boot_disk": DISK})["errors"]
         self.assertEqual(errors, ["no reproduced kernel digest to check packages against"])
 
     def test_each_failure_is_rejected(self):
@@ -124,8 +124,14 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(result["errors"])
 
     def test_the_package_must_carry_the_reproduced_kernel_and_loader(self):
-        self.assertFalse(self.compare([package()] * 2, [package()] * 2, {"kernel": "9" * 64, "loader": L})["passed"])
+        self.assertFalse(self.compare([package()] * 2, [package()] * 2,
+                                      {"kernel": "9" * 64, "loader": L, "boot_disk": DISK})["passed"])
         self.assertFalse(self.compare([package()] * 2, [package()] * 2, {})["passed"])
+
+    def test_identical_packages_cannot_omit_or_substitute_the_reproduced_disk(self):
+        for change in ({"boot.img": None}, {"boot.img": "9" * 64}, {"volume.empty.img": None}):
+            records = [package(**change)] * 2
+            self.assertFalse(self.compare(records, records)["passed"])
 
     def test_a_single_host_is_not_cross_host_evidence(self):
         self.assertFalse(repro_compare.compare_packages({"a": [package(), package()]}, COMMIT,
@@ -160,7 +166,10 @@ class MainTests(unittest.TestCase):
                 self.assertFalse(result["passed"])
 
     def test_packages_join_the_result(self):
-        good = json.dumps(report(kernel=K, loader=L))
+        product = report(kernel=K, loader=L, kernel_feature="native-window-session-net")
+        for run in product["runs"]:
+            run["sha256"]["boot_disk"] = DISK
+        good = json.dumps(product)
         both = [(host, package()) for host in ("a", "b") for _ in range(2)]
         code, result = self.run_main({"a": good, "b": good}, both)
         self.assertEqual(code, 0, result["errors"])
@@ -168,6 +177,26 @@ class MainTests(unittest.TestCase):
         code, result = self.run_main({"a": good, "b": good}, both[:2])  # host b has no package
         self.assertEqual(code, 1)
         self.assertIn("package: b: fewer than two packages", result["errors"])
+        product["runs"][1]["sha256"]["boot_disk"] = "9" * 64
+        code, result = self.run_main({"a": good, "b": json.dumps(product)}, both)
+        self.assertEqual(code, 1)
+        self.assertIn("boot_disk", result["differences"])
+        del product["runs"][1]["sha256"]["boot_disk"]
+        self.assertEqual(self.run_main({"a": good, "b": json.dumps(product)}, both)[0], 1)
+
+    def test_non_network_packages_require_their_own_reproduced_disk(self):
+        profile = report(kernel=K, loader=L, kernel_feature="native-window-session")
+        for run in profile["runs"]:
+            run["sha256"]["boot_disk"] = DISK
+        plain = json.dumps(profile)
+        both = [(host, package()) for host in ("a", "b") for _ in range(2)]
+        code, result = self.run_main({"a": plain, "b": plain}, both)
+        self.assertEqual(code, 0, result["errors"])
+        profile["kernel_feature"] = "native-window-session-apps"
+        self.assertEqual(self.run_main({"a": plain, "b": json.dumps(profile)}, both)[0], 1)
+        del profile["runs"][0]["sha256"]["boot_disk"]
+        missing = json.dumps(profile)
+        self.assertEqual(self.run_main({"a": missing, "b": missing}, both)[0], 1)
 
     def test_package_for_an_unreported_host_is_a_usage_error(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
