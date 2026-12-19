@@ -7,12 +7,19 @@
 //! buffer. It holds no key material and verifies nothing itself: the
 //! verifier/KDF comes from a maintained implementation chosen through the
 //! keyring crypto-dependency process. There is no partial unlock.
+//!
+//! # Migrating verifier callbacks
+//! Bind the new `verification` field of [`Step::Verify`] alongside `account`,
+//! `method` and `secret`. Keep that handle with its verifier job. Replace
+//! `service.verified(now, ok, ticket)` with
+//! `service.verified(verification, now, ok, ticket)` and discard the result
+//! if [`Service::verified`] returns `None`. AUTH1 messages are unchanged.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod wire;
 
-use subtle::ConstantTimeEq;
+use subtle::{Choice, ConstantTimeEq};
 use wire::*;
 use zeroize::Zeroize;
 
@@ -80,7 +87,8 @@ pub enum Step {
     /// The sender is not the bound surface: no reply; the caller counts it.
     Drop,
     Reply([u8; SIZE]),
-    /// Run the verifier, then call [`Service::verified`].
+    /// Run the verifier with equivalent work for unknown accounts, then
+    /// call [`Service::verified`].
     Verify {
         verification: Verification,
         account: u64,
@@ -234,6 +242,7 @@ impl Service {
     }
 
     /// Verifier outcome; `None` when the request was abandoned meanwhile.
+    /// Success requires an account already enrolled when VERIFY began.
     pub fn verified(
         &mut self,
         verification: Verification,
@@ -245,7 +254,7 @@ impl Service {
             return None;
         }
         let (op, id) = self.finish(State::Verifying)?;
-        if !ok {
+        if !ok || self.account.is_none() {
             self.account = None;
             self.state = State::Locked;
             self.fail(now);
@@ -340,7 +349,12 @@ impl Service {
                         return Step::Reply(self.reply(op, id, UNAVAILABLE, now, &[]));
                     };
                     self.verification = next;
-                    self.account = Some(account);
+                    // Freeze membership for this attempt. Scan every enrolled
+                    // entry and dispatch the same verifier job even on a miss.
+                    let enrolled = self.accounts[..self.account_count]
+                        .iter()
+                        .fold(Choice::from(0), |found, (id, _)| found | id.ct_eq(&account));
+                    self.account = bool::from(enrolled).then_some(account);
                     self.state = State::Verifying;
                     self.pending = Some((op, id));
                     return Step::Verify {

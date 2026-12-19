@@ -8,7 +8,9 @@ const SURFACE: u32 = 7;
 const GOOD: &[u8] = b"correct horse";
 
 fn svc() -> Service {
-    Service::new(HZ, SURFACE, true)
+    let mut s = Service::new(HZ, SURFACE, true);
+    assert!(s.add_account(42, Name::new(b"primary").unwrap()));
+    s
 }
 
 /// Sends from the bound surface and checks the receive buffer was wiped.
@@ -36,7 +38,12 @@ fn verify_msg(id: u64, secret: &[u8]) -> [u8; SIZE] {
 
 /// VERIFY with `secret`; the stand-in verifier accepts only GOOD.
 fn attempt(s: &mut Service, now: u64, secret: &[u8]) -> (i32, Snapshot, Vec<u8>) {
-    match send(s, now, verify_msg(1, secret)) {
+    attempt_for(s, now, 42, secret)
+}
+
+fn attempt_for(s: &mut Service, now: u64, account: u64, secret: &[u8]) -> (i32, Snapshot, Vec<u8>) {
+    let msg = wire::verify(1, account, Method::Password, secret).unwrap();
+    match send(s, now, msg) {
         Step::Verify {
             secret,
             verification,
@@ -53,12 +60,14 @@ fn activate(s: &mut Service, now: u64, ticket: [u8; TICKET]) -> Step {
     send(s, now, wire::request(ACTIVATE, 2, &ticket).unwrap())
 }
 
-fn unlock(s: &mut Service, now: u64) {
-    assert_eq!(attempt(s, now, GOOD).0, GRANTED);
-    assert!(matches!(activate(s, now, [9; TICKET]), Step::Unlock));
-    assert_eq!(decode(s.unlocked(now, true).unwrap()).0, GRANTED);
+fn unlock(s: &mut Service, account: u64) {
+    assert_eq!(attempt_for(s, 0, account, GOOD).0, GRANTED);
+    assert_eq!(s.unlocked_account(), None);
+    assert!(matches!(activate(s, 0, [9; TICKET]), Step::Unlock));
+    assert_eq!(s.unlocked_account(), None);
+    assert_eq!(decode(s.unlocked(0, true).unwrap()).0, GRANTED);
     assert_eq!(s.state(), State::Unlocked);
-    assert_eq!(s.unlocked_account(), Some(42));
+    assert_eq!(s.unlocked_account(), Some(account));
 }
 
 fn list(s: &mut Service, start: u8) -> Vec<(u64, Vec<u8>)> {
@@ -284,19 +293,73 @@ fn begin(s: &mut Service, account: u64, secret: &[u8]) -> Verification {
     let Step::Verify {
         verification,
         account: requested,
-        ..
+        method,
+        secret: forwarded,
     } = send(s, 0, msg)
     else {
         panic!("expected verification");
     };
     assert_eq!(requested, account);
+    assert_eq!(method, Method::Password);
+    assert!(forwarded.as_bytes() == secret);
     assert_eq!(s.unlocked_account(), None);
     verification
 }
 
 #[test]
+fn unknown_account_matches_wrong_secret_even_on_verifier_success() {
+    // Unused entries contain zero, including every slot before first enrolment.
+    for (mut missing, account) in [
+        (Service::new(HZ, SURFACE, true), 0),
+        (svc(), 0),
+        (svc(), 73),
+    ] {
+        let mut wrong = svc();
+        for _ in 0..4 {
+            let token = begin(&mut missing, account, GOOD);
+            let other = begin(&mut wrong, 42, b"wrong");
+            let denied = missing.verified(token, 0, true, [9; TICKET]).unwrap();
+            assert_eq!(
+                denied,
+                wrong.verified(other, 0, false, [9; TICKET]).unwrap()
+            );
+            let (status, _, extra) = decode(denied);
+            assert_eq!(status, DENIED);
+            assert!(extra.is_empty());
+            assert!(missing.ticket.is_none());
+            assert_eq!(missing.state(), State::Locked);
+            assert_eq!(missing.unlocked_account(), None);
+        }
+        let throttled = attempt_for(&mut missing, HZ, account, GOOD);
+        assert_eq!(throttled, attempt(&mut wrong, HZ, b"wrong"));
+        assert_eq!((throttled.0, throttled.1.retry_after_ms), (THROTTLED, 1000));
+        assert_eq!(reply_of(activate(&mut missing, HZ, [9; TICKET])).0, DENIED);
+    }
+}
+
+#[test]
+fn unknown_account_cannot_gain_membership_during_verification() {
+    let mut s = svc();
+    let old = begin(&mut s, 42, GOOD);
+    s.surface_exited();
+    let pending = begin(&mut s, 0, GOOD);
+    assert!(s.add_account(0, Name::new(b"secondary").unwrap()));
+    assert!(s.verified(old, 0, true, [8; TICKET]).is_none());
+    assert_eq!(s.state(), State::Verifying);
+    assert_eq!(
+        decode(s.verified(pending, 0, true, [9; TICKET]).unwrap()).0,
+        DENIED
+    );
+    assert!(s.ticket.is_none());
+    assert_eq!(s.unlocked_account(), None);
+    // AUTH1 allows an explicitly enrolled local account numbered zero.
+    unlock(&mut s, 0);
+}
+
+#[test]
 fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
     let mut s = svc();
+    assert!(s.add_account(73, Name::new(b"secondary").unwrap()));
     let old = begin(&mut s, 42, GOOD);
     s.rebind(SURFACE);
     let current = begin(&mut s, 73, b"wrong");
@@ -353,7 +416,7 @@ fn n6_failed_unlock_step_stays_locked() {
 #[test]
 fn lock_clears_keys_live_only_when_confirmed() {
     let mut s = svc();
-    unlock(&mut s, 0);
+    unlock(&mut s, 42);
     let lock = || wire::request(LOCK, 4, &[1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
     assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
     assert_eq!(s.unlocked_account(), None);
@@ -363,7 +426,7 @@ fn lock_clears_keys_live_only_when_confirmed() {
         (GRANTED, TEST_SECRET, State::Locked)
     );
 
-    unlock(&mut s, 0);
+    unlock(&mut s, 42);
     assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
     assert_eq!(s.unlocked_account(), None);
     let (status, snap, _) = decode(s.lock_done(0, false).unwrap());
@@ -393,7 +456,7 @@ fn n7_test_flag_is_on_every_reply() {
 
 #[test]
 fn c2_enrol_only_first_or_unlocked_and_nothing_partial() {
-    let mut s = svc();
+    let mut s = Service::new(HZ, SURFACE, true);
     let enrol = |name: &[u8]| wire::enrol(5, name, GOOD).unwrap();
     // First account while LOCKED: allowed; a failed commit creates nothing.
     match send(&mut s, 0, enrol(b"Ada")) {
@@ -416,7 +479,7 @@ fn c2_enrol_only_first_or_unlocked_and_nothing_partial() {
     // A second account from LOCKED is refused and counted.
     let (status, snap, _) = reply_of(send(&mut s, 0, enrol(b"Grace")));
     assert_eq!((status, snap.failures), (INVALID, 1));
-    unlock(&mut s, 0);
+    unlock(&mut s, 11);
     assert!(matches!(
         send(&mut s, 0, enrol(b"Grace")),
         Step::Enrol { .. }
@@ -430,7 +493,7 @@ fn c2_enrol_only_first_or_unlocked_and_nothing_partial() {
 
 #[test]
 fn c3_list_is_paged_bounded_and_readable_while_locked() {
-    let mut s = svc();
+    let mut s = Service::new(HZ, SURFACE, true);
     for i in 0..MAX_ACCOUNTS as u64 {
         assert!(s.add_account(i, Name::new(format!("user{i}").as_bytes()).unwrap()));
     }
