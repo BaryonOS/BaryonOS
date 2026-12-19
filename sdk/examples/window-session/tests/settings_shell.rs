@@ -187,6 +187,10 @@ fn accessibility_actions_are_searchable_in_both_languages() {
         &[P, O, I, N, T, E, R],
         &[A, A, N, W, I, J, Z, E, R],
         &[C, O, N, T, R, A, S, T],
+        &[D, A, R, K],
+        &[D, O, N, K, E, R],
+        &[L, I, G, H, T],
+        &[L, I, C, H, T],
     ] {
         let mut shell = enter(d);
         let id = shell.control_id(9);
@@ -195,15 +199,31 @@ fn accessibility_actions_are_searchable_in_both_languages() {
         }
         let results = controls(&shell, d);
         assert_eq!(results.len(), 3, "search, one category, back: {keys:?}");
+        assert_eq!(
+            results[1].label,
+            expected("Accessibility", "Toegankelijkheid")
+        );
         assert_eq!(shell.control_id(1), id);
+        let uppercase = shell.query().to_ascii_uppercase();
+        assert_eq!(shell.settings().first_match(&uppercase), Some(8));
         key(&mut shell, d, Enter);
         assert_eq!(shell.settings().category(), 8);
         assert_eq!(shell.query(), "");
+        assert_eq!(shell.settings().theme(), Theme::Dark);
         by_label(
             &shell,
             d,
             expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
         );
+        focus(
+            &mut shell,
+            d,
+            expected("Settings · Dark", "Instellingen · Donker"),
+        );
+        key(&mut shell, d, Enter);
+        assert_eq!(shell.settings().theme(), Theme::Light);
+        shell.key(event(Enter, KeyAction::Repeat, false), d.0, d.1, d.2);
+        assert_eq!(shell.settings().theme(), Theme::Light);
     }
 }
 
