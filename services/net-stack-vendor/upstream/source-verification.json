@@ -1,0 +1,15 @@
+{
+  "crate": "smoltcp",
+  "version": "0.14.0",
+  "source": "https://crates.io/api/v1/crates/smoltcp/0.14.0/download",
+  "upstream_release_tag": "v0.14.0",
+  "upstream_tag_commit": "cbfe05f835cfc75bf781addc1c0eb2e1a0df1ea3",
+  "archive_sha256": "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f",
+  "file_count": 134,
+  "upstream_tree_sha256": "1afb93daf934889df3d762b53de3edcf33763f41f845d5f6b5d76c59e8dad1c8",
+  "local_tree_sha256": "8aa806c4145102dad19805d12fdf4813c5ec298ac5a22aa6bb6210bb776e0d6c",
+  "changed_files": [
+    "src/socket/tcp.rs"
+  ],
+  "fork_patch_sha256": "6eb873d33d9f4979f37988a1f8cdb24f2b9722cc3fbee91d3c1ec2dd2d5117df"
+}

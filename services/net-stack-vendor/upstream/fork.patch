@@ -1,0 +1,14 @@
+--- a/smoltcp-0.14.0/src/socket/tcp.rs
++++ b/smoltcp-0.14.0/src/socket/tcp.rs
+@@ -1602,6 +1602,11 @@
+         };
+         let control_len = (sent_syn as usize) + (sent_fin as usize);
+ 
++        // A peer cannot answer a SYN that the device has not transmitted yet.
++        if self.state == State::SynSent && self.remote_last_seq == self.local_seq_no {
++            return None;
++        }
++
+         // Reject unacceptable acknowledgements.
+         match (self.state, repr.control, repr.ack_number) {
+             // An RST received in response to initial SYN is acceptable if it acknowledges
