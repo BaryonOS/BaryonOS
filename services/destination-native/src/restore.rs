@@ -89,7 +89,7 @@ impl Source for Snapshot<'_> {
     }
 }
 
-/// Verify before touching the create-only volume endpoint. Both passes read
+/// Verify before contacting the volume endpoint. Both passes read
 /// the same immutable bytes, even if the destination medium changes.
 pub fn restore(
     lane: &mut impl Lane,
