@@ -494,7 +494,7 @@ fn merging_divergent_revocations_creates_a_new_generation_without_resurrection()
     let (initial, _) = export(&mut left, &mut source);
     let (mut right, mut other) = ready(14);
     right
-        .restore_persistent(&VOLUME, &SECRET, &initial, 0, &mut other)
+        .restore_persistent(&VOLUME, &SECRET, &initial, 2, &mut other)
         .unwrap();
     left.revoke(0, 0).unwrap();
     right.revoke(0, 1).unwrap();
@@ -524,7 +524,7 @@ fn importing_an_older_divergent_branch_advances_the_current_generation() {
     let (initial, _) = export(&mut current, &mut source);
     let (mut old_branch, mut other) = ready(32);
     old_branch
-        .restore_persistent(&VOLUME, &SECRET, &initial, 0, &mut other)
+        .restore_persistent(&VOLUME, &SECRET, &initial, 2, &mut other)
         .unwrap();
     old_branch.revoke(0, 1).unwrap();
     let (older, old_info) = export(&mut old_branch, &mut other);
@@ -553,7 +553,7 @@ fn fully_allocated_and_revoked_domain_survives_persistent_restore() {
     assert_eq!(info.revoked, [0, u16::MAX]);
     let (mut restored, mut other) = ready(34);
     assert_eq!(
-        restored.restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut other),
+        restored.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other),
         Ok(info)
     );
     assert_eq!(restored.generate(1, &mut other), Err(Status::Quota));
@@ -566,6 +566,14 @@ fn persistence_requires_the_external_generation_floor_to_reject_cold_replay() {
     service.generate(0, &mut source).unwrap();
     let (old, info) = export(&mut service, &mut source);
     service.revoke(0, 0).unwrap();
+    let (mut unanchored, mut another) = ready(17);
+    let unanchored_before = unanchored.snapshot_info();
+    assert_eq!(
+        unanchored.restore_persistent(&VOLUME, &SECRET, &old, 0, &mut another),
+        Err(Status::Auth),
+        "a fresh instance must fail closed without a trusted floor"
+    );
+    assert_eq!(unanchored.snapshot_info(), unanchored_before);
     let (mut cold, mut other) = ready(16);
     let before = cold.snapshot_info();
     assert_eq!(
@@ -576,12 +584,6 @@ fn persistence_requires_the_external_generation_floor_to_reject_cold_replay() {
     assert_eq!(
         cold.restore_persistent(&VOLUME, &SECRET, &old, 1, &mut other),
         Ok(info)
-    );
-    let (mut unanchored, mut another) = ready(17);
-    assert_eq!(
-        unanchored.restore_persistent(&VOLUME, &SECRET, &old, 0, &mut another),
-        Ok(info),
-        "without a trusted floor, old authentic state is indistinguishable on cold start"
     );
 }
 
@@ -651,12 +653,26 @@ fn persistent_lengths_and_volume_are_exactly_validated() {
 }
 
 #[test]
-fn persistent_empty_snapshot_still_binds_volume_and_master_lineage() {
+fn unanchored_empty_snapshot_is_refused_without_binding_lineage() {
     let (mut original, mut source) = ready(23);
+    let (blob, _) = export(&mut original, &mut source);
+    let (mut recipient, mut other) = ready(24);
+    let before = recipient.snapshot_info();
+    assert_eq!(
+        recipient.restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut other),
+        Err(Status::Auth)
+    );
+    assert_eq!(recipient.snapshot_info(), before);
+}
+
+#[test]
+fn persistent_snapshot_still_binds_volume_and_master_lineage() {
+    let (mut original, mut source) = ready(23);
+    original.generate(0, &mut source).unwrap();
     let (blob, info) = export(&mut original, &mut source);
     let (mut recipient, mut other) = ready(24);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut other)
+        .restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other)
         .unwrap();
     let (mut foreign, mut third) = ready(25);
     let (foreign_blob, _) = export(&mut foreign, &mut third);
@@ -767,7 +783,7 @@ fn generation_overflow_never_partially_allocates_or_revokes() -> Result<(), &'st
     })?;
     let (mut recipient, mut other) = ready(29);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &max, 0, &mut other)
+        .restore_persistent(&VOLUME, &SECRET, &max, 1, &mut other)
         .unwrap();
     let before = recipient.snapshot_info();
     assert_eq!(recipient.generate(0, &mut other), Err(Status::Quota));
@@ -790,7 +806,7 @@ fn union_generation_overflow_does_not_commit_half_of_an_import() -> Result<(), &
     };
     let (mut recipient, mut other) = ready(36);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &fixture(1)?, 0, &mut other)
+        .restore_persistent(&VOLUME, &SECRET, &fixture(1)?, 1, &mut other)
         .unwrap();
     let before = recipient.snapshot_info();
     assert_eq!(
@@ -804,7 +820,8 @@ fn union_generation_overflow_does_not_commit_half_of_an_import() -> Result<(), &
 #[test]
 fn persistent_calls_do_not_bypass_service_readiness_or_mutate_failed_output() {
     let (mut original, mut source) = ready(30);
-    let (blob, _) = export(&mut original, &mut source);
+    original.generate(0, &mut source).unwrap();
+    let (blob, info) = export(&mut original, &mut source);
     let mut service = Service::new();
     let mut out = [0x72; PERSISTENT_BLOB];
     assert_eq!(
@@ -813,7 +830,7 @@ fn persistent_calls_do_not_bypass_service_readiness_or_mutate_failed_output() {
     );
     assert_eq!(out, [0x72; PERSISTENT_BLOB]);
     assert_eq!(
-        service.restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut source),
+        service.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut source),
         Err(Status::NotReady)
     );
     assert_eq!(service.state(), State::Starting);

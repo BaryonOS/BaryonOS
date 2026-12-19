@@ -127,13 +127,13 @@ class ColdHarnessTests(unittest.TestCase):
                         ValueError, "cold log carries a success, case or persistence marker"):
                     evaluate_cold(case, log + "\n" + extra, 33, False)
 
-    def test_replay_is_an_open_boundary_not_a_cold_case(self):
+    def test_replay_is_fixture_bound_not_a_cold_case(self):
         from run_system import COLD_ANTIROLLBACK
         self.assertNotIn("replay", COLD_CASES)
         with self.assertRaises(ValueError):
             cold_image(system_image(), "replay")
-        self.assertEqual(COLD_ANTIROLLBACK["status"], "UNPROTECTED")
-        self.assertTrue(COLD_ANTIROLLBACK["replay"].startswith("NOT_DETECTABLE"))
+        self.assertEqual(COLD_ANTIROLLBACK["status"], "TEST_FIXTURE_BOUND")
+        self.assertTrue(COLD_ANTIROLLBACK["replay"].startswith("REFUSED"))
 
     def test_cold_binding_requires_matching_fixture_and_unchanged_parent(self):
         from run_system import check_cold_binding

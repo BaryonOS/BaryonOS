@@ -595,7 +595,9 @@ pub fn export_persistent_request(
 }
 
 /// Build a RESTORE_PERSISTENT request. `minimum_generation` must come from an
-/// independently trusted source; zero accepts any authentic snapshot.
+/// independently trusted source. A fresh service refuses zero because it
+/// denotes an unavailable cold-boot freshness floor; zero remains valid only
+/// for monotonic live-state merges.
 pub fn restore_persistent_request(
     request_id: u64,
     volume: &[u8; VOLUME_ID],

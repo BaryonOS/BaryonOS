@@ -4,7 +4,8 @@
 //! Ring-3 dependency handshake, actual fault/restart/kill lifecycle and the
 //! B02 recovery agent: init alone holds the Key Service's administrative
 //! ingress and the second volume domain. It persists the encrypted key state
-//! before the app may commit ciphertext, and restores it after a cold start.
+//! before the app may commit ciphertext. Cold restore requires the TEST
+//! profile's executable-bound generation and record-revision commitment.
 // H05-T5d: the LOCK caller is TEST code for the S3 profiles only.
 #[cfg(all(feature = "lock-caller", not(feature = "test-system-s3")))]
 compile_error!(
@@ -157,7 +158,7 @@ impl KeyAdmin {
     fn negatives(&mut self, blob: &[u8; PERSISTENT_BLOB], floor: u64) {
         let mut wrong = RECOVERY_SECRET;
         wrong[0] ^= 1;
-        self.restore(&wrong, 0, blob, KeyStatus::Auth);
+        self.restore(&wrong, floor, blob, KeyStatus::Auth);
         clear_bytes(&mut wrong);
         bump(EV_WRONG_SECRET_DENIED);
         // An independently trusted generation floor above the snapshot refuses
@@ -381,7 +382,10 @@ fn volume() -> Client<VolumeTransport> {
 
 fn expected_state(info: SnapshotInfo) {
     // Two domain-0 keys exist, index 0 is revoked; domain 1 was never used.
-    check(info.created == [2, 0] && info.revoked == [1, 0], 20);
+    check(
+        info.generation == KEYSTATE_GENERATION && info.created == [2, 0] && info.revoked == [1, 0],
+        20,
+    );
 }
 
 /// Normal run: export after the app's allocations, refuse the negative cases,
@@ -429,8 +433,10 @@ fn persist_key_state() {
     support::put(EV_GENERATION, info.generation);
 }
 
-/// Cold start on the unchanged read-only image: read the committed snapshot,
-/// refuse the negative cases, then restore the exact key state.
+/// Cold start on the unchanged read-only image. The fixed TEST profile binds
+/// key generation and record revision into the inspected executable image,
+/// outside the replayable volume. A product adapter still requires its own
+/// monotonic anchor before offering dynamic cold recovery.
 #[inline(never)]
 fn restore_key_state() {
     let mut store = volume();
@@ -462,7 +468,7 @@ fn restore_key_state() {
         } else {
             RECOVERY_SECRET
         };
-        keys.restore(&secret, 0, &blob, KeyStatus::Auth);
+        keys.restore(&secret, KEYSTATE_GENERATION, &blob, KeyStatus::Auth);
         support::put(584, 1);
         native::exit(0);
     }
@@ -470,7 +476,7 @@ fn restore_key_state() {
         keys.negatives(&blob, u64::MAX);
     }
     let info = keys
-        .restore(&RECOVERY_SECRET, 0, &blob, KeyStatus::Ok)
+        .restore(&RECOVERY_SECRET, KEYSTATE_GENERATION, &blob, KeyStatus::Ok)
         .unwrap_or_else(|| fail(26));
     expected_state(info);
     support::put(EV_GENERATION, info.generation);

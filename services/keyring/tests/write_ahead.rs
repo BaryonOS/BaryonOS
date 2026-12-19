@@ -140,7 +140,7 @@ fn reopen(store: &Store) -> (Service, Entropy, SnapshotInfo) {
     let (mut s, mut e) = ready(0xfeed_0001);
     let info = match store.durable {
         Some(blob) => s
-            .restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut e)
+            .restore_persistent(&VOLUME, &SECRET, &blob, 1, &mut e)
             .unwrap(),
         None => s.snapshot_info(),
     };
@@ -475,7 +475,7 @@ fn persistent_export_is_refused_while_write_ahead_state_is_unsettled() {
     assert_eq!(info, durable);
     let (mut fresh, mut fe) = ready(0x6869);
     let restored = fresh
-        .restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut fe)
+        .restore_persistent(&VOLUME, &SECRET, &blob, 1, &mut fe)
         .unwrap();
     assert_eq!(restored, durable);
     assert!(seal(&mut fresh, 1, &mut fe).is_ok());
@@ -768,7 +768,7 @@ fn restore_in_write_ahead_mode_cannot_fake_a_durable_revocation() {
     // revocation is not confirmed without a commit through this store.
     let (mut fresh, mut fe) = ready(0x7777);
     fresh
-        .restore_persistent(&VOLUME, &SECRET, &foreign, 0, &mut fe)
+        .restore_persistent(&VOLUME, &SECRET, &foreign, 1, &mut fe)
         .unwrap();
     let mut fresh_store = Store::new();
     assert_eq!(
