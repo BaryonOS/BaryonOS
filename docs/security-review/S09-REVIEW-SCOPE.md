@@ -6,6 +6,10 @@ frozen baseline (see below).** Prepared under owner decision S09-R8 of
 ADR-S09-R8). The scope text comes from Specialist S; Specialist B assembled
 the package. Nothing here is an acceptance, an activation or a commitment.
 
+[Technical AI review](../decisions/ADR-SECURITY-REVIEW-PHASES-20261219.md)
+may proceed on individual changes. The independent human review of the
+frozen implementation remains open and is required before production activation.
+
 ## Relation to B05 (part A)
 
 The combined external review package has two parts with separate scopes and

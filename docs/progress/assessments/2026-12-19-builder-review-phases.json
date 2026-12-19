@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "0d490fe65730f97924f2287a1672d320cdc6015a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/security-review-phases",
+  "task": "Record the separate technical and human security review phases for B05 and S09",
+  "criteria": [
+    "B05",
+    "S09"
+  ],
+  "previous_score": 49,
+  "summary": "Independent AI review covered the decision, references and unchanged acceptance boundaries. ADR validation and all 12 associated unit tests passed. The S09 technical review of the VERIFY subset of N3 and N7 in #1416 checked the late APPEND and READ correction and its retest against e2e04f18d, whose 20 changed files match f0dab19f1. The source disk remained attached read-only without portal access to it. Intact verification returned raw 33, the damaged copy returned the expected raw 35 and neither disk changed. This is reused TEST evidence. B05 and S09 still need independent human audit. The remaining R8 conditions, separate activation decision and scoring rules are unchanged."
+}
