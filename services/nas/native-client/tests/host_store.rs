@@ -637,6 +637,14 @@ fn restored_queue_reconciles_via_head_without_implicit_commit() {
         &mut fake,
     )
     .unwrap();
+    assert_head_reconciliation(coordinator, fake, remote);
+}
+
+fn assert_head_reconciliation(
+    mut coordinator: Coordinator<Connection>,
+    mut fake: Fake,
+    remote: CountingRemote,
+) {
     let prep = prepared(&coordinator, &mut fake);
     let handle = coordinator
         .handoff(
@@ -1746,6 +1754,41 @@ fn foreign_or_unavailable_peer_fails_before_any_remote_operation() {
             Ok(State::NeedsReconcile)
         );
     }
+}
+
+#[test]
+fn replacement_rejects_a_foreign_checkpoint_binding() {
+    let (_, fake) = setup();
+    let remote = CountingRemote::default();
+    let reopen = |context| {
+        Coordinator::new(
+            context,
+            [12; 32],
+            Connection {
+                route: Some(binding()),
+                remote: remote.clone(),
+            },
+            &mut shared_authority(&fake),
+        )
+    };
+    let reject = |change: fn(&mut Binding)| {
+        let mut context = binding();
+        change(&mut context);
+        assert!(matches!(reopen(context), Err(StoreError::Unauthorized)));
+    };
+    reject(|b| b.user[31] ^= 1);
+    reject(|b| b.peer[31] ^= 1);
+    reject(|b| b.namespace[31] ^= 1);
+    reject(|b| b.volume[31] ^= 1);
+    reject(|b| b.grant[31] ^= 1);
+    reject(|b| b.grant_scope[31] ^= 1);
+    reject(|b| b.grant_generation += 1);
+    reject(|b| b.checkpoint[31] ^= 1);
+    reject(|b| b.objects[0][31] ^= 1);
+    reject(|b| b.revisions[0] += 1);
+    // After refusal the original binding must still recover the queued edit.
+    let replacement = reopen(binding()).unwrap();
+    assert_head_reconciliation(replacement, fake, remote);
 }
 
 #[test]
