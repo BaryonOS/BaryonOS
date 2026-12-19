@@ -2,6 +2,7 @@
 killing mutation of S09-R5-DEST-FORMAT.md section 7 must fail it."""
 from __future__ import annotations
 
+import functools
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ GOOD_OUTPUT = "\n".join(["boot", "DEST:ID:TEST-ONLY", "DEST:CATALOG:SEQ=1", "DES
                          "DEST:NEXT_FREE=16", "DEST:DENIALS=0", "DEST:CASE:dest-format:PASS"])
 
 
+@functools.cache
 def blank() -> bytes:
     # A zero scope (2.6) inside non-zero canaries, so a stray canary write of zeros is seen.
     image = bytearray((i * 31 + 7) & 0xFF for i in range(fc.DISK_SECTORS * S))
