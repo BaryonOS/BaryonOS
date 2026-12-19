@@ -57,6 +57,25 @@ class VendorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "vendored source is not UTF-8"):
             VERIFY_VENDOR.verify(base)
 
+    def test_changed_source_without_final_newline_is_refused(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "services"
+        base = root / "net-stack"
+        base.mkdir(parents=True)
+        vendor = root / "net-stack-vendor"
+        shutil.copytree(BASE.parent / "net-stack-vendor", vendor)
+        source = vendor / "smoltcp-0.14.0/src/socket/tcp.rs"
+        contents = source.read_bytes()
+        self.assertTrue(contents.endswith(b"\n"))
+        source.write_bytes(contents[:-1])
+        ledger = vendor / "upstream/source-verification.json"
+        proof = json.loads(ledger.read_text())
+        proof["local_tree_sha256"] = VERIFY_VENDOR.tree_hash(
+            VERIFY_VENDOR.local(vendor / "smoltcp-0.14.0")
+        )
+        ledger.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, "changed source lacks final newline"):
+            VERIFY_VENDOR.verify(base)
+
 
 if __name__ == "__main__":
     unittest.main()

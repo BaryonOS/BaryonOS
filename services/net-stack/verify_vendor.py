@@ -75,19 +75,27 @@ def verify(base: Path = BASE) -> dict[str, object]:
     if changed != proof["changed_files"]:
         raise ValueError("vendored change set changed")
     try:
-        diff = "".join(
-            "".join(
-                difflib.unified_diff(
-                    original[name].decode().splitlines(keepends=True),
-                    actual[name].decode().splitlines(keepends=True),
-                    fromfile=f"a/{CRATE}/{name}",
-                    tofile=f"b/{CRATE}/{name}",
-                )
-            )
+        decoded = {
+            name: (original[name].decode(), actual[name].decode())
             for name in changed
-        ).encode()
+        }
     except UnicodeDecodeError as error:
         raise ValueError("vendored source is not UTF-8") from error
+    for name, (upstream_source, local_source) in decoded.items():
+        # shortcut: changed text must end in newline; add Git no-newline markers if a future fork needs otherwise.
+        if not upstream_source.endswith("\n") or not local_source.endswith("\n"):
+            raise ValueError(f"{name}: changed source lacks final newline")
+    diff = "".join(
+        "".join(
+            difflib.unified_diff(
+                decoded[name][0].splitlines(keepends=True),
+                decoded[name][1].splitlines(keepends=True),
+                fromfile=f"a/{CRATE}/{name}",
+                tofile=f"b/{CRATE}/{name}",
+            )
+        )
+        for name in changed
+    ).encode()
     patch = (vendor / "upstream/fork.patch").read_bytes()
     if sha256(patch) != proof["fork_patch_sha256"] or patch != diff:
         raise ValueError("fork patch does not describe the exact source delta")

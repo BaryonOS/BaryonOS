@@ -180,6 +180,11 @@ class Fixture(unittest.TestCase):
         props = {p["name"]: p["value"] for p in result["metadata"]["properties"]}
         self.assertEqual(props["baryon:first-party-crates"], "1")
 
+    def test_only_established_vendor_roots_are_vendored(self):
+        self.assertTrue(sbom.in_vendor("services/net-stack-vendor/smoltcp/Cargo.toml"))
+        self.assertTrue(sbom.in_vendor("services/keyring/vendor/chacha/Cargo.toml"))
+        self.assertFalse(sbom.in_vendor("services/build-vendor/helper/Cargo.toml"))
+
     def test_rejects_unfaithful_records(self):
         cases = {
             "checksum differs": {"Cargo.lock": lock(reg("cc", "1.0.0", A)), "b/Cargo.lock": lock(reg("cc", "1.0.0", B))},

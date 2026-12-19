@@ -25,7 +25,7 @@ CHECKS = {
 
 def excluded(path: PurePosixPath) -> bool:
     """Vendored and third-party trees keep their own notices and are not gated."""
-    return (any(part == "vendor" or part.endswith("-vendor") for part in path.parts)
+    return (any(part in ("vendor", "net-stack-vendor") for part in path.parts)
             or "third-party" in path.parts)
 
 

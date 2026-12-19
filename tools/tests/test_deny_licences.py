@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest.mock
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deny_licences  # noqa: E402
@@ -61,6 +61,11 @@ class SelectionTests(unittest.TestCase):
                      "services/net-stack-vendor/y/Cargo.lock", "services/net-stack-vendor/y/Cargo.toml",
                      "experiments/quantum/third-party/q/Cargo.toml"):
             self.assertEqual(deny_licences.selected([path], self.roots), [])
+
+    def test_only_established_vendor_roots_are_excluded(self):
+        self.assertTrue(deny_licences.excluded(PurePosixPath("services/x/vendor/y/Cargo.lock")))
+        self.assertTrue(deny_licences.excluded(PurePosixPath("services/net-stack-vendor/y/Cargo.lock")))
+        self.assertFalse(deny_licences.excluded(PurePosixPath("services/payments-vendor/y/Cargo.lock")))
 
 
 class GitRepositoryTests(unittest.TestCase):

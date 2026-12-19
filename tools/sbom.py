@@ -71,7 +71,7 @@ class Tree:
 
 
 def vendor_directory(name: str) -> bool:
-    return name == "vendor" or name.endswith("-vendor")
+    return name in ("vendor", "net-stack-vendor")
 
 
 def in_vendor(path: str) -> bool:
