@@ -48,6 +48,7 @@ def test_material(image: bytes) -> list[str]:
 PROFILES = {"product": "native", "tls1-fixture": "native,test-tls1-fixture",
             "tls1-wrong-name": "native,test-tls1-wrong-name",
             "tls1-wrong-pin": "native,test-tls1-wrong-pin",
+            "tls1-bad-time-signature": "native,test-tls1-bad-time-signature",
             "tls1-no-time": "native,test-tls1-no-time"}
 
 

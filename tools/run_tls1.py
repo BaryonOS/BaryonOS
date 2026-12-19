@@ -10,9 +10,9 @@ peer (services/net-tls/examples/tls1_test_peer.rs) on namespace loopback.
 
 Cases: `positive` (one mutually authenticated TLS 1.3 exchange), `wrong-cert`
 (unrelated TEST CA), `wrong-name` and `wrong-pin` (genuine TEST peer with
-a different expected DNS name or SPKI pin, respectively), and
-`no-time` (the fixture carries no signed TEST time; open is refused before any
-network effect). A pass needs the kernel-ended raw QEMU exit 33, every
+a different expected DNS name or SPKI pin, respectively), `no-time` (absent
+TEST time) and `bad-time-signature` (altered signed TEST seconds). Both time
+failures must prevent connection. A pass needs the kernel-ended raw QEMU exit 33, every
 required marker, no FAIL/PANIC line and a peer log matching the case.
 
 Evidence limit: TEST time and TEST CA, QEMU and TCG only. Not T1, not N03
@@ -47,6 +47,7 @@ CASES = {
     "wrong-name": ("test-net-service-tls1-wrong-name", "genuine", "WRONG_NAME"),
     "wrong-pin": ("test-net-service-tls1-wrong-pin", "genuine", "WRONG_PIN"),
     "no-time": ("test-net-service-tls1-no-time", "genuine", "NO_TIME"),
+    "bad-time-signature": ("test-net-service-tls1-bad-time-signature", "genuine", "BAD_TIME_SIGNATURE"),
 }
 PORT, PROBE_PORT = 8443, 8444
 FIXTURES = ROOT / "sdk/examples/tls-principal/fixtures"
@@ -55,7 +56,8 @@ HOST_TARGET = BUILD / "net-tls-host"
 TOOLCHAIN = "1.100.0"
 MARKER = re.compile(r"^TLS1:([A-Z_]+):([A-Z_0-9]+):(\d+)$")
 # Principal refusal reasons (sdk/examples/tls-principal/src/link.rs `Refused`).
-REFUSED = {"positive": 0, "wrong-cert": 8, "wrong-name": 9, "wrong-pin": 10, "no-time": 2}
+REFUSED = {"positive": 0, "wrong-cert": 8, "wrong-name": 9, "wrong-pin": 10,
+           "no-time": 2, "bad-time-signature": 2}
 
 
 def required(case):
@@ -90,7 +92,7 @@ def evaluate(case, raw, timed_out, serial, peer):
     principal = {k.split(":", 1)[1]: v for k, v in values.items() if k.startswith("PRINCIPAL:")}
     if principal.get("REFUSED") != REFUSED[case] or principal.get("PROBE") != 1:
         raise ValueError("Principal refusal/probe evidence differs")
-    if (principal.get("TIME") != (2 if case == "no-time" else 1)
+    if (principal.get("TIME") != {"no-time": 2, "bad-time-signature": 3}.get(case, 1)
             or principal.get("FIXTURE") != 1 or principal.get("ERROR_CODE") != 0
             or peer.get("case") != CASES[case][1]):
         raise ValueError("Principal time, fixture or peer profile differs")
@@ -98,6 +100,8 @@ def evaluate(case, raw, timed_out, serial, peer):
         raise ValueError("Missing stack measurement")
     if peer.get("probe_connections") != 0:
         raise ValueError("A connection reached the refused probe port")
+    if values.get("NETSVC:OPENED") != int(case not in ("no-time", "bad-time-signature")):
+        raise ValueError("Network service TCP open count differs")
     if case == "positive":
         ok = (peer.get("connections") == 1 and peer.get("exchange") is True
               and all(peer.get(name) is True for name in

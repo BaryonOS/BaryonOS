@@ -19,9 +19,12 @@ const PROBE_PORT: u64 = PORT + 1;
 const IDLE_PORT: u64 = 9;
 const RECORD: u64 = 1;
 const NO_TIME: bool = cfg!(feature = "test-net-service-tls1-no-time");
+const BAD_TIME_SIGNATURE: bool = cfg!(feature = "test-net-service-tls1-bad-time-signature");
 // Diagnostic values from tls-principal::link::Refused.
 const CASE: (&[u8], u64) = if NO_TIME {
     (b"TLS1:CASE:NO_TIME\n", 2)
+} else if BAD_TIME_SIGNATURE {
+    (b"TLS1:CASE:BAD_TIME_SIGNATURE\n", 2)
 } else if cfg!(feature = "test-net-service-tls1-wrong-cert") {
     (b"TLS1:CASE:WRONG_CERT\n", 8)
 } else if cfg!(feature = "test-net-service-tls1-wrong-name") {
@@ -58,9 +61,9 @@ const P_NAMES: [&[u8]; 10] = [
 // Consumer evidence (sdk/examples/tls-principal/src/bin/consumer.rs).
 const C_WORDS: [u64; 5] = [240, 248, 256, 264, 272];
 const C_NAMES: [&[u8]; 5] = [b"STEP", b"OPEN_STATUS", b"RECEIVED", b"MATCHED", b"CLOSED"];
-// Network service counters: rejected, TCP opens, TX/RX frames.
-const N_WORDS: [u64; 4] = [440, 400, 408, 416];
-const N_NAMES: [&[u8]; 4] = [b"REJECTED", b"W400", b"W408", b"W416"];
+// OPENED counts TCP connects accepted by the stack, before peer acceptance.
+const N_WORDS: [u64; 5] = [440, 464, 400, 408, 416];
+const N_NAMES: [&[u8]; 5] = [b"REJECTED", b"OPENED", b"W400", b"W408", b"W416"];
 
 fn fail(reason: &[u8]) -> ! {
     serial::write(b"TLS1:FAIL:");
@@ -347,9 +350,16 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     // The probe to PROBE_PORT was refused by the network service (Access),
     // which counted it; the principal never reached it.
     require(p[3] == 1 && n[0] >= 1, b"DESTINATION_NEGATIVE");
-    // Fixture parsed; signed TEST time verified (1) or absent (2).
-    let time = if NO_TIME { 2 } else { 1 };
+    // Fixture parsed, TEST time verified (1), absent (2) or signature invalid (3).
+    let time = if NO_TIME {
+        2
+    } else if BAD_TIME_SIGNATURE {
+        3
+    } else {
+        1
+    };
     require(p[1] == 1 && p[2] == time, b"FIXTURE_STATE");
+    require(n[1] == u64::from(time == 1), b"NETSVC_OPENED");
     if REFUSAL {
         // Refused (status 5) without a token; reason recorded by the principal.
         require(c[1] == 5 && p[4] == CASE.1, b"REFUSAL_EVIDENCE");
@@ -363,6 +373,8 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     require(m4::engine().check_invariants(), b"ENGINE_AFTER_EXIT");
     serial::write(if NO_TIME {
         b"TLS1:LABEL:TEST time absent; open refused before any network effect\n"
+    } else if BAD_TIME_SIGNATURE {
+        b"TLS1:LABEL:TEST time signature invalid, open refused before connection\n"
     } else {
         b"TLS1:LABEL:TEST time (signed QEMU fixture), not T1 or N03 acceptance\n"
     });

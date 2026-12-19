@@ -182,6 +182,7 @@ TLS1_PROFILES = {
     "test-net-service-tls1-wrong-name": "tls1-wrong-name",
     "test-net-service-tls1-wrong-pin": "tls1-wrong-pin",
     "test-net-service-tls1-no-time": "tls1-no-time",
+    "test-net-service-tls1-bad-time-signature": "tls1-bad-time-signature",
 }
 TLS1_FEATURES = tuple(TLS1_PROFILES)
 NETWORK_SERVICE_FEATURES += TLS1_FEATURES

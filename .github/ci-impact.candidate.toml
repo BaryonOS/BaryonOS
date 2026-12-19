@@ -1532,6 +1532,12 @@ check_name = "tls1-native (no-time)"
 matrix = { case = "no-time" }
 evidence = ["tls1-native-no-time-evidence"]
 
+[[workflow.job.variant]]
+id = "bad-time-signature"
+check_name = "tls1-native (bad-time-signature)"
+matrix = { case = "bad-time-signature" }
+evidence = ["tls1-native-bad-time-signature-evidence"]
+
 [[workflow]]
 path = ".github/workflows/private-publication-audit.yml"
 owner = "ci-owner"

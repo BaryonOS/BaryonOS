@@ -26,10 +26,12 @@ def principal_build():
 
 
 def serial(case, **overrides):
-    values = {"ERROR_CODE": 0, "FIXTURE": 1, "TIME": 2 if case == "no-time" else 1, "PROBE": 1,
+    time = {"no-time": 2, "bad-time-signature": 3}.get(case, 1)
+    values = {"ERROR_CODE": 0, "FIXTURE": 1, "TIME": time, "PROBE": 1,
               "REFUSED": runner.REFUSED[case], "STACK_PEAK": 47048, "STACK_MAPPED": 524288}
     values.update(overrides)
     lines = list(runner.required(case)[:-2])
+    lines.append(f"TLS1:NETSVC:OPENED:{int(time == 1):020d}")
     lines += [f"TLS1:PRINCIPAL:{name}:{value:020d}" for name, value in values.items()]
     lines += ["TLS1:PASS", "M1:PASS"]
     return "\n".join(lines) + "\n"
@@ -43,6 +45,7 @@ PEERS = {
     "wrong-name": dict(case="genuine", connections=1, probe_connections=0, exchange=False),
     "wrong-pin": dict(case="genuine", connections=1, probe_connections=0, exchange=False),
     "no-time": dict(case="genuine", connections=0, probe_connections=0, exchange=False),
+    "bad-time-signature": dict(case="genuine", connections=0, probe_connections=0, exchange=False),
 }
 
 
@@ -78,6 +81,24 @@ class Verdict(unittest.TestCase):
                                dict(connections=0), dict(probe_connections=1)):
                     with self.assertRaises(ValueError):
                         runner.evaluate(case, 33, False, serial(case), dict(PEERS[case], **change))
+
+    def test_invalid_signature_is_distinct_from_missing_time_and_prevents_connect(self):
+        case = "bad-time-signature"
+        runner.evaluate(case, 33, False, serial(case, TIME=3, REFUSED=2), PEERS[case])
+        for change in (dict(TIME=1), dict(TIME=2), dict(REFUSED=0), dict(FIXTURE=2)):
+            with self.assertRaises(ValueError):
+                runner.evaluate(case, 33, False, serial(case, **change), PEERS[case])
+        with self.assertRaises(ValueError):
+            runner.evaluate(case, 33, False, serial(case), dict(PEERS[case], connections=1))
+
+    def test_network_open_counter_must_match_the_case_even_when_peer_matches(self):
+        for case in runner.CASES:
+            with self.subTest(case=case):
+                count = PEERS[case]["connections"]
+                marker = f"TLS1:NETSVC:OPENED:{count:020d}\n"
+                for replacement in ("", f"TLS1:NETSVC:OPENED:{1 - count:020d}\n"):
+                    with self.assertRaises(ValueError):
+                        runner.evaluate(case, 33, False, serial(case).replace(marker, replacement), PEERS[case])
 
     def test_time_and_zero_write_measurement_are_required(self):
         for change in (dict(TIME=1), dict(STACK_PEAK=524288 - 8), dict(ERROR_CODE=1)):
@@ -213,7 +234,7 @@ class ProductImage(unittest.TestCase):
         for env in ({}, {"CARGO_TARGET_DIR": "target"}, {"CARGO_TARGET_DIR": str(ROOT / "shared")}):
             with self.subTest(env=env):
                 paths = {module.target_dir(profile, env) for profile in module.PROFILES}
-                self.assertEqual(len(paths), 5)
+                self.assertEqual(len(paths), 6)
                 if env:
                     root = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
                     self.assertEqual(paths, {root / f"tls-principal-{p}" for p in module.PROFILES})
