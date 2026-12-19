@@ -9,7 +9,12 @@ rechecked on 2 December), the 9 December handoffs of P (#592 c7547117232), N (#5
 c7546460211) and B (#564 c7547127161), and the matrix in `docs/FULL-TEST-RELEASE.md`.
 The owning track keeps its own row current; this page only routes the inputs.
 
-## Finding: the VM-FR machine shape does not boot
+## VM-FR boot finding at 35b2c3ca (historical)
+
+The following measurements concern the original default build. The product
+now has a [VM-FR boot job](https://github.com/BaryonOS/BaryonOS/pull/1216)
+and an [explicit TPM outcome check](https://github.com/BaryonOS/BaryonOS/pull/1241).
+The following failure does not establish a current product blocker.
 
 FR-R01 and FR-R04 run on `VM-FR` (8 GiB RAM, see FULL-TEST-RELEASE "Profiles").
 `tools/run_vm_fr.py` boots the default build of `35b2c3ca` on that shape with
@@ -26,10 +31,8 @@ With 2 GiB or more, OVMF loads the loader image above 1 GiB. The loader then ref
 its own image range, because `crates/boot-protocol` fixes `ADDRESS_LIMIT = 1 << 30`
 and `docs/implementation/BOOT-AND-TOOLCHAIN.md` keeps every preserved interval below
 1 GiB "in this profile". The CPU model and the device set are not the cause: the same
-command at 1 GiB passes. Every FR-R01, FR-R02 and FR-R04 run on VM-FR is blocked until
-the boot protocol and the kernel address space admit a guest with more than 1 GiB of
-RAM. This is an input from K (address space, BootInfo ABI version) with B (loader,
-B04 boot chain); R reruns the probe on their candidate.
+command at 1 GiB passes. On that revision, FR-R01, FR-R02 and FR-R04 required support for
+more than 1 GiB of guest RAM in the boot protocol and the kernel address space.
 
 ## FR-R01 inputs from P, N and B
 
@@ -54,24 +57,52 @@ R input with K once VM-FR boots.
 | Update, recovery | FR-B03 (B03 accepted), R01 | Installed-product upgrade, rollback and preserved-data check, and an independent recovery medium are R inputs (R01), not B inputs. | VM-FR; the practical test is FR-R03 in H's package. |
 | Privacy | FR-B04 row (B06) | Native evidence per LP scenario; whole-scenario egress evidence (B with N); local AI without network authority (L with B); separated install permissions (A, L, B). | VM-FR/VM-AI. |
 
-## FR-R04 inputs from B (P and N supply none)
+## FR-R04 release inputs
+
+Rechecked on 19 December 2026 against `4942653d9`. The current product
+profile is defined in [product coverage](../release/product-coverage.toml).
+[Cross-runner comparison](https://github.com/BaryonOS/BaryonOS/actions/runs/50536258019)
+covers the kernel, loader and ESP payloads of the default and network desktop
+profiles. Each runner compares its two ZIPs byte for byte. Across runners
+the package check compares the shared entries and isolates the runner-specific
+firmware inputs. A payload digest cannot establish full disk-image identity.
 
 | FR-R04 part | Open inputs | Owner | Route |
 |---|---|---|---|
-| Clean build and hash verification | Reproduction in an independent environment and of the full disk image (R03 items 1–2); release provenance bound to the compared artifacts (B04 item 4, R with B). | R with CI, B | Virtual: hosted runner as the second environment. |
-| SBOM and licences | `tools/sbom.py` does not exist; crates, vendored patches, tools, firmware, fonts and models. | R | Virtual. |
+| Clean build and hash verification | Reproduce the final release profiles, compare the complete disk image and bind the build record and provenance to the exact artifacts (R03, B04). | R with CI, B | Virtual: hosted runner as the second environment. |
+| SBOM and licences | Reconcile the repository inventory (`tools/sbom.py`) with shipped components (`tools/image_sbom.py`), licences and public notices. Retain the private release SBOM, build record and package hash under A-R6. | R | Virtual. |
 | Signed release chain | Release-profile chain beyond TEST anchors (production keys need owner permission); hosted Secure Boot job; rotation, revocation and trust-failure runs; independent review (B04). | B, CI | Virtual first; reference hardware in H's package. |
 | Independent checks | External reviewer for the B05 scope; AI review does not count. | Owner lever (B05) | Not virtual. |
 | Manual, test plan, error route | Dutch task manual, test plan and log/error-reporting route. | R with U | Virtual and human. |
 
+### Private reporting check
+
+Before release and after a route change, use the existing read-only repository
+client to read `GET /repos/BaryonOS/BaryonOS/private-vulnerability-reporting`.
+Require `enabled` to be true. From a signed-out session, load the public
+[Security page](https://github.com/BaryonOS/BaryonOS/security). Require HTTP 200
+and the report action to point to the same repository's private advisory form
+listed in [SECURITY.md](../../SECURITY.md). Stop before sign-in or submission.
+Missing access, a disabled setting or a mismatched link leaves the check open.
+Keep the report private if the route fails. Record only the UTC time, revision,
+setting, status and link verdict.
+
+On 19 December 2026 at 21:03–21:04 UTC the setting was enabled and the public
+page returned 200 with the expected action at `4942653d9`. No report was sent.
+This verifies configuration and discovery only. Follow
+[the owner decisions](../legal/j70-owner-decisions.md) for S-1 address
+provisioning and verification before publication, S-3 internal response targets
+and A-R6 private retention. Verify delivery, restricted access, monitoring,
+spam handling and retention privately before relying on a mailbox. A synthetic
+delivery exercise requires the applicable authorization and no real report data.
+
 ## Virtual and physical routing
 
-The virtual part that R can test today is in `tools/run_vm_fr.py` with host checks in
+The default-profile probe is in `tools/run_vm_fr.py` with host checks in
 `tools/tests/test_run_vm_fr.py`: the machine shape is pinned to the FULL-TEST-RELEASE
 text, the guest has no egress (`restrict=on`), and every file is a disposable copy under
-the run directory. The probe passes only on the M1 markers and raw exit 33, so it stays
-red until the address-limit input lands. GOP 1280×720, the layout checks and the
-product image are later slices.
+the run directory. The probe passes only on the M1 markers and raw exit 33. Product
+boot and interaction evidence must come from the corresponding product runs.
 
 Physical steps go to H's single test package (#667 c7547262867). R's own list is
 #564 c7547339404; P, N and B send their physical steps (criterion, protocol, required or
