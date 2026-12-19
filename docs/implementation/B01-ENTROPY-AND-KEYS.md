@@ -22,7 +22,10 @@ fixture and profile selection, SDK keyring source, keyring harness/tests and
 this specification. Acceptance commands are `cargo +1.90.0 test --locked -p
 keyring-core`, `python3 -B -m unittest discover -s tests -p 'test_keyring_*.py'`,
 `python3 -B tools/build.py --kernel-feature native-keyring` and kernel formatting.
-The lead runs the five-case native gate and the wrong-caller counterexample.
+The protected gate runs all seven native cases. Its normal case exercises
+ordinary-app caller denial, while host tests validate the verdict oracle on
+synthetic transcripts. The wrong-caller source mutation remains a separate,
+not-yet-executed scratch check.
 Compilation and host tests do not prove native execution; eventual native
 evidence is QEMU TCG only, not physical RNG quality or an external audit.
 
@@ -35,7 +38,7 @@ key state before management starts. Management exports A's recovery material,
 receives `Auth` for a wrong secret, restores B, and receives `Invalid` for
 `GENERATE` on the admin ingress. The ordinary app then unseals A's ciphertext
 through B and checks that the imported revoked key remains revoked. The
-four other cases retain their three-process manifests.
+six other cases retain their three-process manifests.
 
 Required counterexample for the lead's scratch worktree: in `poll_admin()`
 in `sdk/examples/keyring/src/service.rs`, replace the single line
@@ -178,17 +181,19 @@ length are refused without effect.
 
 | Case | Feature | Required observation |
 |---|---|---|
-| normal | `native-keyring` | service A and B become READY (startup entropy passed); app in domain 0 and 1: GENERATE, SEAL/UNSEAL round trip, cross-domain handle refused, manipulated byte/tag/nonce refused without plaintext, REVOKE → Revoked, 17th key → Quota; app ingress refuses EXPORT_RECOVERY and RESTORE without handing out recovery bytes or changing state. The separate management wire test exports and restores recovery material via the management dispatcher; this is host evidence, not native caller authentication. Kernel: only the two services read entropy, app requests for entropy → refused |
+| normal | `native-keyring` | service A and B become READY (startup entropy passed); app in domain 0 and 1: GENERATE, SEAL/UNSEAL round trip, cross-domain handle refused, manipulated byte/tag/nonce refused without plaintext, REVOKE → Revoked, 17th key → Quota; app ingress refuses EXPORT_RECOVERY and RESTORE without handing out recovery bytes or changing state. The manifest-named management process exports and restores recovery material; a wrong secret and GENERATE on the management ingress are refused. Kernel: only the two services read entropy, app requests for entropy → refused |
 | no-device | `test-keyring-no-device` (QEMU without virtio-rng) | `entropy_read` → Offline; both services BLOCKED; app: every GENERATE → NotReady; kernel: 0 successful entropy deliveries, 0 keys |
 | stuck | `test-keyring-stuck` | labelled constant-byte fixture after real completion; Repetition Count fails at startup; BLOCKED with reason; no keys |
 | timeout | `test-keyring-timeout` | local silent rng-egd backend receives the real device request but delivers nothing; deadline, reset ACK, 0 bytes delivered, 0 keys and retention of the pinned DMA pool |
 | restart | `test-keyring-restart` | normal source; after the key tasks a controlled reset ACK, reinitialisation of the same DMA pool and a new request of 32 bytes with real completion |
+| requester-crash | `test-keyring-requester-crash` | a service dies with a device request pending; the broker refuses replay and further delivery, quarantines the DMA pool and creates no key |
+| no-reset-ack | `test-keyring-no-reset-ack` | timeout reset receives no acknowledgement; the pool stays pinned and quarantined, repeated requests are refused and no entropy or key is delivered |
 
 Markers `KEYRING:MANIFEST:PASS`, `KEYRING:READY`, `KEYRING:CASE:<X>:PASS`,
 `KEYRING:RESOURCES:PASS`, `KEYRING:PASS`, `M1:PASS`; numeric evidence
 `KEYRING:<NAAM>:<20 cijfers>`. Gate `tools/test_keyring.py`: host tests
 (`keyring-core` with RFC 8439/draft-xchacha and RFC 5869 test vectors, the
-90B tests with synthetic sequences, wire codec), then the five runs on one
+90B tests with synthetic sequences, wire codec), then the seven runs on one
 frozen source.
 
 ## 6. What B01 does not prove
@@ -207,8 +212,10 @@ the software backends beyond the constant-time implementation of the crates them
   block broker. Two services share one broker slot and retry on `EAGAIN`.
 - **Count in the normal case.** The app generates 2 + 1 + 14 = 17 keys
   (after which the quota of 16 per domain gives `Quota`), seals and opens once.
-  Recovery via the management wire test is a separate host test; the
-  old evidence for app ingress is not used as evidence for this boundary.
+  The native management process exports and restores the recovery material;
+  the normal native case checks ordinary-app caller denial, while host tests
+  validate its synthetic-transcript oracle. The separate wrong-caller source
+  mutation has not been executed.
 - **Code budget.** The service with the portable crypto backends is 50 KiB of code;
   the example uses its own linker script with 128 KiB of code from
   `0x40030000` and a separate entry page at `0x40000000`, within the
@@ -222,6 +229,7 @@ master switch while retaining existing keys, and RCT/APT across reseeds.
 Owner loss with an open RNG request stops the driver and shuts down the broker;
 the DMA pool stays in quarantine until reboot. Timeout checks the reset ACK
 with a deadline; without a confirmed reset the pool stays pinned and the broker
-offline. Requester crash and missing reset ACK are not natively tested. A timeout is a different case from the constant-
-byte fixture; the separate restart trial does not prove recovery of a
+offline. Requester crash and missing reset ACK each have a dedicated native
+gate case. A timeout is a different case from the constant-byte fixture; the
+separate restart trial does not prove recovery of a
 stuck or physical device. Execution exclusively in the new evidence.
