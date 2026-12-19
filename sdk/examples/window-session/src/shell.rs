@@ -21,8 +21,8 @@ use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
-pub(crate) fn settings_shortcut(key: KeyboardEvent) -> bool {
-    key.key == PhysicalKey::I
+pub(crate) fn desktop_shortcut(key: KeyboardEvent) -> bool {
+    matches!(key.key, PhysicalKey::D | PhysicalKey::E | PhysicalKey::I)
         && key.modifiers.super_key()
         && !key.modifiers.control()
         && !key.modifiers.alt()
@@ -321,6 +321,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// must not send a held key into the next page's text field.
     activators: u8,
     pub hidden: [bool; MAX_APPS],
+    desktop_restore: Option<[bool; MAX_APPS]>,
     /// Apps that exited cleanly this session; never restored (#1041).
     pub closed: [bool; MAX_APPS],
     app_count: usize,
@@ -381,6 +382,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             pressed: None,
             activators: 0,
+            desktop_restore: None,
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
             app_count: 2,
@@ -424,6 +426,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.app_count != count {
+            self.desktop_restore = None;
             self.focus = 0;
             self.pressed = None;
         }
@@ -1597,13 +1600,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         Command::None
     }
+    pub(crate) fn minimized(&self, index: usize) -> bool {
+        self.desktop_restore.as_ref().unwrap_or(&self.hidden)[index]
+    }
+    pub(crate) fn reveal(&mut self, index: usize) {
+        // Explicit selection starts a new workspace arrangement.
+        self.desktop_restore = None;
+        self.hidden[index] = false;
+    }
+    fn toggle_desktop(&mut self) {
+        if let Some(hidden) = self.desktop_restore.take() {
+            // A window can exit while the desktop is showing.
+            self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
+        } else {
+            self.desktop_restore = Some(self.hidden);
+            self.hidden.fill(true);
+        }
+    }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed);
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed);
         } else {
-            self.hidden[index] = false;
+            self.reveal(index);
             self.open(Page::Desktop);
             return Command::Activate(index);
         }
@@ -1665,11 +1685,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
-        // Only these three keys activate controls. Keep the compositor stack bounded.
+        // Only these keys activate controls. Keep the compositor stack bounded.
         let activation = match key.key {
             PhysicalKey::Enter => 1,
             PhysicalKey::Space => 2,
             PhysicalKey::I => 4,
+            PhysicalKey::E => 8,
+            PhysicalKey::D => 16,
             _ => 0,
         };
         if key.action == KeyAction::Release {
@@ -1700,18 +1722,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         if self.page == Page::Desktop {
-            if key.modifiers.super_key()
-                && !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper)
-            {
-                self.super_chord = true;
+            if key.modifiers.super_key() {
+                if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
+                    self.super_chord = true;
+                } else if key.action == KeyAction::Press
+                    && !(key.modifiers.left_super && key.modifiers.right_super)
+                {
+                    // An overlay can own the previous Super release.
+                    self.super_chord = false;
+                }
             }
             if key.modifiers.super_key() && key.key == PhysicalKey::L {
                 self.lock();
                 return Effect::take(true, Command::None);
             }
-            if settings_shortcut(key) && key.action == KeyAction::Press {
+            if desktop_shortcut(key) && key.action == KeyAction::Press {
                 self.activators |= activation;
-                self.open(Page::Settings);
+                match key.key {
+                    PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
+                    PhysicalKey::D => self.toggle_desktop(),
+                    _ => self.open(Page::Settings),
+                }
                 return Effect::take(true, Command::None);
             }
             // Super+A: the app grid shortcut of GNOME (ADR-058 conventions).
@@ -1900,7 +1931,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     for index in 0..self.app_count {
                         if !self.closed[index] && hit(orbit.app(index)) {
-                            self.hidden[index] = false;
+                            self.reveal(index);
                             return Effect::take(true, Command::Activate(index));
                         }
                     }
