@@ -47,6 +47,16 @@ class ImageSbomTests(unittest.TestCase):
         self.enterContext(unittest.mock.patch.object(image_sbom, "bound_commit", lambda root, source: COMMIT))
         self.enterContext(unittest.mock.patch.object(crate_notices, "tree",
                                             lambda args, root: self.calls.append(args) or set(self.linked)))
+        tree = self.enterContext(unittest.mock.patch.object(image_sbom.sbom, "Tree")).return_value
+        checksum = "1" * 64
+        registry = "".join(
+            f'[[package]]\nname = "{c["name"]}"\nversion = "{c["version"]}"\n'
+            f'source = "{image_sbom.sbom.CRATES_IO}"\nchecksum = "{checksum}"\n'
+            for c in NOTICES if c["source"] == "crates.io")
+        self.files = {"Cargo.lock": ("version = 4\n" + registry).encode()}
+        tree.files = self.files
+        tree.named.side_effect = lambda name: [p for p in self.files if Path(p).name == name]
+        tree.read.side_effect = self.files.__getitem__
 
     def run_build(self):
         path = self.dir / "manifest.json"
@@ -70,6 +80,40 @@ class ImageSbomTests(unittest.TestCase):
         for component in libraries:
             entry = next(c for c in NOTICES if (c["name"], c["version"]) == (component["name"], component["version"]))
             self.assertEqual(component["licenses"], [{"expression": entry["upstream_licence"]}])
+            self.assertEqual(component["hashes"], [{"alg": "SHA-256", "content": "1" * 64}])
+            self.assertEqual(component["purl"], component["bom-ref"])
+
+    def test_vendored_library_retains_patch_identity_and_upstream_archive(self):
+        crate = next(c for c in NOTICES if c["name"] == "hmac" and c["source"].startswith("vendored:"))
+        version = crate["version"]
+        self.linked.add(("hmac", version))
+        directory = f"vendor/hmac-{version}"
+        self.files[directory + "/Cargo.toml"] = (
+            f'[package]\nname = "hmac"\nversion = "{version}"\nlicense = "{crate["upstream_licence"]}"\n').encode()
+        self.files[f"vendor/upstream/hmac-{version}.crate"] = b"original archive"
+
+        def linked_hmac():
+            return next(c for c in self.run_build()["components"] if c.get("name") == "hmac")
+
+        before = linked_hmac()
+        self.assertEqual(before["bom-ref"], "vendored:" + directory)
+        self.assertNotIn("purl", before)
+        ancestor, = before["pedigree"]["ancestors"]
+        self.assertEqual(ancestor["purl"], f"pkg:cargo/hmac@{version}")
+        self.assertEqual(ancestor["hashes"][0]["content"], hashlib.sha256(b"original archive").hexdigest())
+        self.files[directory + "/src/lib.rs"] = b"changed local source"
+        self.assertNotEqual(before["hashes"], linked_hmac()["hashes"])
+
+    def test_missing_or_ambiguous_linked_source_refuses_the_inventory(self):
+        lock = self.files["Cargo.lock"]
+        self.files["Cargo.lock"] = b"version = 4\n"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 0"):
+            self.run_build()
+        self.files["Cargo.lock"] = lock
+        name, version = min(KNOWN)
+        with unittest.mock.patch.object(image_sbom.sbom, "vendored", return_value=[{"name": name, "version": version}]):
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 2"):
+                self.run_build()
 
     def test_missing_licence_on_a_linked_component_stops_notice_generation(self):
         for field in ("elected", "upstream_licence"):

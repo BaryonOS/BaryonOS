@@ -10,6 +10,7 @@ ESP it describes. The SBOM is bound to that build, fail-closed:
 The third-party crates are the per-image link set: `cargo tree -e normal` (as
 tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
 with its kernel feature, and each embedded SDK package with the features its build passes.
+Each linked library needs a unique registry or vendored source at the image commit.
 Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
 name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
 image is listed. The private bundle inventory adds the packaged OVMF files and
@@ -32,12 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import crate_notices  # noqa: E402
 import package_windows_qemu  # noqa: E402
+import sbom  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
-
-# Kept equal to the repository SBOM tool's constants by a unit test; not imported, because that tool
-# reads the frozen MPL register, which the native window-session job must not depend on.
-PROJECT_LICENCE = "LicenseRef-BaryonOS-Proprietary"
-MPL_CUT_OFF = "2c53478dc7b848691790038eb6771e018308fd38"
+from sbom import MPL_CUT_OFF, PROJECT_LICENCE  # noqa: E402
 
 ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
 # Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.
@@ -228,14 +226,30 @@ def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[s
             font_licence = [{"name": "baryonos:font-data-licence", "value": licence},
                             {"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]
         components.append({
-            "type": "library", "bom-ref": f"pkg:cargo/{name}@{version}", "name": name, "version": version,
-            "purl": f"pkg:cargo/{name}@{version}",
+            "type": "library", "name": name, "version": version,
             # The offered licence, as upstream declares it; the election is a separate J record.
             "licenses": [{"expression": entry["upstream_licence"]}],
             "properties": [{"name": "baryonos:elected-licence", "value": entry["elected"]},
                            {"name": "baryonos:notice-profile", "value": entry["profile"]}] + font_licence,
         })
     return components
+
+
+def bind_sources(components: list[dict], root: Path, commit: str) -> None:
+    # Read only this commit. The repository-wide first-party register requires full Git history.
+    tree = sbom.Tree(root, commit)
+    registry, _ = sbom.crates(tree, [p for p in tree.named("Cargo.lock") if not sbom.in_vendor(p)])
+    sources = registry + sbom.vendored(tree)
+    for component in components:
+        if component["type"] != "library":
+            continue
+        name, version = component["name"], component["version"]
+        matches = [s for s in sources if s["name"] == name and s["version"] == version]
+        if len(matches) != 1:
+            raise ImageSbomError(f"{name}@{version}: expected one package source, found {len(matches)}")
+        source = matches[0]
+        # A patched crate has the upstream purl only on its ancestor.
+        component.update({k: source[k] for k in ("bom-ref", "hashes", "purl", "pedigree") if k in source})
 
 
 def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
@@ -275,6 +289,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                    for name, value, package in elves]
     blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
     components += third_party(manifest, elves, blobs, root)
+    bind_sources(components, root, commit)
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {
@@ -357,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         text = json.dumps(build(args.manifest, args.esp), indent=2, sort_keys=True) + "\n"
-    except ImageSbomError as error:
+    except (ValueError, subprocess.CalledProcessError, OSError) as error:
         print(f"image-sbom: {error}", file=sys.stderr)
         if args.output:  # never leave an earlier SBOM where this image's was asked for
             args.output.unlink(missing_ok=True)
