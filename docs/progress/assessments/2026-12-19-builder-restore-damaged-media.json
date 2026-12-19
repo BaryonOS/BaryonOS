@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "791fbe9bed65a25b4265cda7c5bb9b12ae5ec1f9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/restore-damaged-media",
+  "task": "S09 R6 N7: refuse damaged backup data before restoring to an empty volume",
+  "previous_score": 49,
+  "summary": "The 48-stage native volume TEST gate restores sealed entry 2 on an empty volume, then boots the same binary on another fresh volume against a copy with one bit changed in that entry. The portal reports Verify(Corrupt) before restore. The unchanged target and media, entry selection, exact refusal, source loss and raw exit are checked. Both workflow counts are pinned to 48. No service VERIFY claim, no production dialog, no S09 acceptance and no score change."
+}
