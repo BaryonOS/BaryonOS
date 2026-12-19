@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 41
+revision = 42
 
 [policy]
 mode = "select"
@@ -1670,10 +1670,18 @@ obligation = [{ cite = "docs/CI-CONTRACT.md:1230", anchor = "ADR-CI-SECURITY-ALE
 trigger.pull_request = { paths = [".github/workflows/security-alerts.yml", ".github/actionlint.yaml", "tools/security_alerts_summary.py", "tests/test_security_alerts_summary.py"] }
 
 [[workflow.job]]
+id = "validate"
+class = "operational"
+activation = "automatic"
+condition = "github.event_name == 'pull_request'"
+timeout_minutes = 5
+evidence = []
+
+[[workflow.job]]
 id = "summarise"
 class = "operational"
 activation = "automatic"
-condition = "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
+condition = "github.event_name != 'pull_request'"
 timeout_minutes = 5
 evidence = []
 

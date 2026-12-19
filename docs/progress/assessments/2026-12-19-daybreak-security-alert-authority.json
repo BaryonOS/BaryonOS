@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "5e834c5d5e6825b6a4160b717cacbb58d0e27975",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/daybreak-security-alert-authority-1219",
+  "task": "acf_e4ca403f50b9cfda1a305d7b317ae75f — isolate private security-alert permissions from pull-request code",
+  "previous_score": 49,
+  "summary": "Pull requests now run only the unprivileged alert-summary fixture tests. Scheduled and manual live-alert collection retains read-only alert scopes and checks out the repository default branch explicitly. The targeted 22-test boundary suite, both CI-impact validators, strict impact coverage, actionlint, all 162 workflow tests and all 16 evidence-workflow tests passed locally. GitHub-hosted token issuance and protected integration remain unverified, so the Daybreak finding stays open."
+}

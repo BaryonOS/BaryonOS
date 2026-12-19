@@ -319,23 +319,31 @@ class WorkflowContractTests(unittest.TestCase):
         self.workflow = yaml.load(self.path.read_text(encoding="utf-8"),
                                   Loader=yaml.BaseLoader)
 
-    def test_token_can_only_read_alerts(self):
+    def test_pull_requests_only_run_unprivileged_validation(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        job = self.workflow["jobs"]["validate"]
+        self.assertEqual(job["if"], "github.event_name == 'pull_request'")
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        self.assertNotIn("GITHUB_TOKEN", str(job))
+        self.assertNotIn("Summarise open alerts", str(job))
+
+    def test_live_alerts_only_run_from_the_default_branch_checkout(self):
         job = self.workflow["jobs"]["summarise"]
+        self.assertEqual(job["if"], "github.event_name != 'pull_request'")
         self.assertEqual(job["permissions"], {
             "contents": "read",
             "security-events": "read",
             "vulnerability-alerts": "read",
         })
+        checkout = next(step for step in job["steps"] if step["name"] == "Checkout")
+        self.assertEqual(checkout["with"]["ref"],
+                         "${{ github.event.repository.default_branch }}")
+        summary = next(step for step in job["steps"]
+                       if step["name"] == "Summarise open alerts")
+        self.assertEqual(summary["env"], {"GITHUB_TOKEN": "${{ github.token }}"})
         text = self.path.read_text(encoding="utf-8")
         self.assertNotIn("secrets.", text)
         self.assertNotIn("pull_request_target", text)
-
-    def test_fork_pull_requests_do_not_run(self):
-        condition = self.workflow["jobs"]["summarise"]["if"]
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository",
-                      condition)
-        self.assertIn("github.event_name != 'pull_request'", condition)
 
     def test_actionlint_exceptions_are_scoped_to_each_workflow(self):
         config = yaml.load((ROOT / ".github/actionlint.yaml").read_text(encoding="utf-8"),

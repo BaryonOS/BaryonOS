@@ -24,9 +24,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test summary rules
+        run: python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'
   summarise:
-    # Fork pull requests never receive alert-read permissions.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -38,6 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
       - name: Test summary rules
         run: python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'
       - name: Summarise open alerts
