@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Cold reopen of ordinary Materiaal, or opt-in packaged product UI persistence.
 
-Settings profiles (676-sector volume grant, #1198 part D) also turn reduced
-motion off and select the Contrast theme through the ordinary Settings UI in
-boot 1, and require boot 2's shell to show that record, read back by the
-settings service from domain 2, and to paint its Settings panel in contrast."""
+Settings profiles (676-sector volume grant, #1198 part D) turn reduced motion
+off and select Light, then Contrast in the ordinary UI. Each theme must survive
+a fresh VM, with service, visible panel and domain-2 disk evidence."""
 from __future__ import annotations
 
 import argparse
@@ -68,14 +67,16 @@ SETTINGS_LIGHT = settings_oracle.settings_value(1, False, 100) | POINTER_PREFERE
 SETTINGS_CONTRAST = settings_oracle.settings_value(2, False, 100, 1) | POINTER_PREFERENCES
 SETTINGS_BOOT_1 = tuple(word | SETTINGS_SHOWN for word in (
     SETTINGS_DEFAULT | SETTINGS_DEFAULTED, SETTINGS_MOTION_OFF, SETTINGS_MOTION_OFF | LARGE_POINTER,
-    SETTINGS_MOTION_OFF | POINTER_PREFERENCES, SETTINGS_LIGHT, SETTINGS_CONTRAST))
-SETTINGS_BOOT_2 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
+    SETTINGS_MOTION_OFF | POINTER_PREFERENCES, SETTINGS_LIGHT))
+SETTINGS_BOOT_2 = (SETTINGS_LIGHT | SETTINGS_SHOWN, SETTINGS_CONTRAST | SETTINGS_SHOWN)
+SETTINGS_BOOT_3 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
 # Desktop search opens Settings. In Accessibility activate Motion, Pointer size and
-# Keep pointer visible, then return to Theme and advance twice. Boot 2 only reads.
+# Keep pointer visible, then return to Theme and advance once per boot.
 SETTINGS_OPEN = ("f3", "i", "n", "s", "ret")
 SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
 SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
-SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"), ("ret",))
+SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
+SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
 # Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
 # dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white). The box
 # around the stationary pointer at (640,360) is excluded.
@@ -84,6 +85,7 @@ SETTINGS_POINTER = (600, 320, 720, 460)
 # A pane column right of every control: a partial repaint leaves app pixels in it.
 SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
 DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
+LIGHT_SURFACES = frozenset((b"\xed\xf0\xf7", b"\xfb\xfc\xfe"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
 # Escape closes Settings back to the desktop with both app windows (shell Page::Settings).
 SETTINGS_CLOSE_KEYS = ("esc",)
@@ -369,7 +371,7 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, co
             "editor_observed": editor, "editor_text_ink_pixels": ink}
 
 
-def product_settings_frame(raw: bytes, *, contrast: bool) -> dict:
+def product_settings_frame(raw: bytes, *, theme: str) -> dict:
     """Observe which palette the shell paints its Settings panel in. Black alone is not
     contrast (a blank frame is black too): contrast needs white ink and no dark surface,
     dark needs its token surfaces and no black. Palette state, not visual acceptance."""
@@ -385,17 +387,41 @@ def product_settings_frame(raw: bytes, *, contrast: bool) -> dict:
             row = row[:(SETTINGS_POINTER[0] - left) * 3] + row[(SETTINGS_POINTER[2] - left) * 3:]
         colors.update(zip(row[0::3], row[1::3], row[2::3]))
     counts = {"black": colors[(0, 0, 0)], "white": colors[(255, 255, 255)],
+              "light": sum(colors[tuple(color)] for color in LIGHT_SURFACES),
               "dark": sum(colors[tuple(color)] for color in DARK_SURFACES), "total": colors.total()}
-    pane = b"\0\0\0" if contrast else b"\x12\x16\x2a"
+    pane = {"contrast": b"\0\0\0", "dark": b"\x12\x16\x2a", "light": b"\xfb\xfc\xfe"}[theme]
     at = SETTINGS_PANE_COLUMN * 3
     if any(pixels[y * width * 3 + at:y * width * 3 + at + 3] != pane for y in range(*SETTINGS_PANE_ROWS)):
         raise ValueError("Product Settings panel is not painted completely")
-    if contrast:
+    if theme == "contrast":
         if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
             raise ValueError("Product Settings panel is not painted in the contrast theme")
+    elif theme == "light":
+        if counts["light"] * 10 < counts["total"] * 6 or counts["dark"] or counts["black"]:
+            raise ValueError("Product Settings panel is not painted in the light theme")
+        # settings.rs Layout::bounds. Motion off uses Theme's gear, while
+        # Keep pointer visible is checked. Ignore the focus border.
+        def icon(row: int) -> list[bytes]:
+            top = 201 + 56 * row
+            return [pixels[(y * width + x) * 3:(y * width + x + 1) * 3]
+                    for y in range(top, top + 18) for x in range(458, 476)]
+
+        motion, checked = icon(1), icon(3)
+        # At scale 1 both f stems in the English "Off" label rise above
+        # the lowercase n in "On". The text token is light::COLOR_TEXT.
+        ink = b"\x11\x17\x26"
+        stems = all(pixels[(y * width + x) * 3:(y * width + x + 1) * 3] == ink
+                    for x in (616, 621) for y in range(261, 271))
+        label = sum(pixels[(y * width + 484) * 3:(y * width + 590) * 3].count(ink)
+                    for y in range(244, 288))
+        if (motion != icon(0) or motion == checked or min(len(set(motion)), len(set(checked))) < 2
+                or not stems or label < 30):
+            raise ValueError("Product Settings does not show the Motion off control")
+        result.update(motion_off_observed=True, motion_label_pixels=label)
     elif counts["dark"] * 10 < counts["total"] * 6 or counts["black"] * 100 > counts["total"]:
         raise ValueError("Product Settings panel is not painted in the dark theme")
-    return {**result, "settings_contrast": contrast, "settings_panel_pixels": counts["total"],
+    return {**result, "settings_theme": theme, "settings_contrast": theme == "contrast",
+            "settings_light_surface_pixels": counts["light"], "settings_panel_pixels": counts["total"],
             "settings_black_pixels": counts["black"], "settings_white_pixels": counts["white"],
             "settings_dark_surface_pixels": counts["dark"]}
 
@@ -467,7 +493,7 @@ def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
 def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: str,
                      manifest_sha256: str, kernel_sha256: str, loader_sha256: str,
                      timeout: int = 180) -> dict:
-    """Two fresh product boots: create/save, then content-search/reopen/append/save."""
+    """Create/save and cold search/reopen/append/save, with a Settings boot on v4."""
     build = preview.private_path(build_directory)
     build.mkdir(parents=True, exist_ok=True)
     latest = preview.private_path(build / "product-cold-result.json")
@@ -486,7 +512,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         "started_utc": datetime.now(timezone.utc).isoformat(), "timeout_s": timeout,
         "scope": "Packaged native product: ordinary UI create/save, full VM exit, content-search/reopen/append/save. "
                  "Exact independently decoded stopped-disk bytes and unchanged unrelated objects. "
-                 "Two functional boots only; no visual acceptance, 100-start, endurance, performance, "
+                 "Functional boots only. No visual acceptance, 100-start, endurance, performance, "
                  "hardware, Windows launcher, encryption or full-release acceptance.",
         "stop_method": "host QMP quit, not guest clean shutdown or abrupt power loss",
         "guest_clean_shutdown": False, "guest_network": "no NIC or network backend",
@@ -506,12 +532,10 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         viewer = manifest["kernel_feature"] == "native-window-session-apps"
         scope = volume_disk.scope_for(manifest["kernel_feature"])
         settings = scope == volume_disk.VOLUME_SECTORS_V4
-        report["settings_scope"] = ("Settings profile: boot 1 disables reduced motion, selects Large, enables keep-visible, "
-                                    "then selects the Contrast "
-                                    "theme through the ordinary Settings UI and the service saves it in volume "
-                                    "domain 2; after leaving Settings the shell header, desktop, dock and both app "
-                                    "windows paint it; boot 2's shell shows that record before input and every "
-                                    "boot-2 frame and its reopened Settings panel paint it" if settings
+        report["settings_scope"] = ("Boot 1 disables reduced motion, selects Large, enables keep-visible and "
+                                    "selects Light. Boot 2 restores Light before input, shows Motion off in Settings "
+                                    "and changes to Contrast. Boot 3 restores Contrast before input. Both restarts "
+                                    "use the same domain-2 settings slots." if settings
                                     else "No settings service")
         report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
@@ -551,9 +575,12 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         empty = (directory / "volume.empty.img").read_bytes()
         preview.publish(directory / "volume.img", empty)
         previous = soak_check(empty, None, [], scope)
-        settings_state = None
         implementation_hash = None
-        for boot_number, expected in ((1, PRODUCT_TEXT), (2, PRODUCT_TEXT + b"x")):
+        boots = (SETTINGS_BOOT_1, SETTINGS_BOOT_2, SETTINGS_BOOT_3) if settings else ((), ())
+        for boot_number, expected_shown in enumerate(boots, 1):
+            final_boot = boot_number == len(boots)
+            light_restart = settings and boot_number == 2
+            expected = PRODUCT_TEXT + b"x" if final_boot else PRODUCT_TEXT
             boot = directory / f"boot-{boot_number}"
             boot.mkdir(mode=0o700)
             process = control = None
@@ -596,7 +623,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                                              "hold-time": 30})
                 pause(0.2)
 
-            def screenshot(stage: str) -> str:
+            def screenshot(stage: str, *, theme: str | None = None) -> str:
                 # Every attempt has its own file: never overwrite an unready/failed frame.
                 attempt = 0
                 while True:
@@ -609,16 +636,16 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                               "sha256": digest, "qmp_index": len(control.trace), "elapsed_s": time.monotonic() - start}
                     entry["stages"].append(record)
                     # After the contrast change every frame must show it system-wide.
-                    contrast = settings and (boot_number == 2 or stage == "desktop-contrast")
+                    contrast = settings and (final_boot or stage == "desktop-contrast")
                     try:
-                        if stage.startswith("settings-"):
-                            record.update(product_settings_frame(raw, contrast=stage != "settings-dark"))
+                        if theme is not None:
+                            record.update(product_settings_frame(raw, theme=theme))
                         elif stage in ("search-empty", "search-match"):
                             record.update(product_search_frame(raw, matched=stage == "search-match", contrast=contrast))
                         else:
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
                                                         content=stage in ("reopened", "saved"), contrast=contrast))
-                        if contrast and not stage.startswith("settings-"):
+                        if contrast and theme is None:
                             record.update(product_contrast_frame(raw, viewer=viewer))
                         return digest
                     except ValueError as error:
@@ -643,11 +670,16 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         pause(0.05)
                     if product_acks(observe()):
                         raise ValueError("Product reported a save before user input")
-                    if settings and boot_number == 2:
+                    if settings and boot_number > 1:
                         # Read back from domain 2 before any input; defaults fail.
-                        while not settings_progress(observe(), SETTINGS_BOOT_2):
+                        while True:
+                            serial = observe()
+                            served = settings_markers(serial)[1]
+                            if settings_progress(serial, expected_shown[:1]) and served:
+                                break
                             pause(0.05)
                         entry["settings_shown_s"] = time.monotonic() - start
+                        entry["settings_served_before_input"] = served
                     screenshot("ready")
                     if boot_number == 1:
                         keys("ret")
@@ -655,7 +687,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         screenshot("new-document")
                         for char in PRODUCT_TEXT.decode("ascii"):
                             keys("spc" if char == " " else char)
-                    else:
+                    elif final_boot:
                         keys("ctrl", "f")
                         for char in PRODUCT_NEGATIVE_QUERY:
                             keys(char)
@@ -674,38 +706,49 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         keys("x")
                     if product_acks(observe()):
                         raise ValueError("Product reported a save before Ctrl+S")
-                    entry["save_input_s"] = time.monotonic() - start
-                    keys("ctrl", "s")
-                    while not product_acks(observe()):
-                        pause(0.05)
-                    acks = product_acks(observe())
-                    if acks != [{"count": 1, "object": 0, "length": len(expected)}]:
-                        raise ValueError("Product SAVE:ACK differs from the intended UI save")
-                    entry["confirmed_s"] = time.monotonic() - start
-                    pause(0.25)
-                    screenshot("saved")
-                    if settings and boot_number == 1:
-                        # A change while the boot GET is in flight would be dropped.
-                        while settings_progress(observe(), SETTINGS_BOOT_1) < 1:
+                    acks = []
+                    if not light_restart:
+                        entry["save_input_s"] = time.monotonic() - start
+                        keys("ctrl", "s")
+                        while not product_acks(observe()):
                             pause(0.05)
+                        acks = product_acks(observe())
+                        if acks != [{"count": 1, "object": 0, "length": len(expected)}]:
+                            raise ValueError("Product SAVE:ACK differs from the intended UI save")
+                        entry["confirmed_s"] = time.monotonic() - start
+                        pause(0.25)
+                        screenshot("saved")
+                    if settings and not final_boot:
+                        # A change while the boot GET is in flight would be dropped.
+                        while settings_progress(observe(), expected_shown) < 1:
+                            pause(0.05)
+                        changes = (SETTINGS_KEYS, *SETTINGS_CHANGE_KEYS)
+                        if light_restart:
+                            for code in SETTINGS_REOPEN_KEYS:
+                                keys(code)
+                            screenshot("settings-light-reopened", theme="light")
+                            changes = (SETTINGS_CONTRAST_KEYS,)
                         served = settings_markers(observe())[1]
-                        if settings_progress(observe(), SETTINGS_BOOT_1) != 1:
+                        if settings_progress(observe(), expected_shown) != 1:
                             raise ValueError("Product settings changed before the settings input")
                         entry["settings_input_s"] = time.monotonic() - start
                         # Each Enter waits for its confirmed reply: a change while a SET is in
                         # flight would be dropped.
-                        for step, codes in enumerate((SETTINGS_KEYS, *SETTINGS_CHANGE_KEYS), 2):
+                        for step, codes in enumerate(changes, 2):
                             for code in codes:
                                 keys(code)
-                            while (settings_progress(observe(), SETTINGS_BOOT_1) < step
+                            while (settings_progress(observe(), expected_shown) < step
                                    or settings_markers(observe())[1] <= served):
                                 pause(0.05)
                             served = settings_markers(observe())[1]
-                            if step == 2:
+                            if step == 2 and not light_restart:
                                 entry["settings_confirmed_s"] = time.monotonic() - start
-                                screenshot("settings-dark")
+                                screenshot("settings-dark", theme="dark")
+                    if settings and boot_number == 1:
+                        screenshot("settings-light", theme="light")
+                    elif light_restart:
                         entry["settings_contrast_confirmed_s"] = time.monotonic() - start
-                        screenshot("settings-contrast")
+                        screenshot("settings-contrast", theme="contrast")
                         # Leave Settings: the desktop, dock and both app windows follow at once.
                         for code in SETTINGS_CLOSE_KEYS:
                             keys(code)
@@ -713,11 +756,11 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                         if product_acks(observe()) != acks:
                             raise ValueError("Product saved again while leaving Settings")
                         pause(0.25)
-                    if settings and boot_number == 2:
+                    elif settings and final_boot:
                         # The read-back record must also be applied: reopen it without a change.
                         for code in SETTINGS_REOPEN_KEYS:
                             keys(code)
-                        screenshot("settings-reopened")
+                        screenshot("settings-reopened", theme="contrast")
                     control.command("quit")
                     entry["raw_qemu_exit"] = process.wait(timeout=max(0.1, deadline - time.monotonic()))
                 if entry["raw_qemu_exit"] != 0 or time.monotonic() >= deadline:
@@ -725,7 +768,6 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 serial = preview.read_serial(boot / "serial.txt")
                 if not product_ready(serial, viewer=viewer) or product_acks(serial, final=True) != acks:
                     raise ValueError("Product final serial changed readiness or confirmed saves")
-                expected_shown = SETTINGS_BOOT_1 if boot_number == 1 else SETTINGS_BOOT_2
                 if settings and settings_progress(serial, expected_shown) != len(expected_shown):
                     raise ValueError("Product final serial lacks the shown settings record")
                 disk_path = preview.private_path(directory / "volume.img", regular=True)
@@ -733,13 +775,16 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     raise ValueError("Product writable disk size changed")
                 disk = disk_path.read_bytes()  # Never read the mutable image while QEMU is running.
                 preview.publish(boot / "volume.after.img", disk)
-                previous = verify_product_disk(disk, previous, acks[0], expected, scope)
+                before = previous
+                previous = (soak_check(disk, before, [], scope) if light_restart
+                            else verify_product_disk(disk, before, acks[0], expected, scope))
                 preview.publish_json(boot / "disk-check.json", previous)
                 if settings:
-                    entry["settings_disk"] = verify_settings_disk(previous, SETTINGS_CONTRAST, settings_state)
+                    entry["settings_disk"] = verify_settings_disk(
+                        previous, SETTINGS_LIGHT if boot_number == 1 else SETTINGS_CONTRAST,
+                        before if final_boot else None)
                     entry["settings_shown"] = list(expected_shown)
-                    settings_state = previous
-                entry.update(passed=True, save_ack=acks[0], disk_after_sha256=hashlib.sha256(disk).hexdigest(),
+                entry.update(passed=True, save_ack=acks[0] if acks else None, disk_after_sha256=hashlib.sha256(disk).hexdigest(),
                              content_sha256=hashlib.sha256(expected).hexdigest(), exact_content_hex=expected.hex(),
                              generation=previous["generation"], unrelated_objects_unchanged=True)
                 if preview.sha256(implementation) != actual_hash:
@@ -770,7 +815,8 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         if (validate_product_bundle(bundle, **pins) != manifest or preview.sha256(Path(qemu)) != qemu_hash
                 or any(preview.sha256(preview.ROOT / "tools" / name) != digest
                        for name, digest in report["runner_files_sha256"].items())
-                or report["boots"][1]["disk_before_sha256"] != report["boots"][0]["disk_after_sha256"]):
+                or any(b["disk_before_sha256"] != a["disk_after_sha256"]
+                       for a, b in zip(report["boots"], report["boots"][1:]))):
             raise ValueError("Product bundle, runner, emulator or cold disk binding changed")
         if time.monotonic() >= deadline:
             raise TimeoutError("Product final verification exceeded the shared deadline")
@@ -990,7 +1036,7 @@ if __name__ == "__main__":
     for name in ("parent-run", "reference-run", "bios-rom", "vga-rom"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--machine")
-    parser.add_argument("--product-bundle", type=Path, help="Opt in to two fresh packaged-product UI boots")
+    parser.add_argument("--product-bundle", type=Path, help="Opt in to fresh packaged-product UI boots")
     for name in ("expected-source", "manifest-sha256", "kernel-sha256", "loader-sha256"):
         parser.add_argument("--" + name, help="Required explicit pin for --product-bundle")
     parser.add_argument("--timeout", type=int, default=180)

@@ -3728,6 +3728,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "expected_kernel_sha256": values["--kernel-sha256"],
             "expected_loader_sha256": values["--loader-sha256"],
             "ordinary_ui_reopen_verified": True, "independent_disk_verification": True,
+            "settings_domain2_verified": True, "boots": [{"boot": n} for n in (1, 2, 3)],
             "guest_network": "no NIC or network backend", **self.report_overrides,
         }
         (Path(values["--build-dir"]) / "product-cold-result.json").write_text(json.dumps(report))
@@ -3850,6 +3851,16 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertTrue((self.evidence / "product-cold-pins.json").is_file())
         self.assertIn(b"HOST FIXTURE", (self.evidence / "product-cold.txt").read_bytes())
         self.assertEqual(list(self.build.glob("product-cold-bundle-*")), [])
+
+    def test_packaged_product_requires_the_settings_service(self):
+        self.report_overrides = {"settings_domain2_verified": False}
+        with self.assertRaisesRegex(ValueError, "unbound or failed"):
+            self.run_driver()
+
+    def test_packaged_product_requires_the_light_restart(self):
+        self.report_overrides = {"boots": [{"boot": 1}, {"boot": 3}]}
+        with self.assertRaisesRegex(ValueError, "unbound or failed"):
+            self.run_driver()
 
     def test_exit_zero_cannot_replace_the_source_bound_passing_result(self):
         self.report_overrides = {"passed": False}
