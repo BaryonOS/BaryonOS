@@ -297,9 +297,25 @@ impl Session {
 
     /// Commit-then-advance into the slot that does not hold the anchored
     /// store. The previous copy stays readable until the anchor advances.
+    /// The local buffer fits one volume sector (services/volume::SECTOR).
+    /// For larger slots use [`Self::commit_with_readback`].
+    pub fn commit(
+        &mut self,
+        media: &mut impl SlotMedia,
+        verifier: &mut impl RecordVerifier,
+        anchor: &mut impl FreshnessAnchor,
+        record: &[u8],
+        next: &StoreState,
+    ) -> Result<(), CommitError> {
+        let mut sector = [0; 512];
+        // The shared size check rejects larger records after checking reload.
+        let len = record.len().min(sector.len());
+        self.commit_with_readback(media, verifier, anchor, record, next, &mut sector[..len])
+    }
+
     /// Supply one full slot as `record` and an equally sized readback buffer,
     /// which can be reused from `load`.
-    pub fn commit(
+    pub fn commit_with_readback(
         &mut self,
         media: &mut impl SlotMedia,
         verifier: &mut impl RecordVerifier,
@@ -858,7 +874,7 @@ mod tests {
         anchor: &mut Fake,
         next: &StoreState,
     ) -> Result<(), CommitError> {
-        session.commit(disk, &mut Mac, anchor, &record(next), next, &mut [0; LEN])
+        session.commit(disk, &mut Mac, anchor, &record(next), next)
     }
 
     /// S0 rolled forward from genesis into slot 0, then S1 acknowledged in slot 1.
@@ -942,8 +958,31 @@ mod tests {
         for size in [LEN - 1, LEN + 1] {
             let buf = &mut [0; LEN + 1][..size];
             assert_eq!(
-                session.commit(&mut disk, &mut Mac, &mut anchor, &record(&s2), &s2, buf),
+                session.commit_with_readback(
+                    &mut disk,
+                    &mut Mac,
+                    &mut anchor,
+                    &record(&s2),
+                    &s2,
+                    buf
+                ),
                 Err(CommitError::Rejected)
+            );
+            assert_eq!((disk.slots, anchor.writes), (slots, writes));
+        }
+    }
+
+    #[test]
+    fn oversized_readback_preserves_reload_and_never_writes() {
+        let (mut disk, mut anchor, mut session, _, s1) = at_s1();
+        let s2 = child(&s1, 3);
+        let slots = disk.slots;
+        let writes = anchor.writes;
+        for (reload, error) in [(false, CommitError::Rejected), (true, CommitError::Reload)] {
+            session.reload = reload;
+            assert_eq!(
+                session.commit(&mut disk, &mut Mac, &mut anchor, &[0; 513], &s2),
+                Err(error)
             );
             assert_eq!((disk.slots, anchor.writes), (slots, writes));
         }
@@ -1122,14 +1161,7 @@ mod tests {
             (record(&off_parent), off_parent),
         ] {
             assert_eq!(
-                session.commit(
-                    &mut disk,
-                    &mut Mac,
-                    &mut anchor,
-                    &bytes,
-                    &next,
-                    &mut [0; LEN]
-                ),
+                session.commit(&mut disk, &mut Mac, &mut anchor, &bytes, &next),
                 Err(CommitError::Rejected)
             );
         }
