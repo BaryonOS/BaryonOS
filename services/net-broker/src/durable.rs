@@ -226,21 +226,20 @@ fn classify(instance: &Digest, chain: &Digest, state: &StoreState) -> Class {
 /// Startup over both slots. `buf` is one slot long. A never-acknowledged
 /// store wins over the anchored one, so a durable commit (for example a
 /// revocation) is rolled forward rather than dropped; if that extend fails the
-/// result is a denial, never the older store. The slots are flushed before any
-/// decision, so a read can never roll the anchor onto bytes that are not yet
-/// durable; a failed flush is a denial.
+/// result is a denial, never the older store. Flush before reading either slot
+/// so recovery authenticates the bytes that survived the flush.
 pub fn load(
     media: &mut impl SlotMedia,
     verifier: &mut impl RecordVerifier,
     anchor: &mut impl FreshnessAnchor,
     buf: &mut [u8],
 ) -> Result<(Session, Startup), Denied> {
+    media.flush().map_err(|_| Denied::Media)?;
     let mut states = [None; 2];
     for (slot, state) in states.iter_mut().enumerate() {
         media.read(slot, buf).map_err(|_| Denied::Media)?;
         *state = verifier.open(buf);
     }
-    media.flush().map_err(|_| Denied::Media)?;
     let (slot, state, how) = decide(anchor, states)?;
     Ok((
         Session {
@@ -919,6 +918,22 @@ mod tests {
     }
 
     #[test]
+    fn recovery_flush_precedes_the_readback_used_for_roll_forward() {
+        let (mut disk, mut anchor, mut session, _, s1) = at_s1();
+        let writes = anchor.writes;
+        disk.fail_flush = true;
+        assert_eq!(
+            commit(&mut session, &mut disk, &mut anchor, &child(&s1, 3)),
+            Err(CommitError::Media(MediaError))
+        );
+        disk.fail_flush = false;
+        disk.corrupt_on_flush = Some(0);
+        let (loaded, how) = boot(&mut disk, &mut anchor).unwrap();
+        assert_eq!((how, loaded.slot, loaded.state), (Startup::Accept, 1, s1));
+        assert_eq!(anchor.writes, writes);
+    }
+
+    #[test]
     fn wrong_readback_size_is_rejected_before_writing() {
         let (mut disk, mut anchor, mut session, _, s1) = at_s1();
         let s2 = child(&s1, 3);
@@ -1081,7 +1096,7 @@ mod tests {
         assert_eq!((how, booted.state), (Startup::Accept, s2));
     }
 
-    /// Bytes read back but not flushed are never rolled forward.
+    /// A failed recovery flush prevents roll-forward.
     #[test]
     fn failed_flush_at_startup_denies_without_a_roll_forward() {
         let (mut disk, mut anchor, mut session, _, s1) = at_s1();
