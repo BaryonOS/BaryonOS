@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "3b110bb70addace605061c797f6d1fb6f90dd254",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-clipboard-restart",
+  "task": "Exercise Calculator to Files transfer and cold restart on the ordinary network desktop",
+  "criteria": [
+    "U02",
+    "U05",
+    "A04",
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "Native QEMU TCG on the packaged GPT disk confirmed two Alt+Tab switches, copying an evaluated Calculator result into the original draft and saving it. The disk oracle found the expected document in generations 5 and 6 and the edited document in generation 7. Light and Contrast returned before input. All three raw exits were 0 after QMP quit. The independent technical AI review rechecked the inputs, saved content and hashes. The VM had no NIC and no authenticated account. This leaves session isolation, interruption and recovery, hardware, human validation and complete release acceptance open. No score change."
+}
