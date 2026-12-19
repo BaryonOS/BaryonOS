@@ -588,7 +588,7 @@ impl Settings {
                 k.text,
             );
         }
-        for (index, entry) in controls.into_iter().flatten().enumerate() {
+        for (index, entry) in controls.iter().flatten().enumerate() {
             let b = entry.bounds;
             let selected = entry.target == Target::Category(self.category)
                 || entry.target == Target::About && self.category == CATEGORIES.len();

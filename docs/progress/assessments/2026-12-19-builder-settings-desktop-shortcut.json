@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "79153ff5846abd262c33cf2a432a7dd40e128e52",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-key-routing",
+  "task": "FR-S03 / U02 / U05 \u2014 use the documented desktop shortcut to change a setting",
+  "previous_score": 49,
+  "summary": "Super+I opened the existing Settings view in native-window-session-net. Motion was changed and the confirmed record returned on a cold reboot with identical disk bytes. A held key and modifier sequence left the search field empty. Borrowing the controls reduced the measured draw frame by 1888 bytes in the local build and the earlier faulting replay passed. No hardware evidence or general stack bound. Account scope and interaction budgets remain open. No weighted change."
+}

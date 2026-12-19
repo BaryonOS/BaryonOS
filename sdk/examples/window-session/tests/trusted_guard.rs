@@ -43,9 +43,9 @@ fn ctrl(key: PhysicalKey) -> KeyboardEvent {
         },
     )
 }
-fn super_l() -> KeyboardEvent {
+fn with_super(key: PhysicalKey) -> KeyboardEvent {
     chord(
-        PhysicalKey::L,
+        key,
         KeyboardModifiers {
             left_super: true,
             ..Default::default()
@@ -81,9 +81,52 @@ fn open_overlay(scene: &mut Scene, damage: &mut Damage, overlay: usize) {
 }
 
 #[test]
+fn settings_shortcut_belongs_to_the_desktop_and_does_not_type_into_search() {
+    let (w, h, s) = DISPLAYS[0];
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    let shell = &mut scene.shell;
+    let mut key = with_super(PhysicalKey::I);
+    assert!(!trusted_shell_key(plain(PhysicalKey::I)));
+    key.modifiers.left_control = true;
+    assert!(!trusted_shell_key(key));
+    assert!(!shell.key(key, w, h, s).consumed);
+    key.modifiers.left_control = false;
+    assert!(shell.key(key, w, h, s).consumed);
+    assert_eq!(shell.page(), Page::Settings);
+    let mut release = plain(PhysicalKey::LeftSuper);
+    release.action = KeyAction::Release;
+    shell.key(release, w, h, s);
+    let mut repeat = plain(PhysicalKey::I);
+    repeat.action = KeyAction::Repeat;
+    assert!(shell.key(repeat, w, h, s).consumed);
+    assert_eq!(shell.query(), "");
+    shell.key(shift(PhysicalKey::LeftShift), w, h, s);
+    repeat.modifiers.left_shift = true;
+    assert!(shell.key(repeat, w, h, s).consumed);
+    assert_eq!(shell.query(), "");
+    release.key = PhysicalKey::LeftShift;
+    shell.key(release, w, h, s);
+    release.key = PhysicalKey::I;
+    shell.key(release, w, h, s);
+    shell.key(plain(PhysicalKey::I), w, h, s);
+    assert_eq!(shell.query(), "i");
+    shell.key(plain(PhysicalKey::Escape), w, h, s);
+    assert_eq!(shell.page(), Page::Desktop);
+    // Dismiss before I comes up. Only this release still belongs to Settings.
+    shell.key(key, w, h, s);
+    shell.key(plain(PhysicalKey::Escape), w, h, s);
+    assert!(shell.key(release, w, h, s).consumed);
+    assert!(!shell.key(release, w, h, s).consumed);
+    shell.lock();
+    assert!(shell.key(key, w, h, s).consumed);
+    assert_eq!(shell.page(), Page::Lock);
+}
+
+#[test]
 fn trusted_shell_keys_close_every_veld_overlay_and_reach_the_shell() {
     let trusted = [
-        (super_l(), Some(Page::Lock)),
+        (with_super(PhysicalKey::L), Some(Page::Lock)),
+        (with_super(PhysicalKey::I), Some(Page::Settings)),
         (plain(PhysicalKey::F3), Some(Page::Search)),
         (plain(PhysicalKey::Menu), Some(Page::Session)),
         (plain(PhysicalKey::F10), None),
@@ -248,8 +291,15 @@ fn overlay_pointer_is_released_at_lock_and_cover() {
             // Without the key guard (any other cover start), the compositor's
             // cover transition alone must release the swallowed press.
             if guard {
-                assert!(!scene.palette_key(super_l(), &mut damage).unwrap());
-                assert!(scene.shell.key(super_l(), w, h, s).consumed);
+                assert!(!scene
+                    .palette_key(with_super(PhysicalKey::L), &mut damage)
+                    .unwrap());
+                assert!(
+                    scene
+                        .shell
+                        .key(with_super(PhysicalKey::L), w, h, s)
+                        .consumed
+                );
             } else {
                 scene.shell.lock();
             }
@@ -275,7 +325,7 @@ fn overlay_pointer_is_released_at_lock_and_cover() {
 #[test]
 fn trusted_guard_keys_are_exactly_the_shell_and_native_routes() {
     for key in [
-        super_l(),
+        with_super(PhysicalKey::L),
         plain(PhysicalKey::F3),
         plain(PhysicalKey::Menu),
         plain(PhysicalKey::F10),
