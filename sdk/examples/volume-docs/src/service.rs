@@ -253,7 +253,7 @@ pub extern "C" fn _start() -> ! {
     #[cfg(feature = "r5-portal")]
     if !matches!(
         (support::word(112), read_only, ingresses),
-        (39..=41, true, 2) | (42, false, 2)
+        (39..=41 | 43, true, 2) | (42, false, 2)
     ) {
         startup_error(Status::Invalid);
     }

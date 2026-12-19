@@ -7,7 +7,7 @@
 //!
 //! The `export-test` build is the dialog of case 39 (`dest-export`) instead;
 //! with `export-tail` that of case 40 (UNBIND and revoke after the export) and
-//! cases 41 and 42 reuse the mounted destination without FORMAT.
+//! cases 41 through 43 reuse the mounted destination without FORMAT.
 //!
 //! Startup words: 56 reply RECV, 64 control SEND. Report words: 600 entries,
 //! 608 formatted, 616 next_free, 648 failure (0 none); 40 status 1 on a pass,
@@ -29,7 +29,10 @@ use destination_core::wire::{self, Header};
 use destination_native::dialog::Failure;
 #[cfg(not(feature = "export-second"))]
 use destination_native::dialog::Script;
-#[cfg(all(feature = "export-test", not(feature = "export-restore")))]
+#[cfg(all(
+    feature = "export-test",
+    not(any(feature = "export-restore", feature = "export-verify"))
+))]
 use destination_native::export::{bind, bound};
 #[cfg(feature = "export-test")]
 use destination_native::export::{GENERATION, LANE};
@@ -288,16 +291,19 @@ fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
 }
 
 /// BIND of lane 1 for a transfer with `request_id`, then SEND on that lane to
-/// the portal with the generation (4.3), cases 40 through 42.
+/// the portal with the generation (4.3), cases 40 through 43.
 #[cfg(any(feature = "export-tail", feature = "export-second"))]
 fn hand_over(reply: ReceiveEndpoint, control: SendEndpoint, request_id: u64) {
-    #[cfg(feature = "export-restore")]
+    #[cfg(any(feature = "export-restore", feature = "export-verify"))]
     let valid = {
-        use destination_native::restore::{bind, bound};
+        #[cfg(feature = "export-restore")]
+        use destination_native::restore::bind;
+        #[cfg(feature = "export-verify")]
+        use destination_native::restore::bind_verify as bind;
         let body = exchange(reply, control, &bind(request_id, LANE, GENERATION, 2));
-        bound(&body, request_id, 2)
+        destination_native::restore::bound(&body, request_id, 2)
     };
-    #[cfg(not(feature = "export-restore"))]
+    #[cfg(not(any(feature = "export-restore", feature = "export-verify")))]
     let valid = {
         let body = exchange(reply, control, &bind(request_id, LANE, GENERATION));
         bound(&body, request_id)
@@ -345,7 +351,19 @@ fn wait(at_least: u64) {
 /// One control-lane exchange that must answer `operation` with status 0.
 #[cfg(any(feature = "export-tail", feature = "export-second"))]
 fn checked(reply: ReceiveEndpoint, control: SendEndpoint, request: Header, code: u64) -> Header {
-    let header = wire::header(&exchange(reply, control, &wire::encode(&request, &[])));
+    let body = exchange(reply, control, &wire::encode(&request, &[]));
+    #[cfg(feature = "export-verify")]
+    {
+        let generation = if request.request_id == 1 {
+            0
+        } else {
+            GENERATION
+        };
+        if !destination_native::restore::verify_info(&body, request.request_id, SCOPE, generation) {
+            fail(code);
+        }
+    }
+    let header = wire::header(&body);
     if header.operation != request.operation
         || header.request_id != request.request_id
         || header.status != 0
@@ -415,14 +433,14 @@ fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
     finish(reply, control, 6, 1, formatted)
 }
 
-/// TEST-only dialog of kernel case 41 (S09-DESTINATION-SERVICE.md 7): INFO
-/// on the destination case 39 left (one entry, no FORMAT), BIND and
+/// TEST-only dialog of cases 41–43 (S09-DESTINATION-SERVICE.md 7): INFO
+/// on the mounted destination (two entries for restore or verify), BIND and
 /// hand-over, then after the portal's exit (gate 1) INFO for two entries.
 /// Codes: 80 BIND refused, 90 the gate not reached, 93 the closing INFO not
 /// two entries, 94 an unexpected initial entry count.
 #[cfg(feature = "export-second")]
 fn second_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
-    let initial = if cfg!(feature = "export-restore") {
+    let initial = if cfg!(any(feature = "export-restore", feature = "export-verify")) {
         2
     } else {
         1

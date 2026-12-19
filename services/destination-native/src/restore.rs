@@ -1,5 +1,5 @@
-//! Test-only `dest-restore` portal (S09-DESTINATION-SERVICE.md 2.3, 4.3, 7).
-//! One fresh restore lane exposes one sealed v1 record through LIST and READ.
+//! Test-only restore and verify portals (S09-DESTINATION-SERVICE.md 2.3, 4.3, 7).
+//! Only the restore lane can read the sealed v1 record.
 
 use crate::export::{bind_request, checked_reply, Lane};
 use destination_core::{
@@ -18,8 +18,74 @@ pub fn bind(request_id: u64, lane: u32, generation: u64, entry: u64) -> [u8; SIZ
     bind_request(request_id, lane, generation, wire::BIND_RESTORE, entry)
 }
 
+pub fn bind_verify(request_id: u64, lane: u32, generation: u64, entry: u64) -> [u8; SIZE] {
+    bind_request(request_id, lane, generation, wire::BIND_VERIFY, entry)
+}
+
 pub fn bound(body: &[u8; SIZE], request_id: u64, entry: u64) -> Result<(), Status> {
     checked_reply(body, Header::new(wire::BIND, request_id, 0, entry)).map(|_| ())
+}
+
+/// Case 43 keeps the two sealed entries and only binds lane 1.
+pub fn verify_info(body: &[u8; SIZE], request_id: u64, scope: u64, generation: u64) -> bool {
+    let mut expected = Header::new(wire::INFO, request_id, 0, 0);
+    expected.offset = destination_core::service::CATALOG_LEVEL;
+    expected.length = wire::INFO_LENGTH as u32;
+    expected.count = 2;
+    expected.aux = wire::header(body).aux;
+    let mut data = [0; wire::INFO_LENGTH];
+    data[..16].copy_from_slice(&crate::TEST_ID);
+    data[16..24].copy_from_slice(&scope.to_le_bytes());
+    data[24..32].copy_from_slice(&generation.to_le_bytes());
+    scope
+        .checked_sub(expected.aux)
+        .is_some_and(|next| next >= destination_core::DATA_START + 2)
+        && *body == wire::encode(&expected, &data)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerifyError {
+    Append,
+    Read,
+    Destination(Status),
+}
+
+/// N3: neither refusal consumes ID 1. N7: only the service verifies the bytes.
+pub fn verify(lane: &mut impl Lane, epoch: u64, entry: u64) -> Result<Header, VerifyError> {
+    let request = Header::new(wire::VERIFY, 1, epoch, entry);
+    for (operation, error) in [
+        (wire::APPEND, VerifyError::Append),
+        (wire::READ, VerifyError::Read),
+    ] {
+        let mut probe = Header::new(operation, 1, epoch, entry);
+        let mut denied = probe;
+        denied.status = Status::Access as i32;
+        let body = if operation == wire::APPEND {
+            probe.length = 1;
+            wire::encode(&probe, &[0])
+        } else {
+            probe.aux = 1;
+            wire::encode(&probe, &[])
+        };
+        if lane.call(&body) != Ok(wire::encode(&denied, &[])) {
+            return Err(error);
+        }
+    }
+
+    let protocol = VerifyError::Destination(Status::Protocol);
+    let body = lane
+        .call(&wire::encode(&request, &[]))
+        .map_err(|_| protocol)?;
+    let reply = wire::header(&body);
+    if reply.offset != 0
+        || reply.length != 0
+        || reply.name_length != 0
+        || reply.count as usize > volume_core::PER_DOMAIN
+        || (reply.status != 0 && (reply.count != 0 || reply.aux != 0))
+    {
+        return Err(protocol);
+    }
+    checked_reply(&body, request).map_err(VerifyError::Destination)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

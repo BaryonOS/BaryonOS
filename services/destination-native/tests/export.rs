@@ -14,7 +14,7 @@ use destination_core::{
 use destination_native::{
     dialog::Script,
     export::{bind, bound, Lane, Upload, GENERATION, LANE},
-    restore::{self, Error},
+    restore::{self, Error, VerifyError},
     TestId,
 };
 use volume_core::{
@@ -76,6 +76,7 @@ struct Harness {
     service: Service,
     disk: RamDisk,
     scratch: Box<[u8; MAX_LENGTH]>,
+    calls: Vec<(u16, u64, u64)>,
 }
 
 impl Harness {
@@ -88,6 +89,7 @@ impl Harness {
             service: Service::boot(SCOPE, PORTAL, &mut disk),
             disk,
             scratch: Box::new([0; MAX_LENGTH]),
+            calls: Vec::new(),
         }
     }
 
@@ -126,6 +128,10 @@ struct Portal<'a> {
 }
 impl Lane for Portal<'_> {
     fn call(&mut self, request: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
+        let h = wire::header(request);
+        self.harness
+            .calls
+            .push((h.operation, h.request_id, h.entry));
         self.harness
             .handle(LANE as usize, self.sender, request)
             .ok_or(Status::Protocol)
@@ -351,8 +357,8 @@ fn a_label_of_exactly_one_request_is_encoded() {
 const GRANT: u64 = 9;
 const ENTRY: u64 = 2;
 
-/// Two exports on successive boots, then a fresh restore lane for entry 2.
-fn restore_fixture() -> (Harness, Vec<u8>) {
+/// Two exports on successive boots, then a fresh mount for entry 2.
+fn two_exports() -> (Harness, Vec<u8>) {
     let bytes = real_archive();
     let mut h = Harness::new();
     h.dialog();
@@ -364,6 +370,11 @@ fn restore_fixture() -> (Harness, Vec<u8>) {
     bound(&reply, 1).unwrap();
     assert_eq!(upload(&mut h, PORTAL, &bytes), Ok(ENTRY));
     h.service = Service::boot(SCOPE, PORTAL, &mut h.disk);
+    (h, bytes)
+}
+
+fn restore_fixture() -> (Harness, Vec<u8>) {
+    let (mut h, bytes) = two_exports();
     let request = restore::bind(1, LANE, GRANT, ENTRY);
     let reply = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
     restore::bound(&reply, 1, ENTRY).unwrap();
@@ -514,22 +525,23 @@ fn restore_refuses_wrong_grants_short_buffers_and_damaged_archives_before_volume
     }
 }
 
+struct Alter<'a> {
+    lane: Portal<'a>,
+    operation: u16,
+    at: usize,
+}
+impl Lane for Alter<'_> {
+    fn call(&mut self, request: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
+        let mut reply = self.lane.call(request)?;
+        if wire::header(request).operation == self.operation {
+            reply[self.at] ^= 1;
+        }
+        Ok(reply)
+    }
+}
+
 #[test]
 fn restore_stops_on_a_malformed_list_or_read_reply() {
-    struct Alter<'a> {
-        lane: Portal<'a>,
-        operation: u16,
-        at: usize,
-    }
-    impl Lane for Alter<'_> {
-        fn call(&mut self, request: &[u8; SIZE]) -> Result<[u8; SIZE], Status> {
-            let mut reply = self.lane.call(request)?;
-            if wire::header(request).operation == self.operation {
-                reply[self.at] ^= 1;
-            }
-            Ok(reply)
-        }
-    }
     // LIST cursor, record length high byte, then READ echo, next offset and size.
     for (operation, at) in [
         (wire::LIST, 52),
@@ -553,5 +565,110 @@ fn restore_stops_on_a_malformed_list_or_read_reply() {
             refused(&mut lane, GRANT, ENTRY, bytes.len()),
             Error::Destination(Status::Protocol)
         );
+    }
+}
+
+#[test]
+fn verify_dialog_checks_the_mounted_id_scope_and_lane_generations() {
+    let (mut h, _) = two_exports();
+    let request = wire::encode(&wire::Header::new(wire::INFO, 1, 0, 0), &[]);
+    let mut info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
+    assert!(restore::verify_info(&info, 1, SCOPE, 0));
+    for at in [
+        0, 4, 8, 24, 32, 40, 44, 48, 52, 63, 64, 80, 88, 96, 104, 112,
+    ] {
+        info[at] ^= 1;
+        assert!(!restore::verify_info(&info, 1, SCOPE, 0));
+        info[at] ^= 1;
+    }
+}
+
+fn verify_fixture() -> (Harness, Vec<u8>) {
+    let (mut h, bytes) = two_exports();
+    let request = wire::encode(&wire::Header::new(wire::INFO, 1, 0, 0), &[]);
+    let info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
+    assert!(restore::verify_info(&info, 1, SCOPE, 0));
+    let bind = restore::bind_verify(2, LANE, GRANT, ENTRY);
+    assert_eq!(
+        wire::validate(&bind).unwrap().name_length,
+        wire::BIND_VERIFY
+    );
+    let reply = h.handle(wire::CONTROL, DIALOG, &bind).unwrap();
+    restore::bound(&reply, 2, ENTRY).unwrap();
+    h.calls.clear();
+    h.disk.log.clear();
+    (h, bytes)
+}
+
+#[test]
+fn verify_refuses_append_and_read_before_checking_only_the_selected_entry() {
+    for damage in [false, true] {
+        let (mut h, bytes) = verify_fixture();
+        let sector = h.service.catalog().records[usize::from(damage)].first as usize;
+        h.disk.sectors[sector][0] ^= 1;
+        let mut lane = Portal {
+            harness: &mut h,
+            sender: PORTAL,
+        };
+        let result = restore::verify(&mut lane, GRANT, ENTRY);
+        assert_eq!(
+            h.calls,
+            [
+                (wire::APPEND, 1, ENTRY),
+                (wire::READ, 1, ENTRY),
+                (wire::VERIFY, 1, ENTRY)
+            ]
+        );
+        if damage {
+            assert_eq!(result, Err(VerifyError::Destination(Status::Corrupt)));
+        } else {
+            let reply = result.unwrap();
+            assert_eq!(reply.count, 2);
+            assert_eq!(reply.aux, destination_core::get64(&bytes, 16));
+        }
+        let request = wire::encode(&wire::Header::new(wire::INFO, 3, 0, 0), &[]);
+        let info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
+        assert!(restore::verify_info(&info, 3, SCOPE, GRANT));
+        assert!(h.disk.log.is_empty());
+    }
+}
+
+#[test]
+fn verify_rejects_malformed_refusals_and_success_or_corrupt_replies() {
+    let protocol = VerifyError::Destination(Status::Protocol);
+    for (operation, at, damage, expected) in [
+        (wire::APPEND, 44, false, VerifyError::Append),
+        (wire::APPEND, 64, false, VerifyError::Append),
+        (wire::READ, 56, false, VerifyError::Read),
+        (wire::READ, 64, false, VerifyError::Read),
+        (wire::VERIFY, 0, false, protocol),
+        (wire::VERIFY, 4, false, protocol),
+        (wire::VERIFY, 8, false, protocol),
+        (wire::VERIFY, 16, false, protocol),
+        (wire::VERIFY, 24, false, protocol),
+        (wire::VERIFY, 32, false, protocol),
+        (wire::VERIFY, 40, false, protocol),
+        (wire::VERIFY, 48, false, protocol),
+        (wire::VERIFY, 53, false, protocol),
+        (wire::VERIFY, 64, false, protocol),
+        (wire::VERIFY, 52, true, protocol),
+        (wire::VERIFY, 56, true, protocol),
+        (wire::VERIFY, 64, true, protocol),
+    ] {
+        let (mut h, _) = verify_fixture();
+        if damage {
+            let sector = h.service.catalog().records[1].first as usize;
+            h.disk.sectors[sector][0] ^= 1;
+        }
+        let mut lane = Alter {
+            lane: Portal {
+                harness: &mut h,
+                sender: PORTAL,
+            },
+            operation,
+            at,
+        };
+        assert_eq!(restore::verify(&mut lane, GRANT, ENTRY), Err(expected));
+        assert!(h.disk.log.is_empty());
     }
 }

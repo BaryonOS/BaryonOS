@@ -593,6 +593,7 @@ const HEAP: u64 = 0x60000000;
 // S09 TEST restore keeps one immutable v1 archive and verifier scratch on the stack.
 const STACK: u64 = if cfg!(any(
     feature = "test-volume-dest-restore",
+    feature = "test-volume-dest-verify",
     feature = "native-update",
     feature = "test-net-service-tls1"
 )) {

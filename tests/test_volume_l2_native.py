@@ -677,12 +677,32 @@ class Preparation(unittest.TestCase):
             self.assertEqual(copy, damaged)
             self.assertEqual((target / "archive.img").read_bytes(), damaged)
             self.assertEqual((target / "volume.img").read_bytes(), vd.empty_image_bytes())
+            (parent / "volume.img").write_bytes(b"read-only")
+            for case, want, flip in (("dest-verify", source, None), ("dest-verify-corrupt", damaged, expected)):
+                sibling = parent / case
+                sibling.mkdir()
+                _, image, _, actual = rv.prepare_disks(case, parent, sibling, {})
+                self.assertEqual((image, actual), (want, flip))
+                self.assertEqual((sibling / "volume.img").read_bytes(), b"read-only")
             self.assertEqual(media.read_bytes(), source)
             media.write_bytes(damaged)
             invalid = parent / "invalid"
             invalid.mkdir()
             with self.assertRaises(ValueError):
                 rv.prepare_disks("dest-corrupt", parent, invalid, {})
+
+    def test_damaged_verify_requires_the_service_corrupt_reply_before_portal_exit(self):
+        count = "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000001"
+        log = "\n".join(("VOLUME:DEST:PORTAL_FAILURE:00000000000000000618", count,
+                         "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT"))
+        case = "dest-verify-corrupt"
+        rv.check_red(case, 35, False, log, b"before", b"before")
+        for changed in (log.replace(count, ""), log.replace(count, count + "\n" + count),
+                        log.replace("618", "718"), log.replace("618", "603")):
+            with self.assertRaises(ValueError):
+                rv.check_red(case, 35, False, changed, b"before", b"before")
+        with self.assertRaises(ValueError):
+            rv.check_red(case, 35, False, log, b"before", b"after")
 
     def test_damaged_restore_requires_portal_verify_corrupt_and_unchanged_media(self):
         failure = "VOLUME:DEST:PORTAL_FAILURE:00000000000000000718"
@@ -740,8 +760,8 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 48)
-        self.assertEqual(plan[-16:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        self.assertEqual(len(plan), 50)
+        self.assertEqual(plan[-18:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
                                       ("dest-format", None), ("dest-format-red", None),
                                       ("dest-format-revoke", None), ("dest-format-closed", None),
                                       ("dest-grant-once", None), ("dest-grant-once-red", None),
@@ -749,8 +769,9 @@ class Plan(unittest.TestCase):
                                       ("dest-export-tail", "archive-export"),
                                       ("dest-export-badseal", "archive-export"),
                                       ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
-                                      ("dest-corrupt", "dest-export-2")])
-        self.assertEqual(plan[-22:-16], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
+                                      ("dest-corrupt", "dest-export-2"), ("dest-verify", "dest-export-2"),
+                                      ("dest-verify-corrupt", "dest-export-2")])
+        self.assertEqual(plan[-24:-18], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
                                      ("l2-corrupt", "l2-export"), ("l2-used", "l2-restore"),
                                      ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut")])
         directory, writer = {}, {}
@@ -767,6 +788,12 @@ class Plan(unittest.TestCase):
         self.assertEqual(rv.FEATURE["dest-restore"], "test-volume-dest-restore")
         self.assertEqual(rv.FEATURE["dest-corrupt"], rv.FEATURE["dest-restore"])
         self.assertIn("dest-corrupt", rv.RED)
+        self.assertEqual(rv.FEATURE["dest-verify"], "test-volume-dest-verify")
+        self.assertEqual(rv.FEATURE["dest-verify-corrupt"], rv.FEATURE["dest-verify"])
+        self.assertIn("dest-verify-corrupt", rv.RED)
+        for case in ("dest-verify", "dest-verify-corrupt"):
+            self.assertIn(case, rv.READ_ONLY)
+            self.assertNotIn(case, rv.DISK1_READ_ONLY)  # The mount FLUSH must reach device 1.
         self.assertIn("dest-corrupt", rv.SOURCE_LOSS)
         self.assertIn("dest-restore", rv.SOURCE_LOSS)
         self.assertNotIn("dest-restore", rv.DISK1_READ_ONLY)  # The mount FLUSH must reach device 1.

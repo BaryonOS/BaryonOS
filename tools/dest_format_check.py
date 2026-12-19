@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import destination_disk as dd  # noqa: E402
+import volume_archive  # noqa: E402
 
 # Deterministic test destination ID (O4 (c) option (b)). The service's
 # test-dest-id feature writes these 16 bytes; this copy is deliberately
@@ -26,7 +27,7 @@ SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
 FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS",
          "DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS", "DEST:CASE:dest-export-2:PASS",
-         "DEST:CASE:dest-restore:PASS")
+         "DEST:CASE:dest-restore:PASS", "DEST:CASE:dest-verify:PASS")
 # Kernel-counted evidence (note section 5). READS: the blank check reads all
 # 2040 scope sectors and the mount check the 16-sector catalog area, each
 # sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
@@ -332,33 +333,61 @@ def restore_catalog(path: Path) -> dict:
     return catalog
 
 
-def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tuple[dict[str, int], bytes]:
-    """R5: check the destination and return entry 2 for the independent v1 restore oracle."""
+def _sealed_reader(case: str, stdout: str, exit_code: int, before: bytes, after: Path):
+    """Cold readers share a two-entry, immutable destination and one mount FLUSH."""
     if exit_code != 33:
         raise ValueError(f"raw exit {exit_code}, not 33")
     numbers, flags = markers(stdout)
-    if flags != {FLAGS[0], "DEST:CASE:dest-restore:PASS"}:
-        raise ValueError(f"unexpected restore flags {flags}")
+    if flags != {FLAGS[0], f"DEST:CASE:{case}:PASS"}:
+        raise ValueError(f"unexpected {case} flags {flags}")
     if len(before) != DISK_SECTORS * dd.SECTOR or after.read_bytes() != before:
-        raise ValueError("wrong size or changed destination during restore")
+        raise ValueError(f"wrong size or changed destination during {case}")
     catalog = restore_catalog(after)
     data = dd.extent_bytes(after, catalog["entries"][1], SCOPE_FIRST)
+    want = {**EXPORT_HANDLES, "DEST:HANDLES:SERVICE:BLOCK=": 65,
+            "DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": catalog["next_free"],
+            "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
+            "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": catalog["next_free"],
+            "DEST:IO:WRITES=": 0, "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:FLUSHES=": 1,
+            "DEST:IO:ORDER=": 0xF, "DEST:IO:ORDER2=": 0, "DEST:IO:SERVICE_REPLIES=": 3,
+            "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1}
+    return numbers, data, want
+
+
+def check_verify(stdout: str, exit_code: int, before: bytes, after: Path) -> dict[str, int]:
+    """N3/N7. No volume endpoints. Two denied operations followed by VERIFY on entry 2."""
+    numbers, data, want = _sealed_reader("dest-verify", stdout, exit_code, before, after)
+    archive = volume_archive.parse(data)
+    # Four processes probe 20 handle values. With no volume pair, 36 lookups miss.
+    sectors = -(-len(data) // dd.SECTOR)
+    want.update({"DEST:HANDLES:PORTAL:COUNT=": 2, "DEST:HANDLES:PORTAL:VOLUME_SEND=": 0,
+                 "DEST:HANDLES:PORTAL:VOLUME_REPLY=": 0, "DEST:HANDLES:ESCAPE_PROBES=": 36,
+                 "DEST:IO:PORTAL_LANE_SENDS=": 3, "DEST:IO:PORTAL_REPLIES=": 3,
+                 "DEST:IO:PORTAL_ACCESS_REPLIES=": 2, "DEST:DENIALS=": 2,
+                 "DEST:IO:PORTAL_VOLUME_SENDS=": 0, "DEST:IO:VOLUME_ACCESS_REPLIES=": 0,
+                 "DEST:PORTAL:VOLUME_REFUSALS=": 0,
+                 "DEST:IO:READS=": (dd.AREA_SECTORS + sectors) * 4,
+                 "DEST:VERIFY:ENTRY=": 2, "DEST:VERIFY:GENERATION=": archive["generation"],
+                 "DEST:VERIFY:OBJECTS=": len(archive["objects"])})
+    for key, value in want.items():
+        if numbers.get(key) != value:
+            raise ValueError(f"{key} is {numbers.get(key)}, expected {value}")
+    return numbers
+
+
+def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tuple[dict[str, int], bytes]:
+    """R5: check the destination and return entry 2 for the independent v1 restore oracle."""
+    numbers, data, want = _sealed_reader("dest-restore", stdout, exit_code, before, after)
     # Each READ fetches one sector and a second if the chunk straddles a sector boundary.
     chunks = -(-len(data) // WIRE_DATA)
     crossings = sum(1 for offset in range(dd.SECTOR, len(data), dd.SECTOR) if offset % WIRE_DATA)
     lane_sends = 2 + chunks  # Refused READ of entry 1, LIST, then READs of entry 2.
-    want = {**EXPORT_HANDLES, **VOLUME_REFUSALS,
-            "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:VOLUME:BLOCK=": 97,
-            "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES,
-            "DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": catalog["next_free"],
-            "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
-            "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": catalog["next_free"],
-            "DEST:IO:READS=": (dd.AREA_SECTORS + chunks + crossings) * 4, "DEST:IO:WRITES=": 0,
-            "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 0xF, "DEST:IO:ORDER2=": 0,
-            "DEST:IO:SERVICE_REPLIES=": 3, "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1,
-            "DEST:IO:PORTAL_REPLIES=": lane_sends, "DEST:IO:PORTAL_LANE_SENDS=": lane_sends,
-            "DEST:IO:PORTAL_ACCESS_REPLIES=": 1, "DEST:DENIALS=": 1,
-            "DEST:RESTORE:ENTRY=": 2, "DEST:RESTORE:CONFLICTS=": 0}
+    want.update({**VOLUME_REFUSALS, "DEST:HANDLES:VOLUME:BLOCK=": 97,
+                 "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES,
+                 "DEST:IO:READS=": (dd.AREA_SECTORS + chunks + crossings) * 4,
+                 "DEST:IO:PORTAL_REPLIES=": lane_sends, "DEST:IO:PORTAL_LANE_SENDS=": lane_sends,
+                 "DEST:IO:PORTAL_ACCESS_REPLIES=": 1, "DEST:DENIALS=": 1,
+                 "DEST:RESTORE:ENTRY=": 2, "DEST:RESTORE:CONFLICTS=": 0})
     for key, value in want.items():
         if numbers.get(key) != value:
             raise ValueError(f"{key} is {numbers.get(key)}, expected {value}")
