@@ -1180,8 +1180,11 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/settings-full.txt" || full_status=$?
-          wait "$fault_pid"
-          exit "$full_status"
+          fault_status=0
+          wait "$fault_pid" || fault_status=$?
+          echo "settings-full=$full_status settings-write-fail=$fault_status"
+          if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
+          exit "$fault_status"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows

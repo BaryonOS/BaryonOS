@@ -3511,10 +3511,11 @@ python3() {
         *) return 42 ;;
     esac
     printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
-    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+    if [[ "$FAIL" == both && "$role" == fault ]]; then return 20; fi
+    if [[ "$role" == "$FAIL" || ( "$FAIL" == both && "$role" == full ) ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "full", "build", "fault"):
+        for fail in ("none", "full", "build", "fault", "both"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -3522,6 +3523,8 @@ python3() {
                 result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
                                         cwd=root, env=env, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                if fail == "both":
+                    self.assertIn(b"settings-full=19 settings-write-fail=20", result.stdout)
                 self.assertEqual((root / "full").read_text().splitlines(), ["normal", "target", "host"])
                 paths = (root / "build").read_text().splitlines()
                 self.assertTrue(all("net-settings-fault" in p for p in paths))
