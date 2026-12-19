@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "c6999fab771fdad2bc4c2a430b661dfd487b0e3a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-calculator-text",
+  "task": "Cursor slice 6, first product integration: the calculator requests the text pointer over its editable expression through SUR1 Cursor, under the window-session launch profile only (ADR-CURSOR-APP-ROLE-20261217 items 6 and 7).",
+  "previous_score": 49,
+  "summary": "No criterion is accepted, reopened or rescored; the score stays 49. U02 and U04 stay open. The calculator is the first app that uses SUR1 Cursor. It opts in only under the window-session launch profile, using the same startup word that already enables retained backing. It asks for text while the pointer is over the expression field, and for default elsewhere or on pointer leave. The request is sent after the input acknowledgements, only on change, and is enabled again after a surface reattach. Evidence: calculator host tests (85), including a new test that sends nothing without the opt-in and sends exactly 1, 0, 1 for field, outside, field with it; clippy clean; the native window-session probe build; the native window-session gate at scale 1 run locally (QEMU TCG). The native gate does not yet assert which role is drawn over the calculator; product-image screenshots and a drawn-role assertion remain open."
+}

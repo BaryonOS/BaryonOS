@@ -137,6 +137,12 @@ impl Role {
             .find(|(wire, _)| *wire == code)
             .map_or(Role::Default, |(_, role)| *role)
     }
+    /// The role's wire code; every role has one.
+    pub fn wire(self) -> u32 {
+        WIRE.iter()
+            .find(|(_, role)| *role == self)
+            .map_or(0, |(code, _)| *code)
+    }
 }
 
 fn shape(role: Role) -> &'static Shape {
@@ -366,6 +372,7 @@ mod tests {
         assert_eq!(fixed.len(), ROLES.len());
         for (code, role) in fixed {
             assert_eq!(Role::from_wire(code), role, "{code}");
+            assert_eq!(role.wire(), code, "{code}");
         }
         for code in [42, 43, 1000, u32::MAX] {
             assert_eq!(Role::from_wire(code), Role::Default, "{code}");
