@@ -5,17 +5,18 @@ Feasibility probe, not acceptance evidence. A fresh standalone swtpm (no QEMU)
 receives raw TPM 2.0 command bytes; no tpm2-tools. A test NV index models
 HAUTH with the attributes of COLD-FRESHNESS-ANCHOR.md (OWNERWRITE | POLICYREAD
 | WRITEALL | NO_DA, 64 bytes) but authPolicy = PolicyAuthorize(K_hauth name,
-empty policyRef). K_hauth is a disposable ECC P-256 TEST key generated in
+empty policyRef) followed by PolicyCommandCode(NV_Read). K_hauth is a
+disposable ECC P-256 TEST key generated in
 memory for this run; its private part is never written anywhere. An approval
 is K_hauth's ECDSA signature over aHash = H(approvedPolicy || policyRef) with
-approvedPolicy = PolicyPCR({SHA-256: 4, 13}, H(P4 || 0^32)) followed by
-PolicyCommandCode(NV_Read), computed host-side with hashlib.
+approvedPolicy = PolicyPCR({SHA-256: 4, 13}, H(P4 || 0^32)), computed
+host-side with hashlib.
 
 Every case is one simulated boot: Shutdown, swtpm CMD_INIT (power cycle),
 Startup(CLEAR), replay of the PCR 4 extends observed in part 1 (all banks),
 then the loader's read flow: LoadExternal(K public, owner hierarchy),
 VerifySignature -> ticket, StartAuthSession(policy), PolicyPCR(4, 13),
-PolicyCommandCode(NV_Read), PolicyAuthorize, NV_Read with that session.
+PolicyAuthorize, PolicyCommandCode(NV_Read), NV_Read with that session.
 Each refused case is preceded by its positive twin built by the same function.
 
 Usage: python3 -B hauth_policy.py <workdir> <pcr4-events.json>
@@ -109,7 +110,7 @@ def policy_authorize(key_name, ref):
 
 
 def approved_for(p4):
-    return policy_cc(policy_pcr(Z32, (4, 13), (p4, Z32)), "NV_Read")
+    return policy_pcr(Z32, (4, 13), (p4, Z32))
 
 
 def ecc_public(key):
@@ -185,7 +186,7 @@ RESULTS = []
 
 def check(name, ok, detail=""):
     RESULTS.append((name, ok, detail))
-    log(f"** CHECK {'PASS' if ok else 'FAIL'}: {name}: {detail}")
+    log(f"** CHECK {'PASS' if ok else 'FAIL'}: {name}{f': {detail}' if detail else ''}")
 
 
 def pcr_read(t, pcr):
@@ -231,7 +232,7 @@ def verify_signature(t, handle, digest, sig, label):
 
 
 def attempt(t, keys, label, replay, expected_p4, approved, pcr13=False, signer="K_hauth", sig_ref=b"",
-            present_approved=None, present_ref=None):
+            present_approved=None, present_ref=None, command_code=True):
     """One simulated boot plus the loader read flow. Returns (PolicyAuthorize rc, NV_Read rc, data ok)."""
     log(f"\n### {label}")
     reboot(t)
@@ -266,15 +267,16 @@ def attempt(t, keys, label, replay, expected_p4, approved, pcr13=False, signer="
     s = struct.unpack(">I", r[10:14])[0]
     t.cmd("PolicyPCR({sha256: 4, 13}), empty pcrDigest", "PolicyPCR", struct.pack(">I", s), None,
           b2(b"") + pcr_select((4, 13)))
-    t.cmd("PolicyCommandCode(NV_Read)", "PolicyCommandCode", struct.pack(">I", s), None,
-          struct.pack(">I", CC["NV_Read"]), quiet=True)
     _, r = t.cmd("PolicyGetDigest", "PolicyGetDigest", struct.pack(">I", s), quiet=True)
     log(f"   session digest before PolicyAuthorize {r[12:44].hex()} (== approved for A: {r[12:44] == approved})")
     rc_pa, _ = t.cmd(f"PolicyAuthorize(approvedPolicy {pa.hex()[:16]}.., policyRef {pr!r}, keySign {name.hex()[:16]}..)",
                      "PolicyAuthorize", struct.pack(">I", s), None,
                      b2(pa) + b2(pr) + b2(name) + (ticket or struct.pack(">HI", 0x8022, RH_NULL) + b2(b"")))
+    if command_code:
+        t.cmd("PolicyCommandCode(NV_Read)", "PolicyCommandCode", struct.pack(">I", s), None,
+              struct.pack(">I", CC["NV_Read"]), quiet=True)
     _, r = t.cmd("PolicyGetDigest", "PolicyGetDigest", struct.pack(">I", s), quiet=True)
-    log(f"   session digest after PolicyAuthorize {r[12:44].hex()}")
+    log(f"   session digest after PolicyAuthorize{' + PolicyCommandCode' if command_code else ''} {r[12:44].hex()}")
     rc_nv, r = t.cmd(f"NV_Read 0x{TEST_HAUTH:08X} 64 bytes via policy session", "NV_Read",
                      struct.pack(">II", TEST_HAUTH, TEST_HAUTH), policy_auth(s), struct.pack(">HH", 64, 0))
     data_ok = rc_nv == 0 and r[16:80] == PATTERN
@@ -314,14 +316,14 @@ def main(work, events_path):
             log(f"# {k} public {pub.hex()}")
             log(f"# {k} name   {name.hex()}")
         name_h = ecc_public(keys["K_hauth"])[1]
-        auth_policy = policy_authorize(name_h, b"")
+        auth_policy = policy_cc(policy_authorize(name_h, b""), "NV_Read")
         approved_a = approved_for(fold["A1"])
         approved_b = approved_for(fold["B"])
         check("host policy code reproduces POLICY_LOADER_READ (PolicyPCR(13=0) + CC_NV_Read)",
               policy_cc(policy_pcr(Z32, (13,), (Z32,)), "NV_Read") == POLICY_LOADER_READ)
         log(f"# P4(A) from part 1 = {fold['A1'].hex()}")
-        log(f"# approved policy for A = PolicyPCR({{4,13}}, H(P4(A)||0^32)) + CC(NV_Read) = {approved_a.hex()}")
-        log(f"# test HAUTH authPolicy = PolicyAuthorize(K_hauth name, empty ref) = {auth_policy.hex()}")
+        log(f"# approved policy for A = PolicyPCR({{4,13}}, H(P4(A)||0^32)) = {approved_a.hex()}")
+        log(f"# test HAUTH authPolicy = PolicyAuthorize(K_hauth name, empty ref) + CC(NV_Read) = {auth_policy.hex()}")
 
         log("\n### Setup: define and write test HAUTH")
         pub = struct.pack(">IHI", TEST_HAUTH, ALG["sha256"], ATTR_HAUTH) + b2(auth_policy) + struct.pack(">H", 64)
@@ -357,7 +359,9 @@ def main(work, events_path):
                   dict(replay=B, expected_p4=fold["B"], present_approved=approved_b), False),
                  ("f2", "A replay, policyRef altered to b'x', A's ticket", dict(present_ref=b"x"), False),
                  ("f3", "A replay, valid K_hauth approval with policyRef b'BARYON-LOADER-TEST-R1'",
-                  dict(sig_ref=b"BARYON-LOADER-TEST-R1"), False)]
+                  dict(sig_ref=b"BARYON-LOADER-TEST-R1"), False),
+                 ("f4", "A replay, loader omits PolicyCommandCode(NV_Read)",
+                  dict(command_code=False), False)]
         for cid, desc, override, expect_ok in cases:
             if cid != "a":
                 t.terse = True
@@ -390,7 +394,7 @@ def main(work, events_path):
         log(f"{cid} | {desc} | {pa} | 0x{rc_nv:03X} {decode_rc(rc_nv)} | {ok}")
     log("\n# SUMMARY")
     for name, ok, detail in RESULTS:
-        log(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}")
+        log(f"{'PASS' if ok else 'FAIL'}  {name}{f'  {detail}' if detail else ''}")
     return 0 if all(ok for _, ok, _ in RESULTS) else 1
 
 
