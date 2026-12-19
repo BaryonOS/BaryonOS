@@ -38,6 +38,11 @@ one cycle only). no-nic: QEMU without any NIC (`-nic none`); the service must
 degrade instead of exiting (B C2 on #998): only the all-zero NIC=0 status
 record, no failure marker and QEMU still running after a 10 s settle.
 
+`--case product-link-outage` pilots one 60 s outage. `--case product-link-cadence`
+drives 513 such outages in 30-minute slots in one boot (over 256 hours).
+Both require DHCP recovery after every outage. Neither runs the complete
+FR-R02 workload or its scheduled reboots.
+
 `--case relink` (#1198 part D, TEST kernel feature test-window-session-net-relink:
 the product net profile with the fault-injection compositor) is runner-stopped
 like the default case. Once the shell showed a settings reply, one QMP F12
@@ -71,6 +76,7 @@ from contextlib import ExitStack
 from copy import deepcopy
 import hashlib
 import json
+import math
 from pathlib import Path
 import os
 import re
@@ -97,7 +103,11 @@ from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, eva
 FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 # #1043: 513 complete cycles cross the historical 1024-edge lifetime limit.
-LINK_CYCLES = {"product-link": 1, "product-link-sustained": 513}
+TIMED_LINK = {"product-link-outage": 1, "product-link-cadence": 513}
+OUTAGE_S, PERIOD_S = 60, 1800
+# Fail a missed slot rather than catching up. Allow four host polls for QMP completion.
+LATE_S = 1
+LINK_CYCLES = {"product-link": 1, "product-link-sustained": 513, **TIMED_LINK}
 BURST = "product-link-burst"
 BURST_LIMIT = 2048
 CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), "no-nic": FEATURES,
@@ -314,6 +324,38 @@ def serial_head(path: Path) -> bytes:
     return serial
 
 
+class TimedSerial:
+    """Keep the original verdict bound while leaving every RES sample on disk.
+
+    The product prints a resource row per process every 10 seconds. Over 256
+    hours these alone exceed SERIAL_LIMIT. Skip only complete numeric samples,
+    incrementally while live and from byte zero for the post-stop verdict.
+    """
+    raw_limit = 96 * 1024 * 1024
+    samples = re.compile(rb"^RES:\d+(?::\d+){6}\r?\n", re.MULTILINE)
+
+    def __init__(self):
+        self.offset = 0
+        self.text = b""
+
+    def __call__(self, path: Path) -> bytes:
+        size = path.stat().st_size if path.exists() else 0
+        if not self.offset <= size <= self.raw_limit:
+            raise ValueError("timed serial log truncated or oversized")
+        if size == self.offset:
+            return self.text
+        with path.open("rb") as stream:
+            stream.seek(self.offset)
+            chunk = stream.read(size - self.offset)
+        # Re-read a partial final line on the next poll.
+        end = chunk.rfind(b"\n") + 1
+        self.offset += end
+        self.text += self.samples.sub(b"", chunk[:end])
+        if len(self.text) + len(chunk) - end > SERIAL_LIMIT:
+            raise ValueError("serial log exceeds size limit")
+        return self.text + chunk[end:]
+
+
 def records(serial: bytes) -> list[dict[str, int]]:
     """Every complete NET:STATUS record, in order."""
     found = []
@@ -342,11 +384,31 @@ def evaluate(serial: bytes) -> tuple[bool, str | None]:
     return True, None
 
 
-def link_order(serial: bytes, edges: int = 2, *, exhausted: bool = False) -> None:
+def timed_status(edge: int) -> dict:
+    cycles, down = divmod(edge, 2)
+    return dict(PRODUCT_WITHDRAWN if down else EXPECTED, LEASES=cycles + 1, WITHDRAWALS=cycles + down)
+
+
+def check_cadence(actions: list, edges: int) -> None:
+    """Replay the host's monotonic QMP completion times against the first down."""
+    if len(actions) != edges:
+        raise ValueError("missing timed link actions")
+    for i, action in enumerate(actions):
+        when = action["completed_s"]
+        if (action["up"] is not bool(i % 2) or type(when) is not float or not math.isfinite(when)
+                or when < 0):
+            raise ValueError("invalid timed link action")
+        due = (actions[i - 1]["completed_s"] + OUTAGE_S if i % 2
+               else actions[0]["completed_s"] + i // 2 * PERIOD_S)
+        if not 0 <= round(when - due, 3) <= LATE_S:
+            raise ValueError(f"link action {i} outside its slot")
+
+
+def link_order(serial: bytes, edges: int = 2, *, exhausted: bool = False, timed: bool = False) -> None:
     """Bind the lease changes to the carrier epochs actually observed by the service."""
     blocks = [m.start() for m in re.finditer(rb"NET:STATUS:BEGIN\n", serial)]
     starts = [at for at, r in zip(blocks, records(serial)) if r.get("LEASES", 0) > 0]
-    if edges == 2:
+    if edges == 2 and not timed:
         events = list(re.finditer(rb"^NETLINK:EVENT:.*$", serial, re.M))
         if [event[0] for event in events] != LINK_EVENTS:
             raise ValueError("kernel link events differ from one down/up cycle")
@@ -360,6 +422,12 @@ def link_order(serial: bytes, edges: int = 2, *, exhausted: bool = False) -> Non
         expected.append(b"NETLINK:EXHAUSTED:%020d" % (edges + 1))
     if [m[0] for m in observed] != expected:
         raise ValueError("carrier events, queries or exhaustion differ from the requested sequence")
+    if timed:
+        if len(starts) != edges + 1 or any(
+                not observed[2 * i + 1].start() < at < (observed[2 * i + 2].start() if i < edges else len(serial))
+                for i, at in enumerate(starts)):
+            raise ValueError("each timed link query must precede its own status change")
+        return
     if not (observed[1].start() < starts[0] < observed[2].start()
             < observed[3].start() < starts[1] < observed[4].start()
             < observed[-1].start() < starts[2]):
@@ -530,10 +598,17 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         else:
             attempts = 2 * LINK_CYCLES[case]
             wanted = PRODUCT_LINK
-        if leased != wanted or (attempts > 2 and found[found.index(EXPECTED):] != wanted):
+        timed = case in TIMED_LINK
+        if timed:
+            if (serial.count(b"WINDOW:MANIFEST:PASS\n") != 1 or serial.count(b"NET:MANIFEST:PASS\n") != 1
+                    or b"WINDOW:RESTART_GENERATION:" in serial):
+                raise ValueError("the timed link test requires one uninterrupted session")
+            check_cadence(link_control["actions"], attempts)
+            wanted = [timed_status(i) for i in range(attempts + 1)]
+        if leased != wanted or ((timed or attempts > 2) and found[found.index(EXPECTED):] != wanted):
             raise ValueError(f"unexpected status sequence after lease ({len(leased)} records)")
         check_qmp("link", link_control, {"toggles": [bool(i % 2) for i in range(attempts)]})
-        link_order(serial, attempts - int(case == BURST), exhausted=case == BURST)
+        link_order(serial, attempts - int(case == BURST), exhausted=case == BURST, timed=timed)
     except (ValueError, KeyError, TypeError, IndexError) as error:
         return False, f"{type(error).__name__}: {error}"
     return True, None
@@ -725,6 +800,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
                   expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
+                            **{name: {"cycles": count, "outage_s": OUTAGE_S, "period_s": PERIOD_S, "max_late_s": LATE_S}
+                               for name, count in TIMED_LINK.items()},
                             BURST: {"max_attempts": BURST_LIMIT, "offline": True},
                             "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                             "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
@@ -792,6 +869,9 @@ PRODUCT_SCOPES = {
            "No physical NIC or real-time scheduling claim.",
     "product-link-sustained": "product image: service-confirmed QMP cycles beyond the old lifetime "
                               "budget, runner-stopped. No FR-R02 cadence, internet or hardware claim.",
+    "product-link-outage": "product image: one 60 s DHCP outage pilot only. No duration credit.",
+    "product-link-cadence": "product image: 513 DHCP outages in 30-minute slots in one boot. "
+                            "Network leg only, without the full FR-R02 workload or reboots.",
     "no-nic": "product image without any NIC (-nic none): the resident service degrades instead of exiting "
               "and the session keeps running (B C2 on #998); runner-stopped, no hardware"}
 
@@ -814,6 +894,45 @@ class ProductLinkHandshake(LinkHandshake):
             self.phase = "wait-release"
         elif self.phase == "wait-release" and leased[2:3] == PRODUCT_LINK[2:3]:
             self.phase = "done"
+
+
+class TimedLinkHandshake(ProductLinkHandshake):
+    """Wait for each DHCP change and for the next real-time QMP slot."""
+
+    def __init__(self, run_dir, deadline, cycles):
+        super().__init__(run_dir, deadline)
+        self.toggle_limit = 2 * cycles
+        self.latest_start = deadline - (cycles - 1) * PERIOD_S - OUTAGE_S - SETTLE_S
+        self.due = None
+
+    def __call__(self, serial, process):
+        now = time.monotonic()
+        if self.phase == "done" or (self.due is not None and now < self.due):
+            return
+        if not self.actions and now >= self.latest_start:
+            raise ValueError("insufficient time left for the complete link schedule")
+        if self.due is not None and now > self.due + LATE_S:
+            raise ValueError("missed timed link slot")
+        edges = len(self.actions)
+        if records(normalise_serial(serial))[-1:] != [timed_status(edges)]:
+            return
+        if edges == self.toggle_limit:
+            self.phase = "done"
+            return
+        up = bool(edges % 2)
+        self.toggle(up, process)
+        completed = time.monotonic()
+        if self.due is not None and completed > self.due + LATE_S:
+            raise ValueError("late QMP link completion")
+        if up:
+            self.phase = "wait-release"
+            self.due = (self.first_down + (edges + 1) // 2 * PERIOD_S
+                        if edges + 1 < self.toggle_limit else None)
+        else:
+            if not edges:
+                self.first_down = completed
+            self.phase = "wait-withdrawn"
+            self.due = completed + OUTAGE_S
 
 
 class SustainedLinkHandshake(ProductLinkHandshake):
@@ -952,7 +1071,9 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
     hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
              "product-link-sustained": SustainedLinkHandshake, BURST: BurstLinkHandshake}
-    if case in SETTINGS_INPUT:
+    if case in TIMED_LINK:
+        control = TimedLinkHandshake(directory, time.monotonic() + timeout, TIMED_LINK[case])
+    elif case in SETTINGS_INPUT:
         control = SettingsInput(directory, time.monotonic() + timeout, case=case)
     else:
         control = hooks[case](directory, time.monotonic() + timeout) if case in hooks else None
@@ -964,6 +1085,8 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
     ready = False
     alive = False
     control_error = None
+    read_serial = TimedSerial() if case in TIMED_LINK else serial_head
+    last_text = None
     with (directory / "stderr.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=stderr)
@@ -971,12 +1094,13 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
             while time.monotonic() < deadline and process.poll() is None:
                 time.sleep(0.02 if case == BURST else 0.25)
                 path = directory / "serial.txt"
-                text = serial_head(path)
-                if FAILURE.search(text):
+                text = read_serial(path)
+                if text != last_text and FAILURE.search(text):
                     break
+                last_text = text
                 if control is not None:
                     control(text, process)
-                    if case in ("product-link-sustained", BURST) and control.phase != "done":
+                    if case in ("product-link-sustained", BURST, *TIMED_LINK) and control.phase != "done":
                         continue
                 evidence = control.evidence() if control is not None else None
                 # Only reuse a live verdict for identical bytes and QMP evidence.
@@ -1010,7 +1134,8 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
             if control is not None:
                 control.close()
     try:
-        text = serial_head(directory / "serial.txt")
+        path = directory / "serial.txt"
+        text = TimedSerial()(path) if case in TIMED_LINK else serial_head(path)
     except (OSError, ValueError) as error:
         text = b""
         control_error = f"{type(error).__name__}: {error}"
@@ -1116,6 +1241,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", choices=tuple(CASES), default="default",
                         help="product-link-burst: exhaust the product carrier budget; "
                              "product-link-sustained: 513 service-confirmed carrier cycles; "
+                             "product-link-outage: one 60 s outage pilot; product-link-cadence: "
+                             "513 outages every 30 minutes in one boot (over 256 hours); "
                              "default: product boot smoke; product-link/no-nic: product link cycle and no-NIC "
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
                              "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
@@ -1133,6 +1260,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.timeout is None:
         args.timeout = 900 if args.case == "product-link-sustained" else 240
+        if args.case in TIMED_LINK:
+            args.timeout += (TIMED_LINK[args.case] - 1) * PERIOD_S
     if args.display_memory != 4 and args.case not in PRODUCT:
         parser.error("--display-memory applies to the product cases only")
     if args.tpm != "none" and args.case == "settings-write-fail":
