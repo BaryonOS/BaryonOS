@@ -308,6 +308,7 @@ class CanonicalSourceTests(unittest.TestCase):
     def test_native_source_and_checker_are_bound_separately(self):
         report = self.compare()
         self.assertTrue(report["passed"])
+        self.assertRegex(report["runs"][0]["sha256"]["boot_disk"], r"^[0-9a-f]{64}$")
         self.assertEqual(report["kernel_feature"], "native-window-session-net")
         self.assertEqual(report["source_sha256"], repro.source_hash(self.source))
         for key, root, commit in (("build_source", self.source, self.expected),

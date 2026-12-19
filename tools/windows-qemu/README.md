@@ -88,14 +88,15 @@ loader and firmware to the source version.
    folder stops with a message until the first QEMU window is closed.
 
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
-256 MiB of RAM, a synthetic writable document image and a read-only EFI
-directory. No directly attached host disk, USB pass-through or clipboard
+256 MiB of RAM, a synthetic writable document image and a read-only 64 MiB
+GPT boot disk with a FAT32 EFI system partition. No directly attached host disk, USB pass-through or clipboard
 integration is configured. Only the `native-window-session-net` and `native-window-session-apps` bundles get a
 network device: QEMU user networking (libslirp NAT), so outbound guest traffic
 goes through this PC's own internet connection. Only the guest's DHCP network
 service uses it; no app has a network path yet, and no host port is forwarded
-into the guest. Every other bundle starts without a network device. The `fat:esp` mapping gives the guest
-read-only access to the bundle files under `esp\`. The `state\` directory
+into the guest. Every other bundle starts without a network device. The launcher
+boots `boot.img`. The two files under `esp\` remain available for independent
+inspection. The `state\` directory
 contains the writable VM disk, OVMF variables and serial output, but it is not
 mounted as a host directory. This describes only the configured QEMU channels;
 it is not a guarantee against vulnerabilities in QEMU.

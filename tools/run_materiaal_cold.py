@@ -20,6 +20,7 @@ import time
 import uuid
 
 import materiaal_cold as cold
+from hw_inventory_image import product_image
 from product_serial import normalise_serial
 import run_materiaal_preview as preview
 import run_settings as settings_oracle
@@ -197,6 +198,13 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     if (files["esp/kernel.elf"]["sha256"] != kernel_sha256
             or files["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"] != loader_sha256):
         raise ValueError("Product executable differs from its explicit pin")
+    if "boot.img" in files:
+        # A self-consistent manifest alone cannot bind an opaque disk to the pinned binaries.
+        kernel, loader = ((directory / name).read_bytes() for name in PRODUCT_BASE[:2])
+        if (hashlib.sha256(kernel).hexdigest() != kernel_sha256
+                or hashlib.sha256(loader).hexdigest() != loader_sha256
+                or hashlib.sha256(product_image(kernel, loader)).hexdigest() != files["boot.img"]["sha256"]):
+            raise ValueError("Product boot disk differs from the pinned ESP")
     if ((directory / "volume.empty.img").read_bytes()
             != volume_disk.empty_image_bytes(volume_disk.scope_for(manifest["kernel_feature"]))):
         raise ValueError("Product volume is not the canonical empty disposable image")
@@ -538,6 +546,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                                     "use the same domain-2 settings slots." if settings
                                     else "No settings service")
         report["bundle_firmware"] = firmware = bundle_firmware(manifest["files"])
+        # Historical, independently pinned bundles predate the raw boot disk.
+        boot_source = "boot.img" if "boot.img" in manifest["files"] else "fat:esp"
+        report["boot_source"] = boot_source
         frozen = {"manifest.json": manifest_sha256, **{name: value["sha256"]
                   for name, value in manifest["files"].items()}}
         for name, digest in frozen.items():
@@ -570,7 +581,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
             runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
                 "run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
                 "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
-                "run_settings.py", "run_volume.py")},
+                "run_settings.py", "run_volume.py", "hw_inventory_image.py")},
         )
         empty = (directory / "volume.empty.img").read_bytes()
         preview.publish(directory / "volume.img", empty)
@@ -596,7 +607,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 "-no-reboot", "-device", VGA_DEVICE[firmware], "-qmp", "stdio",
                 "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                 "-drive", f"if=pflash,unit=1,format=raw,file=boot-{boot_number}/OVMF_VARS.fd",
-                "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+                "-drive", f"if=virtio,index=0,format=raw,readonly=on,file={boot_source}",
                 "-object", "rng-builtin,id=rng0",
                 "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                 "-drive", "if=none,id=volume,format=raw,cache=writeback,readonly=off,file=volume.img",
