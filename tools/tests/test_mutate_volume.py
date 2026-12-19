@@ -5,14 +5,13 @@ import subprocess
 import sys
 import tempfile
 import threading
-import unittest
-from unittest import mock
+from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mutate_volume as runner
 
 
-class VolumeMutations(unittest.TestCase):
+class VolumeMutations(TestCase):
     def setUp(self):
         source = self.enterContext(tempfile.TemporaryDirectory())
         self.root = Path(source)
