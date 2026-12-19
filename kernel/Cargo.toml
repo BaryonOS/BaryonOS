@@ -466,6 +466,8 @@ test-net-service-dhcp = ["native-net-service"]
 # consumer. Wrong-certificate and missing-time variants expect a refused open.
 test-net-service-tls1 = ["native-net-service", "process-memory"]
 test-net-service-tls1-wrong-cert = ["test-net-service-tls1"]
+test-net-service-tls1-wrong-name = ["test-net-service-tls1"]
+test-net-service-tls1-wrong-pin = ["test-net-service-tls1"]
 test-net-service-tls1-no-time = ["test-net-service-tls1"]
 # N02-T3b: a QMP link down/up withdraws and re-acquires the DHCP lease.
 test-net-service-link = ["test-net-service-dhcp", "test-system-net-link", "test-net-link-edges"]

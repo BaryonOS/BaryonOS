@@ -18,9 +18,20 @@ const PROBE_PORT: u64 = PORT + 1;
 /// Placeholder second NET1 slot: no process holds a SEND to its ingress.
 const IDLE_PORT: u64 = 9;
 const RECORD: u64 = 1;
-const WRONG_CERT: bool = cfg!(feature = "test-net-service-tls1-wrong-cert");
 const NO_TIME: bool = cfg!(feature = "test-net-service-tls1-no-time");
-const REFUSAL: bool = WRONG_CERT || NO_TIME;
+// Diagnostic values from tls-principal::link::Refused.
+const CASE: (&[u8], u64) = if NO_TIME {
+    (b"TLS1:CASE:NO_TIME\n", 2)
+} else if cfg!(feature = "test-net-service-tls1-wrong-cert") {
+    (b"TLS1:CASE:WRONG_CERT\n", 8)
+} else if cfg!(feature = "test-net-service-tls1-wrong-name") {
+    (b"TLS1:CASE:WRONG_NAME\n", 9)
+} else if cfg!(feature = "test-net-service-tls1-wrong-pin") {
+    (b"TLS1:CASE:WRONG_PIN\n", 10)
+} else {
+    (b"TLS1:CASE:POSITIVE\n", 0)
+};
+const REFUSAL: bool = CASE.1 != 0;
 const DEADLINE_TICKS: u64 = 15_000;
 /// Fail unless at least this much of the mapped stack stayed untouched.
 const STACK_HEADROOM: u64 = 16 * 1024;
@@ -258,15 +269,7 @@ pub(super) fn manifest(s: &mut State) {
     require(e.check_invariants(), b"ENGINE");
     prepare_stack_watermark(s);
     serial::write(b"TLS1:MANIFEST:PASS\n");
-    if REFUSAL {
-        serial::write(if NO_TIME {
-            b"TLS1:CASE:NO_TIME\n"
-        } else {
-            b"TLS1:CASE:WRONG_CERT\n"
-        });
-    } else {
-        serial::write(b"TLS1:CASE:POSITIVE\n");
-    }
+    serial::write(CASE.0);
 }
 fn report(label: &[u8], name: &[u8], value: u64) {
     serial::write(b"TLS1:");
@@ -345,17 +348,11 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     // which counted it; the principal never reached it.
     require(p[3] == 1 && n[0] >= 1, b"DESTINATION_NEGATIVE");
     // Fixture parsed; signed TEST time verified (1) or absent (2).
-    let (time, refused) = if NO_TIME {
-        (2, 2)
-    } else if WRONG_CERT {
-        (1, 8) // rustls rejected the server certificate issuer
-    } else {
-        (1, 0)
-    };
+    let time = if NO_TIME { 2 } else { 1 };
     require(p[1] == 1 && p[2] == time, b"FIXTURE_STATE");
     if REFUSAL {
         // Refused (status 5) without a token; reason recorded by the principal.
-        require(c[1] == 5 && p[4] == refused, b"REFUSAL_EVIDENCE");
+        require(c[1] == 5 && p[4] == CASE.1, b"REFUSAL_EVIDENCE");
     } else {
         require(
             c[1] == 0 && c[2] == RESPONSE_LEN && c[3] == 1 && c[4] == 1 && p[4] == 0,

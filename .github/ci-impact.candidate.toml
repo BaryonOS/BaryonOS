@@ -1497,7 +1497,7 @@ name = "tls1-native (${{ matrix.case }})"
 class = "advisory"
 activation = "automatic"
 timeout_minutes = 30
-# Narrow on purpose: three QEMU legs on every native-scoped change would compete with merge groups.
+# Narrow on purpose: TLS1 legs on every native-scoped change would compete with merge groups.
 cargo = ["services/net-tls/Cargo.toml", "sdk/examples/tls-principal/Cargo.toml"]
 inputs = ["tools/run_tls1.py", "tools/build.py", "kernel/src/m2/m3/network_tls1.rs", "sdk/examples/network-service/**"]
 evidence = []
@@ -1513,6 +1513,18 @@ id = "wrong-cert"
 check_name = "tls1-native (wrong-cert)"
 matrix = { case = "wrong-cert" }
 evidence = ["tls1-native-wrong-cert-evidence"]
+
+[[workflow.job.variant]]
+id = "wrong-name"
+check_name = "tls1-native (wrong-name)"
+matrix = { case = "wrong-name" }
+evidence = ["tls1-native-wrong-name-evidence"]
+
+[[workflow.job.variant]]
+id = "wrong-pin"
+check_name = "tls1-native (wrong-pin)"
+matrix = { case = "wrong-pin" }
+evidence = ["tls1-native-wrong-pin-evidence"]
 
 [[workflow.job.variant]]
 id = "no-time"

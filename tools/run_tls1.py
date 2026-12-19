@@ -9,7 +9,8 @@ user/network/mount/PID namespace, where 192.0.2.1:8443 reaches the host TEST
 peer (services/net-tls/examples/tls1_test_peer.rs) on namespace loopback.
 
 Cases: `positive` (one mutually authenticated TLS 1.3 exchange), `wrong-cert`
-(the peer presents a leaf from an unrelated TEST CA; open is refused) and
+(unrelated TEST CA), `wrong-name` and `wrong-pin` (genuine TEST peer with
+a different expected DNS name or SPKI pin, respectively), and
 `no-time` (the fixture carries no signed TEST time; open is refused before any
 network effect). A pass needs the kernel-ended raw QEMU exit 33, every
 required marker, no FAIL/PANIC line and a peer log matching the case.
@@ -43,6 +44,8 @@ import network_slirp_oracle as slirp
 CASES = {
     "positive": ("test-net-service-tls1", "genuine", "POSITIVE"),
     "wrong-cert": ("test-net-service-tls1-wrong-cert", "other-ca", "WRONG_CERT"),
+    "wrong-name": ("test-net-service-tls1-wrong-name", "genuine", "WRONG_NAME"),
+    "wrong-pin": ("test-net-service-tls1-wrong-pin", "genuine", "WRONG_PIN"),
     "no-time": ("test-net-service-tls1-no-time", "genuine", "NO_TIME"),
 }
 PORT, PROBE_PORT = 8443, 8444
@@ -52,7 +55,7 @@ HOST_TARGET = BUILD / "net-tls-host"
 TOOLCHAIN = "1.100.0"
 MARKER = re.compile(r"^TLS1:([A-Z_]+):([A-Z_0-9]+):(\d+)$")
 # Principal refusal reasons (sdk/examples/tls-principal/src/link.rs `Refused`).
-REFUSED = {"positive": 0, "wrong-cert": 8, "no-time": 2}
+REFUSED = {"positive": 0, "wrong-cert": 8, "wrong-name": 9, "wrong-pin": 10, "no-time": 2}
 
 
 def required(case):
@@ -100,8 +103,10 @@ def evaluate(case, raw, timed_out, serial, peer):
               and all(peer.get(name) is True for name in
                       ("client_leaf_exact", "alpn", "request_exact", "close_notify"))
               and "MLKEM768" in peer.get("group", "") and "AES_256_GCM" in peer.get("suite", ""))
-    elif case == "wrong-cert":
-        ok = peer.get("connections") == 1 and peer.get("exchange") is False
+    elif case in ("wrong-cert", "wrong-name", "wrong-pin"):
+        # The peer records client_leaf_exact immediately after handshake, before reading plaintext.
+        ok = (peer.get("connections") == 1 and peer.get("exchange") is False
+              and "client_leaf_exact" not in peer and "request_exact" not in peer)
     else:
         ok = peer.get("connections") == 0 and peer.get("exchange") is False
     if not ok:
@@ -131,7 +136,8 @@ def validate_build(frozen, feature):
         raise ValueError("Build the TLS1 profile on the unchanged current source")
     check_esp(private_path(BUILD / "esp"), manifest)
     kernel = private_path(BUILD / "esp/kernel.elf", regular=True).read_bytes()
-    profile = "tls1-no-time" if feature.endswith("-no-time") else "tls1-fixture"
+    from build import TLS1_PROFILES
+    profile = TLS1_PROFILES[feature]
     for name, binary in (("tls_principal", "tls-principal"), ("tls1_consumer", "tls1-consumer")):
         path = TARGET / f"tls-principal-{profile}/x86_64-unknown-none/release/{binary}"
         if (manifest.get("tls1", {}).get(name) != {"sha256": sha256(path), "elf": inspect_user(path)}

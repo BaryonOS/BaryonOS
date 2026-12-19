@@ -106,6 +106,8 @@ pub enum Refused {
     Net1State = 6,
     Handshake = 7,
     UnknownIssuer = 8,
+    WrongName = 9,
+    WrongPin = 10,
 }
 
 pub struct NetConnector<T> {
@@ -233,19 +235,13 @@ impl<T: Transport> Connector for NetConnector<T> {
             outgoing: Vec::new(),
             plain: Vec::with_capacity(MAX_PLAIN),
             peer_closed: false,
-            unknown_issuer: false,
+            handshake_refusal: Refused::Handshake,
         };
         if link.established().is_none() {
             return self.refuse(Refused::Net1State);
         }
         if let Err(reason) = timed_handshake(self.clock.as_ref(), || {
-            link.handshake().map_err(|_| {
-                if link.unknown_issuer {
-                    Refused::UnknownIssuer
-                } else {
-                    Refused::Handshake
-                }
-            })
+            link.handshake().map_err(|_| link.handshake_refusal)
         }) {
             return self.refuse(reason);
         }
@@ -271,7 +267,7 @@ pub struct NetLink<T: Transport> {
     outgoing: Vec<u8>,
     plain: Vec<u8>,
     peer_closed: bool,
-    unknown_issuer: bool,
+    handshake_refusal: Refused,
 }
 
 /// Sends every byte in NET1 `DATA`-sized fragments. A refused fragment is
@@ -394,10 +390,18 @@ impl<T: Transport> NetLink<T> {
         let UnbufferedStatus { mut discard, state } =
             self.tls.process_tls_records(&mut self.incoming);
         let step = match state.map_err(|error| {
-            self.unknown_issuer = matches!(
-                error,
-                Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer)
-            );
+            use rustls::CertificateError as Cert;
+            self.handshake_refusal = match error {
+                Error::InvalidCertificate(Cert::UnknownIssuer) => Refused::UnknownIssuer,
+                Error::InvalidCertificate(
+                    Cert::NotValidForName | Cert::NotValidForNameContext { .. },
+                ) => Refused::WrongName,
+                // The P3 verifier emits this only for an SPKI pin mismatch.
+                Error::InvalidCertificate(Cert::ApplicationVerificationFailure) => {
+                    Refused::WrongPin
+                }
+                _ => Refused::Handshake,
+            };
             LinkEnd::Alert
         })? {
             ConnectionState::ReadTraffic(mut read) => {
