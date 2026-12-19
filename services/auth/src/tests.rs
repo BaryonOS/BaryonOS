@@ -37,9 +37,13 @@ fn verify_msg(id: u64, secret: &[u8]) -> [u8; SIZE] {
 /// VERIFY with `secret`; the stand-in verifier accepts only GOOD.
 fn attempt(s: &mut Service, now: u64, secret: &[u8]) -> (i32, Snapshot, Vec<u8>) {
     match send(s, now, verify_msg(1, secret)) {
-        Step::Verify { secret, .. } => {
+        Step::Verify {
+            secret,
+            verification,
+            ..
+        } => {
             let ok = secret.as_bytes() == GOOD;
-            decode(s.verified(now, ok, [9; TICKET]).unwrap())
+            decode(s.verified(verification, now, ok, [9; TICKET]).unwrap())
         }
         other => reply_of(other),
     }
@@ -54,6 +58,7 @@ fn unlock(s: &mut Service, now: u64) {
     assert!(matches!(activate(s, now, [9; TICKET]), Step::Unlock));
     assert_eq!(decode(s.unlocked(now, true).unwrap()).0, GRANTED);
     assert_eq!(s.state(), State::Unlocked);
+    assert_eq!(s.unlocked_account(), Some(42));
 }
 
 fn list(s: &mut Service, start: u8) -> Vec<(u64, Vec<u8>)> {
@@ -229,6 +234,7 @@ fn full_path_grants_once_and_resets_the_counter() {
     // A stray ACTIVATE never moves an unlocked session.
     assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
     assert_eq!(s.state(), State::Unlocked);
+    assert_eq!(s.unlocked_account(), Some(42));
 }
 
 #[test]
@@ -237,6 +243,7 @@ fn tickets_are_one_time_bound_and_expire() {
     attempt(&mut s, 0, GOOD);
     assert_eq!(reply_of(activate(&mut s, 0, [8; TICKET])).0, DENIED);
     assert_eq!(s.state(), State::Locked);
+    assert_eq!(s.account, None);
     assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
 
     attempt(&mut s, 0, GOOD);
@@ -244,12 +251,14 @@ fn tickets_are_one_time_bound_and_expire() {
         reply_of(activate(&mut s, TICKET_SECS * HZ, [9; TICKET])).0,
         DENIED
     );
+    assert_eq!(s.account, None);
 
     attempt(&mut s, 0, GOOD);
     assert_eq!(
         reply_of(send(&mut s, 0, wire::request(CANCEL, 3, &[]).unwrap())).0,
         GRANTED
     );
+    assert_eq!(s.account, None);
     assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
 }
 
@@ -261,16 +270,73 @@ fn n5_surface_exit_returns_to_locked() {
     assert_eq!(s.state(), State::Locked);
     assert_eq!(reply_of(activate(&mut s, 0, [9; TICKET])).0, DENIED);
 
-    assert!(matches!(
-        send(&mut s, 0, verify_msg(1, GOOD)),
-        Step::Verify { .. }
-    ));
+    let abandoned = begin(&mut s, 42, GOOD);
     s.surface_exited();
     assert!(
-        s.verified(0, true, [9; TICKET]).is_none(),
+        s.verified(abandoned, 0, true, [9; TICKET]).is_none(),
         "abandoned verify grants nothing"
     );
     assert_eq!(s.state(), State::Locked);
+}
+
+fn begin(s: &mut Service, account: u64, secret: &[u8]) -> Verification {
+    let msg = wire::verify(1, account, Method::Password, secret).unwrap();
+    let Step::Verify {
+        verification,
+        account: requested,
+        ..
+    } = send(s, 0, msg)
+    else {
+        panic!("expected verification");
+    };
+    assert_eq!(requested, account);
+    assert_eq!(s.unlocked_account(), None);
+    verification
+}
+
+#[test]
+fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
+    let mut s = svc();
+    let old = begin(&mut s, 42, GOOD);
+    s.rebind(SURFACE);
+    let current = begin(&mut s, 73, b"wrong");
+    assert!(s.verified(old, 0, true, [9; TICKET]).is_none());
+    assert_eq!(s.state(), State::Verifying);
+    assert_eq!(
+        decode(s.verified(current, 0, false, [0; TICKET]).unwrap()).0,
+        DENIED
+    );
+    assert_eq!(s.state(), State::Locked);
+    assert_eq!(s.unlocked_account(), None);
+
+    let old = begin(&mut s, 42, b"wrong");
+    s.surface_exited();
+    let current = begin(&mut s, 73, GOOD);
+    assert!(s.verified(old, 0, false, [0; TICKET]).is_none());
+    assert_eq!(s.snapshot(0).failures, 1);
+    assert_eq!(
+        decode(s.verified(current, 0, true, [7; TICKET]).unwrap()).0,
+        GRANTED
+    );
+    assert_eq!(s.unlocked_account(), None);
+    assert!(matches!(activate(&mut s, 0, [7; TICKET]), Step::Unlock));
+    assert_eq!(s.unlocked_account(), None);
+    let (result, _, body) = decode(s.unlocked(0, true).unwrap());
+    assert_eq!(result, GRANTED);
+    assert_eq!(body, 1u64.to_le_bytes());
+    assert_eq!(s.unlocked_account(), Some(73));
+}
+
+#[test]
+fn verification_numbers_never_wrap() {
+    let mut s = svc();
+    s.verification = u64::MAX;
+    assert_eq!(
+        reply_of(send(&mut s, 0, verify_msg(1, GOOD))).0,
+        UNAVAILABLE
+    );
+    assert_eq!(s.state(), State::Unavailable);
+    assert_eq!(s.unlocked_account(), None);
 }
 
 #[test]
@@ -281,6 +347,7 @@ fn n6_failed_unlock_step_stays_locked() {
     assert_eq!(decode(s.unlocked(0, false).unwrap()).0, LOCKED);
     assert_eq!(s.state(), State::Locked);
     assert!(s.unlocked(0, true).is_none());
+    assert_eq!(s.unlocked_account(), None);
 }
 
 #[test]
@@ -289,6 +356,7 @@ fn lock_clears_keys_live_only_when_confirmed() {
     unlock(&mut s, 0);
     let lock = || wire::request(LOCK, 4, &[1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
     assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
+    assert_eq!(s.unlocked_account(), None);
     let (status, snap, _) = decode(s.lock_done(0, true).unwrap());
     assert_eq!(
         (status, snap.flags, s.state()),
@@ -297,6 +365,7 @@ fn lock_clears_keys_live_only_when_confirmed() {
 
     unlock(&mut s, 0);
     assert!(matches!(send(&mut s, 0, lock()), Step::Lock));
+    assert_eq!(s.unlocked_account(), None);
     let (status, snap, _) = decode(s.lock_done(0, false).unwrap());
     assert_eq!((status, snap.flags & KEYS_LIVE), (UNAVAILABLE, KEYS_LIVE));
     assert_eq!(s.state(), State::Unavailable);

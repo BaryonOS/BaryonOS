@@ -71,12 +71,18 @@ impl Drop for Secret {
     }
 }
 
+/// Return this handle to the same live AUTH service with the verifier result.
+/// It never crosses AUTH1. The surface may reuse a PID and request ID.
+/// Drain outstanding callbacks before replacing the service instance.
+pub struct Verification(u64);
+
 pub enum Step {
     /// The sender is not the bound surface: no reply; the caller counts it.
     Drop,
     Reply([u8; SIZE]),
     /// Run the verifier, then call [`Service::verified`].
     Verify {
+        verification: Verification,
         account: u64,
         method: Method,
         secret: Secret,
@@ -129,6 +135,8 @@ pub struct Service {
     failures: u32,
     retry_at: u64,
     epoch: u32,
+    verification: u64,
+    account: Option<u64>,
     ticket: Option<([u8; TICKET], u64)>,
     pending: Option<(u8, u64)>,
     accounts: [(u64, Name); MAX_ACCOUNTS],
@@ -150,6 +158,8 @@ impl Service {
             failures: 0,
             retry_at: 0,
             epoch: 0,
+            verification: 0,
+            account: None,
             ticket: None,
             pending: None,
             accounts: [(
@@ -178,6 +188,16 @@ impl Service {
         self.state
     }
 
+    /// Local verifier account only after the entire unlock chain succeeds.
+    /// No kernel session, user mapping or application grant is implied.
+    pub fn unlocked_account(&self) -> Option<u64> {
+        if self.state == State::Unlocked {
+            self.account
+        } else {
+            None
+        }
+    }
+
     pub fn snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
             state: self.state as u8,
@@ -202,6 +222,7 @@ impl Service {
         self.drop_ticket();
         if matches!(self.state, State::Verifying | State::Authenticated) {
             self.state = State::Locked;
+            self.account = None;
             self.pending = None;
         }
     }
@@ -213,9 +234,19 @@ impl Service {
     }
 
     /// Verifier outcome; `None` when the request was abandoned meanwhile.
-    pub fn verified(&mut self, now: u64, ok: bool, ticket: [u8; TICKET]) -> Option<[u8; SIZE]> {
+    pub fn verified(
+        &mut self,
+        verification: Verification,
+        now: u64,
+        ok: bool,
+        ticket: [u8; TICKET],
+    ) -> Option<[u8; SIZE]> {
+        if verification.0 != self.verification {
+            return None;
+        }
         let (op, id) = self.finish(State::Verifying)?;
         if !ok {
+            self.account = None;
             self.state = State::Locked;
             self.fail(now);
             return Some(self.reply(op, id, DENIED, now, &[]));
@@ -229,6 +260,7 @@ impl Service {
     pub fn unlocked(&mut self, now: u64, ok: bool) -> Option<[u8; SIZE]> {
         let (op, id) = self.finish(State::Unlocking)?;
         if !ok {
+            self.account = None;
             self.state = State::Locked;
             return Some(self.reply(op, id, LOCKED, now, &[]));
         }
@@ -303,9 +335,16 @@ impl Service {
                     // The secret is not examined.
                     THROTTLED
                 } else {
+                    let Some(next) = self.verification.checked_add(1) else {
+                        self.state = State::Unavailable;
+                        return Step::Reply(self.reply(op, id, UNAVAILABLE, now, &[]));
+                    };
+                    self.verification = next;
+                    self.account = Some(account);
                     self.state = State::Verifying;
                     self.pending = Some((op, id));
                     return Step::Verify {
+                        verification: Verification(next),
                         account,
                         method,
                         secret: Secret::copy(secret),
@@ -325,12 +364,14 @@ impl Service {
                 // Only a sign-in in progress falls back; an unlocked session
                 // changes state through LOCK alone.
                 if self.state == State::Authenticated {
+                    self.account = None;
                     self.state = State::Locked;
                 }
                 self.fail(now);
                 DENIED
             }
             Request::Lock { .. } => {
+                self.account = None;
                 if self.state == State::Unlocked {
                     self.state = State::Locking;
                     self.pending = Some((op, id));
@@ -376,6 +417,7 @@ impl Service {
             Request::Cancel => {
                 self.drop_ticket();
                 if self.state == State::Authenticated {
+                    self.account = None;
                     self.state = State::Locked;
                 }
                 GRANTED
@@ -402,6 +444,7 @@ impl Service {
             )
         {
             self.drop_ticket();
+            self.account = None;
             self.state = State::Unavailable;
         }
     }
