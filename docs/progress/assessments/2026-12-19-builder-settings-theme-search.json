@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "ea3cd14b9a8dad878e361f4f54b0b00d439f50b4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-theme-search",
+  "task": "U05 / FR-S03: find the existing theme control by its English and Dutch values.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Both locales exercise the keyboard route and avoid unintended activation. An isolated combined run with the packaged restart check from #1392 found Light by keyboard before changing to Contrast across three TCG boots. English scale 1 only. No account isolation or full U05 acceptance."
+}
