@@ -350,16 +350,20 @@ fn sectors(disk: &mut impl Disk) -> Vec<[u8; SECTOR]> {
         .collect()
 }
 
+fn run_scenario(test: fn()) {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(test)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 macro_rules! scenario {
     ($name:ident, $fault:expr) => {
         #[test]
         fn $name() {
-            std::thread::Builder::new()
-                .stack_size(16 * 1024 * 1024)
-                .spawn(|| recovery_row($fault))
-                .unwrap()
-                .join()
-                .unwrap();
+            run_scenario(|| recovery_row($fault));
         }
     };
 }
@@ -378,6 +382,10 @@ scenario!(denied_save_keeps_draft_disk_and_shows_deny, Fault::Denied);
 
 #[test]
 fn editing_after_foreign_disk_refusal_keeps_the_reason_and_draft() {
+    run_scenario(edit_after_refusal);
+}
+
+fn edit_after_refusal() {
     let host = Host::new();
     let before = {
         let mut h = host.borrow_mut();
