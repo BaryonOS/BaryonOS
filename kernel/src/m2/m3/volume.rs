@@ -1356,7 +1356,8 @@ mod dest_test {
     /// dialog-to-portal endpoint, each with one SEND for the other side. The
     /// 4.1/4.2 exception: the portal alone holds SEND on the volume service's
     /// domain-0 ingress and RECV on its own volume reply endpoint, while the
-    /// volume service holds BLOCK_READ only. Nothing else, proven by counts,
+    /// volume service holds READ for export and may write only for restore.
+    /// Nothing else, proven by counts,
     /// every rights bit and the reach of every process.
     #[cfg(feature = "test-volume-dest-export")]
     pub(super) mod export {
@@ -1365,7 +1366,7 @@ mod dest_test {
             block_mask, endpoint_mask, object, BLOCK, DRIVER, HANDLES, KEY, OPS, ORDER, ORDER_BAD,
         };
         use capability_core::{
-            BlockScope, Engine, Message, BLOCK_READ, RECV, REVOKE, SEND, TRANSFER,
+            BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, RECV, REVOKE, SEND, TRANSFER,
         };
         use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
         use kernel_core::dest_scope;
@@ -1392,6 +1393,7 @@ mod dest_test {
         static DATA_OPEN: AtomicU64 = AtomicU64::new(0);
         /// Service replies to the portal by status: Access, Corrupt.
         #[cfg(any(
+            feature = "test-volume-dest-restore",
             feature = "test-volume-dest-export-tail",
             feature = "test-volume-dest-export-badseal"
         ))]
@@ -1520,8 +1522,14 @@ mod dest_test {
                 Some(d) if scope.first_sector + scope.sector_count < d.capacity => {}
                 _ => fail(b"DEST_SCOPE"),
             }
+            // Restore mounts the sealed source (one flush) but cannot write it.
+            let (source, target) = if cfg!(feature = "test-volume-dest-restore") {
+                (BLOCK_READ | BLOCK_FLUSH, BLOCK)
+            } else {
+                (BLOCK, BLOCK_READ)
+            };
             let block = e
-                .create_block_device_with_rights(service, scope, BLOCK)
+                .create_block_device_with_rights(service, scope, source)
                 .unwrap();
             // Lane 0 is control (dialog SEND); lanes 1-3 carry operations.
             let mut service_recv = [0; 4];
@@ -1560,16 +1568,16 @@ mod dest_test {
                 endpoint_mask(e, portal, PORTAL[1].load(Relaxed)),
                 block_mask(e, owner, volume[4]),
             ];
-            if masks != [BLOCK, RECV, SEND, SEND, RECV]
+            if masks != [source, RECV, SEND, SEND, RECV]
                 || more
                     != [
                         RECV, RECV, RECV, SEND, LANE, LANE, LANE, SEND, RECV, RECV, SEND, RECV,
-                        BLOCK_READ,
+                        target,
                     ]
             {
                 fail(b"DEST_HANDLE_RIGHTS");
             }
-            let auth = e.check_block(service, block, BLOCK).unwrap();
+            let auth = e.check_block(service, block, source).unwrap();
             if auth.scope() != scope {
                 fail(b"DEST_SCOPE");
             }
@@ -1783,6 +1791,7 @@ mod dest_test {
             }
             COUNTS[counter].fetch_add(1, Relaxed);
             #[cfg(any(
+                feature = "test-volume-dest-restore",
                 feature = "test-volume-dest-export-tail",
                 feature = "test-volume-dest-export-badseal"
             ))]
@@ -1879,17 +1888,19 @@ mod dest_test {
             }
         }
 
-        /// Every disk-1 operation is the service's, disk 0 saw no write or
-        /// flush, the order fit, and every exchange was answered: control
+        /// Only the designated target may be written, the order fit, and every exchange was answered: control
         /// requests by control replies, lane requests by portal replies.
         pub(in super::super) fn io_ok(r: &Runtime) -> bool {
             let ops = OPS.each_ref().map(|op| op.load(Relaxed));
             let counts = COUNTS.each_ref().map(|n| n.load(Relaxed));
             // Control exchanges: INFO, FORMAT, INFO, BIND, INFO; the tail adds
-            // UNBIND; the second export has no FORMAT script (INFO, BIND, INFO).
+            // UNBIND; the second export and restore skip FORMAT (INFO, BIND, INFO).
             let control = if cfg!(feature = "test-volume-dest-export-tail") {
                 6
-            } else if cfg!(feature = "test-volume-dest-export-2") {
+            } else if cfg!(any(
+                feature = "test-volume-dest-export-2",
+                feature = "test-volume-dest-restore"
+            )) {
                 3
             } else {
                 5
@@ -1899,8 +1910,13 @@ mod dest_test {
                 || REVOKES.load(Relaxed) == 1
                     && AT_REVOKE[0].load(Relaxed) == ops[1]
                     && AT_REVOKE[1].load(Relaxed) == ops[2];
+            let disks = if cfg!(feature = "test-volume-dest-restore") {
+                ops[0] > 0 && ops[1..] == [0, 1] && r.device_ops[0][1..].iter().all(|n| *n > 0)
+            } else {
+                r.device_ops[0][1..] == [0, 0]
+            };
             r.device_ops[1] == ops
-                && r.device_ops[0][1..] == [0, 0]
+                && disks
                 && ORDER_BAD.load(Relaxed) == 0
                 && revoked
                 && counts[0] == control
@@ -1945,11 +1961,21 @@ mod dest_test {
                 (b"DEST:HANDLES:VOLUME:BLOCK=", masks[12]),
                 (b"DEST:HANDLES:PORTAL:COUNT=", masks[13]),
                 (b"DEST:HANDLES:PORTAL:LANE=", masks[14]),
+                #[cfg(not(feature = "test-volume-dest-restore"))]
                 (b"DEST:EXPORT:ENTRY=", portal[0]),
+                #[cfg(not(feature = "test-volume-dest-restore"))]
                 (b"DEST:EXPORT:LENGTH=", portal[1]),
+                #[cfg(not(feature = "test-volume-dest-restore"))]
                 (b"DEST:EXPORT:TRAILER=", portal[2]),
             ] {
                 print_number(label, value);
+            }
+            #[cfg(feature = "test-volume-dest-restore")]
+            {
+                print_number(b"DEST:RESTORE:ENTRY=", portal[0]);
+                print_number(b"DEST:RESTORE:RESTORED=", portal[1]);
+                print_number(b"DEST:RESTORE:CONFLICTS=", portal[2]);
+                print_number(b"DEST:IO:PORTAL_ACCESS_REPLIES=", REFUSALS[0].load(Relaxed));
             }
             // Case 40: the revoke point and what followed it (kernel counts),
             // the kernel's count of Access replies to the portal and the
@@ -2030,6 +2056,15 @@ compile_error!("dest-grant-once is a separate TEST boot");
 compile_error!("dest-export is a separate TEST boot");
 
 #[cfg(any(
+    all(
+        feature = "test-volume-dest-restore",
+        any(
+            feature = "test-volume-dest-export-tail",
+            feature = "test-volume-dest-export-2",
+            feature = "test-volume-dest-export-red",
+            feature = "test-volume-dest-export-badseal"
+        )
+    ),
     all(
         feature = "test-volume-dest-export-tail",
         any(
@@ -2148,6 +2183,8 @@ fn case() -> u64 {
     } else if cfg!(feature = "test-volume-dest-export-2") {
         // S09 R5 dest-export-2: a second export into the same destination.
         41
+    } else if cfg!(feature = "test-volume-dest-restore") {
+        42
     } else if cfg!(feature = "test-volume-dest-export") {
         // S09 R5 dest-export: dest-format, then the portal's sealed export.
         39
@@ -2197,7 +2234,7 @@ fn archive_case() -> bool {
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases; restore, wrong-device, verify and L2 26..=30 attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=41)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=42)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2237,6 +2274,7 @@ fn marker() -> &'static [u8] {
         39 => b"DEST:CASE:dest-export:PASS\n",
         40 => b"DEST:CASE:dest-export-tail:PASS\n",
         41 => b"DEST:CASE:dest-export-2:PASS\n",
+        42 => b"DEST:CASE:dest-restore:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }
 }
@@ -3588,7 +3626,7 @@ fn finish(s: &mut State) -> ! {
             fail(b"ARCHIVE_IO");
         }
         // Destination profiles' slots hold their own grants; SG3 is proven at the manifest.
-        if !matches!(case(), 34..=36 | 38..=41)
+        if !matches!(case(), 34..=36 | 38..=42)
             && r.app_device_denials.iter().any(|count| *count == 0)
         {
             fail(b"APP_DEVICE_DENIAL_NOT_OBSERVED");

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "675a6657972726d0f361b87f165e40e364b18deb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dest-restore-native",
+  "task": "S09 R5 native test profile. Restore the second sealed archive after loss of the original volume.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. On 8f0b4210d all 47 native volume stages passed and all 103 mutants were caught. The portal verified and restored five objects to a fresh volume, refused a read of entry 1 and left the destination unchanged. The follow-up corrects a comment only. The native volume endpoint still has full domain access. Per-ingress enforcement, product integration and S09 acceptance remain open."
+}

@@ -12,13 +12,12 @@ path = "src/lib.rs"
 # section 4). Never on by default. A ring-3 crate cannot see kernel features,
 # so `tools/build.py` (`dest_service_features`) is the gate: it enables this
 # only for a `test-volume-dest-*` profile build and refuses every other one.
-test-dest-id = []
+test-dest-id = ["dep:volume-core"]
 
 [dependencies]
 destination-core = { path = "../destination" }
+volume-core = { path = "../volume", default-features = false, optional = true }
 
 [dev-dependencies]
-# The export rehearsal (tests/export.rs) builds a real v1 archive with the
-# host volume service and seals it through the production verifier.
-volume-core = { path = "../volume", default-features = false }
+# Seal the host rehearsal's v1 archive through the production verifier.
 destination-core = { path = "../destination", features = ["volume-verifier"] }

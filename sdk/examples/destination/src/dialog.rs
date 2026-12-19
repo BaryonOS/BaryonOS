@@ -7,7 +7,7 @@
 //!
 //! The `export-test` build is the dialog of case 39 (`dest-export`) instead;
 //! with `export-tail` that of case 40 (UNBIND and revoke after the export) and
-//! with `export-second` that of case 41 (a second export, no FORMAT).
+//! cases 41 and 42 reuse the mounted destination without FORMAT.
 //!
 //! Startup words: 56 reply RECV, 64 control SEND. Report words: 600 entries,
 //! 608 formatted, 616 next_free, 648 failure (0 none); 40 status 1 on a pass,
@@ -29,8 +29,10 @@ use destination_core::wire::{self, Header};
 use destination_native::dialog::Failure;
 #[cfg(not(feature = "export-second"))]
 use destination_native::dialog::Script;
+#[cfg(all(feature = "export-test", not(feature = "export-restore")))]
+use destination_native::export::{bind, bound};
 #[cfg(feature = "export-test")]
-use destination_native::export::{bind, bound, GENERATION, LANE};
+use destination_native::export::{GENERATION, LANE};
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 #[cfg(feature = "export-test")]
 use nieuw_os_sdk_runtime::{Capability, Rights};
@@ -285,12 +287,22 @@ fn export_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
     native::exit(0)
 }
 
-/// BIND of lane 1 for an export with `request_id`, then SEND on that lane to
-/// the portal with the generation (4.3); cases 40 and 41.
+/// BIND of lane 1 for a transfer with `request_id`, then SEND on that lane to
+/// the portal with the generation (4.3), cases 40 through 42.
 #[cfg(any(feature = "export-tail", feature = "export-second"))]
 fn hand_over(reply: ReceiveEndpoint, control: SendEndpoint, request_id: u64) {
-    let body = exchange(reply, control, &bind(request_id, LANE, GENERATION));
-    if bound(&body, request_id).is_err() {
+    #[cfg(feature = "export-restore")]
+    let valid = {
+        use destination_native::restore::{bind, bound};
+        let body = exchange(reply, control, &bind(request_id, LANE, GENERATION, 2));
+        bound(&body, request_id, 2)
+    };
+    #[cfg(not(feature = "export-restore"))]
+    let valid = {
+        let body = exchange(reply, control, &bind(request_id, LANE, GENERATION));
+        bound(&body, request_id)
+    };
+    if valid.is_err() {
         fail(80);
     }
     // N22: the dialog still holds the lane root, but only the bound portal
@@ -407,10 +419,15 @@ fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
 /// on the destination case 39 left (one entry, no FORMAT), BIND and
 /// hand-over, then after the portal's exit (gate 1) INFO for two entries.
 /// Codes: 80 BIND refused, 90 the gate not reached, 93 the closing INFO not
-/// two entries, 94 the first INFO not one entry.
+/// two entries, 94 an unexpected initial entry count.
 #[cfg(feature = "export-second")]
 fn second_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
-    if checked(reply, control, Header::new(wire::INFO, 1, 0, 0), 94).count != 1 {
+    let initial = if cfg!(feature = "export-restore") {
+        2
+    } else {
+        1
+    };
+    if checked(reply, control, Header::new(wire::INFO, 1, 0, 0), 94).count != initial {
         fail(94);
     }
     hand_over(reply, control, 2);

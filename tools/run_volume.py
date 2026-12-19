@@ -61,7 +61,8 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
                "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
                "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
-               "dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal", "dest-export-2")}}
+               "dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal", "dest-export-2",
+               "dest-restore")}}
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
@@ -83,7 +84,7 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
                "dest-format-closed": "DEST_FORMAT_CLOSED", "dest-grant-once": "DEST_GRANT_ONCE",
                "dest-export": "DEST_EXPORT", "dest-export-tail": "DEST_EXPORT_TAIL",
-               "dest-export-2": "DEST_EXPORT_2"}
+               "dest-export-2": "DEST_EXPORT_2", "dest-restore": "DEST_RESTORE"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut")
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
@@ -125,7 +126,7 @@ ALLOWED_PARENTS = frozenset({
     ("dest-export", "archive-export"), ("dest-export-tail", "archive-export"),
     ("dest-export-badseal", "archive-export"),
     # dest-export-2: a second export into the destination dest-export left.
-    ("dest-export-2", "dest-export"),
+    ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
     ("archive-disk-restore", "archive-disk-export"),
     ("archive-disk-wrong", "archive-disk-export"),
     ("archive-disk-cut", "archive-disk-export"),
@@ -167,8 +168,9 @@ CONFLICT_OBJECTS = {3: ("Bezet", 77), 6: ("Herstart", 33)}
 # l2-restore-cut: a power cut inside that restore; recover-l2-cut: its cold read-only boot.
 L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 L2_SOURCE_LOSS = ("l2-restore", "l2-corrupt", "l2-restore-cut")
+SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore")
 DISK_CASES = ("archive-disk-export", "archive-disk-restore", "archive-disk-absent", "archive-disk-small",
-              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES)
+              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES, "dest-restore")
 DISK1_READ_ONLY = ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify",
                    "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut", "k5")
 DISK1_SECTORS, SMALL_DISK_SECTORS = 2048, FULL_SECTORS + 8
@@ -530,8 +532,10 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         device = ("virtio-blk-pci,drive=archive,id=arcblk,addr=0x6,disable-legacy=on,"
                   + "num-queues=1,queue-size=8,serial=NOS-S09-ARCHIVE")
         args += ["-drive", drive, "-device", device]
-    if case in L2_SOURCE_LOSS:
+    if case in SOURCE_LOSS:
         check_source_loss(before_bytes, args, parent_dir, info, ROOT)
+        if case == "dest-restore" and archive_before != last.get("archive_after_sha256"):
+            raise ValueError("the restore disk differs from the verified second export")
     started = datetime.now(timezone.utc).isoformat()
     start = time.monotonic()
     rc, out, err, timed_out, killed, running = execute(
@@ -578,7 +582,11 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                 raise ValueError("read-only case changed the image")
             evidence = numbers(out)
             oracle = None
-            if case in DISK_CASES:
+            if case == "dest-restore":
+                restore, data = dest_format_check.check_restore(out, rc, disk1, archive_image)
+                oracle = {"restore": restore, "archive_sha256": hashlib.sha256(data).hexdigest(),
+                          "volume": check_restored(case, data, image.read_bytes(), restore)}
+            elif case in DISK_CASES:
                 oracle = check_disk(case, before_bytes, image.read_bytes(),
                                     disk1, archive_image.read_bytes() if archive_image else None,
                                     evidence, archive_reference)
@@ -819,7 +827,7 @@ def prepare_disks(case: str, parent_dir: Path, volume_dir: Path, info: dict):
         shutil.copyfile(parent_dir / "volume.img", volume_dir / "volume.img")
         disk1 = (parent_dir / "archive.img").read_bytes()
         info = dict(info, variant=case)
-    elif case in ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify", *L2_SOURCE_LOSS):
+    elif case in ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify", *SOURCE_LOSS):
         # Source loss: a fresh empty disk 0 and only the parent's disk 1.
         info = volume_disk.create_image(volume_dir / "volume.img", "empty")
         disk1 = (parent_dir / "archive.img").read_bytes()
@@ -838,7 +846,7 @@ def prepare_disks(case: str, parent_dir: Path, volume_dir: Path, info: dict):
 
 
 def check_source_loss(before: bytes, args: list[str], parent_dir: Path, info: dict, root: Path) -> None:
-    """L2 spec 6.8: disk 0 is a fresh empty image with a new identity, and QEMU
+    """L2 spec 6.8 and R5 dest-restore: disk 0 is a fresh empty image with a new identity, and QEMU
     gets exactly the pflash, ESP, volume and archive drives, neither of them
     the parent's volume.img."""
     if before != volume_disk.empty_image_bytes():
@@ -995,7 +1003,9 @@ def check_restored(case: str, data: bytes, after: bytes, evidence):
                 expected[key] for key in ("slot_conflicts", "name_conflicts", "uncollected", "reused")):
             raise ValueError(f"conflict fixture misses a restore rule: {expected}")
         # Only restored objects carry archive bytes; the pre-state must stay a written fixture.
-        oracle = volume_disk.analyse(outside_archive(after), opaque=frozenset(expected["objects"]))
+        # dest-restore has no archive grant on disk 0. Check its canaries too.
+        image = after if case == "dest-restore" else outside_archive(after)
+        oracle = volume_disk.analyse(image, opaque=frozenset(expected["objects"]))
     for item in oracle["objects"]:
         obj, source = item["object"], expected["objects"].get(item["object"])
         if obj in pre:
@@ -1016,7 +1026,11 @@ def check_restored(case: str, data: bytes, after: bytes, evidence):
             if found != want:
                 raise ValueError(f"restored object {obj} differs from the archive: {found[:7]}")
     check_collections(oracle, {(0, index): name for index, name in expected["collections"].items()})
-    if [evidence["VOLUME:A:DIGEST:"], evidence["VOLUME:B:DIGEST:"]] != oracle["digests"]:
+    if case == "dest-restore":
+        # The destination profile runs the portal and dialog instead of apps A and B.
+        if evidence.get("DEST:RESTORE:RESTORED=") != sum(1 << slot for slot in expected["objects"]):
+            raise ValueError("restored slot mask differs from the archive")
+    elif [evidence["VOLUME:A:DIGEST:"], evidence["VOLUME:B:DIGEST:"]] != oracle["digests"]:
         raise ValueError("guest-reported digests differ from the disk oracle")
     return oracle
 

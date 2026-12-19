@@ -590,7 +590,9 @@ const HEAP: u64 = 0x60000000;
 // The unmapped guard below the stack stays.
 // N03 TLS1 TEST roster: the rustls/ML-KEM handshake gets the same 512 KiB;
 // the roster measures modified stack words and requires headroom.
+// S09 TEST restore keeps one immutable v1 archive and verifier scratch on the stack.
 const STACK: u64 = if cfg!(any(
+    feature = "test-volume-dest-restore",
     feature = "native-update",
     feature = "test-net-service-tls1"
 )) {

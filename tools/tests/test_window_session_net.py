@@ -1019,6 +1019,7 @@ FAILED_FLAGGED = OLDER | runner.NOT_SAVED
 WRITE_FAIL = (MANIFESTS + record() + window("SETTINGS:SHOWN", 0) + trio(1) + window("SETTINGS:SHOWN", OLDER)
               + served(2, 2) + window("SETTINGS:SHOWN", FAILED_FLAGGED) + served(2, 3))
 REOPEN = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", OLDER)
+FULL = REOPEN + trio(2) + window("SETTINGS:SHOWN", FAILED_FLAGGED) + trio(3)
 UNAVAILABLE_LOG = MANIFESTS + record() + trio(1) + window("SETTINGS:SHOWN", runner.UNAVAILABLE)
 
 
@@ -1027,6 +1028,22 @@ class SettingsFailurePaths(unittest.TestCase):
 
     def verdict(self, case, serial, control=None):
         return runner.evaluate_product(case, serial, control, feature="test-window-session-net-settings-fault")
+
+    def test_full_private_pool_holds_two_valid_settings_records(self):
+        settings, disk = runner.run_settings, runner.volume_disk
+        image = runner.settings_seed("settings-full")
+        state = disk.analyse(image, settings.SLOT_OBJECTS_SYSTEM, disk.VOLUME_SECTORS_V4)
+        self.assertEqual(state["chunks_used"], disk.SYSTEM_CHUNKS)
+        self.assertEqual(state["clocks"], [0, 0, disk.SYSTEM_CHUNKS])
+        slots = runner.settings_slots(image)
+        self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "good"])
+        self.assertEqual(settings.expected_recovery(slots), (2, runner.SETTINGS_OLDER, 0))
+
+    def test_full_requires_a_refusal_and_resync_without_injected_fault(self):
+        saved = runner.run_settings.settings_value(1, True, 100) | runner.SHOWN
+        for log in (WRITE_FAIL, REOPEN, FULL[:-len(trio(3))], FULL + window("SETTINGS:SHOWN", saved)):
+            with self.subTest(log=log):
+                self.assertFalse(runner.evaluate_product("settings-full", log, MOTION_CONTROL)[0])
 
     def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
         settings, disk = runner.run_settings, runner.volume_disk
@@ -1096,6 +1113,7 @@ class SettingsFailurePaths(unittest.TestCase):
         fault = "test-window-session-net-settings-fault"
         self.assertEqual(runner.mismatches({**test, "kernel_feature": fault}, "s", "settings-write-fail"), [])
         for feature in runner.FEATURES:
+            self.assertEqual(runner.mismatches({**product, "kernel_feature": feature}, "s", "settings-full"), [])
             self.assertEqual(runner.mismatches({**product, "kernel_feature": feature}, "s", "settings-unavailable"), [])
             self.assertEqual(runner.mismatches({**test, "kernel_feature": feature}, "s", "settings-write-fail"),
                              ["kernel_feature"])
@@ -1150,8 +1168,8 @@ class SettingsFailurePaths(unittest.TestCase):
             hook.close()
         self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
 
-    def run_two_boots(self, second=REOPEN, boot_one_disk=None):
-        """settings-write-fail through run() with QEMU mocked: boot 1 then the cold reopen."""
+    def run_two_boots(self, second=REOPEN, boot_one_disk=None, case="settings-write-fail"):
+        """A refused write through run() with QEMU mocked, then a cold reopen."""
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
             root = Path(temporary).resolve()
             stack.enter_context(patch("run_fpu.ROOT", root))
@@ -1180,13 +1198,15 @@ class SettingsFailurePaths(unittest.TestCase):
                     (Path(cwd) / "volume.img").write_bytes(boot_one_disk)
                 return Process()
 
+            first = FULL if case == "settings-full" else WRITE_FAIL
+
             def serial(path):
-                return WRITE_FAIL if len(boots) == 1 else second
+                return first if len(boots) == 1 else second
 
             mocks = (
                 (runner, "BUILD", root), (runner, "require_isolation", lambda _: None),
                 (runner, "source_hash", lambda: "f" * 64),
-                (runner, "validate_build", lambda *a: {"kernel_feature": "test-window-session-net-settings-fault"}),
+                (runner, "validate_build", lambda *a: {"kernel_feature": runner.CASES[case][0]}),
                 (runner, "environment", lambda: {"PATH": "mock-path"}),
                 (runner, "firmware", lambda: (root / "code", root / "vars")),
                 (runner, "qemu_machine", lambda: "pc-q35-10.0"), (runner, "qemu_accel", lambda: "tcg"),
@@ -1201,7 +1221,7 @@ class SettingsFailurePaths(unittest.TestCase):
             for owner, name, value in mocks:
                 stack.enter_context(patch.object(owner, name, value))
             with redirect_stdout(io.StringIO()):
-                report = runner.run(60, root / "bios", root / "vga", [], "settings-write-fail")
+                report = runner.run(60, root / "bios", root / "vga", [], case)
             directory = Path(report["run_directory"])
             return report, commands, directory.joinpath("boot-1").is_dir()
 
@@ -1214,6 +1234,22 @@ class SettingsFailurePaths(unittest.TestCase):
         self.assertNotIn("-qmp", commands[1])
         self.assertEqual([a for a in commands[0] if a != "-qmp" and "qmp.sock" not in a], commands[1])
         self.assertTrue(moved)
+
+    def test_full_requires_the_whole_disk_unchanged_and_a_cold_reopen(self):
+        report, commands, moved = self.run_two_boots(case="settings-full")
+        self.assertEqual((report["passed"], report["error"]), (True, None))
+        self.assertTrue(report["disk_unchanged"] and moved and report["reopen"]["disk_unchanged"])
+        self.assertIn("-qmp", commands[0])
+        self.assertNotIn("-qmp", commands[1])
+        disk = runner.volume_disk
+        original = runner.settings_seed("settings-full")
+        changed = bytearray(original)
+        # Padding inside the last private chunk escapes both the slot and canary checks.
+        changed[(disk.FIRST + disk.EXTENSION_START) * disk.SECTOR - 1] ^= 1
+        self.assertEqual(runner.settings_slots(changed), runner.settings_slots(original))
+        report, commands, _ = self.run_two_boots(case="settings-full", boot_one_disk=changed)
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(commands), 1)
 
     def test_a_failed_reopen_or_a_changed_record_fails(self):
         report, _, _ = self.run_two_boots(second=REOPEN + window("SETTINGS:SHOWN", FAILED_FLAGGED))

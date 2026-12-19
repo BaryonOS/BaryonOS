@@ -25,7 +25,8 @@ assert len(TEST_ID) == dd.ID
 SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
 FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS",
-         "DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS", "DEST:CASE:dest-export-2:PASS")
+         "DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS", "DEST:CASE:dest-export-2:PASS",
+         "DEST:CASE:dest-restore:PASS")
 # Kernel-counted evidence (note section 5). READS: the blank check reads all
 # 2040 scope sectors and the mount check the 16-sector catalog area, each
 # sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
@@ -44,7 +45,7 @@ REPORTED = {"DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": SCOPE_SE
 
 
 def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
-    """Numbered `DEST:` lines and bare flag lines; a repeated numbered line is refused."""
+    """Numbered `DEST:` lines and bare flag lines, each at most once."""
     numbers, flags = {}, set()
     for line in stdout.splitlines():
         line = line.strip()
@@ -54,6 +55,8 @@ def markers(stdout: str) -> tuple[dict[str, int], set[str]]:
                 raise ValueError(f"duplicate evidence {match.group(1)}")
             numbers[match.group(1)] = int(match.group(2))
         elif line in FLAGS:
+            if line in flags:
+                raise ValueError(f"duplicate evidence {line}")
             flags.add(line)
     return numbers, flags
 
@@ -167,9 +170,9 @@ def check_loss(case: str, stdout: str, exit_code: int, before: bytes, after: byt
 
 
 # S09 R5 dest-export (S09-DESTINATION-SERVICE.md 4.3, 7): the label the
-# test-only portal gives its one entry, and the destination wire's APPEND bound.
+# test-only portal gives its one entry, and the destination wire's APPEND/READ bound.
 EXPORT_LABEL = b"dest-export"
-APPEND_BYTES = 160
+WIRE_DATA = 160
 # Rights masks of the 4.3 grant (SEND 1, RECV 2, TRANSFER 8, REVOKE 16;
 # BLOCK_READ 1): service RECV on lanes 1-3 and SEND on the portal's reply
 # endpoint; dialog SEND|TRANSFER|REVOKE on each lane and SEND on the hand-over
@@ -235,7 +238,7 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
     if not reference:
         return ["no reference archive from the export stage"]
     length, sectors = len(reference), -(-len(reference) // dd.SECTOR)
-    appends = -(-length // APPEND_BYTES)
+    appends = -(-length // WIRE_DATA)
     second = case == "dest-export-2"
     # The new entry's place: after FORMAT the first extent sector; in
     # dest-export-2 behind the first entry, which has the same length.
@@ -312,6 +315,46 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
     if scope[end:] != before[lo + end:hi]:
         problems.append("scope sectors past the extent changed")
     return problems
+
+
+def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tuple[dict[str, int], bytes]:
+    """R5: check the destination and return entry 2 for the independent v1 restore oracle."""
+    if exit_code != 33:
+        raise ValueError(f"raw exit {exit_code}, not 33")
+    numbers, flags = markers(stdout)
+    if flags != {FLAGS[0], "DEST:CASE:dest-restore:PASS"}:
+        raise ValueError(f"unexpected restore flags {flags}")
+    if len(before) != DISK_SECTORS * dd.SECTOR or after.read_bytes() != before:
+        raise ValueError("wrong size or changed destination during restore")
+    result = dd.analyse(after, SCOPE_SECTORS, SCOPE_FIRST)
+    catalog = result["catalog"]
+    if (result["state"] != "mounted" or catalog["destination_id"] != TEST_ID.hex()
+            or any(copy["sequence"] != 3 for copy in result["copies"])
+            or [entry["id"] for entry in catalog["entries"]] != [1, 2]
+            or any(not (entry["trailer_ok"] and entry["padding_zero"]) for entry in catalog["entries"])):
+        raise ValueError("destination does not hold the two sealed exports")
+    data = dd.extent_bytes(after, catalog["entries"][1], SCOPE_FIRST)
+    # Each READ fetches one sector and a second if the chunk straddles a sector boundary.
+    chunks = -(-len(data) // WIRE_DATA)
+    crossings = sum(1 for offset in range(dd.SECTOR, len(data), dd.SECTOR) if offset % WIRE_DATA)
+    lane_sends = 2 + chunks  # Refused READ of entry 1, LIST, then READs of entry 2.
+    want = {**EXPORT_HANDLES, "DEST:HANDLES:SERVICE:BLOCK=": 65, "DEST:HANDLES:VOLUME:BLOCK=": 97,
+            "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES,
+            "DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": catalog["next_free"],
+            "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
+            "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": catalog["next_free"],
+            "DEST:IO:READS=": (dd.AREA_SECTORS + chunks + crossings) * 4, "DEST:IO:WRITES=": 0,
+            "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:FLUSHES=": 1, "DEST:IO:ORDER=": 0xF, "DEST:IO:ORDER2=": 0,
+            "DEST:IO:SERVICE_REPLIES=": 3, "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1,
+            "DEST:IO:PORTAL_REPLIES=": lane_sends, "DEST:IO:PORTAL_LANE_SENDS=": lane_sends,
+            "DEST:IO:PORTAL_ACCESS_REPLIES=": 1, "DEST:DENIALS=": 1,
+            "DEST:RESTORE:ENTRY=": 2, "DEST:RESTORE:CONFLICTS=": 0}
+    for key, value in want.items():
+        if numbers.get(key) != value:
+            raise ValueError(f"{key} is {numbers.get(key)}, expected {value}")
+    if not numbers.get("DEST:IO:PORTAL_VOLUME_SENDS="):
+        raise ValueError("the portal sent no volume request")
+    return numbers, data
 
 
 def check_badseal(before: bytes, after: bytes, reference: bytes | None) -> list[str]:
