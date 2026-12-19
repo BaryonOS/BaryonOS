@@ -2549,9 +2549,8 @@
               "docs/roadmap-pipeline/receipts/B04-T2.json",
               "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/README.md",
               "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/repro/4-head-green.json",
-              "tools/repro_compare.py",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/50536258019",
-              "docs/implementation/FR-R01-R04-INPUTS.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/repro_compare.py",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/50536258019"
             ]
           },
           {
@@ -2569,11 +2568,11 @@
               "MPL-2.0-FILES.txt",
               "THIRD-PARTY.md",
               "docs/roadmap-pipeline/ledger.json",
-              "tools/sbom.py",
-              "tools/image_sbom.py",
-              "tools/release_image_gate.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/sbom.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/image_sbom.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/release_image_gate.py",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/50534045740",
-              "docs/legal/j70-owner-decisions.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md"
             ]
           },
           {
@@ -2589,8 +2588,8 @@
               "docs/implementation/EUROPE-AND-RELEASE.md",
               "https://github.com/BaryonOS/BaryonOS/pull/644",
               "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md",
-              "docs/legal/j70-owner-decisions.md",
-              "docs/legal/j70-update-and-support-policy-draft.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-update-and-support-policy-draft.md"
             ]
           },
           {
@@ -2603,8 +2602,10 @@
             "remaining": "Verify the S-1 contact routes and monitored handling before publication. No report was sent and no response time was measured.",
             "evidence": [
               "SECURITY.md",
-              "docs/legal/j70-owner-decisions.md",
-              "docs/implementation/FR-R01-R04-INPUTS.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/279",
+              "https://github.com/BaryonOS/BaryonOS/pull/305",
+              "https://github.com/BaryonOS/BaryonOS/blob/288c69bbaaefc5902566512b84b6fa8e33aaccc9/docs/implementation/FR-R01-R04-INPUTS.md"
             ]
           },
           {
@@ -2619,7 +2620,7 @@
               "docs/implementation/EUROPE-AND-RELEASE.md",
               "docs/LOCAL-PRIVACY-CONTRACT.md",
               "docs/FULL-TEST-RELEASE.md",
-              "docs/legal/j70-legal-acceptance-mapping.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-legal-acceptance-mapping.md"
             ]
           }
         ]
