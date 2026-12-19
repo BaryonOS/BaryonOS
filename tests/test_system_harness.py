@@ -128,9 +128,14 @@ class ColdHarnessTests(unittest.TestCase):
                     evaluate_cold(case, log + "\n" + extra, 33, False)
 
     def test_replay_is_not_misrepresented_as_a_cold_case(self):
+        from run_system import COLD_ANTIROLLBACK
         self.assertNotIn("replay", COLD_CASES)
         with self.assertRaises(ValueError):
             cold_image(system_image(), "replay")
+        self.assertEqual(COLD_ANTIROLLBACK["status"], "TEST_FIXTURE_BOUND")
+        limitation = COLD_ANTIROLLBACK["limitation"]
+        self.assertIn("exact pinned values is not detected", limitation)
+        self.assertIn("without a product monotonic anchor", limitation)
 
     def test_cold_binding_requires_matching_fixture_and_unchanged_parent(self):
         from run_system import check_cold_binding
