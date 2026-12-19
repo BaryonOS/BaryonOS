@@ -12,7 +12,8 @@ tools/crate_notices.py runs it) of the loader with the manifest's loader feature
 with its kernel feature, and each embedded SDK package with the features its build passes.
 Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
 name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
-image is listed; firmware and model data are not covered yet (R03 item 2) and the SBOM says so.
+image is listed. The private bundle inventory adds the packaged OVMF files and
+notices after the cold runner validates the ZIP. It does not enumerate firmware internals.
 
 Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
 never uploads, and CI does not publish it.
@@ -289,6 +290,59 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                                                           f"{MPL_CUT_OFF} of files in the repository's MPL-2.0 file register keep their "
                                                           "earlier MPL-2.0 grant; that grant is not part of this expression"},
                 {"name": "baryonos:not-covered", "value": "firmware, model data (R03 item 2)"},
+            ],
+        },
+        "components": components,
+    }
+
+
+def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha256: str) -> dict:
+    """Inventory the exact records returned by validate_product_bundle, after checking every ZIP member."""
+    # Adapt the archived bundle inventory to the current OVMF-only product. Classify
+    # by exact name so an unrelated payload cannot enter under the licences prefix.
+    roles = {
+        "OVMF_CODE.fd": "firmware", "OVMF_VARS.template.fd": "firmware template",
+        "boot.img": "read-only boot disk", "volume.empty.img": "generated empty volume",
+        "licenses/OVMF-COPYRIGHT": "licence notice", "licenses/THIRD-PARTY-NOTICES.txt": "notice index",
+        **{"esp/" + name: role for name, role in ESP_FILES.items()},
+        **{name: "launcher" if name.endswith(".ps1") else "documentation"
+           for _, name in package_windows_qemu.PACKAGE_FILES},
+        **{name: "notice or provenance" for _, name in
+           package_windows_qemu.LEGAL_NOTICES + package_windows_qemu.GRAPHICS_FILES},
+    }
+    files = manifest["files"]
+    if set(files) != set(roles):
+        raise ImageSbomError("Missing or unclassified product bundle file")
+    firmware = manifest.get("firmware")
+    version = firmware.get("ovmf_package_version") if isinstance(firmware, dict) else None
+    if not isinstance(version, str) or not version.strip():
+        raise ImageSbomError("Missing OVMF package version")
+
+    components = []
+    for name, role in sorted(roles.items()):
+        record = files[name]
+        props = [{"name": "baryonos:role", "value": role},
+                 {"name": "baryonos:size-bytes", "value": str(record["size_bytes"])}]
+        component = {"type": "file", "bom-ref": f"bundle:{name}", "name": name,
+                     "hashes": [{"alg": "SHA-256", "content": digest(record, name)}], "properties": props}
+        if name in ("OVMF_CODE.fd", "OVMF_VARS.template.fd"):
+            component.update(group="ovmf", version=version)
+            if name == "OVMF_CODE.fd":
+                component["type"] = "firmware"
+            props.append({"name": "baryonos:licence-notice", "value": "licenses/OVMF-COPYRIGHT"})
+        components.append(component)
+    return {
+        "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+        "metadata": {
+            "component": {"type": "application", "bom-ref": "bundle", "name": "Baryon OS QEMU bundle",
+                          "version": manifest["source_commit"],
+                          "hashes": [{"alg": "SHA-256", "content": archive_sha256}]},
+            "properties": [
+                {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
+                {"name": "baryonos:manifest-sha256", "value": manifest_sha256},
+                {"name": "baryonos:image-sbom-sha256", "value": image_sha256},
+                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"]},
+                {"name": "baryonos:scope", "value": "Packaged files only. Firmware internals and host QEMU excluded."},
             ],
         },
         "components": components,
