@@ -376,6 +376,42 @@ scenario!(
 scenario!(interrupted_send_closes_without_saved, Fault::Interrupted);
 scenario!(denied_save_keeps_draft_disk_and_shows_deny, Fault::Denied);
 
+#[test]
+fn editing_after_foreign_disk_refusal_keeps_the_reason_and_draft() {
+    let host = Host::new();
+    let before = {
+        let mut h = host.borrow_mut();
+        let Host { disk, service, .. } = &mut *h;
+        disk.write(0, &[0; SECTOR]).unwrap();
+        service.refuse_format();
+        service.mount(disk).unwrap();
+        sectors(disk)
+    };
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    ui.create().unwrap();
+    ui.insert("a").unwrap();
+    assert_eq!(ui.view().status, Status::Dirty);
+    let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
+    assert_eq!(ui.save(), Err(refused));
+    ui.insert("b").unwrap();
+    assert_eq!(ui.view().contents, Some("ab"));
+    assert_eq!(ui.view().status, Status::Failed(refused));
+    // Contiguous typing is one undo run. The new document is still unsaved.
+    ui.undo().unwrap();
+    assert_eq!(ui.view().contents, Some(""));
+    assert_eq!(ui.view().status, Status::Failed(refused));
+    assert_eq!(sectors(&mut host.borrow_mut().disk), before);
+}
+
 fn failed(error: StorageError) -> &'static str {
     status_label(Status::Failed(Error::Storage(error)))
 }
