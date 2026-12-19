@@ -238,25 +238,25 @@ L2_WORDS = ("RESTORED", "COLLECTIONS", "COMMITTED", "SKIPPED", "PROVENANCE_MISMA
 L2_CUT_COMMITS = 6
 # Sectors of that torn copy the kernel lets land before it stops the guest.
 L2_CUT_TORN = 4
-# S09 O13 N38 slice 1 (cases a, b, c, e; M6e PLAN stage o13-latch): a fresh disk 0
-# and a fresh canary disk 1 whose whole portal scope is one kernel latch entry.
-# Sector bytes of the portal flow (ARCHIVE_LATCH in sdk/examples/volume-docs/src/app.rs):
-# sector 1 WRITE Ok (a); sector 2 WRITE with the injected device error (b); the
-# refused WRITEs carry LATCH_REFUSED to sectors 3 and 4 and must never land.
+# N38 case 31: the archive grant spans [0,5), [5,6) and [6,end).
+# Only the first range sees WRITEs before the sectorless FLUSH error.
+# Sector 1 succeeds, sector 2 may land despite the injected error.
 LATCH_WRITTEN, LATCH_REFUSED = b"\xa5" * SECTOR, b"\x5a" * SECTOR
 LATCH_INJECTED = "VOLUME:FAULT_INJECTED:ARCHIVE_DISK_WRITE_ERROR"
 LATCH_EVIDENCE = {
     # (b) read at the injected completion, before any 0x41 poll of the device.
     "VOLUME:LATCH:LATCHED_AT_COMPLETION:": 1, "VOLUME:LATCH:POLLS_BEFORE_MARKER:": 0,
-    "VOLUME:LATCH:INJECTED:": 1, "VOLUME:LATCH:ENTRIES:": 1, "VOLUME:LATCH:LATCHED:": 1,
-    # (b, i) three WRITEs refused -5 at the latch; the disk-1 WRITE publications
+    "VOLUME:LATCH:INJECTED:": 1, "VOLUME:LATCH:ENTRIES:": 3, "VOLUME:LATCH:LATCHED:": 3,
+    "VOLUME:LATCH:READ_ERROR_LATCHED:": 0,
+    "VOLUME:LATCH:BEFORE_FLUSH_ERROR:": 1, "VOLUME:LATCH:FLUSH_ERROR_LATCHED:": 3,
+    # (b, g, i) five WRITEs refused -5 at the latch; the disk-1 WRITE publications
     # (a and b) were 2 at the first refusal and are still 2 at the end.
-    "VOLUME:LATCH:REFUSALS:": 3, "VOLUME:LATCH:WRITES_AT_REFUSAL:": 2,
+    "VOLUME:LATCH:REFUSALS:": 5, "VOLUME:LATCH:WRITES_AT_REFUSAL:": 2,
     "VOLUME:BROKER:ARCHIVE_DISK_WRITES:": 2, "VOLUME:ARCHIVE:WRITES:": 2,
-    # (c) one READ and one FLUSH published after the latch (completion is the
-    # kernel's IO_ACCOUNTING check plus the portal's own result).
-    "VOLUME:LATCH:ARCHIVE_READS_AFTER:": 1, "VOLUME:LATCH:ARCHIVE_FLUSHES_AFTER:": 1,
-    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 1, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 1,
+    # (c, g) one successful READ and FLUSH after the WRITE error, then
+    # the failed FLUSH. The first READ failed before the WRITE error.
+    "VOLUME:LATCH:ARCHIVE_READS_AFTER:": 1, "VOLUME:LATCH:ARCHIVE_FLUSHES_AFTER:": 2,
+    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 2, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 2,
     "VOLUME:ARCHIVE:DEVICE:": 1, "VOLUME:ARCHIVE:DISK_FOUND:": 1, "VOLUME:ARCHIVE:DISK_OFFLINE:": 0,
 }
 # S09 O13 N38 slice 2, case (f) (M6e PLAN stage o13-latch-0x44): syscall 0x44 on the
@@ -664,21 +664,26 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
 
 
 def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:
-    """N38 slice 1 oracle (S09 O13; the device error is a labelled, simulated
-    fault). Every kernel latch marker must have its exact value, the latch
-    marker must directly follow the one injection, and the refused WRITEs must
-    have left device 1 untouched."""
+    """Check the three simulated errors in order and all admitted disk writes."""
     lines = stdout.splitlines()
     if lines.count(LATCH_INJECTED) != 1:
         raise ValueError("the WRITE device error was not injected exactly once")
-    at = lines.index(LATCH_INJECTED)
-    if not (lines[at + 1:at + 3] and lines[at + 1].startswith("VOLUME:LATCH:LATCHED_AT_COMPLETION:")
-            and lines[at + 2].startswith("VOLUME:LATCH:POLLS_BEFORE_MARKER:")
-            and "VOLUME:READY" in lines[at + 3:]):
-        raise ValueError("the latch marker does not follow the injected completion")
     for label, value in LATCH_EVIDENCE.items():
         if evidence.get(label) != value:
             raise ValueError(f"{label} is {evidence.get(label)}, expected {value}")
+
+    def marker(name: str) -> str:
+        label = f"VOLUME:LATCH:{name}:"
+        return f"{label}{LATCH_EVIDENCE[label]:020d}"
+
+    at = lines.index(LATCH_INJECTED)
+    if lines[at + 1:at + 3] != [marker("LATCHED_AT_COMPLETION"), marker("POLLS_BEFORE_MARKER")]:
+        raise ValueError("the latch marker does not follow the injected completion")
+    if not (lines.index(marker("READ_ERROR_LATCHED")) < at
+            < lines.index(marker("BEFORE_FLUSH_ERROR"))
+            < lines.index(marker("FLUSH_ERROR_LATCHED"))
+            < lines.index("VOLUME:READY")):
+        raise ValueError("the READ and FLUSH errors must bracket the WRITE error before READY")
     # (e) the service's device-0 WRITEs after the latch were admitted.
     if evidence.get("VOLUME:LATCH:VOLUME_WRITES_AFTER:", 0) < 1:
         raise ValueError("no device-0 WRITE after the latch")

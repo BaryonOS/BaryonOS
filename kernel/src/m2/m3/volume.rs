@@ -373,16 +373,14 @@ fn hold_shutdown_flush(op: Operation) -> bool {
         && !HELD.swap(true, core::sync::atomic::Ordering::Relaxed)
 }
 
-/// S09 O13 N38 slice 1 (test-volume-o13-latch only): evidence counters and
-/// one labelled, simulated WRITE device error. The broker rewrites only its
-/// local copy of a real disk-1 completion's status, so the sector may still
-/// have landed; the device and QEMU are never given a bad descriptor.
+/// N38 case 31: simulate errors by changing the local status and used length
+/// of real completions. The injected WRITE may still reach the disk.
 #[cfg(feature = "test-volume-o13-latch")]
 mod latch_test {
-    use super::{print_number, serial, Operation, Policy, Runtime};
-    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    use super::{operation_index, print_number, serial, Operation, Policy, Runtime};
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-    static INJECTED: AtomicBool = AtomicBool::new(false);
+    static INJECTED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
     /// Lane-1 0x41 calls, and their number at the last lane-1 WRITE publication.
     static POLLS: AtomicU64 = AtomicU64::new(0);
     static POLLS_AT_WRITE: AtomicU64 = AtomicU64::new(0);
@@ -400,17 +398,23 @@ mod latch_test {
             .filter(|e| e.latched)
             .count() as u64
     }
-    pub(super) fn injected_once() -> u64 {
-        u64::from(INJECTED.load(Relaxed))
+    pub(super) fn errors(index: usize) -> u64 {
+        INJECTED[index].load(Relaxed)
     }
     pub(super) fn polled(dev: usize) {
         if dev == 1 {
             POLLS.fetch_add(1, Relaxed);
         }
     }
-    pub(super) fn published(dev: usize, op: Operation) {
+    pub(super) fn published(r: &Runtime, dev: usize, op: Operation) {
         if dev == 1 && matches!(op, Operation::Write { .. }) {
             POLLS_AT_WRITE.store(POLLS.load(Relaxed), Relaxed);
+        }
+        if dev == 1 && op == Operation::Flush && r.device_ops[1][2] == 2 {
+            print_number(
+                b"VOLUME:LATCH:BEFORE_FLUSH_ERROR:",
+                latched(&r.lanes[1].policy),
+            );
         }
     }
     pub(super) fn refused(r: &Runtime, dev: usize) {
@@ -418,31 +422,32 @@ mod latch_test {
             WRITES_AT_REFUSAL.store(r.device_ops[1][1], Relaxed);
         }
     }
-    /// One shot: the second disk-1 WRITE, after exactly one completed Ok.
+    // First READ, second WRITE and second FLUSH on the archive lane.
     pub(super) fn injection(r: &Runtime, index: usize, op: Operation) -> u8 {
-        if index == 1
-            && matches!(op, Operation::Write { .. })
-            && r.device1_writes == 1
-            && !INJECTED.load(Relaxed)
-        {
+        let i = operation_index(op);
+        if index == 1 && r.device_ops[1][i] == [1, 2, 2][i] {
             10
         } else {
             0
         }
     }
-    /// N38 (b): at the injected completion, after the Policy marked it
-    /// Unknown and before the reset or any 0x41 poll can deliver it.
-    pub(super) fn injected(r: &Runtime) {
-        INJECTED.store(true, Relaxed);
+    /// Observe the Policy at the error completion, before reset or delivery.
+    pub(super) fn injected(r: &Runtime, op: Operation) {
+        INJECTED[operation_index(op)].fetch_add(1, Relaxed);
+        let count = latched(&r.lanes[1].policy);
+        match op {
+            Operation::Read { .. } => {
+                return print_number(b"VOLUME:LATCH:READ_ERROR_LATCHED:", count)
+            }
+            Operation::Flush => return print_number(b"VOLUME:LATCH:FLUSH_ERROR_LATCHED:", count),
+            Operation::Write { .. } => {}
+        }
         let now = [r.device_ops[0][1], r.device_ops[1][0], r.device_ops[1][2]];
         for (slot, value) in AT_LATCH.iter().zip(now) {
             slot.store(value, Relaxed);
         }
         serial::write(b"VOLUME:FAULT_INJECTED:ARCHIVE_DISK_WRITE_ERROR\n");
-        print_number(
-            b"VOLUME:LATCH:LATCHED_AT_COMPLETION:",
-            latched(&r.lanes[1].policy),
-        );
+        print_number(b"VOLUME:LATCH:LATCHED_AT_COMPLETION:", count);
         print_number(
             b"VOLUME:LATCH:POLLS_BEFORE_MARKER:",
             POLLS.load(Relaxed) - POLLS_AT_WRITE.load(Relaxed),
@@ -452,7 +457,7 @@ mod latch_test {
         let policy = &r.lanes[1].policy;
         let after = |i: usize, now: u64| now.saturating_sub(AT_LATCH[i].load(Relaxed));
         for (label, value) in [
-            (&b"VOLUME:LATCH:INJECTED:"[..], injected_once()),
+            (&b"VOLUME:LATCH:INJECTED:"[..], errors(1)),
             (
                 b"VOLUME:LATCH:ENTRIES:",
                 policy.latches().iter().flatten().count() as u64,
@@ -2676,15 +2681,17 @@ fn archive_grant(s: &mut State, e: &mut Engine, service: u64, clients: [u64; 2],
             }
         }
     }
-    // N38: the portal's whole device-1 scope is one O13 latch entry, registered
-    // at profile creation (the destination profile's rule, S09 2.7).
+    // N38 (g): the WRITE error covers only the first range. The sectorless
+    // FLUSH error must fence both untouched ranges as well.
     #[cfg(feature = "test-volume-o13-latch")]
-    if runtime().lanes[1]
-        .policy
-        .register_latch(scope.first_sector, scope.sector_count)
-        .is_err()
-    {
-        fail(b"LATCH_REGISTER");
+    for (first, count) in [(0, 5), (5, 1), (6, ARCHIVE_SECTORS - 6)] {
+        if runtime().lanes[1]
+            .policy
+            .register_latch(first, count)
+            .is_err()
+        {
+            fail(b"LATCH_REGISTER");
+        }
     }
     // N38 (f): test-scripted entries and the portal's extra handle shapes,
     // after the escape count above (which covers the archive object only).
@@ -3033,7 +3040,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     r.publications[operation_index(op)] += 1;
     r.device_ops[dev][operation_index(op)] += 1;
     #[cfg(feature = "test-volume-o13-latch")]
-    latch_test::published(dev, op);
+    latch_test::published(r, dev, op);
     #[cfg(feature = "test-volume-k5")]
     k5_test::published(r, dev, op);
     #[cfg(feature = "test-volume-o13-latch-0x44")]
@@ -3291,7 +3298,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 .unwrap();
             #[cfg(feature = "test-volume-o13-latch")]
             if injection != 0 {
-                latch_test::injected(r);
+                latch_test::injected(r, request.operation);
             }
             let code = if request.operation.is_mutating() {
                 -16
@@ -3494,13 +3501,10 @@ fn finish(s: &mut State) -> ! {
         if service_error != 0 || word(s, 0, 376) != 0 {
             fail(b"SERVICE_STATE");
         }
-        // N38 (b): the injected disk-1 WRITE ended Unknown, never completed.
+        // A simulated I/O error consumes a publication without a success.
         #[cfg(feature = "test-volume-o13-latch")]
-        let completions = [
-            r.completions[0],
-            r.completions[1] + latch_test::injected_once(),
-            r.completions[2],
-        ];
+        let completions: [u64; 3] =
+            core::array::from_fn(|i| r.completions[i] + latch_test::errors(i));
         // K5 F2: the timed-out disk-1 READ was published and never completed.
         #[cfg(feature = "test-volume-k5")]
         let completions = [
