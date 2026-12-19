@@ -417,6 +417,29 @@ fn contrast_maps_to_the_contrast_theme_and_back() {
 }
 
 #[test]
+fn accessibility_changes_preserve_the_stored_base_theme() {
+    for (base, contrast) in [
+        (RecordTheme::Light, Contrast::High),
+        (RecordTheme::System, Contrast::High),
+        (RecordTheme::System, Contrast::Standard),
+    ] {
+        let mut shell = connected(COMMITTED, record(base, 125, true, contrast));
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.value, record(base, 125, false, contrast));
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+
+        click(&mut shell, UI.pointer_standard);
+        let (set, _) = request(&mut shell);
+        let expected = Record::new(base, 125, false)
+            .unwrap()
+            .with_contrast(contrast)
+            .with_pointer(PointerSize::Large, false);
+        assert_eq!(set.value, encode(expected));
+    }
+}
+
+#[test]
 fn reduced_motion_toggles_on_and_off_through_the_service() {
     let mut shell = connected(COMMITTED, committed_light());
     for expected in [true, false, true] {

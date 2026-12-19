@@ -789,7 +789,15 @@ impl Client {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
         };
-        let (base, contrast) = theme.to_record();
+        // Contrast hides the base theme and System looks like Dark. Keep the
+        // stored choice when changing motion or the pointer.
+        let (base, contrast) = if self.persistent()
+            && theme == Theme::from_record(committed.theme(), committed.contrast())
+        {
+            (committed.theme(), committed.contrast())
+        } else {
+            theme.to_record()
+        };
         let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
             .ok()?
             .with_contrast(contrast)
