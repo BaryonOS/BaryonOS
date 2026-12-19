@@ -167,7 +167,7 @@ def read(path: Path) -> bytes:
         raise ImageSbomError(f"cannot read {path.name}: {error.strerror}") from error
 
 
-def fonts(esp: Path, root: Path) -> list[tuple]:
+def fonts(blobs: dict[str, bytes], root: Path) -> list[tuple]:
     """(asset, name, licence, SHA-256, ESP files holding its exact bytes, licence text) per font in this image;
     refuses an asset file it cannot classify, so new font data cannot ship unlisted."""
     # Only provenance metadata is exempt; any other file, JSON included, must be classified.
@@ -175,7 +175,6 @@ def fonts(esp: Path, root: Path) -> list[tuple]:
     unknown = sorted(set(present) - set(FONT_ASSETS) - FIRST_PARTY_ASSETS)
     if unknown:
         raise ImageSbomError(f"assets {unknown} are neither a listed font nor first-party artwork")
-    blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
     found = []
     for asset, (name, licence, text) in sorted(FONT_ASSETS.items()):
         data = read(root / ASSETS / asset)
@@ -198,6 +197,44 @@ def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, s
                                       "--target", crate_notices.KERNEL_TARGET,
                                       *(["--features", features] if features else [])], root)
     return linked
+
+
+def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[str, bytes], root: Path) -> list[dict]:
+    """The licence-bearing image components shared by the private SBOM and public package."""
+    font_data = fonts(blobs, root)
+    notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
+    licences = {(c["name"], c["version"]): c for c in notices["crates"]}
+    linked = link_set(manifest, {package for _, _, package in elves}, root)
+    missing = sorted(linked - set(licences))
+    if missing:
+        raise ImageSbomError("linked crates absent from the notice inventory: "
+                             + ", ".join(f"{n}@{v}" for n, v in missing))
+
+    components = [{"type": "data", "bom-ref": f"font:{asset}", "name": name,
+                    "hashes": [{"alg": "SHA-256", "content": value}],
+                    "licenses": [{"expression": licence}],
+                    "properties": [{"name": "baryonos:source", "value": f"{ASSETS}/{asset}"}]
+                    + [{"name": "baryonos:embedded-in", "value": host} for host in hosts]
+                    + [{"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]}
+                   for asset, name, licence, value, hosts, text in font_data]
+    for name, version in sorted(linked):
+        entry = licences[(name, version)]
+        if not all(isinstance(entry.get(key), str) and entry[key].strip() for key in ("elected", "upstream_licence")):
+            raise ImageSbomError(f"incomplete licence record for {name}@{version}")
+        font_licence = []
+        if name in FONT_DATA_CRATES:
+            licence, text = FONT_DATA_CRATES[name][0], licence_text(FONT_DATA_CRATES[name][1], root)
+            font_licence = [{"name": "baryonos:font-data-licence", "value": licence},
+                            {"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]
+        components.append({
+            "type": "library", "bom-ref": f"pkg:cargo/{name}@{version}", "name": name, "version": version,
+            "purl": f"pkg:cargo/{name}@{version}",
+            # The offered licence, as upstream declares it; the election is a separate J record.
+            "licenses": [{"expression": entry["upstream_licence"]}],
+            "properties": [{"name": "baryonos:elected-licence", "value": entry["elected"]},
+                           {"name": "baryonos:notice-profile", "value": entry["profile"]}] + font_licence,
+        })
+    return components
 
 
 def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
@@ -228,15 +265,6 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
         image.append((path, expected))
 
     elves = embedded(manifest, root)
-    font_data = fonts(esp, root)
-    notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
-    licences = {(c["name"], c["version"]): c for c in notices["crates"]}
-    linked = link_set(manifest, {package for _, _, package in elves}, root)
-    missing = sorted(linked - set(licences))
-    if missing:
-        raise ImageSbomError("linked crates absent from the notice inventory: "
-                             + ", ".join(f"{n}@{v}" for n, v in missing))
-
     components = [{"type": "file", "bom-ref": f"esp:{path}", "name": path,
                    "hashes": [{"alg": "SHA-256", "content": value}]} for path, value in image]
     components += [{"type": "file", "bom-ref": f"elf:{name}", "name": name,
@@ -244,28 +272,8 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                     "properties": [{"name": "baryonos:sdk-package", "value": package},
                                    {"name": "baryonos:embedded-in", "value": "kernel.elf"}]}
                    for name, value, package in elves]
-    components += [{"type": "data", "bom-ref": f"font:{asset}", "name": name,
-                    "hashes": [{"alg": "SHA-256", "content": value}],
-                    "licenses": [{"expression": licence}],
-                    "properties": [{"name": "baryonos:source", "value": f"{ASSETS}/{asset}"}]
-                    + [{"name": "baryonos:embedded-in", "value": host} for host in hosts]
-                    + [{"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]}
-                   for asset, name, licence, value, hosts, text in font_data]
-    for name, version in sorted(linked):
-        entry = licences[(name, version)]
-        font_licence = []
-        if name in FONT_DATA_CRATES:
-            licence, text = FONT_DATA_CRATES[name][0], licence_text(FONT_DATA_CRATES[name][1], root)
-            font_licence = [{"name": "baryonos:font-data-licence", "value": licence},
-                            {"name": "baryonos:licence-text", "value": f"{text[0]} sha256:{text[1]}"}]
-        components.append({
-            "type": "library", "bom-ref": f"pkg:cargo/{name}@{version}", "name": name, "version": version,
-            "purl": f"pkg:cargo/{name}@{version}",
-            # The offered licence, as upstream declares it; the election is a separate J record.
-            "licenses": [{"expression": entry["upstream_licence"]}],
-            "properties": [{"name": "baryonos:elected-licence", "value": entry["elected"]},
-                           {"name": "baryonos:notice-profile", "value": entry["profile"]}] + font_licence,
-        })
+    blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
+    components += third_party(manifest, elves, blobs, root)
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {

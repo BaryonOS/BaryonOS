@@ -71,6 +71,16 @@ class ImageSbomTests(unittest.TestCase):
             entry = next(c for c in NOTICES if (c["name"], c["version"]) == (component["name"], component["version"]))
             self.assertEqual(component["licenses"], [{"expression": entry["upstream_licence"]}])
 
+    def test_missing_licence_on_a_linked_component_stops_notice_generation(self):
+        for field in ("elected", "upstream_licence"):
+            records = [dict(c) for c in NOTICES]
+            records[0][field] = " "
+            inventory = self.dir / "incomplete.json"
+            inventory.write_text(json.dumps({"crates": records}))
+            with self.subTest(field=field), unittest.mock.patch.object(crate_notices, "NOTICES", inventory):
+                with self.assertRaisesRegex(image_sbom.ImageSbomError, "incomplete licence record"):
+                    self.run_build()
+
     def test_only_this_image_link_set_is_scanned(self):
         self.run_build()
         self.assertIn(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET, "--features", "desktop-mode"],

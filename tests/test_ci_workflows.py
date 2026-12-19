@@ -2694,6 +2694,20 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(job["env"]["NOS_WINDOW_NORMAL_FEATURE"],
                          "${{ matrix.scale == 2 && 'native-window-session-hidpi' || 'native-window-session-net' }}")
 
+    def test_release_package_gate_checks_the_uploaded_zip_before_cold_reopen(self):
+        job = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]
+        names = [step.get("name", "") for step in job["steps"]]
+        index = names.index("Package the reviewable Windows QEMU bundle")
+        step = job["steps"][index]
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 1 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("shell", step)
+        self.assertTrue(step["run"].endswith((
+            'enforce=()\n'
+            'if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi\n'
+            'python3 -B tools/release_image_gate.py --package "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" '
+            '"${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-package-gate.md"\n')))
+
     def test_window_matrix_requires_package_only_for_scale_one(self):
         """Scale two must retain evidence without requiring or colliding on a scale-one bundle."""
         workflow = self.workflows[".github/workflows/native-window-session.yml"]

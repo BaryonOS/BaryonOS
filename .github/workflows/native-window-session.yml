@@ -1198,6 +1198,9 @@ jobs:
             --ovmf-version "$(dpkg-query -W -f='${Version}' ovmf)" \
             2>&1 | tee "$CI_EVIDENCE_DIR/package.json"
           sha256sum "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" > "$CI_EVIDENCE_DIR/package.sha256"
+          enforce=()
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then enforce=(--enforce); fi
+          python3 -B tools/release_image_gate.py --package "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-package-gate.md"
       - name: Cold reopen the packaged product through its ordinary UI
         if: ${{ success() && matrix.scale == 1 }}
         timeout-minutes: 5
