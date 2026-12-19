@@ -841,7 +841,12 @@ fn map_capacity(needed: usize, stride: usize) -> Result<usize> {
 }
 
 #[no_mangle]
-pub extern "efiapi" fn efi_main(image: efi::Handle, table: *mut efi::SystemTable) -> efi::Status {
+/// # Safety
+/// UEFI must supply its live image handle and SystemTable entry arguments.
+pub unsafe extern "efiapi" fn efi_main(
+    image: efi::Handle,
+    table: *mut efi::SystemTable,
+) -> efi::Status {
     // SAFETY: UEFI invokes this exact entry ABI with live firmware-owned arguments.
     let result = unsafe { Firmware::new(image, table) }.and_then(|fw| prepare(fw, image));
     match result {

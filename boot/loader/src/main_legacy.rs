@@ -222,7 +222,7 @@ impl Firmware {
                 }
                 // SAFETY: Firmware owns this ACPI descriptor address until EBS;
                 // alignment and address range were checked before the prefix read.
-                let signature = unsafe { core::slice::from_raw_parts(address as *const u8, 4) };
+                let signature = core::slice::from_raw_parts(address as *const u8, 4);
                 if signature == b"APIC" {
                     madt = Some(sdt_bytes(address as *const u8)?);
                     break;
@@ -927,7 +927,12 @@ unsafe fn sdt_bytes<'a>(address: *const u8) -> Result<&'a [u8]> {
 }
 
 #[no_mangle]
-pub extern "efiapi" fn efi_main(image: efi::Handle, table: *mut efi::SystemTable) -> efi::Status {
+/// # Safety
+/// UEFI must supply its live image handle and SystemTable entry arguments.
+pub unsafe extern "efiapi" fn efi_main(
+    image: efi::Handle,
+    table: *mut efi::SystemTable,
+) -> efi::Status {
     // SAFETY: UEFI invokes this exact entry ABI with live firmware-owned arguments.
     let result = unsafe { Firmware::new(image, table) }.and_then(|fw| prepare(fw, image));
     match result {
