@@ -1,6 +1,9 @@
 <a id="bindend-privacycontract-internet-persoonlijke-nas-en-gedeelde-opslag"></a>
 
 # Binding privacy contract: internet, personal NAS and shared storage
+Revision 5, 19 December 2026. [External observability](#external-observability)
+extends the acceptance work without changing the existing grants.
+
 Revision 4, 28 October 2026. This explicit project decision supersedes both the earlier restriction to a personally owned NAS within the user's LAN and the absolute prohibition on vendor cloud services. The local AI requirement remains in force. External storage providers are strictly optional and may be used as an untrusted storage layer for opaque objects encrypted on the client side; they do not become key holders, OS trust anchors or silent fallbacks.
 
 **Evidence status:** these are binding product and integration requirements. `services/nas/` contains N01 with actual host encryption/storage management and the separate N02 loopback experiment with genuinely authenticated hybrid TLS. `ui/prototype/` contains simulated product flows. The native network stack, NAS distribution, pairing between real devices, external provider adapters, key service and kernel enforcement remain open. Scope: [NAS-SHARING-AND-INTERNET.md](implementation/NAS-SHARING-AND-INTERNET.md), [ENCRYPTED-OBJECT-STORAGE.md](implementation/ENCRYPTED-OBJECT-STORAGE.md) and the [verification/PQC supplement ADR-028](implementation/VERIFIABLE-SECURITY-AND-PQC.md). Existing NAS administrator rights remain in force; an external provider receives no comparable administrative or decryption authority over local data.
@@ -186,6 +189,46 @@ Existing LP identifiers are retained; LP-03 has been explicitly revised for peer
 | LP-31 | App granted both document and internet access after a deliberate choice | UI shows the combined scope for exfiltration; other documents/apps/secrets remain protected |
 
 Host tests, browser mocks and native OS/network tests are reported separately. A host test or policy boolean does not prove secure networking on the project's own kernel. Record the version, network setup, observation point and missing coverage.
+
+<a id="external-observability"></a>
+
+### 5.1 External observability and identity separation
+
+[Decision of 19 December 2026](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md).
+These requirements apply under **B06 / FR-B04** in addition to the LP scenarios
+above. Each row describes **open work**. References to implementations,
+research and host tests identify starting points. They confer no native
+acceptance. The letters identify existing [domain responsibilities](decisions/ADR-DOMAINS-COLLABORATION-20261203.md).
+
+| Surface and domains | Existing criteria and checks | Required behaviour and additional observations |
+|---|---|---|
+| Link and discovery · H, N | H04, N02 · FR-H03, FR-N01 · LP-03, LP-13 | Use a random MAC address per network with optional rotation and [DHCP anonymity profiles](#network-standards). Limit Bluetooth, Wi-Fi, mDNS and other discovery identifiers to the intended context. Capture association, renewal, roaming, rotation and reconnect on two controlled networks. Compare addresses, names and options across them. Verify lease recovery, paired discovery and revocation. Check that rotation uses a local address and does not copy a peer. |
+| IP and transport · N, B | N02, N03, N04 · FR-N01, FR-N03, FR-N04 · LP-03, LP-10, LP-23 | Complete the [stable IPv6 path](../services/net-config/src/slaac.rs) using [RFC 7217 and temporary addresses under RFC 8981](#network-standards). Extend [address tests](../services/net-config/tests/slaac.rs) through native selection, duplicate detection, expiry and network changes. Compare TCP/IP and TLS traces across peers. Retain normalisation only with measured reduction and protocol interoperability. Support Encrypted Client Hello (ECH). Test metadata exposure, unsupported peers, authentication failures and refusal of insecure downgrades. |
+| Resolution · N, B | N03, N04 · FR-N02, FR-N03, FR-N04 · LP-08, LP-13, LP-23 | Use encrypted DNS with leak prevention and optional padding. Observe approved resolver, local link and denied destinations during success, outage, network change and revocation. Check query sizes, latency and absence of unintended plaintext retries or resolver bypass. |
+| Hardware and timing · K, H, B, A, L | K04, A03, L01, R02 · FR-K03, FR-A10, FR-L01, FR-B05 · LP-05, LP-08, LP-10 | Restrict serials, SMBIOS, TPM identities and exact hardware details. Check direct queries and timing side channels as well as broker replies before and after revocation. Use context-bound pseudonyms where needed. Verify accurate authorised input for drivers, services, on-device AI and [Settings Autopilot](decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md), including acceleration. |
+| Browser and downloads · A, N, U | A03, A04, N04 · FR-A05, FR-U05 · LP-09, LP-23, LP-31 | Extend [BR0–BR4](PRIVACY-BROWSER-RESEARCH.md) and BR-01, BR-03–BR-06, BR-08. Compare Tor Browser, Mullvad Browser, Brave and Firefox on the same fixtures. Minimise OS-specific HTTP fields, including [the fetch User-Agent](../services/net-fetch/src/lib.rs) where unnecessary. Measure canvas, WebGL, WebGPU, audio, font, screen, timer and WebRTC observations. Check context isolation and storage partitioning across sites, embeds and sessions. Test sign-in, calls, media, downloads and accessible recovery with explicit, narrow, expiring site exceptions and after their removal. Reject an exception that impersonates another platform or exposes a different site's state. |
+| Export, sync and storage · S, P, B | S09, P01–P04, B02 · FR-O06, FR-P01–FR-P06 · LP-11, LP-15, LP-17, LP-22, LP-26–LP-28, EO-12–EO-14 | Apply [metadata profiles](implementation/ENCRYPTED-OBJECT-STORAGE.md#7-metadata-and-privacy-profiles) to opaque object names, protected manifests, padding and batching. Compare exported fields, visible names, count, size and timing for repeated files, edits, retries and different recipients. Preserve deliberately shared metadata, format compatibility, quotas, cancellation, conflict handling and independent restore. |
+| Installation, updates and identity · R, B, A, P, N | R01, B03, A02, P03 · FR-A12, FR-B02, FR-B03, FR-P05 · LP-12, LP-13, LP-19 | Keep [licence](decisions/ADR-DEVICE-LICENCE-20261216.md), TPM, NAS, application and network identities separate. Compare clean installs, routine update requests, retries and key rotation. Reject persistent installation identifiers in regular update traffic and unintended joins across contexts. Recheck signatures, rollback protection, pairing and revocation. |
+
+For affected rows, repeat a synthetic workload within and across contexts
+against a recorded baseline and candidate on matched profiles.
+Record the observation point, fields, sample count, linkable matches and
+differences in timing, traffic volume, latency and resource cost. Include
+failures, residual signals and the limits of the sample. A change in one
+field alone does not establish lower overall linkability. Keep raw captures
+private and publish only sanitised evidence.
+
+Preserve connectivity, functionality, performance, hardware acceleration,
+accessibility, isolation and cryptographic strength. Check the affected
+workflow under FR-U05, FR-R01 and FR-R02. Report host, native VM, physical
+and human evidence separately. Existing acceptance and review rules apply.
+
+<a id="network-standards"></a>
+
+Network standards used for these requirements are the IETF's
+[RFC 7844, Anonymity Profiles for DHCP Clients (May 2016)](https://www.rfc-editor.org/rfc/rfc7844.html),
+[RFC 7217, A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) (April 2014)](https://www.rfc-editor.org/rfc/rfc7217.html)
+and [RFC 8981, Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 (February 2021)](https://www.rfc-editor.org/rfc/rfc8981.html).
 
 <a id="6-veiligheidsdoel-en-bewijsgrenzen"></a>
 

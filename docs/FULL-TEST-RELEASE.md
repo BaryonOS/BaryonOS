@@ -29,7 +29,7 @@ versleutelde objecten moet kunnen”**. **English translation:** “external sto
 of encrypted objects only must be possible”. An explicitly selected external
 provider therefore remains permitted as an untrusted storage layer solely for
 client-side encrypted opaque objects under
-[privacy contract revision 4](LOCAL-PRIVACY-CONTRACT.md) and the
+[privacy contract](LOCAL-PRIVACY-CONTRACT.md) and the
 [encrypted-object contract](implementation/ENCRYPTED-OBJECT-STORAGE.md).
 No content keys, plaintext, mandatory vendor cloud, silent fallback,
 provider key escrow, OS telemetry or cloud inference. This clarification
@@ -370,6 +370,11 @@ they do not justify removing existing release requirements from this matrix.
 
 <a id="uitvoering-en-integratie"></a>
 ## Execution and integration
+
+For FR-B04 and each affected row, apply the
+[external observability checks](LOCAL-PRIVACY-CONTRACT.md#external-observability)
+when changing identity, metadata or observable behaviour. Record applicable
+results and open limitations with that row's existing evidence.
 
 The cycle remains research → implement → build → execute → assess
 → repair → integrate. Reuse existing kernel, service, SDK and

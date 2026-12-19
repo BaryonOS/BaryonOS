@@ -55,6 +55,13 @@ The complete security treatment is in [SECURITY-AND-QUANTUM.md](SECURITY-AND-QUA
 
 ## 4. A product direction beyond a different desktop
 
+[ADR-EXTERNAL-OBSERVABILITY-20261219](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md)
+extends the privacy boundary to permitted output. At each broker, driver and
+protocol boundary, separate the data needed by the authorised consumer from
+identifiers and signals visible to other observers. Use the
+[existing acceptance scenarios](LOCAL-PRIVACY-CONTRACT.md#external-observability)
+to check both access control and cross-context recognition.
+
 Revised privacy boundary (27 October 2026): storage is local or end-to-end encrypted on an explicitly paired personal NAS or a NAS belonging to friends/family. Internet is supported product functionality with separate permissions; remote NAS traffic requires consent bound to the verified peer. NAS administration grants capacity/deletion rights, not a content key. AI inference remains exclusively on the device. Vendor cloud, silent relays and cloud fallback are not OS options. See [LOCAL-PRIVACY-CONTRACT.md](LOCAL-PRIVACY-CONTRACT.md). Third-party apps may use the internet through bounded permissions; that does not grant automatic access to OS or NAS data.
 
 Recommended initial product hypothesis: a locally operating personal system with understandable, temporary access for each task. One consistent permission model for apps and future AI assistants, with a visible overview of which app can currently access which data. This is a design proposal, not a claim of worldwide novelty.

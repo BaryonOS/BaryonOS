@@ -59,7 +59,7 @@ Key sources:
 
 - [Security and post-quantum design](SECURITY-AND-QUANTUM.md)
 - [Quantum research](QUANTUM-RESEARCH.md)
-- [Local privacy contract](LOCAL-PRIVACY-CONTRACT.md)
+- [Local privacy contract](LOCAL-PRIVACY-CONTRACT.md) and [external observability by domain and criterion](LOCAL-PRIVACY-CONTRACT.md#external-observability) (B06, FR-B04)
 - [Product and sovereignty](PRODUCT-AND-SOVEREIGNTY.md)
 - [Architecture](ARCHITECTURE.md)
 

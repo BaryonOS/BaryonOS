@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "7c2144dcbfcfb98d82f9507f8d3b1ee51bc0e559",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/privacy-recognisability",
+  "task": "B06 / FR-B04: apply external observability requirements through existing domain acceptance checks and handoffs.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The ADR, privacy contract, architecture, handoff and release pointers define obligations. The 62 release IDs and 31 LP rows remain unchanged. Documentation verification confers no runtime, security, interoperability, performance or anonymity evidence."
+}
