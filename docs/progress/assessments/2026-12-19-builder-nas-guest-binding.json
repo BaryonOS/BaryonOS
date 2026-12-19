@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "896892bacdab7472cdb7ee9d65e856cd327a5e96",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nas-checkpoint-resume",
+  "task": "P02 guest checkpoint recovery on coordinator replacement (#628)",
+  "previous_score": 49,
+  "summary": "The host adapter rejects ten individually mismatched binding fields. The original guest reopens the queued edit and reconciles without a second upload or commit. This does not demonstrate a durable queue across a native restart, fresh authority after revocation or native transport. P02 remains open. Score unchanged."
+}
