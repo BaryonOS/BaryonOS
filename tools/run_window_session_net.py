@@ -57,6 +57,10 @@ and require the stopped disk to equal the seed byte for byte.
 domain-2 settings record sits in a chunk that fails its volume checksum, so the
 service cannot read the medium: the shell reports UNAVAILABLE (no record and no
 defaults shown as saved) without input, and the stopped disk equals the seed.
+`--case settings-full` boots the product image with two valid settings records
+and all private domain-2 chunks allocated. Motion must be reported as not saved.
+A cold boot without input must show the newest committed record. Neither boot
+may change the disk. The host fills the remaining objects in this pool.
 `--case settings-write-fail` (TEST kernel feature
 test-window-session-net-settings-fault: the product net profile whose settings
 service fails its first volume COMMIT with Io before sending it, after BEGIN and
@@ -104,13 +108,13 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
          "resolve": ("test-window-session-net-resolve",), "link": ("test-window-session-net-link",),
          "relink": ("test-window-session-net-relink",),
          "settings-corrupt": FEATURES, "settings-fallback": FEATURES, "settings-unavailable": FEATURES,
-         "settings-write-fail": ("test-window-session-net-settings-fault",)}
+         "settings-full": FEATURES, "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
-# #1198 recovery: product images on a host-damaged domain-2 settings store, runner-stopped.
-PRODUCT_SETTINGS = ("settings-corrupt", "settings-fallback", "settings-unavailable")
-# Plus the TEST write-fault profile (two boots); "settings-reopen" is its boot 2, not a CLI case.
+# #1198 recovery on a seeded domain-2 store. "settings-reopen" is boot 2 only.
+PRODUCT_SETTINGS = ("settings-corrupt", "settings-fallback", "settings-unavailable", "settings-full")
 SETTINGS_CASES = (*PRODUCT_SETTINGS, "settings-write-fail")
+SETTINGS_RESTART = ("settings-full", "settings-write-fail")
 # Runner-stopped like PRODUCT, but on a TEST image or a seeded disk.
 STOPPED = (*PRODUCT, "relink", *SETTINGS_CASES)
 MODES = {"resolve": 16, "link": 12}
@@ -197,34 +201,44 @@ RELINK_LINE = re.compile(rb"(WINDOW:(?:SETTINGS:)?[A-Z_]+):([0-9]{1,20})")
 # Motion change is refused (FAILED: corrupt storage is never reformatted) and the shell
 # adds NOT_SAVED. settings-fallback: the newer copy fails its digest and the older valid
 # record (Light, reduced motion off) is shown without input.
-SETTINGS_DAMAGED = run_settings.settings_value(2, False, 100)
+SETTINGS_DARK = run_settings.settings_value(2, False, 100)
 SETTINGS_OLDER = run_settings.settings_value(1, False, 100)
 # settings-unavailable: the service answered UNAVAILABLE (the record's chunk fails the volume
-# checksum); settings-write-fail: the one valid record, then the injected COMMIT failure and
-# its resync add NOT_SAVED; settings-reopen (its boot 2): the same record, no input.
+# checksum). Both restart cases add NOT_SAVED on refusal, then show the same record without input.
 SETTINGS_SHOWN = {"settings-corrupt": [RELINK_SHOWN, RELINK_SHOWN | NOT_SAVED],
                   "settings-fallback": [SETTINGS_OLDER | SHOWN],
                   "settings-unavailable": [UNAVAILABLE],
-                  "settings-write-fail": [SETTINGS_OLDER | SHOWN, SETTINGS_OLDER | SHOWN | NOT_SAVED],
+                  **{case: [SETTINGS_OLDER | SHOWN, SETTINGS_OLDER | SHOWN | NOT_SAVED] for case in SETTINGS_RESTART},
                   "settings-reopen": [SETTINGS_OLDER | SHOWN]}
 # The record after which the Motion input is sent; WINDOW:SETTINGS:SERVING values (deduplicated).
-SETTINGS_INPUT = {"settings-corrupt": RELINK_SHOWN, "settings-write-fail": SETTINGS_OLDER | SHOWN}
+SETTINGS_INPUT = {case: SETTINGS_SHOWN[case][0] for case in ("settings-corrupt", *SETTINGS_RESTART)}
 SERVING_FAULT = 2
 
 
 def settings_seed(case: str) -> bytes:
-    """The disposable volume of a settings recovery case: a v4 table whose domain-2
-    settings slots hold host-damaged records (run_settings.damaged flips one bit)."""
+    """Disposable v4 volume for the requested domain-2 recovery case."""
     first, second = run_settings.SLOT_OBJECTS_SYSTEM
     encode, damaged = run_settings.encode_record, run_settings.damaged
     if case == "settings-corrupt":
-        return run_settings.system_image((first, damaged(encode(1, SETTINGS_DAMAGED, None))))
+        return run_settings.system_image((first, damaged(encode(1, SETTINGS_DARK, None))))
+    if case == "settings-full":
+        # A/B alone cannot fill the pool. Each other domain-2 object consumes one private chunk.
+        v = volume_disk
+        image = run_settings.system_image((first, encode(1, SETTINGS_DARK, None)),
+                                          (second, encode(2, SETTINGS_OLDER, SETTINGS_DARK)),
+                                          *((obj, v.fixture(obj, 1, 1)) for obj in range(second + 1, v.ALL_OBJECTS)))
+        state = v.analyse(image, run_settings.SLOT_OBJECTS_SYSTEM, v.VOLUME_SECTORS_V4)
+        used = {chunk for obj in state["objects"][first:] for version in obj["versions"]
+                for chunk in version["chunks"]}
+        if used != set(v.pool(v.SYSTEM_DOMAIN)):
+            raise ValueError("the private settings pool is not full")
+        return image
     if case == "settings-write-fail":
         return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)))
     if case == "settings-unavailable":
         return unreadable(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
     return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)),
-                                     (second, damaged(encode(2, SETTINGS_DAMAGED, SETTINGS_OLDER))))
+                                     (second, damaged(encode(2, SETTINGS_DARK, SETTINGS_OLDER))))
 
 
 def unreadable(image: bytes) -> bytes:
@@ -731,10 +745,10 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                             **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                                for name in PRODUCT_SETTINGS},
                             "settings-write-fail": {"lease": EXPECTED, "shown": SETTINGS_SHOWN["settings-write-fail"],
-                                                    "disk": "domain-2 slots equal the seed",
-                                                    "reopen_shown": SETTINGS_SHOWN["settings-reopen"],
-                                                    "reopen_disk": "unchanged"}}[case],
+                                                    "disk": "domain-2 slots equal the seed"}}[case],
                   scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
+    if case in SETTINGS_RESTART:
+        report["expected"].update(reopen_shown=SETTINGS_SHOWN["settings-reopen"], reopen_disk="unchanged")
 
     def check(phase, serial, evidence):
         return evaluate_product(phase, serial, evidence, feature=feature, tpm_option=tpm_option,
@@ -761,7 +775,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                 if passed:
                     passed, error = False, f"{type(problem).__name__}: {problem}"
         elif passed and after != seed:
-            passed, error = False, "the damaged settings store changed on disk"
+            passed, error = False, "the seeded settings store changed on disk"
     if passed and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]
@@ -771,7 +785,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                   settled_while_running=boot["settle_completed"],
                   raw_qemu_exit=boot["returncode"], duration_s=boot["duration_s"],
                   link_control=link_control)
-    if case == "settings-write-fail" and passed:
+    if case in SETTINGS_RESTART and passed:
         passed, error = reopen(directory, command, env, max(1, int(started + timeout - time.monotonic())),
                                check, after, report)
         report.update(passed=passed, error=error)
@@ -885,9 +899,7 @@ class RelinkFault:
 
 
 class SettingsInput(RelinkFault):
-    """settings-corrupt and settings-write-fail poll hook: once the shell showed the
-    case's SETTINGS_INPUT record, the ordinary-UI Motion change (run_settings.MOTION_KEYS),
-    one QMP send-key per key."""
+    """Send the Motion keys over QMP once the shell shows the case's SETTINGS_INPUT record."""
 
     def __init__(self, run_dir, deadline, connect=None, case="settings-corrupt"):
         super().__init__(run_dir, deadline, connect)
@@ -936,6 +948,10 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
                                   "saved) without input; the stopped disk is byte-identical to the seed (no "
                                   "write); runner-stopped; an absent device (timeout path) is not covered; no "
                                   "pixel check of the notice, no hardware",
+          "settings-full": "#1198 product image with all private domain-2 chunks allocated on a host-seeded v4 "
+                           "disk. Motion is reported as not saved. A cold boot without input shows the newest "
+                           "committed record. Both stopped disks equal the seed. No fault injection, pixel check "
+                           "or hardware evidence.",
           "settings-write-fail": "#1198 TEST profile (not the product image): the product net session whose "
                                  "settings service fails its first volume COMMIT with Io before sending it, "
                                  "after BEGIN and APPEND (then ABORT); on a seeded valid record the ordinary-UI "
@@ -1021,7 +1037,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
 
 def reopen(directory: Path, command: list[str], env: dict, timeout: int, check, before: bytes,
            report: dict) -> tuple[bool, str | None]:
-    """settings-write-fail boot 2: a cold boot of the same disk without QMP or input.
+    """Cold boot of the same disk without QMP or input after a refused write.
     Boot 1's serial and stderr move to boot-1/; the shell must show the old record
     and the stopped disk must equal boot 1's."""
     first = directory / "boot-1"
@@ -1120,8 +1136,8 @@ def main(argv: list[str] | None = None) -> int:
                              "degraded mode; resolve/link: C4 TEST profiles ending in raw exit 33; relink: "
                              "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
                              "settings-fallback/settings-unavailable: product image on a damaged settings "
-                             "store, runner-stopped; settings-write-fail: TEST COMMIT fault, then a cold "
-                             "reopen of the same disk")
+                             "store, runner-stopped; settings-full: product image with a full private pool; "
+                             "settings-write-fail: TEST COMMIT fault. Both refusal cases cold-reopen the disk")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",
@@ -1135,8 +1151,8 @@ def main(argv: list[str] | None = None) -> int:
         args.timeout = 900 if args.case == "product-link-sustained" else 240
     if args.display_memory != 4 and args.case not in PRODUCT:
         parser.error("--display-memory applies to the product cases only")
-    if args.tpm != "none" and args.case == "settings-write-fail":
-        parser.error("settings-write-fail boots twice and takes no TPM")
+    if args.tpm != "none" and args.case in SETTINGS_RESTART:
+        parser.error(f"{args.case} boots twice and takes no TPM")
     if args.inside:
         return 0 if run(args.timeout, args.bios_rom, args.vga_rom, args.inside, args.case,
                         args.machine_shape, args.tpm, args.display_memory)["passed"] else 1

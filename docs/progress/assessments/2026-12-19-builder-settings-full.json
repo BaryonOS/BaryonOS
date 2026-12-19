@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "665c7682031a53090058c066c785e296da197158",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-full",
+  "task": "U05 / FR-S03. Exercise an ordinary desktop settings save with the private pool fully allocated.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The native product refused a Motion change and reopened the most recent record without input. Both cold boots preserved the seeded disk. This uses synthetic objects to fill the pool. Account scoping and full U05 acceptance remain open."
+}
