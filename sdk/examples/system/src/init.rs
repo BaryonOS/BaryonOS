@@ -155,16 +155,21 @@ impl KeyAdmin {
         bump(EV_ADMIN_OP_DENIED);
     }
 
-    fn negatives(&mut self, blob: &[u8; PERSISTENT_BLOB], floor: u64) {
+    fn negatives(
+        &mut self,
+        blob: &[u8; PERSISTENT_BLOB],
+        accepted_floor: u64,
+        rejected_floor: u64,
+    ) {
         let mut wrong = RECOVERY_SECRET;
         wrong[0] ^= 1;
-        self.restore(&wrong, floor, blob, KeyStatus::Auth);
+        self.restore(&wrong, accepted_floor, blob, KeyStatus::Auth);
         clear_bytes(&mut wrong);
         bump(EV_WRONG_SECRET_DENIED);
         // An independently trusted generation floor above the snapshot refuses
         // an authentic but stale snapshot. This profile has no such anchor on
         // disk; the floor here only demonstrates the mechanism.
-        self.restore(&RECOVERY_SECRET, floor, blob, KeyStatus::Auth);
+        self.restore(&RECOVERY_SECRET, rejected_floor, blob, KeyStatus::Auth);
         bump(EV_FLOOR_DENIED);
         self.legacy_denied();
     }
@@ -395,7 +400,7 @@ fn persist_key_state() {
     let mut keys = admin();
     let (blob, info) = keys.export();
     expected_state(info);
-    keys.negatives(&blob, info.generation + 1);
+    keys.negatives(&blob, info.generation, info.generation + 1);
     let mut store = volume();
     let (revision, _) = store
         .write(
@@ -473,7 +478,7 @@ fn restore_key_state() {
         native::exit(0);
     }
     if cold == 0 {
-        keys.negatives(&blob, u64::MAX);
+        keys.negatives(&blob, KEYSTATE_GENERATION, u64::MAX);
     }
     let info = keys
         .restore(&RECOVERY_SECRET, KEYSTATE_GENERATION, &blob, KeyStatus::Ok)
