@@ -3,7 +3,7 @@
   "source_commit": "8d1e271ebd25f6708256812e2c65224a42a108b9",
   "assessment_basis": "parent_commit",
   "branch": "codex/files-foreign-notice",
-  "task": "FR-S storage recovery / #1209 \u2014 retain the foreign disk refusal while editing",
+  "task": "FR-A02 / FR-U03 / #1209 \u2014 retain the foreign disk refusal while editing",
   "previous_score": 49,
   "summary": "Files keeps the reason for a refused save visible during continued editing. The host regression failed on the parent and now covers typing and undo. On native-window-session-apps, a disposable GPT case retained the draft and refusal with no save acknowledgement and byte-identical media. The packaged native-window-session-net positive control passed three cold boots. No installer, hardware, human or weighted acceptance."
 }
