@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "c439cf4ae5e991f7ddd4bcb23bd89db77a711d98",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/rustsec-batch",
+  "task": "#494 batch RustSec refresh for host-quality",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. All 79 workspace licence and advisory checks completed with cargo-deny 0.22.3. Denying the fetch transport after a successful run failed the gate before any offline check. The existing yanked dependency warning in the Candle reference workspace remains visible. Host tooling only."
+}
