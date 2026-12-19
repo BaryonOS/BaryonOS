@@ -17,6 +17,11 @@ and checks. [The decision](decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md)
 is binding. Implementation and acceptance remain open. The integration
 mandate, release matrix and score of 49/100 are unchanged.
 
+For R03 resume with the [FR-R04 release inputs and reporting check](implementation/FR-R01-R04-INPUTS.md#fr-r04-release-inputs).
+The hosted product comparison at `4942653d9` covers ESP payloads and shared
+package entries. Complete release media, support and reporting operations,
+privacy and accessibility evidence remain open.
+
 ## Integration handoff — 18 December 2026
 
 [ADR-BUILDER-INTEGRATION-20261218](decisions/ADR-BUILDER-INTEGRATION-20261218.md)

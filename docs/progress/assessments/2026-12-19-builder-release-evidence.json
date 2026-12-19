@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "288c69bbaaefc5902566512b84b6fa8e33aaccc9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/r03-release-evidence",
+  "task": "R03 release reproduction, SBOM, support and responsible reporting",
+  "criteria": [
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "The verified hosted comparison at 4942653d9 covers two runner versions and the package job recorded an image SBOM digest. The read-only reporting check establishes configuration and discoverability only. Full release media, operational responsibilities and applicable privacy and accessibility evidence remain open. No scoring or requirement change."
+}

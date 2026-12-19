@@ -2533,7 +2533,7 @@
       },
       {
         "id": "R03",
-        "remaining": "updated 2026-12-17 @57786a020: (1) Implemented: SBOM (#940, #1211), repro checker (#1116), image checks (#1226), licensing ADR (#1200). (2) Product image: not applicable (release process). (3) Native verification: same-host default-profile reproduction matches; independent reproduction not run. (4) Missing: independent-environment and release-image reproduction, release-bound SBOM, notices (#1233 merged, #1246 open), release and patch policy, EAA and CRA obligations. (5) Outdated evidence: SBOM no longer missing (#940, #1211). (6) Acceptance blocker: no independent reproduction and no release policy. (7) Shortest path: CI lands the hosted cross-runner repro gate (#1251); J finishes notices and policy.",
+        "remaining": "updated 2026-12-19 @4942653d9: (1) Implemented: cross-runner builds, package comparison, inventory and image SBOM, private reporting route. (2) Product: native-window-session-net. (3) Verification: hosted reproduction and package jobs, read-only reporting check. (4) Missing: full release media and provenance, private record retention, operational support, signing, accessibility and privacy evidence. (5) Superseded: the earlier absence of independent builds and SBOM tooling. (6) Blockers: final artifact and release responsibilities, including reserved owner decisions. (7) Next: validate the shipped package and notices, retain the exact release record, then verify the remaining release obligations.",
         "requirements": [
           {
             "description": "Independent reproducible release build",
@@ -2541,30 +2541,38 @@
             "verification": [
               "host"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: #493 (B04) made the UEFI loader link deterministic (/Brepro, /DEBUG:NONE). tools/repro_check.py at 0c590f13 reports no differences for kernel, loader and ESP payload: same host, same checkout path, default profile. This is not independent-environment or disk-image reproduction.",
-            "remaining": "(1) R with CI: reproduction in an independent environment (second host or hosted runner) with source, tool and firmware binding; (2) R: release profile and full disk-image comparison, not only the payload; (3) R with B: release provenance record bound to the compared artifacts.",
+            "observation": "updated 2026-12-19 @4942653d9: Two Ubuntu runner versions reproduced the default and network desktop kernel, loader and ESP payload digests. ZIPs matched within each runner. Shared entries matched across runners with explicit firmware exceptions.",
+            "remaining": "Reproduce the final release profiles and compare full disk images. Bind the release provenance to the compared artifacts with B04.",
             "evidence": [
               "tools/repro_check.py",
               "tools/tests/test_repro_check.py",
               "docs/roadmap-pipeline/receipts/B04-T2.json",
               "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/README.md",
-              "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/repro/4-head-green.json"
+              "https://github.com/BaryonOS/BaryonOS/blob/ae735e2ce66fbf44a9b7535b4b2b10a969b15d04/docs/verification/b04-repro-loader-20261124/repro/4-head-green.json",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/repro_compare.py",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/50536258019"
             ]
           },
           {
             "description": "Licenses and release-bound machine-readable SBOM",
             "implementation": "partial",
             "verification": [
-              "source"
+              "source",
+              "host"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: licence scope and notices are applied; tools/sbom.py is still absent.",
-            "remaining": "(1) R: SBOM generator for the actual image covering direct and transitive crates and vendored patches; (2) R: tools, firmware, fonts and models with verified licence records; (3) R: host test and CI binding of the SBOM to a release build.",
+            "observation": "updated 2026-12-19 @4942653d9: The repository inventory includes vendored patches. The packaged desktop job generates a private image SBOM and records its digest.",
+            "remaining": "Check licence coverage and notices against every shipped component. Retain the private release SBOM and build record with the exact artifact hash under A-R6.",
             "evidence": [
               "LICENSE",
               "LICENSING.md",
               "MPL-2.0-FILES.txt",
               "THIRD-PARTY.md",
-              "docs/roadmap-pipeline/ledger.json"
+              "docs/roadmap-pipeline/ledger.json",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/sbom.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/image_sbom.py",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/tools/release_image_gate.py",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/50534045740",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md"
             ]
           },
           {
@@ -2573,13 +2581,15 @@
             "verification": [
               "source"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged since 24 November: SECURITY.md states active main development without a supported production release; ADR-B04-POLICY-DIRECTION-20261127 approves the D1-D7 signing-policy direction for design and bounded synthetic implementation (#644); production authorisation, production keys and release support are not decided.",
-            "remaining": "(1) owner: supported release and version periods; (2) R with B: patch and advisory roles; implementation and production authorisation of signing and key-compromise recovery within the approved D1-D7 direction; (3) owner: named maintenance responsibilities.",
+            "observation": "updated 2026-12-19 @4942653d9: D-8, D-13 and S-4/S-5 set the preview and device support direction. The policy remains a draft.",
+            "remaining": "Assign maintenance, patch and advisory duties. Confirm dates and approved terms for the release. Verify signing and key-compromise recovery and obtain production authorization.",
             "evidence": [
               "SECURITY.md",
               "docs/implementation/EUROPE-AND-RELEASE.md",
               "https://github.com/BaryonOS/BaryonOS/pull/644",
-              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md"
+              "https://github.com/BaryonOS/BaryonOS/blob/6d1cfe01424cfb7a01b22c08b3ee8dfec2d5ded1/docs/DECISIONS.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-update-and-support-policy-draft.md"
             ]
           },
           {
@@ -2588,10 +2598,14 @@
             "verification": [
               "source"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged: SECURITY.md provides the private vulnerability-report route and disclosure process.",
-            "remaining": "(1) owner: response-time commitment; (2) R: a recorded reporting-channel test procedure that sends no external report without owner permission.",
+            "observation": "updated 2026-12-19 @4942653d9: GitHub private reporting was enabled and the public Security page linked to the documented form. The no-submission check is recorded. S-3 defines internal response targets.",
+            "remaining": "Verify the S-1 contact routes and monitored handling before publication. No report was sent and no response time was measured.",
             "evidence": [
-              "SECURITY.md"
+              "SECURITY.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-owner-decisions.md",
+              "https://github.com/BaryonOS/BaryonOS/pull/279",
+              "https://github.com/BaryonOS/BaryonOS/pull/305",
+              "https://github.com/BaryonOS/BaryonOS/blob/288c69bbaaefc5902566512b84b6fa8e33aaccc9/docs/implementation/FR-R01-R04-INPUTS.md"
             ]
           },
           {
@@ -2600,12 +2614,13 @@
             "verification": [
               "source"
             ],
-            "observation": "updated 2026-12-02 @6d1cfe01: Unchanged: release, privacy and accessibility baselines are documented and explicitly disclaim certification and legal conformity.",
-            "remaining": "(1) owner: distribution role and applicable obligations (no legal conclusion is made here); (2) U with R: product accessibility evidence; (3) B with R: privacy and data-flow record; (4) U with owner: human validation with real participants (owner lever).",
+            "observation": "updated 2026-12-19 @4942653d9: A-MAP connects release obligations to existing requirements. The mapping alone provides no product or human validation.",
+            "remaining": "Resolve distribution applicability with the project owner. Record release data flows, privacy and native accessibility checks and the required human evaluation.",
             "evidence": [
               "docs/implementation/EUROPE-AND-RELEASE.md",
               "docs/LOCAL-PRIVACY-CONTRACT.md",
-              "docs/FULL-TEST-RELEASE.md"
+              "docs/FULL-TEST-RELEASE.md",
+              "https://github.com/BaryonOS/BaryonOS/blob/4942653d9c0d4088ab863894bd13ddbd76a1a943/docs/legal/j70-legal-acceptance-mapping.md"
             ]
           }
         ]
