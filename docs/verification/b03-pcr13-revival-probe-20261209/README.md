@@ -7,10 +7,6 @@
 and a disposable software TPM. It changes no product code, ADR, criterion or
 score.
 
-Part 2 was rerun on 19 December 2026 after aligning the test index with the
-design-note policy order: `PolicyAuthorize` followed by the index-fixed
-`PolicyCommandCode(NV_Read)`. Part 1 and its PCR 4 evidence are unchanged.
-
 ## Baseline and tools
 
 - Source baseline: branch `b/pcr13-revival-design`, head `701567e8`. The probe
@@ -97,8 +93,7 @@ QEMU. Its helpers are copied from
 product attributes `ATTR_HAUTH = OWNERWRITE | POLICYREAD | WRITEALL | NO_DA`
 (`0x02081002`, without `AUTHREAD` or `OWNERREAD`), 64 bytes, `nameAlg`
 SHA-256, and
-`authPolicy = PolicyAuthorize(name(K_hauth), empty policyRef) →
-PolicyCommandCode(NV_Read)`. The probe
+`authPolicy = PolicyAuthorize(name(K_hauth), empty policyRef)`. The probe
 writes a fixed, public test pattern into it through `OWNERWRITE` with an empty
 ownerAuth.
 
@@ -108,7 +103,7 @@ transcript lists only their public areas and Names.
 
 **Approvals.** An approval is a `K_hauth` ECDSA/SHA-256 signature over
 `aHash = H(approvedPolicy ‖ policyRef)`, where
-`approvedPolicy = PolicyPCR({SHA-256: 4, 13}, H(P4 ‖ 0³²))`.
+`approvedPolicy = PolicyPCR({SHA-256: 4, 13}, H(P4 ‖ 0³²)) → PolicyCommandCode(NV_Read)`.
 The script computes every policy value with `hashlib`. As a self-check, the
 same code reproduces the repository constant `POLICY_LOADER_READ`
 (`339de543…ad82ae82`).
@@ -125,8 +120,8 @@ same code reproduces the repository constant `POLICY_LOADER_READ`
    2. `VerifySignature` of the approval, which returns a ticket.
    3. `StartAuthSession` for an unbound, unsalted policy session.
    4. `PolicyPCR(4, 13)` with an empty `pcrDigest`.
-   5. `PolicyAuthorize`.
-   6. `PolicyCommandCode(NV_Read)`.
+   5. `PolicyCommandCode(NV_Read)`.
+   6. `PolicyAuthorize`.
    7. `NV_Read` with that session, using an empty nonce and an empty HMAC.
 
 Failed sessions and loaded keys are flushed. A final `GetCapability` confirms
@@ -181,11 +176,10 @@ Predicted digests, SHA-256 bank (the other three banks are in
 | f1 | B replay, `approvedPolicy` altered to policy(B), A's ticket | refused | `0x4C4` `TPM_RC_VALUE` (parameter 4, ticket) | `0x99D` `TPM_RC_POLICY_FAIL` | PASS |
 | f2 | A replay, `policyRef` altered to `"x"`, A's ticket | refused | `0x4C4` `TPM_RC_VALUE` (parameter 4, ticket) | `0x99D` `TPM_RC_POLICY_FAIL` | PASS |
 | f3 | A replay, valid `K_hauth` approval with `policyRef` `"BARYON-LOADER-TEST-R1"` | refused | `0x000` | `0x99D` `TPM_RC_POLICY_FAIL` | PASS |
-| f4 | A replay, loader omits `PolicyCommandCode(NV_Read)` | refused | `0x000` | `0x99D` `TPM_RC_POLICY_FAIL` | PASS |
 | g1 | `NV_Read` with the index password | refused | none | `0x12F` `TPM_RC_AUTH_UNAVAILABLE` | PASS |
 | g2 | `NV_Read` with the owner password | refused | none | `0x149` `TPM_RC_NV_AUTHORIZATION` | PASS |
 
-- **Positive twins.** All eight twins returned `0x000` / `0x000` together with
+- **Positive twins.** All seven twins returned `0x000` / `0x000` together with
   the test pattern.
 - **Altered signatures.** In (e), checking the `K_other` signature under
   `K_hauth` returned `0x2DB` `TPM_RC_SIGNATURE` (parameter 2). In (f1) and
@@ -195,9 +189,8 @@ Predicted digests, SHA-256 bank (the other three banks are in
   - Every `LoadExternal` Name equals the host-computed Name.
   - `NV_ReadPublic` returned exactly the host-computed attributes and
     `authPolicy`.
-  - In every case, the session digest after `PolicyAuthorize` and the
-    define-time `PolicyCommandCode` equals the index `authPolicy` only when
-    the case is expected to succeed.
+  - In every case, the session digest after `PolicyAuthorize` equals the
+    index `authPolicy` only when the case is expected to succeed.
 - **Leaks.** No loaded session or transient object remained at the end.
 
 ## Findings
@@ -219,11 +212,13 @@ Predicted digests, SHA-256 bank (the other three banks are in
    `policyRef` was refused. A release name must therefore sit inside the
    approved policy or the signed release metadata, or `policyRef` must be a
    constant.
-4. **The design-note `authPolicy` shape is exercised (case f4).** The index
-   fixes `PolicyAuthorize(K_hauth) ‖ PolicyCommandCode(NV_Read)`, while the
-   signed approval covers the PCR policy. Omitting the command restriction
-   still lets `PolicyAuthorize` succeed, but `NV_Read` returns
-   `TPM_RC_POLICY_FAIL`; the signer cannot remove the index's command bound.
+4. **The `authPolicy` shape follows the task brief, not the design note.**
+   The design note specifies
+   `PolicyAuthorize(K_hauth) ‖ PolicyCommandCode(NV_Read)`. This probe
+   followed the task brief instead: `authPolicy = PolicyAuthorize` only, with
+   `NV_Read` inside the approval. The two shapes differ when an approval omits
+   `PolicyCommandCode`. Only the design-note shape restricts the index to
+   `NV_Read` whatever `K_hauth` signs. That shape was not run.
 
 ## Deviations from the brief
 
@@ -239,7 +234,7 @@ Predicted digests, SHA-256 bank (the other three banks are in
 - **B-then-A.** Image B never returns to the firmware: its failure path exits
   through `isa-debug-exit`, or halts. The B-then-A run therefore uses a
   separate image, B_RET, which returns `EFI_NOT_FOUND`. B_RET differs from B.
-- **Extra cases.** Cases f1–f4, g1, g2 and the leak check go beyond the brief.
+- **Extra cases.** Cases f1–f3, g1, g2 and the leak check go beyond the brief.
   The brief's case (f) is covered by f1 (altered approval digest) and f2
   (altered `policyRef`).
 

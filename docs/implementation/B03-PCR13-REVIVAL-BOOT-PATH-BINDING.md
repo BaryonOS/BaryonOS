@@ -92,8 +92,8 @@ does, and it does not depend on the secrecy of the `db` key.
 1. **Probe — completed** (swtpm 0.10.1, pinned OVMF image with TPM 2.0): PCR 4 after
    starting loader A matches the prediction; `HAUTH` read succeeds for A with
    its approval and fails for loader B and for B started before A. New
-   evidence is in
-   [`b03-pcr13-revival-probe-20261209`](../verification/b03-pcr13-revival-probe-20261209/README.md);
+   follow-up evidence is in
+   [`b03-hauth-command-policy-probe-20261219`](../verification/b03-hauth-command-policy-probe-20261219/README.md);
    no product code.
 2. **Host model**: turn the residual into a refused case and keep a retained
    negative for O-3 until it is closed.
