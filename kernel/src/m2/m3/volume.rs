@@ -373,13 +373,15 @@ fn hold_shutdown_flush(op: Operation) -> bool {
         && !HELD.swap(true, core::sync::atomic::Ordering::Relaxed)
 }
 
-/// N38 case 31: simulate errors by changing the local status and used length
-/// of real completions. The injected WRITE may still reach the disk.
+/// N38 case 31: delay observation of one READ until the broker timeout.
+/// Later faults change the local status and used length of real completions.
+/// The injected WRITE may still reach the disk.
 #[cfg(feature = "test-volume-o13-latch")]
 mod latch_test {
-    use super::{operation_index, print_number, serial, Operation, Policy, Runtime};
-    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use super::{operation_index, print_number, serial, Lane, Operation, Policy, Runtime};
+    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
+    static RESET_WRITE_REFUSED: AtomicBool = AtomicBool::new(false);
     static INJECTED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
     /// Lane-1 0x41 calls, and their number at the last lane-1 WRITE publication.
     static POLLS: AtomicU64 = AtomicU64::new(0);
@@ -406,8 +408,36 @@ mod latch_test {
             POLLS.fetch_add(1, Relaxed);
         }
     }
-    pub(super) fn published(r: &Runtime, dev: usize, op: Operation) {
+    // N38(k) uses the same sector and data as the successful WRITE in (a).
+    fn retry_write(op: Operation, input: Option<&[u8; 512]>) -> bool {
+        op == (Operation::Write { sector: 1 })
+            && input.is_some_and(|bytes| bytes.iter().all(|&b| b == 0xa5))
+    }
+    pub(super) fn timed_out_read(lane: &Lane) -> bool {
+        lane.error
+            .is_some_and(|(q, code)| code == -13 && !q.operation.is_mutating())
+    }
+    pub(super) fn withhold_ack(lane: &Lane) -> bool {
+        timed_out_read(lane) && !RESET_WRITE_REFUSED.load(Relaxed)
+    }
+    pub(super) fn busy(r: &Runtime, op: Operation, input: Option<&[u8; 512]>, now: u64) {
+        let lane = &r.lanes[1];
+        if lane.resetting
+            && now < lane.reset_deadline
+            && timed_out_read(lane)
+            && retry_write(op, input)
+        {
+            print_number(b"VOLUME:LATCH:RESET_WRITE_LATCHED:", latched(&lane.policy));
+            print_number(b"VOLUME:LATCH:RESET_WRITES:", r.device_ops[1][1]);
+            print_number(b"VOLUME:LATCH:RESET_POLLS:", POLLS.load(Relaxed));
+            RESET_WRITE_REFUSED.store(true, Relaxed);
+        }
+    }
+    pub(super) fn published(r: &Runtime, dev: usize, op: Operation, input: Option<&[u8; 512]>) {
         if dev == 1 && matches!(op, Operation::Write { .. }) {
+            if retry_write(op, input) {
+                print_number(b"VOLUME:LATCH:RETRY_WRITES:", r.device_ops[1][1]);
+            }
             POLLS_AT_WRITE.store(POLLS.load(Relaxed), Relaxed);
         }
         if dev == 1 && op == Operation::Flush && r.device_ops[1][2] == 2 {
@@ -422,10 +452,10 @@ mod latch_test {
             WRITES_AT_REFUSAL.store(r.device_ops[1][1], Relaxed);
         }
     }
-    // First READ, second WRITE and second FLUSH on the archive lane.
+    // The first READ timed out. Fail the second READ, WRITE and FLUSH.
     pub(super) fn injection(r: &Runtime, index: usize, op: Operation) -> u8 {
         let i = operation_index(op);
-        if index == 1 && r.device_ops[1][i] == [1, 2, 2][i] {
+        if index == 1 && r.device_ops[1][i] == 2 {
             10
         } else {
             0
@@ -2962,6 +2992,10 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         let output = m4::plan(s, slot, a[2], 320, true).map_err(|e| e.code())?;
         let lane = &mut runtime().lanes[dev];
         if let Some((_, code)) = lane.error.take() {
+            #[cfg(feature = "test-volume-o13-latch")]
+            if dev == 1 && code == -13 && !request.operation.is_mutating() {
+                print_number(b"VOLUME:LATCH:READ_TIMEOUT_POLL:", code.unsigned_abs());
+            }
             if lane.policy.peek(binding, a[1]).is_ok() {
                 let _ = lane.policy.consume(binding, a[1]);
             } else if !request.operation.is_mutating() {
@@ -3058,6 +3092,10 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // K5: only this device's own state can refuse the submission.
     let lane = &mut r.lanes[dev];
     if lane.resetting || lane.error.is_some() || lane.policy.phase() != Phase::Ready {
+        #[cfg(feature = "test-volume-o13-latch")]
+        if dev == 1 {
+            latch_test::busy(r, op, input.as_ref(), s.ticks);
+        }
         #[cfg(feature = "test-volume-k5")]
         k5_test::refused(dev, lane, s.ticks);
         return Err(-8);
@@ -3108,7 +3146,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     r.publications[operation_index(op)] += 1;
     r.device_ops[dev][operation_index(op)] += 1;
     #[cfg(feature = "test-volume-o13-latch")]
-    latch_test::published(r, dev, op);
+    latch_test::published(r, dev, op, input.as_ref());
     #[cfg(feature = "test-volume-k5")]
     k5_test::published(r, dev, op);
     #[cfg(feature = "test-volume-o13-latch-0x44")]
@@ -3199,6 +3237,15 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].resetting {
+        // N38(k): let the portal try its WRITE before observing the ACK.
+        // The broker's actual reset deadline remains in force.
+        #[cfg(feature = "test-volume-o13-latch")]
+        if index == 1
+            && now < r.lanes[index].reset_deadline
+            && latch_test::withhold_ack(&r.lanes[index])
+        {
+            return;
+        }
         // K5 F2: the acknowledgement is only read later, never earlier.
         #[cfg(feature = "test-volume-k5")]
         if k5_test::withholding(index) && now < r.lanes[index].reset_deadline {
@@ -3231,6 +3278,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                     lane.policy.reset_completed(true).unwrap();
                     lane.resetting = false;
                     lane.ended_read = None;
+                    #[cfg(feature = "test-volume-o13-latch")]
+                    if index == 1 && latch_test::timed_out_read(lane) {
+                        serial::write(b"VOLUME:LATCH:RESET_ACK\n");
+                    }
                 }
                 Err(_) => {
                     let _ = lane.policy.reset_completed(false);
@@ -3266,9 +3317,21 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         #[cfg(feature = "test-volume-k5")]
         k5_test::timed_out(index);
         reset(r, index, now);
+        #[cfg(feature = "test-volume-o13-latch")]
+        if index == 1 && latch_test::timed_out_read(&r.lanes[index]) {
+            print_number(
+                b"VOLUME:LATCH:READ_TIMEOUT_TICKS:",
+                now - r.lanes[index].published_at,
+            );
+        }
         return;
     }
     // The timeout fixture also withholds observation until the real deadline.
+    #[cfg(feature = "test-volume-o13-latch")]
+    if index == 1 && r.device_ops[1][0] == 1 && matches!(request.operation, Operation::Read { .. })
+    {
+        return;
+    }
     #[cfg(feature = "native-system-power")]
     if power_track().hold {
         return;
@@ -3504,6 +3567,10 @@ fn barriers(s: &State) {
     }
     #[cfg(feature = "test-volume-k5")]
     k5_test::gates(&mut gates);
+    #[cfg(feature = "test-volume-o13-latch")]
+    if latch_test::timed_out_read(&r.lanes[1]) {
+        gates[0] = if r.lanes[1].resetting { 3 } else { 4 };
+    }
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::gates(s, &mut gates);
     for slot in 1..SLOTS {
@@ -3579,10 +3646,14 @@ fn finish(s: &mut State) -> ! {
         if service_error != 0 || word(s, 0, 376) != 0 {
             fail(b"SERVICE_STATE");
         }
-        // A simulated I/O error consumes a publication without a success.
+        // Each simulated I/O error and the one timed-out READ consume a
+        // publication without a success. The host checks both counts.
         #[cfg(feature = "test-volume-o13-latch")]
-        let completions: [u64; 3] =
-            core::array::from_fn(|i| r.completions[i] + latch_test::errors(i));
+        let completions = [
+            r.completions[0] + latch_test::errors(0) + r.timeouts,
+            r.completions[1] + latch_test::errors(1),
+            r.completions[2] + latch_test::errors(2),
+        ];
         // K5 F2: the timed-out disk-1 READ was published and never completed.
         #[cfg(feature = "test-volume-k5")]
         let completions = [

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "2a011519fe74a34cbecde8af241d0b38856ef6f8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-stored-appearance",
+  "task": "FR-S03 / U05 / #1209 \u2014 preserve the stored base theme on accessibility edits",
+  "previous_score": 49,
+  "summary": "On the ordinary native-window-session-net image, switching reduced motion off over a stored light base with high contrast and 125% text scale preserved all unrelated fields. A cold restart presented the saved record and left the disposable disk unchanged. Local QEMU TCG evidence only. Account scope and complete settings recovery remain open. No change to weighted acceptance."
+}

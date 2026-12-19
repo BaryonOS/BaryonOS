@@ -21,6 +21,14 @@ use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
+pub(crate) fn desktop_shortcut(key: KeyboardEvent) -> bool {
+    matches!(key.key, PhysicalKey::D | PhysicalKey::E | PhysicalKey::I)
+        && key.modifiers.super_key()
+        && !key.modifiers.control()
+        && !key.modifiers.alt()
+        && !key.modifiers.shift()
+}
+
 /// Orbitaal dark (default) roles of the trusted shell.
 const P: Palette = ORBITAAL_DARK;
 /// Opaque `0xRRGGBB` of an Orbitaal token that has no `Palette` field.
@@ -309,10 +317,11 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
     pressed: Option<u8>,
-    /// Key whose press activated a control; its auto-repeats are consumed
-    /// until the next press, so they cannot type into the next page's field.
-    activator: Option<PhysicalKey>,
+    /// Keep each control's key until its own release. An intervening modifier
+    /// must not send a held key into the next page's text field.
+    activators: u8,
     pub hidden: [bool; MAX_APPS],
+    desktop_restore: Option<[bool; MAX_APPS]>,
     /// Apps that exited cleanly this session; never restored (#1041).
     pub closed: [bool; MAX_APPS],
     app_count: usize,
@@ -372,7 +381,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             quantum_retired: false,
             countdown: false,
             pressed: None,
-            activator: None,
+            activators: 0,
+            desktop_restore: None,
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
             app_count: 2,
@@ -416,6 +426,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.app_count != count {
+            self.desktop_restore = None;
             self.focus = 0;
             self.pressed = None;
         }
@@ -1589,13 +1600,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         Command::None
     }
+    pub(crate) fn minimized(&self, index: usize) -> bool {
+        self.desktop_restore.as_ref().unwrap_or(&self.hidden)[index]
+    }
+    pub(crate) fn reveal(&mut self, index: usize) {
+        // Explicit selection starts a new workspace arrangement.
+        self.desktop_restore = None;
+        self.hidden[index] = false;
+    }
+    fn toggle_desktop(&mut self) {
+        if let Some(hidden) = self.desktop_restore.take() {
+            // A window can exit while the desktop is showing.
+            self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
+        } else {
+            self.desktop_restore = Some(self.hidden);
+            self.hidden.fill(true);
+        }
+    }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed);
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed);
         } else {
-            self.hidden[index] = false;
+            self.reveal(index);
             self.open(Page::Desktop);
             return Command::Activate(index);
         }
@@ -1657,7 +1685,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        // Only these keys activate controls. Keep the compositor stack bounded.
+        let activation = match key.key {
+            PhysicalKey::Enter => 1,
+            PhysicalKey::Space => 2,
+            PhysicalKey::I => 4,
+            PhysicalKey::E => 8,
+            PhysicalKey::D => 16,
+            _ => 0,
+        };
         if key.action == KeyAction::Release {
+            if self.activators & activation != 0 {
+                self.activators &= !activation;
+                return Effect::take(false, Command::None);
+            }
             if matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
                 let open = self.page == Page::Desktop && !self.super_chord;
                 self.super_chord = false;
@@ -1676,18 +1717,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::pass();
         }
         if key.action == KeyAction::Press {
-            self.activator = None;
-        } else if self.activator == Some(key.key) {
+            self.activators &= !activation;
+        } else if self.activators & activation != 0 {
             return Effect::take(true, Command::None);
         }
         if self.page == Page::Desktop {
-            if key.modifiers.super_key()
-                && !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper)
-            {
-                self.super_chord = true;
+            if key.modifiers.super_key() {
+                if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
+                    self.super_chord = true;
+                } else if key.action == KeyAction::Press
+                    && !(key.modifiers.left_super && key.modifiers.right_super)
+                {
+                    // An overlay can own the previous Super release.
+                    self.super_chord = false;
+                }
             }
             if key.modifiers.super_key() && key.key == PhysicalKey::L {
                 self.lock();
+                return Effect::take(true, Command::None);
+            }
+            if desktop_shortcut(key) && key.action == KeyAction::Press {
+                self.activators |= activation;
+                match key.key {
+                    PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
+                    PhysicalKey::D => self.toggle_desktop(),
+                    _ => self.open(Page::Settings),
+                }
                 return Effect::take(true, Command::None);
             }
             // Super+A: the app grid shortcut of GNOME (ADR-058 conventions).
@@ -1751,7 +1806,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if key.action == KeyAction::Repeat {
                 return Effect::take(true, Command::None);
             }
-            self.activator = Some(key.key);
+            self.activators |= activation;
             let control = self
                 .controls(width, height, scale)
                 .into_iter()
@@ -1876,7 +1931,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     for index in 0..self.app_count {
                         if !self.closed[index] && hit(orbit.app(index)) {
-                            self.hidden[index] = false;
+                            self.reveal(index);
                             return Effect::take(true, Command::Activate(index));
                         }
                     }

@@ -657,6 +657,49 @@ class Preparation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rv.prepare_disks("l2-unknown", parent, Path(tmp) / "l2-export", info)
 
+    def test_damaged_restore_changes_only_the_copy_of_the_second_sealed_entry(self):
+        from test_volume_archive import encode as encode_v1
+        from test_volume_dest_format_check import ExportSecond, LO, S, dd
+        stage = ExportSecond()
+        stage.REFERENCE = encode_v1([], [(2, b"Note", 0, 1, 0, 9, vd.fixture(2, 1, 100))])
+        source = stage.image(2)
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            target = parent / "damaged"
+            target.mkdir()
+            media = parent / "archive.img"
+            media.write_bytes(source)
+            _, copy, _, offset = rv.prepare_disks("dest-corrupt", parent, target, {})
+            expected = LO + dd.AREA + (-(-len(stage.REFERENCE) // S)) * S
+            self.assertEqual(offset, expected)
+            damaged = bytearray(source)
+            damaged[expected] ^= 1
+            self.assertEqual(copy, damaged)
+            self.assertEqual((target / "archive.img").read_bytes(), damaged)
+            self.assertEqual((target / "volume.img").read_bytes(), vd.empty_image_bytes())
+            self.assertEqual(media.read_bytes(), source)
+            media.write_bytes(damaged)
+            invalid = parent / "invalid"
+            invalid.mkdir()
+            with self.assertRaises(ValueError):
+                rv.prepare_disks("dest-corrupt", parent, invalid, {})
+
+    def test_damaged_restore_requires_portal_verify_corrupt_and_unchanged_media(self):
+        failure = "VOLUME:DEST:PORTAL_FAILURE:00000000000000000718"
+        slot = "VOLUME:APP_SLOT:00000000000000000003"
+        lines = "\n".join((failure, slot, "VOLUME:FAIL:APP_RESULT"))
+        rv.check_red("dest-corrupt", 35, False, lines, b"before", b"before")
+        for code, timeout, log, after in (
+            (35, False, lines.replace("718", "618"), b"before"),  # READ, not VERIFY
+            (35, False, lines.replace("718", "818"), b"before"),  # Already restoring
+            (35, False, lines.replace(slot, ""), b"before"),
+            (35, False, lines, b"after"),
+            (33, False, lines, b"before"),
+            (35, True, lines, b"before"),
+        ):
+            with self.subTest(code=code, timeout=timeout, log=log, after=after), self.assertRaises(ValueError):
+                rv.check_red("dest-corrupt", code, timeout, log, b"before", after)
+
     def test_destination_restore_checks_v1_bytes_names_history_mask_and_disk0_canaries(self):
         from test_volume_archive import encode as encode_v1
         data = encode_v1([], [(2, b"Note", 0, 1, 0, 9, vd.fixture(2, 1, 100))])
@@ -697,16 +740,17 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 47)
-        self.assertEqual(plan[-15:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        self.assertEqual(len(plan), 48)
+        self.assertEqual(plan[-16:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
                                       ("dest-format", None), ("dest-format-red", None),
                                       ("dest-format-revoke", None), ("dest-format-closed", None),
                                       ("dest-grant-once", None), ("dest-grant-once-red", None),
                                       ("dest-export", "archive-export"), ("dest-export-red", None),
                                       ("dest-export-tail", "archive-export"),
                                       ("dest-export-badseal", "archive-export"),
-                                      ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2")])
-        self.assertEqual(plan[-21:-15], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
+                                      ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
+                                      ("dest-corrupt", "dest-export-2")])
+        self.assertEqual(plan[-22:-16], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
                                      ("l2-corrupt", "l2-export"), ("l2-used", "l2-restore"),
                                      ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut")])
         directory, writer = {}, {}
@@ -721,6 +765,9 @@ class Plan(unittest.TestCase):
     def test_tables(self):
         import build
         self.assertEqual(rv.FEATURE["dest-restore"], "test-volume-dest-restore")
+        self.assertEqual(rv.FEATURE["dest-corrupt"], rv.FEATURE["dest-restore"])
+        self.assertIn("dest-corrupt", rv.RED)
+        self.assertIn("dest-corrupt", rv.SOURCE_LOSS)
         self.assertIn("dest-restore", rv.SOURCE_LOSS)
         self.assertNotIn("dest-restore", rv.DISK1_READ_ONLY)  # The mount FLUSH must reach device 1.
         self.assertIn("DEST:CASE:dest-restore:PASS", rv.expected_markers("dest-restore"))

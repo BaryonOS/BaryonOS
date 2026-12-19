@@ -95,7 +95,7 @@ const ARCHIVE_USTAR: u64 = 12;
 const ARCHIVE_ABSENT: u64 = 15;
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_CUT: u64 = 18;
-/// S09 O13 N38: simulated READ, WRITE and FLUSH errors across three ranges.
+/// S09 O13 N38: READ timeout and simulated READ, WRITE and FLUSH errors.
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_LATCH: u64 = 31;
 /// S09 O13 N38 slice 2 (f): syscall 0x44 on test-scripted kernel latch
@@ -1429,11 +1429,24 @@ fn portal(app: &mut App, case: u64) {
             // N38(i) control: the same invalid pointer fails usercopy before
             // the entry is latched, without publishing a device request.
             check(write_with_invalid_input(device, 3) == -3, 899);
-            // (a) A device-1 WRITE answered Ok.
+            // (k) Wait for a real READ timeout without polling its ticket.
+            // The WRITE must be transiently refused while reset is in progress.
+            let ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(1104));
+            app.wait_gate(3);
+            check(
+                native::block_write(device, 1, &written) == Err(Kernel(-8)),
+                1105,
+            );
+            app.wait_gate(4);
+            let mut back = [0; 128];
+            check(
+                native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT) == Err(Kernel(-13)),
+                1106,
+            );
+            // (a, k) After the reset and poll, the same WRITE succeeds.
             check(disk.write(1, &written).is_ok(), 882);
             // (g) A failed READ must leave the range writable after reset.
             let ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(897));
-            let mut back = [0; 128];
             check(
                 native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT) == Err(Kernel(-12)),
                 898,

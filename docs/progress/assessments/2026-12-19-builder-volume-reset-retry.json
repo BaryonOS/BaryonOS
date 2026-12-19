@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "76f6273b3aaf0c6b0d737254e48030d2d09a9dbf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-reset-retry",
+  "task": "S09 / #528 \u2014 verify the N38(k) reset and retry sequence",
+  "previous_score": 49,
+  "summary": "The test-only archive range refuses a write while a timed-out read awaits reset. TCG and KVM reached 500 ticks before the timeout, with no pending writes or polls before reset acknowledgement, then reported the read timeout and admitted the same write once. The native M6e gate passed all 47 stages and the mutation runner caught 103 of 103. Remaining N38 cases, user backup workflows and acceptance are open. No score change."
+}

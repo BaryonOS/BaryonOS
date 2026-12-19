@@ -66,6 +66,8 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
+# N7 reboots the identical restore binary against a damaged copy of entry 2.
+FEATURE["dest-corrupt"] = FEATURE["dest-restore"]
 FEATURE["archive-disk-clock"] = "test-volume-archive-disk-clock"
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
@@ -107,6 +109,8 @@ RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
        # domain-0 ingress) is refused by the reach check at the manifest,
        # before any process runs, so neither disk changes.
        "dest-export-red": ("VOLUME:FAIL:DEST_ESCAPE",),
+       "dest-corrupt": ("VOLUME:DEST:PORTAL_FAILURE:00000000000000000718",  # Verify(Corrupt)
+                        "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT"),
        # The real SEAL verifier (2.3): the portal uploads the export stage's
        # archive with its first byte flipped, so the digest of the appended
        # bytes matches and only the verifier refuses; SEAL answers Corrupt (the
@@ -127,6 +131,7 @@ ALLOWED_PARENTS = frozenset({
     ("dest-export-badseal", "archive-export"),
     # dest-export-2: a second export into the destination dest-export left.
     ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
+    ("dest-corrupt", "dest-export-2"),
     ("archive-disk-restore", "archive-disk-export"),
     ("archive-disk-wrong", "archive-disk-export"),
     ("archive-disk-cut", "archive-disk-export"),
@@ -168,9 +173,9 @@ CONFLICT_OBJECTS = {3: ("Bezet", 77), 6: ("Herstart", 33)}
 # l2-restore-cut: a power cut inside that restore; recover-l2-cut: its cold read-only boot.
 L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 L2_SOURCE_LOSS = ("l2-restore", "l2-corrupt", "l2-restore-cut")
-SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore")
+SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore", "dest-corrupt")
 DISK_CASES = ("archive-disk-export", "archive-disk-restore", "archive-disk-absent", "archive-disk-small",
-              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES, "dest-restore")
+              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES, "dest-restore", "dest-corrupt")
 DISK1_READ_ONLY = ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify",
                    "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut", "k5")
 DISK1_SECTORS, SMALL_DISK_SECTORS = 2048, FULL_SECTORS + 8
@@ -242,10 +247,16 @@ L2_CUT_COMMITS = 6
 L2_CUT_TORN = 4
 # N38 case 31: the archive grant spans [0,5), [5,6) and [6,end).
 # Only the first range sees WRITEs before the sectorless FLUSH error.
-# Sector 1 succeeds, sector 2 may land despite the injected error.
+# Sector 1 succeeds on retry after reset, sector 2 may land despite the injected error.
+LATCH_READ_TIMEOUT = 500  # TIMEOUT in kernel/src/m2/m3/volume.rs, 100 Hz ticks.
 LATCH_WRITTEN, LATCH_REFUSED = b"\xa5" * SECTOR, b"\x5a" * SECTOR
 LATCH_INJECTED = "VOLUME:FAULT_INJECTED:ARCHIVE_DISK_WRITE_ERROR"
 LATCH_EVIDENCE = {
+    # (k) The sector-1 WRITE got -8 during reset, with the READ's -13
+    # still pending. Only the identical retry after ACK and poll published.
+    "VOLUME:BROKER:TIMEOUTS:": 1, "VOLUME:LATCH:RESET_WRITE_LATCHED:": 0,
+    "VOLUME:LATCH:RESET_WRITES:": 0, "VOLUME:LATCH:RESET_POLLS:": 0,
+    "VOLUME:LATCH:READ_TIMEOUT_POLL:": 13, "VOLUME:LATCH:RETRY_WRITES:": 1,
     # (b) read at the injected completion, before any 0x41 poll of the device.
     "VOLUME:LATCH:LATCHED_AT_COMPLETION:": 1, "VOLUME:LATCH:POLLS_BEFORE_MARKER:": 0,
     "VOLUME:LATCH:INJECTED:": 1, "VOLUME:LATCH:ENTRIES:": 3, "VOLUME:LATCH:LATCHED:": 3,
@@ -256,9 +267,10 @@ LATCH_EVIDENCE = {
     "VOLUME:LATCH:REFUSALS:": 5, "VOLUME:LATCH:WRITES_AT_REFUSAL:": 2,
     "VOLUME:BROKER:ARCHIVE_DISK_WRITES:": 2, "VOLUME:ARCHIVE:WRITES:": 2,
     # (c, g) one successful READ and FLUSH after the WRITE error, then
-    # the failed FLUSH. The first READ failed before the WRITE error.
+    # the failed FLUSH. A timeout and a separate READ error precede the WRITE error.
     "VOLUME:LATCH:ARCHIVE_READS_AFTER:": 1, "VOLUME:LATCH:ARCHIVE_FLUSHES_AFTER:": 2,
-    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 2, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 2,
+    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 3, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 2,
+    "VOLUME:ARCHIVE:READS:": 3,
     "VOLUME:ARCHIVE:DEVICE:": 1, "VOLUME:ARCHIVE:DISK_FOUND:": 1, "VOLUME:ARCHIVE:DISK_OFFLINE:": 0,
 }
 # S09 O13 N38 slice 2, case (f) (M6e PLAN stage o13-latch-0x44): syscall 0x44 on the
@@ -534,6 +546,11 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         args += ["-drive", drive, "-device", device]
     if case in SOURCE_LOSS:
         check_source_loss(before_bytes, args, parent_dir, info, ROOT)
+        if case == "dest-corrupt":
+            original = bytearray(archive_image.read_bytes())
+            original[archive_flip] ^= 1
+            if hashlib.sha256(original).hexdigest() != last.get("archive_after_sha256"):
+                raise ValueError("damage differs from the single recorded flip")
         if case == "dest-restore" and archive_before != last.get("archive_after_sha256"):
             raise ValueError("the restore disk differs from the verified second export")
     started = datetime.now(timezone.utc).isoformat()
@@ -564,7 +581,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         if case in RED:
             evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes(),
                                                        archive_reference)
-            if case in ("dest-export-red", "dest-export-badseal") and after != before:
+            if case in ("dest-export-red", "dest-export-badseal", "dest-corrupt") and after != before:
                 raise ValueError("red control: disk 0 changed")
             report["red_control"] = True
         else:
@@ -672,7 +689,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
 
 
 def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) -> dict:
-    """Check the three simulated errors in order and all admitted disk writes."""
+    """Check the READ timeout, three simulated errors and all admitted disk writes."""
     lines = stdout.splitlines()
     if lines.count(LATCH_INJECTED) != 1:
         raise ValueError("the WRITE device error was not injected exactly once")
@@ -687,10 +704,16 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
     at = lines.index(LATCH_INJECTED)
     if lines[at + 1:at + 3] != [marker("LATCHED_AT_COMPLETION"), marker("POLLS_BEFORE_MARKER")]:
         raise ValueError("the latch marker does not follow the injected completion")
-    order = [marker("READ_ERROR_LATCHED"), LATCH_INJECTED, marker("BEFORE_FLUSH_ERROR"),
+    elapsed = evidence.get("VOLUME:LATCH:READ_TIMEOUT_TICKS:", 0)
+    if elapsed < LATCH_READ_TIMEOUT:
+        raise ValueError("the archive READ did not reach its timeout")
+    order = [f"VOLUME:LATCH:READ_TIMEOUT_TICKS:{elapsed:020d}",
+             marker("RESET_WRITE_LATCHED"), marker("RESET_WRITES"), marker("RESET_POLLS"),
+             "VOLUME:LATCH:RESET_ACK", marker("READ_TIMEOUT_POLL"), marker("RETRY_WRITES"),
+             marker("READ_ERROR_LATCHED"), LATCH_INJECTED, marker("BEFORE_FLUSH_ERROR"),
              marker("FLUSH_ERROR_LATCHED"), "VOLUME:READY"]
     if [line for line in lines if line in order] != order:
-        raise ValueError("the READ and FLUSH errors must bracket the WRITE error before READY")
+        raise ValueError("missing or reordered timeout, reset, retry or error evidence before READY")
     # (e) the service's device-0 WRITEs after the latch were admitted.
     if evidence.get("VOLUME:LATCH:VOLUME_WRITES_AFTER:", 0) < 1:
         raise ValueError("no device-0 WRITE after the latch")
@@ -705,6 +728,7 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
     if changed != [1] or LATCH_REFUSED in disk1_after:
         raise ValueError(f"device 1 changed outside the admitted WRITEs: sectors {changed[:8]}")
     return {"latch": {label: evidence[label] for label in LATCH_EVIDENCE},
+            "read_timeout_ticks": elapsed,
             "volume_writes_after_latch": evidence["VOLUME:LATCH:VOLUME_WRITES_AFTER:"],
             "injected_sector_stored": sector(disk1_after, 2) == LATCH_WRITTEN}
 
@@ -770,7 +794,7 @@ def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes
         if problems:
             raise ValueError("red control: " + "; ".join(problems))
     elif disk1_after != disk1_before:
-        raise ValueError("red control: disk 1 changed although the dialog stops before FORMAT")
+        raise ValueError("red control: disk 1 changed unexpectedly")
     return {"red": list(RED[case])}
 
 
@@ -835,8 +859,15 @@ def prepare_disks(case: str, parent_dir: Path, volume_dir: Path, info: dict):
         # Source loss: a fresh empty disk 0 and only the parent's disk 1.
         info = volume_disk.create_image(volume_dir / "volume.img", "empty")
         disk1 = (parent_dir / "archive.img").read_bytes()
-        if case == "l2-corrupt":
+        if case == "dest-corrupt":
+            catalog = dest_format_check.restore_catalog(parent_dir / "archive.img")
+            entry = catalog["entries"][1]
+            archive_flip = (dest_format_check.SCOPE_FIRST + entry["first"]) * SECTOR
+            # Verify the original before damaging the header, never the catalog or trailer.
+            volume_archive.parse(disk1[archive_flip:archive_flip + entry["length"]])
+        elif case == "l2-corrupt":
             archive_flip = flip_v2(disk_archive(disk1))
+        if archive_flip is not None:
             damaged = bytearray(disk1)
             damaged[archive_flip] ^= 0x01
             disk1 = bytes(damaged)

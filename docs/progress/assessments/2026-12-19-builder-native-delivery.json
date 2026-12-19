@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "487090374687fb18e5a6d0a52086cbe6dbb11f5f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/refresh-native-delivery",
+  "task": "Reconcile native backup tests, packaged settings and search evidence with delivery records",
+  "criteria": [
+    "S09",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "The protected M6e test profile now restores a second export without the source. The packaged desktop verifies persisted controls and a body-only search. These results leave product backup, session authority, indexed search and assistive output open. No formal acceptance or score change."
+}
