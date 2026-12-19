@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "6310df9cbe085ab48542f9412035dedc58dc9af8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/s09-dest-full",
+  "task": "Exercise the R6 N15 backup destination capacity boundary and cold verification",
+  "criteria": [
+    "S09"
+  ],
+  "previous_score": 49,
+  "summary": "A native TEST export received Full (-17) on APPEND before SEAL. The two catalog copies and all eleven existing entries remained intact. The host prepared nine of those entries from two native exports. The next boot verified entry 2 on the same resulting disk without portal access to the attached source. Both stages returned raw 33. The 52-stage QEMU gate passed and the broader suite caught 103 mutants. Independent technical AI review covered this delta and the targeted runs. This does not establish a product backup workflow, power loss recovery, independent human audit or activation. No score change."
+}
