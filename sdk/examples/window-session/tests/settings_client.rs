@@ -172,6 +172,28 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
 }
 
 #[test]
+fn an_expired_get_is_never_dispatched_after_a_delayed_turn() {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    // The first event-loop turn runs after the boot request expired.
+    assert!(shell.settings_tick(TIMEOUT));
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id), (proto::OP_GET, 2));
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert!(!shell.reduced_motion);
+
+    // A resync after a lost SET also expires before dispatch. Keep the record.
+    click_theme(&mut shell);
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(TIMEOUT * 2));
+    assert!(shell.settings_tick(TIMEOUT * 3));
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+#[test]
 fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
     // The service answers only after the volume mounts: the first GET expires,
     // its late answer is ignored, and the retry loads the stored record.
