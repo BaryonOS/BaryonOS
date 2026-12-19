@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Mutation check for the S06 volume rules: every listed mutant must be caught.
 
-Each mutant removes or weakens exactly one rule in a scratch copy of the
-source tree (the working tree is never edited). The script first checks that
-the unmutated copy passes, then per mutant: the copy must still compile (a
+Each suite runs serially in its own scratch copy of the source tree. After
+both unmutated copies pass, Rust and Python can run concurrently. Each
+mutant removes or weakens one rule and must still compile (a
 mutant that does not build proves nothing and fails the run), and at least one
 test must fail. The report lists the command, exit status and failing tests
 of every run; only `passed: true` means every mutant was caught.
 """
 from __future__ import annotations
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -282,12 +284,37 @@ def test_inputs() -> dict[str, str]:
 
 
 def run(command: list[str], cwd: Path) -> dict:
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    env = os.environ.copy()
+    target = str(cwd / "target")
+    env.update(NOS_BUILD_DIR=str(cwd / "build"), NOS_TARGET_DIR=target,
+               CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target)
+    if env.get("DEST_REVERSE_OUT"):
+        env["DEST_REVERSE_OUT"] = str(cwd / "build" / "reverse")
+    result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
     output = result.stdout + result.stderr
     failed = sorted(set(re.findall(r"^test (\S+) \.\.\. FAILED", output, re.M))
                     | set(re.findall(r"^(?:FAIL|ERROR): (\S+)", output, re.M)))
     return {"command": command, "exit": result.returncode, "failed_tests": failed,
             "compile_error": "error[E" in output or "could not compile" in output}
+
+
+def check_suite(name: str, command: list[str], tree: Path) -> dict[int, dict]:
+    results = {}
+    for index, (ident, relative, text, replacement, suite) in enumerate(MUTANTS):
+        if suite != name:
+            continue
+        path = tree / relative
+        original = path.read_text(encoding="utf-8")
+        if original.count(text) != 1:
+            raise SystemExit(f"{ident}: text occurs {original.count(text)} times in {relative}")
+        try:
+            path.write_text(original.replace(text, replacement), encoding="utf-8")
+            outcome = run(command, tree)
+        finally:
+            path.write_text(original, encoding="utf-8")
+        caught = outcome["exit"] != 0 and not outcome["compile_error"] and bool(outcome["failed_tests"])
+        results[index] = {"id": ident, "file": relative, "suite": suite, "caught": caught, **outcome}
+    return results
 
 
 def main() -> int:
@@ -299,30 +326,27 @@ def main() -> int:
               "test_inputs": tests,
               "status": "running", "passed": False, "baseline": [], "mutants": []}
     with tempfile.TemporaryDirectory(prefix="volume-mutants-") as scratch:
-        copy = Path(scratch) / "tree"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "target", "build", "__pycache__"))
         suites = {"rust": RUST, "python": PYTHON}
+        trees = {name: Path(scratch) / name for name in suites}
+        shutil.copytree(ROOT, trees["rust"], ignore=shutil.ignore_patterns(".git", "target", "build", "__pycache__"))
+        shutil.copytree(trees["rust"], trees["python"])
         for name, command in suites.items():
-            baseline = run(command, copy)
+            baseline = run(command, trees[name])
             report["baseline"].append({"suite": name, **baseline})
             if baseline["exit"] != 0:
                 report["status"] = "failed"
                 save_json(args.output, report)
                 print(f"baseline {name} failed")
                 return 1
-        for ident, relative, text, replacement, suite in MUTANTS:
-            path = copy / relative
-            original = path.read_text(encoding="utf-8")
-            if original.count(text) != 1:
-                raise SystemExit(f"{ident}: text occurs {original.count(text)} times in {relative}")
-            path.write_text(original.replace(text, replacement), encoding="utf-8")
-            try:
-                outcome = run(suites[suite], copy)
-            finally:
-                path.write_text(original, encoding="utf-8")
-            caught = outcome["exit"] != 0 and not outcome["compile_error"] and bool(outcome["failed_tests"])
-            report["mutants"].append({"id": ident, "file": relative, "suite": suite, "caught": caught, **outcome})
-            print(f"{ident}: {'caught' if caught else 'SURVIVED'} {outcome['failed_tests']}")
+        results = {}
+        with ThreadPoolExecutor(max_workers=len(suites)) as workers:
+            jobs = [workers.submit(check_suite, name, command, trees[name]) for name, command in suites.items()]
+            for job in jobs:
+                results.update(job.result())
+        # Index every expected result, including interleaved suites, in declaration order.
+        report["mutants"] = [results[i] for i in range(len(MUTANTS))]
+        for mutant in report["mutants"]:
+            print(f"{mutant['id']}: {'caught' if mutant['caught'] else 'SURVIVED'} {mutant['failed_tests']}")
     caught = all(m["caught"] for m in report["mutants"])
     report.update(status="completed", passed=caught and source_hash() == frozen and test_inputs() == tests)
     save_json(args.output, report)
