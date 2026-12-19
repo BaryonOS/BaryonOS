@@ -3,10 +3,6 @@
 version = 4
 
 [[package]]
-name = "capability-core"
-version = "0.1.0"
-
-[[package]]
 name = "catalog-core"
 version = "0.1.0"
 
@@ -22,7 +18,6 @@ dependencies = [
 name = "nieuw-os-net-client"
 version = "0.1.0"
 dependencies = [
- "capability-core",
  "nieuw-os-catalog-client",
  "nieuw-os-network-protocol",
  "nieuw-os-sdk-runtime",
