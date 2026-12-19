@@ -699,6 +699,8 @@ test-volume-dest-export-tail = ["test-volume-dest-export"]
 test-volume-dest-export-badseal = ["test-volume-dest-export"]
 # A second export into the destination dest-export left (no FORMAT); case 41.
 test-volume-dest-export-2 = ["test-volume-dest-export"]
+# Restore sealed entry 2 to an empty volume, with no destination WRITE.
+test-volume-dest-restore = ["test-volume-dest-export"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

@@ -48,11 +48,12 @@ class DestServiceFeatureGate(unittest.TestCase):
         # Each further export stage builds only its own ring-3 variant.
         for profile, stage in (("test-volume-dest-export-tail", "tail"),
                                ("test-volume-dest-export-badseal", "badseal"),
-                               ("test-volume-dest-export-2", "second")):
+                               ("test-volume-dest-export-2", "second"),
+                               ("test-volume-dest-restore", "restore")):
             self.assertEqual(build.dest_example_features(profile), base + ",export-test,export-" + stage)
 
     def test_dest_profiles_get_the_fixed_id(self):
-        for profile in ("test-volume-dest-format", "test-volume-dest-export-2"):
+        for profile in ("test-volume-dest-format", "test-volume-dest-export-2", "test-volume-dest-restore"):
             self.assertEqual(build.dest_service_features(profile), ("test-dest-id",))
 
     def test_every_other_profile_is_refused(self):
@@ -64,13 +65,15 @@ class DestServiceFeatureGate(unittest.TestCase):
 
     def test_feature_is_off_by_default(self):
         manifest = (CRATE / "Cargo.toml").read_text(encoding="utf-8")
-        self.assertIn("test-dest-id = []", manifest)
+        self.assertIn('test-dest-id = ["dep:volume-core"]', manifest)
+        self.assertRegex(manifest, r"(?m)^volume-core = .*optional = true")
         self.assertNotRegex(manifest, r"(?m)^default\s*=")
 
     def test_dialog_exists_only_with_the_fixed_id(self):
         # B's D3: the test-only dialog driver is gated like test-dest-id.
         lib = (CRATE / "src/lib.rs").read_text(encoding="utf-8")
         self.assertIn('#[cfg(feature = "test-dest-id")]\npub mod dialog;', lib)
+        self.assertIn('#[cfg(feature = "test-dest-id")]\npub mod restore;', lib)
 
     def test_dest_dialog_elf_reaches_only_a_dest_kernel(self):
         # B's D3 on #821: the same gate as test-dest-id, in both env sources.

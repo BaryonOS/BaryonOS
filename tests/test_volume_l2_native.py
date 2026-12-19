@@ -614,7 +614,7 @@ class Extraction(unittest.TestCase):
 class Preparation(unittest.TestCase):
     """Spec section 4: one explicit branch per case; 6.8 source loss."""
 
-    def test_every_l2_case_has_its_preparation(self):
+    def test_l2_and_destination_restore_preparation(self):
         fixture = Fixture()
         with tempfile.TemporaryDirectory() as tmp:
             parent = Path(tmp) / "parent"
@@ -624,16 +624,17 @@ class Preparation(unittest.TestCase):
             info = {"identity": "p" * 32}
             (parent / "volume.json").write_text(json.dumps(info))
             results = {}
-            for case in rv.L2_CASES:
+            for case in (*rv.L2_CASES, "dest-restore"):
                 target = Path(tmp) / case
                 target.mkdir()
                 results[case] = (target, *rv.prepare_disks(case, parent, target, info))
             target, _, disk1, reference, flip = results["l2-export"]
             self.assertEqual((target / "volume.img").read_bytes(), rv.outside_archive(fixture.before))
             self.assertEqual((disk1, reference, flip), (rv.disk1_image(rv.DISK1_SECTORS), None, None))
-            for case in rv.L2_SOURCE_LOSS:
+            for case in (*rv.L2_SOURCE_LOSS, "dest-restore"):
                 target, new, disk1, _, flip = results[case]
                 self.assertEqual((target / "volume.img").read_bytes(), vd.empty_image_bytes())
+                self.assertEqual((target / "archive.img").read_bytes(), disk1)
                 self.assertEqual(flip, rv.flip_v2(fixture.archive_bytes) if case == "l2-corrupt" else None)
                 self.assertEqual(sum(a != b for a, b in zip(disk1, fixture.disk1)), case == "l2-corrupt")
                 args = ["-drive", "if=pflash,file=a", "-drive", "if=pflash,file=b", "-drive", "if=virtio,file=fat:e",
@@ -656,6 +657,30 @@ class Preparation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rv.prepare_disks("l2-unknown", parent, Path(tmp) / "l2-export", info)
 
+    def test_destination_restore_checks_v1_bytes_names_history_mask_and_disk0_canaries(self):
+        from test_volume_archive import encode as encode_v1
+        data = encode_v1([], [(2, b"Note", 0, 1, 0, 9, vd.fixture(2, 1, 100))])
+        state = destination_state(dict(objects={}, collections={}, generation=2, clocks=[2, 0]))
+        state["objects"][2] = oracle_object(2, 2, 1, 2, 0, 0, 1, True, [(1, "Note", 100, 1)])
+        image = volume_image(state)
+
+        def check(after, mask=4):
+            return rv.check_restored("dest-restore", data, after, {"DEST:RESTORE:RESTORED=": mask})
+
+        self.assertEqual(check(image)["objects"][2]["revision"], 2)
+        with self.assertRaisesRegex(ValueError, "slot mask"):
+            check(image, 2)
+        damaged = bytearray(image)
+        damaged[rv.ARCHIVE_SPAN.start] ^= 1
+        with self.assertRaisesRegex(ValueError, "outside the granted scope"):
+            check(damaged)
+        version = state["objects"][2]["versions"][0]
+        for versions in ([dict(version, name="Other")], [dict(version, content=b"x" * 100)],
+                         [dict(version, revision=2), version]):
+            state["objects"][2]["versions"] = versions
+            with self.assertRaisesRegex(ValueError, "restored object"):
+                check(volume_image(state))
+
     def test_l2_case_never_reaches_the_v1_fall_through(self):
         for case in rv.L2_CASES:
             with self.assertRaisesRegex(ValueError, "v1 restore check"):
@@ -672,21 +697,22 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 46)
-        self.assertEqual(plan[-14:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        self.assertEqual(len(plan), 47)
+        self.assertEqual(plan[-15:], [("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
                                       ("dest-format", None), ("dest-format-red", None),
                                       ("dest-format-revoke", None), ("dest-format-closed", None),
                                       ("dest-grant-once", None), ("dest-grant-once-red", None),
                                       ("dest-export", "archive-export"), ("dest-export-red", None),
                                       ("dest-export-tail", "archive-export"),
                                       ("dest-export-badseal", "archive-export"),
-                                      ("dest-export-2", "dest-export")])
-        self.assertEqual(plan[-20:-14], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
+                                      ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2")])
+        self.assertEqual(plan[-21:-15], [("l2-export", "archive-export"), ("l2-restore", "l2-export"),
                                      ("l2-corrupt", "l2-export"), ("l2-used", "l2-restore"),
                                      ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut")])
         directory, writer = {}, {}
         for number, (case, parent) in enumerate(plan):
             if parent is not None:
+                self.assertIn((case, parent), rv.ALLOWED_PARENTS)
                 self.assertEqual(writer[directory[parent]], parent, f"stage {number} {case}")
             where = number if rv.new_directory(case) else directory[parent]
             directory[case] = writer_key = where
@@ -694,6 +720,10 @@ class Plan(unittest.TestCase):
 
     def test_tables(self):
         import build
+        self.assertEqual(rv.FEATURE["dest-restore"], "test-volume-dest-restore")
+        self.assertIn("dest-restore", rv.SOURCE_LOSS)
+        self.assertNotIn("dest-restore", rv.DISK1_READ_ONLY)  # The mount FLUSH must reach device 1.
+        self.assertIn("DEST:CASE:dest-restore:PASS", rv.expected_markers("dest-restore"))
         self.assertEqual(build.VOLUME_L2_CASES, rv.L2_CASES)
         groups = (build.VOLUME_L2_CASES, build.VOLUME_ARCHIVE_CASES, rv.INSTALL_CASES, build.VOLUME_SETTINGS_CASES)
         for i, first in enumerate(groups):

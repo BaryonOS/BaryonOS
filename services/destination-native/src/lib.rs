@@ -1,10 +1,7 @@
 //! Native pieces of the S09 destination service (route step R5,
 //! `docs/implementation/S09-R5-DEST-FORMAT.md`).
 //!
-//! This step holds only the host-testable parts: the FORMAT evidence lines and
-//! the `test-dest-id` entropy source. The ring-3 entry around
-//! `destination_core::service` follows with the kernel grants (note section
-//! 10, step 4).
+//! FORMAT evidence and the host-testable dialog, export and restore adapters.
 //!
 //! Without `test-dest-id` this crate provides no [`Entropy`] at all, so a
 //! FORMAT cannot be built against it: there is no zero or fixed fallback ID.
@@ -15,6 +12,8 @@
 pub mod dialog;
 #[cfg(feature = "test-dest-id")]
 pub mod export;
+#[cfg(feature = "test-dest-id")]
+pub mod restore;
 
 use core::fmt::{self, Write};
 use destination_core::catalog::Catalog;
