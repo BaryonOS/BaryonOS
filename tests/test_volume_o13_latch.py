@@ -21,10 +21,13 @@ def transcript(values: dict[str, int] | None = None, *, injected: bool = True) -
     evidence = dict(rv.LATCH_EVIDENCE, **{"VOLUME:LATCH:VOLUME_WRITES_AFTER:": 36})
     evidence.update(values or {})
     marker = ["VOLUME:MANIFEST:PASS"]
+    marker.append(f"VOLUME:LATCH:READ_ERROR_LATCHED:{evidence.pop('VOLUME:LATCH:READ_ERROR_LATCHED:'):020d}")
     if injected:
         marker.append(rv.LATCH_INJECTED)
     marker += [f"{label}{evidence.pop(label):020d}" for label in
                ("VOLUME:LATCH:LATCHED_AT_COMPLETION:", "VOLUME:LATCH:POLLS_BEFORE_MARKER:")]
+    marker.append(f"VOLUME:LATCH:BEFORE_FLUSH_ERROR:{evidence.pop('VOLUME:LATCH:BEFORE_FLUSH_ERROR:'):020d}")
+    marker.append(f"VOLUME:LATCH:FLUSH_ERROR_LATCHED:{evidence.pop('VOLUME:LATCH:FLUSH_ERROR_LATCHED:'):020d}")
     marker.append("VOLUME:READY")
     marker += [f"{label}{value:020d}" for label, value in evidence.items()]
     marker.append("VOLUME:CASE:O13_LATCH:PASS")
@@ -78,6 +81,39 @@ class LatchOracle(unittest.TestCase):
             with self.subTest(label=label), self.assertRaisesRegex(ValueError, label):
                 check(transcript({label: value}))
 
+    def test_read_error_must_leave_all_ranges_open_and_flush_error_must_fence_them_all(self):
+        for label, value in (("VOLUME:LATCH:READ_ERROR_LATCHED:", 1),
+                             ("VOLUME:LATCH:BEFORE_FLUSH_ERROR:", 3),
+                             ("VOLUME:LATCH:FLUSH_ERROR_LATCHED:", 2),
+                             ("VOLUME:LATCH:LATCHED:", 2), ("VOLUME:LATCH:REFUSALS:", 4),
+                             ("VOLUME:BROKER:ARCHIVE_DISK_READS:", 1),
+                             ("VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:", 1)):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, label):
+                check(transcript({label: value}))
+
+    def test_truncated_snapshot_cannot_borrow_its_value_from_after_ready(self):
+        lines = transcript().splitlines()
+        for i, line in enumerate(lines[:lines.index("VOLUME:READY")]):
+            if line.startswith("VOLUME:LATCH:"):
+                altered = lines.copy()
+                altered[i] = line[:-1]
+                altered.append(line)
+                with self.subTest(line=line), self.assertRaises(ValueError):
+                    check("\n".join(altered))
+
+    def test_missing_ready_reports_the_ordering_failure(self):
+        with self.assertRaisesRegex(ValueError, "before READY"):
+            check(transcript().replace("VOLUME:READY\n", ""))
+
+    def test_error_snapshots_must_bracket_the_write_error_before_ready(self):
+        lines = transcript().splitlines()
+        for label in ("VOLUME:LATCH:READ_ERROR_LATCHED:", "VOLUME:LATCH:FLUSH_ERROR_LATCHED:"):
+            index = next(i for i, line in enumerate(lines) if line.startswith(label))
+            late = lines.copy()
+            late.append(late.pop(index))
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                check("\n".join(late))
+
     def test_no_device0_write_after_the_latch_is_refused(self):
         with self.assertRaisesRegex(ValueError, "device-0 WRITE"):
             check(transcript({"VOLUME:LATCH:VOLUME_WRITES_AFTER:": 0}))
@@ -85,7 +121,7 @@ class LatchOracle(unittest.TestCase):
     def test_disk1_bytes(self):
         with self.assertRaisesRegex(ValueError, "answered Ok"):
             check(transcript(), disks({1: rv.disk1_image(2)[SECTOR:]}))
-        for sector in (3, 4, 9):
+        for sector in (3, 4, 5, 6, 9):
             with self.subTest(sector=sector), self.assertRaisesRegex(ValueError, "outside the admitted"):
                 check(transcript(), disks({sector: rv.LATCH_REFUSED}))
 

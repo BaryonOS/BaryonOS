@@ -95,9 +95,7 @@ const ARCHIVE_USTAR: u64 = 12;
 const ARCHIVE_ABSENT: u64 = 15;
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_CUT: u64 = 18;
-/// S09 O13 N38 slice 1 (a, b, c, e): the portal's whole device-1 scope is one
-/// kernel write-latch entry, and the kernel turns the completion of the second
-/// device-1 WRITE into a device error (labelled, simulated fault).
+/// S09 O13 N38: simulated READ, WRITE and FLUSH errors across three ranges.
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_LATCH: u64 = 31;
 /// S09 O13 N38 slice 2 (f): syscall 0x44 on test-scripted kernel latch
@@ -1430,13 +1428,21 @@ fn portal(app: &mut App, case: u64) {
             let refused = [0x5a; SECTOR];
             // N38(i) control: the same invalid pointer fails usercopy before
             // the entry is latched, without publishing a device request.
-            check(write_with_invalid_input(device, 3) == -3, 895);
+            check(write_with_invalid_input(device, 3) == -3, 899);
             // (a) A device-1 WRITE answered Ok.
             check(disk.write(1, &written).is_ok(), 882);
+            // (g) A failed READ must leave the range writable after reset.
+            let ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(897));
+            let mut back = [0; 128];
+            check(
+                native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT) == Err(Kernel(-12)),
+                898,
+            );
             // (b) The kernel fails this WRITE's completion. Without any poll,
             // the next WRITE gets -8 while it is in flight and -5 once the
             // Policy latched the entry; only then is its ticket polled.
-            let ticket = native::block_write(device, 2, &written).unwrap_or_else(|_| fail(883));
+            let ticket =
+                submit(|| native::block_write(device, 2, &written)).unwrap_or_else(|_| fail(883));
             check(
                 submit(|| native::block_write(device, 3, &refused)) == Err(Kernel(-5)),
                 884,
@@ -1451,7 +1457,6 @@ fn portal(app: &mut App, case: u64) {
             // (c) READ and FLUSH stay admitted; -8 only while the reset runs.
             let ticket =
                 submit(|| native::block_read(device, 1, 0, 128)).unwrap_or_else(|_| fail(886));
-            let mut back = [0; 128];
             check(
                 native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT).is_ok(),
                 887,
@@ -1465,6 +1470,19 @@ fn portal(app: &mut App, case: u64) {
             check(
                 native::block_write(device, 4, &refused) == Err(Kernel(-5)),
                 891,
+            );
+            // (g) The second FLUSH fails. Both other ranges must refuse
+            // WRITEs even before we poll the failed FLUSH.
+            let ticket = native::block_flush(device).unwrap_or_else(|_| fail(1100));
+            for (sector, step) in [(5, 1101), (6, 1103)] {
+                check(
+                    submit(|| native::block_write(device, sector, &refused)) == Err(Kernel(-5)),
+                    step,
+                );
+            }
+            check(
+                native::block_wait(device, ticket, &mut [], disk::POLL_LIMIT) == Err(Kernel(-16)),
+                1102,
             );
             // (e) A device-0 WRITE (one service commit) is admitted.
             app.write(0, 0, b"Na", 1, 892);

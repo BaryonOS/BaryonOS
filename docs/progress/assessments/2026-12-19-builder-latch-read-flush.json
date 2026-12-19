@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "6781ff8c26d34ccd979032a9b454fb10d5893c0b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/latch-read-flush",
+  "task": "S09 O13 N38(g) / #528: native simulated READ and FLUSH I/O errors across three archive ranges.",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Native case 31 on TCG and KVM observed zero latched ranges after READ failure, one after WRITE failure and before the failed FLUSH, then three. Three isolated counterfactuals were rejected. The volume gate passed 46 stages and caught 103 mutants. Timeout, malformed completion, other N38 cases, physical faults and S09 acceptance remain open."
+}
