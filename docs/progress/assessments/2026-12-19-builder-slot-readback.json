@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "79a0508e181451ea520bb22effa09f8dd7cc51c5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/n04-verified-slot",
+  "task": "Verify the entire permission slot after flush and before anchor advance",
+  "criteria": [
+    "N04"
+  ],
+  "previous_score": 49,
+  "summary": "The two-slot model now checks every written byte after flush and reads durable candidates only after the recovery flush. Host tests cover wrong buffer size, unreadable or damaged output, recovery after an interrupted write and corruption during recovery. The broker passed 63 unit tests and four doctests. Separate QEMU network-service regressions for normal operation, revocation, subgrants and helpers passed with raw exit 33 in each case. Those profiles do not exercise persistent permission storage. N04 remains open for production issuance, durable revocation and regrant across restarts with a protected anchor, joint fault tests and product acceptance. Score unchanged."
+}
