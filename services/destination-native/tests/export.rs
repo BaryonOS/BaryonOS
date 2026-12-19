@@ -77,6 +77,7 @@ struct Harness {
     disk: RamDisk,
     scratch: Box<[u8; MAX_LENGTH]>,
     calls: Vec<(u16, u64, u64)>,
+    timeout_on: Option<u16>,
 }
 
 impl Harness {
@@ -90,6 +91,7 @@ impl Harness {
             disk,
             scratch: Box::new([0; MAX_LENGTH]),
             calls: Vec::new(),
+            timeout_on: None,
         }
     }
 
@@ -132,6 +134,9 @@ impl Lane for Portal<'_> {
         self.harness
             .calls
             .push((h.operation, h.request_id, h.entry));
+        if self.harness.timeout_on == Some(h.operation) {
+            return Err(Status::Timeout);
+        }
         self.harness
             .handle(LANE as usize, self.sender, request)
             .ok_or(Status::Protocol)
@@ -630,6 +635,24 @@ fn verify_refuses_append_and_read_before_checking_only_the_selected_entry() {
         let info = h.handle(wire::CONTROL, DIALOG, &request).unwrap();
         assert!(restore::verify_info(&info, 3, SCOPE, GRANT));
         assert!(h.disk.log.is_empty());
+    }
+}
+
+#[test]
+fn verify_stops_on_probe_transport_failure() {
+    let probes = [(wire::APPEND, 1, ENTRY), (wire::READ, 1, ENTRY)];
+    for (index, &(operation, _, _)) in probes.iter().enumerate() {
+        let (mut h, _) = verify_fixture();
+        h.timeout_on = Some(operation);
+        let mut lane = Portal {
+            harness: &mut h,
+            sender: PORTAL,
+        };
+        assert_eq!(
+            restore::verify(&mut lane, GRANT, ENTRY),
+            Err(VerifyError::Destination(Status::Protocol))
+        );
+        assert_eq!(h.calls, probes[..=index]);
     }
 }
 

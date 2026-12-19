@@ -52,6 +52,7 @@ pub enum VerifyError {
 
 /// N3: neither refusal consumes ID 1. N7: only the service verifies the bytes.
 pub fn verify(lane: &mut impl Lane, epoch: u64, entry: u64) -> Result<Header, VerifyError> {
+    let protocol = VerifyError::Destination(Status::Protocol);
     let request = Header::new(wire::VERIFY, 1, epoch, entry);
     for (operation, error) in [
         (wire::APPEND, VerifyError::Append),
@@ -67,12 +68,12 @@ pub fn verify(lane: &mut impl Lane, epoch: u64, entry: u64) -> Result<Header, Ve
             probe.aux = 1;
             wire::encode(&probe, &[])
         };
-        if lane.call(&body) != Ok(wire::encode(&denied, &[])) {
+        let reply = lane.call(&body).map_err(|_| protocol)?;
+        if reply != wire::encode(&denied, &[]) {
             return Err(error);
         }
     }
 
-    let protocol = VerifyError::Destination(Status::Protocol);
     let body = lane
         .call(&wire::encode(&request, &[]))
         .map_err(|_| protocol)?;
