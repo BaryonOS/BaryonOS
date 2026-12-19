@@ -78,6 +78,14 @@ pub fn heap_grow(pages: u64) -> Result<crate::memory::OwnedHeapPages, Error> {
     crate::memory::decode_growth(call(4, [pages, 0, 0, 0, 0, 0])?, pages)
 }
 
+/// Grow a contiguous heap extent through bounded atomic calls, yielding between
+/// them. On failure, the error reports any prefix that remains mapped.
+pub fn heap_grow_chunked(
+    pages: u64,
+) -> Result<crate::memory::OwnedHeapPages, crate::memory::HeapGrowthError> {
+    crate::memory::grow_chunked(pages, heap_grow, yield_now)
+}
+
 pub fn yield_now() -> Result<(), Error> {
     zero_return(call(1, [0; 6]))
 }

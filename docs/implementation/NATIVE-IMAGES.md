@@ -273,9 +273,9 @@ means a build, not native success. Root later connects opt-in
 `native-system-images=[native-system,process-memory,fpu-context]`, ABI1.7,
 Sys3/Sys4 and only a boot-manifest slot 4 without additional capabilities.
 `_start` performs CLD+JMP and preserves the loader's SysV stack alignment.
-The guest itself requests 1024 fresh heap pages and transfers them exclusively
-to UserAllocator. Kernel/harness provide no heap, decoded pixels or successful
-reply.
+The guest itself requests 1024 fresh heap pages through 64-page atomic calls,
+yields between chunks, and transfers the resulting contiguous extent exclusively
+to UserAllocator. Kernel/harness provide no heap, decoded pixels or successful reply.
 
 | Startup offset | Native fact / expected parity |
 |---|---|

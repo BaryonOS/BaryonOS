@@ -10,17 +10,18 @@ use super::*;
 use kernel_core::{Error, USER_QUOTA};
 
 const INITIAL_PAGES: u64 = 16;
+const MAX_GROW_PAGES: usize = 64;
 const LIMIT: u64 = HEAP + USER_QUOTA as u64 * PAGE;
 const ENOMEM: i64 = -16; // -9 is the existing Closed error, never repurposed.
 
 struct Transaction {
-    frames: [u64; USER_QUOTA],
+    frames: [u64; MAX_GROW_PAGES],
     count: usize,
     kernel: MapPlan,
     user: MapPlan,
 }
 static mut TRANSACTION: Transaction = Transaction {
-    frames: [0; USER_QUOTA],
+    frames: [0; MAX_GROW_PAGES],
     count: 0,
     kernel: MapPlan::new(),
     user: MapPlan::new(),
@@ -84,6 +85,9 @@ fn grow(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
         .ok_or(-1)?;
     let end = base.checked_add(bytes).ok_or(-1)?;
     let pages = usize::try_from(a[0]).map_err(|_| -1)?;
+    if pages > MAX_GROW_PAGES {
+        return Err(-7);
+    }
     if end > LIMIT
         || p.count
             .checked_add(pages)

@@ -110,6 +110,10 @@ fn argument_errors() {
         check(raw_growth(args) == (-1, 0), 11);
         bump(ARG_DENIED, 1);
     }
+    check(
+        raw_growth([memory::MAX_HEAP_GROW_PAGES + 1, 0, 0, 0, 0, 0]) == (-7, 0),
+        12,
+    );
 }
 fn inspect_new(block: &memory::OwnedHeapPages, expected: u64) {
     check(block.base_address() == expected, 20);
@@ -217,11 +221,9 @@ fn collections(block: memory::OwnedHeapPages) {
         .unwrap_or_else(|_| fail(46));
     check(reclaim_attempts == 1, 47);
     check(
-        unsafe {
-            core::slice::from_raw_parts(retained.as_ptr(), retained_layout.size())
-        }
-        .iter()
-        .all(|byte| *byte == 0x5d),
+        unsafe { core::slice::from_raw_parts(retained.as_ptr(), retained_layout.size()) }
+            .iter()
+            .all(|byte| *byte == 0x5d),
         48,
     );
     check(
@@ -247,7 +249,7 @@ fn collections(block: memory::OwnedHeapPages) {
 }
 fn grow_checked(pages: u64) -> memory::OwnedHeapPages {
     let expected = support::word(SUFFIX_END);
-    let block = native::heap_grow(pages).unwrap_or_else(|_| fail(22));
+    let block = native::heap_grow_chunked(pages).unwrap_or_else(|_| fail(22));
     inspect_new(&block, expected);
     block
 }

@@ -196,7 +196,7 @@ fn run() -> ! {
     if support::word(32) != MAGIC {
         fail(2)
     }
-    let pages = native::heap_grow(HEAP_PAGES).unwrap_or_else(|_| fail(5));
+    let pages = native::heap_grow_chunked(HEAP_PAGES).unwrap_or_else(|_| fail(5));
     let arena =
         Arena::checked(pages.as_ptr(), pages.len_bytes() as usize).unwrap_or_else(|_| fail(6));
     // SAFETY: the SDK returns a fresh, private RW/NX extent owned by this
