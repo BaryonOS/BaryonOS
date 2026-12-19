@@ -320,6 +320,18 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
     return problems
 
 
+def restore_catalog(path: Path) -> dict:
+    """Require the two sealed entries left by dest-export-2."""
+    result = dd.analyse(path, SCOPE_SECTORS, SCOPE_FIRST)
+    catalog = result["catalog"]
+    if (result["state"] != "mounted" or catalog["destination_id"] != TEST_ID.hex()
+            or any(copy["sequence"] != 3 for copy in result["copies"])
+            or [entry["id"] for entry in catalog["entries"]] != [1, 2]
+            or any(not (entry["trailer_ok"] and entry["padding_zero"]) for entry in catalog["entries"])):
+        raise ValueError("destination does not hold the two sealed exports")
+    return catalog
+
+
 def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tuple[dict[str, int], bytes]:
     """R5: check the destination and return entry 2 for the independent v1 restore oracle."""
     if exit_code != 33:
@@ -329,13 +341,7 @@ def check_restore(stdout: str, exit_code: int, before: bytes, after: Path) -> tu
         raise ValueError(f"unexpected restore flags {flags}")
     if len(before) != DISK_SECTORS * dd.SECTOR or after.read_bytes() != before:
         raise ValueError("wrong size or changed destination during restore")
-    result = dd.analyse(after, SCOPE_SECTORS, SCOPE_FIRST)
-    catalog = result["catalog"]
-    if (result["state"] != "mounted" or catalog["destination_id"] != TEST_ID.hex()
-            or any(copy["sequence"] != 3 for copy in result["copies"])
-            or [entry["id"] for entry in catalog["entries"]] != [1, 2]
-            or any(not (entry["trailer_ok"] and entry["padding_zero"]) for entry in catalog["entries"])):
-        raise ValueError("destination does not hold the two sealed exports")
+    catalog = restore_catalog(after)
     data = dd.extent_bytes(after, catalog["entries"][1], SCOPE_FIRST)
     # Each READ fetches one sector and a second if the chunk straddles a sector boundary.
     chunks = -(-len(data) // WIRE_DATA)

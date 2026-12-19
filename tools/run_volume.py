@@ -66,6 +66,8 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
+# N7 reboots the identical restore binary against a damaged copy of entry 2.
+FEATURE["dest-corrupt"] = FEATURE["dest-restore"]
 FEATURE["archive-disk-clock"] = "test-volume-archive-disk-clock"
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
@@ -107,6 +109,8 @@ RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
        # domain-0 ingress) is refused by the reach check at the manifest,
        # before any process runs, so neither disk changes.
        "dest-export-red": ("VOLUME:FAIL:DEST_ESCAPE",),
+       "dest-corrupt": ("VOLUME:DEST:PORTAL_FAILURE:00000000000000000718",  # Verify(Corrupt)
+                        "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT"),
        # The real SEAL verifier (2.3): the portal uploads the export stage's
        # archive with its first byte flipped, so the digest of the appended
        # bytes matches and only the verifier refuses; SEAL answers Corrupt (the
@@ -127,6 +131,7 @@ ALLOWED_PARENTS = frozenset({
     ("dest-export-badseal", "archive-export"),
     # dest-export-2: a second export into the destination dest-export left.
     ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
+    ("dest-corrupt", "dest-export-2"),
     ("archive-disk-restore", "archive-disk-export"),
     ("archive-disk-wrong", "archive-disk-export"),
     ("archive-disk-cut", "archive-disk-export"),
@@ -168,9 +173,9 @@ CONFLICT_OBJECTS = {3: ("Bezet", 77), 6: ("Herstart", 33)}
 # l2-restore-cut: a power cut inside that restore; recover-l2-cut: its cold read-only boot.
 L2_CASES = ("l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut")
 L2_SOURCE_LOSS = ("l2-restore", "l2-corrupt", "l2-restore-cut")
-SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore")
+SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore", "dest-corrupt")
 DISK_CASES = ("archive-disk-export", "archive-disk-restore", "archive-disk-absent", "archive-disk-small",
-              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES, "dest-restore")
+              "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES, "dest-restore", "dest-corrupt")
 DISK1_READ_ONLY = ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify",
                    "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut", "k5")
 DISK1_SECTORS, SMALL_DISK_SECTORS = 2048, FULL_SECTORS + 8
@@ -541,6 +546,11 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         args += ["-drive", drive, "-device", device]
     if case in SOURCE_LOSS:
         check_source_loss(before_bytes, args, parent_dir, info, ROOT)
+        if case == "dest-corrupt":
+            original = bytearray(archive_image.read_bytes())
+            original[archive_flip] ^= 1
+            if hashlib.sha256(original).hexdigest() != last.get("archive_after_sha256"):
+                raise ValueError("damage differs from the single recorded flip")
         if case == "dest-restore" and archive_before != last.get("archive_after_sha256"):
             raise ValueError("the restore disk differs from the verified second export")
     started = datetime.now(timezone.utc).isoformat()
@@ -571,7 +581,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         if case in RED:
             evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes(),
                                                        archive_reference)
-            if case in ("dest-export-red", "dest-export-badseal") and after != before:
+            if case in ("dest-export-red", "dest-export-badseal", "dest-corrupt") and after != before:
                 raise ValueError("red control: disk 0 changed")
             report["red_control"] = True
         else:
@@ -784,7 +794,7 @@ def check_red(case: str, rc: int, timed_out: bool, out: str, disk1_before: bytes
         if problems:
             raise ValueError("red control: " + "; ".join(problems))
     elif disk1_after != disk1_before:
-        raise ValueError("red control: disk 1 changed although the dialog stops before FORMAT")
+        raise ValueError("red control: disk 1 changed unexpectedly")
     return {"red": list(RED[case])}
 
 
@@ -849,8 +859,15 @@ def prepare_disks(case: str, parent_dir: Path, volume_dir: Path, info: dict):
         # Source loss: a fresh empty disk 0 and only the parent's disk 1.
         info = volume_disk.create_image(volume_dir / "volume.img", "empty")
         disk1 = (parent_dir / "archive.img").read_bytes()
-        if case == "l2-corrupt":
+        if case == "dest-corrupt":
+            catalog = dest_format_check.restore_catalog(parent_dir / "archive.img")
+            entry = catalog["entries"][1]
+            archive_flip = (dest_format_check.SCOPE_FIRST + entry["first"]) * SECTOR
+            # Verify the original before damaging the header, never the catalog or trailer.
+            volume_archive.parse(disk1[archive_flip:archive_flip + entry["length"]])
+        elif case == "l2-corrupt":
             archive_flip = flip_v2(disk_archive(disk1))
+        if archive_flip is not None:
             damaged = bytearray(disk1)
             damaged[archive_flip] ^= 0x01
             disk1 = bytes(damaged)
