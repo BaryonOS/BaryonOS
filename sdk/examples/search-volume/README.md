@@ -2,7 +2,8 @@
 
 This `no_std` library drives `sdk/search-index` from replies of
 `volume_core::client::Client`. It indexes the names and collection labels of
-the caller's own volume domain. The library evidence level is host tests.
+the caller's own volume domain. The native app also queries document content
+directly through the volume client's read-only SEARCH operation (24).
 Step S2 adds the native `search-app` binary (`src/main.rs`). Step S3 runs it
 as kernel case 37 in one local QEMU boot (`tools/run_search.py`).
 
@@ -52,8 +53,12 @@ decision m5). The app does the following:
 
 1. Probes the block device with its own endpoint handle and with a forged
    handle. Both must be refused, as in the settings app.
-2. Sends a raw STAT and a raw LIST for the other domain on the bare `Client`.
-   The service must refuse both with `Access`.
+2. Writes an `Itinerary` document in slot 3 of its domain. SEARCH finds
+   `LIGHTHOUSE` or `WATERFALL` in the body alone, with one hit at revision 1.
+   The app reads that hit, deletes it and checks that the old hit now gives
+   `Stale` on READ and the query returns zero results. Searching for the
+   other domain's word locally must also succeed with zero hits. The service
+   must refuse STAT, LIST and SEARCH targeting the other domain with `Access`.
 3. Creates collection 1 `Projects` and three objects named
    `<token> notes|draft|budget`, where the token is `alpha` (domain 0) or
    `beta` (domain 1). Each object holds 16 bytes of volume fixture content.
@@ -78,21 +83,21 @@ The app reports these startup words:
 | Word | Content |
 |---|---|
 | 400 | Own-token hits, which equals the live documents |
-| 448 | Chained digest over the fixed query set (`tools/run_search.py` `queries`) |
+| 448 | Chained digest over the reopened bytes followed by the fixed index query set (`tools/run_search.py` `queries`) |
 | 480 | Own-token hits |
 | 488 | Other-token hits |
-| 496 | Negative-check mask (`0xfff` when complete) |
+| 496 | Negative-check mask (`0xffff` when complete) |
 | 240, 40 | Failing step and status, as in the settings app |
 
 `tools/run_search.py` recomputes words 400–488 from the after-image with
 `tests/test_search_oracle.py`. It also requires the following:
 
 - the full marker chain and a raw exit of 33;
-- the exact scripted volume state;
+- the exact scripted volume state, including each deleted itinerary's retained name, revision and bytes;
 - the complete mask;
-- at least 48 requests per slot;
-- exactly 6 `SERVICE:REJECTED`: per slot the foreign STAT and LIST and the
-  stale-revision RENAME.
+- at least 75 requests per slot;
+- exactly 10 `SERVICE:REJECTED` across both slots. Each slot issues foreign
+  STAT, LIST and SEARCH requests and stale READ and RENAME requests.
 
 `src/main.rs` reuses `../volume-docs/src/support.rs` through `#[path]`; that
 file is byte-identical to the settings-volume copy. `build.py` and `linker.ld`
@@ -130,4 +135,6 @@ through this file.
 - The generation is the sum of the object and collection revisions in the
   domain. The adapter never sends PURGE. If a revision could ever decrease,
   rebuilds would return `StaleGeneration` until a reboot.
-- There are no content tokens, no persistence, no native revocation and no UI.
+- SEARCH scans committed data. The local index stores no content tokens.
+  This case covers one boot and excludes persistent indexing, native
+  revocation and UI interaction.

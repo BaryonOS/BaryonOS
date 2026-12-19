@@ -1,12 +1,9 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Native U05-T3 search app (step S2: cross-build only, not yet wired into a
-//! kernel case). Two instances, one per volume domain, each hold only a
-//! send/reply endpoint pair to the unchanged volume service. Each builds the
-//! search index of its own domain from LIST and COLLECTION_STAT replies. All
-//! results are app-reported; tools/run_search.py recomputes them from the raw
-//! image with an independent oracle.
+//! Native U05-T3 search app (case 37). Each slot queries committed content
+//! through SEARCH, then indexes names and labels from LIST and COLLECTION_STAT
+//! in its own volume domain. tools/run_search.py checks the stopped image.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("search-app is only for the Baryon OS x86_64-unknown-none target");
@@ -18,6 +15,7 @@ mod support;
 use nieuw_os_sdk_runtime::{native, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 use nieuw_os_search_volume_example::{digest, Error, Hits, IndexError, Search, DIGEST_START};
 use volume_core::{
+    checksum_update,
     client::{Client, Transport},
     wire::{self, ListEntry},
     Status, PER_DOMAIN,
@@ -26,12 +24,12 @@ use volume_core::{
 const LIMIT: usize = 400_000;
 /// Case selector written by the kernel manifest (startup word 112).
 const SEARCH: u64 = 37;
-/// Content length of every fixture object; the bytes follow the volume
+/// Content length of the name-index fixtures. The bytes follow the volume
 /// fixture formula, which tools/volume_disk.py checks independently.
 const CONTENT: usize = 16;
 /// Every bit of startup word 496 (one per negative check); run_search.py
 /// requires exactly this value.
-const ALL_NEGATIVES: u64 = (1 << 12) - 1;
+const ALL_NEGATIVES: u64 = (1 << 16) - 1;
 
 fn fail(step: u64) -> ! {
     support::put(240, step);
@@ -162,9 +160,7 @@ fn run() {
     let domain = (slot - 1) as usize;
     let other = 1 - domain;
     let mut client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
-    // N10: the service refuses the other domain by endpoint binding. These two
-    // and the stale RENAME (N11) below are the only requests run_search.py
-    // expects in SERVICE:REJECTED.
+    // N10: the service refuses the other domain by endpoint binding.
     if matches!(
         client.stat((other * PER_DOMAIN) as u64),
         Err((Status::Access, _))
@@ -180,6 +176,48 @@ fn run() {
         (b"beta", b"alpha")
     };
     let base = (domain * PER_DOMAIN) as u64;
+    // SEARCH must find a word absent from the name. DELETE retains the body
+    // for the stopped-image oracle but must invalidate the hit immediately.
+    let itinerary = base + 3;
+    let (body, word, foreign): (&[u8], &[u8], &[u8]) = if domain == 0 {
+        (b"Visit the lighthouse", b"LIGHTHOUSE", b"WATERFALL")
+    } else {
+        (b"Visit the waterfall", b"WATERFALL", b"LIGHTHOUSE")
+    };
+    let written = client.write(itinerary, 0, b"Itinerary", body.len(), |offset, buf| {
+        buf.copy_from_slice(&body[offset..offset + buf.len()]);
+    });
+    check(matches!(written, Ok((1, _))), 35);
+    let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+    if client.search(other, 0, foreign, &mut entries) == Err(Status::Access) {
+        negatives |= 1 << 12;
+    }
+    if matches!(client.search(domain, 0, foreign, &mut entries), Ok((0, _))) {
+        negatives |= 1 << 13;
+    }
+    check(
+        matches!(client.search(domain, 0, word, &mut entries), Ok((1, _))),
+        36,
+    );
+    let hit = entries[0];
+    check(
+        hit.object == itinerary && hit.revision == 1 && hit.length == body.len(),
+        37,
+    );
+    let mut value = DIGEST_START;
+    let read = client.read(hit.object, hit.revision, hit.length, |offset, data| {
+        check(data == &body[offset..offset + data.len()], 38);
+        value = checksum_update(value, data);
+    });
+    check(read == Ok(body.len()), 38);
+    check(client.delete(hit.object, hit.revision) == Ok(2), 39);
+    if client.read(hit.object, hit.revision, hit.length, |_, _| fail(40)) == Err(Status::Stale) {
+        negatives |= 1 << 14;
+    }
+    if matches!(client.search(domain, 0, word, &mut entries), Ok((0, _))) {
+        negatives |= 1 << 15;
+    }
+
     let (notes, draft, budget) = (base, base + 1, base + 2);
     let mut search = Search::new(client, domain).unwrap_or_else(|_| fail(10));
 
@@ -264,7 +302,6 @@ fn run() {
     // QUERIES lists the same set in the same order).
     let own_hits = query(&search, own_token, 30);
     check(same(&own_hits, &[(notes, 2), (draft, 2)]), 31);
-    let mut value = DIGEST_START;
     for text in [
         own_token,
         b"notes",

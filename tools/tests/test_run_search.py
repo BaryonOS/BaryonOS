@@ -18,10 +18,11 @@ HITS = {
     0: [[(0, 2), (1, 2)], [(0, 2)], [(1, 2)], [], [], [(0, 2)], [], []],
     1: [[(8, 2), (9, 2)], [(8, 2)], [(9, 2)], [], [], [(8, 2)], [], []],
 }
+TEXT = (b"Visit the lighthouse", b"Visit the waterfall")
 
 
 def chained(domain):
-    value = oracle.FNV_OFFSET
+    value = oracle.fnv(oracle.FNV_OFFSET, TEXT[domain])
     for hits in HITS[domain]:
         value = oracle.digest(value, hits)
     return value
@@ -31,10 +32,12 @@ def image_view():
     objects = []
     for obj in range(16):
         objects.append({"object": obj, "revision": 0, "present": False, "collection": 0, "versions": []})
-    for base, own in ((0, "alpha"), (8, "beta")):
+    for domain, (base, own) in enumerate(((0, "alpha"), (8, "beta"))):
         objects[base].update(revision=2, present=True, collection=1, versions=[{"name": f"{own} notes"}])
         objects[base + 1].update(revision=2, present=True, versions=[{"name": f"{own} final"}])
         objects[base + 2].update(revision=2, versions=[{"name": f"{own} budget"}])
+        objects[base + 3].update(revision=2, versions=[
+            {"name": "Itinerary", "revision": 1, "content_hex": TEXT[domain].hex()}])
     collections = [{"index": i % 4 + 1, "domain": i // 4, "present": False, "revision": 0, "name": ""}
                    for i in range(8)]
     for i in (0, 4):
@@ -46,9 +49,9 @@ def words(**override):
     values = {}
     for domain, slot in enumerate("AB"):
         values.update({f"VOLUME:{slot}:DOCS:": 2, f"VOLUME:{slot}:DIGEST:": chained(domain),
-                       f"VOLUME:{slot}:REQUESTS:": 60, f"VOLUME:{slot}:RECOVERED_REVISION:": 2,
-                       f"VOLUME:{slot}:RECOVERED_COLLECTION:": 0, f"VOLUME:{slot}:RECOVERED_SECOND:": 0xFFF})
-    values["VOLUME:SERVICE:REJECTED:"] = 6
+                       f"VOLUME:{slot}:REQUESTS:": 75, f"VOLUME:{slot}:RECOVERED_REVISION:": 2,
+                       f"VOLUME:{slot}:RECOVERED_COLLECTION:": 0, f"VOLUME:{slot}:RECOVERED_SECOND:": 0xFFFF})
+    values["VOLUME:SERVICE:REJECTED:"] = 10
     values.update(override)
     return values
 
@@ -114,11 +117,23 @@ class VerdictTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing evidence"):
             search.verdict(transcript(values=values), 33, False, image_view())
 
+    def test_content_must_match_the_reopened_document_and_its_retained_revision(self):
+        view = image_view()
+        version = view["objects"][3]["versions"][0]
+        version["content_hex"] = view["objects"][11]["versions"][0]["content_hex"]
+        self.assertNotEqual(search.oracle_words(view, 0)[1], chained(0))
+        with self.assertRaisesRegex(ValueError, "object 3"):
+            search.verdict(transcript(), 33, False, view)
+        view["objects"][3]["versions"] = []
+        with self.assertRaisesRegex(ValueError, "object 3"):
+            search.verdict(transcript(), 33, False, view)
+
     def test_incomplete_negatives_requests_or_rejections_fail(self):
-        for key, value, pattern in (("VOLUME:B:RECOVERED_SECOND:", 0x7FF, "negative"),
-                                    ("VOLUME:A:REQUESTS:", 47, "requests"),
-                                    ("VOLUME:SERVICE:REJECTED:", 7, "rejected"),
-                                    ("VOLUME:SERVICE:REJECTED:", 5, "rejected")):
+        for key, value, pattern in (("VOLUME:B:RECOVERED_SECOND:", 0xF7FF, "negative"),
+                                    ("VOLUME:A:RECOVERED_SECOND:", 0xFFF, "negative"),
+                                    ("VOLUME:A:REQUESTS:", 74, "requests"),
+                                    ("VOLUME:SERVICE:REJECTED:", 11, "rejected"),
+                                    ("VOLUME:SERVICE:REJECTED:", 9, "rejected")):
             with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, pattern):
                 search.verdict(transcript(values=words(**{key: value})), 33, False, image_view())
 

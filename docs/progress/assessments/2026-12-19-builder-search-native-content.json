@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "765580dfa6530019570ab0c4eece280d75461053",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/search-native-content",
+  "task": "U05 native content queries and hit revalidation in volume search case 37",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Both native app slots queried document bodies and reopened a hit, refused a foreign-domain search and rejected a stale read after deletion. This single-boot fixture does not establish a persistent content index, revocation on a live session, interactive search or product acceptance."
+}
