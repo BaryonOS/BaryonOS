@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "72e7188839167f0b70aa1d70b2653890875f65e8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dest-sender",
+  "task": "S09 N22 native sender denial on the bound export lane",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. After BIND the dialog uses its lane SEND before handing it over. No I/O or portal reply, then normal export and revoke. The 46-stage QEMU suite passed including the expected red and cut controls. A separate stray-reply mutation failed at DEST_SENDER and the volume suite caught 103 mutants. TEST profile only. R5 restore, product use and S09 acceptance remain open."
+}
