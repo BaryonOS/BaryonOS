@@ -1,9 +1,12 @@
 """Host-only refusal tests for the B03-P2 oracle; synthetic text is not native evidence."""
 from pathlib import Path
 import importlib.util
+import json
 import struct
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -53,6 +56,24 @@ def fixture_store():
 
 
 class ProbeOracle(unittest.TestCase):
+    def test_failed_probe_publishes_portable_reports_without_changing_raw_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(probe, "BUILD", Path(temp)):
+            run = probe.BUILD / "run" / "attempt"
+            run.mkdir(parents=True)
+            command = [str(probe.BUILD / "qemu"), "-drive", "file=build/run/attempt/store.img"]
+            diagnostic = f"Cannot open {run / 'store.img'}"
+            (run / "stderr.txt").write_text(diagnostic, encoding="utf-8")
+            report = probe.save_report(run, {"passed": False, "command": command, "stderr": diagnostic})
+            self.assertFalse(report["passed"])
+            self.assertEqual(report["command"], ["qemu", *command[1:]])
+            self.assertEqual(command[0], str(probe.BUILD / "qemu"))
+            self.assertEqual(report["run_directory"], "run/attempt")
+            self.assertIn("store.img", report["stderr"])
+            self.assertNotIn(str(probe.BUILD), str(report))
+            for path in (run / "result.json", probe.BUILD / "policy-envelopes-summary.json"):
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")), report)
+            self.assertEqual((run / "stderr.txt").read_text(encoding="utf-8"), diagnostic)
+
     def test_complete_reports_and_native_handover_are_required(self):
         self.assertEqual(len(probe.CASE_NAMES), 34)
         self.assertEqual(probe.EXPECTED_MASK, (1 << 34) - 1)

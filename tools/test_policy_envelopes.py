@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from pathlib import Path
 import shutil
 import subprocess
 import time
@@ -18,6 +19,7 @@ import uuid
 
 from build import build
 from common import BUILD, ROOT, TARGET, environment, firmware, save_json, sha256, source_hash
+from evidence_paths import Scrubber, build_reference, qemu_report_command, report_error
 import run_update
 import update_disk as disk
 
@@ -112,6 +114,15 @@ def fixture_hashes() -> dict[str, str]:
     return {path.name: sha256(path) for path in sorted(FIXTURES.iterdir()) if path.is_file()}
 
 
+def save_report(run_dir: Path, report: dict) -> dict:
+    scrubber = Scrubber(root=str(ROOT), build=str(BUILD), home=str(Path.home()))
+    report = dict(report, run_directory=build_reference(run_dir, BUILD),
+                  command=qemu_report_command(report["command"]), stderr=scrubber.text(report["stderr"]))
+    save_json(run_dir / "result.json", report)
+    save_json(BUILD / "policy-envelopes-summary.json", report)
+    return report
+
+
 def run(*, timeout: int = run_update.MAX_TIMEOUT) -> dict:
     if not 0 < timeout <= run_update.MAX_TIMEOUT:
         raise ValueError("invalid bounded native-probe timeout")
@@ -168,7 +179,7 @@ def run(*, timeout: int = run_update.MAX_TIMEOUT) -> dict:
         "fixture_hashes": fixture_hashes(), "cases": list(CASE_NAMES), "expected_mask": EXPECTED_MASK,
         "store_before_sha256": disk.sha256(before), "store_after_sha256": disk.sha256(after),
         "test_inputs": {"tests/test_policy_envelopes.py": sha256(ROOT / "tests/test_policy_envelopes.py")},
-        "run_directory": str(run_dir), "stdout": stdout, "stderr": stderr, "passed": False,
+        "stdout": stdout, "stderr": stderr, "passed": False,
         "evidence_boundary": "Immutable TEST-vector native authentication only; no policy ingress, commit or rollback-resistance evidence. Existing firmware image floor may advance.",
     }
     try:
@@ -178,10 +189,9 @@ def run(*, timeout: int = run_update.MAX_TIMEOUT) -> dict:
             raise ValueError("source changed during the probe")
         report["passed"] = True
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
-    save_json(run_dir / "result.json", report)
-    save_json(BUILD / "policy-envelopes-summary.json", report)
-    print(f"B03 policy envelopes: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+        report["error"] = report_error(error)
+    report = save_report(run_dir, report)
+    print(f"B03 policy envelopes: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report
