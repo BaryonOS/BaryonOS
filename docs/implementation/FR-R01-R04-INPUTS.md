@@ -69,7 +69,7 @@ commit. After cancelling unavailable personal sign-in and returning as
 the public guest, paste was empty and one save committed the draft.
 On the other copy, the [single failed flush](NATIVE-MATERIAAL.md#storage-refusal-before-session-teardown-fr-s04)
 left revision 2 active. A manual retry committed revision 3. F10 then
-failed after three app exits. Host quit and cold reopening recovered
+failed after both apps and init exited. Host quit and cold reopening recovered
 revision 3. The next guest reached S5. These findings concern the named
 commit. Later mitigations require a protected build and recheck.
 
