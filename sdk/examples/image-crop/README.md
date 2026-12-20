@@ -9,8 +9,12 @@ to eight bits.
 
 ```sh
 cargo +1.90.0 test --offline --locked --manifest-path sdk/examples/image-crop/Cargo.toml --features host-cli
-cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/image-crop/Cargo.toml --features host-cli --bin image-crop -- --x 10 --y 20 --width 100 --height 80 --drop-metadata --unmanaged-colour < bron.jpg > uitsnede.png
+cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/image-crop/Cargo.toml --features host-cli --bin image-crop -- --x 10 --y 20 --width 100 --height 80 --drop-metadata --unmanaged-colour < input.jpg > crop.png
 ```
+
+The host CLI reports errors in English by default. Use
+`--features host-cli,locale-nl` for Dutch diagnostics. The options and
+binary PNG output are identical in both languages.
 
 The two mandatory choices acknowledge metadata loss and absence of ICC/gamma
 colour management. Output preserves selected **samples**, not exact colour

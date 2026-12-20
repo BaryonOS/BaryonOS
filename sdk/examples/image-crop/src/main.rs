@@ -6,6 +6,14 @@ const INPUT_LIMIT: usize = 8 * 1024 * 1024;
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const PIXELS: usize = 1024 * 1024;
 
+fn localized(english: &'static str, dutch: &'static str) -> &'static str {
+    if cfg!(feature = "locale-nl") {
+        dutch
+    } else {
+        english
+    }
+}
+
 fn main() {
     if let Err(message) = run() {
         eprintln!("image-crop: {message}");
@@ -15,9 +23,15 @@ fn main() {
 
 fn parse_number(value: &str) -> Result<usize, String> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("coordinaten en afmetingen moeten decimale gehele getallen zijn".into());
+        return Err(localized(
+            "coordinates and dimensions must be decimal integers",
+            "coordinaten en afmetingen moeten decimale gehele getallen zijn",
+        )
+        .into());
     }
-    value.parse().map_err(|_| "getal buiten bereik".into())
+    value
+        .parse()
+        .map_err(|_| localized("number out of range", "getal buiten bereik").into())
 }
 
 fn arguments() -> Result<Rect, String> {
@@ -38,23 +52,41 @@ fn arguments() -> Result<Rect, String> {
                 unmanaged = true;
                 continue;
             }
-            _ => return Err(format!("onbekend of dubbel argument: {arg}")),
+            _ => {
+                return Err(format!(
+                    "{}: {arg}",
+                    localized(
+                        "unknown or duplicate argument",
+                        "onbekend of dubbel argument"
+                    )
+                ))
+            }
         };
         if target.is_some() {
-            return Err(format!("dubbel argument: {arg}"));
+            return Err(format!(
+                "{}: {arg}",
+                localized("duplicate argument", "dubbel argument")
+            ));
         }
-        *target = Some(parse_number(
-            &args.next().ok_or("ontbrekende getalwaarde")?,
-        )?);
+        *target = Some(parse_number(&args.next().ok_or(localized(
+            "missing numeric value",
+            "ontbrekende getalwaarde",
+        ))?)?);
     }
     if !drop_metadata || !unmanaged {
-        return Err("vereist --drop-metadata --unmanaged-colour: uitvoer bewaart samples/alpha, niet metadata of ICC/gamma-kleurweergave".into());
+        return Err(localized(
+            "required options --drop-metadata --unmanaged-colour: output preserves samples and alpha, \
+             discards metadata and does not apply ICC profiles or gamma correction",
+            "vereist --drop-metadata --unmanaged-colour: uitvoer bewaart samples/alpha, \
+             niet metadata of ICC/gamma-kleurweergave",
+        )
+        .into());
     }
     Ok(Rect {
-        x: x.ok_or("ontbreekt --x")?,
-        y: y.ok_or("ontbreekt --y")?,
-        width: width.ok_or("ontbreekt --width")?,
-        height: height.ok_or("ontbreekt --height")?,
+        x: x.ok_or(localized("missing --x", "ontbreekt --x"))?,
+        y: y.ok_or(localized("missing --y", "ontbreekt --y"))?,
+        width: width.ok_or(localized("missing --width", "ontbreekt --width"))?,
+        height: height.ok_or(localized("missing --height", "ontbreekt --height"))?,
     })
 }
 
@@ -63,11 +95,17 @@ struct BoundedOutput(Vec<u8>);
 impl Write for BoundedOutput {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         if data.len() > OUTPUT_LIMIT - self.0.len() {
-            return Err(io::Error::other("PNG-uitvoer overschrijdt 8 MiB"));
+            return Err(io::Error::other(localized(
+                "PNG output exceeds 8 MiB",
+                "PNG-uitvoer overschrijdt 8 MiB",
+            )));
         }
-        self.0
-            .try_reserve(data.len())
-            .map_err(|_| io::Error::other("geen uitvoergeheugen"))?;
+        self.0.try_reserve(data.len()).map_err(|_| {
+            io::Error::other(localized(
+                "out of memory for output",
+                "geen uitvoergeheugen",
+            ))
+        })?;
         self.0.extend_from_slice(data);
         Ok(data.len())
     }
@@ -82,12 +120,12 @@ fn run() -> Result<(), String> {
     let mut input = Vec::new();
     input
         .try_reserve_exact(INPUT_LIMIT + 1)
-        .map_err(|_| "geen invoergeheugen")?;
+        .map_err(|_| localized("out of memory for input", "geen invoergeheugen"))?;
     io::stdin()
         .lock()
         .take((INPUT_LIMIT + 1) as u64)
         .read_to_end(&mut input)
-        .map_err(|e| format!("lezen: {e}"))?;
+        .map_err(|e| format!("{}: {e}", localized("read", "lezen")))?;
     let limits = Limits {
         input_bytes: INPUT_LIMIT,
         width: 4096,
@@ -98,25 +136,32 @@ fn run() -> Result<(), String> {
         png_chunks: 1024,
         jpeg_scans: 128,
     };
-    let image = decode(&input, limits, &Cancellation::default())
-        .map_err(|e| format!("decoder weigert invoer: {e:?}"))?;
-    let clipped = crop(&image, rect, PIXELS * 8).map_err(|e| format!("crop geweigerd: {e:?}"))?;
+    let image = decode(&input, limits, &Cancellation::default()).map_err(|e| {
+        format!(
+            "{}: {e:?}",
+            localized("decoder rejected input", "decoder weigert invoer")
+        )
+    })?;
+    let clipped = crop(&image, rect, PIXELS * 8)
+        .map_err(|e| format!("{}: {e:?}", localized("crop rejected", "crop geweigerd")))?;
     let mut output = BoundedOutput(Vec::new());
     let mut encoder = png::Encoder::new(&mut output, clipped.width as u32, clipped.height as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder
         .write_header()
-        .map_err(|e| format!("PNG-header: {e}"))?;
+        .map_err(|e| format!("{}: {e}", localized("PNG header", "PNG-header")))?;
     writer
         .write_image_data(&clipped.rgba)
-        .map_err(|e| format!("PNG-pixels: {e}"))?;
-    writer.finish().map_err(|e| format!("PNG-afronden: {e}"))?;
+        .map_err(|e| format!("{}: {e}", localized("PNG pixels", "PNG-pixels")))?;
+    writer
+        .finish()
+        .map_err(|e| format!("{}: {e}", localized("finish PNG", "PNG-afronden")))?;
     let mut out = io::stdout().lock();
     // Explicit flush: the exit-time flush of the line buffer ignores errors.
     out.write_all(&output.0)
         .and_then(|()| out.flush())
-        .map_err(|e| format!("schrijven: {e}"))
+        .map_err(|e| format!("{}: {e}", localized("write", "schrijven")))
 }
 
 #[cfg(test)]
