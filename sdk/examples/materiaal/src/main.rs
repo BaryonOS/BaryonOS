@@ -362,6 +362,8 @@ pub extern "C" fn materiaal_main() -> ! {
                     Err(nieuw_os_materiaal_app::Error::Unsaved) => {
                         support::put(496, 1);
                         send(config.registry_send, 6);
+                        // Files embeds its own preview desktop only outside window sessions.
+                        #[cfg(not(feature = "session-preview"))]
                         if window_session && !paused {
                             let _ = app.show_stop_refusal();
                         }
