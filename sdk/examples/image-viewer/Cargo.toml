@@ -9,6 +9,7 @@ publish = false
 resolver = "2"
 
 [features]
+locale-nl = ["nieuw-os-graphics/locale-nl"]
 # Native ring-3 executable only; the host library and its tests stay unchanged.
 native = ["nieuw-os-surface-protocol/client", "dep:nieuw-os-sdk-runtime",
           "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
