@@ -14,6 +14,7 @@ import time
 import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256,
                     source_hash, source_identity)
+from evidence_paths import inside_run, qemu_report_command, report_error
 from build import M6C_CASES, M6C_FAULT_CASES
 from m6c_faults import outcome_valid
 from m6c_disk import Volume, create_volume, verify_volume
@@ -90,8 +91,7 @@ def previous_stage(volume, *, expected_source=None):
     volume.guard()
     frozen = source_hash() if expected_source is None else expected_source
     pointer = json.loads((volume.directory / "last-stage.json").read_text(encoding="utf-8"))
-    previous = Path(pointer["run_directory"]).resolve(strict=True)
-    previous.relative_to((BUILD / "run").resolve())
+    previous = inside_run(pointer["run_directory"], BUILD)
     report = json.loads((previous / "result.json").read_text(encoding="utf-8"))
     image = volume.path.resolve(strict=True)
     saved_after = previous / "test-disk.after.img"
@@ -100,8 +100,8 @@ def previous_stage(volume, *, expected_source=None):
             or report.get("case") in ("recover", "corrupt", "legacy")
             or report.get("source_fingerprint_version") != 3
             or report.get("source_sha256") != frozen
-            or Path(report["run_directory"]).resolve(strict=True) != previous
-            or Path(report["volume_path"]).resolve(strict=True) != image
+            or inside_run(report["run_directory"], BUILD) != previous
+            or inside_run(report["volume_path"], BUILD) != image
             or report["disk_oracle"]["identity"] != volume.identity
             or report["artifact_sha256"]["test-disk.after.img"] != actual_hash
             or sha256(saved_after) != actual_hash
@@ -279,7 +279,7 @@ def run_m6c(case="normal", *, volume: Volume | None = None, label=None, timeout=
     except Exception as error:
         # No synthetic exit status or guest output. An exceptional attempt is
         # retained as failed evidence, including any raw bytes already captured.
-        execution_error = f"{type(error).__name__}: {error}"
+        execution_error = report_error(error)
         rc, timed_out = None, None
         captured = []
         for name in ("serial.txt", "stderr.txt"):
@@ -296,7 +296,7 @@ def run_m6c(case="normal", *, volume: Volume | None = None, label=None, timeout=
         oracle = verify_volume(volume, out, case=case, before=before)
     except Exception as error:
         import hashlib
-        oracle_error = f"{type(error).__name__}: {error}"
+        oracle_error = report_error(error)
         oracle = {"passed": False, "checks": {"oracle_completed": False},
                   "identity": volume.identity, "seed": volume.seed, "variant": volume.variant,
                   "sha256_initial": hashlib.sha256(volume.initial).hexdigest(),
@@ -320,28 +320,28 @@ def run_m6c(case="normal", *, volume: Volume | None = None, label=None, timeout=
         "forbidden_markers": list(FAILURES + (("M6C:PASS", "M1:PASS") if cut is not None else ())),
         "passed": bool(execution_error is None and oracle_error is None and source_unchanged
                        and guest_pass and oracle["passed"] and outcome_pass),
-        "command": args, "qemu_version": version, "qemu_sha256": qemu_hash,
+        "command": qemu_report_command(args), "qemu_version": version, "qemu_sha256": qemu_hash,
         "profile": f"M6c {machine}/qemu64/TCG/1CPU/256MiB; synthetic writeback raw volume",
-        "firmware_source": [str(code), str(variables)], "base_commit": base_commit,
+        "firmware_source": [code.name, variables.name], "base_commit": base_commit,
         "source_fingerprint_version": 3, "source_sha256": frozen,
         "observed_source_sha256": observed_source, "source_unchanged": source_unchanged,
-        "artifact_sha256": artifacts, "volume_path": str(image), "disk_oracle": oracle,
+        "artifact_sha256": artifacts, "volume_path": image.relative_to(BUILD).as_posix(), "disk_oracle": oracle,
         "host_crash": crash, "serial_sha256": sha256(run_dir / "serial.txt"),
         "stderr_sha256": sha256(run_dir / "stderr.txt"),
-        "previous_stage": str(previous) if previous else None, "outcome_marker_passed": outcome_pass,
+        "previous_stage": previous.relative_to(BUILD).as_posix() if previous else None, "outcome_marker_passed": outcome_pass,
         "fault_injection_scope": ("native broker fault path on real QEMU I/O; local completion snapshot, "
             "bounded hidden completion/reset ack, prepublication or observer rejection; not a physical device failure"
             if case in M6C_FAULT_CASES else None),
         "execution_error": execution_error, "oracle_error": oracle_error,
-        "run_directory": str(run_dir), "stdout": out, "stderr": err,
+        "run_directory": run_dir.relative_to(BUILD).as_posix(), "stdout": out, "stderr": err,
     }
     save_json(run_dir / "result.json", report)
-    save_json(volume.directory / "last-stage.json", {"run_directory": str(run_dir)})
+    save_json(volume.directory / "last-stage.json", {"run_directory": report["run_directory"]})
     print(out, end="")
     print(err, end="")
     if execution_error or oracle_error:
         print(f"M6c execution/oracle error: {execution_error or oracle_error}")
-    print(f"M6c raw={rc}; timeout={timed_out}; passed={report['passed']}; {run_dir}")
+    print(f"M6c raw={rc}; timeout={timed_out}; passed={report['passed']}; {report['run_directory']}")
     return report, volume
 
 

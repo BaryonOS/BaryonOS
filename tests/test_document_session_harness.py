@@ -377,7 +377,10 @@ class ColdLinkTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='document-session-cold-host-')
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        build = Path(self.temporary.name).resolve()
+        self.enterContext(mock.patch.object(gate, 'BUILD', build))
+        self.root = build / 'run'
+        self.root.mkdir()
         a, b = self.root / 'normal', self.root / 'recover'
         a.mkdir()
         b.mkdir()
@@ -397,6 +400,16 @@ class ColdLinkTests(unittest.TestCase):
 
     def test_exact_cold_link_host_fixture(self):
         self.assertTrue(self.validate()['recovery_read_only'])
+
+    def test_build_relative_cold_link(self):
+        for report in (self.normal, self.recover):
+            for key in ('run_directory', 'volume_path', 'previous_stage'):
+                if report[key]:
+                    report[key] = Path(report[key]).relative_to(gate.BUILD).as_posix()
+        self.assertTrue(self.validate()['recovery_read_only'])
+        self.normal['volume_path'] = self.recover['volume_path'] = 'run/../run/volume.img'
+        with self.assertRaises(ValueError):
+            self.validate()
 
     def test_wrong_previous_stage_or_reused_invocation_is_rejected(self):
         self.recover['previous_stage'] = str(self.root / 'unrelated-normal')

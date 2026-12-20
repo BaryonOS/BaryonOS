@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import sys
 from common import BUILD, run_logged, save_json, source_hash
+from evidence_paths import build_reference
 from build import build, M6A_CASES
 from run import run_guest
 from run_m6 import run_m6, UNKNOWN
@@ -18,7 +19,7 @@ def test_m6():
     save_json(path, suite)
 
     def record(name, passed, evidence, requirements, **details):
-        suite["results"].append({"name": name, "passed": bool(passed), "evidence": str(evidence),
+        suite["results"].append({"name": name, "passed": bool(passed), "evidence": build_reference(evidence, BUILD),
                                  "requirements": requirements, **details})
         save_json(path, suite)
         if not passed:
@@ -46,16 +47,16 @@ def test_m6():
 
     try:
         run_logged([sys.executable, "tools/preflight.py", "--strict"], "m6a-preflight")
-        record("strict-development-inventory", True, "build/logs/m6a-preflight.stdout.txt", ["M6A-TOOLS"])
+        record("strict-development-inventory", True, "logs/m6a-preflight.stdout.txt", ["M6A-TOOLS"])
         run_logged(["cargo", "+1.100.0", "test", "--locked", "--offline", "-p", "capability-core",
                     "-p", "virtio-core", "-p", "kernel-core", "-p", "block-protocol"], "m6a-host-tests")
-        record("core-protocol-journal-host-tests", True, "build/logs/m6a-host-tests.stdout.txt", ["M6A-AUTHORITY", "M6A-POLICY", "M6A-JOURNAL"])
+        record("core-protocol-journal-host-tests", True, "logs/m6a-host-tests.stdout.txt", ["M6A-AUTHORITY", "M6A-POLICY", "M6A-JOURNAL"])
         run_logged([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_m6_*.py"], "m6a-harness-tests")
-        record("external-volume-and-crash-harness-tests", True, "build/logs/m6a-harness-tests.stdout.txt", ["M6A-EVIDENCE", "M6A-IMAGE-BOUNDARY"])
+        record("external-volume-and-crash-harness-tests", True, "logs/m6a-harness-tests.stdout.txt", ["M6A-EVIDENCE", "M6A-IMAGE-BOUNDARY"])
         build(kernel_feature="milestone-m6a", label="m6a")
         run_logged([sys.executable, "-B", "-X", "utf8", "userspace/tests/test_m6_probe.py",
                     "--elf", str(BUILD / "users" / "m6_probe.elf")], "m6a-user-artifact-tests")
-        record("m6-user-artifact-tests", True, "build/logs/m6a-user-artifact-tests.stderr.txt", ["M6A-USER-ELF"])
+        record("m6-user-artifact-tests", True, "logs/m6a-user-artifact-tests.stderr.txt", ["M6A-USER-ELF"])
         normals = []
         for suffix in ("a", "b"):
             if suffix == "b": build(kernel_feature="milestone-m6a", label="m6a")
@@ -69,7 +70,7 @@ def test_m6():
                       "different_received_values": a["disk_oracle"]["observed"]["value_digest"] != b["disk_oracle"]["observed"]["value_digest"]}
         save_json(BUILD / "logs/m6a-two-image-check.json", {"checks": comparison,
                   "run_directories": [a["run_directory"], b["run_directory"]], "passed": all(comparison.values())})
-        record("same-normal-binary-two-real-images", all(comparison.values()), "build/logs/m6a-two-image-check.json", ["M6A-EXTERNAL-ORACLE"])
+        record("same-normal-binary-two-real-images", all(comparison.values()), "logs/m6a-two-image-check.json", ["M6A-EXTERNAL-ORACLE"])
         for case in M6A_CASES[:17]:
             build(kernel_feature=f"test-m6a-{case}", label=f"test-m6a-{case}")
             report, volume = guest(case)
