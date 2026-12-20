@@ -1694,17 +1694,18 @@ impl Scene {
     /// compositor also corrects apps that kept an older value. A change damages
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
-    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
-        let contrast = self.shell.confirmed_high_contrast()?;
+    pub fn appearance_change(
+        &self,
+        delivered: Option<settings::Theme>,
+        damage: &mut Damage,
+    ) -> Option<settings::Theme> {
+        self.shell.confirmed_high_contrast()?;
         let theme = self.shell.settings().theme();
-        let changed = delivered != Some(contrast);
-        // Dark and Light share one app appearance bit. Their trusted surfaces
-        // must still repaint when a local Settings edit marks only the panel.
-        if changed || damage.theme != theme {
-            damage.theme = theme;
-            damage.mark(Rect::new(0, 0, self.width, self.height));
+        if delivered == Some(theme) {
+            return None;
         }
-        changed.then_some(contrast)
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(theme)
     }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
@@ -2999,7 +3000,6 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
-    theme: settings::Theme,
     width: u32,
     height: u32,
     cursor: usize,
@@ -3018,7 +3018,6 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
-            theme: settings::Theme::Dark,
             width,
             height,
             cursor: 0,

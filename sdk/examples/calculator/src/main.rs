@@ -126,6 +126,7 @@ pub extern "C" fn calculator_main() -> ! {
         .unwrap_or_else(|e| fail(80 + e.code()));
         support::put(672, count);
     }
+    let window_session = support::word(656) == 1;
     let input = Input::new(
         NativeTransport,
         Binding {
@@ -140,9 +141,13 @@ pub extern "C" fn calculator_main() -> ! {
         POLLS,
     )
     .unwrap_or_else(|_| fail(7));
+    let input = if window_session {
+        input.with_window_theme()
+    } else {
+        input
+    };
     let mut app = App::new(input, surface, geometry, config.scale).unwrap_or_else(|_| fail(8));
     app.enable_clipboard();
-    let window_session = support::word(656) == 1;
     if window_session {
         app.enable_retained().unwrap_or_else(|_| fail(8));
         app.enable_cursor().unwrap_or_else(|_| fail(20));
@@ -263,7 +268,7 @@ pub extern "C" fn calculator_main() -> ! {
                     POLLS,
                 )
                 .unwrap_or_else(|_| fail(18));
-                app.rebind_presentation(input, surface, geometry)
+                app.rebind_presentation(input.with_window_theme(), surface, geometry)
                     .unwrap_or_else(|_| fail(19));
                 config = next;
                 paused = false;

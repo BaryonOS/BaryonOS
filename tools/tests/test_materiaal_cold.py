@@ -843,8 +843,17 @@ class ProductBundleTests(unittest.TestCase):
                 fill(928, 102, 328, 38, b"\xff\xfd\xf9")
                 if not settings.get("stale_orbit"):
                     fill(0, 682, 1280, 38, b"\xff\xff\xff")
+                if not settings.get("stale_files"):
+                    fill(620, 550, 64, 8, b"\xff\xfd\xf9")
+                    fill(58, 174, 28, 12, b"\x15\x1d\x31")
+                if not settings.get("stale_calculator"):
+                    fill(984, 250, 64, 8, b"\xfb\xfc\xfe")
+                    fill(1180, 610, 64, 8, b"\xfb\xfc\xfe")
+                    fill(955, 380, 260, 145, b"\xfb\xfc\xfe")
+                    if not settings.get("blank_keys"):
+                        fill(975, 396, 12, 12, b"\x11\x17\x26")
             for x in (60, 884):
-                fill(x, 615, 1, 1, b"\x11\x14\x1d")
+                fill(x, 615, 1, 1, b"\xff\xfd\xf9" if light else b"\x11\x14\x1d")
             fill(58, 220, 429, 130, b"\x11\x14\x1d")
             if matched:
                 fill(58, 220, 429, 62, b"\x20\x24\x33")
@@ -1073,6 +1082,7 @@ class ProductBundleTests(unittest.TestCase):
         self.assertEqual(first["settings_disk"]["value"], runner.SETTINGS_LIGHT)
         self.assertEqual(light["settings_shown"], list(runner.SETTINGS_BOOT_2))
         self.assertTrue(light["stages"][0]["light_shell_observed"])
+        self.assertTrue(light["stages"][0]["light_apps_observed"])
         for entry in (light, final):
             self.assertGreater(entry["settings_served_before_input"], 0)
             self.assertEqual(entry["stages"][0]["stage"], "ready")
@@ -1136,8 +1146,20 @@ class ProductBundleTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))
 
+    def test_light_chrome_cannot_substitute_for_files(self):
+        self.assert_light_refused("stale_files")
+
+    def test_light_chrome_cannot_substitute_for_calculator(self):
+        self.assert_light_refused("stale_calculator")
+
+    def test_light_calculator_background_without_keys_is_refused(self):
+        self.assert_light_refused("blank_keys")
+
     def test_light_readback_cannot_pass_with_an_unpainted_orbit(self):
-        report, failure, _, controls, _ = self.product_lifecycle(settings={"stale_orbit": True})
+        self.assert_light_refused("stale_orbit")
+
+    def assert_light_refused(self, fault):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={fault: True})
         self.assertIn("did not paint", str(failure))
         self.assertFalse(report["passed"])
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))

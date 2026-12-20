@@ -373,29 +373,39 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
         return pixels[at:at + 3]
 
     if light_shell:
-        # Boot 2 must repaint the trusted header, both title bars beyond the
+        # Boot 2 must restore the trusted header, both title bars beyond the
         # focus gradient and Orbit before input. Keep the 64 x 8 strips clear
-        # of title controls. Application palettes are independent.
+        # of title controls. Check the app tiles separately from their frames.
         for region, x0, y0, color in (
             ("header", 160, 12, b"\xed\xf0\xf7"),
             ("Files title", 680, 86, b"\xff\xfd\xf9"),
             ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
             ("Orbit", 700, 692, b"\xff\xff\xff"),
+            ("Files content", 620, 550, b"\xff\xfd\xf9"),
+            ("Calculator content", 984, 250, b"\xfb\xfc\xfe"),
+            ("Calculator bottom", 1180, 610, b"\xfb\xfc\xfe"),
         ):
             if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
+        for region, x0, y0, x1, y1 in (
+            ("Files heading", 58, 174, 108, 199),
+            ("Calculator keys", 955, 380, 1215, 525),
+        ):
+            if sum(sum(pixel(x, y)) < 300 for y in range(y0, y1) for x in range(x0, x1)) < 40:
+                raise ValueError(f"Product {region} has no dark ink in the restored light theme")
         result["light_shell_observed"] = True
+        result["light_apps_observed"] = True
 
     # Orbitaal palette (or the app's high-contrast one) and Layout::new in ui/native/src/render.rs.
     # These are state/paint observations, not visual acceptance or ignored pixels.
     app = APP_COLORS[contrast]
-    pane = app["editor_pane" if editor else "pane"]
+    pane = b"\xff\xfd\xf9" if light_shell else app["editor_pane" if editor else "pane"]
     if any(pixel(x, 615) != pane for x in (60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
     if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
                    or pixel(300, 350) != app["surface"]):
         raise ValueError("Product editor controls/body are not observable yet")
-    ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232))
+    ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232)) if editor else 0
     if content and ink < 100:
         raise ValueError("Product editor text has not painted")
     return {**result, "material_control_colors": len(colors), "material_control_varied_pixels": varied,

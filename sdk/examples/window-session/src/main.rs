@@ -917,16 +917,14 @@ fn run() -> ! {
             }
             support::put(settings::REPORT, scene.shell.settings_report());
         }
-        // The confirmed system contrast reaches every app as compositor-owned state.
-        if let Some(contrast) = scene.appearance_change(appearance, &mut damage) {
+        // Only a confirmed, shown setting can reach app presentation.
+        if let Some(theme) = scene.appearance_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push(Event::Appearance {
-                        high_contrast: contrast,
-                    })
+                    .push_theme(theme, appearance)
                     .unwrap_or_else(|_| fail(43));
             }
-            appearance = Some(contrast);
+            appearance = Some(theme);
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a

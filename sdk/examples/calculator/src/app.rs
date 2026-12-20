@@ -230,7 +230,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                     self.model.keyboard(key);
                 }
                 Event::Cancel(_) => self.cancel_focus(),
-                Event::Appearance { high_contrast } => self.model.system_appearance(high_contrast),
+                Event::Appearance { .. } => {}
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
                     self.want_cursor(CURSOR_DEFAULT);
@@ -284,6 +284,9 @@ impl<I: Transport, S: Transport> App<I, S> {
             match self.input.ack(&offer) {
                 Ok(AckOutcome::Acknowledged) => {
                     increment(&mut self.evidence.input_acks)?;
+                    if let Event::Appearance { high_contrast } = offer.event() {
+                        self.model.system_theme(high_contrast, offer.light());
+                    }
                     match pending {
                         Some(PendingClipboard::Copied { cut }) => {
                             if cut {

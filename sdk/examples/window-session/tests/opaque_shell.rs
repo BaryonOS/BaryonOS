@@ -2,6 +2,7 @@
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
     scene::{Damage, Scene, MAX_PIXELS},
+    settings::Theme,
     shell::Page,
 };
 
@@ -434,7 +435,10 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, UI.dark);
         damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert_eq!(
+            scene.appearance_change(delivered, &mut damage),
+            Some(Theme::Light)
+        );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
         assert_eq!(screen[0], rgb(light::COLOR_SURFACE_PANEL));
@@ -530,7 +534,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.appearance_change(None, &mut damage);
-    assert_eq!(delivered, Some(false));
+    assert_eq!(delivered, Some(Theme::Dark));
     assert_eq!(scene.appearance_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, CATEGORIES[8].0);
@@ -544,7 +548,10 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
         damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
     }
     assert!(scene.shell.high_contrast());
-    assert_eq!(scene.appearance_change(delivered, &mut damage), Some(true));
+    assert_eq!(
+        scene.appearance_change(delivered, &mut damage),
+        Some(Theme::Contrast)
+    );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(
         &screen,

@@ -1035,7 +1035,7 @@ fn system_chrome_tracks_the_shown_theme_only_after_confirmation() {
 }
 
 #[test]
-fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
+fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
     use nieuw_os_window_session::scene::{Damage, Scene};
     let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
     scene.shell = enter();
@@ -1050,11 +1050,11 @@ fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
         COMMITTED,
         committed_light()
     ));
-    let delivered = scene.appearance_change(None, &mut damage);
-    assert_eq!(delivered, Some(false));
-    for (action, before, after) in [
-        (UI.reset_settings, Chrome::LIGHT, Chrome::DARK),
-        (UI.undo_reset, Chrome::DARK, Chrome::LIGHT),
+    let mut delivered = scene.appearance_change(None, &mut damage);
+    assert_eq!(delivered, Some(Theme::Light));
+    for (action, before, after, theme) in [
+        (UI.reset_settings, Chrome::LIGHT, Chrome::DARK, Theme::Dark),
+        (UI.undo_reset, Chrome::DARK, Chrome::LIGHT, Theme::Light),
     ] {
         while damage.next_tile().is_some() {}
         click(&mut scene.shell, action);
@@ -1064,6 +1064,8 @@ fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
         assert!(!damage.has_pending());
         assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
         assert_eq!(scene.shell.chrome(), after);
+        delivered = scene.appearance_change(delivered, &mut damage);
+        assert_eq!(delivered, Some(theme));
         assert_eq!(scene.appearance_change(delivered, &mut damage), None);
         assert!(damage.has_pending());
     }
