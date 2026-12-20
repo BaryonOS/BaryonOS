@@ -785,6 +785,9 @@ class Controller:
                 "unverified_ignored_count": unverified})
         if unverified:
             atomic_write(self.state / "STOP", "review ignored files from interrupted lease\n")
+            # A past review cannot vouch for this interrupted lease. Require a
+            # full checkout review even after a plain resume clears STOP.
+            (self.marker().parent / TRUSTED_RECORD).unlink(missing_ok=True)
         self.unlink_in_state("lease.json")
         if unverified:
             raise Stop(f"recovered an interrupted lease without a baseline for {unverified} ignored files; "
@@ -990,7 +993,7 @@ class Controller:
             try:
                 atomic_write(record, json.dumps(started))  # replaces any earlier completion: fail closed
                 try:
-                    child = subprocess.Popen(argv, env={**os.environ, MANUAL_ENV: claim}, process_group=0,
+                    child = subprocess.Popen(argv, env={**git_env(), MANUAL_ENV: claim}, process_group=0,
                                              preexec_fn=in_child)
                 except OSError as error:
                     print(f"manual-run cannot start {argv[0]}: {error}; its start record stays, so the claim "
