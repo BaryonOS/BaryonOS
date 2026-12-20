@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "a9888ca95bbc80a53565f838cf25fa57878ec36d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-net-reports",
+  "task": "Issue #713 - portable DHCP and TLS1 test reports",
+  "previous_score": 49,
+  "summary": "The DHCP and TLS1 runners record checkout-relative attempt directories and portable QEMU commands. DHCP readers accept both reference forms while still binding the selected capture and control socket. These changes concern test reporting and do not earn acceptance credit."
+}
