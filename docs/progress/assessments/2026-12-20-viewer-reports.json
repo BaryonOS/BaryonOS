@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "6e14864d15f0c5b398a7197e6a99271a18cb8bcc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-viewer",
+  "task": "Remove local host paths from image viewer reports and QMP requests (#713)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The image viewer smoke, Escape and recovery-after-close probes returned 33. Eight frames matched their recorded hashes and relative QMP requests. These isolated guest probes do not establish product or accessibility acceptance."
+}
