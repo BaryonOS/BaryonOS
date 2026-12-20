@@ -25,6 +25,14 @@ NOTICES = json.loads((ROOT / crate_notices.NOTICES).read_text(encoding="utf-8"))
 KNOWN = {(c["name"], c["version"]) for c in NOTICES[:3]}
 
 
+def registry_lock(checksum):
+    registry = "".join(
+        f'[[package]]\nname = "{c["name"]}"\nversion = "{c["version"]}"\n'
+        f'source = "{image_sbom.sbom.CRATES_IO}"\nchecksum = "{checksum}"\n'
+        for c in NOTICES if c["source"] == "crates.io")
+    return ("version = 4\n" + registry).encode()
+
+
 class ImageSbomTests(unittest.TestCase):
     def setUp(self):
         self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -47,6 +55,12 @@ class ImageSbomTests(unittest.TestCase):
         self.enterContext(unittest.mock.patch.object(image_sbom, "bound_commit", lambda root, source: COMMIT))
         self.enterContext(unittest.mock.patch.object(crate_notices, "tree",
                                             lambda args, root: self.calls.append(args) or set(self.linked)))
+        tree = self.enterContext(unittest.mock.patch.object(image_sbom.sbom, "Tree")).return_value
+        self.files = {"Cargo.lock": registry_lock("1" * 64),
+                      "sdk/Cargo.lock": b"version = 4\n"}
+        tree.files = self.files
+        tree.named.side_effect = lambda name: [p for p in self.files if Path(p).name == name]
+        tree.read.side_effect = self.files.__getitem__
 
     def run_build(self):
         path = self.dir / "manifest.json"
@@ -70,6 +84,67 @@ class ImageSbomTests(unittest.TestCase):
         for component in libraries:
             entry = next(c for c in NOTICES if (c["name"], c["version"]) == (component["name"], component["version"]))
             self.assertEqual(component["licenses"], [{"expression": entry["upstream_licence"]}])
+            self.assertEqual(component["hashes"], [{"alg": "SHA-256", "content": "1" * 64}])
+            self.assertEqual(component["purl"], component["bom-ref"])
+
+    def test_vendored_library_retains_patch_identity_and_upstream_archive(self):
+        crate = next(c for c in NOTICES if c["name"] == "hmac" and c["source"].startswith("vendored:"))
+        version = crate["version"]
+        self.linked.add(("hmac", version))
+        directory = f"vendor/hmac-{version}"
+        self.files[directory + "/Cargo.toml"] = (
+            f'[package]\nname = "hmac"\nversion = "{version}"\nlicense = "{crate["upstream_licence"]}"\n').encode()
+        self.files[f"vendor/upstream/hmac-{version}.crate"] = b"original archive"
+
+        def linked_hmac():
+            return next(c for c in self.run_build()["components"] if c.get("name") == "hmac")
+
+        before = linked_hmac()
+        self.assertEqual(before["bom-ref"], "vendored:" + directory)
+        self.assertNotIn("purl", before)
+        ancestor, = before["pedigree"]["ancestors"]
+        self.assertEqual(ancestor["purl"], f"pkg:cargo/hmac@{version}")
+        self.assertEqual(ancestor["hashes"][0]["content"], hashlib.sha256(b"original archive").hexdigest())
+        self.files[directory + "/src/lib.rs"] = b"changed local source"
+        self.assertNotEqual(before["hashes"], linked_hmac()["hashes"])
+
+    def assert_registry_sources(self, checksum):
+        libraries = [c for c in self.run_build()["components"] if c["type"] == "library"]
+        self.assertCountEqual(((c["name"], c["version"]) for c in libraries), KNOWN)
+        for component in libraries:
+            purl = f'pkg:cargo/{component["name"]}@{component["version"]}'
+            self.assertEqual(component["purl"], purl)
+            self.assertEqual(component["bom-ref"], purl)
+            self.assertEqual(component["hashes"], [{"alg": "SHA-256", "content": checksum}])
+
+    def test_loader_and_kernel_use_root_lock_without_any_embedded_app(self):
+        del self.manifest["materiaal"]
+        self.files["sdk/Cargo.lock"] = registry_lock("2" * 64)
+        self.assert_registry_sources("1" * 64)
+
+    def test_only_linked_workspaces_can_supply_registry_sources(self):
+        # With one embedded app its own lock takes precedence over the SDK workspace.
+        self.manifest["materiaal"] = {"apps": [{"name": "calculator-app", "sha256": "d" * 64}]}
+        self.files["services/image-codec/diagnostics/Cargo.lock"] = self.files["Cargo.lock"]
+        self.files["Cargo.lock"] = b"version = 4\n"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 0"):
+            self.run_build()
+        self.files["sdk/Cargo.lock"] = registry_lock("2" * 64)
+        self.files["sdk/examples/calculator/Cargo.lock"] = registry_lock("3" * 64)
+        self.assert_registry_sources("3" * 64)
+        del self.files["sdk/examples/calculator/Cargo.lock"]
+        self.assert_registry_sources("2" * 64)
+
+    def test_missing_or_ambiguous_linked_source_refuses_the_inventory(self):
+        lock = self.files["Cargo.lock"]
+        self.files["Cargo.lock"] = b"version = 4\n"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 0"):
+            self.run_build()
+        self.files["Cargo.lock"] = lock
+        name, version = min(KNOWN)
+        with unittest.mock.patch.object(image_sbom.sbom, "vendored", return_value=[{"name": name, "version": version}]):
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 2"):
+                self.run_build()
 
     def test_missing_licence_on_a_linked_component_stops_notice_generation(self):
         for field in ("elected", "upstream_licence"):
@@ -160,7 +235,10 @@ class ImageSbomTests(unittest.TestCase):
 
     def test_the_licence_constants_match_the_repository_sbom(self):
         import sbom
-        self.assertEqual((image_sbom.PROJECT_LICENCE, image_sbom.MPL_CUT_OFF), (sbom.PROJECT_LICENCE, sbom.MPL_CUT_OFF))
+        metadata = self.run_build()["metadata"]
+        self.assertEqual(metadata["component"]["licenses"], [{"expression": sbom.PROJECT_LICENCE}])
+        first_party = next(p["value"] for p in metadata["properties"] if p["name"] == "baryonos:first-party")
+        self.assertIn(f"cut-off {sbom.MPL_CUT_OFF} of files", first_party)
 
     def test_the_default_profile_scans_default_features(self):
         # tools/build.py records null features for the default image and builds without --features.
@@ -173,6 +251,21 @@ class ImageSbomTests(unittest.TestCase):
         self.manifest["kernel_feature"] = ""
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "kernel_feature"):
             self.run_build()
+
+    def test_bundle_kernel_feature_is_a_string_even_for_the_default_profile(self):
+        package = image_sbom.package_windows_qemu
+        files = {"OVMF_CODE.fd", "OVMF_VARS.template.fd", "boot.img", "volume.empty.img",
+                 "licenses/OVMF-COPYRIGHT", "licenses/THIRD-PARTY-NOTICES.txt",
+                 *("esp/" + name for name in image_sbom.ESP_FILES),
+                 *(name for _, name in package.PACKAGE_FILES + package.LEGAL_NOTICES + package.GRAPHICS_FILES)}
+        manifest = {"source_commit": COMMIT, "source_sha256": SOURCE,
+                    "firmware": {"ovmf_package_version": "test-version"},
+                    "files": {name: {"size_bytes": 1, "sha256": SOURCE} for name in files}}
+        for feature, expected in ((None, "default"), ("native-window-session-net", "native-window-session-net")):
+            manifest["kernel_feature"] = feature
+            bundle = image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
+            properties = {p["name"]: p["value"] for p in bundle["metadata"]["properties"]}
+            self.assertEqual(properties["baryonos:kernel-feature"], expected)
 
     def test_a_crate_missing_from_the_notices_stops_the_sbom(self):
         self.linked.add(("not-a-recorded-crate", "0.0.1"))
