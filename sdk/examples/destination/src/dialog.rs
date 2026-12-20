@@ -352,14 +352,21 @@ fn wait(at_least: u64) {
 #[cfg(any(feature = "export-tail", feature = "export-second"))]
 fn checked(reply: ReceiveEndpoint, control: SendEndpoint, request: Header, code: u64) -> Header {
     let body = exchange(reply, control, &wire::encode(&request, &[]));
-    #[cfg(feature = "export-verify")]
-    {
+    #[cfg(any(feature = "export-verify", feature = "export-full"))]
+    if request.operation == wire::INFO {
         let generation = if request.request_id == 1 {
             0
         } else {
             GENERATION
         };
-        if !destination_native::restore::verify_info(&body, request.request_id, SCOPE, generation) {
+        let entries = if cfg!(feature = "export-full") { 11 } else { 2 };
+        if !destination_native::restore::verify_info_with_entries(
+            &body,
+            request.request_id,
+            SCOPE,
+            generation,
+            entries,
+        ) {
             fail(code);
         }
     }
@@ -436,21 +443,24 @@ fn tail_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
 /// TEST-only dialog of cases 41–43 (S09-DESTINATION-SERVICE.md 7): INFO
 /// on the mounted destination (two entries for restore or verify), BIND and
 /// hand-over, then after the portal's exit (gate 1) INFO for two entries.
-/// Codes: 80 BIND refused, 90 the gate not reached, 93 the closing INFO not
-/// two entries, 94 an unexpected initial entry count.
+/// N15 starts and ends with eleven entries on both boots.
+/// Codes: 80 BIND refused, 90 the gate not reached, 93 unexpected closing
+/// INFO, 94 unexpected initial INFO.
 #[cfg(feature = "export-second")]
 fn second_case(reply: ReceiveEndpoint, control: SendEndpoint) -> ! {
-    let initial = if cfg!(any(feature = "export-restore", feature = "export-verify")) {
-        2
+    let (initial, expected) = if cfg!(feature = "export-full") {
+        (11, 11)
+    } else if cfg!(any(feature = "export-restore", feature = "export-verify")) {
+        (2, 2)
     } else {
-        1
+        (1, 2)
     };
     if checked(reply, control, Header::new(wire::INFO, 1, 0, 0), 94).count != initial {
         fail(94);
     }
     hand_over(reply, control, 2);
     wait(1);
-    finish(reply, control, 3, 2, 0)
+    finish(reply, control, 3, expected, 0)
 }
 
 #[panic_handler]

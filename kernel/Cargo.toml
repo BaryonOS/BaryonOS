@@ -706,6 +706,9 @@ test-volume-dest-export-2 = ["test-volume-dest-export"]
 test-volume-dest-restore = ["test-volume-dest-export"]
 # A distinct VERIFY lane has no access to the source volume (S09 section 4.1).
 test-volume-dest-verify = ["test-volume-dest-export"]
+# N15 reuses the mounted export and cold VERIFY profiles with unchanged grants.
+test-volume-dest-full = ["test-volume-dest-export-2"]
+test-volume-dest-full-verify = ["test-volume-dest-verify"]
 # S09 phase 3 L2 export/restore on the device-1 archive disk (cases 25-28).
 test-volume-l2-export = ["test-volume-archive-device"]
 test-volume-l2-restore = ["test-volume-archive-device"]

@@ -565,6 +565,7 @@ class DependabotContractTests(unittest.TestCase):
             "experiments/quantum/third-party/",
             "services/image-codec/vendor/",
             "services/keyring/vendor/",
+            "services/net-stack-vendor/",
         )
         # Keep legacy evidence and synthetic parser input explicit and bounded;
         # neither selects a compiler for normal work in this checkout.

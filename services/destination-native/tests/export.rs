@@ -586,6 +586,28 @@ fn verify_dialog_checks_the_mounted_id_scope_and_lane_generations() {
         assert!(!restore::verify_info(&info, 1, SCOPE, 0));
         info[at] ^= 1;
     }
+    for (expected, wrong) in [(2, [1, 3, 11]), (11, [10, 12, 2])] {
+        let mut header = wire::header(&info);
+        header.count = expected;
+        header.aux = 44;
+        let valid = wire::encode(&header, wire::data(&info));
+        assert!(restore::verify_info_with_entries(
+            &valid, 1, SCOPE, 0, expected
+        ));
+        assert_eq!(restore::verify_info(&valid, 1, SCOPE, 0), expected == 2);
+        for count in wrong {
+            header.count = count;
+            let other = wire::encode(&header, wire::data(&info));
+            assert!(!restore::verify_info_with_entries(
+                &other, 1, SCOPE, 0, expected
+            ));
+        }
+        let mut other_id = valid;
+        other_id[64] ^= 1;
+        assert!(!restore::verify_info_with_entries(
+            &other_id, 1, SCOPE, 0, expected
+        ));
+    }
 }
 
 fn verify_fixture() -> (Harness, Vec<u8>) {

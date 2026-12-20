@@ -9,6 +9,10 @@ acceptance, a claim of security or a commitment.
 Baseline: main `6d1cfe01` (2 December 2026). The reviewer pins the commit
 reviewed in the report.
 
+[Technical AI reviews](../decisions/ADR-SECURITY-REVIEW-PHASES-20261219.md)
+are recorded separately. The independent human audit remains open for both
+scopes and is required before public release.
+
 **Combined package (owner decision S09-R8, 2 December 2026).** This brief is
 part A. Part B covers S09 backup, recovery and data export in
 [S09-REVIEW-SCOPE.md](S09-REVIEW-SCOPE.md). The parts have separate scopes,

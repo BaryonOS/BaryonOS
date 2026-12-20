@@ -1432,6 +1432,8 @@ mod dest_test {
         static DATA_FIRST: AtomicU64 = AtomicU64::new(FIRST);
         static DATA_NEXT: AtomicU64 = AtomicU64::new(FIRST);
         static DATA_OPEN: AtomicU64 = AtomicU64::new(0);
+        #[cfg(feature = "test-volume-dest-full")]
+        static APPEND_FULL: AtomicU64 = AtomicU64::new(0);
         /// Service replies to the portal by status: Access, Corrupt.
         #[cfg(any(
             feature = "test-volume-dest-restore",
@@ -1841,6 +1843,19 @@ mod dest_test {
                 fail(b"DEST_CAP_ATTACHED");
             }
             COUNTS[counter].fetch_add(1, Relaxed);
+            #[cfg(feature = "test-volume-dest-full")]
+            if counter == 4 || counter == 1 {
+                // N15: CREATE (3), then only APPEND (4). A SEAL or any
+                // request after the first Full reply invalidates this boot.
+                let op = u16::from_le_bytes([message.data[2], message.data[3]]);
+                let first = COUNTS[counter].load(Relaxed) == 1;
+                if op != (if first { 3 } else { 4 }) || APPEND_FULL.load(Relaxed) != 0 {
+                    fail(b"DEST_FULL_ORDER");
+                }
+                if counter == 1 && !first && message.data[44..48] == (-17i32).to_le_bytes() {
+                    APPEND_FULL.fetch_add(1, Relaxed);
+                }
+            }
             #[cfg(any(
                 feature = "test-volume-dest-restore",
                 feature = "test-volume-dest-verify",
@@ -2043,21 +2058,29 @@ mod dest_test {
                 (b"DEST:HANDLES:PORTAL:LANE=", masks[14]),
                 #[cfg(not(any(
                     feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-full",
                     feature = "test-volume-dest-verify"
                 )))]
                 (b"DEST:EXPORT:ENTRY=", portal[0]),
                 #[cfg(not(any(
                     feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-full",
                     feature = "test-volume-dest-verify"
                 )))]
                 (b"DEST:EXPORT:LENGTH=", portal[1]),
                 #[cfg(not(any(
                     feature = "test-volume-dest-restore",
+                    feature = "test-volume-dest-full",
                     feature = "test-volume-dest-verify"
                 )))]
                 (b"DEST:EXPORT:TRAILER=", portal[2]),
             ] {
                 print_number(label, value);
+            }
+            #[cfg(feature = "test-volume-dest-full")]
+            {
+                print_number(b"DEST:PORTAL:APPEND_STATUS=", portal[0]);
+                print_number(b"DEST:IO:APPEND_FULL_REPLIES=", APPEND_FULL.load(Relaxed));
             }
             #[cfg(feature = "test-volume-dest-restore")]
             {
@@ -2379,8 +2402,12 @@ fn marker() -> &'static [u8] {
         38 => b"DEST:CASE:dest-grant-once:PASS\n",
         39 => b"DEST:CASE:dest-export:PASS\n",
         40 => b"DEST:CASE:dest-export-tail:PASS\n",
+        41 if cfg!(feature = "test-volume-dest-full") => b"DEST:CASE:dest-full:PASS\n",
         41 => b"DEST:CASE:dest-export-2:PASS\n",
         42 => b"DEST:CASE:dest-restore:PASS\n",
+        43 if cfg!(feature = "test-volume-dest-full-verify") => {
+            b"DEST:CASE:dest-full-verify:PASS\n"
+        }
         43 => b"DEST:CASE:dest-verify:PASS\n",
         _ => b"VOLUME:FAIL:CUT_NOT_OBSERVED\n",
     }

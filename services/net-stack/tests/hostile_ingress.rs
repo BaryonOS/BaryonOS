@@ -175,18 +175,11 @@ fn link_broadcast_udp_to_own_address_gets_no_icmp() {
     });
 }
 
-/// KNOWN DEFECT, not desired behaviour. Upstream smoltcp 0.14.0 (also current
-/// upstream main) sets `remote_last_ack = Some(seq)` on SYN-ACK while
-/// `remote_last_win` is still 0, so until the first ACK is sent the receive
-/// window is inverted (end = start - 1). A segment about 2^31 ahead then
-/// passes the wrapping in-window test and `SeqNumber::sub` panics
-/// unconditionally (release too; this crate aborts on panic). Here the ACK
-/// cannot leave because the peer is not ARP-resolved.
-/// When this test starts failing, the defect is fixed: invert it into a
-/// no-panic regression and drop this note.
+/// A response cannot be valid until the corresponding SYN has reached the
+/// device. Accepting it earlier used a receive window that was not advertised
+/// yet; a following half-space segment then panicked sequence subtraction.
 #[test]
-#[should_panic(expected = "attempt to subtract sequence numbers with underflow")]
-fn known_defect_half_space_segment_before_first_ack_panics_smoltcp() {
+fn syn_ack_before_syn_transmission_is_ignored_without_panic() {
     let mut storage = [SocketStorage::EMPTY];
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
     let (mut rxb, mut txb) = ([0; 4096], [0; 4096]);
@@ -206,8 +199,8 @@ fn known_defect_half_space_segment_before_first_ack_panics_smoltcp() {
     let peer_isn = 0x1000_0000u32;
     let syn_ack = tcp(peer_isn, isn.wrapping_add(1), SYN_ACK, &[]);
     stack.push_frame(&frame(MAC, IP, TCP, syn_ack)).unwrap();
-    let _ = drain(&mut stack, 1);
-    assert_eq!(stack.state(client).unwrap(), State::Established);
+    assert_eq!(drain(&mut stack, 1), None);
+    assert_eq!(stack.state(client).unwrap(), State::SynSent);
     let far = tcp(
         peer_isn.wrapping_add(1).wrapping_add(0x8000_0000),
         isn.wrapping_add(1),
@@ -215,7 +208,8 @@ fn known_defect_half_space_segment_before_first_ack_panics_smoltcp() {
         b"x",
     );
     stack.push_frame(&frame(MAC, IP, TCP, far)).unwrap();
-    let _ = drain(&mut stack, 2);
+    assert_eq!(drain(&mut stack, 2), None);
+    assert_eq!(stack.state(client).unwrap(), State::SynSent);
 }
 
 const RST: u8 = 0x04;

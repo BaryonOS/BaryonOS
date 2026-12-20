@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then fifty real QEMU invocations in order.
+"""Complete M6e/S06 gate: host tests, then fifty-two real QEMU invocations in order.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
@@ -48,6 +48,8 @@ dest-export-2 (a second export into the destination dest-export left), a cold re
 of entry 2 without the source (dest-restore), and a second boot of the same
 image with damage to a copy of that entry (dest-corrupt, N7 portal refusal).
 A separate VERIFY lane checks intact and damaged media without volume access.
+N15 fills a copy of the destination almost to capacity, requires Full at APPEND
+and cold-verifies the previous backup without access to the source volume.
 Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
@@ -108,7 +110,8 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("dest-export-tail", "archive-export"), ("dest-export-badseal", "archive-export"),
         ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
         ("dest-corrupt", "dest-export-2"),
-        ("dest-verify", "dest-export-2"), ("dest-verify-corrupt", "dest-export-2")]
+        ("dest-verify", "dest-export-2"), ("dest-verify-corrupt", "dest-export-2"),
+        ("dest-full", "dest-export-2"), ("dest-full-verify", "dest-full")]
 
 
 def main() -> int:
