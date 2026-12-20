@@ -366,8 +366,15 @@ def main(work, repo, loader_a):
     return 0 if all(ok for _, ok, _ in checks) else 1
 
 
+def run_probe(args):
+    evidence = os.getcwd()
+    try:
+        return main(*args)
+    finally:
+        os.chdir(evidence)
+        with open("transcript-pcr4.txt", "w") as f:
+            f.write("\n".join(OUT) + "\n")
+
+
 if __name__ == "__main__":
-    rc = main(*sys.argv[1:4])
-    with open("transcript-pcr4.txt", "w") as f:
-        f.write("\n".join(OUT) + "\n")
-    sys.exit(rc)
+    sys.exit(run_probe(sys.argv[1:4]))

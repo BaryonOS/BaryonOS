@@ -1,6 +1,8 @@
 import importlib.util
+import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -41,6 +43,30 @@ class ProbeFailureTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ConnectionError, "TPM disconnected"):
             HAUTH.recv_exact(Disconnected(), 10)
+
+    def test_probe_failure_restores_evidence_directory_and_records_transcript(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        evidence = root / "evidence"
+        run = root / "run"
+        evidence.mkdir()
+        run.mkdir()
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(evidence)
+
+        def fail(*_):
+            os.chdir(run)
+            PCR4.log("failure before summary")
+            raise RuntimeError("boot failed")
+
+        with unittest.mock.patch.object(PCR4, "main", side_effect=fail), \
+                unittest.mock.patch.object(PCR4, "OUT", []), \
+                self.assertRaisesRegex(RuntimeError, "boot failed"):
+            PCR4.run_probe(("work", "repo", "loader"))
+
+        self.assertEqual(Path.cwd(), evidence)
+        self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), "failure before summary\n")
+        self.assertFalse((run / "transcript-pcr4.txt").exists())
 
 
 if __name__ == "__main__":
