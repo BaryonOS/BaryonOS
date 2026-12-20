@@ -64,9 +64,25 @@ class ProbeFailureTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, "boot failed"):
             PCR4.run_probe(("work", "repo", "loader"))
 
-        self.assertEqual(Path.cwd(), evidence)
+        self.assertTrue(os.path.samefile(Path.cwd(), evidence))
         self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), "failure before summary\n")
         self.assertFalse((run / "transcript-pcr4.txt").exists())
+
+    def test_second_probe_starts_a_fresh_transcript(self):
+        evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(evidence)
+
+        with unittest.mock.patch.object(PCR4, "OUT", []):
+            for line in ("first run", "second run"):
+                def succeed(*_, line=line):
+                    PCR4.log(line)
+                    return 0
+
+                with unittest.mock.patch.object(PCR4, "main", side_effect=succeed):
+                    self.assertEqual(PCR4.run_probe(("work", "repo", "loader")), 0)
+                self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), f"{line}\n")
 
 
 if __name__ == "__main__":

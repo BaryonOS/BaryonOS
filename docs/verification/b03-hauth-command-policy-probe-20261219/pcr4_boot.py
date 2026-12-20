@@ -367,6 +367,7 @@ def main(work, repo, loader_a):
 
 
 def run_probe(args):
+    OUT.clear()
     evidence = os.getcwd()
     try:
         return main(*args)
