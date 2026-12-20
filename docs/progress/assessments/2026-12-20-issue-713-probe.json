@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f668d8c4f9ee4c867609cb8b47fa8592bd0076e1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-probe-paths",
+  "task": "Issue #713 diagnostic reference and recovery paths",
+  "previous_score": 49,
+  "summary": "Normal and recovery probes each returned 33. Offline replay verified the serial transcript, local screenshot requests, frames and the byte-exact parent disk. Legacy evidence remains in its original format. This change to report paths awards no release points."
+}

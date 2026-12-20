@@ -179,13 +179,22 @@ No personal disks, NAS, accounts, shares, host network or physical writes.
 A private QMP pipe is the default; a Unix socket is only allowed within its own short run directory.
 
 result.json contains schema_version 1, passed, scope, case, source_commit/source_sha256,
-exact command/cwd/profile, real QEMU entry/implementation hashes, frozen_artifacts,
+the QEMU program name and exact arguments, working directory, profile, real QEMU
+entry and implementation hashes, frozen_artifacts,
 before/after SHA256, stages and artifact_sha256. `stages` is an ordered list
 of `{phase,snapshot,serial_size,serial_sha256,qmp_index}`. `observed` comes from
 recomputation of raw serial/QMP/pixels/disk. Every error keeps passed False;
 a new failed preflight first revokes an old summary PASS.
 The run directory keeps exact ESP/ELF/build/firmware inputs, raw serial/stderr/QMP,
 real PPMs and before/after disk. No generated binaries in Git.
+
+New reports record `build_directory` relative to the checkout. Resolve
+`run_directory`, `cwd` and any `parent_run` against that build directory.
+The entry and implementation names omit their host paths. QMP screenshot names
+are relative to the private working directory. Replay checks each request against
+that convention. Earlier reports retain their original absolute working directory
+and screenshot paths. The command-line `--parent` still takes the generated
+directory, for example `build/materiaal-probe/run/materiaal-normal-UNIQUE`.
 
 ## Check commands and remaining plan
 
