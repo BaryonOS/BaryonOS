@@ -1383,6 +1383,13 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 with self.subTest(theme=theme, stale=stale), self.assertRaisesRegex(ValueError, "Settings"):
                     runner.product_settings_frame(bytes(partial), theme=theme)
 
+    def test_dark_settings_rejects_light_control_away_from_the_pane_column(self):
+        frame = bytearray(settings_panel_frame(False))
+        centre = len(frame) - 1280 * 720 * 3 + (360 * 1280 + 640) * 3
+        frame[centre:centre + 3] = b"\xff\xff\xff"
+        with self.assertRaisesRegex(ValueError, "Settings panel"):
+            runner.product_settings_frame(bytes(frame), theme="dark")
+
     def test_light_settings_rejects_dark_surfaces_away_from_the_pane_column(self):
         frame = bytearray(settings_panel_frame(False, light=True))
         centre = len(frame) - 1280 * 720 * 3 + (360 * 1280 + 640) * 3

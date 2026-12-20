@@ -449,6 +449,8 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
         stale |= {SETTINGS_INSET["dark"]}
     if theme != "light":
         stale |= {SETTINGS_PANE["light"]}
+    if theme == "dark":  # White is valid ink in high contrast.
+        stale |= {SETTINGS_INSET["light"]}
     if any(colors[tuple(color)] for color in stale):
         raise ValueError("Product Settings panel contains stale surfaces")
     if theme != "contrast" and (not colors[tuple(SETTINGS_INSET[theme])] or not colors[tuple(SETTINGS_INK[theme])]):
