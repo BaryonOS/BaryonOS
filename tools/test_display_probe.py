@@ -276,12 +276,22 @@ class ProbeTests(unittest.TestCase):
                     patch.object(d.shutil, "which", return_value=str(qemu)), patch.object(d, "firmware", return_value=(code, variables)), \
                     patch.object(d.subprocess, "check_output", side_effect=["QEMU emulator version test", "c" * 40]), \
                     patch.object(d.subprocess, "Popen", return_value=process), \
-                    patch.object(d, "QmpPipe", side_effect=TimeoutError("deliberately absent QMP greeting")):
-                result = d.run_display_probe(build_directory=build, qmp_transport="pipe", vga_rom=rom)
+                    patch.object(d, "QmpPipe", side_effect=TimeoutError(f"absent QMP greeting in {build}")):
+                result = d.run_display_probe(build_directory=build, run_root=build / ".." / build.name / "runs",
+                                             qmp_transport="pipe", vga_rom=rom)
             self.assertIs(result["passed"], False)
             self.assertIs(result["timed_out"], True)
             self.assertEqual(result["raw_qemu_exit"], 33)
-            self.assertIs(json.loads((build / "display-probe-report.json").read_text())["passed"], False)
+            saved = json.loads((build / "display-probe-report.json").read_text())
+            self.assertIs(saved["passed"], False)
+            self.assertEqual(saved["build_directory"], ".")
+            self.assertEqual(saved["cwd"], saved["run_directory"])
+            self.assertEqual(Path(saved["cwd"]).parent, Path("runs"))
+            self.assertEqual(build / saved["cwd"], Path(result["cwd"]))
+            self.assertNotIn(str(root), json.dumps(saved))
+            self.assertEqual(saved["command"][0], qemu.name)
+            self.assertEqual(saved["qemu_entry_sha256"], d.sha256(qemu))
+            self.assertEqual(saved, json.loads((build / saved["cwd"] / "result.json").read_text()))
             process.kill.assert_called_once()
 
     def test_stale_prior_pass_is_retired_before_a_bad_new_manifest(self):
@@ -293,7 +303,9 @@ class ProbeTests(unittest.TestCase):
             with patch.object(d, "source_hash", return_value="a" * 64), patch.object(d, "environment") as env, self.assertRaises(ValueError):
                 d.run_display_probe(build_directory=build, qmp_transport="pipe", vga_rom=root / "unopened-rom")
             env.assert_not_called()
-            self.assertIs(json.loads((build / "display-probe-report.json").read_text())["passed"], False)
+            saved = json.loads((build / "display-probe-report.json").read_text())
+            self.assertIs(saved["passed"], False)
+            self.assertNotIn(str(root), json.dumps(saved))
 
 
 if __name__ == "__main__":

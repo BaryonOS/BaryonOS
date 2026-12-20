@@ -59,10 +59,11 @@ class BuildProfiles(unittest.TestCase):
 
         def message(text=diagnostic, level="error", target="os-loader"):
             return json.dumps({"reason": "compiler-message", "target": {"name": target},
+                               "manifest_path": str(update_gate.ROOT / "Cargo.toml"),
                                "message": {"level": level, "message": text}})
 
         for label, control_exit, negative_exit, stdout, stderr, final_source, expected in [
-            ("valid", 0, 101, message(), "", "frozen", True),
+            ("valid", 0, 101, message(), str(update_gate.ROOT / "build"), "frozen", True),
             ("broken control", 101, 101, message(), "", "frozen", False),
             ("unrelated error", 0, 101, message("unrelated compiler failure"), "", "frozen", False),
             ("stderr text", 0, 101, "", diagnostic, "frozen", False),
@@ -85,6 +86,14 @@ class BuildProfiles(unittest.TestCase):
                     report = update_gate.check_policy_guards("frozen")
                 self.assertEqual(report["passed"], expected)
                 self.assertEqual(run.call_count, 1 if control_exit else 2)
+                if label == "valid":
+                    check = report["checks"][-1]
+                    record = json.loads(check["stdout"])
+                    self.assertNotIn(str(update_gate.ROOT), record["manifest_path"])
+                    self.assertNotIn(str(update_gate.ROOT), check["stderr"])
+                    self.assertTrue(record["manifest_path"].endswith("Cargo.toml"))
+                    self.assertEqual(record["message"]["message"], diagnostic)
+                    self.assertIn("build", check["stderr"])
 
     def test_signed_loader_requires_an_explicit_policy_profile(self):
         with self.assertRaisesRegex(ValueError, "no configured policy"):

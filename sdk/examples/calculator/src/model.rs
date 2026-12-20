@@ -375,7 +375,15 @@ impl Model {
         if self.active && self.result_selected && self.current && self.answer.is_some() {
             core::str::from_utf8(&self.result_bytes[..self.result_length])
                 .expect("formatted calculator result is ASCII")
-        } else if self.active && self.focus == 0 {
+        } else {
+            self.editable_selection()
+        }
+    }
+    fn clipboard_editable(&self) -> bool {
+        !self.exhausted && self.active && self.focus == 0 && !self.result_selected
+    }
+    pub(crate) fn editable_selection(&self) -> &str {
+        if self.clipboard_editable() {
             &self.expression()[self.selection()]
         } else {
             ""
@@ -390,7 +398,7 @@ impl Model {
     /// Validate every byte and the final size before erasing a selection.
     /// This edits text only; pasted operators never trigger evaluation.
     pub fn paste_clipboard(&mut self, value: &str) -> Result<(), PasteError> {
-        let error = if self.exhausted || !self.active || self.focus != 0 || self.result_selected {
+        let error = if !self.clipboard_editable() {
             Some((PasteError::Inactive, Notice::ClipboardUnavailable))
         } else if value.is_empty() {
             Some((PasteError::Empty, Notice::ClipboardEmpty))

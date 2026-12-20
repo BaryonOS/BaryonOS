@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "8e0c8577036319b3bd83e8ecd6a3b2067c9555f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/release-acceptance-20261220",
+  "task": "Refine four release tasks and add cross-version restore, reversible migration and website passkeys",
+  "criteria": ["A03", "A04", "B06", "H06", "N04", "R01", "R03", "S09", "U04", "U05"],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The seven work packages define additional checks under existing release rows. No implementation, native run, physical test, human evaluation or independent audit is claimed. Existing evidence and activation conditions remain unchanged."
+}

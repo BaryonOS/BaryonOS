@@ -16,7 +16,8 @@ import re
 import shutil
 import time
 
-from common import ROOT, BUILD, TARGET, sha256, source_identity
+from common import ROOT, BUILD, TARGET, environment, sha256, source_identity
+from evidence_paths import inside_run, report_error
 from build import build
 from build_users import inspect_user, sdk_dependency_artifact, sdk_dependency_command, SDK_DEPENDENCY_ID
 from capture_m6c import check_run
@@ -248,15 +249,16 @@ def validate_native(report, snapshot, *, head, frozen, case):
     require(report.get('case') == case and type(report.get('raw_qemu_exit')) is int
             and report['raw_qemu_exit'] == 33 and report.get('timed_out') is False
             and report.get('passed') is True, 'Native DocumentSession run failed')
-    directory = Path(report['run_directory']).resolve(strict=True)
-    require(directory.is_relative_to((BUILD / 'run').resolve()), 'Guest evidence left its private build root')
+    directory = inside_run(report['run_directory'], BUILD)
     require(read_json(directory / 'result.json') == report, 'Returned report differs from preserved VM result')
     check_run(directory, report, frozen)  # Existing complete validator, unchanged.
     require((directory / 'build-manifest.json').read_bytes() == (snapshot / 'manifest.json').read_bytes(),
             'Guest used another build manifest')
     binding = validate_snapshot(snapshot, original_build=BUILD, root=ROOT, frozen=frozen, case=case,
                                 kernel=directory / 'esp/kernel.elf', loader=directory / 'esp/EFI/BOOT/BOOTX64.EFI')
-    require(sha256(Path(report['command'][0])) == report['qemu_sha256'], 'QEMU launcher changed')
+    launcher = shutil.which('qemu-system-x86_64', path=environment()['PATH'])
+    require(launcher and Path(launcher).name == report['command'][0]
+            and sha256(Path(launcher)) == report['qemu_sha256'], 'QEMU launcher changed')
     observed = report['disk_oracle']['observed']
     require(observed['state']['sequence'] == 10 and observed['acks'] == (10 if case == 'normal' else 0)
             and observed['domain_revisions'] == [5, 5], 'Wrong committed DocumentSession outcome')
@@ -269,14 +271,15 @@ def validate_native(report, snapshot, *, head, frozen, case):
 def cold_link(normal, recovered, *, head, frozen):
     for report in (normal, recovered):
         validate_source(report, head, frozen)
-    a, b = Path(normal['run_directory']), Path(recovered['run_directory'])
-    require(normal.get('case') == 'normal' and recovered.get('case') == 'recover' and a.resolve() != b.resolve(), 'Expected two separate normal/recover invocations')
-    require(recovered.get('previous_stage') == str(a) and normal['volume_path'] == recovered['volume_path'], 'Wrong previous stage or volume in cold link')
+    a = inside_run(normal['run_directory'], BUILD)
+    b = inside_run(recovered['run_directory'], BUILD)
+    require(normal.get('case') == 'normal' and recovered.get('case') == 'recover' and a != b, 'Expected two separate normal/recover invocations')
+    require(recovered.get('previous_stage') == normal['run_directory'] and normal['volume_path'] == recovered['volume_path'], 'Wrong previous stage or volume in cold link')
     require(normal['disk_oracle']['identity'] == recovered['disk_oracle']['identity'], 'Cold volume identity changed')
     after = regular(a / 'test-disk.after.img', a, 65536).read_bytes()
     before = regular(b / 'test-disk.before.img', b, 65536).read_bytes()
     cold = regular(b / 'test-disk.after.img', b, 65536).read_bytes()
-    actual = Path(normal['volume_path'])
+    actual = inside_run(normal['volume_path'], BUILD)
     require(len(after) == 65536 and after == before == cold == regular(actual, actual.parent, 65536).read_bytes(),
             'Cold recovery did not read the exact unchanged saved image')
     require(normal['disk_oracle']['observed']['acks'] == 10 and recovered['disk_oracle']['observed']['acks'] == 0
@@ -310,8 +313,11 @@ def run_gate(expected_head=None, expected_source=None):
               'scope': 'Two real native DocumentSession normal/cold-recovery cases; no GUI or full M6c suite',
               'source_commit': head, 'source_fingerprint_version': 3, 'source_sha256': frozen,
               'started_utc': datetime.now(timezone.utc).isoformat(), 'gate_sha256': sha256(Path(__file__)),
-              'environment': {key: os.environ.get(key) for key in ('NOS_DOCUMENT_SESSION', 'NOS_SDK_RUNTIME', 'NOS_BUILD_DIR', 'NOS_TARGET_DIR', 'CARGO_TARGET_DIR', 'CARGO_BUILD_JOBS', 'NOS_QEMU_MACHINE')},
+              'environment': {key: os.environ.get(key) for key in ('NOS_DOCUMENT_SESSION', 'NOS_SDK_RUNTIME', 'CARGO_BUILD_JOBS', 'NOS_QEMU_MACHINE')},
               'freeze_checks': [], 'phases': [], 'runs': [], 'bindings': [], 'snapshots': [], 'real_vm_invocations': 0}
+    target_ref = TARGET.relative_to(ROOT).as_posix() if TARGET.is_relative_to(ROOT) else '<target>'
+    report['environment'].update(NOS_BUILD_DIR=BUILD.relative_to(ROOT).as_posix(),
+                                 NOS_TARGET_DIR=target_ref, CARGO_TARGET_DIR=target_ref)
     save_report(result_path, report)
 
     def freeze(stage):
@@ -333,7 +339,7 @@ def run_gate(expected_head=None, expected_source=None):
                     result = function()
             return result
         except Exception as exception:
-            error = f'{type(exception).__name__}: {exception}'
+            error = report_error(exception)
             raise
         finally:
             row = {'name': name, 'duration_s': time.monotonic() - started, 'completed': error is None, 'error': error}
@@ -348,7 +354,7 @@ def run_gate(expected_head=None, expected_source=None):
             phase('build-' + case, lambda: build(kernel_feature=FEATURES[case], label='document-session-' + case))
             freeze('after-' + case + '-build')
             snapshot, binding, hashes = snapshot_build(case, ROOT, output, frozen)
-            report['snapshots'].append({'case': case, 'directory': str(snapshot), 'files_sha256': hashes})
+            report['snapshots'].append({'case': case, 'directory': snapshot.relative_to(BUILD).as_posix(), 'files_sha256': hashes})
             freeze('before-' + case + '-vm')
             result, volume = phase('vm-' + case, lambda: run_m6c(case, volume=volume, label='document-session-' + case))
             report['runs'].append(result)
@@ -363,17 +369,18 @@ def run_gate(expected_head=None, expected_source=None):
         report['cold_link'] = cold_link(*report['runs'], head=head, frozen=frozen)
         # Revalidate the normal evidence too after the recovery build and VM.
         for result, snapshot in zip(report['runs'], report['snapshots']):
+            directory = BUILD / snapshot['directory']
             for name, expected in snapshot['files_sha256'].items():
-                require(sha256(regular(Path(snapshot['directory']) / name, Path(snapshot['directory']))) == expected, 'Saved build snapshot changed')
-            validate_native(result, Path(snapshot['directory']), head=head, frozen=frozen, case=result['case'])
+                require(sha256(regular(directory / name, directory)) == expected, 'Saved build snapshot changed')
+            validate_native(result, directory, head=head, frozen=frozen, case=result['case'])
         freeze('after-complete-recheck')
         report.update(status='completed', passed=True)
     except Exception as error:
-        report.update(status='failed', error=f'{type(error).__name__}: {error}')
+        report.update(status='failed', error=report_error(error))
     finally:
         report['finished_utc'] = datetime.now(timezone.utc).isoformat()
         save_report(result_path, report)
-    print(f"DocumentSession accepted={report['passed']}; actual VM results={len(report['runs'])}; {result_path}")
+    print(f"DocumentSession accepted={report['passed']}; actual VM results={len(report['runs'])}; {result_path.relative_to(ROOT)}")
     if 'error' in report:
         print(report['error'])
     return report

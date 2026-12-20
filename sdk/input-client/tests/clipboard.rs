@@ -377,6 +377,25 @@ fn copy_and_paste_share_actual_input_request_ids_and_leave_offer_for_normal_ack(
 }
 
 #[test]
+fn cut_can_copy_once_but_never_read_or_reuse_the_offer() {
+    let host = Host::new();
+    let mut session = session(&host);
+    let cut = shortcut(&host, &mut session, 0x2d);
+    assert!(matches!(
+        session.clipboard_paste(&cut),
+        Err(clip::Error::Denied)
+    ));
+    session.clipboard_copy(&cut, "selected").unwrap();
+    assert_eq!(
+        session.clipboard_copy(&cut, "again"),
+        Err(clip::Error::Used)
+    );
+    assert_eq!(host.borrow().clip_requests, 1);
+    assert_eq!(session.ack(&cut), Ok(AckOutcome::Acknowledged));
+    assert!(session.clipboard_copy(&cut, "stale").is_err());
+}
+
+#[test]
 fn only_exact_unmodified_control_press_offer_can_publish_clipboard_work() {
     for modifier in [None, Some(0x2a), Some(0x38), Some(0x5b)] {
         let host = Host::new();

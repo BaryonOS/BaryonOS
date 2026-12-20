@@ -41,6 +41,11 @@ The tracks can progress in parallel. Milestone numbers are technical phases, not
 
 ## Parallel product track
 
+The [product tasks](implementation/PRODUCT-TASKS.md) specify outcomes for
+base, optional and later profiles. Reuse the indicated release rows and the
+[privacy and scope rules](decisions/ADR-PRODUCT-TASKS-20261220.md) when
+planning work. The later profiles below retain their delivery boundaries.
+
 Product research begins before the kernel is complete and must not be mistaken for native implementation.
 
 | Stage | Result | Decision evidence |

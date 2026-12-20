@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "6fd1d28e2fa135f202e363891baf8180430340fa",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/daybreak-hauth-loader-identity-1219",
+  "task": "B03 HAUTH PolicyAuthorize command-bound feasibility probe",
+  "previous_score": 49,
+  "summary": "The standalone swtpm feasibility probe now exercises the specified define-time PolicyAuthorize followed by PolicyCommandCode(NV_Read) shape. All retained PCR4/PCR13 and signature negatives pass, and omitting PolicyCommandCode still lets PolicyAuthorize succeed but makes NV_Read fail closed. B03 and the architectural finding remain open: no booted product loader, Secure Boot, physical TPM, production key, approval revocation, firmware-update recovery or protected integration is proven. Score unchanged."
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "96894925c691d9e540848668ad37a972c147d452",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/cut-selection",
+  "task": "Cut selected text, undo and redo across the native document editor and Calculator",
+  "criteria": [
+    "U02",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "FR-U02, FR-A02 and FR-O03 advanced on the packaged desktop. Ctrl+X uses a single compositor-authorised Copy grant. Deletion requires successful copy and acknowledgement of the original input. Eight local QEMU boots on one boot image covered transfer, undo, redo, cold reopen, delete, cancelled purge, absent search result and restoration to revision 5. The separate window probe returned raw 33 after reducing the editor entry frame. See docs/implementation/NATIVE-CLIPBOARD.md. Interaction latency, physical verification and broader app coverage remain open. No new points."
+}

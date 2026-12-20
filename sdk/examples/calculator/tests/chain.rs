@@ -5,6 +5,7 @@ use nieuw_os_calculator::{
     app::{App, Error},
     bootstrap::Bootstrap,
     decimal::SCALE,
+    model::Notice,
 };
 use nieuw_os_input_client::{clipboard as clip, Binding, Session as Input, Transport};
 use nieuw_os_input_core::{
@@ -57,6 +58,7 @@ struct Pair {
 enum ClipboardFault {
     #[default]
     None,
+    CopyDenied,
     FocusBeforeAck,
     ReceiveClosed,
     AckSendClosed,
@@ -263,6 +265,9 @@ impl Host {
             let (status, text) = match request.header.operation {
                 clip::Operation::Paste => (clip::Status::Ok, "6/2"),
                 clip::Operation::Copy if request.text.is_empty() => (clip::Status::Empty, ""),
+                clip::Operation::Copy if self.clipboard_fault == ClipboardFault::CopyDenied => {
+                    (clip::Status::Denied, "")
+                }
                 clip::Operation::Copy => {
                     self.clipboard_copies.push(request.text.to_owned());
                     (clip::Status::Ok, "")
@@ -450,7 +455,7 @@ impl Transport for Port {
                 h.clipboard_trace.push(ClipboardTrace::AckAttempted);
                 match h.clipboard_fault {
                     ClipboardFault::FocusBeforeAck => {
-                        // Runs after clipboard_paste returned its valid Text,
+                        // Runs after the successful clipboard exchange,
                         // before publishing ACK: real compositor-authorized
                         // Service focus cancellation supersedes that offer.
                         h.actor(false, Operation::Focus, 0, 0);
@@ -912,6 +917,10 @@ fn current_result_can_be_selected_by_pointer_or_shortcut_and_copied_over_existin
             }
             assert!(a.model().result_selected());
             assert_eq!(a.model().clipboard_selection(), "3,5");
+            keys(&h, &mut a, &[0x1d, 0x2d, 0xad, 0x9d]); // Ctrl+X cannot cut a result.
+            assert!(a.model().result_selected());
+            assert_eq!(a.model().expression(), "7/2");
+            assert!(h.borrow().clipboard_trace.is_empty());
             keys(&h, &mut a, &[0x1d, 0x2e, 0xae, 0x9d]);
             finish(&mut a);
             assert_eq!(h.borrow().clipboard_copies, ["3,5"]);
@@ -933,6 +942,89 @@ fn current_result_can_be_selected_by_pointer_or_shortcut_and_copied_over_existin
         }
     }
 }
+#[test]
+fn cut_copies_only_the_selected_expression_range_and_undo_restores_it() {
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    a.enable_clipboard();
+    finish(&mut a);
+    keys(&h, &mut a, &[0x03, 0x83, 0x04, 0x84, 0x05, 0x85]); // 234
+    keys(&h, &mut a, &[0xe0, 0x4b, 0xe0, 0xcb]); // Left
+    keys(&h, &mut a, &[0x2a, 0xe0, 0x4b, 0xe0, 0xcb, 0xaa]); // Shift+Left
+    assert_eq!(a.model().selection(), 1..2);
+    keys(&h, &mut a, &[0x1d, 0x2d, 0xad]); // hold Ctrl and tap X
+    assert_eq!(h.borrow().clipboard_copies, ["3"]);
+    assert_eq!(a.model().expression(), "24");
+    assert_eq!(a.model().selection(), 1..1);
+    assert_eq!(a.model().notice(), Notice::ClipboardCopied);
+    keys(&h, &mut a, &[0x2d, 0xad]); // empty selection must not delete "4"
+    assert_eq!(h.borrow().clipboard_copies, ["3"]);
+    assert_eq!(a.model().expression(), "24");
+    assert_eq!(a.model().notice(), Notice::ClipboardSelection);
+    keys(&h, &mut a, &[0x2c, 0xac, 0x9d]); // Ctrl+Z
+    assert_eq!(a.model().expression(), "234");
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(a.model().caret(), 1);
+    a.stop_clean().unwrap();
+}
+
+#[test]
+fn cut_refuses_oversized_and_unfocused_expression_selections_without_truncating() {
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    a.enable_clipboard();
+    finish(&mut a);
+    for _ in 0..=clip::MAX_TEXT {
+        keys(&h, &mut a, &[0x03, 0x83]); // 2
+    }
+    keys(&h, &mut a, &[0x1d, 0x1e, 0x9e, 0x2d, 0xad, 0x9d]); // Ctrl+A, Ctrl+X
+    assert_eq!(a.model().notice(), Notice::ClipboardTooLong);
+    assert_eq!(a.model().expression(), "2".repeat(clip::MAX_TEXT + 1));
+    assert_eq!(a.model().selection(), 0..clip::MAX_TEXT + 1);
+    keys(&h, &mut a, &[0x04, 0x84, 0x1d, 0x1e, 0x9e, 0x9d]); // replace with 3, Ctrl+A
+    keys(&h, &mut a, &[0x0f, 0x8f, 0x1d, 0x2d, 0xad, 0x9d]); // Tab to keypad, Ctrl+X
+    assert_ne!(a.model().focus(), 0);
+    assert_eq!(a.model().expression(), "3");
+    assert_eq!(a.model().selection(), 0..1);
+    assert!(h.borrow().clipboard_trace.is_empty());
+    a.stop_clean().unwrap();
+}
+
+#[test]
+fn cut_keeps_selection_if_copy_is_denied_or_original_ack_is_superseded_or_lost() {
+    for fault in [
+        ClipboardFault::CopyDenied,
+        ClipboardFault::FocusBeforeAck,
+        ClipboardFault::AckReplyClosed,
+    ] {
+        let h = Host::new();
+        let mut a = clipboard_ready(&h, true);
+        h.borrow_mut().clipboard_fault = fault;
+        h.borrow_mut().key(0x2d); // Ctrl+X
+        let result = a.step();
+        if fault == ClipboardFault::AckReplyClosed {
+            assert!(matches!(result, Err(Error::Input(_))));
+        } else {
+            result.unwrap();
+        }
+        assert_eq!(a.model().expression(), "2");
+        assert_eq!(a.model().selection(), 0..1);
+        assert!(h
+            .borrow()
+            .clipboard_trace
+            .contains(&ClipboardTrace::AckAttempted));
+        if fault == ClipboardFault::CopyDenied {
+            assert!(h.borrow().clipboard_copies.is_empty());
+            assert_eq!(a.model().notice(), Notice::ClipboardUnavailable);
+        } else {
+            assert_eq!(h.borrow().clipboard_copies, ["2"]);
+            assert!(!a.model().active());
+        }
+        assert!(h.borrow().engine.check_invariants());
+        a.stop_clean().unwrap();
+    }
+}
+
 #[test]
 fn enabled_clipboard_pastes_only_after_real_input_ack_and_never_evaluates_text() {
     for enabled in [false, true] {
