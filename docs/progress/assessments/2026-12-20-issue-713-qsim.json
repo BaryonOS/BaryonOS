@@ -5,5 +5,5 @@
   "branch": "codex/issue-713-qsim",
   "task": "Issue #713 - portable desktop simulator reports",
   "previous_score": 49,
-  "summary": "The native desktop simulator runner records build-relative run directories and the executable name in both result copies. It redacts guest diagnostics while keeping the launch command and raw local logs intact. This is evidence maintenance and earns no product acceptance credit."
+  "summary": "The native desktop simulator runner records checkout-relative run directories and the executable name in both result copies. It redacts guest diagnostics while keeping the launch command and raw local logs intact. This is evidence maintenance and earns no product acceptance credit."
 }

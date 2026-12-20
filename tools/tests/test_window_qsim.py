@@ -148,8 +148,9 @@ class DesktopQuantum(unittest.TestCase):
     def test_failure_replaces_stale_success_without_disclosing_host_paths(self):
         for stage in ("source", "build", "qemu", "firmware", "rom", "launch", "guest"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as folder:
-                root = Path(folder).resolve()
-                (root / "esp").mkdir()
+                checkout = Path(folder).resolve()
+                root = checkout / "build/window-session-ci/qsim"
+                (root / "esp").mkdir(parents=True)
                 latest = root / "native-window-qsim-result.json"
                 latest.write_text('{"passed": true}')
                 rom = root / "empty.rom"
@@ -168,8 +169,8 @@ class DesktopQuantum(unittest.TestCase):
                 clock = unittest.mock.Mock()
                 clock.monotonic.side_effect = [10, 14, 17] if launching else [10, 14]
                 with unittest.mock.patch.object(runner, "time", clock), \
-                        unittest.mock.patch.object(run_fpu, "ROOT", root), \
-                        unittest.mock.patch.multiple(runner, BUILD=root, source_hash=digest, validate_build=validate,
+                        unittest.mock.patch.object(run_fpu, "ROOT", checkout), \
+                        unittest.mock.patch.multiple(runner, ROOT=checkout, BUILD=root, source_hash=digest, validate_build=validate,
                                                      firmware=firmware, environment=lambda: {"PATH": ""},
                                                      check_esp=lambda *args: None, check_image=lambda path: None,
                                                      qemu_accel=lambda: "tcg", qemu_machine=lambda: "fixture"), \
@@ -194,8 +195,8 @@ class DesktopQuantum(unittest.TestCase):
                 self.assertNotIn("private detail", output.getvalue() + latest.read_text())
                 attempt, = (root / "run").glob("window-qsim-*/result.json")
                 self.assertEqual(json.loads(attempt.read_text()), report)
-                self.assertEqual(report["run_directory"], attempt.parent.relative_to(root).as_posix())
-                self.assertNotIn(str(root), output.getvalue() + latest.read_text())
+                self.assertEqual(report["run_directory"], attempt.parent.relative_to(checkout).as_posix())
+                self.assertNotIn(str(checkout), output.getvalue() + latest.read_text())
                 if launching:
                     command = start.call_args.args[0]
                     self.assertEqual(command[:3], [qemu, "-L", "."])

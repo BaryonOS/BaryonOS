@@ -13,9 +13,9 @@ import subprocess
 import time
 import uuid
 
-from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from common import BUILD, ROOT, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
-from evidence_paths import build_reference, report_error
+from evidence_paths import report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import QmpPipe, ppm
 from run_system import check_esp, check_image
@@ -140,7 +140,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         attempt = private_path(BUILD / "run" / ("window-qsim-" + uuid.uuid4().hex))
         attempt.mkdir(parents=True)
         directory = attempt
-        report["run_directory"] = build_reference(directory, BUILD)
+        # The window-session proof locator resolves this path from the checkout.
+        report["run_directory"] = directory.relative_to(ROOT).as_posix()
         stage = "source"
         frozen = source_hash()
         report["source_sha256"] = frozen
