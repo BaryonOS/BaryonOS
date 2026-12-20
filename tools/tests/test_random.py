@@ -296,7 +296,7 @@ class ArtifactTests(unittest.TestCase):
 
         def execute(*args, **kwargs):
             executable.write_bytes(b"changed")
-            return 33, "", "", False, None, None
+            return 33, "guest log", "diagnostic", False, None, None
 
         for phase in ("setup", "run"):
             executable.write_bytes(b"host fixture")
@@ -311,6 +311,32 @@ class ArtifactTests(unittest.TestCase):
                     system.run_system("normal", kernel_feature=r.FEATURE["raw"], expected_qemu=str(executable))
                 self.assertEqual(launch.call_count, int(phase == "run"))
                 version.assert_not_called()
+                if phase == "run":
+                    receipt, = (self.build / "run").glob("system-normal-*/result.json")
+                    failure = json.loads(receipt.read_text())
+                    self.assertFalse(failure["passed"])
+                    self.assertEqual(failure["raw_qemu_exit"], 33)
+                    self.assertIn("QEMU executable changed", failure["error"])
+                    latest = self.root / failure["volume_directory"] / "last-system-stage.json"
+                    self.assertEqual(json.loads(latest.read_text()), failure)
+                    self.assertEqual((receipt.parent / "serial.txt").read_text(), "guest log")
+                    self.assertEqual((receipt.parent / "stderr.txt").read_text(), "diagnostic")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux profile descriptor")
+    def test_profile_launch_keeps_the_open_emulator_across_a_rename(self):
+        executable = self.root / "qemu-system-x86_64"
+        executable.write_bytes(b"selected emulator")
+        with system.profile_executable(str(executable), system.sha256(executable)) as launch:
+            executable.rename(self.root / "previous")
+            executable.write_bytes(b"different emulator")
+            self.assertEqual(Path(launch).read_bytes(), b"selected emulator")
+            (self.root / "previous").replace(executable)
+        self.assertFalse(Path(launch).exists())
+        digest = system.sha256(executable)
+        executable.write_bytes(b"different emulator")
+        with self.assertRaisesRegex(ValueError, "QEMU executable changed"):
+            with system.profile_executable(str(executable), digest):
+                self.fail("Changed emulator reached launch")
 
     def test_bad_existing_report_is_rejected_before_vm_or_external_write(self):
         destination=self.build/"random-report.json";outside=self.root.parent/"outside";outside.write_bytes(b"preserve")

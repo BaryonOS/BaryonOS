@@ -7,6 +7,7 @@ arbitrary disk and independently checks the actual volume after the guest exits.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import json
 import os
@@ -15,10 +16,12 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 import uuid
 
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import Scrubber
 from run_volume import execute
 import volume_disk
 
@@ -812,6 +815,22 @@ def matches_qemu_command(report: dict, expected: list[str], executable_sha256: s
             and report.get("qemu_sha256") == executable_sha256)
 
 
+@contextmanager
+def profile_executable(qemu: str, digest: str | None):
+    """Keep the checked Linux emulator open across exec, including path replacement."""
+    if digest is None:
+        yield qemu
+        return
+    with (open(qemu, "rb") if sys.platform == "linux" else nullcontext()) as handle:
+        # execute() closes inherited descriptors. Refer to the live runner's handle.
+        launch = f"/proc/{os.getpid()}/fd/{handle.fileno()}" if handle else qemu
+        if sha256(Path(launch)) != digest:
+            raise ValueError("QEMU executable changed since profile setup")
+        yield launch
+        if sha256(Path(qemu)) != digest or (handle and sha256(Path(launch)) != digest):
+            raise ValueError("QEMU executable changed during profile run")
+
+
 def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_TIMEOUT,
                kernel_feature: str | None = None, network_port: int | None = None,
                rtc_base: str | None = None, cold_case: str | None = None,
@@ -867,10 +886,6 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     if expected_qemu is not None and qemu != expected_qemu:
         raise ValueError("QEMU executable changed after profile validation")
     emulator_digest = sha256(Path(qemu)) if expected_qemu is not None else None
-
-    def check_emulator() -> None:
-        if emulator_digest is not None and sha256(Path(qemu)) != emulator_digest:
-            raise ValueError("QEMU executable changed since profile setup")
 
     code, variables = firmware()
     # Reject unknown files/links in the source before copytree can follow them.
@@ -943,10 +958,25 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     started = datetime.now(timezone.utc).isoformat()
     begin = time.monotonic()
     on_line = None if qmp_hook is None else (lambda line, process: qmp_hook(line, process, run_dir))
+    completed = False
     try:
-        check_emulator()
-        rc, stdout, stderr, timed_out, _, _ = execute(command, env, timeout=timeout, on_line=on_line)
+        with profile_executable(qemu, emulator_digest) as launch:
+            rc, stdout, stderr, timed_out, _, _ = execute(
+                [launch, *command[1:]], env, timeout=timeout, on_line=on_line)
+            completed = True
+            duration = time.monotonic() - begin
+            (run_dir / "serial.txt").write_text(stdout)
+            (run_dir / "stderr.txt").write_text(stderr)
+        with profile_executable(qemu, emulator_digest) as launch:
+            version = subprocess.check_output([launch, "--version"], env=env, text=True, timeout=10).strip()
     except Exception as error:
+        if completed:
+            failure = dict(case=case, passed=False, raw_qemu_exit=rc, timed_out=timed_out,
+                           run_directory=rel, volume_directory=volume_dir.relative_to(ROOT).as_posix(),
+                           error=Scrubber.for_host().text(f"{type(error).__name__}: {error}"))
+            save_json(run_dir / "result.json", failure)
+            save_json(volume_dir / "last-system-stage.json", failure)
+            raise
         # A failed link-control hook killed QEMU: keep the partial serial log.
         (run_dir / "serial.txt").write_text(getattr(error, "partial_stdout", ""))
         if wake is not None:
@@ -959,10 +989,6 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     finally:
         if wake is not None:
             wake.close()
-    duration = time.monotonic() - begin
-    (run_dir / "serial.txt").write_text(stdout)
-    (run_dir / "stderr.txt").write_text(stderr)
-    check_emulator()
     after = sha256(image)
     parent_after = sha256(parent_dir / "volume.img") if cold_case is not None else None
     report = dict(schema_version=1, case=case, source_commit=subprocess.check_output(
@@ -970,7 +996,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         source_sha256=frozen, kernel_feature=selected, started_utc=started,
         duration_s=duration, timeout_s=timeout, raw_qemu_exit=rc, timed_out=timed_out,
         command=[Path(qemu).name, *command[1:]],
-        qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),
+        qemu_version=version,
         manifest=manifest, run_directory=rel, volume_directory=volume_dir.relative_to(ROOT).as_posix(),
         before_sha256=before, after_sha256=after,
         firmware_sha256={"code": sha256(code), "vars_template": sha256(variables)},
