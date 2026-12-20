@@ -6,6 +6,14 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEv
 // Orbital dark `--color-focus`: the accent role of `theme::ORBITAAL_DARK`.
 const ACCENT: u32 = nieuw_os_graphics::theme::rgb(nieuw_os_graphics::tokens::dark::COLOR_FOCUS);
 
+fn expected(english: &'static str, dutch: &'static str) -> &'static str {
+    if cfg!(feature = "locale-nl") {
+        dutch
+    } else {
+        english
+    }
+}
+
 fn geometry(width: u16, height: u16) -> Geometry {
     Geometry {
         width: u32::from(width) + 40,
@@ -109,10 +117,16 @@ fn frame_sized(app: &mut App, w: usize, h: usize) -> Vec<u32> {
 fn starts_labelled_with_an_http_prefix() {
     let app = app();
     let s = app.semantics();
-    assert_eq!(s.label, "Downloadportaal, geen browser");
+    assert_eq!(
+        s.label,
+        expected(
+            "Download portal, not a browser",
+            "Downloadportaal, geen browser"
+        )
+    );
     assert_eq!(
         (s.url, s.phase, s.action),
-        ("http://", Phase::Editing, "Ophalen")
+        ("http://", Phase::Editing, expected("Fetch", "Ophalen"))
     );
     assert!(!s.presented && !s.focused);
 }
@@ -227,7 +241,10 @@ fn https_and_invalid_addresses_are_refused_visibly() {
     type_text(&mut app, "https://example.org/");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::None);
     assert_eq!(app.phase(), Phase::Failed(Failure::Https));
-    assert!(status(app.phase()).contains("niet teruggevallen"));
+    assert!(app
+        .semantics()
+        .status
+        .contains(expected("never switches to HTTP", "niet teruggevallen")));
     // Typing again starts a new address from the failed one.
     key(&mut app, PhysicalKey::A, false);
     assert_eq!(app.phase(), Phase::Editing);
@@ -239,13 +256,28 @@ fn fetch_then_explicit_save() {
     type_text(&mut app, "example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
     assert_eq!(app.phase(), Phase::Fetching);
+    assert_eq!(app.semantics().action, expected("Cancel", "Afbreken"));
+    assert_eq!(
+        app.semantics().status,
+        expected("Fetching...", "Bezig met ophalen...")
+    );
     // The address is fixed while fetching.
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(app.saved(), Err(Error::Unexpected));
     app.fetched(42).unwrap();
     assert_eq!(app.phase(), Phase::Fetched { bytes: 42 });
-    assert_eq!(app.semantics().action, "Opslaan in Bestanden");
+    assert_eq!(
+        app.semantics().action,
+        expected("Save to Files", "Opslaan in Bestanden")
+    );
+    assert_eq!(
+        app.semantics().status,
+        expected(
+            "File fetched without opening it.",
+            "Opgehaald. De inhoud wordt niet geopend."
+        )
+    );
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Save);
@@ -253,8 +285,32 @@ fn fetch_then_explicit_save() {
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     app.saved().unwrap();
     assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
-    assert_eq!(status(app.phase()), "Opgeslagen in Bestanden.");
+    assert_eq!(
+        app.semantics().status,
+        expected("Saved to Files.", "Opgeslagen in Bestanden.")
+    );
     assert_eq!(app.failed(Failure::Network), Err(Error::Unexpected));
+}
+
+#[test]
+fn byte_counts_and_redirect_codes_remain_visible_at_minimum_size() {
+    for scale in [1, 2] {
+        let (width, height) = (320 * scale, 360 * scale);
+        let render = |outcome| {
+            let mut app = App::new(geometry(width, height), u32::from(scale)).unwrap();
+            type_text(&mut app, "a.b");
+            assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
+            match outcome {
+                Ok(bytes) => app.fetched(bytes).unwrap(),
+                Err(code) => app.failed(Failure::Redirect(code)).unwrap(),
+            }
+            frame_sized(&mut app, usize::from(width), usize::from(height))
+        };
+        let two = render(Ok(2));
+        assert!(render(Ok(1)) != two);
+        assert!(render(Ok(3)) != two);
+        assert!(render(Err(301)) != render(Err(302)));
+    }
 }
 
 #[test]
@@ -276,6 +332,10 @@ fn escape_cancels_and_then_returns_to_editing() {
     key(&mut app, PhysicalKey::Enter, false);
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::Discard);
     assert_eq!(app.phase(), Phase::Failed(Failure::Cancelled));
+    assert_eq!(
+        app.semantics().status,
+        expected("Cancelled.", "Afgebroken.")
+    );
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::None);
     assert_eq!(app.phase(), Phase::Editing);
