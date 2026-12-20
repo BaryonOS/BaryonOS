@@ -798,20 +798,17 @@ fn run() -> ! {
                     // Entering or leaving a trusted cover: close every Veld
                     // overlay, release a swallowed overlay press and revoke
                     // all app input and clipboard state (main's strict path).
-                    if scene.shell.blocks_apps() {
-                        scene.cancel_palette_input(&mut damage);
-                    }
+                    scene
+                        .revoke_cover_input(
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23));
                     if was_hidden != scene.shell.hidden {
                         damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                     }
-                    app_pointer_capture = None;
-                    app_pointer_hover = None;
-                    scene.cancel_pointer();
-                    for q in queues.iter_mut() {
-                        q.cancel(CancelReason::FocusLost)
-                            .unwrap_or_else(|_| fail(23));
-                    }
-                    clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                 } else if was_hidden != scene.shell.hidden {
                     // Hiding an inactive window can restore the original
                     // focused index, so focus-damage alone cannot erase it.
@@ -996,7 +993,15 @@ fn run() -> ! {
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
                 if message.payload() == [STOP_REFUSED] {
-                    if scene.stop_timed_out() {
+                    if scene
+                        .stop_timed_out(
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23))
+                    {
                         damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     }
                     continue;

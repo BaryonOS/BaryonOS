@@ -1801,13 +1801,46 @@ impl Scene {
             && !self.switcher_is_open()
     }
 
-    /// Init can report a failed stop after the user has locked the desktop.
-    pub fn stop_timed_out(&mut self) -> bool {
-        if !self.session_stop_visible() {
-            return false;
+    /// Both local input and init messages can change the trusted cover.
+    pub fn revoke_cover_input(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        if self.shell.blocks_apps() {
+            self.cancel_palette_input(damage);
         }
+        for owner in owners {
+            *owner = None;
+        }
+        self.cancel_pointer();
+        for queue in queues.iter_mut() {
+            queue
+                .cancel(nieuw_os_input_core::CancelReason::FocusLost)
+                .map_err(|_| Invalid)?;
+        }
+        clipboard.clear(queues).map_err(|_| Invalid)
+    }
+
+    /// Init can report a failed stop after the user has locked the desktop.
+    pub fn stop_timed_out(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        if !self.session_stop_visible() {
+            return Ok(false);
+        }
+        let was_blocked = self.shell.blocks_apps();
         self.shell.app_stop_refused();
-        true
+        if !was_blocked {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        }
+        Ok(true)
     }
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
