@@ -522,6 +522,10 @@ def graphql(token, query, variables):
     return result["data"]
 
 
+class MembershipChanged(RuntimeError):
+    """The number of entries changed between two valid page counts."""
+
+
 def pages(fetch, connection):
     """Check that the cursor chain accounts for every distinct item exactly once."""
     cursor, total = None, None
@@ -530,8 +534,10 @@ def pages(fetch, connection):
         root = fetch(cursor)
         page = root[connection]
         count = page["totalCount"]
-        if type(count) is not int or count < 0 or (total is not None and count != total):
-            raise RuntimeError("Invalid or changing pagination count")
+        if type(count) is not int or count < 0:
+            raise RuntimeError(f"Invalid pagination count for {connection}")
+        if total is not None and count != total:
+            raise MembershipChanged(f"{connection} count changed from {total} to {count}")
         total = count
         for node in page["nodes"]:
             if not isinstance(node, dict) or not node.get("id") or node["id"] in ids:
@@ -571,7 +577,7 @@ def in_repository(content, repo):
     return (content.get("repository") or {}).get("nameWithOwner", "").lower() == repo.lower()
 
 
-def run(token, org, repo, number, limit, apply, add_missing=True):
+def scan_membership(token, org, repo, number, limit, add_missing):
     def fetch(cursor):
         data = graphql(token, PROJECT_QUERY,
                        {"org": org, "number": number, "cursor": cursor})
@@ -580,7 +586,7 @@ def run(token, org, repo, number, limit, apply, add_missing=True):
             raise RuntimeError("Project not found or token lacks Projects access")
         return project
 
-    seen, changed, updates = 0, 0, []
+    seen, updates = 0, []
     content_ids, truncated = set(), False
     for project in pages(fetch, "items"):
         project_id = project["id"]
@@ -622,8 +628,19 @@ def run(token, org, repo, number, limit, apply, add_missing=True):
             print(f"{len(missing)} open items missing; adding the first {MAX_ADDS_PER_RUN}.")
             missing = missing[:MAX_ADDS_PER_RUN]
 
-    # Finish all membership reads before writing, so mutations cannot move
-    # entries between pages and a failed scan cannot leave partial updates.
+    return seen, project_id, fields, updates, missing
+
+
+def run(token, org, repo, number, limit, apply, add_missing=True):
+    # Discard the whole read on concurrent changes. Never replay mutations.
+    try:
+        scan = scan_membership(token, org, repo, number, limit, add_missing)
+    except MembershipChanged as exc:
+        print(f"{exc}. Restarting the membership scan once.")
+        scan = scan_membership(token, org, repo, number, limit, add_missing)
+
+    seen, project_id, fields, updates, missing = scan
+    changed = 0
     for number, content_id, proposal, variables in updates:
         field, value, _, _ = proposal
         if apply:

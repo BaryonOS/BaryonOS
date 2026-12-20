@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "8e0c8577036319b3bd83e8ecd6a3b2067c9555f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-1265-project-scan",
+  "task": "Restart Project membership reads once if the count changes during pagination (#1265).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In isolated host tests the classifier discards a stale membership scan before writing. Invalid counts and persistent changes still prevent writes. The report remains advisory. Live Project reconciliation and the next scheduled run remain unverified."
+}
