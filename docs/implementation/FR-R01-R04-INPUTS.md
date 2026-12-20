@@ -8,9 +8,9 @@ rechecked on 2 December), the 9 December handoffs of P (#592 c7547117232), N (#5
 c7546460211) and B (#564 c7547127161), and the matrix in `docs/FULL-TEST-RELEASE.md`.
 The owning track keeps its own row current; this page only routes the inputs.
 
-## FR-R01 daily use on 19 December 2026
+## FR-R01 daily use on 20 December 2026
 
-At [3da3a363a](https://github.com/BaryonOS/BaryonOS/commit/3da3a363a46b5681a325efb8b9d36e4fa9779d00)
+At [83ce4914a](https://github.com/BaryonOS/BaryonOS/commit/83ce4914adcc086ab6e213e57b966fdcb511db07)
 the [rubric](../progress.json) records 24/51 accepted and 49/100 points,
 unchanged since `356fb9e30`. All 62 [release rows](../FULL-TEST-RELEASE.md#acceptance-matrix)
 remain open. Their individual failure cases, evidence levels and dependencies still apply.
@@ -23,17 +23,21 @@ product path is absent. Failed requires an observed failure. Unverified means
 the evidence does not settle the outcome. Keep candidates separate until
 protected integration and recheck on the merged image.
 
-The [packaged desktop run](https://github.com/BaryonOS/BaryonOS/actions/runs/50547964942)
-on this commit used QEMU TCG, two apps and no NIC. It recovered generations
-5, 6 and 7 across three boots with raw exit 0 each. It used a public research
-workspace without an authenticated account.
+The [19 December baseline](https://github.com/BaryonOS/BaryonOS/blob/3da3a363a/docs/FULL-TEST-RELEASE.md#L733-L751)
+had five partial routes, seven missing and two unverified. Rechecking the
+packaged desktop after [#1433](https://github.com/BaryonOS/BaryonOS/pull/1433)
+and [#1428](https://github.com/BaryonOS/BaryonOS/pull/1428) gives six partial,
+seven missing and one failed. App switching now has direct evidence. A
+storage fault exposed a failure during shutdown. The earlier
+[three-boot run](https://github.com/BaryonOS/BaryonOS/actions/runs/50547964942)
+does not cover these additional cases.
 
 | Daily action | State | Observed capability and first missing step |
 |---|---|---|
 | First start and setup | Partial | Desktop boots. No durable onboarding and profile creation (FR-S01). |
-| Start, lock, unlock, shut down | Partial | Boot reaches the workspace. Authenticated lock and recovery remain open (FR-S02/S04). |
-| Use and switch apps | Unverified | Files and Calculator start. The separate switcher gate does not establish a return to a live draft in this package (FR-K02/U02). |
-| Create, edit, find, delete and restore | Partial | Create, save, search, reopen and edit worked. Deletion and recovery remain to be exercised together (FR-A01/O03). |
+| Start, lock, unlock, shut down | Partial | A guest cover preserved a draft and cleared the clipboard. S5 and guest reset worked on clean storage. Personal authentication and recovery remain open (FR-S02/S04). |
+| Use and switch apps | Partial | Alt+Tab returned to the draft after Calculator input. Cut, undo and redo worked in both apps. The wider app set and input budgets remain open (FR-K02/U02). |
+| Create, edit, find, delete and restore | Partial | Deletion, cancellation of permanent removal, restore and cold reopening worked after editing. Account isolation and recovery from interrupted writes remain open (FR-A01/O03). |
 | Save and retrieve after cold restart | Partial | The disk and reopened content agreed. Interrupted commits need the same image and recovery oracle (FR-O01/O04). |
 | Browse and download | Missing | The desktop lacks an integrated browser and authorised download path (FR-A05/N03/N04). |
 | Open and play media | Missing | Playback and the device path are absent from this package (FR-A06/A07/H02). |
@@ -43,9 +47,33 @@ workspace without an authenticated account.
 | Use and cancel contextual local AI | Missing | No model and authorised context lifecycle in this image (FR-L01–L03). |
 | Deny and revoke access | Missing | No integrated session-bound grant and durable revocation path (FR-K03/N04). |
 | Update, failed update and recovery | Missing | The product lacks a complete authenticated update and recovery path (FR-B03/R03). |
-| Resource, storage and network faults | Unverified | [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) have separate evidence. A combined workload is outstanding (FR-R02). |
+| Resource, storage and network faults | Failed | On 83ce4914a, shutdown after retrying a failed flush stopped at `WINDOW:FAIL:BROKERS_NOT_IDLE`. [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) remain separate evidence (FR-R02/S04). |
 
-### Candidate evidence on 20 December 2026
+### Integrated guest evidence at 83ce4914a
+
+The local scale-one `native-window-session-net` package used QEMU TCG,
+two apps, no NIC and a public guest. The read-only GPT disk had SHA-256
+`9e33a877057511f9a2da9cdabb35c8730b6b1a2b41f705ab44ab1552f4038f43`.
+The three-boot workflow recovered the saved text and appearance. Further
+local QMP input used copies of each preceding data disk. Cut, undo, redo
+and transfer from Calculator produced `baryon 2026x314`. After restoring
+the deleted file, a cold boot reopened revision 5. The
+[unsaved-work sequence](NATIVE-MATERIAAL.md#unsaved-work-during-a-window-session-fr-s04)
+then reached revision 7 with `baryon 2026x314jj` after a guest reset.
+Twelve QEMU processes produced thirteen guest starts. Eight ended by
+host quit and four by S5. All twelve exited with status 0.
+
+Two independent copies from the third boot exercised additional cases.
+Meta+L covered a draft. Typing and saving under the cover produced no
+commit. After cancelling unavailable personal sign-in and returning as
+the public guest, paste was empty and one save committed the draft.
+On the other copy, the [single failed flush](NATIVE-MATERIAAL.md#storage-refusal-before-session-teardown-fr-s04)
+left revision 2 active. A manual retry committed revision 3. F10 then
+failed after three app exits. Host quit and cold reopening recovered
+revision 3. The next guest reached S5. These findings concern the named
+commit. Later mitigations require a protected build and recheck.
+
+### Earlier candidate evidence on 20 December 2026
 
 The [earlier hosted run](https://github.com/BaryonOS/BaryonOS/actions/runs/50551027218/job/155982584534)
 reported a seven-byte save instead of eleven. On `f3c89e535` the packaged
