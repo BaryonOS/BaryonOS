@@ -224,3 +224,60 @@ fn recalled_selection_scroll_and_status_are_covered_by_retained_damage_at_both_s
         }
     }
 }
+
+#[test]
+fn history_reuses_only_successful_results_as_one_edit_and_clears_separately() {
+    let mut model = Model::new();
+    calculate(&mut model, "2+3");
+    calculate(&mut model, "7/2");
+    text(&mut model, "1/0");
+    model.command(Command::Evaluate);
+    let error = model.notice();
+    key(&mut model, PhysicalKey::H);
+    key(&mut model, PhysicalKey::Escape);
+    assert_eq!(model.expression(), "1/0");
+    assert_eq!(model.notice(), error);
+    key(&mut model, PhysicalKey::H);
+    key(&mut model, PhysicalKey::Down);
+    key(&mut model, PhysicalKey::Enter);
+    assert_eq!(model.expression(), "5");
+    assert!(!model.current());
+    assert_eq!(model.evaluations(), 2);
+    assert_eq!(model.failures(), 1);
+    model.command(Command::Undo);
+    assert_eq!(model.expression(), "1/0");
+    assert_eq!(model.recent_count(), 2);
+    key(&mut model, PhysicalKey::H);
+    key(&mut model, PhysicalKey::Enter);
+    assert_eq!(model.expression(), "3,5");
+    key(&mut model, PhysicalKey::H);
+    for _ in 0..2 {
+        key(&mut model, PhysicalKey::Tab);
+    }
+    key(&mut model, PhysicalKey::Enter);
+    assert_eq!(model.recent_count(), 0);
+    assert_eq!(model.expression(), "3,5");
+    model.command(Command::Undo);
+    assert_eq!(model.expression(), "1/0");
+    assert_eq!(model.recent_count(), 0);
+    assert_eq!(Model::new().recent_count(), 0);
+}
+
+#[test]
+fn history_isolates_the_underlying_selection_and_cancels_pointer_capture() {
+    let mut model = Model::new();
+    calculate(&mut model, "2+3");
+    model.command(Command::SelectResult);
+    assert_eq!(model.clipboard_selection(), "5");
+    key(&mut model, PhysicalKey::H);
+    assert_eq!(model.clipboard_selection(), "");
+    key(&mut model, PhysicalKey::Digit4);
+    assert_eq!(model.expression(), "2+3");
+    model.pointer(Some(1), true, false);
+    model.cancel_focus();
+    model.pointer(Some(1), false, true);
+    assert_eq!(model.recent_count(), 1);
+    key(&mut model, PhysicalKey::Escape);
+    assert_eq!(model.expression(), "2+3");
+    assert_eq!(model.history_focus(), None);
+}

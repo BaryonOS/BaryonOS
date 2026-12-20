@@ -159,7 +159,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         let Event::Key(key) = offer.event() else {
             return Ok(None);
         };
-        if !self.clipboard_enabled {
+        if !self.clipboard_enabled || self.model.history_focus().is_some() {
             return Ok(None);
         }
         let result = match clipboard::Operation::from_gesture(key) {
@@ -255,7 +255,8 @@ impl<I: Transport, S: Transport> App<I, S> {
                         );
                         let layout = Layout::new(self.viewport);
                         // The editable expression shows the text pointer.
-                        self.want_cursor(if layout.expression.contains(x, y) {
+                        let history = self.model.history_focus().is_some();
+                        self.want_cursor(if !history && layout.expression.contains(x, y) {
                             CURSOR_TEXT
                         } else {
                             CURSOR_DEFAULT
@@ -264,7 +265,16 @@ impl<I: Transport, S: Transport> App<I, S> {
                             input.changed.left() && input.buttons.left(),
                             input.changed.left() && !input.buttons.left(),
                         );
-                        if layout.result_bounds(self.viewport.scale()).contains(x, y) && down {
+                        if history {
+                            let hit = (0..self.model.history_actions()).find(|&index| {
+                                layout.history_action(&self.model, index).contains(x, y)
+                            });
+                            self.model.pointer(hit, down, up);
+                        } else if layout.history.contains(x, y) {
+                            self.model
+                                .pointer(Some(crate::model::HISTORY_BUTTON), down, up);
+                        } else if layout.result_bounds(self.viewport.scale()).contains(x, y) && down
+                        {
                             self.model.command(Command::SelectResult);
                         } else if layout.expression.contains(x, y) {
                             let position = render::expression_caret_at(

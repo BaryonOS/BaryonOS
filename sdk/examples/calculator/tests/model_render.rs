@@ -1143,3 +1143,82 @@ fn light_field_selection_key_states_and_error_use_the_generated_roles() {
         assert_eq!(model.selection(), 0..3);
     }
 }
+
+#[test]
+fn history_tiles_show_successful_results_and_cover_focus_changes_at_both_scales() {
+    use nieuw_os_graphics::{theme, Canvas, Rect as GraphicRect};
+    for (width, height, scale, light, contrast) in [
+        (320, 240, 1, false, false),
+        (328, 484, 1, true, false),
+        (640, 608, 2, false, true),
+    ] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut model = Model::new();
+        model.system_theme(contrast, light);
+        let last = layout.button(18);
+        assert!(last.y + last.height <= layout.history.y);
+        assert!(layout.history.y + layout.history.height <= height / scale);
+        let empty = image(&model, view);
+        for n in 1..=7 {
+            model.command(Command::Reset);
+            type_text(&mut model, &format!("{n}/3"));
+            model.command(Command::Evaluate);
+        }
+        model.command(Command::Reset);
+        type_text(&mut model, &format!("{}6*7", "0+".repeat(125)));
+        model.command(Command::Evaluate);
+        assert_eq!(model.recent_count(), 8);
+        let filled = image(&model, view);
+        let start = (layout.history.y * scale * width) as usize;
+        assert_ne!(&filled[start..], &empty[start..]);
+        model.command(Command::Reset);
+        type_text(&mut model, "1/0");
+        model.command(Command::Evaluate);
+        assert_eq!(&image(&model, view)[start..], &filled[start..]);
+        key(&mut model, PhysicalKey::H, false);
+        assert_eq!(model.history_focus(), Some(0));
+        let row = layout.history_action(&model, 0);
+        let oldest = layout.history_action(&model, 7);
+        assert!(oldest.y + oldest.height <= layout.history.y);
+        assert!(oldest.height >= 24);
+
+        // Compare the actual result glyphs in the first row with the atlas.
+        let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let x = (row.x + 12) * scale;
+        let y = (row.y + (row.height - if row.height >= 48 { 44 } else { 22 }) / 2) * scale;
+        let region = GraphicRect::new(x as i32, y as i32, font.measure("42"), font.height());
+        let palette = if contrast {
+            theme::HIGH_CONTRAST
+        } else if light {
+            theme::ORBITAAL_LIGHT
+        } else {
+            theme::ORBITAAL_DARK
+        };
+        let mut expected = vec![0; (region.width * region.height) as usize];
+        let mut canvas = Canvas::new(region, &mut expected).unwrap();
+        let pixels = image(&model, view);
+        use nieuw_os_graphics::tokens;
+        canvas.clear(if contrast {
+            palette.surface
+        } else if light {
+            tokens::light::COLOR_SURFACE_INSET & 0x00ff_ffff
+        } else {
+            tokens::dark::COLOR_SURFACE_INSET & 0x00ff_ffff
+        });
+        canvas.text(region.x, region.y, "42", font, palette.text);
+        for dy in 3..region.height - 3 {
+            let at = ((y + dy) * width + x) as usize;
+            let from = (dy * region.width) as usize;
+            assert_eq!(
+                &pixels[at..at + region.width as usize],
+                &expected[from..from + region.width as usize]
+            );
+        }
+        assert!(model.presented(model.generation()));
+        let before = model.clone();
+        key(&mut model, PhysicalKey::Down, false);
+        assert_damage_covers_changes(&before, &model, view);
+        assert!(!model.paint_damage(view).intersects(0, 0, 1, 1));
+    }
+}

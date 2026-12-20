@@ -11,6 +11,7 @@ pub const LABELS: [&str; 20] = [
 ];
 pub const RECENT_CAPACITY: usize = 8;
 pub const UNDO_CAPACITY: usize = 32;
+pub(crate) const HISTORY_BUTTON: usize = LABELS.len();
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Insert(u8),
@@ -116,6 +117,7 @@ pub struct Model {
     exhausted: bool,
     selecting: bool,
     recent: Recent,
+    history_focus: Option<usize>,
     history: History,
     paint: PaintState,
     damage: Damage,
@@ -143,12 +145,6 @@ struct Formula {
     bytes: [u8; MAX_INPUT],
     length: usize,
 }
-impl Formula {
-    const EMPTY: Self = Self {
-        bytes: [0; MAX_INPUT],
-        length: 0,
-    };
-}
 #[derive(Clone, Copy, Debug)]
 struct RecallDraft {
     formula: Formula,
@@ -157,7 +153,7 @@ struct RecallDraft {
 }
 #[derive(Clone, Debug)]
 struct Recent {
-    entries: [Formula; RECENT_CAPACITY],
+    entries: [Option<(Formula, Evaluation)>; RECENT_CAPACITY],
     length: usize,
     browsing: Option<usize>,
     draft: Option<RecallDraft>,
@@ -165,7 +161,7 @@ struct Recent {
 impl Recent {
     const fn new() -> Self {
         Self {
-            entries: [Formula::EMPTY; RECENT_CAPACITY],
+            entries: [None; RECENT_CAPACITY],
             length: 0,
             browsing: None,
             draft: None,
@@ -175,16 +171,17 @@ impl Recent {
         self.browsing = None;
         self.draft = None;
     }
-    fn record(&mut self, formula: Formula) {
+    fn record(&mut self, formula: Formula, answer: Evaluation) {
         self.leave();
-        if self.length != 0 && self.entries[self.length - 1] == formula {
+        let entry = Some((formula, answer));
+        if self.length != 0 && self.entries[self.length - 1] == entry {
             return;
         }
         if self.length == RECENT_CAPACITY {
             self.entries.copy_within(1..RECENT_CAPACITY, 0);
             self.length -= 1;
         }
-        self.entries[self.length] = formula;
+        self.entries[self.length] = entry;
         self.length += 1;
     }
 }
@@ -249,6 +246,7 @@ impl History {
 #[derive(Clone, Debug)]
 struct Damage {
     full: bool,
+    history: bool,
     expression_full: bool,
     span: core::ops::Range<usize>,
     caret_min: usize,
@@ -261,6 +259,7 @@ impl Damage {
     const fn new(full: bool, caret: usize) -> Self {
         Self {
             full,
+            history: false,
             expression_full: false,
             span: 0..0,
             caret_min: caret,
@@ -343,6 +342,7 @@ impl Model {
             exhausted: false,
             selecting: false,
             recent: Recent::new(),
+            history_focus: None,
             history: History::new(),
             paint: PaintState {
                 bytes: [0; MAX_INPUT],
@@ -374,6 +374,9 @@ impl Model {
     /// App-local selection only; input authority is checked by the broker.
     /// An old answer or the whole expression is never a selection fallback.
     pub fn clipboard_selection(&self) -> &str {
+        if self.history_focus.is_some() {
+            return "";
+        }
         if self.active && self.result_selected && self.current && self.answer.is_some() {
             core::str::from_utf8(&self.result_bytes[..self.result_length])
                 .expect("formatted calculator result is ASCII")
@@ -382,7 +385,11 @@ impl Model {
         }
     }
     fn clipboard_editable(&self) -> bool {
-        !self.exhausted && self.active && self.focus == 0 && !self.result_selected
+        !self.exhausted
+            && self.active
+            && self.focus == 0
+            && !self.result_selected
+            && self.history_focus.is_none()
     }
     pub(crate) fn editable_selection(&self) -> &str {
         if self.clipboard_editable() {
@@ -422,8 +429,13 @@ impl Model {
             self.clipboard_notice(notice);
             return Err(error);
         }
+        self.replace(self.selection(), value);
+        Ok(())
+    }
+
+    fn replace(&mut self, range: core::ops::Range<usize>, value: &str) {
         let before = self.edit_state();
-        self.erase(self.selection());
+        self.erase(range);
         self.bytes
             .copy_within(self.caret..self.length, self.caret + value.len());
         self.bytes[self.caret..self.caret + value.len()].copy_from_slice(value.as_bytes());
@@ -432,7 +444,6 @@ impl Model {
         self.anchor = self.caret;
         self.selecting = false;
         self.edited(before);
-        Ok(())
     }
     pub const fn answer(&self) -> Option<Evaluation> {
         self.answer
@@ -505,6 +516,24 @@ impl Model {
     pub const fn recent_count(&self) -> usize {
         self.recent.length
     }
+    pub(crate) fn calculation(&self, row: usize) -> Option<(&str, Evaluation)> {
+        let (formula, answer) = self.recent.entries[..self.recent_count()]
+            .iter()
+            .rev()
+            .nth(row)?
+            .as_ref()?;
+        Some((
+            core::str::from_utf8(&formula.bytes[..formula.length]).ok()?,
+            *answer,
+        ))
+    }
+    pub const fn history_focus(&self) -> Option<usize> {
+        self.history_focus
+    }
+    // Newest result first, then Clear history (if nonempty), then Close.
+    pub(crate) fn history_actions(&self) -> usize {
+        self.recent_count() + usize::from(self.recent_count() != 0) + 1
+    }
     pub const fn recalling(&self) -> bool {
         self.recent.browsing.is_some()
     }
@@ -571,6 +600,7 @@ impl Model {
         for (dirty, bounds) in [
             (self.damage.result, layout.result_bounds(scale)),
             (self.damage.status, layout.status_bounds(scale)),
+            (self.damage.history, layout.history),
         ] {
             if dirty {
                 out.push(bounds, scale);
@@ -578,7 +608,12 @@ impl Model {
         }
         for index in 0..20 {
             if self.damage.buttons & (1 << index) != 0 {
-                out.push(layout.button(index), scale);
+                let rect = if self.history_focus.is_some() {
+                    layout.history_action(self, index)
+                } else {
+                    layout.button(index)
+                };
+                out.push(rect, scale);
             }
         }
         out
@@ -597,6 +632,11 @@ impl Model {
     }
     fn changed(&mut self) {
         let old = &self.paint;
+        // History replaces the keypad. Its rows share the same button damage bits.
+        let focus = self.history_focus.map_or(self.focus, |index| index + 1);
+        self.damage.history |= (old.hover == Some(HISTORY_BUTTON))
+            != (self.hover == Some(HISTORY_BUTTON))
+            || (old.pressed == Some(HISTORY_BUTTON)) != (self.pressed == Some(HISTORY_BUTTON));
         let length = old.length.max(self.length);
         let first = (0..length).find(|&i| old.bytes[i] != self.bytes[i]);
         if let Some(first) = first {
@@ -617,7 +657,7 @@ impl Model {
         }
         self.damage.caret_min = self.damage.caret_min.min(self.caret);
         self.damage.caret_max = self.damage.caret_max.max(self.caret);
-        if (old.focus == 0 && old.active) != (self.focus == 0 && self.active)
+        if (old.focus == 0 && old.active) != (focus == 0 && self.active)
             || old.result_selected != self.result_selected
         {
             self.damage.expression_full = true;
@@ -628,7 +668,7 @@ impl Model {
         // Every hint (selection, recall, undo, rounding) is derived from status().
         self.damage.status |= old.notice != self.notice || old.status != self.status();
         for index in 0..20 {
-            if (old.focus == index + 1 && old.active) != (self.focus == index + 1 && self.active)
+            if (old.focus == index + 1 && old.active) != (focus == index + 1 && self.active)
                 || (old.hover == Some(index)) != (self.hover == Some(index))
                 || (old.pressed == Some(index)) != (self.pressed == Some(index))
             {
@@ -644,7 +684,7 @@ impl Model {
             result_selected: self.result_selected,
             current: self.current,
             notice: self.notice,
-            focus: self.focus,
+            focus,
             active: self.active,
             hover: self.hover,
             pressed: self.pressed,
@@ -728,7 +768,7 @@ impl Model {
         };
         let state = match next {
             Some(index) => {
-                let formula = self.recent.entries[index];
+                let (formula, _) = self.recent.entries[index].expect("recorded calculation");
                 RecallDraft {
                     formula,
                     caret: formula.length,
@@ -751,11 +791,54 @@ impl Model {
         self.notice = Notice::None;
         self.changed();
     }
+    fn toggle_history(&mut self) {
+        self.history_focus = if self.history_focus.is_none() {
+            Some(0)
+        } else {
+            None
+        };
+        self.selecting = false;
+        self.pressed = None;
+        self.hover = None;
+        self.damage.full = true;
+        self.changed();
+    }
+
+    fn history_command(&mut self, row: usize, command: Command) {
+        let count = self.recent_count();
+        let actions = self.history_actions();
+        let step = match command {
+            Command::Tab(true) | Command::RecallOlder => actions - 1,
+            Command::Tab(false) | Command::RecallNewer => 1,
+            Command::Activate => {
+                self.toggle_history();
+                if let Some((_, answer)) = self.calculation(row) {
+                    let formatted = answer.value.format();
+                    self.focus = 0;
+                    self.replace(0..self.length, formatted.as_str());
+                } else if count != 0 && row == count {
+                    self.leave_recall();
+                    self.recent = Recent::new();
+                    self.changed();
+                }
+                return;
+            }
+            Command::Cancel => return self.toggle_history(),
+            _ => return,
+        };
+        self.pressed = None;
+        self.history_focus = Some((row + step) % actions);
+        self.changed();
+    }
+
     pub fn command(&mut self, command: Command) {
         if self.exhausted {
             return;
         }
         self.focus_gained();
+        if let Some(row) = self.history_focus {
+            return self.history_command(row, command);
+        }
         self.selecting = false;
         if command != Command::SelectResult && self.result_selected {
             self.result_selected = false;
@@ -795,10 +878,14 @@ impl Model {
                         self.result_length = formatted.as_str().len();
                         self.result_bytes[..self.result_length]
                             .copy_from_slice(formatted.as_str().as_bytes());
-                        self.recent.record(Formula {
-                            bytes: self.bytes,
-                            length: self.length,
-                        });
+                        self.recent.record(
+                            Formula {
+                                bytes: self.bytes,
+                                length: self.length,
+                            },
+                            answer,
+                        );
+                        self.damage.history = true;
                         self.answer = Some(answer);
                         self.current = true;
                         self.notice = Notice::None;
@@ -978,24 +1065,44 @@ impl Model {
             return;
         }
         self.focus_gained();
-        if down && self.result_selected {
+        if down
+            && self.result_selected
+            && self.history_focus.is_none()
+            && button != Some(HISTORY_BUTTON)
+        {
             self.result_selected = false;
             self.changed();
         }
         self.selecting = false;
         let before = (self.hover, self.pressed, self.focus);
-        let button = button.filter(|index| *index < 20);
+        let button = button.filter(|index| {
+            if self.history_focus.is_some() {
+                *index < self.history_actions()
+            } else {
+                *index <= HISTORY_BUTTON
+            }
+        });
         self.hover = button;
         if down {
             self.pressed = button;
             if let Some(index) = button {
-                self.focus = index + 1;
+                if self.history_focus.is_some() {
+                    self.history_focus = Some(index);
+                } else if index != HISTORY_BUTTON {
+                    self.focus = index + 1;
+                }
             }
         }
         if up {
             let activate = self.pressed.take();
             if let Some(index) = activate.filter(|_| activate == button) {
-                self.button(index);
+                if self.history_focus.is_some() {
+                    self.history_command(index, Command::Activate);
+                } else if index == HISTORY_BUTTON {
+                    self.toggle_history();
+                } else {
+                    self.button(index);
+                }
             }
         }
         if before != (self.hover, self.pressed, self.focus) {
@@ -1089,11 +1196,17 @@ impl Model {
         use PhysicalKey::*;
         let numeric = m.num_lock != m.shift();
         let command = match key {
+            H if !m.shift() => {
+                if event.action == KeyAction::Press && !self.exhausted {
+                    self.toggle_history();
+                }
+                return;
+            }
             Escape => Command::Cancel,
             C => Command::Reset,
             Tab => Command::Tab(m.shift()),
             Enter | KeypadEnter => Command::Activate,
-            Space if self.focus != 0 => Command::Activate,
+            Space if self.focus != 0 || self.history_focus.is_some() => Command::Activate,
             Backspace => Command::Backspace,
             Delete => Command::Delete,
             Equal if !m.shift() => Command::Evaluate,
