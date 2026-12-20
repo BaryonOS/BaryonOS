@@ -78,7 +78,7 @@ def rows(name):
         return list(csv.DictReader(stream, delimiter=";"))
 
 page = (root / "Bedieningsatlas.html").read_text(encoding="utf-8")
-data = json.loads(page.split('id="data" type="application/json">')[1].split('</script>')[0])
+data = json.loads(next(line[8:-1] for line in page.splitlines() if line.startswith("const M=")))
 tasks = rows("Taakkoppeling.csv")
 choices = rows("Keuzes-38.csv")
 paths = {r[1]: r for r in data["routes"]}
