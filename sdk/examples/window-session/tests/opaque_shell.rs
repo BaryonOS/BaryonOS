@@ -422,6 +422,8 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
     for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut pixels = backing();
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        // Keep the pointer clear of the header fill sampled at (0, 0).
+        scene.pointer = (w / 2, h / 2);
         assert_eq!(scene.refresh_frost(&mut pixels), Ok(true));
         scene.shell.open(Page::Settings);
         click_setting(&mut scene, CATEGORIES[8].0);
