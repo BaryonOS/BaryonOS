@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "641731ec9b61658587ff2a5a29dfd84d62c93203",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/r03-package-provenance",
+  "task": "R03 / FR-R04 bind private source and package inventories to the validated QEMU archive",
+  "criteria": [
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "The local scale-one native-window-session-net run reconciled the 36 linked libraries with the repository inventory, including three patched components with upstream ancestors. All 23 payload hashes, the manifest and the complete ZIP matched the private package record. The three cold starts passed with QMP termination. The local package, build evidence and inventories were retained privately with verified checksums. Hosted evidence exposes inventory digests only. Independent AI review identified a diagnostics lockfile collision. A focused Photos link check reproduced the failure and passed after restricting registry resolution to the image workspaces. This is one local candidate. Release-wide reproduction and retention, operational support and reporting arrangements, and the remaining release obligations are open. R03 remains unaccepted."
+}
