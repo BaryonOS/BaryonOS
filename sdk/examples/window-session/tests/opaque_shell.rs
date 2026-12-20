@@ -169,6 +169,29 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
 }
 
 #[test]
+fn repeated_top_damage_cannot_starve_the_rest_of_a_lock_cover() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(scene.width, scene.height).unwrap();
+    scene.shell.lock();
+    damage.mark(full(&scene));
+
+    // The compositor presents at most 32 tiles per turn. Re-dirty the top
+    // strip before every turn, even while the first cover is still pending.
+    let mut covered = [false; 40 * 90];
+    for i in 0..covered.len() {
+        if i % 32 == 0 {
+            damage.mark(Rect::new(0, 0, 1024, 8));
+        }
+        let r = damage.next_tile().unwrap();
+        covered[(r.y / 8 * 40 + r.x / 32) as usize] = true;
+    }
+    assert!(covered.iter().all(|&painted| painted));
+    // The newer marks behind the cursor must survive until the next pass.
+    assert_eq!(core::iter::from_fn(|| damage.next_tile()).count(), 32);
+    assert!(!damage.has_pending());
+}
+
+#[test]
 fn pending_first_cover_and_hidden_inactive_window_cannot_leave_old_pixels() {
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();

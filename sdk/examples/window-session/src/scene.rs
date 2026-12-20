@@ -3029,18 +3029,20 @@ impl Damage {
                 }
             }
         }
-        // New damage may precede the scan cursor, so restart enumeration.
-        self.cursor = 0;
     }
 
-    /// Consume and return the next marked tile in scan order, if any.
+    /// Continue each budgeted pass where it stopped. Repeated damage near
+    /// the top must not starve the rest of an opaque cover.
     pub fn next_tile(&mut self) -> Option<Rect> {
+        if !self.has_pending() {
+            self.cursor = 0;
+            return None;
+        }
         let columns = self.width.div_ceil(32) as usize;
         let count = columns * self.height.div_ceil(8) as usize;
-        while self.cursor < count {
-            let at = self.cursor;
-            self.cursor += 1;
+        for at in (self.cursor..count).chain(0..self.cursor) {
             if self.bits[at / 64] & (1 << (at % 64)) != 0 {
+                self.cursor = at + 1;
                 self.bits[at / 64] &= !(1 << (at % 64));
                 let (x, y) = ((at % columns) as u32 * 32, (at / columns) as u32 * 8);
                 return Some(Rect::new(
