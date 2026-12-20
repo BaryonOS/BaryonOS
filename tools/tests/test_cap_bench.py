@@ -92,7 +92,7 @@ class EntryAndFrozenInputs(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="capbench-HOST_ONLY-")
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name) / "checkout"
+        self.root = Path(temporary.name).resolve() / "checkout"
         self.build, self.target = self.root / "build", self.root / "target"
         self.build.mkdir(parents=True)
         self.target.mkdir()
@@ -132,6 +132,7 @@ class EntryAndFrozenInputs(unittest.TestCase):
             return "b"*40+"\n" if command[0] == "git" else "QEMU emulator version HOST_ONLY response spy\n"
         def response(command, *, cwd, **_kwargs):
             self.calls += 1
+            self.executed_command = list(command)
             self.executed_directory = Path(cwd)
             if self.effect:
                 self.effect(self.executed_directory)
@@ -190,10 +191,51 @@ class EntryAndFrozenInputs(unittest.TestCase):
             actual = self.executed_directory/name
             self.assertEqual(expected,{"sha256":digest(actual.read_bytes()),"bytes":actual.stat().st_size})
             self.assertEqual(report["artifact_sha256"][name],expected["sha256"])
-        for item in report["frozen_sources"].values():
-            self.assertEqual(item["sha256"],digest(Path(item["path"]).read_bytes()))
+        files = {"source/"+name: self.root/name for name in SOURCE_FIXTURES}
+        files.update({"build/manifest": self.build/"manifest.json", "build/kernel": self.build/"esp/kernel.elf",
+                      "build/loader": self.build/"esp/EFI/BOOT/BOOTX64.EFI", "qemu": self.qemu,
+                      "firmware/code": self.code, "firmware/template": self.variables})
+        for name, (folder, binary) in PROGRAMS.items():
+            files["elf/"+name] = self.target/folder/"x86_64-unknown-none/release"/binary
+        self.assertEqual(set(report["frozen_sources"]), set(files))
+        for label, path in files.items():
+            item = report["frozen_sources"][label]
+            self.assertEqual(item["sha256"], digest(path.read_bytes()))
+            if item["external"]:
+                self.assertIsNone(item["path"])
+            else:
+                root = {"source": self.root, "build": self.build, "elf": self.target}[label.split("/")[0]]
+                self.assertEqual(item["path"], path.relative_to(root).as_posix())
         self.assertEqual(report["initial_mutable_artifacts"],
                          {"OVMF_VARS.fd":{"sha256":digest(self.variables.read_bytes()),"bytes":self.variables.stat().st_size}})
+
+    def test_only_the_published_command_and_sources_are_portable(self):
+        with self.controlled(): report = gate.run()
+        self.assertTrue(report["passed"])
+        self.assertEqual(self.executed_command[0], str(self.qemu))
+        self.assertEqual(report["command"], [self.qemu.name, *self.executed_command[1:]])
+        run = self.executed_directory
+        self.assertEqual(report["run_directory"], run.relative_to(self.build).as_posix())
+        self.assertEqual(report["cwd"], report["run_directory"])
+        for path in (self.index, run/"result.json", run/"inputs/frozen-inputs.json"):
+            record = json.loads(path.read_bytes())
+            self.assertEqual(record["frozen_sources"], report["frozen_sources"])
+            self.assertNotIn(str(self.root), json.dumps(record))
+
+    def test_retargeting_an_external_link_to_identical_bytes_is_still_refused(self):
+        first = self.root/"first.fd"
+        second = self.root/"second.fd"
+        self.code.rename(first)
+        second.write_bytes(first.read_bytes())
+        self.code.symlink_to(first)
+        def rebind(_run):
+            self.code.unlink()
+            self.code.symlink_to(second)
+        self.effect = rebind
+        with self.controlled(): report = gate.run()
+        self.assertFalse(report["passed"])
+        self.assertIn("Frozen source input changed", report["error"])
+        self.assertNotIn(str(self.root), report["error"])
 
     def test_source_fw_template_target_manifest_and_direct_code_drift_are_rejected(self):
         paths = [self.code,self.variables,self.qemu,self.build/"manifest.json",
@@ -267,13 +309,14 @@ class EntryAndFrozenInputs(unittest.TestCase):
                 self.assertEqual(outside.read_bytes(),self.variables.read_bytes())
 
     def test_launch_exception_keeps_failed_latest_and_propagates(self):
-        def fail(_run):raise RuntimeError("controlled launch failure")
+        def fail(run):raise RuntimeError(f"controlled launch failure at {run}")
         self.effect=fail
         with self.controlled(),self.assertRaisesRegex(RuntimeError,"controlled launch failure"):
             gate.run()
         failed=json.loads(self.index.read_text())
         self.assertIs(failed["passed"],False)
         self.assertEqual(failed["status"],"failed")
+        self.assertNotIn(str(self.root), failed["error"])
 
     def test_report_link_is_rejected_before_publication_without_external_write(self):
         outside=self.root.parent/"keep";outside.write_bytes(b"controlled sentinel")

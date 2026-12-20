@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "77141650da7927e37ace3010a81bb57f274508f0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-editor-pages",
+  "task": "Navigate and select text by page or document boundary in Files",
+  "criteria": [
+    "U02",
+    "U04",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "FR-A02 and FR-U05. On the packaged native-window-session-net desktop, Shift+Page Down selected seven rows in an eight-row editor. Replacement, selection to the end and undo produced one confirmed save of 44 bytes. After S5 and a cold start, Files reopened revision 3 and the volume remained byte-identical. An earlier driver assumed twelve visible rows and failed the length check. UTF-8 and read-only coverage is hosted on the development machine. Physical input, assistive output, latency and large-document acceptance remain open. No score change."
+}

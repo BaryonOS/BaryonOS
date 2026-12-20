@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "18c1824836bd8e059caf2434a681d6c94ab97c76",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-compose-us",
+  "task": "Compose and correct accented vowels in the native Files editor",
+  "criteria": [
+    "U02",
+    "U04",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "FR-U02 case 206 and FR-A02. The packaged native-window-session-net public guest at 1e5d9d916 used US Set 1 Right Alt and Quote for an acute accent, with Shift for a diaeresis. Backspace, Escape and a change of window discarded pending input. The editor corrected an accented vowel, saved 26 UTF-8 bytes once and reopened revision 3 after S5 with a byte-identical volume. The following commit only moved tests. Independent AI review covered source and QEMU evidence. Physical keyboards, other layouts, assistive output and full release acceptance remain open. No score change."
+}

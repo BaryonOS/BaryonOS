@@ -22,17 +22,25 @@ impl Keys {
         key: PhysicalKey,
         modifiers: KeyboardModifiers,
     ) -> Result<(), Error> {
+        ui.deliver(self.event(key, modifiers, KeyAction::Press))
+    }
+    fn event(
+        &mut self,
+        key: PhysicalKey,
+        modifiers: KeyboardModifiers,
+        action: KeyAction,
+    ) -> InputEnvelope {
         self.0 += 1;
-        ui.deliver(InputEnvelope {
+        InputEnvelope {
             epoch: INPUT_EPOCH,
             sequence: self.0,
             generation: 1,
             event: Event::Key(KeyboardEvent {
                 key,
-                action: KeyAction::Press,
+                action,
                 modifiers,
             }),
-        })
+        }
     }
     fn press(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
         self.send(ui, key, KeyboardModifiers::default()).unwrap();
@@ -43,6 +51,18 @@ impl Keys {
             ..KeyboardModifiers::default()
         };
         self.send(ui, key, modifiers).unwrap();
+    }
+    fn accent(&mut self, ui: &mut Controller<'_, Port>, shift: bool) {
+        self.send(
+            ui,
+            PhysicalKey::Quote,
+            KeyboardModifiers {
+                right_alt: true,
+                left_shift: shift,
+                ..KeyboardModifiers::default()
+            },
+        )
+        .unwrap();
     }
     fn shift(&mut self, ui: &mut Controller<'_, Port>, key: PhysicalKey) {
         let modifiers = KeyboardModifiers {
@@ -69,6 +89,116 @@ fn scenario(run: fn()) {
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn us_accents_cancel_correct_and_save_as_utf8_without_changing_plain_quotes() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"Caf");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            for cancel in [PhysicalKey::Backspace, PhysicalKey::Escape] {
+                keys.accent(&mut ui, false);
+                keys.press(&mut ui, cancel);
+                assert_eq!(ui.view().contents, Some("Caf"));
+                assert_eq!(ui.view().focus, Focus::Document);
+                assert!(!ui.view().document_dirty);
+            }
+            keys.accent(&mut ui, true);
+            keys.press(&mut ui, PhysicalKey::E);
+            assert_eq!(ui.view().contents, Some("Cafë"));
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::E);
+            keys.press(&mut ui, PhysicalKey::Quote);
+            keys.accent(&mut ui, true);
+            keys.shift(&mut ui, PhysicalKey::I);
+            assert_eq!(ui.view().contents, Some("Café'Ï"));
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+        });
+        assert_eq!(host.borrow_mut().bytes(0), "Café'Ï".as_bytes());
+    });
+}
+
+#[test]
+fn incomplete_accent_never_follows_focus_or_an_input_rebind() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"a");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::Tab);
+            keys.shift(&mut ui, PhysicalKey::Tab);
+            keys.press(&mut ui, PhysicalKey::E);
+            keys.accent(&mut ui, true);
+            let mut plain_e = keys.event(
+                PhysicalKey::E,
+                KeyboardModifiers::default(),
+                KeyAction::Press,
+            );
+            plain_e.generation = 2;
+            ui.deliver(plain_e).unwrap();
+            let mut prefix = keys.event(
+                PhysicalKey::Quote,
+                KeyboardModifiers {
+                    right_alt: true,
+                    ..Default::default()
+                },
+                KeyAction::Press,
+            );
+            prefix.generation = 2;
+            ui.deliver(prefix).unwrap();
+            ui.rebind_input(INPUT_EPOCH + 1).unwrap();
+            plain_e.epoch = INPUT_EPOCH + 1;
+            plain_e.generation = 1;
+            plain_e.sequence = 1;
+            ui.deliver(plain_e).unwrap();
+            assert_eq!(ui.view().contents, Some("aeee"));
+        });
+    });
+}
+
+#[test]
+fn accent_commands_consume_repeats_and_unsupported_pairs_stay_literal() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"z");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            keys.accent(&mut ui, false);
+            ui.deliver(keys.event(
+                PhysicalKey::Quote,
+                KeyboardModifiers::default(),
+                KeyAction::Repeat,
+            ))
+            .unwrap();
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            ui.deliver(keys.event(
+                PhysicalKey::Backspace,
+                KeyboardModifiers::default(),
+                KeyAction::Repeat,
+            ))
+            .unwrap();
+            assert_eq!(ui.view().contents, Some("z"));
+            keys.accent(&mut ui, true);
+            keys.press(&mut ui, PhysicalKey::Space);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::Q);
+            assert_eq!(ui.view().contents, Some("z\"'q"));
+        });
+    });
 }
 
 /// Typed runs, a whole-word unit per Ctrl+Z, and undo back to the loaded
@@ -437,6 +567,86 @@ fn shifted_ctrl_z_does_not_undo() {
             keys.control(&mut ui, PhysicalKey::Z);
             keys.send(&mut ui, PhysicalKey::Z, modifiers).unwrap();
             assert_eq!(ui.view().contents, Some(""));
+        });
+    });
+}
+
+#[test]
+fn page_selection_and_document_bounds_preserve_utf8_and_undo() {
+    scenario(|| {
+        let host = Host::new();
+        let row = "école\n";
+        let text = row.repeat(80) + "fin";
+        host.borrow_mut().seed(0, text.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            let rows =
+                nieuw_os_materiaal::render::Layout::for_screen(ui.view().viewport, Screen::Editor)
+                    .rows();
+            let page = rows - 1;
+            keys.press(&mut ui, PhysicalKey::Right);
+            keys.shift(&mut ui, PhysicalKey::PageDown);
+            assert_eq!(ui.view().anchor, 2);
+            assert_eq!(ui.view().caret, page * row.len() + 2);
+            assert_eq!(ui.view().scroll, page);
+            keys.shift(&mut ui, PhysicalKey::PageUp);
+            assert_eq!(
+                (ui.view().anchor, ui.view().caret, ui.view().scroll),
+                (2, 2, 0)
+            );
+            keys.press(&mut ui, PhysicalKey::End);
+            assert_eq!(ui.view().caret, row.len() - 1);
+            let extend = KeyboardModifiers {
+                left_control: true,
+                left_shift: true,
+                ..KeyboardModifiers::default()
+            };
+            keys.send(&mut ui, PhysicalKey::End, extend).unwrap();
+            assert_eq!(
+                (ui.view().anchor, ui.view().caret),
+                (row.len() - 1, text.len())
+            );
+            assert!(!ui.document().is_dirty());
+            keys.press(&mut ui, PhysicalKey::X);
+            assert_eq!(ui.view().contents, Some("écolex"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(text.as_str()));
+            keys.control(&mut ui, PhysicalKey::Home);
+            assert_eq!((ui.view().caret, ui.view().scroll), (0, 0));
+            keys.control(&mut ui, PhysicalKey::End);
+            keys.send(&mut ui, PhysicalKey::Home, extend).unwrap();
+            assert_eq!((ui.view().anchor, ui.view().caret), (text.len(), 0));
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}
+
+#[test]
+fn paging_read_only_text_clamps_to_the_document_without_scrolling_past_it() {
+    scenario(|| {
+        let host = Host::new();
+        let text = "é\n".repeat(12) + "end";
+        host.borrow_mut().seed(0, text.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadOnly, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            for _ in 0..4 {
+                keys.press(&mut ui, PhysicalKey::PageDown);
+            }
+            assert_eq!(ui.view().caret, text.len());
+            let rows =
+                nieuw_os_materiaal::render::Layout::for_screen(ui.view().viewport, Screen::Editor)
+                    .rows();
+            assert_eq!(ui.view().scroll, 13usize.saturating_sub(rows));
+            for _ in 0..4 {
+                keys.press(&mut ui, PhysicalKey::PageUp);
+            }
+            assert_eq!((ui.view().caret, ui.view().scroll), (0, 0));
+            assert_eq!(ui.view().contents, Some(text.as_str()));
+            assert!(!ui.document().is_dirty());
         });
     });
 }

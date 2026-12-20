@@ -312,7 +312,14 @@ fn accepted_keys_can_type_fetch_and_request_an_explicit_save() {
     );
     assert_eq!(app.phase(), Phase::Saving { bytes: 3 });
     // Merely requesting a save never acknowledges successful storage.
-    assert_ne!(app.semantics().status, "Opgeslagen in Bestanden.");
+    assert_eq!(
+        app.semantics().status,
+        if cfg!(feature = "locale-nl") {
+            "Bezig met opslaan..."
+        } else {
+            "Saving..."
+        }
+    );
 }
 
 #[test]

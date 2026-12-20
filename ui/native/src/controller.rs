@@ -292,9 +292,9 @@ pub struct Controller<'a, T> {
     app_close: AppClose,
     document_menu: Option<DocumentMenu>,
     menu_pressed: Option<usize>,
-    /// Keys consumed while the document menu was open; their repeats and
-    /// release stay out of the editor even after the menu is dismissed.
-    menu_owned_keys: [bool; 256],
+    /// A menu or accent command owns the key until release, including repeats.
+    consumed_keys: [bool; 256],
+    pending_accent: Option<u8>,
     /// Reset both directions whenever other draft bytes are loaded.
     history: History,
 }
@@ -366,7 +366,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             app_close: AppClose::None,
             document_menu: None,
             menu_pressed: None,
-            menu_owned_keys: [false; 256],
+            consumed_keys: [false; 256],
+            pending_accent: None,
             history: History::default(),
         })
     }
@@ -376,6 +377,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate_generation()
     }
     fn invalidate_generation(&mut self) -> Result<(), Error> {
+        if self.pending_accent.is_some()
+            && (!self.document_input_context() || self.tool == DocumentTool::Read)
+        {
+            self.pending_accent = None;
+        }
         self.dirty = true;
         let Some(next) = self.generation.checked_add(1) else {
             self.render_exhausted = true;
@@ -616,6 +622,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_input();
         }
+        self.pending_accent = None;
         self.input_epoch = new_epoch;
         self.last_input = 0;
         self.cancelled_through = 0;
@@ -648,6 +655,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// but always starts a new frame so the caller's InputLost banner also
     /// appears on an idle view (#537). Focus, selection and draft are unchanged.
     pub fn input_lost(&mut self) -> Result<(), Error> {
+        self.pending_accent = None;
         self.clear_pointer();
         self.invalidate()
     }
@@ -692,6 +700,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.open(object) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.pending_accent = None;
         self.history.clear();
         self.workspace.metadata = Some(
             self.document
@@ -743,6 +752,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.pending_accent = None;
         self.history.clear();
         self.screen = Screen::Editor;
         self.tool = DocumentTool::Write;
@@ -2149,7 +2159,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.ensure_caret();
         self.invalidate()
     }
-    fn clipboard_edit_context(&self) -> bool {
+    fn document_input_context(&self) -> bool {
         self.screen == Screen::Editor
             && self.document_menu.is_none()
             && self.focus == Focus::Document
@@ -2162,7 +2172,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Returns only the current explicit selection. The native input broker
     /// separately authenticates the actual copy gesture and active window.
     pub fn clipboard_selection(&self) -> Option<&str> {
-        if !self.clipboard_edit_context() {
+        if !self.document_input_context() {
             return None;
         }
         let range = text::selection(self.anchor, self.caret);
@@ -2174,7 +2184,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Called only after clipboard delivery and the original input ACK.
     /// DocumentSession performs its existing atomic size/rights validation.
     pub fn paste_clipboard(&mut self, value: &str) -> Result<(), Error> {
-        if !self.clipboard_edit_context() || !self.view().editable || value.is_empty() {
+        if !self.document_input_context() || !self.view().editable || value.is_empty() {
             return Ok(());
         }
         self.insert(value)
@@ -2442,18 +2452,25 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn key(&mut self, event: KeyboardEvent) -> Result<(), Error> {
         let slot = event.key as usize;
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
-            self.menu_owned_keys[slot] = false;
+            self.consumed_keys[slot] = false;
             return Ok(());
         }
         let press = event.action == KeyAction::Press;
         if self.document_menu.is_some() {
-            self.menu_owned_keys[slot] = true;
+            self.consumed_keys[slot] = true;
             return self.menu_key(event);
         }
         if press {
-            self.menu_owned_keys[slot] = false;
-        } else if self.menu_owned_keys[slot] {
-            // A repeat of a key the dismissed menu consumed must not edit.
+            self.consumed_keys[slot] = false;
+        } else if self.consumed_keys[slot] {
+            return Ok(());
+        }
+        let accent = match event.key {
+            PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
+            _ => self.pending_accent.take(),
+        };
+        if accent.is_some() && matches!(event.key, PhysicalKey::Escape | PhysicalKey::Backspace) {
+            self.consumed_keys[slot] = true;
             return Ok(());
         }
         if event.key == PhysicalKey::Menu
@@ -2642,9 +2659,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(self.failed(Error::InvalidUtf8));
         };
         let selected = text::selection(self.anchor, self.caret);
-        let metrics = Layout::for_screen(self.viewport, self.screen).text_metrics();
+        let layout = Layout::for_screen(self.viewport, self.screen);
+        let metrics = layout.text_metrics();
         let current = metrics.position_with_affinity(contents, self.caret, self.caret_trailing);
-        let mut target_row = current.row;
+        let mut trailing = event.key == PhysicalKey::End;
+        let mut scroll = self.scroll;
         let next = match event.key {
             PhysicalKey::Left => Some(if !event.modifiers.shift() && !selected.is_empty() {
                 selected.start
@@ -2656,6 +2675,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             } else {
                 text::next(contents, self.caret)
             }),
+            PhysicalKey::Home if event.modifiers.control() => Some(0),
+            PhysicalKey::End if event.modifiers.control() => Some(contents.len()),
             PhysicalKey::Home => Some(metrics.byte_at(
                 contents,
                 VisualPosition {
@@ -2670,26 +2691,41 @@ impl<'a, T: Transport> Controller<'a, T> {
                     x_64: u64::MAX,
                 },
             )),
-            PhysicalKey::Up | PhysicalKey::Down => {
-                target_row = if event.key == PhysicalKey::Up {
-                    current.row.saturating_sub(1)
-                } else {
-                    current.row + 1
+            PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::PageUp | PhysicalKey::PageDown => {
+                // Leave one visual row in common between pages, even with wrapping.
+                let page = layout.rows().saturating_sub(1).max(1);
+                let target_row = match event.key {
+                    PhysicalKey::PageUp => {
+                        scroll = scroll.saturating_sub(page);
+                        if current.row < page {
+                            self.caret_trailing = false;
+                            return self.move_caret(0, event.modifiers.shift());
+                        }
+                        current.row - page
+                    }
+                    PhysicalKey::PageDown => {
+                        let last = metrics.position(contents, contents.len()).row;
+                        scroll = (scroll + page).min((last + 1).saturating_sub(layout.rows()));
+                        current.row + page
+                    }
+                    PhysicalKey::Up => current.row.saturating_sub(1),
+                    _ => current.row + 1,
                 };
-                Some(metrics.byte_at(
+                let next = metrics.byte_at(
                     contents,
                     VisualPosition {
                         row: target_row,
                         x_64: current.x_64,
                     },
-                ))
+                );
+                trailing = metrics.position(contents, next).row > target_row;
+                Some(next)
             }
             _ => None,
         };
         if let Some(next) = next {
-            self.caret_trailing = event.key == PhysicalKey::End
-                || (matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
-                    && metrics.position(contents, next).row > target_row);
+            self.scroll = scroll;
+            self.caret_trailing = trailing;
             return self.move_caret(next, event.modifiers.shift());
         }
         if matches!(event.key, PhysicalKey::Z | PhysicalKey::Y)
@@ -2704,10 +2740,20 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(())
             };
         }
-        if event.modifiers.control() || event.modifiers.alt() || event.modifiers.super_key() {
+        let mods = event.modifiers;
+        if mods.control() || mods.super_key() || mods.left_alt || self.tool == DocumentTool::Read {
             return Ok(());
         }
-        if self.tool == DocumentTool::Read {
+        // US Set 1: opt in with Right Alt + ' or ". Plain quotes remain printable.
+        if mods.right_alt {
+            if press
+                && event.key == PhysicalKey::Quote
+                && self.editable
+                && self.document_input_context()
+            {
+                self.consumed_keys[slot] = true;
+                self.pending_accent = us_character(event.key, mods.shift(), false);
+            }
             return Ok(());
         }
         match event.key {
@@ -2725,16 +2771,27 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => self.insert("\n"),
             key => {
-                if let Some(byte) =
-                    us_character(key, event.modifiers.shift(), event.modifiers.caps_lock)
-                {
-                    let bytes = [byte];
-                    let character =
-                        core::str::from_utf8(&bytes).map_err(|_| Error::InvalidInput)?;
-                    self.insert(character)
+                let Some(byte) = us_character(key, mods.shift(), mods.caps_lock) else {
+                    return Ok(());
+                };
+                let Some(accent) = accent else {
+                    return self.insert(char::from(byte).encode_utf8(&mut [0; 4]));
+                };
+                let vowels = if accent == b'\'' {
+                    "áéíóúÁÉÍÓÚ"
                 } else {
-                    Ok(())
+                    "äëïöüÄËÏÖÜ"
+                };
+                if let Some(c) = "aeiouAEIOU"
+                    .find(char::from(byte))
+                    .and_then(|i| vowels.chars().nth(i))
+                {
+                    return self.insert(c.encode_utf8(&mut [0; 4]));
                 }
+                // Keep unsupported pairs as one edit. Space quotes the accent.
+                let bytes = [accent, byte];
+                let len = if byte == b' ' { 1 } else { 2 };
+                self.insert(core::str::from_utf8(&bytes[..len]).map_err(|_| Error::InvalidInput)?)
             }
         }
     }
@@ -2886,6 +2943,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Event::Cancel(reason) = envelope.event {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {
+                self.pending_accent = None;
                 #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
@@ -2914,6 +2972,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::StaleInput);
         }
         if envelope.generation != self.focus_generation {
+            self.pending_accent = None;
             #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             if let Some(desktop) = &mut self.desktop {
                 desktop.cancel_input();
@@ -3002,6 +3061,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     return self.open_document_menu(Some((x, y)));
                 }
                 if input.changed.left() && input.buttons.left() {
+                    self.pending_accent = None;
                     self.pressed = self.hit(x, y);
                     match self.pressed {
                         // Keep the footer's target equal to the focused row.
@@ -3013,7 +3073,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                         self.point_caret(x, y, false);
                         self.dragging = true;
                     }
-                } else if self.dragging && input.buttons.left() {
+                } else if self.dragging
+                    && (input.buttons.left()
+                        || (input.changed.left() && (input.dx != 0 || input.dy != 0)))
+                {
+                    // Button-up can carry the final movement. A stationary
+                    // release must not hit-test again after scrolling.
                     self.point_caret(x, y, true);
                 }
                 if input.changed.left() && !input.buttons.left() {

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f43d270cf69d19dea32935057575a36b3965df8a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-portal",
+  "task": "Localize the download portal and preserve Dutch rendering (#274)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The English form and refusal matched the guest in a QEMU window session probe. Both language test suites passed, and the Dutch reference pixels were unchanged. The probe grants no network or save capability and does not establish FR-A05 acceptance."
+}

@@ -45,8 +45,10 @@ Keys: `+`/`-`, `0`/Home (fit), `1` (100%), arrows and Escape (close).
 A key release performs no action; Ctrl/Alt/Super combinations are
 not taken over from the shell.
 
-`semantics` provides the real state, Dutch status text, image size, zoom,
+`semantics` provides the real state, localized status text, image size, zoom,
 focus and frame confirmation for the future shared chrome/a11y adapter.
+Status and failure messages use English by default. Build with
+`--features locale-nl` for the Dutch graphics and viewer messages.
 This is **not** a registered accessibility tree or a working screen reader.
 Error/empty/loading status is not drawn as pixels here; the existing
 UI adapter must actually display this text. The leaf contains no window.

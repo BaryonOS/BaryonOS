@@ -203,7 +203,7 @@ def main() -> int:
                   duration_s=duration, raw_qemu_exit=rc, timed_out=timed_out, command=command,
                   qemu_version=version, source_sha256=frozen, kernel_sha256=manifest["kernel"]["sha256"],
                   app=manifest.get("volume_docs"), before_sha256=before, after_sha256=sha256(image),
-                  run_directory=str(run_dir), passed=False)
+                  run_directory=run_dir.relative_to(build_dir).as_posix(), passed=False)
     try:
         # Decode the two text documents verbatim. check_state verifies their
         # retained bytes. All other objects still use the standard fixture.

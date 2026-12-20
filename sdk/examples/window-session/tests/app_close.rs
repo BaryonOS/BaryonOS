@@ -479,3 +479,29 @@ fn session_entry_orders_keyboard_and_pointer_input_but_never_delays_lock() {
     assert!(scene.session_action(click(1275, 10)));
     assert!(!scene.session_action(click(500, 300)));
 }
+
+#[test]
+fn stop_while_moving_is_deferred_until_the_trusted_key_closes_the_overlay() {
+    let (mut scene, mut damage) = fresh();
+    for action in [KeyAction::Press, KeyAction::Release] {
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F7,
+            action,
+            true
+        ));
+    }
+    assert!(scene.keyboard_move_is_active());
+    assert!(!scene.prepare_session_stop(1).unwrap());
+    // False passes the trusted F10 through to the outer power route.
+    assert!(!route(
+        &mut scene,
+        &mut damage,
+        PhysicalKey::F10,
+        KeyAction::Press,
+        false
+    ));
+    assert!(!scene.keyboard_move_is_active());
+    assert!(scene.prepare_session_stop(1).unwrap());
+}

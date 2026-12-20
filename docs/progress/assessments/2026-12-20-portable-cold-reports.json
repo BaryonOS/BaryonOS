@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "c7bc510dcefe238e9f9eb8eb11c8f71807f4c29c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-cold",
+  "task": "Keep cold restart evidence portable (#713)",
+  "previous_score": 49,
+  "summary": "The packaged and ordinary cold reports retain their input checks and use portable references for the build, parent and trace. The reporting helper is included in the product runner digest set. No acceptance criterion changes."
+}

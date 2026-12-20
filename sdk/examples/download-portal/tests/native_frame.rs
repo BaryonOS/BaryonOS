@@ -86,7 +86,11 @@ fn native_slot_frames() {
     assert_eq!(app.url(), "http://a.b");
     assert_eq!(
         app.semantics().status,
-        "Deze app heeft geen netwerkrecht voor dit adres."
+        if cfg!(feature = "locale-nl") {
+            "Deze app heeft geen netwerkrecht voor dit adres."
+        } else {
+            "This app has no network permission for this address."
+        }
     );
     let denied = frame(&app);
     assert_ne!(open, denied);
@@ -99,10 +103,13 @@ fn native_slot_frames() {
         region_fingerprint(&denied, 24, 152, 272, 36),
         0x888d_e991_b070_9edc
     );
-    assert_eq!(
-        region_fingerprint(&denied, 24, 256, 272, 72),
+    // Keep the original Dutch refusal and freeze the reviewed English crop separately.
+    let refusal = if cfg!(feature = "locale-nl") {
         0x6f27_9c5c_89e6_c7e8
-    );
+    } else {
+        0x7bd4_793b_784b_132e
+    };
+    assert_eq!(region_fingerprint(&denied, 24, 256, 272, 72), refusal);
     if let Some(directory) = std::env::var_os("OS_PORTAL_FRAME_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("open.ppm"), open).unwrap();
