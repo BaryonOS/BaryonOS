@@ -1766,13 +1766,18 @@ impl<'a> Frame<'a> {
             | Screen::ConfirmPurge => {
                 let workspace = self.view.workspace;
                 let parent = Some(SemanticId::Window);
-                if self.view.screen == Screen::ConfirmPurge {
+                let heading = match self.view.screen {
+                    Screen::Rename => Some((rename_heading(self.view), None)),
+                    Screen::ConfirmPurge => Some((UI.fs_purge_title, Some(UI.fs_purge_warning))),
+                    _ => None,
+                };
+                if let Some((title, warning)) = heading {
                     push(
                         SemanticId::Heading,
                         parent,
                         Role::Heading,
-                        UI.fs_purge_title,
-                        Some(UI.fs_purge_warning),
+                        title,
+                        warning,
                         l.workspace_panel,
                         None,
                         true,
@@ -1816,9 +1821,7 @@ impl<'a> Frame<'a> {
                         SemanticId::FormInput,
                         parent,
                         Role::TextEditor,
-                        if self.view.screen == Screen::Rename && workspace.name_replay.is_some() {
-                            UI.editor_name_taken
-                        } else if self.view.screen == Screen::Rename {
+                        if self.view.screen == Screen::Rename {
                             UI.editor_name
                         } else {
                             UI.project_name
@@ -2456,10 +2459,7 @@ impl Paint<'_> {
         let panel = l.workspace_panel;
         self.surface(panel, palette.surface, 12);
         let (heading, explanation) = match view.screen {
-            Screen::Rename if view.workspace.name_replay.is_some() => {
-                (UI.editor_name_taken, UI.editor_rename_help)
-            }
-            Screen::Rename => (UI.editor_rename_title, UI.editor_rename_help),
+            Screen::Rename => (rename_heading(view), UI.editor_rename_help),
             Screen::Organize => (UI.save_project, UI.pick_project),
             Screen::History => (UI.editor_versions, UI.editor_restore_help),
             Screen::Filter => (UI.organize, UI.browse),
@@ -3987,7 +3987,15 @@ impl Paint<'_> {
         self.ui_text(x, y, title, Size::Title, Weight::Semibold, color);
     }
 }
-/// Line count of `Paint::wrapped` for a body-text label; keep both in step.
+
+fn rename_heading(view: View<'_>) -> &'static str {
+    if view.workspace.name_replay.is_some() {
+        UI.editor_name_taken
+    } else {
+        UI.editor_rename_title
+    }
+}
+
 fn is_workspace(screen: Screen) -> bool {
     matches!(
         screen,
@@ -3999,6 +4007,7 @@ fn is_workspace(screen: Screen) -> bool {
             | Screen::ConfirmPurge
     )
 }
+/// Line count of `Paint::wrapped` for a body-text label; keep both in step.
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
     let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
     let (mut rest, mut lines) = (label, 0);

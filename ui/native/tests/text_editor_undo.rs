@@ -713,6 +713,30 @@ fn rename_collision_rechecks_the_live_domain_and_never_switches_target() {
             assert_eq!(ui.view().screen, Screen::Rename);
             assert_eq!(ui.view().focus, Focus::FormInput);
             assert!(ui.view().workspace.form_selected());
+            {
+                use nieuw_os_graphics::text::labels::UI;
+                use nieuw_os_materiaal::{
+                    render::{SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
+                    sem1,
+                };
+                use ui_core::semantics::{Node, Role, States};
+                let mut scratch = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let mut nodes = [Node::default(); MAX_SEMANTIC_NODES];
+                let count = sem1::nodes(ui.view(), &mut scratch, &mut nodes).unwrap();
+                let node = |id| {
+                    nodes[..count]
+                        .iter()
+                        .find(|n| n.id == sem1::id(id))
+                        .unwrap()
+                };
+                let field = node(SemanticId::FormInput);
+                assert_eq!(field.role, Role::TextEditor);
+                assert_eq!(field.label, UI.editor_name);
+                assert!(field.states.contains(States::FOCUSED));
+                let warning = node(SemanticId::Heading);
+                assert_eq!(warning.role, Role::Heading);
+                assert_eq!(warning.label, UI.editor_name_taken);
+            }
             keys.press(&mut ui, PhysicalKey::Escape);
             assert_eq!(ui.view().screen, Screen::Editor);
             assert_eq!(ui.document().draft().unwrap().name, b"New");
