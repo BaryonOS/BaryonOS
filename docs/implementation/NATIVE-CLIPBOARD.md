@@ -5,7 +5,33 @@ Implementation contract, 2 November 2026. Baseline
 codex/native-clipboard-20261102. This does not close U02: fully measured
 interaction budgets and everyday format/capacity coverage remain necessary.
 
-## Use and authority
+## Cutting text in the native session
+
+The [desktop shortcut](DESKTOP-SHELL.md#default-keyboard-shortcuts) Ctrl+X
+uses the existing CLP1 Copy operation. The input client and compositor
+check the same press rule against their own outstanding event. Ctrl+X
+grants no Paste operation. As for Ctrl+C, the compositor clears the old
+clipboard before forwarding the press, including when a cut is refused.
+
+Only an explicit, editable selection in the document or Calculator
+expression can be cut. Read mode, the result, the keypad, empty selections
+and selections over 192 UTF-8 bytes leave the source text intact.
+The app removes the selection as one undoable edit after both the Copy
+reply and acknowledgement of that original input event. Losing the ACK
+can leave a copy on the clipboard, but the app keeps the source text.
+Cut never saves to storage.
+
+The regression cases in the input client, window session, document and
+Calculator suites exercise the grant, refusal paths and Ctrl+Z. For a
+product check, reopen the saved draft in the ordinary network desktop
+with no NIC attached. Cut and paste its text, undo both edits, switch to
+Calculator, enter 314, select all and cut. Undo and redo in Calculator,
+return to the document, paste at the end and save. Check the acknowledged
+length and exact committed bytes, then cold-start the same disk, search,
+reopen and compare the bytes again. A QMP stop does not verify graceful
+shutdown or physical input latency.
+
+## Original copy and paste contract (2 November 2026)
 
 Ctrl+C copies only explicitly selected text from the active Materiaal or
 Calculator window. Ctrl+V replaces the selection or inserts at the cursor.
@@ -54,7 +80,7 @@ Pasting does not perform a calculation.
 Compositor crash/restart clears its clipboard and revokes all tickets; the
 app document and expression remain according to the existing recovery
 contract. This is not an account/authentication boundary. Other applications,
-password fields, media formats, cutting and clipboard history are not implied.
+password fields, media formats and clipboard history are not implied.
 
 ## Write scopes and acceptance
 
