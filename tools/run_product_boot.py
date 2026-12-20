@@ -20,6 +20,7 @@ import sys
 import time
 import uuid
 from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error
 import run_tpm
 import run_update as ru
 import tpm_seed
@@ -141,7 +142,8 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None):
     start = time.monotonic()
     rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")
-    return dict(command=args, raw_qemu_exit=rc, timed_out=timed_out, duration_s=time.monotonic() - start,
+    return dict(command=qemu_report_command(args), raw_qemu_exit=rc, timed_out=timed_out,
+                duration_s=time.monotonic() - start,
                 run_directory=run_dir.relative_to(ROOT).as_posix(), stdout=out, stderr=err)
 
 
@@ -200,9 +202,10 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
             raise ValueError("TPM NV facts changed")
         report["passed"] = source_hash() == frozen
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
-    save_json(OUT / f"{name}.json", report)
-    print(f"B03-P1 {name}: passed={report['passed']} raw={report.get('raw_qemu_exit')} {OUT / f'{name}.json'}")
+        report["error"] = report_error(error)
+    path = OUT / f"{name}.json"
+    save_json(path, report)
+    print(f"B03-P1 {name}: passed={report['passed']} raw={report.get('raw_qemu_exit')} {build_reference(path, ROOT)}")
     if "error" in report:
         print(report["error"])
     return report
@@ -214,7 +217,7 @@ def main() -> int:
     args = parser.parse_args()
     if not OUT.is_relative_to(ROOT):
         # shortcut: run_update.qemu_command passes repository-relative paths; extend it if external builds are needed
-        raise SystemExit(f"error: NOS_BUILD_DIR must lie inside the repository for this runner (got {BUILD})")
+        raise SystemExit("error: NOS_BUILD_DIR must lie inside the repository for this runner")
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -233,7 +236,7 @@ def main() -> int:
             build()  # restore the normal artifacts, as tools/test.py does
         except Exception as exc:
             restore_error = exc
-            print(f"error: restoring normal artifacts failed: {exc}", file=sys.stderr)
+            print(f"error: restoring normal artifacts failed: {report_error(exc)}", file=sys.stderr)
     if restore_error is not None:
         return 2
     return 0 if results and all(report["passed"] for report in results) else 1

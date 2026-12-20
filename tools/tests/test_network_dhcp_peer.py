@@ -798,7 +798,7 @@ class DhcpRunnerSummaryTest(unittest.TestCase):
         seen = []
         def failing_build(*_):
             seen.append(self.summary_json()["passed"])
-            raise subprocess.CalledProcessError(101, ["cargo", "build"])
+            raise subprocess.CalledProcessError(101, ["cargo", "build", "--target-dir", str(self.build)])
         with patch.object(self.runner, "BUILD", self.build), \
                 patch.object(self.runner, "source_hash", return_value="a" * 64), \
                 patch.object(self.builder, "ensure_lockfile"), \
@@ -811,6 +811,7 @@ class DhcpRunnerSummaryTest(unittest.TestCase):
         summary = self.summary_json()
         self.assertIs(summary["passed"], False)
         self.assertIn("CalledProcessError", summary["error"])
+        self.assertNotIn(str(self.build), summary["error"])
 
     def test_source_is_frozen_before_build_and_success_publishes_normally(self):
         order = []

@@ -358,6 +358,14 @@ def workspace_matches(raw: bytes, expected: bytes, phase: str, scale: int = 1) -
         return False
     return all(crop(raw, r) == crop(expected, r) for r in workspace_regions(scale)[phase])
 
+def restored_window_matches(raw: bytes, frames: dict, scale: int) -> bool:
+    # The app and Orbit can finish before the surrounding tiles. The original
+    # position after F8 also includes the current clipboard state in the header.
+    body = profile_geometry(scale)[2]
+    return (workspace_matches(raw, frames["workspace-window-restored"], "window-restored", scale)
+            and not changed_outside(frames["workspace-move-arranged"], raw, body))
+
+
 def notification_closed_matches(raw: bytes, shell: bytes, before: bytes, scale: int) -> bool:
     size = profile_geometry(scale)[:2]
     if any(ppm(image)[:2] != size for image in (raw, shell, before)):
@@ -1659,8 +1667,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                          and s["MATERIAL"][-1]["SAVE_ACKS"] == 1
                          and s["MATERIAL"][-1]["DIRTY"] == 0,
                          "reopened-window-restored",
-                         image_check=lambda image: workspace_matches(
-                             image, fixture["frames"]["workspace-window-restored"], "window-restored", scale))
+                         image_check=lambda image: restored_window_matches(image, fixture["frames"], scale))
                     def move_wait(phase):
                         return wait("workspace-" + phase, lambda raw, s:
                                     comp(raw).get("FOCUSED") == 0

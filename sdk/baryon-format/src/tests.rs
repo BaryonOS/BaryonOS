@@ -1,0 +1,302 @@
+use super::*;
+
+// In-memory, deterministic test doubles. The CLI exercises the service separately.
+#[derive(Default)]
+struct Ram(Vec<u8>);
+impl Storage for Ram {
+    fn extent(&self) -> Result<u64> {
+        Ok(self.0.len() as u64)
+    }
+    fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()> {
+        out.copy_from_slice(
+            self.0
+                .get(at as usize..at as usize + out.len())
+                .ok_or(Error::Io)?,
+        );
+        Ok(())
+    }
+    fn write(&mut self, at: u64, data: &[u8]) -> Result<()> {
+        let at = at as usize;
+        let end = at + data.len();
+        self.0.resize(self.0.len().max(end), 0);
+        self.0[at..end].copy_from_slice(data);
+        Ok(())
+    }
+    fn trim(&mut self, n: u64) -> Result<()> {
+        self.0.truncate(n as usize);
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<()> {
+        Ok(())
+    }
+}
+#[derive(Default)]
+struct Ring {
+    head: Option<Head>,
+    serial: u8,
+    domains: Vec<Domain>,
+    wrong: bool,
+}
+impl Keyring for Ring {
+    fn random(&mut self, out: &mut [u8]) -> Result<()> {
+        self.serial = self.serial.checked_add(1).ok_or(Error::Locked)?;
+        out.fill(self.serial);
+        Ok(())
+    }
+    fn wrap_new(&mut self, _: &[u8; 16]) -> Result<Vec<Envelope>> {
+        Ok(vec![[0; 72]])
+    }
+    fn key(&mut self, id: &[u8; 16], _: &[Envelope], mut domain: Domain) -> Result<Secret> {
+        self.domains.push(domain);
+        if self.wrong && domain == Domain::Content {
+            domain = Domain::Search;
+        }
+        Ok(derive(&Zeroizing::new(hash(id)), domain))
+    }
+    fn current(&self) -> Result<Option<Head>> {
+        Ok(self.head)
+    }
+    fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()> {
+        assert_eq!(old, self.head);
+        self.head = Some(new);
+        Ok(())
+    }
+}
+fn sample() -> (Ram, Ring, Project) {
+    let (mut s, mut k) = (Ram::default(), Ring::default());
+    let mut parts = [
+        (INDEX, &b"dune\tfield notes\n"[..]),
+        (TABLE, b"a"),
+        (0x1004, b"\0opaque\xff"),
+    ]
+    .into_iter();
+    let p = Project::create(&mut s, &mut k, true, |b| {
+        Ok(parts.next().map(|(t, d)| {
+            b[..d.len()].copy_from_slice(d);
+            (t, d.len())
+        }))
+    })
+    .unwrap();
+    k.domains.clear();
+    (s, k, p)
+}
+#[test]
+fn failed_nonce_generation_preserves_the_committed_project() {
+    let (mut s, mut k, p) = sample();
+    let before = s.0.clone();
+    let head = k.head;
+    k.serial = u8::MAX;
+    let update = p.replace(
+        &mut s,
+        &mut k,
+        Input {
+            kind: TABLE,
+            data: b"edit",
+        },
+    );
+    assert_eq!(update.err(), Some(Error::Locked));
+    assert_eq!(s.0, before);
+    assert_eq!(k.head, head);
+    let reopened = Project::open(&mut s, &mut k).unwrap();
+    assert_eq!(&*reopened.read(&mut s, &mut k, TABLE, 0).unwrap(), b"a");
+}
+#[test]
+fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
+    let (mut s, mut k, p) = sample();
+    let stale = Project::open(&mut s, &mut k).unwrap();
+    let (a, n) = p.location(0x1004, 0).unwrap();
+    let raw = s.0[a as usize..a as usize + n].to_vec();
+    let mut blocks = b"bc".iter().copied();
+    let q = p
+        .replace_stream(&mut s, &mut k, TABLE, |b| {
+            Ok(blocks.next().map(|x| {
+                b[0] = x;
+                1
+            }))
+        })
+        .unwrap();
+    assert_eq!(stale.read(&mut s, &mut k, TABLE, 0), Err(Error::Stale));
+    assert_eq!(q.location(0x1004, 0).unwrap(), (a, n));
+    assert_eq!(raw, s.0[a as usize..a as usize + n]);
+    let q = Project::open(&mut s, &mut k).unwrap();
+    assert_eq!(
+        &**q.read(&mut s, &mut k, 0x1004, 0).unwrap(),
+        b"\0opaque\xff"
+    );
+    assert_eq!(&**q.read(&mut s, &mut k, TABLE, 1).unwrap(), b"c");
+    q.verify(&mut s, &mut k).unwrap();
+}
+#[test]
+fn search_excludes_content_and_wrong_domain_fails() {
+    let (mut s, mut k, _) = sample();
+    let q = Project::open(&mut s, &mut k).unwrap();
+    assert!(q.search(&mut s, &mut k, "dune").unwrap());
+    assert_eq!(k.domains, [Domain::Metadata, Domain::Search]);
+    assert!(!q.search(&mut s, &mut k, "du").unwrap());
+    k.wrong = true;
+    assert_eq!(q.read(&mut s, &mut k, TABLE, 0), Err(Error::Integrity));
+    k.head = None;
+    assert_eq!(Project::open(&mut s, &mut k).err(), Some(Error::Locked));
+}
+#[test]
+fn authenticated_last_row_must_be_data_before_any_content_key_request() {
+    for kind in [0x1001u16, 0x1002, 0x1003, 0x8000, 0xffff, 0x0099] {
+        let (mut s, mut k, mut p) = sample();
+        p.rows[2].0[..2].copy_from_slice(&kind.to_le_bytes());
+        let mut f = footer(&mut s, p.head).unwrap();
+        let at = u64at(&f, 88);
+        let d = encrypt(
+            &k.key(&p.id, &p.env, Domain::Metadata).unwrap(),
+            &mut k,
+            &f[..104],
+            &manifest(&p.rows),
+            true,
+        )
+        .unwrap();
+        s.write(at, &d).unwrap();
+        f[104..136].copy_from_slice(&hash(&d));
+        f[136..168].copy_from_slice(&hash(&s.0[PAGE..s.0.len() - PAGE]));
+        s.write(p.head.end - P, &f).unwrap();
+        k.head.as_mut().unwrap().root = hash(&f);
+        k.domains.clear();
+        let want = if kind == 0x99 {
+            Error::UnknownCore(kind)
+        } else {
+            Error::ForbiddenChunkType { entry: 2, kind }
+        };
+        assert_eq!(Project::open(&mut s, &mut k).err(), Some(want));
+        assert_eq!(k.domains, [Domain::Metadata]);
+    }
+}
+#[test]
+fn invalid_magic_version_overlap_and_misalignment() {
+    let (mut s, mut k, mut p) = sample();
+    s.0[8] = 0;
+    assert_eq!(
+        Project::open(&mut s, &mut k).err(),
+        Some(Error::Unsupported)
+    );
+    s.0[0] = 0;
+    assert_eq!(
+        Project::open(&mut s, &mut k).err(),
+        Some(Error::InvalidMagic)
+    );
+    for offset in [P, P + 1, u64::MAX - 511] {
+        p.rows[1].0[24..32].copy_from_slice(&offset.to_le_bytes());
+        assert_eq!(validate(&p.rows, true, 1, u64::MAX), Err(Error::Bounds));
+    }
+}
+#[test]
+fn canonical_cbor_lengths_and_truncations() {
+    for n in [1, 23, 24, 255, 256, MAX_ROWS] {
+        let mut bytes = manifest(&vec![Row([0; 64]); n]);
+        assert_eq!(decode_manifest(&bytes).unwrap().len(), n);
+        bytes.pop();
+        assert!(decode_manifest(&bytes).is_err());
+    }
+    let one = manifest(&[Row([0; 64])]);
+    let mut wrong = vec![0x82, 1, 0x98, 1];
+    wrong.extend_from_slice(&one[3..]);
+    assert!(decode_manifest(&wrong).is_err());
+}
+#[test]
+fn compressed_media_and_high_entropy_skip_deflate() {
+    let cycle: Vec<u8> = (0..=255).cycle().take(BLOCK).collect();
+    assert!(!try_deflate(TEXT, &cycle));
+    assert!(!try_deflate(IMAGE, &[0; 2048]));
+    assert!(try_deflate(TEXT, &[0; 2048]));
+}
+#[test]
+fn one_sector_per_record_including_parity_and_directory() {
+    let (s, k, p) = sample();
+    for at in (PAGE..s.0.len() - PAGE).step_by(PAGE) {
+        let mut copy = Ram(s.0.clone());
+        let mut key = Ring {
+            head: k.head,
+            ..Default::default()
+        };
+        copy.0[at..at + PAGE].iter_mut().for_each(|b| *b ^= 0x5a);
+        assert!(p.verify(&mut copy, &mut key).is_err());
+        Project::repair_copy(&mut copy, &mut key).unwrap();
+        assert_eq!(s.0, copy.0);
+    }
+}
+#[test]
+fn damaged_confirmed_prefix_is_never_trimmed() {
+    let (mut s, mut k, _) = sample();
+    s.0[PAGE] ^= 1;
+    s.0.extend_from_slice(b"unfinished");
+    let before = s.0.clone();
+    assert_eq!(
+        Project::recover(&mut s, &mut k).err(),
+        Some(Error::Integrity)
+    );
+    assert_eq!(s.0, before);
+}
+
+fn portable() -> (Ram, Secret) {
+    let mut store = Ram::default();
+    let mut rng = Ring::default();
+    let mut parts = [
+        (INDEX, &b"dune\tfield notes\n"[..]),
+        (TABLE, b"1234"),
+        (0x1004, b"other"),
+    ]
+    .into_iter();
+    let key = Secret::new(hash(b"public fixture for the isolated transport tests"));
+    snapshot::Snapshot::create(&mut store, &key, &mut |b| rng.random(b), |b| {
+        Ok(parts.next().map(|(t, d)| {
+            b[..d.len()].copy_from_slice(d);
+            (t, d.len())
+        }))
+    })
+    .unwrap();
+    (store, key)
+}
+#[test]
+fn burst_covers_header_checkpoint_padding_and_both_parity_lanes() {
+    use snapshot::Snapshot;
+    let (source, key) = portable();
+    let n = source.0.len() / 10;
+    for start in (0..=9 * n)
+        .step_by(101)
+        .chain([0, 1, n - 1, 8 * n - 1, 9 * n])
+    {
+        let mut bad = Ram(source.0.clone());
+        for b in &mut bad.0[start..start + n] {
+            *b ^= 0x5a;
+        }
+        let mut corrected = Ram::default();
+        Snapshot::repair(&mut bad, &mut corrected, &key, None).unwrap();
+        assert_eq!(corrected.0, source.0);
+    }
+}
+#[test]
+fn rotation_reencrypts_all_parts_and_pinned_history_rejects_replay() {
+    use snapshot::Snapshot;
+    let (mut original, key) = portable();
+    let old = Snapshot::open(&mut original, &key, None).unwrap();
+    let next = Secret::new(hash(b"distinct public test input"));
+    let mut rotated = Ram::default();
+    let mut rng = Ring {
+        serial: 51,
+        ..Default::default()
+    };
+    old.rotate(&mut original, &mut rotated, &next, &mut |buf| {
+        rng.random(buf)
+    })
+    .unwrap();
+    let fresh = Snapshot::open(&mut rotated, &next, None).unwrap();
+    assert_ne!(old.root(), fresh.root());
+    assert_eq!(
+        Snapshot::open(&mut original, &key, Some(fresh.root())).err(),
+        Some(Error::Rollback)
+    );
+    assert_eq!(
+        Snapshot::open(&mut rotated, &key, None).err(),
+        Some(Error::Integrity)
+    );
+    assert_ne!(original.0[PAGE..2 * PAGE], rotated.0[PAGE..2 * PAGE]);
+    assert!(fresh.search(&mut rotated, "dune").unwrap());
+    assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
+}

@@ -54,7 +54,7 @@ def main() -> int:
         shutil.copyfile(built, destination)
         binaries[binary] = {
             "features": features,
-            "path": str(destination),
+            "path": destination.name,  # Relative to the adjacent build-report.json.
             "bytes": destination.stat().st_size,
             "sha256": sha256(destination),
             "elf": plan,

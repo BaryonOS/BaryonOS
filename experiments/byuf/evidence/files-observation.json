@@ -1,0 +1,50 @@
+{
+  "scope": "unprivileged Files open refusal only",
+  "source": "c3b39917cbaeffa5943a2a600fc933927456aa6ae3d4c941fc95eb62711fefd8",
+  "sealed": "59eeec649f0fb162fc0494f25d74ce1b9f82424c422522c328427a23ffab6f52",
+  "bytes": 3072,
+  "frames": {
+    "files": {
+      "READY": 1,
+      "PRESENTED_GEN": 2,
+      "FRAMES": 1,
+      "TILES": 1608,
+      "KEYS": 0,
+      "MOUSE": 0,
+      "INPUT_ACKS": 0,
+      "SAVE_ACKS": 0,
+      "SAVED_REVISION": 0,
+      "SAVED_BYTES": 0,
+      "SAVED_SUM": 0,
+      "SCREEN": 1,
+      "DRAFT_DIRTY": 0,
+      "DRAFT_BYTES": 0,
+      "DRAFT_SUM": 0,
+      "OBJECT": 18446744073709551615,
+      "SCALE": 1,
+      "ERRORS": 0
+    },
+    "refusal": {
+      "READY": 1,
+      "PRESENTED_GEN": 7,
+      "FRAMES": 2,
+      "TILES": 3708,
+      "KEYS": 10,
+      "MOUSE": 0,
+      "INPUT_ACKS": 10,
+      "SAVE_ACKS": 0,
+      "SAVED_REVISION": 0,
+      "SAVED_BYTES": 0,
+      "SAVED_SUM": 0,
+      "SCREEN": 1,
+      "DRAFT_DIRTY": 0,
+      "DRAFT_BYTES": 0,
+      "DRAFT_SUM": 0,
+      "OBJECT": 18446744073709551615,
+      "SCALE": 1,
+      "ERRORS": 1
+    }
+  },
+  "volume_unchanged": true,
+  "raw_qemu_exit": 0
+}

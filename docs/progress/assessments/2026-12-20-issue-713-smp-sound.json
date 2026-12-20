@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "a9888ca95bbc80a53565f838cf25fa57878ec36d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-smp-sound",
+  "task": "Issue #713 - portable SMP and sound fixture reports",
+  "previous_score": 49,
+  "summary": "SMP and sound reports now retain checkout-relative run references, command names and path-safe diagnostics. The legacy SMP report records the names and hashes of the copied firmware inputs before launch. The SMP summary also handles existing stage reports. These changes do not increase the acceptance score."
+}

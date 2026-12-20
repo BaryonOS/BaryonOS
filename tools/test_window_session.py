@@ -102,6 +102,22 @@ class WindowRunnerTests(unittest.TestCase):
         self.assertIn("control = InputTimedQmp(process, deadline)", source)
         self.assertNotIn("action_started[0] = ", source)
 
+    def test_restore_waits_for_shell_pixels_outside_the_app_and_dock(self):
+        for scale in (1, 2):
+            width, height, body, _ = window.profile_geometry(scale)
+            raw = image(width, height, (1, 2, 3))
+            app = image(*body[2:], (1, 2, 3))
+            frames = {"workspace-window-restored": raw, "workspace-move-arranged": raw}
+            self.assertTrue(window.restored_window_matches(raw, frames, scale))
+            partial = bytearray(raw)
+            # One stale pixel on the title bar. Files and Orbit have already painted.
+            offset = len(raw) - width * height * 3 + ((body[1] - 8) * width + body[0]) * 3
+            partial[offset] ^= 1
+            partial = bytes(partial)
+            self.assertTrue(window.oracle_matches(partial, app, "reopened-window-restored", scale))
+            self.assertTrue(window.workspace_matches(partial, raw, "window-restored", scale))
+            self.assertFalse(window.restored_window_matches(partial, frames, scale))
+
     def test_switcher_work_capture_requires_two_identical_full_images(self):
         matches = window.consecutive_image_matcher()
         self.assertFalse(matches(b"partial"))

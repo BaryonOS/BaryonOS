@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "3ad69957f6fd24bf1a529b8a40964e6c38ec67a4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-1271-step-diagnostics",
+  "task": "Issue #1271 - Preserve the bounded step in extended system failure summaries",
+  "previous_score": 49,
+  "summary": "Recover the checkpoint when observe_exit includes the volume and broker diagnostics. Keep the original refusal and the raw trace. The intermittent cause remains unknown. No change in score."
+}

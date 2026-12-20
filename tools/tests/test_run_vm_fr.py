@@ -1,8 +1,10 @@
 """Host checks for the VM-FR machine-shape probe; no QEMU execution."""
 from pathlib import Path
+import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_vm_fr
@@ -70,6 +72,29 @@ class VmFrProfile(unittest.TestCase):
             self.assertLess(info.st_blocks * 512, 1 << 20)
             with self.assertRaises(FileExistsError):
                 run_vm_fr.create_system_disk(disk)
+
+    def test_failed_probe_keeps_launch_path_out_of_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build = root / "out"
+            (build / "esp").mkdir(parents=True)
+            qemu = str(root / "bin/qemu-system-x86_64")
+            with patch.multiple(run_vm_fr, ROOT=root, BUILD=build), \
+                    patch.object(run_vm_fr.shutil, "which", return_value=qemu), \
+                    patch.object(run_vm_fr, "firmware", return_value=(Path(__file__),) * 2), \
+                    patch.object(run_vm_fr, "backend") as backend, \
+                    patch.object(run_vm_fr.subprocess, "check_output", return_value="version"), \
+                    patch.object(run_vm_fr.subprocess, "run") as launch, patch("builtins.print") as output:
+                backend.return_value.__enter__.return_value = build / "ctrl.sock"
+                launch.return_value = run_vm_fr.subprocess.CompletedProcess([], 1, b"", b"error")
+                self.assertEqual(run_vm_fr.main([]), 1)
+            self.assertEqual(launch.call_args.args[0][0], qemu)
+            report, = build.glob("run/*/report.json")
+            saved = json.loads(report.read_text())
+            self.assertFalse(saved["pass"])
+            self.assertEqual(saved["command"][0], Path(qemu).name)
+            self.assertEqual(saved["serial"], (report.parent / "serial.txt").relative_to(root).as_posix())
+            self.assertNotIn(str(root), str(output.call_args))
 
     def test_verdict(self):
         good = "BOOT:EBS_OK\nKERNEL:ENTRY\nBOOTINFO:OK\nM1:PASS\n"

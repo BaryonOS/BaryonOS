@@ -22,6 +22,7 @@ from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
 import net_baseline
+from evidence_paths import Scrubber, build_reference, qemu_report_command, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, network_arguments
 from network_service_peer import (Peer, validate_transcript, REQUESTS, RESPONSES, RESET_PROBE,
@@ -698,9 +699,12 @@ def evaluate(report, peer, *, case="normal"):
         raise ValueError("Actual synthetic packet peer failed: " + str(peer.get("error")))
     if case in ("exhaustion", "port-sweep"):
         name = "network-discard.bin" if case == "exhaustion" else "network-sweep.jsonl"
-        raw_path = private_path(Path(report["run_directory"]) / name, regular=True)
-        if peer.get("raw_path") != str(raw_path):
+        run = build_reference(report["run_directory"], ROOT)
+        raw_path = private_path(ROOT / run / name, regular=True)
+        if peer.get("raw_path") not in (str(raw_path), raw_path.relative_to(ROOT).as_posix()):
             raise ValueError("Discard stream is not bound to the actual run directory")
+        # Replay the verified file independently of the caller's working directory.
+        peer = dict(peer, raw_path=str(raw_path))
     replay = validate_transcript(peer, case=peer_case(case))
     net = observed["network"]
     counts = replay["counts"]
@@ -777,7 +781,7 @@ def run_network_service(*, case="normal", timeout=None):
                   scope=("four" if case in ("revoke", "helper", "ai-deny", "ai-deny-leak", "port-sweep", "subgrant") else "three") + " actual isolated ring-3 processes; bounded IPC TCP/UDP; synthetic localhost Ethernet; no TLS or physical hardware claim",
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, manifest=manifest,
-                  run_directory=str(directory), timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
+                  run_directory=rel, timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
                   qemu_sha256=qemu_hash, firmware_sha256=original_firmware, snapshot_sha256=snapshots,
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     raw_name = {"exhaustion": "network-discard.bin", "port-sweep": "network-sweep.jsonl"}.get(case)
@@ -786,11 +790,15 @@ def run_network_service(*, case="normal", timeout=None):
         command += network_arguments(peer.port)
         begin = time.monotonic()
         rc, stdout_raw, stderr_raw, timed_out, output_overflow = execute_native(command, env, timeout=timeout)
-        report.update(command=command, duration_s=time.monotonic() - begin, raw_qemu_exit=rc,
+        report.update(command=qemu_report_command(command), duration_s=time.monotonic() - begin, raw_qemu_exit=rc,
                       timed_out=timed_out, output_overflow=output_overflow,
                       stdout_sha256=hashlib.sha256(stdout_raw).hexdigest(), stderr_sha256=hashlib.sha256(stderr_raw).hexdigest(),
                       stdout_bytes=len(stdout_raw), stderr_bytes=len(stderr_raw))
     evidence = peer.finish()
+    if "raw_path" in evidence:
+        evidence["raw_path"] = build_reference(evidence["raw_path"], ROOT)
+    if evidence.get("error"):
+        evidence["error"] = Scrubber(root=str(ROOT), build=str(BUILD), home=str(Path.home())).text(evidence["error"])
     publish_json(directory / "network-peer.json", evidence)
     report["peer"] = evidence
     try:
@@ -814,11 +822,11 @@ def run_network_service(*, case="normal", timeout=None):
             raise ValueError("Source/build/user artifacts changed during run")
         report.update(passed=True, network_service_gate=True)
     except (ValueError, KeyError, TypeError, OSError) as error:
-        report.update(error=f"{type(error).__name__}: {error}", network_service_gate=False)
+        report.update(error=report_error(error, build=BUILD), network_service_gate=False)
     publish_json(directory / "result.json", report)
     publish_json(BUILD / ("network-service-" + case + "-report.json"), report)
     publish_json(BUILD / "network-service-report.json", report)
-    print(f"N01 native service passed={report['passed']} raw={rc} duration={report['duration_s']:.3f}s {directory}")
+    print(f"N01 native service passed={report['passed']} raw={rc} duration={report['duration_s']:.3f}s {rel}")
     if "error" in report:
         print(report["error"])
     return report

@@ -252,20 +252,43 @@ class ImageSbomTests(unittest.TestCase):
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "kernel_feature"):
             self.run_build()
 
-    def test_bundle_kernel_feature_is_a_string_even_for_the_default_profile(self):
+    def bundle_manifest(self, feature):
         package = image_sbom.package_windows_qemu
         files = {"OVMF_CODE.fd", "OVMF_VARS.template.fd", "boot.img", "volume.empty.img",
                  "licenses/OVMF-COPYRIGHT", "licenses/THIRD-PARTY-NOTICES.txt",
                  *("esp/" + name for name in image_sbom.ESP_FILES),
                  *(name for _, name in package.PACKAGE_FILES + package.LEGAL_NOTICES + package.GRAPHICS_FILES)}
-        manifest = {"source_commit": COMMIT, "source_sha256": SOURCE,
-                    "firmware": {"ovmf_package_version": "test-version"},
-                    "files": {name: {"size_bytes": 1, "sha256": SOURCE} for name in files}}
+        return {"source_commit": COMMIT, "source_sha256": SOURCE, "kernel_feature": feature,
+                "firmware": {"ovmf_package_version": "test-version"},
+                "files": {name: {"size_bytes": 1, "sha256": SOURCE} for name in files}}
+
+    def test_bundle_kernel_feature_is_a_string_even_for_the_default_profile(self):
         for feature, expected in ((None, "default"), ("native-window-session-net", "native-window-session-net")):
-            manifest["kernel_feature"] = feature
-            bundle = image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
+            bundle = image_sbom.bundle(self.bundle_manifest(feature), "c" * 64, "d" * 64, "e" * 64)
             properties = {p["name"]: p["value"] for p in bundle["metadata"]["properties"]}
             self.assertEqual(properties["baryonos:kernel-feature"], expected)
+
+    def test_five_app_bundle_inventories_the_image_codec_notice(self):
+        manifest = self.bundle_manifest("native-window-session-apps")
+        notice = "licenses/image-codec-NOTICE.md"
+        manifest["files"][notice] = {"size_bytes": 42, "sha256": "f" * 64}
+        bundle = image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
+        component = next(c for c in bundle["components"] if c["name"] == notice)
+        self.assertEqual(component["hashes"], [{"alg": "SHA-256", "content": "f" * 64}])
+        self.assertEqual({p["name"]: p["value"] for p in component["properties"]},
+                         {"baryonos:role": "notice or provenance", "baryonos:size-bytes": "42"})
+
+    def test_bundle_refuses_missing_extra_or_unclassified_notices(self):
+        apps = "native-window-session-apps"
+        notice = "licenses/image-codec-NOTICE.md"
+        for feature, additions in ((apps, ()), (apps, (notice, notice + ".bak")),
+                                   ("native-window-session-net", (notice,)), (None, (notice,))):
+            manifest = self.bundle_manifest(feature)
+            for name in additions:
+                manifest["files"][name] = {"size_bytes": 42, "sha256": "f" * 64}
+            with self.subTest(feature=feature, additions=additions), self.assertRaisesRegex(
+                    image_sbom.ImageSbomError, "Missing or unclassified"):
+                image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
 
     def test_a_crate_missing_from_the_notices_stops_the_sbom(self):
         self.linked.add(("not-a-recorded-crate", "0.0.1"))

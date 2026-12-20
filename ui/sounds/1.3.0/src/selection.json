@@ -1,0 +1,15 @@
+{
+  "lock": 5,
+  "unlock": 5,
+  "drop": 10,
+  "important": 5,
+  "device.connected": 10,
+  "device.disconnected": 10,
+  "network.connected": 13,
+  "charge.started": 6,
+  "charge.stopped": 5,
+  "recovery.ready": 4,
+  "access.anchor": 5,
+  "access.on": 2,
+  "access.off": 11
+}

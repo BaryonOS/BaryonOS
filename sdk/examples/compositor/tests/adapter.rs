@@ -311,7 +311,9 @@ fn trusted_tiles_cover_only_border_and_wipe_only_app() {
     for t in c.tiles() {
         let mut b = [0xa5; 1024];
         let n = c.render(t, State::Focused, &mut b).unwrap();
-        assert!(b[..n].chunks_exact(4).all(|p| p[3] == 0));
+        let (pixels, remainder) = b[..n].as_chunks::<4>();
+        assert!(remainder.is_empty());
+        assert!(pixels.iter().all(|p| p[3] == 0));
         assert!(b[n..].iter().all(|x| *x == 0xa5));
         for y in t.y..t.y + u32::from(t.height) {
             for x in t.x..t.x + u32::from(t.width) {
