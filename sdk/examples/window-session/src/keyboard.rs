@@ -28,6 +28,27 @@ pub enum Layout {
     Symbols,
 }
 
+const LOWER: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const UPPER: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+const NUMBERS: [&str; 3] = ["1234567890", "-/:;()$&@", "¡¿?!'\"%"];
+const SYMBOLS: [&str; 3] = ["[]{}#%^*+=", "_\\|~<>€£\u{60}", "éëïöüàè"];
+const BOTTOM: &str = ", .";
+
+impl Key {
+    /// Static UTF-8 label for each visible character. Action names and the
+    /// spoken name of the space key come from the shell's locale.
+    pub fn character(self) -> Option<&'static str> {
+        let Self::Text(ch) = self else { return None };
+        LOWER
+            .into_iter()
+            .chain(UPPER)
+            .chain(NUMBERS)
+            .chain(SYMBOLS)
+            .chain([BOTTOM])
+            .find_map(|row| row.find(ch).map(|pos| &row[pos..pos + ch.len_utf8()]))
+    }
+}
+
 /// One layout shared by the Search renderer, pointer routing and SEM1.
 /// The full hit cells meet. The gap between key caps is visual padding.
 #[derive(Clone, Copy, Debug, Default)]
@@ -148,7 +169,11 @@ impl Keyboard {
                 Abc
             };
             let i = col as usize;
-            let key = [mode, Text(','), Text(' '), Text('.'), Search][i];
+            let key = match i {
+                0 => mode,
+                4 => Search,
+                _ => Text(char::from(BOTTOM.as_bytes()[i - 1])),
+            };
             // Reference flex weights 1.65 / 1 / 4.4 / 1 / 1.95.
             let edges = [0, 165, 265, 705, 805, 1000];
             return (key, cell(area, edges[i], edges[i + 1], 1000));
@@ -160,22 +185,16 @@ impl Keyboard {
             _ => (col, cell(area, col, col + 1, 10 - row)),
         };
         let letters = match self.layout {
-            Layout::Abc => ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
-            Layout::Numbers => ["1234567890", "-/:;()$&@", "¡¿?!'\"%"],
-            Layout::Symbols => ["[]{}#%^*+=", "_\\|~<>€£\u{60}", "éëïöüàè"],
+            Layout::Abc if self.upper => UPPER,
+            Layout::Abc => LOWER,
+            Layout::Numbers => NUMBERS,
+            Layout::Symbols => SYMBOLS,
         };
         let ch = letters[row as usize]
             .chars()
             .nth(index as usize)
             .expect("fixed row character");
-        (
-            Text(if self.upper && self.layout == Layout::Abc {
-                ch.to_ascii_uppercase()
-            } else {
-                ch
-            }),
-            rect,
-        )
+        (Text(ch), rect)
     }
 
     pub fn key_at(&self, x: i32, y: i32) -> Option<Key> {
@@ -188,7 +207,7 @@ impl Keyboard {
 }
 
 fn digit(i: u32) -> char {
-    char::from(b"1234567890"[i as usize])
+    char::from(NUMBERS[0].as_bytes()[i as usize])
 }
 
 fn cell(area: Rect, start: u32, end: u32, parts: u32) -> Rect {
@@ -278,17 +297,18 @@ impl Keyboard {
                 } else {
                     p.cap
                 };
-                c.rounded_rect(cap, 8 * s, fill);
+                if fill != p.tray {
+                    c.rounded_rect(cap, 8 * s, fill);
+                }
             }
             if theme == Theme::Contrast {
                 c.stroke_rounded_rect(cap, 8 * s, s, label);
             }
-            let mut utf8 = [0; 4];
             let (text, size, weight) = match key {
                 Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
                 Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
-                Key::Text(ch) => (
-                    ch.encode_utf8(&mut utf8) as &str,
+                Key::Text(_) => (
+                    key.character().expect("visible keyboard character"),
                     if digit { Size::Body } else { Size::Title },
                     Weight::Regular,
                 ),
@@ -365,6 +385,22 @@ mod tests {
         (1280, 720, 1, 240),
         (1920, 1080, 2, 460),
     ];
+
+    #[test]
+    fn static_character_labels_match_every_visible_text_key() {
+        for layout in [Layout::Abc, Layout::Numbers, Layout::Symbols] {
+            for upper in [false, true] {
+                for (key, _) in Keyboard::new(1280, 720, 1, layout, upper).keys() {
+                    let mut buf = [0; 4];
+                    let expected = match key {
+                        Key::Text(ch) => Some(ch.encode_utf8(&mut buf) as &str),
+                        _ => None,
+                    };
+                    assert_eq!(key.character(), expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn search_layout_uses_the_compact_and_wide_reference_rows() {
