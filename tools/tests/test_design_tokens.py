@@ -15,6 +15,9 @@ import gen_design_tokens as gen
 PINNED_SHA256 = "72f8f4b4beabae44b3454355349f37d6513984348e950f1fdb8d69ddbf4843df"
 
 
+HORIZON_SHA256 = "0e3b2a1f28e3000661fe365ab980e42a2272f5edc07f9f50db6167b3008b8d85"
+
+
 class DesignTokenGenerator(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -36,7 +39,11 @@ class DesignTokenGenerator(unittest.TestCase):
     def test_generated_output_is_byte_identical_to_pinned_tokens_css(self):
         text = gen.render(self.source)
         self.assertEqual(text, gen.OUTPUT.read_text(encoding="utf-8"))
-        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), PINNED_SHA256)
+        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), HORIZON_SHA256)
+        # Horizon adds roles. Every pre-existing declaration stays byte-identical.
+        previous = "".join(line for line in text.splitlines(keepends=True)
+                           if not line.startswith(("  --horizon-", "  /* Orbital v2 Horizon 1.2 ·")))
+        self.assertEqual(hashlib.sha256(previous.encode("utf-8")).hexdigest(), PINNED_SHA256)
         self.assertEqual(gen.main(["--check"]), 0)
 
     def test_device_mirror_and_reduced_motion_are_derived(self):

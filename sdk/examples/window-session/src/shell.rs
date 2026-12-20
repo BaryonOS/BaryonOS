@@ -51,6 +51,7 @@ pub struct Chrome {
     pub dock_text: u32,
     pub dock_icon: u32,
     pub dock_marker: u32,
+    /// Straight ARGB over the actual backing.
     pub dock_line: u32,
     pub menu: u32,
     pub menu_line: u32,
@@ -64,12 +65,12 @@ impl Chrome {
         palette: P,
         raised: RAISED,
         danger: opaque(dark::COLOR_DANGER),
-        dock_bar: opaque(dark::transparency_opaque::MATERIAL_GLASS),
-        dock_hover: P.accent_soft,
-        dock_text: P.text,
-        dock_icon: P.muted,
-        dock_marker: opaque(dark::COLOR_LINE_STRONG),
-        dock_line: opaque(dark::COLOR_LINE),
+        dock_bar: opaque(dark::HORIZON_PANEL),
+        dock_hover: opaque(dark::HORIZON_LIT),
+        dock_text: opaque(dark::HORIZON_INK),
+        dock_icon: opaque(dark::HORIZON_MUTED),
+        dock_marker: opaque(dark::HORIZON_MUTED),
+        dock_line: dark::HORIZON_HAIR,
         menu: opaque(dark::COLOR_SURFACE),
         menu_line: opaque(dark::COLOR_LINE),
         line_strong: opaque(dark::COLOR_LINE_STRONG),
@@ -87,7 +88,7 @@ impl Chrome {
         dock_text: ORBITAAL_CONTRAST.text,
         dock_icon: ORBITAAL_CONTRAST.muted,
         dock_marker: opaque(contrast::COLOR_LINE_STRONG),
-        dock_line: opaque(contrast::MATERIAL_GLASS_LINE),
+        dock_line: contrast::MATERIAL_GLASS_LINE,
         menu: opaque(contrast::COLOR_SURFACE),
         menu_line: opaque(contrast::COLOR_LINE),
         line_strong: opaque(contrast::COLOR_LINE_STRONG),
@@ -104,7 +105,7 @@ pub const DOCK_HOVER: u32 = Chrome::DARK.dock_hover;
 pub const DOCK_ACTIVE: u32 = Chrome::DARK.raised;
 pub const DOCK_TEXT: u32 = Chrome::DARK.dock_text;
 pub const DOCK_ICON: u32 = Chrome::DARK.dock_icon;
-pub const DOCK_ACCENT: u32 = P.accent;
+pub const DOCK_ACCENT: u32 = opaque(dark::HORIZON_ACCENT);
 pub const DOCK_MARKER: u32 = Chrome::DARK.dock_marker;
 /// Stable slot metadata. Use Orbit::item for physical geometry.
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
@@ -2194,6 +2195,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.text,
         );
         if self.page == Page::Desktop {
+            if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
+                return;
+            }
             let states: [State; MAX_APPS] = core::array::from_fn(|i| {
                 if self.closed[i] {
                     State::Closed

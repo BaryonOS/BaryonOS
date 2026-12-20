@@ -493,6 +493,50 @@ fn dispatch_mouse(
 }
 
 #[test]
+fn title_drag_crosses_orbit_until_release_but_never_takes_a_trusted_cover() {
+    for (w, h, s) in DISPLAYS {
+        for (motion, locked) in [(false, false), (true, false), (true, true)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            let mut damage = Damage::new(w, h).unwrap();
+            let title = (100 * s, 90 * s);
+            let rail = (100 * s, h - 20 * s);
+            assert!(scene.dock().contains(rail.0 as i32, rail.1 as i32));
+            assert_eq!(
+                dispatch_mouse(&mut scene, &mut damage, title, true, true),
+                None
+            );
+            if locked {
+                scene.shell.lock();
+                assert!(!scene.veld_owns_pointer(rail.0, rail.1));
+                scene.cancel_pointer();
+            }
+            if motion {
+                assert_eq!(
+                    dispatch_mouse(&mut scene, &mut damage, rail, false, true),
+                    None
+                );
+            }
+            assert_eq!(scene.moves, u64::from(motion && !locked));
+            let stopped = scene.windows[0].body;
+            assert_eq!(
+                dispatch_mouse(&mut scene, &mut damage, rail, false, false),
+                None
+            );
+            if locked {
+                assert!(scene.shell.blocks_apps());
+                scene.shell.open(Page::Desktop);
+            }
+            let body = center(scene.windows[1].body);
+            assert_eq!(
+                dispatch_mouse(&mut scene, &mut damage, body, true, true),
+                Some(1)
+            );
+            assert_eq!(scene.windows[0].body, stopped);
+        }
+    }
+}
+
+#[test]
 fn dismissed_overlay_over_the_dock_owns_its_button_up_and_not_the_next_press() {
     for (w, h, s) in DISPLAYS {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();

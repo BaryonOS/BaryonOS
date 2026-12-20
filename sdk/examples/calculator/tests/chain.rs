@@ -711,8 +711,7 @@ fn proportional_expression_click_and_drag_use_actual_input_pipeline() {
             .unwrap(),
         );
         let font = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let x =
-            g.assigned.x + (layout.expression.x + 8) * scale + font.measure(a.model().expression());
+        let x = g.assigned.x + (layout.expression.x + layout.expression.width - 13) * scale;
         let y = g.assigned.y + (layout.expression.y + 4) * scale;
         for buttons in [0, 1, 0] {
             h.borrow_mut().mouse(x, y, buttons);
@@ -721,9 +720,11 @@ fn proportional_expression_click_and_drag_use_actual_input_pipeline() {
         assert_eq!(a.model().caret(), 9);
         keys(&h, &mut a, &[0x04, 0x84]);
         assert_eq!(a.model().expression(), "1.1+(8/2)3");
+        // Right-aligned text moves one glyph left when the 3 is inserted.
+        let x = x - font.measure("3");
         h.borrow_mut().mouse(x, y, 1);
         finish(&mut a);
-        let start = g.assigned.x + (layout.expression.x + 8) * scale;
+        let start = x - font.measure("1.1+(8/2)");
         h.borrow_mut().mouse(start, y, 1);
         finish(&mut a);
         h.borrow_mut().mouse(start, y, 0);
@@ -1559,6 +1560,45 @@ fn actual_typed_service_chain_computes_from_real_scan_bytes_and_commits_only_cur
         assert_eq!(h.borrow().closed.len(), 4);
     }
 }
+#[test]
+fn horizon_grid_taps_evaluate_recover_and_clear_through_real_input() {
+    for scale in [1, 2] {
+        let h = Host::new();
+        let mut a = app(&h, scale);
+        finish(&mut a);
+        let g = geometry().assigned;
+        let layout = nieuw_os_calculator::render::Layout::new(a.viewport());
+        // Use the physical centres of the four columns, independent of button IDs.
+        let tap = |column: u32, row: u32, a: &mut App<Port, Port>| {
+            let x = layout.x + (2 * column + 1) * layout.width / 8;
+            let y = layout.grid_y
+                + row * (layout.button_height + layout.gap)
+                + layout.button_height / 2;
+            for buttons in [0, 1, 0] {
+                h.borrow_mut()
+                    .mouse(g.x + x * scale, g.y + y * scale, buttons);
+                finish(a);
+            }
+        };
+        for (column, row) in [(0, 1), (3, 1), (0, 4), (2, 4)] {
+            // 7 ÷ 0 =
+            tap(column, row, &mut a);
+        }
+        assert_eq!(a.model().expression(), "7/0");
+        assert!(matches!(a.model().notice(), Notice::Arithmetic(_)));
+        for (column, row) in [(3, 0), (1, 3), (2, 4)] {
+            // Del 2 =
+            tap(column, row, &mut a);
+        }
+        assert_eq!(a.model().expression(), "7/2");
+        assert_eq!(a.model().answer().unwrap().value.raw(), 3_500_000_000);
+        tap(0, 0, &mut a);
+        assert_eq!(a.model().expression(), "");
+        assert!(a.model().answer().is_none());
+        assert!(h.borrow().engine.check_invariants());
+    }
+}
+
 #[test]
 fn actual_outside_mouse_cancel_and_focus_generation_cannot_activate_a_captured_button() {
     let h = Host::new();

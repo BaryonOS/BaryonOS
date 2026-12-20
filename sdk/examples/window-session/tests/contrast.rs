@@ -42,8 +42,8 @@ fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
             scene.dock().x + 32 * s as i32,
             scene.dock().y + 4 * s as i32,
         );
-        let hovered = at(hover.x + 6 * s as i32, hover.y + 40 * s as i32);
-        let focused = at(active.x + 6 * s as i32, active.y + 40 * s as i32);
+        let hovered = at(hover.x + 6 * s as i32, hover.y + 16 * s as i32);
+        let focused = at(active.x + 6 * s as i32, active.y + 16 * s as i32);
         let header = at(4, 4);
         // The sampled pixels are the real dock/header, not the wallpaper.
         assert_ne!(bar, hovered);
@@ -62,8 +62,14 @@ fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
             }
         }
         // The minimized marker is actually painted on the hovered button.
-        let marker = at(hover.x + 24 * s as i32, hover.y + 45 * s as i32);
+        let marker = at(hover.x + hover.width as i32 / 2, hover.y + 29 * s as i32);
         assert_eq!(marker, DOCK_MARKER);
+        assert_eq!(
+            at(active.x + active.width as i32 / 2, scene.dock().y),
+            DOCK_ACCENT
+        );
+        assert!(contrast(DOCK_ACCENT, focused) >= 4.5);
+        assert!(contrast(DOCK_ICON, bar) >= 4.5);
         // Veld text inside main's header (notice/placeholder/move hint).
         assert!(contrast(HEADER_TEXT, header) >= 4.5);
         // Shared shell roles also hold over the darker header itself.

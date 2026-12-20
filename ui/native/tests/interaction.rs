@@ -1165,7 +1165,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
     // Six visible entries, pagination and the real search/filter fields need
     // sixteen nodes plus "Recent verwijderd" (FR-O03); short output remains
     // untouched on failure.
-    ui.resize(Viewport::new(800, 720, Scale::Percent100, 3).unwrap())
+    ui.resize(Viewport::new(800, 600, Scale::Percent100, 3).unwrap())
         .unwrap();
     {
         let frame = Frame::new(ui.view());
@@ -1815,13 +1815,14 @@ fn compact_layout_keeps_a_real_object_and_full_control_targets_visible() {
         let object = layout.object(0);
         assert!(object.y + object.height <= layout.list_bottom);
         assert!(layout.new.y + layout.new.height <= object.y);
-        // Board `.btn` height (tokens::component::button), not a free literal.
-        assert_eq!(layout.new.height, nieuw_os_materiaal::design::BUTTON_HEIGHT);
-        assert_eq!(
-            layout.refresh.height,
+        let target = if w / scale.factor() > 720 && h / scale.factor() >= 360 {
+            nieuw_os_graphics::tokens::component::horizon_files::TARGET
+        } else {
             nieuw_os_materiaal::design::BUTTON_HEIGHT
-        );
-        assert_eq!(layout.new.height, 36);
+        };
+        assert_eq!(layout.new.height, target);
+        assert_eq!(layout.refresh.height, target);
+        assert!(target >= 32);
         assert!(layout.new.x + layout.new.width <= layout.refresh.x);
         assert!(layout.list_previous.x + layout.list_previous.width <= layout.list_next.x);
         assert!(layout.list_next.y + layout.list_next.height <= layout.new.y);

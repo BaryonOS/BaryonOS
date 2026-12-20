@@ -54,7 +54,9 @@ focused button. Escape cancels the current input and keeps the earlier
 result; `C` and the C button reset input/result. Enter/Tab/Escape/C repeat
 is not treated as a series of new deliberate actions. Releases do not calculate.
 
-The same commands are used by the 5×4 buttons. `Wis` ("Clear") deletes the
+The Horizon 1.2 keypad has four columns and five rows. Tab and Shift+Tab
+traverse the visible keys in reading order and its reverse. The twenty action
+identifiers are unchanged. The Delete key removes the
 selection or the previous character, C resets, `=` calculates and the other buttons insert
 the character actually shown. A button only acts after a real left-mouse down
 and up on the same button. Outside assignedRect, lost focus, input cancel or

@@ -191,10 +191,64 @@ pub mod component {
         pub const SEPARATOR_HEIGHT: u32 = 28;
         pub const SEPARATOR_INSET: u32 = 4;
     }
+
+    /// Board `.orbitLine (Horizon 1.2, normal density)`.
+    pub mod horizon_orbit {
+        pub const HEIGHT: u32 = 38;
+        pub const TARGET: u32 = 32;
+        pub const GAP: u32 = 3;
+        pub const INSET: u32 = 9;
+    }
+
+    /// Board `.filesDesk (Horizon 1.2, #stage)`.
+    pub mod horizon_files {
+        pub const INSET_PERCENT: u32 = 3;
+        pub const TOP: u32 = 12;
+        pub const NAV_GAP: u32 = 7;
+        pub const SECTION_GAP: u32 = 14;
+        pub const TARGET: u32 = 32;
+        pub const LIST_GAP: u32 = 3;
+        pub const LIST_PAD: u32 = 4;
+        pub const ROW_HEIGHT: u32 = 63;
+        pub const DETAIL_PAD: u32 = 10;
+    }
+
+    /// Board `.chrome.bar (Horizon 1.2)`.
+    pub mod horizon_chrome {
+        pub const HEIGHT: u32 = 38;
+        pub const RADIUS: u32 = 16;
+        pub const INSET: u32 = 17;
+        pub const CONTROL_WIDTH: u32 = 34;
+        pub const CONTROL_HEIGHT: u32 = 32;
+        pub const CONTROL_RIGHT: u32 = 10;
+    }
+
+    /// Board `.keypad (Horizon 1.2)`.
+    pub mod horizon_calculator {
+        pub const FIELD_HEIGHT: u32 = 64;
+        pub const KEY_HEIGHT: u32 = 54;
+        pub const GAP: u32 = 7;
+        pub const WIDTH: u32 = 458;
+    }
 }
 
 /// `:root, [data-theme="dark"]` theme.
 pub mod dark {
+    pub const HORIZON_BG: u32 = 0xFF11141D;
+    pub const HORIZON_PANEL: u32 = 0xFF202433;
+    pub const HORIZON_INK: u32 = 0xFFF7F8FF;
+    pub const HORIZON_MUTED: u32 = 0xFFB3BBD1;
+    pub const HORIZON_KEY_BASE: u32 = 0xFF2B4367;
+    pub const HORIZON_KEY_INK: u32 = 0xFFD3E6FF;
+    pub const HORIZON_KEY_LIGHT: u32 = 0xFF405D83;
+    pub const HORIZON_ACCENT: u32 = 0xFFADCDF6;
+    pub const HORIZON_HAIR: u32 = 0x32DBE4FF; // rgba(219, 228, 255, 0.19608)
+    pub const HORIZON_MIST: u32 = 0x14ABBFFF; // rgba(171, 191, 255, 0.07843)
+    pub const HORIZON_GLASS: u32 = 0xB81F2334; // rgba(31, 35, 52, 0.72157)
+    pub const HORIZON_ORBIT_TINT: u32 = 0xAB11141D; // rgba(17, 20, 29, 0.67)
+    pub const HORIZON_LIT: u32 = 0xFF242A37;
+    pub const HORIZON_LINE_STRONG: u32 = 0xFF5D6890;
+    pub const HORIZON_REFLEX: u32 = 0x2BB7D8FF; // rgba(183, 216, 255, 0.16863)
     pub const COLOR_BG: u32 = 0xFF070912;
     pub const COLOR_SURFACE_PANEL: u32 = 0xFF0D1020;
     pub const COLOR_SURFACE: u32 = 0xFF12162A;
@@ -437,6 +491,21 @@ pub mod dark {
 
 /// `[data-theme="light"]` theme.
 pub mod light {
+    pub const HORIZON_BG: u32 = 0xFFFFFDF9;
+    pub const HORIZON_PANEL: u32 = 0xFFFFFFFF;
+    pub const HORIZON_INK: u32 = 0xFF151D31;
+    pub const HORIZON_MUTED: u32 = 0xFF505B72;
+    pub const HORIZON_KEY_BASE: u32 = 0xFFCFE1F8;
+    pub const HORIZON_KEY_INK: u32 = 0xFF153F72;
+    pub const HORIZON_KEY_LIGHT: u32 = 0xFFE3EFFF;
+    pub const HORIZON_ACCENT: u32 = 0xFF244D82;
+    pub const HORIZON_HAIR: u32 = 0x2E25365A; // rgba(37, 54, 90, 0.18039)
+    pub const HORIZON_MIST: u32 = 0x103D5793; // rgba(61, 87, 147, 0.06275)
+    pub const HORIZON_GLASS: u32 = 0xBAFFFFFF; // rgba(255, 255, 255, 0.72941)
+    pub const HORIZON_ORBIT_TINT: u32 = 0xABFFFDF9; // rgba(255, 253, 249, 0.67)
+    pub const HORIZON_LIT: u32 = 0xFFE5E8EB;
+    pub const HORIZON_LINE_STRONG: u32 = 0xFF78819A;
+    pub const HORIZON_REFLEX: u32 = 0x99FFFFFF; // rgba(255, 255, 255, 0.6)
     pub const COLOR_BG: u32 = 0xFFE4E9F2;
     pub const COLOR_SURFACE_PANEL: u32 = 0xFFEDF0F7;
     pub const COLOR_SURFACE: u32 = 0xFFFBFCFE;
@@ -680,6 +749,21 @@ pub mod light {
 
 /// `[data-theme="contrast"]` theme.
 pub mod contrast {
+    pub const HORIZON_BG: u32 = 0xFF000000;
+    pub const HORIZON_PANEL: u32 = 0xFF000000;
+    pub const HORIZON_INK: u32 = 0xFFFFFFFF;
+    pub const HORIZON_MUTED: u32 = 0xFFFFFFFF;
+    pub const HORIZON_KEY_BASE: u32 = 0xFF00FFFF;
+    pub const HORIZON_KEY_INK: u32 = 0xFF000000;
+    pub const HORIZON_KEY_LIGHT: u32 = 0xFF00FFFF;
+    pub const HORIZON_ACCENT: u32 = 0xFF00FFFF;
+    pub const HORIZON_HAIR: u32 = 0xFFFFFFFF;
+    pub const HORIZON_MIST: u32 = 0xFF000000;
+    pub const HORIZON_GLASS: u32 = 0xFF000000;
+    pub const HORIZON_ORBIT_TINT: u32 = 0xFF000000;
+    pub const HORIZON_LIT: u32 = 0xFF000000;
+    pub const HORIZON_LINE_STRONG: u32 = 0xFFFFFFFF;
+    pub const HORIZON_REFLEX: u32 = 0xFF000000;
     pub const COLOR_BG: u32 = 0xFF000000;
     pub const COLOR_SURFACE_PANEL: u32 = 0xFF000000;
     pub const COLOR_SURFACE: u32 = 0xFF000000;

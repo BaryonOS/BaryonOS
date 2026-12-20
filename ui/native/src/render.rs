@@ -5,6 +5,7 @@ use crate::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::tokens::{component::horizon_files as files, dark};
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
@@ -83,7 +84,7 @@ pub struct Layout {
     width: u32,
     height: u32,
     content_left: u32,
-    sidebar_width: u32,
+    detail_x: Option<u32>,
     scale: Scale,
 }
 impl Layout {
@@ -92,18 +93,7 @@ impl Layout {
         let height = viewport.logical_height();
         let compact = height < 360;
         let controls_y = if compact { 48 } else { 80 };
-        let sidebar_width = if width >= 960 {
-            208
-        } else if width >= 720 {
-            168
-        } else {
-            0
-        };
-        let content_left = if sidebar_width > 0 {
-            sidebar_width + 24
-        } else {
-            d::PAD
-        };
+        let content_left = d::PAD;
         let button_width = (width - 2 * d::PAD - d::BUTTON_GAP) / 2;
         // `.btn.lg` footer halves: panel insets and one button gap between them.
         let new_width = 164;
@@ -125,7 +115,7 @@ impl Layout {
         let form_y = panel.y + if short { 44 } else { 100 };
         let footer_y = panel.y + panel.height - d::ROW_PITCH;
         let half = panel.width / 2 - d::PANEL_INSET - d::BUTTON_GAP / 2;
-        Self {
+        let mut layout = Self {
             search: Rect {
                 x: content_left,
                 y: if compact { 96 } else { 140 },
@@ -297,9 +287,64 @@ impl Layout {
             width,
             height,
             content_left,
-            sidebar_width,
+            detail_x: None,
             scale: viewport.scale(),
+        };
+        // Horizon .filesDesk divides the area inside the gutters 1.2:1.
+        // On short and narrow surfaces keep a single scrollable column.
+        if width > 720 && !compact {
+            let inset = width * files::INSET_PERCENT / 100;
+            let column = (width - 3 * inset) * 6 / 11;
+            let right = inset + column;
+            let gap = files::NAV_GAP;
+            let size = files::TARGET;
+            let top = files::TOP;
+            layout.detail_x = Some(right + inset);
+            layout.content_left = inset + files::LIST_PAD;
+            layout.status.x = inset;
+            layout.status.width = width - inset - d::PAD;
+            layout.list_next = Rect {
+                x: width - inset - size,
+                y: top,
+                width: size,
+                height: size,
+            };
+            layout.list_previous = Rect {
+                x: layout.list_next.x - size - gap,
+                ..layout.list_next
+            };
+            // Keep the search and project controls after New and Refresh,
+            // in the same row as their Tab and semantic traversal.
+            let header = top + size + files::SECTION_GAP;
+            let field_x = right + inset;
+            layout.filter = Rect {
+                x: width - inset - 116,
+                y: header,
+                width: 116,
+                height: size,
+            };
+            layout.search = Rect {
+                x: field_x,
+                y: header,
+                width: layout.filter.x - gap - field_x,
+                height: size,
+            };
+            layout.title_y = header;
+            layout.refresh = Rect {
+                x: right - size,
+                y: header,
+                width: size,
+                height: size,
+            };
+            layout.new = Rect {
+                x: right - size - gap - new_width,
+                y: header,
+                width: new_width,
+                height: size,
+            };
+            layout.list_top = header + size + files::TOP + files::LIST_PAD;
         }
+        layout
     }
     pub fn for_screen(viewport: Viewport, screen: Screen) -> Self {
         let mut layout = Self::new(viewport);
@@ -496,21 +541,34 @@ impl Layout {
     pub fn rows(self) -> usize {
         ((self.editor.height.saturating_sub(32)) / d::LINE_HEIGHT).max(1) as usize
     }
+    fn row_metrics(self) -> (u32, u32) {
+        if self.detail_x.is_some() {
+            (files::ROW_HEIGHT, files::LIST_GAP)
+        } else {
+            (64, 8)
+        }
+    }
     pub fn list_rows(self) -> usize {
-        ((self.list_bottom.saturating_sub(self.list_top) + 8) / 72).max(1) as usize
+        let (height, gap) = self.row_metrics();
+        ((self.list_bottom.saturating_sub(self.list_top) + gap) / (height + gap)).max(1) as usize
     }
     pub const fn content_left(self) -> u32 {
         self.content_left
     }
     pub fn object(self, row: usize) -> Rect {
+        let (height, gap) = self.row_metrics();
         let mut rect = Rect {
             x: self.content_left,
             y: self
                 .list_top
-                .saturating_add((row as u32).saturating_mul(72)),
+                .saturating_add((row as u32).saturating_mul(height + gap)),
             width: self.width - self.content_left - d::PAD,
-            height: 64,
+            height,
         };
+        if let Some(divider) = self.detail_x {
+            rect.width = divider - 2 * self.content_left;
+            return rect;
+        }
         // A row beside the "Recent verwijderd" button ends before it.
         if self.beside_recently_deleted(rect.y, rect.height) {
             rect.width = self.recently_deleted.x - 8 - self.content_left;
@@ -702,8 +760,28 @@ impl<'a> Frame<'a> {
     /// rect.width*rect.height in `out` remains unchanged, including on errors.
     pub fn render_tile(&self, x: u32, y: u32, out: &mut [u32]) -> Result<Rect, Error> {
         let viewport = self.view.viewport;
+        let files = self.layout.detail_x.is_some()
+            && matches!(self.view.screen, Screen::Material | Screen::Filter);
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        let files = files && !self.view.desktop.is_some_and(|desktop| desktop.overlay());
         let p = if self.view.high_contrast {
             theme::HIGH_CONTRAST
+        } else if files {
+            use theme::rgb;
+            Palette {
+                background: rgb(dark::HORIZON_BG),
+                surface: rgb(dark::HORIZON_PANEL),
+                text: rgb(dark::HORIZON_INK),
+                muted: rgb(dark::HORIZON_MUTED),
+                accent: rgb(dark::HORIZON_ACCENT),
+                accent_soft: rgb(dark::HORIZON_LIT),
+                border: nieuw_os_graphics::blend(
+                    dark::HORIZON_HAIR,
+                    dark::HORIZON_BG,
+                    (dark::HORIZON_HAIR >> 24) as u8,
+                ),
+                ..theme::ORBITAAL_DARK
+            }
         } else {
             theme::ORBITAAL_DARK
         };
@@ -740,9 +818,11 @@ impl<'a> Frame<'a> {
         }
         let layout = self.layout;
         match self.view.screen {
-            Screen::Deleted | Screen::ConfirmPurge => paint.material_chrome(layout, viewport),
+            Screen::Deleted | Screen::ConfirmPurge => {}
             Screen::Material | Screen::Filter => {
-                paint.material_chrome(layout, viewport);
+                if let Some(divider) = layout.detail_x {
+                    paint.file_details(self.view, layout, divider);
+                }
                 if viewport.logical_height() < 360 {
                     paint.medium(layout.content_left, 12, UI.files, p.text);
                 } else {
@@ -766,7 +846,11 @@ impl<'a> Frame<'a> {
                     },
                     self.view.focus == Focus::New,
                     self.view.editable,
-                    ButtonStyle::Primary,
+                    if layout.detail_x.is_some() && !self.view.high_contrast {
+                        ButtonStyle::Create
+                    } else {
+                        ButtonStyle::Primary
+                    },
                 );
                 if viewport.logical_width() >= 560 {
                     paint.icon_button(
@@ -904,20 +988,34 @@ impl<'a> Frame<'a> {
                         let focused = self.view.focus == Focus::Object(index);
                         let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
                         let selected = focused || hovered;
-                        paint.fill(row, if selected { p.accent_soft } else { p.surface });
-                        paint.fill(
-                            Rect {
-                                x: row.x,
-                                y: row.y + row.height,
-                                width: row.width,
-                                height: 1,
-                            },
-                            if self.view.high_contrast && selected {
-                                p.background
-                            } else {
-                                paint.divider()
-                            },
-                        );
+                        if layout.detail_x.is_some() && !self.view.high_contrast {
+                            if selected
+                                || (index == self.view.list_scroll
+                                    && !matches!(self.view.focus, Focus::Object(_)))
+                            {
+                                paint.outlined(
+                                    row,
+                                    if selected { p.accent_soft } else { p.surface },
+                                    p.border,
+                                    d::CONTROL_RADIUS,
+                                );
+                            }
+                        } else {
+                            paint.fill(row, if selected { p.accent_soft } else { p.surface });
+                            paint.fill(
+                                Rect {
+                                    x: row.x,
+                                    y: row.y + row.height - u32::from(layout.detail_x.is_some()),
+                                    width: row.width,
+                                    height: 1,
+                                },
+                                if self.view.high_contrast && selected {
+                                    p.background
+                                } else {
+                                    paint.divider()
+                                },
+                            );
+                        }
                         if focused {
                             paint.fill(
                                 Rect {
@@ -1529,7 +1627,11 @@ impl<'a> Frame<'a> {
                     Rect {
                         x: l.content_left,
                         y: l.title_y,
-                        width: 200,
+                        width: if l.detail_x.is_some() {
+                            l.new.x - l.content_left - files::NAV_GAP
+                        } else {
+                            200
+                        },
                         height: 40,
                     },
                     None,
@@ -1612,9 +1714,9 @@ impl<'a> Frame<'a> {
                     },
                     None,
                     Rect {
-                        x: d::PAD,
+                        x: l.content_left,
                         y: l.list_top,
-                        width: l.width - 2 * d::PAD,
+                        width: l.object(0).width,
                         height: l.list_bottom.saturating_sub(l.list_top),
                     },
                     None,
@@ -2318,6 +2420,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
     }
 }
 enum ButtonStyle {
+    Create,
     MenuItem,
     Primary,
     Secondary,
@@ -2435,12 +2538,18 @@ impl Paint<'_> {
         if focused {
             self.control_focus(r, d::CONTROL_RADIUS);
         }
+        let text_y = r.y
+            + if r.height == files::TARGET {
+                (files::TARGET - 24) / 2
+            } else {
+                10
+            };
         let shown = if value.is_empty() { placeholder } else { value };
         if selected && !value.is_empty() {
             self.fill(
                 Rect {
                     x: r.x + d::FIELD_INSET,
-                    y: r.y + 8,
+                    y: text_y - 2,
                     width: self
                         .measure(value, Size::Body, Weight::Regular)
                         .min(r.width - 2 * d::FIELD_INSET),
@@ -2451,7 +2560,7 @@ impl Paint<'_> {
         }
         self.elided(
             r.x + d::FIELD_INSET,
-            r.y + 10,
+            text_y,
             shown,
             r.width - 2 * d::FIELD_INSET,
             (Size::Body, Weight::Regular),
@@ -2470,7 +2579,7 @@ impl Paint<'_> {
             self.fill(
                 Rect {
                     x,
-                    y: r.y + 10,
+                    y: text_y,
                     width: 2,
                     height: 24,
                 },
@@ -2863,66 +2972,96 @@ impl Paint<'_> {
             self.rounded(r, normal, radius);
         }
     }
-    fn material_chrome(&mut self, layout: Layout, viewport: Viewport) {
+    fn file_details(&mut self, view: View<'_>, layout: Layout, divider: u32) {
+        use core::fmt::Write;
         let p = self.palette;
-        let h = viewport.logical_height();
-        if layout.sidebar_width > 0 {
-            self.fill(
-                Rect {
-                    x: 0,
-                    y: 0,
-                    width: layout.sidebar_width,
-                    height: h,
-                },
-                p.background,
-            );
-            self.fill(
-                Rect {
-                    x: layout.sidebar_width - 1,
-                    y: 0,
-                    width: 1,
-                    height: h,
-                },
-                self.divider(),
-            );
-            // The selected location is persistent. Hover alone must never
-            // select another location or hide high-contrast selection.
-            let nav = Rect {
-                x: 12,
-                y: 20,
-                width: layout.sidebar_width - 24,
-                height: 32,
-            };
-            self.rounded(nav, p.accent_soft, 9);
-            self.rounded(
-                Rect {
-                    x: nav.x,
-                    y: nav.y + 5,
-                    width: 3,
-                    height: nav.height - 10,
-                },
-                self.selected(true, p.accent),
-                1,
-            );
-            self.icon(
-                Rect {
-                    x: nav.x + 10,
-                    y: nav.y + 6,
-                    width: 20,
-                    height: 20,
-                },
-                Icon::Folder,
-                self.selected(true, p.text),
-                1,
-            );
-            self.medium(
-                nav.x + 41,
-                nav.y + 5,
-                UI.documents,
-                self.selected(true, p.text),
-            );
-            self.small(24, h.saturating_sub(34), UI.device, p.muted);
+        let left = layout.content_left - files::LIST_PAD;
+        let nav = Rect {
+            x: left,
+            y: files::TOP,
+            width: 152,
+            height: files::TARGET,
+        };
+        let (fill, ink) = if self.high_contrast {
+            (p.accent_soft, p.background)
+        } else {
+            (
+                theme::rgb(dark::HORIZON_KEY_BASE),
+                theme::rgb(dark::HORIZON_KEY_INK),
+            )
+        };
+        self.rounded(nav, fill, 7);
+        self.icon(
+            Rect {
+                x: left + 10,
+                y: nav.y + 6,
+                width: 20,
+                height: 20,
+            },
+            Icon::Folder,
+            ink,
+            1,
+        );
+        self.medium(left + 38, nav.y + 5, UI.documents, ink);
+
+        let top = layout.list_top;
+        let bottom = layout.recently_deleted.y - files::DETAIL_PAD;
+        self.fill(
+            Rect {
+                x: divider,
+                y: top,
+                width: 1,
+                height: bottom - top,
+            },
+            self.divider(),
+        );
+        let x = divider + 1 + layout.width * 24 / 1000;
+        let y = top + files::DETAIL_PAD;
+        let width = layout.width - left - x;
+        let index = match view.focus {
+            Focus::Object(i) => i,
+            _ => view.list_scroll,
+        };
+        // Only the current authorised page may contribute metadata. Do not
+        // read object contents for a preview or keep a stale selection.
+        if view.list_loaded
+            && (view.list_scroll..view.list_scroll.saturating_add(layout.list_rows()))
+                .contains(&index)
+        {
+            if let Some(item) = view.objects.get(index) {
+                let name = item
+                    .name
+                    .get(..item.name_length)
+                    .and_then(|b| core::str::from_utf8(b).ok())
+                    .unwrap_or(UI.fs_unreadable_name);
+                self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
+                let mut metadata = Label::new();
+                let _ = write!(
+                    &mut metadata,
+                    "{}  ·  {} {}",
+                    UI.device, UI.editor_revision, item.revision
+                );
+                self.fill(
+                    Rect {
+                        x,
+                        y: y + 39,
+                        width: 3,
+                        height: 18,
+                    },
+                    p.accent,
+                );
+                self.elided(
+                    x + 14,
+                    y + 36,
+                    metadata.as_str(),
+                    width - 14,
+                    (Size::Body, Weight::Regular),
+                    p.muted,
+                );
+                return;
+            }
         }
+        self.medium(x, y, UI.device, p.muted);
     }
     fn icon_button(&mut self, r: Rect, icon: Icon, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);
@@ -3820,6 +3959,11 @@ impl Paint<'_> {
             }
         } else {
             match style {
+                ButtonStyle::Create => (
+                    theme::rgb(dark::HORIZON_KEY_BASE),
+                    if hovered { p.text } else { p.border },
+                    theme::rgb(dark::HORIZON_KEY_INK),
+                ),
                 ButtonStyle::Primary => (
                     p.accent,
                     if hovered && !self.high_contrast {
@@ -3841,7 +3985,12 @@ impl Paint<'_> {
                 ),
             }
         };
-        self.outlined(r, background, border, radius);
+        let create = matches!(style, ButtonStyle::Create);
+        if create && enabled {
+            self.key_face(r, radius, hovered);
+        } else {
+            self.outlined(r, background, border, radius);
+        }
         if self.high_contrast && !enabled {
             // A dashed boundary distinguishes unavailable controls without color.
             for x in (r.x + radius..r.x + r.width - radius).step_by(8) {
@@ -3880,7 +4029,21 @@ impl Paint<'_> {
         let width = self
             .measure(label, Size::Body, Weight::Semibold)
             .min(r.width.saturating_sub(16));
-        let x = r.x + r.width.saturating_sub(width) / 2;
+        let mut x = r.x + r.width.saturating_sub(width) / 2;
+        if create && width + 38 <= r.width {
+            x += 11;
+            self.icon(
+                Rect {
+                    x: x - 22,
+                    y: r.y + (r.height - 16) / 2,
+                    width: 16,
+                    height: 16,
+                },
+                Icon::Add,
+                foreground,
+                1,
+            );
+        }
         let line = self.font(Size::Body, Weight::Semibold).height() / self.scale.factor();
         self.elided(
             x,
@@ -3890,6 +4053,45 @@ impl Paint<'_> {
             (Size::Body, Weight::Semibold),
             foreground,
         );
+    }
+    fn key_face(&mut self, r: Rect, radius: u32, hovered: bool) {
+        use nieuw_os_graphics::{blend, rounded_coverage};
+        let scale = self.scale.factor();
+        let bounds = r.physical(self.scale);
+        let key = GraphicRect::new(
+            bounds.x as i32,
+            bounds.y as i32,
+            bounds.width,
+            bounds.height,
+        );
+        let tile = self.rect;
+        let edge = self.palette.text;
+        let mut canvas = self.canvas();
+        // The 177° key gradient projects along (1, 19) in control-local pixels.
+        let span = (bounds.width - 1) + 19 * (bounds.height - 1);
+        for y in bounds.y.max(tile.y)..(bounds.y + bounds.height).min(tile.y + tile.height) {
+            let dy = y - bounds.y;
+            for x in bounds.x.max(tile.x)..(bounds.x + bounds.width).min(tile.x + tile.width) {
+                let t = 255 * (x - bounds.x + 19 * dy) / span;
+                let mut color = blend(dark::HORIZON_KEY_BASE, dark::HORIZON_KEY_LIGHT, t as u8);
+                if dy < scale {
+                    color = blend(
+                        dark::HORIZON_REFLEX,
+                        color,
+                        (dark::HORIZON_REFLEX >> 24) as u8,
+                    );
+                }
+                canvas.blend_pixel(
+                    x as i32,
+                    y as i32,
+                    color,
+                    rounded_coverage(key, radius * scale, x as i32, y as i32),
+                );
+            }
+        }
+        if hovered {
+            canvas.stroke_rounded_rect(key, radius * scale, scale, edge);
+        }
     }
     fn back_button(&mut self, r: Rect, focused: bool) {
         let p = self.palette;

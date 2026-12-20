@@ -86,6 +86,22 @@
 
 /* Dark (default) */
 :root, [data-theme="dark"] {
+  /* Orbital v2 Horizon 1.2 · Files and Orbit */
+  --horizon-bg: #11141D;
+  --horizon-panel: #202433;
+  --horizon-ink: #F7F8FF;
+  --horizon-muted: #B3BBD1;
+  --horizon-key-base: #2B4367;
+  --horizon-key-ink: #D3E6FF;
+  --horizon-key-light: #405D83;
+  --horizon-accent: #ADCDF6;
+  --horizon-hair: rgba(219, 228, 255, 0.19608);
+  --horizon-mist: rgba(171, 191, 255, 0.07843);
+  --horizon-glass: rgba(31, 35, 52, 0.72157);
+  --horizon-orbit-tint: rgba(17, 20, 29, 0.67);
+  --horizon-lit: #242A37;
+  --horizon-line-strong: #5D6890;
+  --horizon-reflex: rgba(183, 216, 255, 0.16863);
   /* Neutral roles: surfaces, lines, text, focus, selection, states (G8: never place colour) */
   --color-bg: #070912;
   --color-surface-panel: #0D1020;
@@ -192,6 +208,22 @@
 
 /* Light */
 [data-theme="light"] {
+  /* Orbital v2 Horizon 1.2 · Files and Orbit */
+  --horizon-bg: #FFFDF9;
+  --horizon-panel: #FFFFFF;
+  --horizon-ink: #151D31;
+  --horizon-muted: #505B72;
+  --horizon-key-base: #CFE1F8;
+  --horizon-key-ink: #153F72;
+  --horizon-key-light: #E3EFFF;
+  --horizon-accent: #244D82;
+  --horizon-hair: rgba(37, 54, 90, 0.18039);
+  --horizon-mist: rgba(61, 87, 147, 0.06275);
+  --horizon-glass: rgba(255, 255, 255, 0.72941);
+  --horizon-orbit-tint: rgba(255, 253, 249, 0.67);
+  --horizon-lit: #E5E8EB;
+  --horizon-line-strong: #78819A;
+  --horizon-reflex: rgba(255, 255, 255, 0.6);
   /* Neutral roles: surfaces, lines, text, focus, selection, states (G8: never place colour) */
   --color-bg: #E4E9F2;
   --color-surface-panel: #EDF0F7;
@@ -298,6 +330,22 @@
 
 /* High contrast: opaque, black surfaces, white text and lines, yellow focus */
 [data-theme="contrast"] {
+  /* Orbital v2 Horizon 1.2 · Files and Orbit */
+  --horizon-bg: #000;
+  --horizon-panel: #000;
+  --horizon-ink: #FFFFFF;
+  --horizon-muted: #FFFFFF;
+  --horizon-key-base: #00FFFF;
+  --horizon-key-ink: #000;
+  --horizon-key-light: #00FFFF;
+  --horizon-accent: #00FFFF;
+  --horizon-hair: #FFFFFF;
+  --horizon-mist: #000;
+  --horizon-glass: #000;
+  --horizon-orbit-tint: #000;
+  --horizon-lit: #000;
+  --horizon-line-strong: #FFFFFF;
+  --horizon-reflex: #000;
   /* Neutral roles: surfaces, lines, text, focus, selection, states (G8: never place colour) */
   --color-bg: #000;
   --color-surface-panel: #000;

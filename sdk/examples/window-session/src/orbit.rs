@@ -1,15 +1,24 @@
-use nieuw_os_graphics::Rect;
+use crate::{apps::APP_SLOTS, shell::Chrome};
+use nieuw_os_graphics::{
+    icon::orbital::Symbol,
+    mark,
+    text::labels::UI,
+    theme::rgb,
+    tokens::{
+        component::horizon_orbit::{GAP, HEIGHT, INSET, TARGET},
+        dark,
+    },
+    Canvas, Font, Rect, Size, Weight,
+};
 
-const BTN: u32 = 48;
-const GAP: u32 = 4;
+// Horizon 1.2 normal density. The rail and the launch group have distinct gaps.
+const MENU_WIDTH: u32 = 77;
+const RAIL_GAP: u32 = 4;
+const GROUP_INSET: u32 = 8; // 7 px of padding plus the divider.
+const ICON: u32 = 18;
 const PAD: u32 = 8;
-const BAR_H: u32 = 64;
-const MARGIN_B: u32 = 22;
-const DIVIDER: u32 = 13;
-const STATUS_W: u32 = 112;
-const GAP_COUNT: u32 = 5;
-const CONTENT_W: u32 = BTN * 5 + STATUS_W + DIVIDER * 2 + GAP * GAP_COUNT;
-const BAR_W: u32 = PAD * 2 + CONTENT_W;
+const LABEL_X: u32 = PAD + ICON + 7;
+const COMPACT: u32 = 40;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Orbit {
@@ -20,11 +29,8 @@ pub struct Orbit {
     pub calculator: Rect,
     pub settings: Rect,
     pub status: Rect,
-    open_apps: u8,
+    apps: [Rect; APP_SLOTS.len()],
 }
-
-use crate::shell::Chrome;
-use nieuw_os_graphics::{blend, icon::orbital::Symbol, Canvas, Font, Size, Weight};
 
 impl Orbit {
     /// Physical bounds shared by the compositor, pointer routing and SEM1.
@@ -32,70 +38,70 @@ impl Orbit {
         Self::with_apps(width, height, scale, &[false; 2])
     }
 
-    pub(crate) fn with_apps(width: u32, height: u32, scale: u32, closed: &[bool]) -> Self {
-        const { assert!(crate::apps::MAX_APPS <= u8::BITS as usize) };
-        // The native scene and the exported mark support exactly these scales.
-        if !matches!(scale, 1 | 2) {
-            return Self::default();
+    /// The damage and Frost paths need the rail without measuring its labels.
+    pub(crate) fn bounds(width: u32, height: u32, scale: u32) -> Rect {
+        if !matches!(scale, 1 | 2) || width / scale < 800 || height / scale < HEIGHT {
+            return Rect::default();
         }
-        let mut open_apps = 0u8;
-        for (index, &closed) in closed.iter().enumerate() {
-            if !closed {
-                open_apps |= 1 << index;
-            }
-        }
-        let count = open_apps.count_ones();
-        let bar_width = (BAR_W - 2 * (BTN + GAP) + count * (BTN + GAP)) * scale;
-        let s = scale as i32;
-        let x = (width as i32 - bar_width as i32) / 2;
-        // Keep the board inset when there is room. On short screens reserve a
-        // full 16 px move below the 114 + 620 px client and its 6 px frame.
-        let margin = if height / scale < 114 + 620 + 6 + 16 + BAR_H + MARGIN_B {
-            PAD
-        } else {
-            MARGIN_B
-        };
-        let y = height as i32 - (margin + BAR_H) as i32 * s;
-        let bar = Rect::new(x, y, bar_width, BAR_H * scale);
-        let button = |n: u32, gaps: u32, w: u32| {
-            Rect::new(
-                x + (PAD + n * (BTN + GAP) + gaps * DIVIDER) as i32 * s,
-                y + PAD as i32 * s,
-                w * scale,
-                BTN * scale,
-            )
-        };
-        let mut orbit = Self {
-            bar,
-            open_apps,
-            menu: button(0, 0, BTN),
-            search: button(1, 0, BTN),
-            settings: button(2 + count, 1, BTN),
-            status: button(3 + count, 2, STATUS_W),
-            ..Self::default()
-        };
-        orbit.files = orbit.app(0);
-        orbit.calculator = orbit.app(1);
-        orbit
+        Rect::new(0, (height - HEIGHT * scale) as i32, width, HEIGHT * scale)
     }
 
-    fn app_slot(&self, position: u32) -> Rect {
-        // Settings immediately follows the last open app, even if none remain.
-        let mut r = self.settings;
-        let stride = self.search.x - self.menu.x;
-        r.x -= (self.open_apps.count_ones() - position) as i32 * stride;
-        r
+    pub(crate) fn with_apps(width: u32, height: u32, scale: u32, closed: &[bool]) -> Self {
+        let bar = Self::bounds(width, height, scale);
+        if bar.width == 0 || closed.len() > APP_SLOTS.len() {
+            return Self::default();
+        }
+        let button = |x: u32, w: u32| {
+            Rect::new(
+                (x * scale) as i32,
+                bar.y + ((HEIGHT - TARGET) * scale / 2) as i32,
+                w * scale,
+                TARGET * scale,
+            )
+        };
+        // Measure once at logical size so hit targets scale with the display.
+        let font = Font::new(Size::Small, Weight::Regular, false);
+        let menu = button(INSET, MENU_WIDTH);
+        let search_width = LABEL_X + font.measure(UI.search) + PAD - 1;
+        let search_x = INSET + MENU_WIDTH + RAIL_GAP;
+        let search = button(search_x, search_width);
+        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
+        let status_x = width / scale - INSET - status_width;
+        let status = button(status_x, status_width);
+        let settings_width = LABEL_X + font.measure(UI.settings) + PAD;
+        let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
+        let mut apps = [Rect::default(); APP_SLOTS.len()];
+        let mut end = x + settings_width + GROUP_INSET + RAIL_GAP;
+        for (index, &closed) in closed.iter().enumerate() {
+            if !closed {
+                let w = LABEL_X + font.measure(APP_SLOTS[index].label) + PAD;
+                apps[index].width = w;
+                end += w + GAP;
+            }
+        }
+        // Keep Menu, Search, Settings and the clock readable on narrow screens.
+        // Compact app icons keep their full accessible names and manifest indices.
+        for r in &mut apps {
+            if r.width != 0 {
+                let w = if end > status_x { COMPACT } else { r.width };
+                *r = button(x, w);
+                x += w + GAP;
+            }
+        }
+        Self {
+            bar,
+            menu,
+            search,
+            settings: button(x, settings_width),
+            status,
+            files: apps[0],
+            calculator: apps[1],
+            apps,
+        }
     }
 
     pub(crate) fn app(&self, index: usize) -> Rect {
-        // Preserve the manifest index for activation and accessibility, but
-        // give a closed app no space in the row.
-        let bit = 1u8 << index;
-        if self.open_apps & bit == 0 {
-            return Rect::default();
-        }
-        let position = (self.open_apps & (bit - 1)).count_ones();
-        self.app_slot(position)
+        self.apps.get(index).copied().unwrap_or_default()
     }
 
     /// The original shortcut index 2 is Search, independent of app slot 2.
@@ -121,80 +127,115 @@ impl Orbit {
         if !b.intersects(c.bounds()) {
             return;
         }
-        let scale = b.height / BAR_H;
+        let scale = b.height / HEIGHT;
         let s = scale as i32;
         if let Some((area, pixels)) = backdrop.filter(|(area, _)| *area == b) {
             crate::shell::blit(c, area, pixels);
         } else {
-            c.rounded_rect(b, 22 * scale, k.dock_bar);
+            c.fill_rect(b, k.dock_bar);
         }
-        c.stroke_rounded_rect(b, 22 * scale, scale, k.dock_line);
-        for before in [self.app_slot(0), self.status] {
-            c.fill_rect(
-                Rect::new(before.x - 9 * s, b.y + 18 * s, scale, 28 * scale),
-                k.dock_marker,
+        let line = |c: &mut Canvas<'_>, r| {
+            c.translucent_rounded_rect(r, 0, rgb(k.dock_line), (k.dock_line >> 24) as u8);
+        };
+        line(c, Rect::new(b.x, b.y, b.width, scale));
+        for x in [
+            self.search.x + self.search.width as i32 + RAIL_GAP as i32 * s,
+            self.settings.x + self.settings.width as i32 + (GROUP_INSET - 1) as i32 * s,
+        ] {
+            line(c, Rect::new(x, self.search.y, scale, self.search.height));
+        }
+        let contrast = k == Chrome::CONTRAST;
+        let accent = if contrast {
+            k.palette.accent
+        } else {
+            rgb(dark::HORIZON_ACCENT)
+        };
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let text_y = self.menu.y + ((self.menu.height - font.height()) / 2) as i32;
+        let mut button = |r: Rect, icon: Option<Symbol>, label: &str, state: State| {
+            if state == State::Active {
+                // The indicator sits above the target and can occupy a separate damage tile.
+                let inset = r.width / 10;
+                c.fill_rect(
+                    Rect::new(r.x + inset as i32, b.y, r.width - 2 * inset, 2 * scale),
+                    accent,
+                );
+            }
+            if state == State::Closed || !r.intersects(c.bounds()) {
+                return;
+            }
+            let color = if state == State::Active {
+                if contrast {
+                    c.stroke_rounded_rect(r, 5 * scale, scale, accent);
+                } else {
+                    let mist = dark::HORIZON_MIST;
+                    c.translucent_rounded_rect(r, 5 * scale, rgb(mist), (mist >> 24) as u8);
+                }
+                accent
+            } else if icon == Some(Symbol::Search) {
+                k.dock_icon
+            } else {
+                k.dock_text
+            };
+            if matches!(state, State::Hovered | State::HiddenHovered) {
+                c.rounded_rect(r, 5 * scale, k.dock_hover);
+            }
+            if matches!(state, State::Hidden | State::HiddenHovered) {
+                let marker = Rect::new(
+                    r.x + r.width as i32 / 2 - 6 * s,
+                    r.y + 29 * s,
+                    12 * scale,
+                    3 * scale,
+                );
+                c.stroke_rounded_rect(marker, scale, scale, k.dock_marker);
+            }
+            let compact = r.width == COMPACT * scale;
+            let x = if compact { (COMPACT - ICON) / 2 } else { PAD };
+            let glyph = Rect::new(
+                r.x + (x * scale) as i32,
+                r.y + 7 * s,
+                ICON * scale,
+                ICON * scale,
+            );
+            if let Some(icon) = icon {
+                c.symbol(glyph, icon, color);
+            } else {
+                mark::draw(c, glyph, 6 * scale, mark::Variant::Compact, mark::ON_DARK);
+            }
+            if !compact {
+                c.text(r.x + (LABEL_X * scale) as i32, text_y, label, font, color);
+            }
+        };
+        button(self.menu, None, UI.menu, State::Idle);
+        button(self.search, Some(Symbol::Search), UI.search, State::Idle);
+        for (index, &state) in states.iter().enumerate() {
+            button(
+                self.app(index),
+                Some(crate::apps::symbol(index)),
+                APP_SLOTS[index].label,
+                state,
             );
         }
-        let inner = |r: Rect, d: i32| {
-            Rect::new(
-                r.x + d * s,
-                r.y + d * s,
-                r.width - 2 * d as u32 * scale,
-                r.height - 2 * d as u32 * scale,
-            )
-        };
-        c.symbol(inner(self.search, 12), Symbol::Search, k.dock_text);
-        let menu = inner(self.menu, 4);
-        c.rounded_rect(menu, 20 * scale, k.menu);
-        c.stroke_rounded_rect(menu, 20 * scale, scale, k.menu_line);
-        draw_mark(c, menu, scale);
-        let apps = states
-            .iter()
-            .enumerate()
-            .map(|(index, &state)| (self.app(index), crate::apps::symbol(index), state));
-        for (r, icon, state) in apps.chain([(self.settings, Symbol::Settings, State::Idle)]) {
-            if state == State::Closed {
-                continue;
-            }
-            if matches!(state, State::Hovered | State::HiddenHovered) {
-                c.rounded_rect(r, 14 * scale, k.dock_hover);
-            } else if state == State::Active {
-                c.rounded_rect(r, 14 * scale, k.raised);
-            }
-            c.app_tile(inner(r, 4), scale, icon, r);
-            if state == State::Active {
-                for i in 0..36 * scale {
-                    let opacity = (i.min(36 * scale - i) * 255 / (9 * scale)).min(255);
-                    let color = blend(k.blade, k.dock_bar, opacity as u8);
-                    c.fill_rect(
-                        Rect::new(r.x + 6 * s + i as i32, b.y + s, 1, 2 * scale),
-                        color,
-                    );
-                }
-            }
-            if state != State::Idle {
-                let mark = Rect::new(r.x + 18 * s, r.y + 45 * s, 12 * scale, 3 * scale);
-                if matches!(state, State::Hidden | State::HiddenHovered) {
-                    c.stroke_rounded_rect(mark, scale, scale, k.dock_marker);
-                } else {
-                    c.rounded_rect(mark, scale, k.dock_marker);
-                }
-            }
-        }
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        button(
+            self.settings,
+            Some(Symbol::Settings),
+            UI.settings,
+            State::Idle,
+        );
         let status = self.status;
-        let right = status.x + status.width as i32 - 10 * s;
-        for (text, font, top) in [(clock, body, 2), (date, small, 25)] {
-            let width = font.measure(text);
-            if !text.is_empty() && width <= status.width - 22 * scale {
-                c.text(
-                    right - width as i32,
-                    status.y + top * s,
-                    text,
-                    font,
-                    k.dock_text,
-                );
+        if status.intersects(c.bounds()) {
+            let right = status.x + status.width as i32 - (PAD * scale) as i32;
+            let clock_font = if contrast {
+                Font::new(Size::Body, Weight::Semibold, scale == 2)
+            } else {
+                font
+            };
+            let clock_x = right - clock_font.measure(clock) as i32;
+            let clock_y = status.y + ((status.height - clock_font.height()) / 2) as i32;
+            c.text(clock_x, clock_y, clock, clock_font, k.dock_text);
+            let date_x = clock_x - 8 * s - font.measure(date) as i32;
+            if !date.is_empty() && date_x >= status.x {
+                c.text(date_x, text_y, date, font, k.dock_text);
             }
         }
     }
@@ -211,42 +252,28 @@ pub(crate) enum State {
     Running,
 }
 
-fn draw_mark(c: &mut Canvas<'_>, r: Rect, scale: u32) {
-    if !r.intersects(c.bounds()) {
-        return;
-    }
-    static MARK: &[u8; 31 * 31 * 4 * 5] =
-        include_bytes!("../../../../ui/graphics/assets/orbital-mark.rgba");
-    let (one, two) = MARK.split_at(31 * 31 * 4);
-    let pixels = match scale {
-        1 => one,
-        2 => two,
-        _ => return,
-    };
-    let side = 31 * scale as i32;
-    let offset = (r.width as i32 - side - 1) / 2;
-    for (i, p) in pixels.as_chunks::<4>().0.iter().enumerate() {
-        let x = r.x + offset + i as i32 % side;
-        let y = r.y + offset + i as i32 / side;
-        c.blend_pixel(x, y, u32::from_be_bytes([0, p[0], p[1], p[2]]), p[3]);
-    }
-}
-
 #[test]
-fn orbit_centers_and_separates_controls_at_both_scales() {
-    for (width, height, bottom, scale) in [
-        (1440, 900, 878, 1),
-        (1280, 720, 712, 1),
-        (960, 540, 532, 1),
-        (960, 540, 532, 2),
+fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
+    for (width, height, scale) in [
+        (1440, 900, 1),
+        (1280, 720, 1),
+        (800, 500, 1),
+        (960, 540, 2),
+        (800, 500, 2),
     ] {
         let o = Orbit::new(width * scale, height * scale, scale);
-        assert_eq!(2 * o.bar.x as u32 + o.bar.width, width * scale);
-        assert_eq!(o.bar.y as u32 + o.bar.height, bottom * scale);
-        assert_eq!(
-            o.status.x as u32 + o.status.width + 8 * scale,
-            o.bar.x as u32 + o.bar.width
-        );
+        let y = ((height - 38) * scale) as i32;
+        assert_eq!(o.bar, Rect::new(0, y, width * scale, 38 * scale));
+        assert_eq!(o.menu.x, (9 * scale) as i32);
+        assert_eq!(o.status.x as u32 + o.status.width, (width - 9) * scale);
+        if UI.language_tag == "en" {
+            assert_eq!(o.menu.width, 77 * scale);
+            assert_eq!(o.search.x, (90 * scale) as i32);
+            assert_eq!(o.search.width, 84 * scale);
+            assert_eq!(o.files.x, (186 * scale) as i32);
+            assert_eq!(o.files.width, 70 * scale);
+            assert_eq!(o.settings.width, 92 * scale);
+        }
         let cells = [
             o.menu,
             o.search,
@@ -255,9 +282,38 @@ fn orbit_centers_and_separates_controls_at_both_scales() {
             o.settings,
             o.status,
         ];
+        for cell in cells {
+            assert_eq!(cell.y, y + (3 * scale) as i32);
+            assert_eq!(cell.height, 32 * scale);
+            assert!(o.bar.contains(cell.x, cell.y));
+        }
         for pair in cells.windows(2) {
-            assert!(o.bar.contains(pair[0].x, pair[0].y));
-            assert!(!pair[0].intersects(pair[1]));
+            assert!(pair[0].x + (pair[0].width as i32) < pair[1].x);
+        }
+    }
+}
+
+#[test]
+fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
+    for scale in [1, 2] {
+        let slots = crate::apps::APP_SLOTS.len();
+        for mask in 0..1 << slots {
+            let closed: [bool; crate::apps::APP_SLOTS.len()] =
+                core::array::from_fn(|i| mask & (1 << i) != 0);
+            let dock = Orbit::with_apps(800 * scale, 500 * scale, scale, &closed);
+            let mut last = dock.search;
+            for (index, closed) in closed.into_iter().enumerate() {
+                let app = dock.app(index);
+                if closed {
+                    assert_eq!(app, Rect::default());
+                } else {
+                    assert!(app.width >= 32 * scale);
+                    assert!(last.x + (last.width as i32) < app.x);
+                    last = app;
+                }
+            }
+            assert!(last.x + (last.width as i32) < dock.settings.x);
+            assert!(dock.settings.x + (dock.settings.width as i32) < dock.status.x);
         }
     }
 }
@@ -280,7 +336,7 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
                 if closed {
                     assert_eq!(app, Rect::default());
                 } else {
-                    assert_eq!(app.width, 48 * scale);
+                    assert!(app.width >= 32 * scale);
                     assert!(last.x + (last.width as i32) < app.x);
                     assert!(app.x + (app.width as i32) < dock.settings.x);
                     assert!(!app.intersects(dock.status));
@@ -288,6 +344,36 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn contrast_clock_keeps_its_own_ink_when_a_wide_date_is_added() {
+    for scale in [1, 2] {
+        let orbit = Orbit::new(800 * scale, 500 * scale, scale);
+        let status = orbit.status;
+        let render = |date| {
+            let mut pixels = std::vec![0; (status.width * status.height) as usize];
+            let mut canvas = Canvas::new(status, &mut pixels).unwrap();
+            orbit.draw(&mut canvas, None, &[], "09:09", date, Chrome::CONTRAST);
+            pixels
+        };
+        let clock = render("");
+        let dated = render("Wed 28 May");
+        let split = (status.width - 52 * scale) as usize;
+        let mut white = 0;
+        for (alone, both) in clock
+            .chunks(status.width as usize)
+            .zip(dated.chunks(status.width as usize))
+        {
+            assert_eq!(alone[split..], both[split..]);
+            white += both[split..]
+                .iter()
+                .filter(|&&pixel| pixel == Chrome::CONTRAST.dock_text)
+                .count();
+        }
+        assert!(white >= 50);
+        assert_ne!(dated, clock);
     }
 }
 

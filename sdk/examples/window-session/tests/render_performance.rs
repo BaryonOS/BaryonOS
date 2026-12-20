@@ -24,6 +24,34 @@ fn compare(scene: &Scene, rectangle: Rect, backing: &[u32]) {
 }
 
 #[test]
+fn horizon_titles_draw_plain_app_symbols_at_both_scales() {
+    use nieuw_os_graphics::{icon::orbital::Symbol, theme::rgb, tokens::dark, Canvas};
+    let backing = backing();
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        for (index, symbol) in [Symbol::Files, Symbol::Calculator].into_iter().enumerate() {
+            scene.select(1 - index).unwrap();
+            let frame = scene.frame(index);
+            let area = Rect::new(
+                frame.x + 17 * s as i32,
+                frame.y + 10 * s as i32,
+                18 * s,
+                18 * s,
+            );
+            let mut pixels = vec![0; (area.width * area.height) as usize];
+            scene.render(area, &mut pixels, &backing).unwrap();
+            let mut expected = vec![rgb(dark::HORIZON_BG); pixels.len()];
+            Canvas::new(area, &mut expected).unwrap().symbol(
+                area,
+                symbol,
+                rgb(dark::HORIZON_MUTED),
+            );
+            assert!(pixels == expected, "window {index} at scale {s}");
+        }
+    }
+}
+
+#[test]
 fn title_control_feedback() {
     let backing = backing();
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {

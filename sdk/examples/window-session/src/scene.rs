@@ -5,7 +5,10 @@
 
 use nieuw_os_graphics::blur::frost_scratch_len_downsampled;
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::tokens::dark::MATERIAL_GLASS;
+use nieuw_os_graphics::tokens::{
+    component::{horizon_chrome as chrome, horizon_orbit},
+    dark::{self, HORIZON_ORBIT_TINT},
+};
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
 const POINTER_STYLE: cursor::Style = cursor::Style {
@@ -26,17 +29,17 @@ pub mod sem1;
 
 /// Fixed backing capacity under the native image's mapping budget. Every
 /// active surface and dock Frost must fit; larger manifest/viewport pairs are
-/// refused. Three apps at 1920x1080, scale 2 need 1,722,728 words.
+/// refused. Three apps at 1920x1080, scale 2 need 1,616,648 words.
 pub const MAX_PIXELS: usize = 1_750_000;
 pub const WINDOWS: usize = MAX_APPS;
-const TITLE_HEIGHT: u32 = 52;
-const FRAME_RADIUS: u32 = 15;
-// Keep even the outermost app pixel inside the arc: 11² + 9² < 15².
+const TITLE_HEIGHT: u32 = chrome::HEIGHT;
+const FRAME_RADIUS: u32 = chrome::RADIUS;
+// Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
 const FRAME_BOTTOM: u32 = 6;
 /// Dock Frost: logical blur radius and downsample factor (ui/graphics bench:
 /// factor 4 fits the frame budget at scale 2).
-pub const FROST_BLUR: u32 = 16;
+pub const FROST_BLUR: u32 = 26;
 pub const FROST_FACTOR: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
@@ -212,9 +215,46 @@ pub struct Scene {
 }
 /// Backing words the dock Frost needs: the cache plus its blur scratch.
 fn frost_len(width: u32, scale: u32) -> usize {
-    let height = 64 * scale;
-    (width * height) as usize
-        + frost_scratch_len_downsampled(width, height, 22 * scale, FROST_FACTOR)
+    let height = horizon_orbit::HEIGHT * scale;
+    (width * height) as usize + frost_scratch_len_downsampled(width, height, 0, FROST_FACTOR)
+}
+
+/// Horizon's focused chrome fades from mist to clear at 64% along 112°.
+/// The 5:2 projection keeps the integer gradient fixed across damage tiles.
+fn title_mist(c: &mut Canvas<'_>, frame: Rect, scale: u32) {
+    let title = Rect::new(frame.x, frame.y, frame.width, TITLE_HEIGHT * scale);
+    let clip = c.bounds();
+    if !title.intersects(clip) {
+        return;
+    }
+    let end = (5 * title.width + 2 * title.height) * 64 / 100;
+    let radius = FRAME_RADIUS * scale;
+    let mist = dark::HORIZON_MIST;
+    let right = (clip.x + clip.width as i32).min(frame.x + (end / 5) as i32);
+    let bottom = (clip.y + clip.height as i32).min(frame.y + title.height as i32);
+    for y in frame.y.max(clip.y)..bottom {
+        let dy = (y - frame.y) as u32;
+        for x in frame.x.max(clip.x)..right {
+            let dx = (x - frame.x) as u32;
+            let mut alpha = (mist >> 24) * end.saturating_sub(5 * dx + 2 * dy) / end;
+            if dx < radius && dy < radius {
+                alpha = alpha * u32::from(nieuw_os_graphics::rounded_coverage(frame, radius, x, y))
+                    / 255;
+            }
+            c.blend_pixel(x, y, mist, alpha as u8);
+        }
+    }
+    c.translucent_rounded_rect(
+        Rect::new(
+            frame.x + radius as i32,
+            frame.y,
+            frame.width - 2 * radius,
+            scale,
+        ),
+        0,
+        dark::HORIZON_INK,
+        35,
+    );
 }
 
 fn window_definition(index: usize, width: u32, height: u32) -> (u32, u32, u32, u32) {
@@ -226,7 +266,7 @@ fn window_definition(index: usize, width: u32, height: u32) -> (u32, u32, u32, u
         _ => (
             (72 + (index as u32 - 2) * 32).min(width - 348),
             (144 + (index as u32 - 2) * 24)
-                .min(Orbit::new(width, height, 1).bar.y as u32 - 260 - FRAME_BOTTOM),
+                .min(Orbit::bounds(width, height, 1).y as u32 - 260 - FRAME_BOTTOM),
             320,
             260,
         ),
@@ -409,10 +449,10 @@ impl Scene {
         );
         c.frosted_rounded_rect_downsampled(
             dock,
-            22 * self.scale,
+            0,
             FROST_BLUR * self.scale,
-            MATERIAL_GLASS & 0x00ff_ffff,
-            (MATERIAL_GLASS >> 24) as u8,
+            HORIZON_ORBIT_TINT & 0x00ff_ffff,
+            (HORIZON_ORBIT_TINT >> 24) as u8,
             FROST_FACTOR,
             scratch,
         )
@@ -653,7 +693,7 @@ impl Scene {
         (!self.overlay_pointer || pressed).then_some((index, bounds, pressed))
     }
     /// The compositor owns these Orbital title controls. Paint and hit testing
-    /// share a 40 × 32 logical box with 2 px gaps and an 8 px inset from the app edge.
+    /// share the same contiguous Horizon targets at the right of the frame.
     fn title_button(&self, index: usize, from_right: u32) -> Rect {
         if index >= self.active_count {
             return Rect::default();
@@ -661,10 +701,11 @@ impl Scene {
         let frame = self.frame(index);
         let s = self.scale;
         Rect::new(
-            frame.x + frame.width as i32 - ((48 + FRAME_SIDE + 42 * from_right) * s) as i32,
-            frame.y + ((TITLE_HEIGHT - 32) / 2 * s) as i32,
-            40 * s,
-            32 * s,
+            frame.x + frame.width as i32
+                - ((chrome::CONTROL_RIGHT + chrome::CONTROL_WIDTH * (from_right + 1)) * s) as i32,
+            frame.y + ((TITLE_HEIGHT - chrome::CONTROL_HEIGHT) / 2 * s) as i32,
+            chrome::CONTROL_WIDTH * s,
+            chrome::CONTROL_HEIGHT * s,
         )
     }
     pub fn window_menu_button(&self, index: usize) -> Rect {
@@ -682,7 +723,10 @@ impl Scene {
         let button = self.window_menu_button(self.window_menu_target);
         Rect::new(
             button.x.clamp(12 * s as i32, (self.width - 312 * s) as i32),
-            (button.y + 35 * s as i32).clamp(52 * s as i32, (self.height - 304 * s) as i32),
+            self.windows[self.window_menu_target]
+                .body
+                .y
+                .clamp(52 * s as i32, (self.height - 304 * s) as i32),
             300 * s,
             228 * s,
         )
@@ -872,14 +916,13 @@ impl Scene {
         self.switcher.is_some() || self.switcher_mouse_capture
     }
 
-    /// Report whether Veld owns this pointer packet. A dismissed overlay still
-    /// owns the rest of its gesture until button-up, but never under a trusted
-    /// cover: the shell keeps priority there and releases the stale gesture.
+    /// A title drag or dismissed overlay keeps the gesture through button-up
+    /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
             || self.desktop_control_at(x, y)
             || self.switcher_owns_pointer()
-            || (self.overlay_pointer && !self.shell.blocks_apps())
+            || ((self.overlay_pointer || self.drag.is_some()) && !self.shell.blocks_apps())
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
@@ -1435,14 +1478,16 @@ impl Scene {
     /// Return the dock task button currently under the pointer, unless the
     /// palette is open.
     pub fn hovered_task(&self) -> Option<usize> {
-        (!self.palette_is_open() && !self.switcher_is_open() && !self.shell.blocks_apps())
-            .then(|| {
-                (0..self.active_count).find(|index| {
-                    self.task_button(*index)
-                        .contains(self.pointer.0 as i32, self.pointer.1 as i32)
-                })
-            })
-            .flatten()
+        let (x, y) = (self.pointer.0 as i32, self.pointer.1 as i32);
+        if !self.dock().contains(x, y)
+            || self.palette_is_open()
+            || self.switcher_is_open()
+            || self.shell.blocks_apps()
+        {
+            return None;
+        }
+        let orbit = self.orbit();
+        (0..self.active_count).find(|&index| orbit.app(index).contains(x, y))
     }
 
     /// Forget palette key ownership and close it, marking affected regions.
@@ -2191,7 +2236,7 @@ impl Scene {
 
     /// Return the physical-pixel rectangle occupied by the dock.
     pub fn dock(&self) -> Rect {
-        self.orbit().bar
+        Orbit::bounds(self.width, self.height, self.scale)
     }
 
     /// Return a task-button rectangle, or an empty rectangle for an invalid index.
@@ -2386,6 +2431,30 @@ impl Scene {
                 if index == self.focused { 40 } else { 22 },
             )
             .map_err(|_| Invalid)?;
+            let focused = index == self.focused;
+            let contrast = self.shell.high_contrast();
+            let (title_background, ink, border) = if contrast {
+                (
+                    palette.background,
+                    palette.text,
+                    if focused {
+                        palette.accent
+                    } else {
+                        palette.border
+                    },
+                )
+            } else {
+                let hair = dark::HORIZON_HAIR;
+                (
+                    theme::rgb(dark::HORIZON_BG),
+                    theme::rgb(if focused {
+                        dark::HORIZON_INK
+                    } else {
+                        dark::HORIZON_MUTED
+                    }),
+                    nieuw_os_graphics::blend(hair, dark::HORIZON_BG, (hair >> 24) as u8),
+                )
+            };
             c.rounded_rect(
                 Rect::new(
                     frame.x - s as i32,
@@ -2394,41 +2463,24 @@ impl Scene {
                     frame.height + 2 * s,
                 ),
                 (FRAME_RADIUS + 1) * s,
-                if index == self.focused {
-                    k.line_strong
-                } else {
-                    palette.border
-                },
+                border,
             );
-            let title_background = if index == self.focused {
-                palette.surface
-            } else {
-                palette.background
-            };
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
-            let ink = if index == self.focused {
-                palette.text
-            } else {
-                palette.muted
-            };
-            c.app_tile(
+            if focused && !contrast {
+                title_mist(&mut c, frame, s);
+            }
+            c.symbol(
                 Rect::new(
-                    frame.x + 12 * s as i32,
-                    frame.y + ((TITLE_HEIGHT - 28) / 2 * s) as i32,
-                    28 * s,
-                    28 * s,
+                    frame.x + (chrome::INSET * s) as i32,
+                    frame.y + ((TITLE_HEIGHT - 18) / 2 * s) as i32,
+                    18 * s,
+                    18 * s,
                 ),
-                s,
                 crate::apps::symbol(index),
-                Rect::new(
-                    frame.x + 4 * s as i32,
-                    frame.y + 4 * s as i32,
-                    44 * s,
-                    (TITLE_HEIGHT - 4) * s,
-                ),
+                ink,
             );
             c.text(
-                frame.x + 50 * s as i32,
+                frame.x + ((chrome::INSET + 18 + 10) * s) as i32,
                 frame.y + ((TITLE_HEIGHT * s - font.height()) / 2) as i32,
                 WORK_NAMES[index],
                 font,
@@ -2442,74 +2494,33 @@ impl Scene {
                 let control_ink = if let Some((_, _, pressed)) =
                     title_hover.filter(|&(i, button, _)| i == index && button == bounds)
                 {
-                    let tint = if pressed { k.selection } else { k.hover_strong };
-                    c.rounded_rect(
-                        bounds,
-                        10 * s,
-                        nieuw_os_graphics::blend(tint, title_background, (tint >> 24) as u8),
-                    );
-                    palette.text
+                    let fill = if contrast {
+                        let tint = if pressed { k.selection } else { k.hover_strong };
+                        nieuw_os_graphics::blend(tint, title_background, (tint >> 24) as u8)
+                    } else if pressed {
+                        theme::rgb(dark::HORIZON_KEY_BASE)
+                    } else {
+                        theme::rgb(dark::HORIZON_LIT)
+                    };
+                    c.rounded_rect(bounds, 6 * s, fill);
+                    if contrast {
+                        palette.text
+                    } else {
+                        theme::rgb(dark::HORIZON_INK)
+                    }
                 } else {
                     ink
                 };
                 c.symbol(
                     Rect::new(
-                        bounds.x + (12 * s) as i32,
-                        bounds.y + (8 * s) as i32,
+                        bounds.x + ((bounds.width - 16 * s) / 2) as i32,
+                        bounds.y + ((bounds.height - 16 * s) / 2) as i32,
                         16 * s,
                         16 * s,
                     ),
                     symbol,
                     control_ink,
                 );
-            }
-            // Trusted app identity and focus marker live outside app bounds.
-            if index == self.focused {
-                let blade = k.blade;
-                let width = frame.width.saturating_sub(52 * s).min(380 * s);
-                let x = frame.x + (26 * s) as i32;
-                let y = frame.y - s as i32;
-                let strip = Rect::new(x, y, width, 2 * s);
-                if strip.intersects(rect) {
-                    let start = (rect.x - x).clamp(0, width as i32) as u32;
-                    let end = (rect.x + rect.width as i32 - x).clamp(0, width as i32) as u32;
-                    for pos in start..end {
-                        let t = pos * 100 / width;
-                        let alpha = (t * 255 / 20).min(255).min((100 - t) * 255 / 36) as u8;
-                        let color = if (36..=44).contains(&t) {
-                            0x00ff_ffff
-                        } else {
-                            blade
-                        };
-                        for dy in 0..2 * s {
-                            c.blend_pixel(x + pos as i32, y + dy as i32, color, alpha);
-                        }
-                    }
-                }
-                // Keep the side blade outside the application surface, even
-                // where a focused tile is copied without compositor painting.
-                let side = Rect::new(
-                    frame.x - (2 * s) as i32,
-                    frame.y + (18 * s) as i32,
-                    2 * s,
-                    150 * s,
-                );
-                if side.intersects(rect) {
-                    let top = side.y.max(rect.y);
-                    let end = (side.y + side.height as i32).min(rect.y + rect.height as i32);
-                    for y in top..end {
-                        let t = (y - side.y) as u32 * 100 / side.height;
-                        let alpha = (t * 204 / 14).min(204).min((100 - t) * 204 / 48) as u8;
-                        let color = if (27..=33).contains(&t) {
-                            0x00ff_ffff
-                        } else {
-                            blade
-                        };
-                        for dx in 0..side.width {
-                            c.blend_pixel(side.x + dx as i32, y, color, alpha);
-                        }
-                    }
-                }
             }
             let left = rect.x.max(body.x);
             let top = rect.y.max(body.y);

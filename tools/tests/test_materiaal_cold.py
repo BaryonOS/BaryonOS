@@ -48,7 +48,8 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
 
     for (left, top, right, bottom), _, need in runner.CONTRAST_REGIONS.values():
         if ink and need:
-            fill(left + 2, (top + bottom) // 2, 100, need // 100 + 1, b"\xff\xff\xff")
+            span = min(100, right - left - 4)
+            fill(left + 2, (top + bottom) // 2, span, need // span + 1, b"\xff\xff\xff")
     # A native scene has more than a few colors: 16 outside every observed region.
     for x in range(16):
         fill(2 + x, 300, 1, 1, bytes((16 * x, 200, 100)))
@@ -64,14 +65,14 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
             fill(x, y, 1, 1, color)
         fill(72, 344, 160, 32, b"\xff\xff\xff")
     if search is not None:
-        fill(220, 318, 664, 130, app["pane"])
+        fill(58, 220, 429, 130, app["pane"])
         if search:
-            fill(220, 318, 664, 64, app["surface"])
-            fill(220, 382, 664, 1, app["row_line"])
-            fill(276, 324, 220, 24, b"\xff\xff\xff")
+            fill(58, 220, 429, 62, app["row_surface"])
+            fill(58, 282, 429, 1, app["row_line"])
+            fill(114, 226, 220, 24, b"\xff\xff\xff")
         else:
-            fill(272, 358, 220, 24, b"\xff\xff\xff")
-            fill(272, 390, 320, 24, b"\xb0\xbb\xd0")
+            fill(110, 260, 220, 24, b"\xff\xff\xff")
+            fill(110, 292, 320, 24, b"\xb0\xbb\xd0")
     if dark is not None:
         (left, top, right, bottom), _, _ = runner.CONTRAST_REGIONS[dark]
         fill(left, top, right - left, bottom - top, b"\x0d\x10\x20")
@@ -132,7 +133,7 @@ class ColdTraceTests(unittest.TestCase):
         directory = Path("/owned/cold")
         groups = cold.cold_groups(directory)
         moves = groups[0][1][:-1]
-        self.assertEqual(len(moves), 3)
+        self.assertEqual(len(moves), 4)
         cursor = {"x": 0, "y": 0}
         for move in moves:
             self.assertEqual(move["execute"], "input-send-event")
@@ -141,14 +142,14 @@ class ColdTraceTests(unittest.TestCase):
                 value = event["data"]["value"]
                 self.assertLessEqual(abs(value), 96)
                 cursor[event["data"]["axis"]] += value
-        self.assertEqual(cursor, {"x": 274, "y": 150})
+        self.assertEqual(cursor, {"x": 296, "y": 122})
         self.assertEqual(groups[0][1][-1], {
             "execute": "screendump", "arguments": {"filename": str(directory / "list.ppm")},
         })
         altered = copy.deepcopy(preview.interactive_groups(directory))
         altered[1][1][2]["arguments"]["events"][0]["data"]["value"] -= 1
         extra_move = copy.deepcopy(preview.interactive_groups(directory))
-        extra_move[1][1].insert(3, {
+        extra_move[1][1].insert(4, {
             "execute": "input-send-event", "arguments": {"events": [
                 {"type": "rel", "data": {"axis": "x", "value": 1}},
             ]},
@@ -191,20 +192,20 @@ class ColdTraceTests(unittest.TestCase):
         header = len(b"P6\n800 600\n255\n")
         ready = bytearray(frames["ready"])
         listed = bytearray(frames["list"])
-        status_at = header + (540 * 800 + 210) * 3
-        sidebar_at = header + (540 * 800 + 42) * 3
+        status_at = header + (540 * 800 + 39) * 3
+        margin_at = header + (540 * 800 + 760) * 3
         outside = header + (100 * 800 + 42) * 3
         ready[status_at] = 123
         listed[status_at] = 124
         listed[outside] = 125
-        ready[sidebar_at] = 126
-        listed[sidebar_at] = 127
+        ready[margin_at] = 126
+        listed[margin_at] = 127
         frames.update(ready=bytes(ready), list=bytes(listed))
         composed = cold.cold_list_frame(frames)
         self.assertEqual(composed[status_at], 123)
         self.assertEqual(composed[outside], 125)
-        self.assertEqual(composed[sidebar_at], 127)
-        for offset in (0 + header, status_at, sidebar_at, outside, len(composed) - 1):
+        self.assertEqual(composed[margin_at], 127)
+        for offset in (0 + header, status_at, margin_at, outside, len(composed) - 1):
             changed = bytearray(composed)
             changed[offset] ^= 1
             self.assertFalse(preview.matching_reference_frame(changed, composed))
@@ -831,14 +832,16 @@ class ProductBundleTests(unittest.TestCase):
                     start = (row * width + x) * 3
                     state[start:start + w * 3] = color * w
 
-            fill(220, 318, 664, 130, b"\x0d\x10\x20")
+            for x in (60, 884):
+                fill(x, 615, 1, 1, b"\x11\x14\x1d")
+            fill(58, 220, 429, 130, b"\x11\x14\x1d")
             if matched:
-                fill(220, 318, 664, 64, b"\x12\x16\x2a")
-                fill(220, 382, 664, 1, b"\x23\x2a\x47")
-                fill(276, 324, 220, 24, b"\xee\xf1\xf8")
-            else:
-                fill(272, 358, 220, 24, b"\xee\xf1\xf8")
-                fill(272, 390, 320, 24, b"\xb0\xbb\xd0")
+                fill(58, 220, 429, 62, b"\x20\x24\x33")
+                fill(58, 282, 429, 1, b"\x39\x3d\x49")
+                fill(114, 226, 220, 24, b"\xee\xf1\xf8")
+            elif matched is False:
+                fill(110, 260, 220, 24, b"\xee\xf1\xf8")
+                fill(110, 292, 320, 24, b"\xb0\xbb\xd0")
             return b"P6\n1280 720\n255\n" + state
 
         processes, controls, commands = [], [], []
@@ -905,6 +908,8 @@ class ProductBundleTests(unittest.TestCase):
                             at = (y * width + 300) * 3
                             state[at:at + 480] = notices[stage] * 480
                         path.write_bytes(b"P6\n1280 720\n255\n" + state)
+                    elif path.name.startswith("ready-"):
+                        path.write_bytes(search_frame(None))
                     elif path.name.startswith("search-empty-"):
                         path.write_bytes(search_frame(unfiltered_search))
                     elif path.name.startswith("search-match-"):
@@ -1294,7 +1299,7 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Settings"):
                 runner.product_settings_frame(frame, theme="light")
 
-    def test_five_app_clock_excludes_settings_and_requires_its_own_ink(self):
+    def test_orbit_clock_excludes_app_and_date_ink_at_both_app_counts(self):
         frame = bytearray(contrast_scene())
         start = len(frame) - 1280 * 720 * 3
 
@@ -1303,16 +1308,31 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 at = start + (row * 1280 + x) * 3
                 frame[at:at + width * 3] = rgb * width
 
-        # Five open apps place Settings at x=740 and the clock at x=805.
-        fill(726, 652, 114, 56, bytes(3))
-        fill(744, 660, 40, 40, b"\x80\x80\x80")
-        fill(760, 676, 8, 8, b"\xff\xff\xff")
-        with self.assertRaisesRegex(ValueError, "dock-clock"):
-            runner.product_contrast_frame(bytes(frame), viewer=True)
-        fill(859, 672, 50, 2, b"\xff\xff\xff")
-        runner.product_contrast_frame(bytes(frame), viewer=True)
-        with self.assertRaisesRegex(ValueError, "dock-clock"):
-            runner.product_contrast_frame(bytes(frame))
+        fill(1140, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
+        # English Settings target follows the open apps at either launch count.
+        for app_count, settings_x in ((2, 367), (5, 699)):
+            with self.subTest(apps=app_count):
+                fill(settings_x + 8, 695, 72, 2, b"\xff\xff\xff")
+                fill(1219, 685, 52, 32, bytes(3))
+                fill(1220, 695, 7, 7, b"\xff\xff\xff")
+                with self.assertRaisesRegex(ValueError, "dock-clock"):
+                    runner.product_contrast_frame(bytes(frame))
+                fill(1227, 695, 1, 1, b"\xff\xff\xff")
+                runner.product_contrast_frame(bytes(frame))
+
+    def test_search_requires_the_files_row_and_excludes_the_details_pane(self):
+        for matched, x, y, color in ((False, 437, 249, b"\xff\xff\xff"), (True, 468, 282, bytes(3))):
+            with self.subTest(matched=matched):
+                frame = bytearray(contrast_scene(search=matched))
+                start = len(frame) - 1280 * 720 * 3
+                # Details and pointer pixels can change independently of the result.
+                at = start + (360 * 1280 + 640) * 3
+                frame[at:at + 360] = b"\xff" * 360
+                runner.product_search_frame(bytes(frame), matched=matched, contrast=True)
+                at = start + (y * 1280 + x) * 3
+                frame[at:at + 3] = color
+                with self.assertRaisesRegex(ValueError, "Product search"):
+                    runner.product_search_frame(bytes(frame), matched=matched, contrast=True)
 
     def test_the_system_contrast_frame_is_observed_per_region(self):
         result = runner.product_contrast_frame(contrast_scene())
@@ -1328,19 +1348,14 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         for frame in (contrast_scene(ink=False), settings_panel_frame(False)):
             with self.assertRaisesRegex(ValueError, "system contrast"):
                 runner.product_contrast_frame(frame)
-        # A non-black dock border in either app layout (two or five apps) lies outside the
-        # desktop strips: a correctly painted contrast desktop passes with either dock.
+        # Orbit's full-width top edge lies just outside the desktop strip.
         docked = bytearray(contrast_scene())
-        for left, right in ((433, 847), (355, 925)):
-            for x in range(left, right):
-                for y in (648, 711):
-                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
-                    docked[at:at + 3] = b"\x80\x80\x80"
-            for y in range(648, 712):
-                for x in (left, right - 1):
-                    at = len(docked) - 1280 * 720 * 3 + (y * 1280 + x) * 3
-                    docked[at:at + 3] = b"\x80\x80\x80"
+        at = len(docked) - 1280 * (720 - 682) * 3
+        docked[at:at + 1280 * 3] = b"\x80\x80\x80" * 1280
         runner.product_contrast_frame(bytes(docked))
+        docked[at - 1280 * 3] = 128
+        with self.assertRaisesRegex(ValueError, "desktop-left"):
+            runner.product_contrast_frame(bytes(docked))
         with self.assertRaisesRegex(ValueError, "pane"):
             runner.product_frame(contrast_scene(), contrast=False)
 
@@ -1562,9 +1577,12 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             runner.product_frame(header + pixels)
         for x in (60, 884):
             at = (615 * width + x) * 3
-            pixels[at:at + 3] = b"\x0d\x10\x20"
+            pixels[at:at + 3] = b"\x11\x14\x1d"
         result = runner.product_frame(header + pixels)
         self.assertGreaterEqual(result["material_control_varied_pixels"], 4000)
+        for x in (60, 884):
+            at = (615 * width + x) * 3
+            pixels[at:at + 3] = b"\x0d\x10\x20"
         with self.assertRaisesRegex(ValueError, "controls/body"):
             runner.product_frame(header + pixels, editor=True)
         for x, y, color in ((780, 148, b"\xee\xf1\xf8"), (870, 148, b"\xee\xf1\xf8"),

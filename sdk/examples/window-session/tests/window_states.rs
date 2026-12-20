@@ -89,36 +89,36 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             800,
             500,
             1,
-            [(376, 72), (640, 98)],
-            [(376, 107), (488, 133)],
+            [(400, 79), (664, 105)],
+            [(400, 114), (488, 140)],
         ),
         (
             1280,
             720,
             1,
-            [(776, 72), (1120, 98)],
-            [(776, 107), (968, 133)],
+            [(800, 79), (1144, 105)],
+            [(800, 114), (968, 140)],
         ),
         (
             1920,
             1080,
             1,
-            [(856, 72), (1760, 98)],
-            [(856, 107), (1608, 133)],
+            [(880, 79), (1784, 105)],
+            [(880, 114), (1608, 140)],
         ),
         (
             1600,
             1000,
             2,
-            [(752, 144), (1280, 196)],
-            [(752, 214), (976, 266)],
+            [(800, 158), (1328, 210)],
+            [(800, 228), (976, 280)],
         ),
         (
             1920,
             1080,
             2,
-            [(912, 144), (1600, 196)],
-            [(912, 214), (1296, 266)],
+            [(960, 158), (1648, 210)],
+            [(960, 228), (1296, 280)],
         ),
     ] {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
@@ -127,19 +127,19 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             let (x, y) = buttons[index];
             assert_eq!(
                 scene.windows[index].body.y - scene.frame(index).y,
-                52 * s as i32
+                38 * s as i32
             );
             assert_eq!(
                 scene.window_menu_button(index),
-                Rect::new(x, y, 40 * s, 32 * s)
+                Rect::new(x, y, 34 * s, 32 * s)
             );
             assert_eq!(
                 scene.minimize_button(index),
-                Rect::new(x + 42 * s as i32, y, 40 * s, 32 * s)
+                Rect::new(x + 34 * s as i32, y, 34 * s, 32 * s)
             );
             assert_eq!(
                 scene.close_button(index),
-                Rect::new(x + 84 * s as i32, y, 40 * s, 32 * s)
+                Rect::new(x + 68 * s as i32, y, 34 * s, 32 * s)
             );
             scene.select(index).unwrap();
             open_menu(&mut scene, &mut damage);
@@ -148,6 +148,29 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
                 Rect::new(menus[index].0, menus[index].1, 300 * s, 228 * s)
             );
             tap(&mut scene, &mut damage, PhysicalKey::Escape);
+        }
+    }
+}
+
+#[test]
+fn title_grab_point_moves_with_the_window_at_both_scales() {
+    for (w, h, s) in DISPLAYS {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let origin = scene.windows[0].body;
+        for (start, end) in [(0, 16), (16, 0)] {
+            let from = ((100 + start) * s, (90 + start) * s);
+            let to = ((100 + end) * s, (90 + end) * s);
+            for (p, down, held) in [(from, true, true), (to, false, true), (to, false, false)] {
+                assert_eq!(
+                    scene.mouse_with_damage(p.0, p.1, down, held, &mut damage),
+                    Ok(None)
+                );
+            }
+            let delta = (end * s) as i32;
+            let body = scene.windows[0].body;
+            assert_eq!((body.x, body.y), (origin.x + delta, origin.y + delta));
+            assert_eq!((body.width, body.height), (origin.width, origin.height));
         }
     }
 }
@@ -483,12 +506,13 @@ fn full_and_incremental_pixels_match_for_every_window_transition_and_menu_shadow
         let dock = scene.task_button(0);
         // Orbit places the outlined minimized marker below the tile.
         let marker = |dy| {
-            screen[((dock.y + dy * s as i32) as u32 * w + (dock.x + 24 * s as i32) as u32) as usize]
+            screen[((dock.y + dy * s as i32) as u32 * w + (dock.x + dock.width as i32 / 2) as u32)
+                as usize]
         };
-        assert_eq!(marker(45), nieuw_os_window_session::shell::DOCK_MARKER);
+        assert_eq!(marker(29), nieuw_os_window_session::shell::DOCK_MARKER);
         assert_ne!(
-            marker(-7),
-            nieuw_os_graphics::tokens::dark::COLOR_BLADE & 0xffffff,
+            marker(-3),
+            nieuw_os_window_session::shell::DOCK_ACCENT,
             "not an active marker"
         );
         click(&mut scene, &mut damage, dock);

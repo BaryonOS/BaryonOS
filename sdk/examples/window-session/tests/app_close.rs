@@ -257,14 +257,18 @@ fn close_replaces_an_earlier_retirement_fallback() {
 }
 
 #[test]
-fn closed_dock_item_and_switcher_do_nothing() {
+fn closed_app_cannot_be_activated_from_the_dock_or_switcher() {
     use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
     for gone in 0..2 {
         let (mut scene, mut damage) = fresh();
         scene.close_leaf(gone, &mut damage).unwrap();
-        let x = [250, 400][gone];
-        let effect = scene.shell.mouse((x, 690), true, true, 1280, 720, 1);
-        assert_eq!(effect.command, Command::None);
+        assert_eq!(scene.task_button(gone), nieuw_os_graphics::Rect::default());
+        let remaining = scene.task_button(1 - gone);
+        let point = (remaining.x as u32 + 1, remaining.y as u32 + 1);
+        let effect = scene.shell.mouse(point, true, true, 1280, 720, 1);
+        assert_eq!(effect.command, Command::Activate(1 - gone));
+        let blank = scene.shell.mouse((640, 690), true, true, 1280, 720, 1);
+        assert_eq!(blank.command, Command::None);
         assert!(scene.shell.hidden[gone]);
         let tab = KeyboardEvent {
             key: PhysicalKey::Tab,

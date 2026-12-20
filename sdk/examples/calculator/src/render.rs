@@ -1,18 +1,24 @@
 //! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
-use crate::{
-    decimal::Value,
-    model::{Model, Notice, LABELS},
-};
+use crate::model::{Model, Notice, LABELS};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
-use nieuw_os_graphics::tokens::{dark, RADIUS_KEYCAP};
-use nieuw_os_graphics::{Canvas, Font, Rect as GraphicRect, Size, Weight};
+use nieuw_os_graphics::tokens::{
+    component::{button, field, horizon_calculator as calculator},
+    dark,
+};
+use nieuw_os_graphics::{blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Size, Weight};
+
+// Field first, then the Horizon grid. Index by stable focus ID so pointer,
+// damage and keyboard traversal all use the same positions.
+pub(crate) const TAB_POSITION: [usize; 21] = [
+    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
+];
 
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: u32,
     pub y: u32,
@@ -79,20 +85,24 @@ impl Layout {
         let (w, h) = (view.width / view.scale, view.height / view.scale);
         let compact = h < 360;
         let pad = if compact { 16 } else { 24 };
-        let width = (w - 2 * pad).min(520);
+        let width = (w - 2 * pad).min(calculator::WIDTH);
         let x = (w - width) / 2;
+        // The small 2x surface still needs five rows and a separate,
+        // selectable result with room for notices above the keypad.
+        let (field_height, grid_y, gap, bottom) = match h {
+            ..264 => (26, 96, 2, 8),
+            264..360 => (field::HEIGHT, 108, 4, 8),
+            _ => (calculator::FIELD_HEIGHT, 158, calculator::GAP, 12),
+        };
         let expression = Rect {
             x,
-            y: if compact { 8 } else { 24 },
+            y: if compact { 8 } else { 12 },
             width,
-            height: if compact { 26 } else { 32 },
+            height: field_height,
         };
-        let result_y = if compact { 42 } else { 80 };
-        let status_y = if compact { 90 } else { 136 };
-        let grid_y = if compact { 116 } else { 184 };
-        let gap = 1;
-        let bottom = if compact { 12 } else { 24 };
-        let button_height = ((h - bottom - grid_y - 3 * gap) / 4).min(72);
+        let result_y = expression.y + field_height + if compact { 4 } else { 22 };
+        let status_y = result_y + 34;
+        let button_height = ((h - bottom - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
         Self {
             expression,
             title_y: pad,
@@ -100,7 +110,7 @@ impl Layout {
             status_y,
             grid_y,
             gap,
-            button_width: (width - 4 * gap) / 5,
+            button_width: (width - 3 * gap) / 4,
             button_height,
             x,
             width,
@@ -108,15 +118,22 @@ impl Layout {
         }
     }
     pub fn button(self, index: usize) -> Rect {
+        if index >= LABELS.len() {
+            return Rect::default();
+        }
+        let slot = (TAB_POSITION[index + 1] - 1) as u32;
+        let column = slot % 4;
+        // Round column boundaries, keeping the final edge flush with the field.
+        let edge = |i| self.x + i * (self.width + self.gap) / 4;
         Rect {
-            x: self.x + (index as u32 % 5) * (self.button_width + self.gap),
-            y: self.grid_y + (index as u32 / 5) * (self.button_height + self.gap),
-            width: self.button_width,
+            x: edge(column),
+            y: self.grid_y + (slot / 4) * (self.button_height + self.gap),
+            width: edge(column + 1) - edge(column) - self.gap,
             height: self.button_height,
         }
     }
     pub fn hit(self, x: u32, y: u32) -> Option<usize> {
-        (0..20).find(|i| self.button(*i).contains(x, y))
+        (0..LABELS.len()).find(|i| self.button(*i).contains(x, y))
     }
     pub fn result_bounds(self, scale: u32) -> Rect {
         Rect {
@@ -129,7 +146,7 @@ impl Layout {
             height: Font::new(Size::Title, Weight::Semibold, scale == 2)
                 .height()
                 .div_ceil(scale.max(1))
-                + 18,
+                + if self.compact { 4 } else { 18 },
         }
     }
     pub fn status_bounds(self, scale: u32) -> Rect {
@@ -152,7 +169,7 @@ fn formula_font(scale: u32) -> Font {
     Font::new(Size::Body, Weight::Regular, scale == 2)
 }
 fn available_formula_width(layout: Layout, scale: u32) -> u64 {
-    u64::from(layout.expression.width.saturating_sub(16) * scale).saturating_sub(u64::from(scale))
+    u64::from(layout.expression.width.saturating_sub(2 * field::INSET + 1) * scale)
 }
 /// The expression is bounded ASCII. Keep the caret inside the same viewport
 /// used for rendering, selection and pointer hit testing, without mono cells.
@@ -171,7 +188,10 @@ pub fn expression_start(model: &Model, layout: Layout, scale: u32) -> usize {
     }
     start
 }
-fn expression_end(model: &Model, layout: Layout, scale: u32, start: usize) -> usize {
+/// Right-align short expressions. Scrolling keeps the first visible glyph
+/// anchored at the left inset instead of moving the whole viewport per edit.
+fn formula_span(model: &Model, layout: Layout, scale: u32) -> (usize, usize, u32) {
+    let start = expression_start(model, layout, scale);
     let font = formula_font(scale);
     let mut advance = 0u64;
     let mut end = start;
@@ -183,15 +203,20 @@ fn expression_end(model: &Model, layout: Layout, scale: u32, start: usize) -> us
         advance = next;
         end += 1;
     }
-    end
+    let origin = if start == 0 && end == model.expression().len() {
+        (layout.expression.x + layout.expression.width - field::INSET - 1) * scale
+            - (advance / 64) as u32
+    } else {
+        (layout.expression.x + field::INSET) * scale
+    };
+    (start, end, origin)
 }
 /// `logical_x` is the app-local pointer coordinate after scale conversion.
 /// Choose the nearest insertion boundary using the exact same 26.6 advances
 /// and cropped viewport as the painted formula. No model state is changed.
 pub fn expression_caret_at(model: &Model, layout: Layout, scale: u32, logical_x: u32) -> usize {
-    let start = expression_start(model, layout, scale);
-    let end = expression_end(model, layout, scale, start);
-    let pointer = u64::from(logical_x.saturating_sub(layout.expression.x + 8)) * u64::from(scale);
+    let (start, end, origin) = formula_span(model, layout, scale);
+    let pointer = (u64::from(logical_x) * u64::from(scale)).saturating_sub(u64::from(origin));
     let font = formula_font(scale);
     let mut advance = 0u64;
     for index in start..end {
@@ -239,7 +264,7 @@ pub fn render_tile(
     } else {
         theme::ORBITAAL_DARK
     };
-    canvas.clear(palette.background);
+    canvas.clear(palette.surface);
     let mut paint = Paint {
         canvas,
         scale: view.scale,
@@ -253,17 +278,17 @@ pub fn render_tile(
     }
     let title = Font::new(Size::Title, Weight::Semibold, view.scale == 2);
     let result_area = paint.physical(layout.result_bounds(view.scale));
-    if result_area.intersects(paint.canvas.bounds()) {
+    if let Some(answer) = model
+        .answer()
+        .filter(|_| result_area.intersects(paint.canvas.bounds()))
+    {
         if model.result_selected() {
             paint.canvas.fill_rect(result_area, palette.accent_soft);
             paint
                 .canvas
                 .stroke_rounded_rect(result_area, 0, view.scale, palette.accent);
         }
-        let formatted = model
-            .answer()
-            .map_or(Value::default(), |answer| answer.value)
-            .format();
+        let formatted = answer.value.format();
         let result = formatted.as_str();
         let body = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
         let font = if title.measure(result) <= layout.width * view.scale {
@@ -271,7 +296,7 @@ pub fn render_tile(
         } else {
             body
         };
-        let stale = model.answer().is_some() && !model.current();
+        let stale = !model.current();
         let value_x = (layout.x + layout.width) * view.scale - font.measure(result);
         paint.canvas.text(
             value_x as i32,
@@ -280,7 +305,7 @@ pub fn render_tile(
             font,
             if model.result_selected() && model.high_contrast() {
                 0x000000
-            } else if stale || model.answer().is_none() {
+            } else if stale {
                 palette.muted
             } else {
                 palette.text
@@ -305,18 +330,10 @@ pub fn render_tile(
         _ => mask(dark::COLOR_DANGER),
     };
     paint.notice(layout, status, color);
-    paint.fill(
-        Rect {
-            x: layout.x,
-            y: layout.grid_y - 12,
-            width: layout.width,
-            height: 1,
-        },
-        palette.border,
-    );
     for (index, original_label) in LABELS.iter().enumerate() {
         let rect = layout.button(index);
-        if !paint.physical(rect).intersects(paint.canvas.bounds()) {
+        let physical = paint.physical(rect);
+        if !physical.intersects(paint.canvas.bounds()) {
             continue;
         }
         let primary = index == 17;
@@ -324,32 +341,25 @@ pub fn render_tile(
         let hover = model.hover() == Some(index);
         let pressed = model.pressed() == Some(index);
         let contrast = model.high_contrast();
-        let physical = paint.physical(rect);
         let radius = if contrast {
             0
         } else {
-            RADIUS_KEYCAP * view.scale
+            button::RADIUS * view.scale
         };
-        let background = if primary && !contrast {
-            mask(if pressed {
-                dark::COLOR_BUTTON_PRIMARY_BG_END
-            } else if hover {
-                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_START
-            } else {
-                dark::COLOR_BUTTON_PRIMARY_BG_START
-            })
-        } else if primary && !hover && !pressed {
-            palette.accent
-        } else if hover || pressed || operator {
-            palette.accent_soft
-        } else {
-            palette.surface
-        };
-        paint.canvas.rounded_rect(physical, radius, background);
         if contrast {
+            let background = if primary && !hover && !pressed {
+                palette.accent
+            } else if hover || pressed || operator {
+                palette.accent_soft
+            } else {
+                palette.surface
+            };
+            paint.canvas.fill_rect(physical, background);
             paint
                 .canvas
                 .stroke_rounded_rect(physical, 0, view.scale, palette.border);
+        } else {
+            paint.keycap(physical, radius, primary, hover, pressed);
         }
         if model.focus() == index + 1 && model.active() {
             let focus = if primary && !contrast {
@@ -379,14 +389,7 @@ pub fn render_tile(
             8 => "×",
             _ => original_label,
         };
-        let large = Font::new(Size::Title, Weight::Semibold, view.scale == 2);
-        let font = if large.height() + 8 * view.scale <= rect.height * view.scale
-            && large.measure(label) + 12 * view.scale <= rect.width * view.scale
-        {
-            large
-        } else {
-            Font::new(Size::Body, Weight::Regular, view.scale == 2)
-        };
+        let font = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
         let x =
             rect.x * view.scale + (rect.width * view.scale).saturating_sub(font.measure(label)) / 2;
         let y = rect.y * view.scale + (rect.height * view.scale).saturating_sub(font.height()) / 2;
@@ -394,8 +397,6 @@ pub fn render_tile(
             0
         } else if primary {
             mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
-        } else if operator {
-            palette.accent
         } else {
             palette.text
         };
@@ -418,8 +419,57 @@ impl Paint<'_> {
             rect.height * self.scale,
         )
     }
-    fn fill(&mut self, rect: Rect, color: u32) {
-        self.canvas.fill_rect(self.physical(rect), color);
+    fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
+        let tile = self.canvas.bounds();
+        let (start, end) = if pressed {
+            (
+                dark::COLOR_BUTTON_PRIMARY_BG_END,
+                dark::COLOR_BUTTON_PRIMARY_BG_END,
+            )
+        } else if hover {
+            (
+                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_START,
+                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_END,
+            )
+        } else {
+            (
+                dark::COLOR_BUTTON_PRIMARY_BG_START,
+                dark::COLOR_BUTTON_PRIMARY_BG_END,
+            )
+        };
+        let base = if pressed {
+            dark::COLOR_SURFACE_INSET
+        } else if hover {
+            dark::COLOR_HOVER_STRONG
+        } else {
+            dark::COLOR_BUTTON_SECONDARY_BG
+        };
+        let secondary = blend(base, self.palette.surface, (base >> 24) as u8);
+        // Horizon .btn.sec uses a 155° highlight fading at 36%. Project
+        // along (7, 15) in key-local pixels so tile boundaries disappear.
+        let fade = (7 * r.width + 15 * r.height) * 36 / 100;
+        for y in r.y.max(tile.y)..(r.y + r.height as i32).min(tile.y + tile.height as i32) {
+            let dy = (y - r.y) as u32;
+            let row = blend(end, start, (255 * dy / (r.height - 1)) as u8);
+            for x in r.x.max(tile.x)..(r.x + r.width as i32).min(tile.x + tile.width as i32) {
+                let color = if primary {
+                    row
+                } else if pressed {
+                    secondary
+                } else {
+                    let distance = 7 * (x - r.x) as u32 + 15 * dy;
+                    let alpha = (dark::COLOR_RIM_C >> 24) * fade.saturating_sub(distance) / fade;
+                    let face = blend(dark::COLOR_RIM_C, secondary, alpha as u8);
+                    if dy < self.scale {
+                        blend(dark::COLOR_RIM_B, face, (dark::COLOR_RIM_B >> 24) as u8)
+                    } else {
+                        face
+                    }
+                };
+                self.canvas
+                    .blend_pixel(x, y, color, rounded_coverage(r, radius, x, y));
+            }
+        }
     }
     fn text(&mut self, x: u32, y: u32, text: &str, size: Size, weight: Weight, color: u32) {
         self.canvas.text(
@@ -432,11 +482,30 @@ impl Paint<'_> {
     }
     fn formula(&mut self, model: &Model, layout: Layout) {
         let font = formula_font(self.scale);
-        let start = expression_start(model, layout, self.scale);
-        let end = expression_end(model, layout, self.scale, start);
-        let origin = (layout.expression.x + 8) * self.scale;
+        let (start, end, origin) = formula_span(model, layout, self.scale);
+        let bounds = self.physical(layout.expression);
+        let radius = if self.high_contrast {
+            0
+        } else {
+            field::RADIUS * self.scale
+        };
+        if !self.high_contrast {
+            self.canvas
+                .rounded_rect(bounds, radius, dark::COLOR_SURFACE_INSET);
+        }
+        let border = if model.active() && model.focus() == 0 {
+            self.palette.accent
+        } else if self.high_contrast {
+            self.palette.border
+        } else {
+            dark::HORIZON_LINE_STRONG
+        };
+        self.canvas
+            .stroke_rounded_rect(bounds, radius, self.scale, border);
         let top = layout.expression.y * self.scale;
         let height = layout.expression.height * self.scale;
+        let line_height = font.height().min(height - 8 * self.scale);
+        let line_y = top + (height - line_height) / 2;
         let selection = model.selection();
         let mut advance = 0u64;
         let mut caret = 0u32;
@@ -450,9 +519,9 @@ impl Paint<'_> {
                 self.canvas.fill_rect(
                     GraphicRect::new(
                         (origin + (advance / 64) as u32) as i32,
-                        (top + 4 * self.scale) as i32,
+                        line_y as i32,
                         ((next / 64) - (advance / 64)) as u32,
-                        height - 8 * self.scale,
+                        line_height,
                     ),
                     self.palette.accent_soft,
                 );
@@ -465,8 +534,13 @@ impl Paint<'_> {
         let value = &model.expression()[start..end];
         let y = top + height.saturating_sub(font.height()) / 2;
         if value.is_empty() {
-            self.canvas
-                .text(origin as i32, y as i32, "0", font, self.palette.muted);
+            self.canvas.text(
+                (origin - font.measure("0")) as i32,
+                y as i32,
+                "0",
+                font,
+                self.palette.muted,
+            );
         } else if !self.high_contrast {
             self.canvas
                 .text(origin as i32, y as i32, value, font, self.palette.text);
@@ -494,9 +568,9 @@ impl Paint<'_> {
             self.canvas.fill_rect(
                 GraphicRect::new(
                     (origin + caret) as i32,
-                    (top + 4 * self.scale) as i32,
+                    line_y as i32,
                     self.scale,
-                    height - 8 * self.scale,
+                    line_height,
                 ),
                 if self.high_contrast && selection.contains(&model.caret()) {
                     0
@@ -505,19 +579,6 @@ impl Paint<'_> {
                 },
             );
         }
-        self.canvas.fill_rect(
-            GraphicRect::new(
-                (layout.expression.x * self.scale) as i32,
-                (top + height - self.scale) as i32,
-                layout.expression.width * self.scale,
-                self.scale,
-            ),
-            if model.active() && model.focus() == 0 {
-                self.palette.accent
-            } else {
-                self.palette.border
-            },
-        );
     }
     fn notice(&mut self, layout: Layout, value: &str, color: u32) {
         let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);

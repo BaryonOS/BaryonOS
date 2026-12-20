@@ -212,18 +212,19 @@ fn application_tile_preserves_svg_particles_and_clips_only_elevation() {
             40 * scale,
         );
         let clip = Rect::new((4 * scale) as i32, 0, 72 * scale, 70 * scale);
-        // The 24px glyph starts at (28,28). Sample the approved SVG centres.
-        for (symbol, x, y) in [
-            (Symbol::Files, 10, 14),
-            (Symbol::Calculator, 14, 16),
-            (Symbol::Settings, 15, 12),
+        // The 24px glyph starts at (28,28). Sample the Files divider and SVG particles.
+        for (symbol, x, y, ink) in [
+            (Symbol::Files, 12, 11, 0xdce3f0),
+            (Symbol::Notes, 14, 15, 0xe6ebf5),
+            (Symbol::Calculator, 14, 16, 0xe6ebf5),
+            (Symbol::Settings, 15, 12, 0xe6ebf5),
         ] {
             let mut px = vec![0xffffff; size];
             Canvas::new(full, &mut px)
                 .unwrap()
                 .app_tile(tile, scale, symbol, clip);
             let at = |x: u32, y: u32| px[((y * side + x) * scale) as usize];
-            assert_eq!(at(28 + x, 28 + y), 0xe6ebf5);
+            assert_eq!(at(28 + x, 28 + y), ink);
             assert!(px.contains(&0xdce3f0));
             assert!(at(40, 61) < at(40, 68) && at(40, 68) < at(40, 18));
             assert_eq!(at(40, 70), 0xffffff);
@@ -246,14 +247,14 @@ fn application_tile_preserves_svg_particles_and_clips_only_elevation() {
 #[test]
 fn application_tile_is_clip_invariant() {
     use nieuw_os_graphics::icon::orbital::Symbol;
-    for logical in [28, 32, 40] {
+    fn check_clip(logical: u32, symbol: Symbol) {
         for scale in [1, 2] {
             let width = logical * scale;
             let tile = Rect::new(-7, -1, width, width);
             let mut pixels = [0; 96 * 96];
             Canvas::new(Rect::new(-15, -9, 96, 96), &mut pixels)
                 .unwrap()
-                .app_tile(tile, scale, Symbol::Files, tile);
+                .app_tile(tile, scale, symbol, tile);
             let at = |x: u32, y: u32| pixels[((8 + y) * 96 + 8 + x) as usize];
             assert_eq!(at(0, 0), 0);
             assert_eq!(at(width - 1, width - 1), 0);
@@ -290,11 +291,11 @@ fn application_tile_is_clip_invariant() {
                 .unwrap()
                 .symbol(
                     Rect::new(tile.x + inset, tile.y + inset, glyph, glyph),
-                    Symbol::Files,
+                    symbol,
                     fg,
                 );
             assert_eq!(edge(&pixels), edge(&reference));
-            assert!(pixels.contains(&0xe6ebf5));
+            assert_eq!(pixels.contains(&0xe6ebf5), symbol == Symbol::Notes);
             if glyph >= 24 {
                 assert!(pixels.contains(&fg));
             }
@@ -310,7 +311,7 @@ fn application_tile_is_clip_invariant() {
                         &mut clipped,
                     )
                     .unwrap()
-                    .app_tile(tile, scale, Symbol::Files, tile);
+                    .app_tile(tile, scale, symbol, tile);
                     for row in 0..h {
                         let src = (y + row) * 96 + x;
                         assert_eq!(clipped[row * w..row * w + w], pixels[src..src + w]);
@@ -319,6 +320,10 @@ fn application_tile_is_clip_invariant() {
                 }
             }
         }
+    }
+    for logical in [28, 32, 40] {
+        check_clip(logical, Symbol::Files);
+        check_clip(logical, Symbol::Notes);
     }
     let mut guard = [0xabad1dea; 260];
     let mut c = Canvas::new(Rect::new(0, 0, 16, 16), &mut guard).unwrap();

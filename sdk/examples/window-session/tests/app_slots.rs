@@ -473,15 +473,13 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
             let mut scene = Scene::with_apps(w, h, s, &[1; MAX_APPS][..n]).unwrap();
             let mut damage = Damage::new(w, h).unwrap();
             let dock = scene.dock();
-            assert_eq!(2 * dock.x as u32 + dock.width, w);
-            assert_eq!(dock.width, (414 + 52 * (n as u32 - 2)) * s);
-            assert_eq!(
-                scene.clock_bounds().x + (120 * s) as i32,
-                dock.x + dock.width as i32
-            );
+            assert_eq!(dock, Rect::new(0, (h - 38 * s) as i32, w, 38 * s));
+            let clock = scene.clock_bounds();
+            assert_eq!(clock.x as u32 + clock.width + 9 * s, w);
             for (index, app) in APP_SLOTS.iter().enumerate().take(n) {
                 let r = scene.task_button(index);
-                assert_eq!((r.width, r.height), (48 * s, 48 * s));
+                assert_eq!(r.height, 32 * s);
+                assert!(r.width >= r.height);
                 assert!(dock.contains(r.x, r.y) && !scene.clock_bounds().intersects(r));
                 let x = r.x as u32 + 24 * s;
                 let y = r.y as u32 + 24 * s;
@@ -514,29 +512,35 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
             let r = scene.task_button(gone);
             scene.close_leaf(gone, &mut damage).unwrap();
             assert_eq!(scene.task_button(gone), Rect::default());
-            assert_eq!(scene.dock().width + 52 * s, dock.width);
-            assert_eq!(scene.dock().x, dock.x + 26 * s as i32);
-            assert_eq!(scene.hovered_task(), None);
-            let effect = scene.shell.mouse(
-                (r.x as u32 + 24 * s, r.y as u32 + 24 * s),
-                true,
-                true,
-                w,
-                h,
-                s,
-            );
-            assert_eq!(effect.command, Command::None);
+            assert_eq!(scene.dock(), dock);
+            assert_eq!(scene.clock_bounds(), clock);
             let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
             let count = scene.sem1_nodes(&mut nodes).unwrap();
+            assert!(nodes[..count].iter().any(|node| node.id == sem1::DOCK));
             assert!(!nodes[..count]
                 .iter()
                 .any(|node| node.parent == sem1::DOCK && node.label == APP_SLOTS[gone].label));
+
+            // The vacant slot can now belong to Settings or a widened live app.
+            let point = (r.x as u32 + 24 * s, r.y as u32 + 24 * s);
+            let expected = (0..gone).find(|&index| {
+                scene
+                    .task_button(index)
+                    .contains(point.0 as i32, point.1 as i32)
+            });
+            assert_eq!(scene.hovered_task(), expected);
+            let effect = scene.shell.mouse(point, true, true, w, h, s);
+            assert_eq!(
+                effect.command,
+                expected.map_or(Command::None, Command::Activate)
+            );
+            assert!(scene.shell.hidden[gone]);
         }
     }
 }
 
 #[test]
-fn closing_an_earlier_tile_retains_photos_identity_and_refreshes_the_glass() {
+fn closing_an_earlier_tile_retains_photos_identity_and_the_fixed_glass() {
     use nieuw_os_window_session::shell::Command;
 
     let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
@@ -545,13 +549,14 @@ fn closing_an_earlier_tile_retains_photos_identity_and_refreshes_the_glass() {
     assert!(scene.refresh_frost(&mut backing).unwrap());
     for gone in [1, 0] {
         let before = scene.task_button(2);
+        let removed = scene.task_button(gone);
         scene.close_leaf(gone, &mut damage).unwrap();
-        assert!(scene.frost_backdrop(&backing).is_none());
-        assert!(scene.refresh_frost(&mut backing).unwrap());
+        assert!(scene.frost_backdrop(&backing).is_some());
         assert!(!scene.refresh_frost(&mut backing).unwrap());
         assert_eq!(scene.frost_backdrop(&backing).unwrap().0, scene.dock());
         let r = scene.task_button(2);
-        assert_eq!(r.x, before.x - 26);
+        assert_eq!(r.x, before.x - removed.width as i32 - 3);
+        assert_eq!(scene.frost_renders, 1);
         let hit = scene
             .shell
             .mouse((r.x as u32 + 1, r.y as u32 + 1), true, true, 1280, 720, 1);
