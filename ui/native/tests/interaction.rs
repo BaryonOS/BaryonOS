@@ -2038,6 +2038,18 @@ fn vm_desktop_semantic_password_is_write_only_bounded_and_generation_bound_impl(
             .find(|node| node.id == password)
             .unwrap();
         assert_eq!(node.role, Role::TextEditor);
+        assert_eq!(node.label, UI.password);
+        let dutch = UI.language_tag == "nl";
+        for (target, english, nl) in [
+            (Target::Submit, "Sign in", "Inloggen"),
+            (Target::Fingerprint, "Fingerprint", "Vingerafdruk"),
+            (Target::Fido2, "FIDO2 security key", "Beveiligingssleutel"),
+        ] {
+            let expected = if dutch { nl } else { english };
+            assert!(nodes[..count]
+                .iter()
+                .any(|n| n.id == SemanticId::Desktop(target) && n.label == expected));
+        }
         assert!(node.enabled && node.actions.set_value && node.focused);
         assert_eq!(node.value, None);
         assert_eq!(node.selection, None);
@@ -2098,6 +2110,16 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         assert_semantic_tree(&nodes, count);
+        let dutch = UI.language_tag == "nl";
+        for (target, english, nl) in [
+            (Target::Guest, "Guest (VM test)", "Gast (VM-test)"),
+            (Target::Personal, "Personal account", "Eigen gebruiker"),
+        ] {
+            let expected = if dutch { nl } else { english };
+            assert!(nodes[..count]
+                .iter()
+                .any(|n| n.id == SemanticId::Desktop(target) && n.label == expected));
+        }
         assert!(!nodes[..count]
             .iter()
             .any(|node| node.label.contains("Prive")));

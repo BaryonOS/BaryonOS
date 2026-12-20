@@ -2928,7 +2928,7 @@ impl Paint<'_> {
         let ink = if high { p.text } else { INK };
         let private = if high { p.accent } else { PRIVATE };
         let danger = if high { CONTRAST_DANGER } else { SHELL_DANGER };
-        use crate::desktop::{Page, Target};
+        use crate::desktop::{session_text, Page, Target};
         let viewport = view.viewport;
         let w = viewport.logical_width();
         let h = viewport.logical_height();
@@ -2962,11 +2962,19 @@ impl Paint<'_> {
                     self.stroke(panel, glass_edge, 28);
                 }
                 if desktop.page() == Page::Accounts {
-                    self.title_color(x, y + if compact { 12 } else { 24 }, "Welkom terug", ink);
+                    self.title_color(
+                        x,
+                        y + if compact { 12 } else { 24 },
+                        session_text("Welcome back", "Welkom terug"),
+                        ink,
+                    );
                     self.label(
                         x,
                         y + if compact { 54 } else { 78 },
-                        "Kies wie je bent om verder te gaan.",
+                        session_text(
+                            "Choose an account to continue.",
+                            "Kies wie je bent om verder te gaan.",
+                        ),
                         shell_muted,
                     );
                 } else {
@@ -2974,9 +2982,9 @@ impl Paint<'_> {
                         x + 60,
                         y + if compact { 12 } else { 26 },
                         if desktop.is_guest() {
-                            "Gast"
+                            session_text("Guest", "Gast")
                         } else {
-                            "Eigen gebruiker"
+                            session_text("Personal account", "Eigen gebruiker")
                         },
                         ink,
                     );
@@ -2985,9 +2993,9 @@ impl Paint<'_> {
                             x,
                             y + 72,
                             if desktop.is_guest() {
-                                "Even aan de slag"
+                                session_text("Get started", "Even aan de slag")
                             } else {
-                                "Inloggen"
+                                session_text("Sign in", "Inloggen")
                             },
                             ink,
                         );
@@ -2996,9 +3004,15 @@ impl Paint<'_> {
                         x,
                         y + if compact { 54 } else { 126 },
                         if desktop.is_guest() {
-                            "Een openbare sessie voor deze test."
+                            session_text(
+                                "This test session is public.",
+                                "Een openbare sessie voor deze test.",
+                            )
                         } else {
-                            "Voorbeeldaccount · gebruik alleen testinvoer"
+                            session_text(
+                                "Sample account · use test data only",
+                                "Voorbeeldaccount · gebruik alleen testinvoer",
+                            )
                         },
                         shell_muted,
                     );
@@ -3061,7 +3075,7 @@ impl Paint<'_> {
                                 r.x + 72,
                                 r.y + if compact { 7 } else { 14 },
                                 if target == Target::Guest {
-                                    "Gast"
+                                    session_text("Guest", "Gast")
                                 } else {
                                     label
                                 },
@@ -3071,9 +3085,12 @@ impl Paint<'_> {
                                 r.x + 72,
                                 r.y + if compact { 30 } else { 43 },
                                 if target == Target::Guest {
-                                    "Tijdelijke VM-sessie"
+                                    session_text("Temporary VM session", "Tijdelijke VM-sessie")
                                 } else {
-                                    "Aanmelden nog niet ingesteld"
+                                    session_text(
+                                        "Sign-in is not set up",
+                                        "Aanmelden nog niet ingesteld",
+                                    )
                                 },
                                 if high && selected {
                                     p.background
@@ -3119,7 +3136,10 @@ impl Paint<'_> {
                                 self.label(
                                     r.x,
                                     r.y + 8,
-                                    "Geen wachtwoord nodig voor de gast.",
+                                    session_text(
+                                        "Guests need no password.",
+                                        "Geen wachtwoord nodig voor de gast.",
+                                    ),
                                     shell_muted,
                                 );
                             } else {
@@ -3140,9 +3160,12 @@ impl Paint<'_> {
                                         r.x + 44,
                                         r.y + 10,
                                         if desktop.unavailable() {
-                                            "Aanmelden niet beschikbaar"
+                                            session_text(
+                                                "Sign-in unavailable",
+                                                "Aanmelden niet beschikbaar",
+                                            )
                                         } else {
-                                            "Wachtwoord"
+                                            UI.password
                                         },
                                         if desktop.unavailable() {
                                             danger
@@ -3199,9 +3222,9 @@ impl Paint<'_> {
                                 r.x + 40,
                                 r.y + 14,
                                 if target == Target::Fingerprint {
-                                    "Vingerafdruk"
+                                    session_text("Fingerprint", "Vingerafdruk")
                                 } else {
-                                    "FIDO2-sleutel"
+                                    session_text("FIDO2 key", "FIDO2-sleutel")
                                 },
                                 shell_muted,
                             );
@@ -3216,9 +3239,15 @@ impl Paint<'_> {
                         if desktop.page() == Page::Accounts {
                             UI.desktop_title
                         } else if desktop.is_guest() {
-                            "Gast (VM-test) · uitsluitend testgegevens"
+                            session_text(
+                                "VM guest · use test data only",
+                                "Gast (VM-test) · uitsluitend testgegevens",
+                            )
                         } else {
-                            "Authenticatie is in deze testversie niet beschikbaar."
+                            session_text(
+                                "Sign-in is unavailable in this test build.",
+                                "Authenticatie is in deze testversie niet beschikbaar.",
+                            )
                         },
                         shell_muted,
                     );

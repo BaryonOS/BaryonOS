@@ -89,6 +89,10 @@ to an existing empty directory. These are host fixtures, not native evidence.
 
 ## Session route and desktop (2 November 2026)
 
+The VM preview uses English for account selection, sign-in messages and
+accessible control names by default. Select `locale-nl` on this crate for
+Dutch. The language setting grants no access to a personal account.
+
 The opt-in kernel profile `native-system-session-preview` gives the native app
 startup word648=1. `Controller::enable_vm_desktop` shows user choice,
 a recognisable sign-in form and an explicit public VM guest session,

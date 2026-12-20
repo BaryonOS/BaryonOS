@@ -9,6 +9,13 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
+pub(crate) const fn session_text(english: &'static str, dutch: &'static str) -> &'static str {
+    match UI.language_tag.as_bytes() {
+        b"nl" => dutch,
+        _ => english,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Page {
     Accounts,
@@ -180,7 +187,7 @@ impl Desktop {
                         if compact { 84 } else { 140 },
                         if compact { 56 } else { 76 },
                     ),
-                    "Gast (VM-test)",
+                    session_text("Guest (VM test)", "Gast (VM-test)"),
                 )),
                 Some((
                     Target::Personal,
@@ -188,7 +195,7 @@ impl Desktop {
                         if compact { 152 } else { 232 },
                         if compact { 56 } else { 76 },
                     ),
-                    "Eigen gebruiker",
+                    session_text("Personal account", "Eigen gebruiker"),
                 )),
                 None,
                 None,
@@ -210,15 +217,15 @@ impl Desktop {
                 Some((
                     Target::Password,
                     r(if compact { 76 } else { 158 }, 44),
-                    "Wachtwoord",
+                    UI.password,
                 )),
                 Some((
                     Target::Submit,
                     r(if compact { 132 } else { 224 }, 48),
                     if self.is_guest() {
-                        "Testsessie starten"
+                        session_text("Start test session", "Testsessie starten")
                     } else {
-                        "Inloggen"
+                        session_text("Sign in", "Inloggen")
                     },
                 )),
                 Some((
@@ -229,7 +236,7 @@ impl Desktop {
                         width: width / 2 - 4,
                         height: 44,
                     },
-                    "Vingerafdruk",
+                    session_text("Fingerprint", "Vingerafdruk"),
                 )),
                 Some((
                     Target::Fido2,
@@ -239,7 +246,7 @@ impl Desktop {
                         width: width / 2 - 4,
                         height: 44,
                     },
-                    "Beveiligingssleutel",
+                    session_text("FIDO2 security key", "Beveiligingssleutel"),
                 )),
                 None,
                 None,
