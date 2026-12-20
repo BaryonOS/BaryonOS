@@ -1,4 +1,5 @@
 """Synthetic host capture fixtures only; no boot, framebuffer or VM evidence."""
+from contextlib import chdir
 from copy import deepcopy
 import io
 import json
@@ -19,11 +20,11 @@ class GraphicsCapture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="nieuw-os-b07-fixture-")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)/"checkout"
+        self.root = Path(self.temp.name).resolve()/"checkout"
         (self.root/"docs/verification").mkdir(parents=True)
-        self.run = Path(self.temp.name)/"private-run"
+        self.run = self.root.parent/"private-run"
         self.run.mkdir()
-        self.qemu = Path(self.temp.name)/"qemu-system-x86_64"
+        self.qemu = self.root.parent/"qemu-system-x86_64"
         self.qemu.write_bytes(b"Synthetic executable identity; never executed.\n")
         self.frozen = "a"*64
         for name,value in (("ROOT", self.root), ("source_hash", lambda: self.frozen)):
@@ -103,6 +104,84 @@ class GraphicsCapture(unittest.TestCase):
         with self.assertRaises((ValueError,OSError,UnicodeError)):
             self.capture()
         self.assertFalse(self.target.exists())
+
+    def portable_run(self):
+        build = self.root/"build"
+        (build/"run").mkdir(parents=True)
+        moved = build/"run/graphics-g0-0123456789"
+        self.run.rename(moved)
+        self.run = moved
+        reference = moved.relative_to(build).as_posix()
+        self.report.update(cwd=reference, run_directory=reference, build_directory=".",
+                           qemu_entry_path=self.qemu.name)
+        self.report["command"][0] = self.qemu.name
+        self.report["vga_rom"]["source_path"] = "fixture.rom"
+        self.report["stdout"] = self.report["stdout"].replace("KS-03:PASS",
+            "ACPI:UNAVAILABLE:NO_DMAR\nDEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT\nKS-03:PASS")
+        self.write("serial.txt", self.report["stdout"].encode())
+        self.reseal("serial.txt")
+        trace = json.loads((moved/"qmp-trace.json").read_bytes())
+        for item in trace:
+            request = item["request"]
+            if request["execute"] == "screendump":
+                args = request["arguments"]
+                args["filename"] = Path(args["filename"]).name
+        self.write("qmp-trace.json", json.dumps(trace).encode())
+        self.reseal("qmp-trace.json")
+        for mocked in (patch.object(c, "BUILD", build), patch.object(c.shutil, "which", return_value=str(self.qemu))):
+            mocked.start()
+            self.addCleanup(mocked.stop)
+        c.validate(self.run, self.frozen)
+
+    def test_build_reference_round_trips_without_host_paths(self):
+        self.portable_run()
+        c.capture(Path(self.report["run_directory"]), self.target)
+        for name in ("result.json", "capture.json", "qmp-trace.json"):
+            self.assertNotIn(str(self.root.parent), (self.target/name).read_text())
+
+    def test_portable_report_rejects_rebinding_directory(self):
+        self.portable_run()
+        for value in (self.run.name, "run/other", "run/../run/"+self.run.name):
+            self.report.update(cwd=value, run_directory=value)
+            self.save_report()
+            self.rejected()
+
+    def test_explicit_run_root_checks_the_parent_and_refuses_ambiguous_names(self):
+        self.portable_run()
+        moved = self.root/self.run.name
+        self.run.rename(moved)
+        self.run = moved
+        self.report.update(cwd=moved.name, run_directory=moved.name)
+        self.save_report()
+        self.rejected()
+        with chdir(self.root.parent):
+            Path(moved.name).mkdir()
+            with self.assertRaisesRegex(ValueError, "Ambiguous"):
+                c.capture(moved.name, self.target, run_root=self.root)
+            self.assertFalse(self.target.exists())
+            self.assertEqual(c.capture(moved, self.target, run_root=self.root), self.target)
+
+    def test_portable_report_requires_current_boot_diagnostics(self):
+        self.portable_run()
+        guest_output = self.report["stdout"]
+        for value in ("", "ACPI:UNAVAILABLE:INVALID_TABLES\n"):
+            self.report["stdout"] = guest_output.replace("ACPI:UNAVAILABLE:NO_DMAR\n", value)
+            self.write("serial.txt", self.report["stdout"].encode())
+            self.reseal("serial.txt")
+            self.rejected()
+
+    def test_portable_report_checks_the_resolved_tool(self):
+        self.portable_run()
+        self.qemu.write_bytes(b"other")
+        self.rejected()
+
+    def test_portable_report_rechecks_relative_frame_names(self):
+        self.portable_run()
+        trace = json.loads((self.run/"qmp-trace.json").read_bytes())
+        trace[1]["request"]["arguments"]["filename"] = "../foreign.ppm"
+        self.write("qmp-trace.json", json.dumps(trace).encode())
+        self.reseal("qmp-trace.json")
+        self.rejected()
 
     def test_new_archive_has_only_exact_text_and_lossless_pngs(self):
         before = {p.relative_to(self.run):p.read_bytes() for p in self.run.rglob("*") if p.is_file()}

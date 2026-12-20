@@ -18,14 +18,15 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import struct
 import tempfile
 import zlib
 
-from common import ROOT, QEMU_MACHINES, sha256, source_hash
+from common import BUILD, LOCAL, ROOT, QEMU_MACHINES, sha256, source_hash, with_acpi_markers
 from evidence_paths import report as scrub_report, scrub_tree
-from run_graphics import frame_checks, ppm, valid_sequence
+from run_graphics import frame_checks, ppm, run_reference, valid_sequence
 
 FRAMES = ("initial", "a", "ab", "after-backspace", "typed")
 PIXEL_LIMIT = 1920 * 1080 * 3
@@ -53,6 +54,7 @@ REPORT_FIELDS = frozenset(("scope", "passed", "checks", "error", "command", "cwd
     "source_sha256", "base_commit", "qemu_version", "qemu_entry_path", "qemu_entry_sha256",
     "run_directory", "stdout", "artifacts", "changed_bounds", "step_changed_bounds", "vga_rom"))
 TEXT_FILES = ("result.json", "build-manifest.json", "serial.txt", "stderr.txt", "qmp-trace.json")
+RUN_NAME = re.compile(r"graphics-g0-[a-f0-9]{10}")
 ARCHIVE_FILES = frozenset(TEXT_FILES) | {name + ".png" for name in FRAMES} | {"image-roundtrip.json"}
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -140,8 +142,8 @@ def snapshot(root, names, transport):
 def expected_command(report, pinned_rom):
     machine, transport, executable = report.get("machine"), report.get("qmp_transport"), report.get("qemu_entry_path")
     require(machine in QEMU_MACHINES and transport in ("pipe", "unix"), "Unknown QEMU profile")
-    require(isinstance(executable, str) and Path(executable).is_absolute()
-            and Path(executable).name == "qemu-system-x86_64", "Invalid QEMU entry path")
+    require(isinstance(executable, str) and Path(executable).name == "qemu-system-x86_64"
+            and (Path(executable).is_absolute() or executable == "qemu-system-x86_64"), "Invalid QEMU entry path")
     return [executable, "-machine", machine, "-accel", "tcg,thread=single", "-cpu", "qemu64",
         "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none",
         "-serial", "file:serial.txt" if transport == "pipe" else "stdio", "-nic", "none", "-no-reboot",
@@ -175,7 +177,7 @@ def validate_trace(raw, root):
                 "Uncorrelated QMP command, foreign path or unexpected response")
 
 
-def validate(root, frozen):
+def validate(root, frozen, *, run_root=None):
     root = directory(root)
     first, _ = read_file(root, "result.json", LIMITS["result.json"])
     report = read_json(first)
@@ -192,7 +194,14 @@ def validate(root, frozen):
             "Run does not bind the current source")
     require(isinstance(report.get("base_commit"), str) and re.fullmatch("[0-9a-f]{40}", report["base_commit"]),
             "Missing source commit")
-    require(report.get("run_directory") == report.get("cwd") == str(root), "Run directory or cwd substitution")
+    portable = report.get("qemu_entry_path") == "qemu-system-x86_64"
+    reference = str(root)
+    if portable:
+        parent = BUILD/"run" if run_root is None else directory(run_root)
+        require(root.parent == parent and RUN_NAME.fullmatch(root.name)
+                and report["build_directory"] == ".", "Unexpected G0 run root or build reference")
+        reference = run_reference(root, BUILD)
+    require(report.get("run_directory") == report.get("cwd") == reference, "Run directory or cwd substitution")
     rom = report.get("vga_rom")
     expected = BASE_ARTIFACTS | ({"VGA.rom"} if rom is not None else set())
     require(isinstance(report.get("artifacts"), dict) and set(report["artifacts"]) == expected,
@@ -222,6 +231,12 @@ def validate(root, frozen):
         require(type(checked) is bool and ((checked and rom["expected_sha256"] == rom["sha256"])
                 or (not checked and rom["expected_sha256"] is None)), "Claimed ROM pin was not checked")
     executable = Path(report["qemu_entry_path"])
+    if portable:
+        # Match the runner's local QEMU preference without running the build toolchain.
+        search = os.pathsep.join((str(LOCAL/"qemu"), os.environ.get("PATH", os.defpath)))
+        entry = shutil.which("qemu-system-x86_64", path=search)
+        require(entry is not None and Path(entry).is_absolute(), "Missing absolute QEMU entry")
+        executable = Path(entry)
     tool_raw, tool_identity = read_file(directory(executable.parent), executable.name, 64*1024*1024)
     require(digest(tool_raw) == report.get("qemu_entry_sha256"), "QEMU entry changed")
     text = raw["serial.txt"].decode("utf-8", "strict")
@@ -237,12 +252,14 @@ def validate(root, frozen):
     expected_lines = ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS",
         next(line for line in lines if line.startswith("G0:FRAMEBUFFER:")), "G0:MAPPINGS:PASS", "G0:READY",
         "G0:INPUT:1", "G0:INPUT:2", "G0:INPUT:1", "G0:INPUT:2", "G0:PASS", "M1:PASS"]
+    if portable:
+        expected_lines = list(with_acpi_markers(tuple(expected_lines)))
     require(lines[handoff:] == expected_lines and not any(word in text for word in ("FAIL", "PANIC"))
-            and not re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|M[0-9]+:|G[0-9]+:|QSIM:)", "\n".join(lines[:handoff])),
+            and not re.search(r"(?:BOOT:|BOOTINFO:|KERNEL:|KS-|ACPI:|DEVICE-EXECUTION:|M[0-9]+:|G[0-9]+:|QSIM:)", "\n".join(lines[:handoff])),
             "Unexpected, missing or failed native serial line")
     require(report.get("changed_bounds") == list(bounds)
             and report.get("step_changed_bounds") == [list(step) for step in steps], "Changed frame-bound report")
-    validate_trace(raw["qmp-trace.json"], root)
+    validate_trace(raw["qmp-trace.json"], Path(".") if portable else root)
     return report, raw, identities, (executable, tool_identity, digest(tool_raw))
 
 
@@ -318,11 +335,17 @@ def publish_new(staged, destination):
         os.close(parent_fd)
 
 
-def capture(run_directory, destination):
+def capture(run_directory, destination, *, run_root=None):
     target = archive_destination(destination)
-    root = directory(run_directory)
+    path = Path(run_directory)
+    parent = BUILD/"run" if run_root is None else directory(run_root)
+    candidate = parent/path.name
+    if RUN_NAME.fullmatch(path.name) and path == Path(run_reference(candidate, BUILD)) and candidate.is_dir():
+        require(not path.is_dir() or path.absolute() == candidate, "Ambiguous G0 run directory")
+        path = candidate
+    root = directory(path)
     frozen = source_hash()
-    report, raw, identities, tool = validate(root, frozen)
+    report, raw, identities, tool = validate(root, frozen, run_root=run_root)
     # TemporaryDirectory uses the same parent/filesystem as the atomic rename.
     with tempfile.TemporaryDirectory(prefix=".g0-capture-", dir=target.parent) as temporary:
         staged = Path(temporary)
@@ -344,7 +367,8 @@ def capture(run_directory, destination):
         require({path.name for path in staged.iterdir()} == ARCHIVE_FILES,
                 "Unexpected or missing staged archive file")
         captured = dict(schema_version=1, passed=True, source_fingerprint_version=3, source_sha256=frozen,
-            source_commit=report["base_commit"], run_directory=str(root), captured_utc=datetime.now(timezone.utc).isoformat(),
+            source_commit=report["base_commit"], run_directory=run_reference(root, BUILD),
+            captured_utc=datetime.now(timezone.utc).isoformat(),
             scope="Existing raw G0 artifacts rechecked; no VM, repaired result, binary or firmware copied",
             input_sha256={name:digest(value) for name,value in raw.items()},
             files={name:sha256(staged/name) for name in sorted(ARCHIVE_FILES)})
@@ -371,6 +395,7 @@ def capture(run_directory, destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", required=True, type=Path, help="Existing completed G0 run directory")
+    parser.add_argument("--run-root", type=Path, help="Match the runner's explicit private --run-root")
     parser.add_argument("--destination", required=True, type=Path, help="New direct child of docs/verification; never replaced")
     arguments = parser.parse_args()
-    capture(arguments.run_dir, arguments.destination)
+    capture(arguments.run_dir, arguments.destination, run_root=arguments.run_root)
