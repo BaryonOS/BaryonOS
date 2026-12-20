@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "3b810ef798178aa6a32fa219eee7f5c282ba0bd1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-image-crop-locale",
+  "task": "Issue #274 – English and Dutch image-crop diagnostics",
+  "previous_score": 49,
+  "summary": "The image-crop host command now defaults to English with opt-in Dutch diagnostics. Host tests and conversion comparisons do not establish native or full runtime language coverage. No score change."
+}
