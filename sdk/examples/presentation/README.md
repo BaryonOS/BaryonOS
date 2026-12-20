@@ -10,6 +10,9 @@ The model/render path is `no_std+alloc`; the CLI is a host program.
 cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/presentation/Cargo.toml --features host-cli --bin slide-preview -- --slide 2 --scale 2 < sdk/examples/presentation/fixtures/deck.txt > dia.ppm
 ```
 
+The host command prints diagnostics in English by default. Use
+`--features host-cli,locale-nl` for Dutch. The output format is unchanged.
+
 `--slide` is a 1-based slide number; the optional `--scale` is 1 or 2.
 Frame 640x360 or 1280x720, 24-bit RGB Netpbm P6, no alpha.
 This is the P6 variant with unchanged UI RGB sample values, **without**

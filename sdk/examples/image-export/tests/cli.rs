@@ -24,6 +24,19 @@ fn run(input: &[u8], args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn usage_follows_the_selected_language_on_stderr_only() {
+    let output = run(b"", &["--unknown"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let prefix = if cfg!(feature = "locale-nl") {
+        "Gebruik: image-bmp "
+    } else {
+        "Usage: image-bmp "
+    };
+    assert!(output.stderr.starts_with(prefix.as_bytes()));
+}
+
+#[test]
 fn real_host_process_produces_bmp_with_explicit_background() {
     let result = run(PNG, &["--background", "ffffff"]);
     assert!(result.status.success(), "{:?}", result.stderr);

@@ -10,6 +10,9 @@ The model is `no_std+alloc`; the CLI is solely a host program.
 cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/audio-clip/Cargo.toml --features host-cli --bin wav-clip -- --start-frame 48000 --frames 96000 < opname.wav > fragment.wav
 ```
 
+The host command prints diagnostics in English by default. Use
+`--features host-cli,locale-nl` for Dutch. The output format is unchanged.
+
 A frame contains **all channels at one point in time**. At 48 kHz this
 example selects the next 2 seconds starting at second 1. The selection is exact,
 not rounded to timestamps or silently shortened to the end of the file.

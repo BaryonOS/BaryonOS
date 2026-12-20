@@ -22,6 +22,19 @@ fn run(source: &[u8], args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn usage_follows_the_selected_language_on_stderr_only() {
+    let output = run(b"", &["--unknown"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let prefix = if cfg!(feature = "locale-nl") {
+        "Gebruik: slide-preview "
+    } else {
+        "Usage: slide-preview "
+    };
+    assert!(output.stderr.starts_with(prefix.as_bytes()));
+}
+
+#[test]
 fn real_process_emits_different_full_ppm_frames_for_selected_pages() {
     let source = include_bytes!("../fixtures/deck.txt");
     let first = run(source, &["--slide", "1"]);
