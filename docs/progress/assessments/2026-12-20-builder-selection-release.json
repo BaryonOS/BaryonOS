@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "083fc0b360cb8bcfe3f561a2e07c82fde272c731",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-release-selection",
+  "task": "Complete a Files text selection when movement arrives with button release",
+  "criteria": [
+    "U02",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "FR-U02 and FR-A02. At 6e14864d1 the native Files editor ignored the final movement on button release and inserted a letter instead of replacing the selection. With the same QMP sequence in the packaged native-window-session-net public guest, Files selected the suffix, replaced it and confirmed eight bytes once. After ACPI shutdown, search reopened revision 3 with identical text and an unchanged volume. The host regression also checks cancellation with UTF-8 text. This covers document selection only. Cross-app drag, physical devices, human validation and full acceptance remain open. No score change."
+}
