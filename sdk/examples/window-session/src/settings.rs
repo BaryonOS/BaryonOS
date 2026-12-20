@@ -439,6 +439,15 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
 }
+pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
+    navigation_matches(query).map(|index| {
+        if index == CATEGORIES.len() {
+            Target::About
+        } else {
+            Target::Category(index)
+        }
+    })
+}
 fn about_matches(query: &str) -> bool {
     [
         ENGLISH.about,
@@ -608,12 +617,7 @@ impl Settings {
             at += 1;
         };
         add(Target::Search, 0, 0);
-        for (row, index) in navigation_matches(view.query).enumerate() {
-            let target = if index == CATEGORIES.len() {
-                Target::About
-            } else {
-                Target::Category(index)
-            };
+        for (row, target) in navigation_targets(view.query).enumerate() {
             add(target, row, 0);
         }
         if view.query.is_empty() {

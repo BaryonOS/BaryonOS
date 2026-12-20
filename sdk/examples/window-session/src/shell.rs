@@ -1826,6 +1826,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            // Search opens the matching page. Only Settings can apply a change.
+            for (row, target) in out[at..]
+                .iter_mut()
+                .zip(settings::navigation_targets(self.query()))
+            {
+                *row = Some((
+                    target.label(self.settings.theme(), self.reduced_motion, self.pointer),
+                    target.icon(),
+                    target.action(),
+                ));
+            }
         }
         out
     }
@@ -1944,6 +1955,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
         };
+        if self.page == Page::Search {
+            if !target.is_navigation() {
+                return Command::None;
+            }
+            self.open(Page::Settings);
+        }
         match target {
             SettingTarget::Search => {} // A pointer click focuses; Enter is handled by key().
             SettingTarget::Category(index) => {

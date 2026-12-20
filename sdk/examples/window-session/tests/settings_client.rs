@@ -467,6 +467,52 @@ fn accessibility_changes_preserve_the_stored_base_theme() {
 }
 
 #[test]
+fn orbit_keyboard_finds_settings_but_only_an_explicit_change_can_write() {
+    use nieuw_os_window_session::{keyboard::Key, orbit::Orbit};
+    let (w, h, s) = D;
+    for term in ["motion", "beweging"] {
+        let mut shell = Shell::new(false);
+        shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+        let (_, get) = request(&mut shell);
+        assert!(deliver(&mut shell, &get, COMMITTED, committed_light()));
+        let tap = |shell: &mut Shell, b: nieuw_os_graphics::Rect| {
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, true, true, w, h, s);
+            let e = shell.mouse(at, false, false, w, h, s);
+            assert!(e.consumed);
+            assert_eq!(e.command, Command::None);
+        };
+        tap(&mut shell, Orbit::new(w, h, s).keyboard);
+        for k in term.chars().map(Key::Text).chain([Key::Search]) {
+            let board = shell.keyboard(w, h, s).unwrap();
+            let b = board.keys().find(|&(key, _)| key == k).unwrap().1;
+            tap(&mut shell, b);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), 8);
+        assert_eq!(
+            shell.controls(w, h, s)[shell.focus()].unwrap().label,
+            UI.accessibility
+        );
+        assert!(shell.query().is_empty() && shell.keyboard(w, h, s).is_none());
+        assert!(shell.take_settings_request().is_none());
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.op, proto::OP_SET);
+        assert!(!shell.reduced_motion);
+        assert!(deliver(&mut shell, &frame, FAILED, set.value));
+        let (_, get) = request(&mut shell);
+        assert!(deliver(&mut shell, &get, COMMITTED, committed_light()));
+        assert_eq!(shell.notice(), UI.settings_not_saved);
+        assert!(!shell.reduced_motion);
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+        assert!(shell.reduced_motion);
+    }
+}
+
+#[test]
 fn reduced_motion_toggles_on_and_off_through_the_service() {
     let mut shell = connected(COMMITTED, committed_light());
     for expected in [true, false, true] {
