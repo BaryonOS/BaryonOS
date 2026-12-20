@@ -342,6 +342,7 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
         scene.shell.open(page);
         assert!(!scene.prepare_session_stop(1).unwrap());
         assert!(!scene.prepare_session_stop(0).unwrap());
+        assert!(!scene.stop_timed_out());
         assert_eq!(scene.shell.page(), page);
         assert_eq!(scene.focused, 1);
     }
@@ -354,6 +355,20 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
     assert!(scene.shell.notice().is_empty());
     assert!(scene.shell.closed[0]);
     assert_eq!(scene.focused, 1);
+}
+
+#[test]
+fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
+    let (mut scene, _) = fresh();
+    scene.select(1).unwrap();
+    assert!(scene.stop_timed_out());
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert!(!scene.shell.notice().is_empty());
+    assert_eq!(scene.focused, 1);
+    assert!(!scene.shell.closed[0] && !scene.shell.closed[1]);
+    assert!(scene.prepare_session_stop(1).unwrap());
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(scene.shell.notice().is_empty());
 }
 
 #[test]

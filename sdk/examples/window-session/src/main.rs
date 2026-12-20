@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -995,6 +995,12 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if message.payload() == [STOP_REFUSED] {
+                    if scene.stop_timed_out() {
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
                 if scene.shell.quantum_update(message.payload()) {
                     if message.payload()[0] == quantum::RESULT {
                         quantum_results = quantum_results.saturating_add(1);

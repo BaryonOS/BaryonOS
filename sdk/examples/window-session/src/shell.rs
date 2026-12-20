@@ -1015,13 +1015,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.query.fill(0);
         self.query_len = 0;
     }
+    pub(crate) fn app_stop_refused(&mut self) {
+        self.open(Page::Session);
+        self.notice.set(UI.app_stop_timeout);
+    }
     pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
         if ready != 1 {
             self.open(Page::Session);
             self.notice.set(UI.storage_not_ready);
             return false;
         }
-        if self.page == Page::Session && self.notice.as_str() == UI.storage_not_ready {
+        if self.page == Page::Session
+            && [UI.storage_not_ready, UI.app_stop_timeout].contains(&self.notice.as_str())
+        {
             self.notice.clear();
         }
         true

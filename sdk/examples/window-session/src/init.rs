@@ -122,7 +122,7 @@ fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
     loop {
         match native::send(to, &m) {
             Ok(()) => return true,
-            Err(e) if e.is_again() && tick() - start < 200 => {
+            Err(e) if e.is_again() && tick() - start < app_exit::CONTROL_TICKS => {
                 let _ = native::yield_now();
             }
             Err(_) => return false,
@@ -191,7 +191,7 @@ fn run() -> ! {
     let mut rebound = 0u8;
     let mut stopping = false;
     let mut restart = false;
-    let mut stopped = 0u8;
+    let mut asked_at = 0;
     let mut asked = 0u8;
     // Apps that ended on their own, and those the current compositor was told.
     let mut gone = 0u8;
@@ -298,10 +298,11 @@ fn run() -> ! {
                     {
                         rebound |= 1 << i
                     }
-                    (Some(i), 3) if i < boot.app_count && stopping => stopped |= 1 << i,
-                    (Some(i), 6) if i < boot.app_count && stopping => {
+                    // DONE precedes exit. Wait for the process handle below.
+                    (Some(i), 3) if i < boot.app_count && asked & (1 << i) != 0 => {}
+                    (Some(i), 6) if i < boot.app_count && stopping && asked & (1 << i) != 0 => {
                         stopping = false;
-                        stopped = 0;
+                        restart = false;
                         support::put(496, 1);
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
@@ -310,7 +311,6 @@ fn run() -> ! {
                     {
                         restart = op == 10;
                         stopping = true;
-                        stopped = 0;
                         asked = 0;
                     }
                     _ => rejected += 1,
@@ -454,12 +454,24 @@ fn run() -> ! {
             }
         }
         if stopping {
-            match app_exit::next_stop(stopped | gone, asked, boot.app_count) {
-                Stop::Ask(i) => {
+            let mut action =
+                app_exit::next_stop(gone, asked, boot.app_count, tick().saturating_sub(asked_at));
+            if let Stop::Ask(i) = action {
+                if try_send(boot.apps[i], &[5]) {
                     asked |= 1 << i;
-                    send_app(&boot, gone, i, 5);
+                    asked_at = tick();
+                } else if ended(&boot, i).is_none() {
+                    action = Stop::Refuse;
                 }
-                Stop::Wait => {}
+            }
+            match action {
+                Stop::Refuse => {
+                    stopping = false;
+                    restart = false;
+                    support::put(496, 1);
+                    let _ = try_send(boot.comp, &[app_exit::STOP_REFUSED]);
+                }
+                Stop::Ask(_) | Stop::Wait => {}
                 Stop::Done => {
                     // Preserve the requested restart through the app-stop sequence.
                     support::put(544, u64::from(restart));
