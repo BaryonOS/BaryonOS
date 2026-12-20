@@ -8,7 +8,7 @@ use crate::{
         MAX_SEMANTIC_NODES,
     },
     text::{self, VisualPosition},
-    undo::{History, Journal, BYTES},
+    undo::{Direction, History, Journal, BYTES},
     workspace::Workspace,
     Rect, Viewport,
 };
@@ -889,6 +889,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.form[..draft.name.len()].copy_from_slice(draft.name);
         self.workspace.form_len = draft.name.len();
         self.workspace.form_selected = true;
+        self.workspace.name_replay = None;
         self.screen = Screen::Rename;
         self.focus = Focus::FormInput;
         self.invalidate()
@@ -959,15 +960,16 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Deleted => return self.begin_purge(self.workspace.selected_deleted),
             Screen::ConfirmPurge => return self.purge(),
             Screen::Rename => {
-                self.document
-                    .rename_draft(&self.workspace.form[..self.workspace.form_len])
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
-                // Renaming back to the saved name leaves nothing to save.
-                if self.document.is_dirty() {
-                    self.status = Status::Renamed;
-                } else {
-                    self.update_edit_status();
+                if let Some(direction) = self.workspace.name_replay {
+                    return self.replay_name(direction);
                 }
+                let name = &self.workspace.form[..self.workspace.form_len];
+                if Self::rename_recorded(&mut self.document, &mut self.history.undo, name)
+                    .map_err(|e| self.failed(Error::Storage(e)))?
+                {
+                    self.history.redo.clear();
+                }
+                self.rename_status();
             }
             Screen::Organize => {
                 let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
@@ -2057,6 +2059,70 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.invalidate_generation()
     }
+    // A collision pauses the original transfer. Cancellation keeps both
+    // journals intact and an alternate name completes that same undo or redo.
+    fn replay_name(&mut self, direction: Direction) -> Result<(), Error> {
+        let (source, target) = self.history.journals(direction);
+        let (object, original) = source.last_name().ok_or(Error::InvalidInput)?;
+        if self.document.draft().map(|d| d.object) != Some(object) {
+            self.history.clear();
+            return Err(self.failed(Error::InvalidInput));
+        }
+        let name = if self.screen == Screen::Rename {
+            &self.workspace.form[..self.workspace.form_len]
+        } else {
+            original
+        };
+        // Include items outside the active search or project.
+        let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
+        let count = match self.document.list(&mut entries) {
+            Ok(count) => count,
+            Err(e) => return Err(self.failed(Error::Storage(e))),
+        };
+        if entries[..count]
+            .iter()
+            .any(|entry| entry.object != object && &entry.name[..entry.name_length] == name)
+        {
+            if self.screen == Screen::Editor {
+                self.begin_rename()?;
+                self.workspace.name_replay = Some(direction);
+                return Ok(());
+            }
+            self.focus = Focus::FormInput;
+            self.workspace.form_selected = true;
+            return self.invalidate();
+        }
+        match Self::rename_recorded(&mut self.document, target, name) {
+            Ok(true) => source.pop(),
+            Ok(false) => return self.cancel_workspace(),
+            Err(e) => return Err(self.failed(Error::Storage(e))),
+        }
+        self.rename_status();
+        self.cancel_workspace()
+    }
+    fn rename_recorded(
+        document: &mut DocumentSession<'a, T>,
+        journal: &mut Journal,
+        name: &[u8],
+    ) -> Result<bool, StorageError> {
+        let draft = document.draft().ok_or(StorageError::NotLoaded)?;
+        let object = draft.object;
+        let mut old = zeroize::Zeroizing::new([0; volume_core::NAME]);
+        let old = &mut old[..draft.name.len()];
+        old.copy_from_slice(draft.name);
+        document.rename_draft(name)?;
+        if old == name {
+            return Ok(false);
+        }
+        journal.record_name(object, old);
+        Ok(true)
+    }
+    fn rename_status(&mut self) {
+        self.update_edit_status();
+        if self.status == Status::Dirty {
+            self.status = Status::Renamed;
+        }
+    }
     /// Commit the inverse only after SDK validation succeeds. Staging it in
     /// a full journal before validation would evict a valid edit on failure.
     fn replace_recorded(
@@ -2111,7 +2177,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.history.redo.clear();
         Ok(())
     }
-    /// Reverts the newest journaled edit and selects the restored text.
+    /// Reverts the newest draft edit, selecting restored text for text edits.
     pub fn undo(&mut self) -> Result<(), Error> {
         self.replay(false)
     }
@@ -2123,11 +2189,15 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        let (source, target) = if redo {
-            (&mut self.history.redo, &mut self.history.undo)
+        let direction = if redo {
+            Direction::Redo
         } else {
-            (&mut self.history.undo, &mut self.history.redo)
+            Direction::Undo
         };
+        let (source, target) = self.history.journals(direction);
+        if source.last_name().is_some() {
+            return self.replay_name(direction);
+        }
         let Some((range, removed)) = source.last() else {
             return Ok(());
         };

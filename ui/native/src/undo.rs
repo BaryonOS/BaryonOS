@@ -18,20 +18,40 @@ pub(crate) struct History {
     pub redo: Journal,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Direction {
+    Undo,
+    Redo,
+}
+
 impl History {
+    pub fn journals(&mut self, direction: Direction) -> (&mut Journal, &mut Journal) {
+        match direction {
+            Direction::Undo => (&mut self.undo, &mut self.redo),
+            Direction::Redo => (&mut self.redo, &mut self.undo),
+        }
+    }
+
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
+enum Change {
+    Text {
+        start: usize,
+        inserted: usize,
+        open: bool,
+    },
+    Rename(u64),
+}
+
+#[derive(Clone, Copy)]
 struct Edit {
-    start: usize,
-    inserted: usize,
+    change: Change,
     removed: usize,
-    /// A typing run that the next contiguous typed character may extend.
-    open: bool,
 }
 
 pub struct Journal {
@@ -45,10 +65,12 @@ impl Journal {
     pub const fn new() -> Self {
         Self {
             edits: [Edit {
-                start: 0,
-                inserted: 0,
+                change: Change::Text {
+                    start: 0,
+                    inserted: 0,
+                    open: false,
+                },
                 removed: 0,
-                open: false,
             }; EDITS],
             count: 0,
             bytes: [0; BYTES],
@@ -86,33 +108,67 @@ impl Journal {
             return;
         }
         if typed && removed.is_empty() && self.count > 0 {
-            let last = &mut self.edits[self.count - 1];
-            if last.open && last.start + last.inserted == start {
-                last.inserted += inserted;
-                last.open = !closes;
-                return;
+            if let Change::Text {
+                start: at,
+                inserted: len,
+                open,
+            } = &mut self.edits[self.count - 1].change
+            {
+                if *open && *at + *len == start {
+                    *len += inserted;
+                    *open = !closes;
+                    return;
+                }
             }
         }
+        self.push(
+            Change::Text {
+                start,
+                inserted,
+                open: typed && removed.is_empty() && !closes,
+            },
+            removed,
+        );
+    }
+    pub(crate) fn record_name(&mut self, object: u64, old: &[u8]) {
+        self.push(Change::Rename(object), old);
+    }
+    fn push(&mut self, change: Change, removed: &[u8]) {
         while self.count == EDITS || self.used + removed.len() > BYTES {
             self.evict_oldest();
         }
         self.bytes[self.used..self.used + removed.len()].copy_from_slice(removed);
         self.used += removed.len();
         self.edits[self.count] = Edit {
-            start,
-            inserted,
+            change,
             removed: removed.len(),
-            open: typed && removed.is_empty() && !closes,
         };
         self.count += 1;
     }
-    /// The newest edit as (inserted range in the current text, removed bytes).
-    pub fn last(&self) -> Option<(Range<usize>, &[u8])> {
+    fn newest(&self) -> Option<(Change, &[u8])> {
         let edit = self.edits[..self.count].last()?;
         Some((
-            edit.start..edit.start + edit.inserted,
+            edit.change,
             &self.bytes[self.used - edit.removed..self.used],
         ))
+    }
+    /// The inserted range and removed bytes if the latest edit changed text.
+    pub fn last(&self) -> Option<(Range<usize>, &[u8])> {
+        match self.newest()? {
+            (
+                Change::Text {
+                    start, inserted, ..
+                },
+                bytes,
+            ) => Some((start..start + inserted, bytes)),
+            _ => None,
+        }
+    }
+    pub(crate) fn last_name(&self) -> Option<(u64, &[u8])> {
+        match self.newest()? {
+            (Change::Rename(object), name) => Some((object, name)),
+            _ => None,
+        }
     }
     pub fn pop(&mut self) {
         if self.count == 0 {
@@ -183,6 +239,13 @@ mod tests {
         journal.record(2, b"", 1, true, false);
         journal.record(9, b"", 1, true, false);
         assert_eq!(journal.count, 3);
-        assert_eq!(journal.edits[0].inserted, 2);
+        assert!(matches!(
+            journal.edits[0].change,
+            Change::Text {
+                start: 0,
+                inserted: 2,
+                open: false
+            }
+        ));
     }
 }

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "d1922e1382a3f9bb380f6ac8dc36b0bb6a3c88cc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-undo-rename",
+  "task": "Undo a Files rename and resolve an occupied name on the same document",
+  "criteria": [
+    "S03",
+    "S06",
+    "U03"
+  ],
+  "previous_score": 49,
+  "summary": "FR-O03, base case 214. Files journals renames with text in the open draft. Replaying a name checks the current volume domain. An occupied name prompts for a replacement without switching objects. Four host regressions cover edited text, cancellation, alternate naming, redo, access refusal and save conflict. The packaged native-window-session-net public guest demonstrated undo after saving, a duplicate title, cancellation, a different name for the original object and cold reopen with unchanged payloads at revisions 5 and 1. The short label required an exact frame comparison after the long-title search helper stopped the first reopen. Human, hardware and complete release evidence remain open. No change to existing acceptance."
+}
