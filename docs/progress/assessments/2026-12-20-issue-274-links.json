@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "db5f0760f83e9e21bdf3a63bd55387d4d0291983",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-links",
+  "task": "Issue #274 - repair the delivery reference links",
+  "previous_score": 49,
+  "summary": "Source paths in the linked handoff now resolve to the recorded revision. All historical wording, evidence, scores and obligations remain unchanged."
+}
