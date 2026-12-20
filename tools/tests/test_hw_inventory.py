@@ -1,7 +1,10 @@
 """HW-INV log conversion and QEMU-oracle evaluation (H06-T3); host-only, no hardware execution."""
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory
@@ -44,6 +47,43 @@ QMP = {
 def edit(old: str, new: str) -> str:
     assert old in LOG, old
     return LOG.replace(old, new, 1)
+
+
+class ReportingTest(unittest.TestCase):
+    def test_interrupted_inventory_keeps_local_paths_out_of_both_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            build, runs = root / "build", root / "runs"
+            loader = build / "esp/EFI/BOOT/BOOTX64.EFI"
+            loader.parent.mkdir(parents=True)
+            kernel = build / "esp/kernel.elf"
+            loader.write_bytes(b"loader")
+            kernel.write_bytes(b"kernel")
+            runner = run_hw_inventory
+            runner.save_json(build / "manifest.json", dict(
+                kernel_feature="native-hw-inventory", loader_feature="hw-inventory",
+                source_sha256="fixture", kernel=dict(sha256=runner.sha256(kernel)),
+                loader=dict(sha256=runner.sha256(loader))))
+            qemu = root / "qemu-system-x86_64"
+            with (patch.object(runner, "source_hash", return_value="fixture"),
+                  patch.object(runner, "firmware", return_value=(kernel, loader)),
+                  patch.object(runner, "environment", return_value={"PATH": ""}),
+                  patch.object(runner.shutil, "which", return_value=str(qemu)),
+                  patch.object(runner.subprocess, "check_output", return_value="fixture"),
+                  patch.object(runner.subprocess, "Popen") as launch,
+                  patch.object(runner, "open_qmp", side_effect=OSError(f"unavailable: {runs}/qmp.sock"))):
+                launch.return_value.returncode = 1
+                report = runner.run_case("plain", build_directory=build, run_root=runs)
+            self.assertFalse(report["passed"])
+            self.assertIn("unavailable", report["error"])
+            self.assertEqual(launch.call_args.args[0][0], str(qemu))
+            directory = launch.call_args.kwargs["cwd"]
+            self.assertEqual(report["run_directory"], directory.name)
+            self.assertEqual(report["command"], [qemu.name, *launch.call_args.args[0][1:]])
+            self.assertEqual(report["firmware"], dict(code=kernel.name, code_sha256=runner.sha256(kernel)))
+            for path in (directory / "result.json", build / "hw-inventory-plain-result.json"):
+                self.assertEqual(json.loads(path.read_text()), report)
+                self.assertNotIn(str(root), path.read_text())
 
 
 class ConvertTest(unittest.TestCase):

@@ -36,10 +36,11 @@ import time
 import uuid
 
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import qemu_report_command, report_error
 from hw_evidence import EvidenceError, _inventory, pci_log_problem
 from hw_inventory_image import write_image
 from hw_inventory import FAILURES, InventoryLogError, hwinv_lines, inventory_from_log
-from run_graphics import Qmp
+from run_graphics import Qmp, run_reference
 
 IOMMU = "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"
 CASES = {
@@ -259,7 +260,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
                 control.command("quit")
             rc = process.wait(timeout=max(0.1, deadline - time.monotonic()))
         except Exception as error:  # recorded in the report; the case fails
-            failure = f"{type(error).__name__}: {error}"
+            failure = report_error(error, build=run_root)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -281,21 +282,23 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
     if inventory is not None:
         save_json(directory / "inventory.json", inventory)
     save_json(directory / "qmp-trace.json", trace)
+    reference = run_reference(directory, build_directory)
     report = dict(
         scope="QEMU HW-INV inventory by the own IF0 kernel; not physical hardware or a hardware record",
         case=case, kernel_feature=feature, image=image, removed_esp_file=removed, passed=failure is None and error is None and all(checks.values()), checks=checks,
         error=failure, inventory_error=error, qmp_pci=sorted(qmp_pci) if qmp_pci is not None else None,
-        command=arguments, machine=machine, raw_qemu_exit=rc, qmp_bootstrap_attempts=qmp_attempts, duration_s=time.monotonic() - start,
+        command=qemu_report_command(arguments), machine=machine, raw_qemu_exit=rc,
+        qmp_bootstrap_attempts=qmp_attempts, duration_s=time.monotonic() - start,
         source_fingerprint_version=3, source_sha256=frozen,
         base_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),
-        firmware=dict(code=str(code), code_sha256=sha256(code)), run_directory=str(directory), stdout=text,
+        firmware=dict(code=code.name, code_sha256=sha256(code)), run_directory=reference, stdout=text,
         artifacts={p.relative_to(directory).as_posix(): sha256(p)
                    for p in directory.rglob("*") if p.is_file() and "esp" not in p.parts})
     save_json(directory / "result.json", report)
     save_json(build_directory / f"hw-inventory-{case}-result.json", report)
     print(text, end="")
-    print(f"HW-INV {case}: passed={report['passed']} raw={rc}; {directory}")
+    print(f"HW-INV {case}: passed={report['passed']} raw={rc}; {reference}")
     for name, ok in checks.items():
         if not ok:
             print("  failed check:", name)
