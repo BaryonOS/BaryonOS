@@ -561,16 +561,29 @@ impl<T: Transport> Client<T> {
         expected: u64,
         name: &[u8],
         length: usize,
-        mut fill: impl FnMut(usize, &mut [u8]),
+        fill: impl FnMut(usize, &mut [u8]),
     ) -> Result<(u64, u64), Status> {
+        let reply = self.write_reply(object, expected, name, length, fill)?;
+        Self::status(&reply)?;
+        Ok((reply.revision, reply.request_id))
+    }
+
+    /// Like `write`, but return the validated COMMIT header including refusals.
+    /// Callers must inspect its status. An exchange error is not a service reply.
+    pub fn write_reply(
+        &mut self,
+        object: u64,
+        expected: u64,
+        name: &[u8],
+        length: usize,
+        mut fill: impl FnMut(usize, &mut [u8]),
+    ) -> Result<Header, Status> {
         let id = self.begin(object, expected, name, length)?;
         self.stream(object, expected, id, length, &mut fill)?;
         let mut commit = Header::new(wire::COMMIT, id, self.epoch, object);
         commit.revision = expected;
         commit.aux = length as u64;
-        let (reply, _) = self.exchange(&commit, &[])?;
-        Self::status(&reply)?;
-        Ok((reply.revision, id))
+        self.exchange(&commit, &[]).map(|(reply, _)| reply)
     }
 
     /// Begin and stream only `partial` bytes, then stop (for abort/crash tests).
