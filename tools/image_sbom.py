@@ -238,7 +238,7 @@ def bind_sources(components: list[dict], root: Path, commit: str, packages: set[
     # Resolve only the workspaces in link_set. Diagnostics can use an upstream
     # release whose patched counterpart is the only one linked into the image.
     tree = sbom.Tree(root, commit)
-    locks = {"Cargo.lock"}
+    locks = {"Cargo.lock"}  # link_set always includes os-loader and os-kernel from the root workspace.
     for package in packages:
         lock = f"sdk/examples/{package}/Cargo.lock"
         locks.add(lock if lock in tree.files else "sdk/Cargo.lock")
@@ -360,7 +360,7 @@ def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha2
                 {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
                 {"name": "baryonos:manifest-sha256", "value": manifest_sha256},
                 {"name": "baryonos:image-sbom-sha256", "value": image_sha256},
-                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"]},
+                {"name": "baryonos:kernel-feature", "value": manifest["kernel_feature"] or "default"},
                 {"name": "baryonos:scope", "value": "Packaged files only. Firmware internals and host QEMU excluded."},
             ],
         },

@@ -35,7 +35,10 @@ class Tree:
         return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True).stdout
 
     def read(self, path: str) -> bytes:
-        return self.git("cat-file", "blob", f"{self.commit}:{path}")
+        try:
+            return self.git("cat-file", "blob", f"{self.commit}:{path}")
+        except subprocess.CalledProcessError:
+            raise SbomError(f"{path}: cannot read tracked blob") from None
 
     def named(self, name: str) -> list[str]:
         return [path for path in self.files if Path(path).name == name]

@@ -193,6 +193,20 @@ class Fixture(unittest.TestCase):
                     if component["bom-ref"].startswith("vendored:")]
         self.assertEqual(vendored, ["hmac"])
 
+    def test_vendor_gitlink_is_not_a_readable_blob(self):
+        root = self.repo({
+            "Cargo.lock": lock(),
+            "vendor/x/Cargo.toml": '[package]\nname = "x"\nversion = "1.0.0"\nlicense = "MIT"\n',
+            "vendor/upstream/x-1.0.0.crate": "x",
+        })
+        git = ["git", "-C", str(root)]
+        subprocess.run([*git, "update-index", "--add", "--cacheinfo", "160000", self.cut_off,
+                        "vendor/x/nested"], check=True)
+        subprocess.run([*git, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", "gitlink"], check=True)
+        with self.assertRaisesRegex(SbomError, "vendor/x/nested"):
+            build(root)
+
     def test_only_established_vendor_roots_are_vendored(self):
         self.assertTrue(sbom.in_vendor("services/net-stack-vendor/smoltcp/Cargo.toml"))
         self.assertTrue(sbom.in_vendor("services/keyring/vendor/chacha/Cargo.toml"))

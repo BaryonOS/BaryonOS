@@ -25,6 +25,14 @@ NOTICES = json.loads((ROOT / crate_notices.NOTICES).read_text(encoding="utf-8"))
 KNOWN = {(c["name"], c["version"]) for c in NOTICES[:3]}
 
 
+def registry_lock(checksum):
+    registry = "".join(
+        f'[[package]]\nname = "{c["name"]}"\nversion = "{c["version"]}"\n'
+        f'source = "{image_sbom.sbom.CRATES_IO}"\nchecksum = "{checksum}"\n'
+        for c in NOTICES if c["source"] == "crates.io")
+    return ("version = 4\n" + registry).encode()
+
+
 class ImageSbomTests(unittest.TestCase):
     def setUp(self):
         self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -48,12 +56,7 @@ class ImageSbomTests(unittest.TestCase):
         self.enterContext(unittest.mock.patch.object(crate_notices, "tree",
                                             lambda args, root: self.calls.append(args) or set(self.linked)))
         tree = self.enterContext(unittest.mock.patch.object(image_sbom.sbom, "Tree")).return_value
-        checksum = "1" * 64
-        registry = "".join(
-            f'[[package]]\nname = "{c["name"]}"\nversion = "{c["version"]}"\n'
-            f'source = "{image_sbom.sbom.CRATES_IO}"\nchecksum = "{checksum}"\n'
-            for c in NOTICES if c["source"] == "crates.io")
-        self.files = {"Cargo.lock": ("version = 4\n" + registry).encode(),
+        self.files = {"Cargo.lock": registry_lock("1" * 64),
                       "sdk/Cargo.lock": b"version = 4\n"}
         tree.files = self.files
         tree.named.side_effect = lambda name: [p for p in self.files if Path(p).name == name]
@@ -105,19 +108,32 @@ class ImageSbomTests(unittest.TestCase):
         self.files[directory + "/src/lib.rs"] = b"changed local source"
         self.assertNotEqual(before["hashes"], linked_hmac()["hashes"])
 
+    def assert_registry_sources(self, checksum):
+        libraries = [c for c in self.run_build()["components"] if c["type"] == "library"]
+        self.assertCountEqual(((c["name"], c["version"]) for c in libraries), KNOWN)
+        for component in libraries:
+            purl = f'pkg:cargo/{component["name"]}@{component["version"]}'
+            self.assertEqual(component["purl"], purl)
+            self.assertEqual(component["bom-ref"], purl)
+            self.assertEqual(component["hashes"], [{"alg": "SHA-256", "content": checksum}])
+
+    def test_loader_and_kernel_use_root_lock_without_any_embedded_app(self):
+        del self.manifest["materiaal"]
+        self.files["sdk/Cargo.lock"] = registry_lock("2" * 64)
+        self.assert_registry_sources("1" * 64)
+
     def test_only_linked_workspaces_can_supply_registry_sources(self):
-        # The Photos app links a patched decoder. Its separate diagnostics tool
-        # resolves the same name and version from crates.io.
-        registry = self.files["Cargo.lock"]
+        # With one embedded app its own lock takes precedence over the SDK workspace.
+        self.manifest["materiaal"] = {"apps": [{"name": "calculator-app", "sha256": "d" * 64}]}
+        self.files["services/image-codec/diagnostics/Cargo.lock"] = self.files["Cargo.lock"]
         self.files["Cargo.lock"] = b"version = 4\n"
-        self.files["services/image-codec/diagnostics/Cargo.lock"] = registry
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 0"):
             self.run_build()
-        self.files["sdk/examples/calculator/Cargo.lock"] = registry
-        self.assertTrue(self.run_build()["components"])
+        self.files["sdk/Cargo.lock"] = registry_lock("2" * 64)
+        self.files["sdk/examples/calculator/Cargo.lock"] = registry_lock("3" * 64)
+        self.assert_registry_sources("3" * 64)
         del self.files["sdk/examples/calculator/Cargo.lock"]
-        self.files["sdk/Cargo.lock"] = registry
-        self.assertTrue(self.run_build()["components"])
+        self.assert_registry_sources("2" * 64)
 
     def test_missing_or_ambiguous_linked_source_refuses_the_inventory(self):
         lock = self.files["Cargo.lock"]
@@ -235,6 +251,21 @@ class ImageSbomTests(unittest.TestCase):
         self.manifest["kernel_feature"] = ""
         with self.assertRaisesRegex(image_sbom.ImageSbomError, "kernel_feature"):
             self.run_build()
+
+    def test_bundle_kernel_feature_is_a_string_even_for_the_default_profile(self):
+        package = image_sbom.package_windows_qemu
+        files = {"OVMF_CODE.fd", "OVMF_VARS.template.fd", "boot.img", "volume.empty.img",
+                 "licenses/OVMF-COPYRIGHT", "licenses/THIRD-PARTY-NOTICES.txt",
+                 *("esp/" + name for name in image_sbom.ESP_FILES),
+                 *(name for _, name in package.PACKAGE_FILES + package.LEGAL_NOTICES + package.GRAPHICS_FILES)}
+        manifest = {"source_commit": COMMIT, "source_sha256": SOURCE,
+                    "firmware": {"ovmf_package_version": "test-version"},
+                    "files": {name: {"size_bytes": 1, "sha256": SOURCE} for name in files}}
+        for feature, expected in ((None, "default"), ("native-window-session-net", "native-window-session-net")):
+            manifest["kernel_feature"] = feature
+            bundle = image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
+            properties = {p["name"]: p["value"] for p in bundle["metadata"]["properties"]}
+            self.assertEqual(properties["baryonos:kernel-feature"], expected)
 
     def test_a_crate_missing_from_the_notices_stops_the_sbom(self):
         self.linked.add(("not-a-recorded-crate", "0.0.1"))
