@@ -1143,7 +1143,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let frame = Frame::new(ui.view());
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 9 + volume_core::PER_DOMAIN);
+        assert_eq!(count, 10 + volume_core::PER_DOMAIN);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1162,9 +1162,8 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert!(short.iter().all(|node| node.id == SemanticId::Empty));
     }
 
-    // Six visible entries, pagination and the real search/filter fields need
-    // sixteen nodes plus "Recent verwijderd" (FR-O03); short output remains
-    // untouched on failure.
+    // Six visible entries, pagination, search, filter, View versions and
+    // Recently deleted. Short output remains untouched on failure.
     ui.resize(Viewport::new(800, 600, Scale::Percent100, 3).unwrap())
         .unwrap();
     {
@@ -1172,7 +1171,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert_eq!(frame.layout().list_rows(), 6);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 17);
+        assert_eq!(count, 18);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1184,6 +1183,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         for id in [
             SemanticId::PreviousPage,
             SemanticId::NextPage,
+            SemanticId::History,
             SemanticId::Status,
         ] {
             assert!(nodes[..count].iter().any(|node| node.id == id));
@@ -1857,6 +1857,15 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         assert!(!bytes[..len].windows(12).any(|s| s == b"private body"));
         let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
         let count = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
+        let versions = nodes[..count]
+            .iter()
+            .find(|n| n.id == sem1::id(SemanticId::History));
+        assert_eq!(versions.is_some(), expected.is_some());
+        if let Some(action) = versions {
+            assert_eq!(action.role, sem::Role::Button);
+            assert!(action.actions.contains(Actions::ACTIVATE));
+            assert!(!action.actions.contains(Actions::SET_VALUE));
+        }
         let mut details = nodes[..count]
             .iter()
             .filter(|n| n.role == sem::Role::ListItem && n.value.is_some());
@@ -1889,6 +1898,11 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
     check(ui.view(), Some((1, 2)));
     let mut hidden = ui.view();
     hidden.focus = Focus::Object(7);
+    check(hidden, None);
+    let mut stale = ui.view().objects.to_vec();
+    stale[1].revision = 0;
+    hidden = ui.view();
+    hidden.objects = &stale;
     check(hidden, None);
     hidden = ui.view();
     hidden.list_loaded = false;
@@ -1939,6 +1953,205 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
 scenario!(
     files_detail_follows_only_the_visible_authorised_item,
     files_detail_follows_only_the_visible_authorised_item_impl
+);
+
+fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Other");
+    host.borrow_mut().seed(1, b"Earlier");
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadOnly,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    ui.refresh().unwrap();
+    let old = ui.view().generation;
+    for seq in 1..=4 {
+        ui.deliver(envelope(seq, 1, key(PhysicalKey::Tab))).unwrap();
+    }
+    assert_eq!(ui.view().focus, Focus::Object(1));
+    host.borrow_mut().seed(1, b"Current");
+    host.borrow_mut().requests.clear();
+    assert_eq!(
+        ui.activate_semantic(SemanticId::History, old),
+        Err(Error::StaleInput)
+    );
+    assert!(host.borrow().requests.is_empty());
+    assert_eq!(
+        ui.activate_semantic(SemanticId::History, ui.view().generation),
+        Err(Error::Storage(StorageError::Conflict))
+    );
+    assert_eq!(host.borrow().requests.len(), 1);
+    assert_eq!(host.borrow().requests[0].operation, wire::STAT);
+    assert!(ui.document().draft().is_none());
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    assert_eq!(
+        ui.activate_semantic(SemanticId::History, ui.view().generation),
+        Err(Error::InvalidInput)
+    );
+    ui.deliver(envelope(5, 1, key(PhysicalKey::Enter))).unwrap();
+    for seq in 6..=10 {
+        ui.deliver(envelope(seq, 1, key(PhysicalKey::Tab))).unwrap();
+    }
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    assert!(nodes[..count]
+        .iter()
+        .any(|n| n.id == SemanticId::History && n.focused));
+    host.borrow_mut().requests.clear();
+    ui.deliver(envelope(11, 1, key(PhysicalKey::Enter)))
+        .unwrap();
+    assert_eq!(ui.view().screen, Screen::History);
+    assert_eq!(ui.view().focus, Focus::HistoryVersion(1));
+    assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+    assert_eq!(ui.view().contents, Some("Current"));
+    assert!(ui.restore_selected_history().is_err());
+    assert!(host
+        .borrow()
+        .requests
+        .iter()
+        .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+    ui.deliver(envelope(12, 1, key(PhysicalKey::Escape)))
+        .unwrap();
+    assert_eq!(ui.view().screen, Screen::Editor);
+    assert_eq!(ui.view().focus, Focus::Document);
+    ui.request_back().unwrap();
+    // The host owns Ctrl+Alt+H. Alt+H acts on the current detail only.
+    for (sequence, control) in [(13, true), (14, false)] {
+        ui.deliver(envelope(
+            sequence,
+            1,
+            Event::Key(KeyboardEvent {
+                key: PhysicalKey::H,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_alt: true,
+                    left_control: control,
+                    ..KeyboardModifiers::default()
+                },
+            }),
+        ))
+        .unwrap();
+        if control {
+            assert_eq!(ui.view().screen, Screen::Material);
+        }
+    }
+    assert_eq!(ui.view().screen, Screen::History);
+    assert_eq!(ui.view().contents, Some("Other"));
+    assert_eq!(ui.view().workspace.preview(), None);
+    assert_eq!(ui.view().status, Status::PreviewUnavailable);
+    assert_eq!(ui.view().focus, Focus::FormCancel);
+}
+scenario!(
+    files_versions_rejects_stale_then_opens_the_selected_revision,
+    files_versions_rejects_stale_then_opens_the_selected_revision_impl
+);
+
+fn files_versions_paints_and_hits_the_advertised_button_impl() {
+    use nieuw_os_materiaal::{TILE_HEIGHT, TILE_WIDTH};
+    assert_eq!(ENGLISH.fs_view_versions, "View versions");
+    assert_eq!(DUTCH.fs_view_versions, "Versies bekijken");
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"First");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let f = scale.factor();
+        ui.resize(Viewport::new(800 * f, 510 * f, scale, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        host.borrow_mut().requests.clear();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let action = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::History)
+            .unwrap();
+        assert_eq!(action.label, UI.fs_view_versions);
+        assert!(action.enabled && action.actions.activate);
+        let r = action.bounds;
+        assert_eq!(r.height, 32 * f);
+        assert!(r.width >= 130 * f && r.x + r.width < 800 * f);
+        for contrast in [false, true] {
+            ui.set_high_contrast(contrast).unwrap();
+            let frame = Frame::new(ui.view());
+            // Both the icon and the localized label add ink within the hit bounds.
+            let mut tile = [0; TILE_PIXELS];
+            frame
+                .render_tile(r.x + 5 * f, r.y + 5 * f, &mut tile)
+                .unwrap();
+            let face = tile[0];
+            let mut ink = [false; 2];
+            for dy in (0..r.height).step_by(TILE_HEIGHT as usize) {
+                for dx in (0..r.width).step_by(TILE_WIDTH as usize) {
+                    let rect = frame.render_tile(r.x + dx, r.y + dy, &mut tile).unwrap();
+                    for (i, &color) in tile.iter().enumerate() {
+                        let x = (dx + i as u32 % rect.width) / f;
+                        let y = (dy + i as u32 / rect.width) / f;
+                        if color != face
+                            && (8..24).contains(&y)
+                            && (10..r.width / f - 8).contains(&x)
+                        {
+                            ink[usize::from(x >= 32)] = true;
+                        }
+                    }
+                }
+            }
+            assert_eq!(ink, [true; 2]);
+        }
+        assert!(host.borrow().requests.is_empty());
+        let mut mouse = Ps2Mouse::new();
+        for (i, flags) in [0x09, 0x08, 0x09, 0x08].into_iter().enumerate() {
+            mouse.feed(flags).unwrap();
+            mouse.feed(0).unwrap();
+            let input = mouse.feed(0).unwrap().unwrap();
+            ui.deliver(envelope(
+                i as u64 + 1,
+                1,
+                Event::Mouse {
+                    input,
+                    x: r.x + r.width / 2,
+                    y: r.y + r.height / 2,
+                },
+            ))
+            .unwrap();
+            if i == 0 {
+                assert_eq!(ui.view().focus, Focus::FileVersions(0));
+                host.borrow_mut().seed(0, b"Updated");
+                ui.refresh().unwrap();
+                host.borrow_mut().requests.clear();
+            } else if i == 1 {
+                assert_eq!(ui.view().screen, Screen::Material);
+                assert!(host.borrow().requests.is_empty());
+            }
+        }
+        assert_eq!(ui.view().screen, Screen::History);
+        assert_eq!(ui.view().workspace.preview(), Some("First"));
+        assert_eq!(ui.view().contents, Some("Updated"));
+        assert!(host
+            .borrow()
+            .requests
+            .iter()
+            .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+    }
+}
+scenario!(
+    files_versions_paints_and_hits_the_advertised_button,
+    files_versions_paints_and_hits_the_advertised_button_impl
 );
 
 fn narrow_list_pointer_paging_reaches_real_objects_in_both_directions_impl() {

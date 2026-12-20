@@ -158,6 +158,8 @@ fn four_tabs_reach_the_first_row_and_recently_deleted_follows_the_rows() {
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::Object(1));
         input.press(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::FileVersions(1));
+        input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::New);
@@ -400,6 +402,8 @@ fn pointer_clicks_open_restore_and_purge() {
         assert_eq!(host.borrow_mut().bytes(1), original);
 
         assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        input.shift(&mut ui, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::FileVersions(0));
         input.shift(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::Object(1));
         input.press(&mut ui, PhysicalKey::Delete);
