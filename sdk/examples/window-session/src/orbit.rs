@@ -22,6 +22,7 @@ pub struct Orbit {
     pub bar: Rect,
     pub menu: Rect,
     pub search: Rect,
+    pub desktop: Rect,
     pub files: Rect,
     pub calculator: Rect,
     pub settings: Rect,
@@ -70,7 +71,8 @@ impl Orbit {
         let settings_width = LABEL_X + font.measure(UI.settings) + PAD;
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
         let mut apps = [Rect::default(); APP_SLOTS.len()];
-        let mut end = x + settings_width + GROUP_INSET + RAIL_GAP;
+        let desktop_width = LABEL_X + font.measure(UI.desktop) + PAD;
+        let mut end = x + desktop_width + GAP + settings_width + GROUP_INSET + RAIL_GAP;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
                 let w = LABEL_X + font.measure(APP_SLOTS[index].label) + PAD;
@@ -79,18 +81,24 @@ impl Orbit {
             }
         }
         // Keep Menu, Search, Settings and the clock readable on narrow screens.
-        // Compact app icons keep their full accessible names and manifest indices.
+        // Compact targets keep their full accessible names and manifest indices.
+        let mut next = |width| {
+            let w = if end > status_x { COMPACT } else { width };
+            let r = button(x, w);
+            x += w + GAP;
+            r
+        };
+        let desktop = next(desktop_width);
         for r in &mut apps {
             if r.width != 0 {
-                let w = if end > status_x { COMPACT } else { r.width };
-                *r = button(x, w);
-                x += w + GAP;
+                *r = next(r.width);
             }
         }
         Self {
             bar,
             menu,
             search,
+            desktop,
             settings: button(x, settings_width),
             status,
             power: button(power_x, TARGET),
@@ -213,6 +221,16 @@ impl Orbit {
         };
         button(self.menu, None, UI.menu, State::Idle);
         button(self.search, Some(Symbol::Search), UI.search, State::Idle);
+        button(
+            self.desktop,
+            Some(Symbol::Desktop),
+            UI.desktop,
+            if states.contains(&State::Active) {
+                State::Idle
+            } else {
+                State::Active
+            },
+        );
         for (index, &state) in states.iter().enumerate() {
             button(
                 self.app(index),
@@ -285,13 +303,16 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             assert_eq!(o.menu.width, 77 * scale);
             assert_eq!(o.search.x, (90 * scale) as i32);
             assert_eq!(o.search.width, 84 * scale);
-            assert_eq!(o.files.x, (186 * scale) as i32);
+            assert_eq!(o.desktop.x, (186 * scale) as i32);
+            assert_eq!(o.desktop.width, 92 * scale);
+            assert_eq!(o.files.x, (281 * scale) as i32);
             assert_eq!(o.files.width, 70 * scale);
             assert_eq!(o.settings.width, 92 * scale);
         }
         let cells = [
             o.menu,
             o.search,
+            o.desktop,
             o.files,
             o.calculator,
             o.settings,
@@ -317,7 +338,9 @@ fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
             let closed: [bool; crate::apps::APP_SLOTS.len()] =
                 core::array::from_fn(|i| mask & (1 << i) != 0);
             let dock = Orbit::with_apps(800 * scale, 500 * scale, scale, &closed);
-            let mut last = dock.search;
+            assert!(dock.search.x + (dock.search.width as i32) < dock.desktop.x);
+            assert!(dock.desktop.width >= 32 * scale);
+            let mut last = dock.desktop;
             for (index, closed) in closed.into_iter().enumerate() {
                 let app = dock.app(index);
                 if closed {
@@ -344,7 +367,7 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
             assert_eq!(dock.item(0), dock.files);
             assert_eq!(dock.item(1), dock.calculator);
             assert_eq!(dock.item(2), dock.search);
-            let mut last = dock.search;
+            let mut last = dock.desktop;
             for (index, closed) in closed.into_iter().enumerate() {
                 let app = dock.app(index);
                 if index < 2 {

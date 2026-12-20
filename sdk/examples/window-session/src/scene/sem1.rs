@@ -47,6 +47,7 @@ pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
 pub const QUANTUM_STATUS: u32 = 51;
 pub const POWER: u32 = 52;
+pub const DESKTOP: u32 = 53;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
@@ -160,6 +161,20 @@ impl Scene {
                 states: States::ENABLED,
                 label: UI.search,
                 bounds: rect(orbit.search)?,
+                ..Node::default()
+            })?;
+            out.push(Node {
+                id: DESKTOP,
+                parent: DOCK,
+                role: Role::Button,
+                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                    States::ENABLED | States::SELECTED
+                } else {
+                    States::ENABLED
+                },
+                label: UI.desktop,
+                description: Some("Super+D"),
+                bounds: rect(orbit.desktop)?,
                 ..Node::default()
             })?;
             for index in 0..self.active_count {

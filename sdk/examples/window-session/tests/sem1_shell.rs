@@ -153,6 +153,50 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
 }
 
 #[test]
+fn orbit_desktop_and_super_d_share_one_restore_state() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.minimize(0, &mut damage).unwrap();
+        let before = scene.shell.hidden;
+        let focus = scene.focused;
+        let tree = nodes(&scene);
+        let home = tree
+            .iter()
+            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop)
+            .unwrap();
+        assert_eq!(home.role, Role::Button);
+        assert!(!home.states.contains(States::SELECTED));
+        let id = home.id;
+        let b = home.bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        let down = scene.shell.mouse(at, true, true, w, h, s);
+        assert!(down.consumed && down.changed);
+        assert_eq!(down.command, Command::None);
+        assert!(!scene.shell.mouse(at, false, false, w, h, s).changed);
+        assert!(!scene.visible(0) && !scene.visible(1));
+        assert!(find(&nodes(&scene), id)
+            .unwrap()
+            .states
+            .contains(States::SELECTED));
+        round_trip(&scene);
+        let mut key = press(PhysicalKey::D);
+        key.modifiers.left_super = true;
+        assert!(scene.shell.key(key, w, h, s).changed);
+        assert_eq!(scene.shell.hidden, before);
+        assert_eq!(scene.focused, focus);
+        scene.shell.lock();
+        assert!(find(&nodes(&scene), id).is_none());
+        scene.shell.mouse(at, true, true, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Lock);
+        assert_eq!(scene.shell.hidden, before);
+    }
+}
+
+#[test]
 fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
     use nieuw_os_window_session::shell::Command;
 
