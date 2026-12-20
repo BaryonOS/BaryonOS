@@ -170,6 +170,7 @@ class Fixture(unittest.TestCase):
     def test_vendored_path_package_is_not_first_party(self):
         root = self.repo({
             "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
+            "services/net-stack-vendor/Cargo.toml": '[workspace]\nmembers = ["hmac-0.13.0"]\n',
             "services/net-stack-vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
             "services/net-stack-vendor/upstream/hmac-0.13.0.crate": "x\n",
             "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
@@ -179,6 +180,18 @@ class Fixture(unittest.TestCase):
                       [component["bom-ref"] for component in result["components"]])
         props = {p["name"]: p["value"] for p in result["metadata"]["properties"]}
         self.assertEqual(props["baryon:first-party-crates"], "1")
+
+    def test_nested_manifest_in_vendored_crate_is_not_a_separate_component(self):
+        root = self.repo({
+            "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
+            "services/net-stack-vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
+            "services/net-stack-vendor/hmac-0.13.0/macros/Cargo.toml": '[package]\nname = "hmac-macros"\nversion = "0.1.0"\nlicense = "MIT"\n',
+            "services/net-stack-vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
+        })
+        vendored = [component["name"] for component in build(root)["components"]
+                    if component["bom-ref"].startswith("vendored:")]
+        self.assertEqual(vendored, ["hmac"])
 
     def test_only_established_vendor_roots_are_vendored(self):
         self.assertTrue(sbom.in_vendor("services/net-stack-vendor/smoltcp/Cargo.toml"))

@@ -119,7 +119,8 @@ def vendored(tree: Tree) -> list[dict]:
     components = []
     for manifest in tree.named("Cargo.toml"):
         directory = Path(manifest).parent
-        if not in_vendor(manifest):
+        parent = directory.parent
+        if parent.name != "vendor" and parent != Path("services/net-stack-vendor"):
             continue
         package = tomllib.loads(tree.read(manifest).decode("utf-8")).get("package", {})
         name, version, licence = package.get("name"), package.get("version"), package.get("license")
