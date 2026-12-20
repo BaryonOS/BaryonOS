@@ -1,5 +1,9 @@
 # Native compositor component
 
+The trusted border shows whether input is active or the window has closed.
+It follows the graphics language. English is the default. The Cargo feature
+`locale-nl` selects the original Dutch status text.
+
 Actual ring3 server for one assigned Materiaal surface. Production code uses the project's SDK for kernel IPC, monotonic time and DisplaySource blits. The service has no volume, key, network or raw-input rights.
 
 The bootstrap/SUR1/CMP1 contract and remaining limits are in [NATIVE-COMPOSITOR.md](../../../docs/implementation/NATIVE-COMPOSITOR.md). Its separate Cargo workspace uses the same pinned Noto bitmap asset and shared Materiaal colour tokens. Licences and provenance are in [THIRD-PARTY.md](THIRD-PARTY.md).
