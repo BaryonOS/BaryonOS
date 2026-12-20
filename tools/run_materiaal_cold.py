@@ -106,11 +106,12 @@ APP_COLORS = {
 SYSTEM_DARK_SURFACES = DARK_SURFACES | {APP_COLORS[False]["pane"], APP_COLORS[False]["row_surface"]}
 # At 1280x720 Orbit spans the screen from y=682. Its status stays right-aligned
 # with either app count. The 44 px contrast clock ends 8 px before the right
-# edge of the status target. Date ink must never substitute for the time.
+# edge of the status target. Neither date nor Power ink can stand in for the time.
 CONTRAST_REGIONS = {
     "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
     "desktop-left": ((0, 640, 344, 682), 1.0, 0),
-    "dock-date": ((1118, 685, 1219, 717), 0.8, 0), "dock-clock": ((1219, 685, 1271, 717), 0.8, 50),
+    "dock-date": ((1083, 685, 1184, 717), 0.8, 0), "dock-clock": ((1184, 685, 1236, 717), 0.8, 50),
+    "dock-gap": ((1236, 685, 1239, 717), 0.8, 0), "dock-power": ((1239, 685, 1271, 717), 0.8, 24),
     "files-title": ((70, 78, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
     "calculator-title": ((970, 104, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
 }

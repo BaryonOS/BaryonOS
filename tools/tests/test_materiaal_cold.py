@@ -1331,16 +1331,17 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 at = start + (row * 1280 + x) * 3
                 frame[at:at + width * 3] = rgb * width
 
-        fill(1140, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
+        fill(1105, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
+        fill(1246, 692, 18, 4, b"\xff\xff\xff")  # Power icon to the right.
         # English Settings target follows the open apps at either launch count.
         for app_count, settings_x in ((2, 367), (5, 699)):
             with self.subTest(apps=app_count):
                 fill(settings_x + 8, 695, 72, 2, b"\xff\xff\xff")
-                fill(1219, 685, 52, 32, bytes(3))
-                fill(1220, 695, 7, 7, b"\xff\xff\xff")
+                fill(1184, 685, 52, 32, bytes(3))
+                fill(1185, 695, 7, 7, b"\xff\xff\xff")
                 with self.assertRaisesRegex(ValueError, "dock-clock"):
                     runner.product_contrast_frame(bytes(frame))
-                fill(1227, 695, 1, 1, b"\xff\xff\xff")
+                fill(1192, 695, 1, 1, b"\xff\xff\xff")
                 runner.product_contrast_frame(bytes(frame))
 
     def test_search_requires_the_files_row_and_excludes_the_details_pane(self):

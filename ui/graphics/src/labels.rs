@@ -245,6 +245,7 @@ catalog! {
     select_user: "Who is signing in?", "Wie meldt zich aan?";
     sign_in: "Sign in", "Aanmelden";
     session: "Session", "Sessie";
+    power: "Power", "Aan/uit";
     pick_local_profile: "Pick a profile on this device.", "Kies een profiel op dit apparaat.";
     guest_no_keys: "Public VM guest · no personal keys", "Openbare VM-gast · geen persoonlijke sleutels";
     local_profile: "Local profile on this device", "Lokaal profiel op dit apparaat";
