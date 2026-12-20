@@ -20,7 +20,8 @@ import subprocess
 import time
 import uuid
 from common import ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json, sha256, source_hash
-from run_graphics import Qmp, ppm
+from evidence_paths import qemu_report_command, report_error
+from run_graphics import Qmp, ppm, run_reference
 
 MODES = ((640, 480), (800, 600), (1024, 768), (1280, 720))
 GOP = (1280, 720)
@@ -154,6 +155,7 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
     qemu = shutil.which('qemu-system-x86_64', path=env['PATH'])
     if qemu is None:
         raise RuntimeError('Missing QEMU')
+    qemu_digest = sha256(Path(qemu))
     arguments = [qemu, '-machine', machine, '-accel', 'tcg,thread=single', '-cpu', 'qemu64',
         '-smp', '1', '-m', '256M', '-nodefaults', '-display', 'none', '-monitor', 'none',
         '-serial', 'stdio', '-nic', 'none', '-no-reboot', '-device', CASES[case],
@@ -186,14 +188,14 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
                 for index, (width, height) in enumerate(MODES):
                     wait_for(f'DISPI:MODE:{width}x{height}:SET')
                     path = directory/f'mode-{width}x{height}.ppm'
-                    control.command('screendump', dict(filename=str(path)))
+                    control.command('screendump', dict(filename=path.name))
                     result = check_screen(path.read_bytes(), index)
                     result.update(mode=f'{width}x{height}', sha256=sha256(path))
                     screens.append(result)
                     control.command('send-key', {'keys': [{'type': 'qcode', 'data': 'n'}], 'hold-time': 30})
             rc = process.wait(timeout=max(0.1, deadline-time.monotonic()))
         except Exception as error:
-            failure = f'{type(error).__name__}: {error}'
+            failure = report_error(error, build=run_root)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -215,21 +217,23 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
     else:
         checks['no_mode_set'] = 'DISPI:MODE:' not in text and 'DISPI:READBACK:' not in text
     save_json(directory/'qmp-trace.json', trace)
+    reference = run_reference(directory, build_directory)
     report = dict(scope='QEMU stdvga Bochs DISPI mode set by the own IF0 kernel; not physical hardware',
         case=case, passed=failure is None and all(checks.values()), checks=checks, error=failure,
-        sequence_error=sequence_error, screens=screens, command=arguments, cwd=str(directory),
+        sequence_error=sequence_error, screens=screens, command=qemu_report_command(arguments), cwd=reference,
         machine=machine, raw_qemu_exit=rc, duration_s=time.monotonic()-start,
         source_fingerprint_version=3, source_sha256=frozen,
         base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         qemu_version=subprocess.check_output([qemu, '--version'], env=env, text=True).strip(),
-        qemu_entry_path=qemu, firmware=dict(code=str(code), code_sha256=sha256(code)),
-        run_directory=str(directory), stdout=text,
+        qemu_entry_path=Path(qemu).name, qemu_entry_sha256=qemu_digest,
+        firmware=dict(code=code.name, code_sha256=sha256(code)),
+        run_directory=reference, stdout=text,
         artifacts={p.relative_to(directory).as_posix(): sha256(p)
                    for p in directory.rglob('*') if p.is_file() and 'esp' not in p.parts})
     save_json(directory/'result.json', report)
     save_json(build_directory/f'dispi-{case}-result.json', report)
     print(text, end='')
-    print(f'DISPI {case} raw={rc}; passed={report["passed"]}; {directory}')
+    print(f'DISPI {case} raw={rc}; passed={report["passed"]}; {reference}')
     if failure:
         print(failure)
     if sequence_error:

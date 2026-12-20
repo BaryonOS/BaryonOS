@@ -1,8 +1,11 @@
 """Host checks of the H03 DISPI runner parser and pixel oracle; no QEMU."""
+import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_dispi as dispi
@@ -29,6 +32,40 @@ def screendump(mode, width=None, height=None):
         for x in range(width):
             pixels.extend(dispi.pattern(mode, x, y))
     return b'P6\n%d %d\n255\n' % (width, height) + bytes(pixels)
+
+
+class Reporting(unittest.TestCase):
+    def test_interrupted_run_keeps_launch_paths_private_and_reports_the_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            build, runs = root/'build', root/'short'
+            loader = build/'esp/EFI/BOOT/BOOTX64.EFI'
+            loader.parent.mkdir(parents=True)
+            kernel = build/'esp/kernel.elf'
+            loader.write_bytes(b'loader')
+            kernel.write_bytes(b'kernel')
+            dispi.save_json(build/'manifest.json', dict(
+                kernel_feature='native-dispi-probe', loader_feature='desktop-mode',
+                source_sha256='fixture', kernel=dict(sha256=dispi.sha256(kernel)),
+                loader=dict(sha256=dispi.sha256(loader))))
+            qemu = root/'qemu-system-x86_64'
+            qemu.write_bytes(b'emulator')
+            with patch.object(dispi, 'source_hash', return_value='fixture'), \
+                    patch.object(dispi, 'firmware', return_value=(kernel, loader)), \
+                    patch.object(dispi, 'environment', return_value={'PATH': ''}), \
+                    patch.object(dispi.shutil, 'which', return_value=str(qemu)), \
+                    patch.object(dispi.subprocess, 'check_output', return_value='fixture'), \
+                    patch.object(dispi.subprocess, 'Popen') as launch, \
+                    patch.object(dispi, 'Qmp', side_effect=OSError(f'unavailable: {runs}/qmp.sock')):
+                launch.return_value.returncode = 1
+                report = dispi.run_dispi('positive', build_directory=build, run_root=runs)
+            self.assertFalse(report['passed'])
+            self.assertIn('unavailable', report['error'])
+            self.assertEqual(launch.call_args.args[0][0], str(qemu))
+            self.assertEqual(launch.call_args.kwargs['cwd'], runs/report['run_directory'])
+            self.assertEqual(report['command'], [qemu.name, *launch.call_args.args[0][1:]])
+            self.assertNotIn(str(root), json.dumps(report))
+            self.assertEqual(json.loads((build/'dispi-positive-result.json').read_text()), report)
 
 
 class Oracle(unittest.TestCase):
