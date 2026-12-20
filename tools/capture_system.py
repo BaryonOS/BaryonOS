@@ -201,8 +201,11 @@ def capture(destination: Path, *, network=False, tcp=False) -> Path:
         host_commands[0][-1] = "test_net_*.py"
         host_commands.insert(1, ["cargo", "+1.100.0", "test", "--locked", "-p", "capability-core"])
     for index, host in enumerate(hosts):
+        expected_command = host_commands[index]
+        # Older receipts contain the exact interpreter path. Never strip a supplied prefix.
+        portable_command = [Path(expected_command[0]).name, *expected_command[1:]]
         if (type(host.get("exit")) is not int or host["exit"] != 0
-                or host.get("command") != host_commands[index]):
+                or host.get("command") not in (expected_command, portable_command)):
             raise ValueError("failed or incomplete host check")
         for stream in ("stdout", "stderr"):
             expected = build / "logs" / f"{host_prefix}-host-{index}.{stream}.txt"

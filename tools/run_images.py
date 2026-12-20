@@ -152,8 +152,8 @@ def validate_artifacts(report: dict, frozen: str, *, qemu: str, qemu_sha256: str
     validate_manifest(manifest, frozen)
     if load_json(private_path(BUILD / "manifest.json", regular=True)) != manifest:
         raise ValueError("image result is not the current inspected build")
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
-    volume = private_path(Path(report["volume_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
+    volume = private_path(ROOT / report["volume_directory"]).resolve(strict=True)
     parent = (BUILD / "run").resolve(strict=True)
     if (run.parent != parent or volume.parent != parent or run == volume
             or re.fullmatch(r"system-normal-[0-9a-f]{32}", run.name) is None
@@ -254,7 +254,7 @@ def _run_images(case: str = CASE, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, 
     except (ValueError, KeyError, TypeError, OSError) as error:
         report.update(passed=False, image_error=f"{type(error).__name__}: {error}")
     report["status"] = "completed" if report["image_gate"] else "failed"
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
     publish_json(run / "result.json", report)
     publish_json(volume / "last-system-stage.json", report)
     publish_json(BUILD / "image-report.json", report)

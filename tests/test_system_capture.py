@@ -160,6 +160,27 @@ class SystemCaptureTests(unittest.TestCase):
             value, name = line.split("  ", 1)
             self.assertEqual(hashlib.sha256((archive / name).read_bytes()).hexdigest(), value)
 
+    def test_relative_gate_preserves_bindings_and_rejects_another_interpreter_path(self):
+        for index, report in enumerate(self.reports):
+            report["command"][0] = Path(report["command"][0]).name
+            for key in ("run_directory", "volume_directory"):
+                report[key] = Path(report[key]).relative_to(self.root).as_posix()
+            self.gate["stages"][index]["run_directory"] = report["run_directory"]
+            self.save_report(index)
+        put_json(self.volume / "last-system-stage.json", self.reports[-1])
+        self.gate["final_manifest"] = "build/manifest.json"
+        for host in self.gate["host"]:
+            for stream in ("stdout", "stderr"):
+                host[stream] = Path(host[stream]).relative_to(self.root).as_posix()
+        command = self.gate["host"][0]["command"]
+        command[0] = "other/" + Path(sys.executable).name
+        self.save_gate()
+        self.rejected()
+        command[0] = Path(sys.executable).name
+        self.save_gate()
+        archive = capture.capture(self.destination)
+        self.assertEqual((archive / "1-recover/stderr.txt").read_bytes(), b"host-only fixture\r\n")
+
     def test_identity_conflict_only_in_final_checksums_stops_publication(self):
         def inputs():
             return {p: hashlib.sha256(p.read_bytes()).digest() for p in self.build.rglob("*") if p.is_file()}

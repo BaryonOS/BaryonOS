@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 import json
 import re
 from build import build
-from common import BUILD, save_json, source_hash
+from common import ROOT, BUILD, save_json, source_hash
 from run_system import run_system
 
 FEATURE = "native-system-clock"
@@ -51,7 +50,7 @@ def run() -> dict:
         manifest = build(None, FEATURE, FEATURE)
         if source_hash() != frozen or manifest.get("kernel_feature") != FEATURE:
             raise ValueError("build source changed or did not produce the native clock profile")
-        guest, volume = run_system(
+        guest, _ = run_system(
             "normal",
             kernel_feature=FEATURE,
             rtc_base=RTC_BASE,
@@ -61,10 +60,10 @@ def run() -> dict:
             for key in ("passed", "run_directory", "raw_qemu_exit", "timed_out",
                         "kernel_feature", "manifest", "firmware_sha256")
         }
-        report["volume_directory"] = str(volume)
+        report["volume_directory"] = guest["volume_directory"]
         if not guest.get("passed"):
             raise ValueError(guest.get("error", "native system guest failed"))
-        stdout = (Path(guest["run_directory"]) / "serial.txt").read_text(encoding="utf-8")
+        stdout = (ROOT / guest["run_directory"] / "serial.txt").read_text(encoding="utf-8")
         report["observed"] = evaluate(stdout, RTC_BASE)
         report["passed"] = source_hash() == frozen
         if not report["passed"]:

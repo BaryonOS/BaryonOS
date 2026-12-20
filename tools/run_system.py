@@ -935,7 +935,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         if wake is not None:
             (run_dir / "stderr.txt").write_text(getattr(error, "partial_stderr", ""))
             save_json(run_dir / "result.json", dict(case=case, passed=False, s3_control=wake.evidence(),
-                                                    run_directory=str(run_dir),
+                                                    run_directory=rel,
                                                     error=f"{type(error).__name__}: {error}"))
             raise RuntimeError(f"{case} control failed ({run_dir}): {error}") from error
         raise
@@ -951,8 +951,9 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), source_fingerprint_version=3,
         source_sha256=frozen, kernel_feature=selected, started_utc=started,
         duration_s=duration, timeout_s=timeout, raw_qemu_exit=rc, timed_out=timed_out,
-        command=command, qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),
-        manifest=manifest, run_directory=str(run_dir), volume_directory=str(volume_dir),
+        command=[Path(qemu).name, *command[1:]],
+        qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),
+        manifest=manifest, run_directory=rel, volume_directory=volume_dir.relative_to(ROOT).as_posix(),
         before_sha256=before, after_sha256=after,
         firmware_sha256={"code": sha256(code), "vars_template": sha256(variables)},
         esp_sha256={p.relative_to(run_dir).as_posix(): sha256(p)

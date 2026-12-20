@@ -171,8 +171,8 @@ def validate_artifacts(report: dict, frozen: str, case: str, *, qemu: str,
     validate_manifest(manifest, frozen, case)
     if load_json(private_path(BUILD / "manifest.json", regular=True)) != manifest:
         raise ValueError("RANDOM result is not the current inspected build")
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
-    volume = private_path(Path(report["volume_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
+    volume = private_path(ROOT / report["volume_directory"]).resolve(strict=True)
     parent = (BUILD / "run").resolve(strict=True)
     if run.parent != parent or volume.parent != parent or run == volume:
         raise ValueError("RANDOM artifacts escaped separate generated directories")
@@ -270,7 +270,7 @@ def _run_random(case: str, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, Path]:
     except (ValueError, KeyError, TypeError, OSError) as error:
         report.update(passed=False, random_error=f"{type(error).__name__}: {error}")
     report["status"] = "completed" if report["random_gate"] else "failed"
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
     publish_json(run / "result.json", report)
     publish_json(volume / "last-system-stage.json", report)
     publish_json(BUILD / "random-report.json", report)

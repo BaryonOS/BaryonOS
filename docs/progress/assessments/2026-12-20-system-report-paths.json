@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "d6cc38833c3e0600d1420efba0bb43fd11d0b880",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-system",
+  "task": "Use checkout-relative system, network and TCP evidence paths (#713)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The system, network and TCP gates passed with an alternate in-checkout build directory. Each normal and recovery guest returned 33. The capture checks covered 13, 17 and 21 checksums. Private compiler logs still require publication filtering. No product acceptance or hardware result is claimed."
+}
