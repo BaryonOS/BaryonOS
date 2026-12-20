@@ -2451,7 +2451,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         } else if entry.is_some() {
             c.text(p.x + 12 * s, p.y + 16 * s, self.heading(), title, pal.text);
-            c.text(p.x + 12 * s, p.y + 62 * s, self.detail(), body, pal.muted);
+            entry_label(
+                c,
+                p.x + 12 * s,
+                p.y + 62 * s,
+                self.detail(),
+                body,
+                pal.muted,
+                p.width - 24 * scale,
+            );
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
             c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
@@ -2553,6 +2561,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             let available = b.width.saturating_sub(72 * scale);
+            if self.page == Page::Users {
+                entry_label(
+                    c,
+                    b.x + 44 * s,
+                    b.y + 12 * s,
+                    control.label,
+                    body,
+                    pal.text,
+                    available,
+                );
+                continue;
+            }
             let secret = self.secret_len(control.action);
             if secret > 0 {
                 // Masked entry: one dot per byte, clipped to the field.
@@ -2794,6 +2814,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         );
     }
 }
+/// Elide only the painted name. Selection and SEM1 retain the complete profile.
+fn entry_label(c: &mut Canvas<'_>, x: i32, y: i32, label: &str, font: Font, ink: u32, width: u32) {
+    if !c.bounds().intersects(Rect::new(x, y, width, font.height())) {
+        return;
+    }
+    let limit = width * 64;
+    let suffix = font.advance_64('…');
+    let mut advance = 0;
+    let mut end = 0;
+    for (offset, ch) in label.char_indices() {
+        advance += font.advance_64(ch);
+        if advance > limit {
+            let prefix = &label[..end];
+            c.text(x, y, prefix, font, ink);
+            c.text(x + font.measure(prefix) as i32, y, "…", font, ink);
+            return;
+        }
+        if advance + suffix <= limit {
+            end = offset + ch.len_utf8();
+        }
+    }
+    c.text(x, y, label, font, ink);
+}
+
 /// Orbital G7. The keycap is an action hint within the row's single hit target.
 pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32, pal: Palette) {
     c.rounded_rect(row, 12 * scale, pal.accent_soft);

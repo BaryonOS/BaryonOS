@@ -343,6 +343,48 @@ fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
 }
 
 #[test]
+fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
+    use nieuw_os_window_session::{
+        session::{AccountId, UnavailableBroker},
+        shell::{LocalProfile, Shell, UnavailableEnrolment},
+    };
+    const ACCOUNTS: [LocalProfile; 1] = [LocalProfile {
+        id: AccountId::new(2).unwrap(),
+        name: "WẀWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    }];
+    let pixels = backing();
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell =
+            Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &ACCOUNTS);
+        scene.shell.lock();
+        let lock = reference(&scene, &pixels);
+        scene.shell.open(Page::Users);
+        let mut users = reference(&scene, &pixels);
+        let row = scene.shell.controls(w, h, s)[1].unwrap();
+        assert_eq!(row.label, ACCOUNTS[0].name);
+        let b = row.bounds;
+        for y in b.y as u32..b.y as u32 + b.height {
+            let from = (y * w + b.x as u32 + b.width + 6 * s) as usize;
+            let to = ((y + 1) * w) as usize;
+            assert!(
+                users[from..to] == lock[from..to],
+                "label exceeded row at {y}"
+            );
+        }
+        let panel = scene.shell.panel(w, h, s);
+        let point = (b.x as u32 + s, b.y as u32 + s);
+        scene.shell.mouse(point, true, true, w, h, s);
+        scene.shell.mouse(point, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Auth);
+        let mut damage = Damage::new(w, h).unwrap();
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        repaint(&scene, &pixels, &mut damage, &mut users);
+        assert_screen(&users, &reference(&scene, &pixels), "profile to sign-in");
+    }
+}
+
+#[test]
 fn lock_clock_updates_both_status_and_large_clock_without_a_page_change() {
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
