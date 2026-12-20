@@ -109,11 +109,15 @@ class FailedSetup(unittest.TestCase):
             build = Path(directory)
             path = build / "image-viewer-report.json"
             path.write_text(json.dumps({"passed": True, "source_commit": "old"}))
-            with patch.object(runner, "BUILD", build), patch.object(runner, "_run", side_effect=ValueError("bad manifest")):
+            error = ValueError(f"bad manifest: {build / 'manifest.json'}")
+            with patch.object(runner, "BUILD", build), patch.object(runner, "_run", side_effect=error):
                 report = runner.run(timeout=30, bios_rom=build / "bios", vga_rom=build / "vga")
             self.assertFalse(report["passed"])
             self.assertEqual(json.loads(path.read_text()), report)
             self.assertNotIn("source_commit", report)
+            self.assertNotIn(str(runner.ROOT), report["error"])
+            self.assertIn("bad manifest", report["error"])
+            self.assertIn("manifest.json", report["error"])
 
 
 if __name__ == "__main__":

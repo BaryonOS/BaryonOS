@@ -23,6 +23,7 @@ import uuid
 
 from common import BUILD, ROOT, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
+from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 from run_window_session import CALCULATOR_BODY, InputTimedQmp, crop, numbers, serial, snapshots
@@ -186,8 +187,9 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                   kernel_feature=FEATURE, escape=escape, recovery_after_close=recovery_after_close,
                   app=app["name"], app_sha256=app["sha256"],
                   readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
-                  body=list(CALCULATOR_BODY), oracle_sha256=sha256(FIXTURE), run_directory=str(directory),
-                  command=command, qemu_sha256=sha256(qemu),
+                  body=list(CALCULATOR_BODY), oracle_sha256=sha256(FIXTURE),
+                  run_directory=build_reference(directory, BUILD),
+                  command=[qemu.name, *command[1:]], qemu_sha256=sha256(qemu),
                   scope="Embedded fixture decoded and drawn by the ring-3 viewer in the calculator app slot; "
                         "no portal/object READ, storage, input-behaviour, recovery or accessibility claim.")
     if recovery_after_close:
@@ -218,7 +220,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
             def shot(name):
                 path = directory / (name + ".ppm")
                 path.unlink(missing_ok=True)
-                control.command("screendump", {"filename": str(path)})
+                control.command("screendump", {"filename": path.name})
                 return path, private_path(path, regular=True).read_bytes()
 
             while True:
@@ -227,7 +229,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                 comp = snapshots(raw, "COMPOSITOR")
                 if views and comp and views[-1]["FRAMES"] >= 1 and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
                     path = directory / "viewer.ppm"
-                    control.command("screendump", {"filename": str(path)})
+                    control.command("screendump", {"filename": path.name})
                     image = private_path(path, regular=True).read_bytes()
                     if crop(image, CALCULATOR_BODY) == oracle:
                         report.update(app_snapshot=views[-1], compositor_snapshot=comp[-1],
@@ -273,7 +275,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                 path = directory / "escaped.ppm"
                 while True:
                     path.unlink(missing_ok=True)
-                    control.command("screendump", {"filename": str(path)})
+                    control.command("screendump", {"filename": path.name})
                     if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) != oracle:
                         break
                     if process.poll() is not None or time.monotonic() >= deadline:
@@ -331,7 +333,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
             report.update(passed=True, markers=[m.decode() for m in END.split()],
                           serial_sha256=sha256(directory / "serial.txt"))
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, build=BUILD)
     finally:
         if process is not None and process.poll() is None:
             try:
@@ -361,7 +363,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
     except Exception as error:
         report = {"schema_version": 1, "passed": False, "smoke": True,
                   "raw_qemu_exit": None, "stage": "setup-or-reporting",
-                  "error": f"{type(error).__name__}: {error}"}
+                  "error": report_error(error, build=BUILD)}
         publish_json(BUILD / "image-viewer-report.json", report)
         print(json.dumps(report), flush=True)
         return report
