@@ -1143,7 +1143,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let frame = Frame::new(ui.view());
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 10 + volume_core::PER_DOMAIN);
+        assert_eq!(count, 11 + volume_core::PER_DOMAIN);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1162,7 +1162,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert!(short.iter().all(|node| node.id == SemanticId::Empty));
     }
 
-    // Six visible entries, pagination, search, filter, View versions and
+    // Six visible entries, pagination, search, filter, View versions, Open and
     // Recently deleted. Short output remains untouched on failure.
     ui.resize(Viewport::new(800, 600, Scale::Percent100, 3).unwrap())
         .unwrap();
@@ -1171,7 +1171,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert_eq!(frame.layout().list_rows(), 6);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 18);
+        assert_eq!(count, 19);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1184,6 +1184,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
             SemanticId::PreviousPage,
             SemanticId::NextPage,
             SemanticId::History,
+            SemanticId::OpenDocument,
             SemanticId::Status,
         ] {
             assert!(nodes[..count].iter().any(|node| node.id == id));
@@ -1857,14 +1858,21 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         assert!(!bytes[..len].windows(12).any(|s| s == b"private body"));
         let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
         let count = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
-        let versions = nodes[..count]
-            .iter()
-            .find(|n| n.id == sem1::id(SemanticId::History));
-        assert_eq!(versions.is_some(), expected.is_some());
-        if let Some(action) = versions {
-            assert_eq!(action.role, sem::Role::Button);
-            assert!(action.actions.contains(Actions::ACTIVATE));
-            assert!(!action.actions.contains(Actions::SET_VALUE));
+        for (id, label) in [
+            (SemanticId::History, UI.fs_view_versions),
+            (SemanticId::OpenDocument, UI.open_action),
+        ] {
+            let mut matching = nodes[..count].iter().filter(|n| n.id == sem1::id(id));
+            let action = matching.next();
+            assert_eq!(action.is_some(), expected.is_some());
+            assert!(matching.next().is_none());
+            if let Some(action) = action {
+                assert_eq!(action.role, sem::Role::Button);
+                assert_eq!(action.label, label);
+                assert!(action.states.contains(States::ENABLED));
+                assert_eq!(action.actions, Actions::ACTIVATE);
+                assert_eq!(action.value, None);
+            }
         }
         let mut details = nodes[..count]
             .iter()
@@ -2152,6 +2160,154 @@ fn files_versions_paints_and_hits_the_advertised_button_impl() {
 scenario!(
     files_versions_paints_and_hits_the_advertised_button,
     files_versions_paints_and_hits_the_advertised_button_impl
+);
+
+fn files_open_uses_the_selected_revision_and_keeps_editor_rights_impl() {
+    use nieuw_os_materiaal::sem1;
+    use ui_core::semantics as sem;
+    assert_eq!(ENGLISH.open_action, "Open");
+    assert_eq!(DUTCH.open_action, "Openen");
+    let id = SemanticId::OpenDocument;
+    assert_eq!(sem1::id(id), 41 << 24);
+    for (mode, scale) in [
+        (EditMode::ReadWrite, Scale::Percent100),
+        (EditMode::ReadWrite, Scale::Percent200),
+        (EditMode::ReadOnly, Scale::Percent100),
+        (EditMode::ReadOnly, Scale::Percent200),
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"First");
+        host.borrow_mut().seed(1, b"Second");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            mode,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let f = scale.factor();
+        ui.resize(Viewport::new(880 * f, 510 * f, scale, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        let old = ui.view().generation;
+        let mut sequence = 0;
+        for _ in 0..if mode == EditMode::ReadWrite { 7 } else { 6 } {
+            sequence += 1;
+            ui.deliver(envelope(sequence, 1, key(PhysicalKey::Tab)))
+                .unwrap();
+        }
+        assert_eq!(ui.view().focus, Focus::FileOpen(1));
+        let mut bytes = vec![0; sem::MAX_SNAPSHOT_BYTES];
+        let len = sem1::encode(ui.view(), &mut bytes).unwrap();
+        let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
+        let count = sem::decode(&bytes[..len], sem1::surface(&ui.view()), &mut nodes).unwrap();
+        let node = |id| {
+            nodes[..count]
+                .iter()
+                .find(|n| n.id == sem1::id(id))
+                .unwrap()
+        };
+        let r = node(id).bounds;
+        let versions = node(SemanticId::History).bounds;
+        assert_eq!(r.x, versions.x);
+        assert_eq!(r.y, versions.y + versions.height + 10 * f);
+        assert_eq!((r.width, r.height), (118 * f, 32 * f));
+        assert!(node(id).states.contains(sem::States::FOCUSED));
+        assert_eq!(node(id).actions, sem::Actions::ACTIVATE);
+        assert!(node(SemanticId::Object(1)).value.is_some());
+        host.borrow_mut().requests.clear();
+        for contrast in [false, true] {
+            ui.set_high_contrast(contrast).unwrap();
+            let frame = Frame::new(ui.view());
+            let mut tile = [0; TILE_PIXELS];
+            frame
+                .render_tile(r.x + r.width / 2, r.y + 14 * f, &mut tile)
+                .unwrap();
+            assert!(
+                tile.iter().any(|pixel| pixel >> 16 > 160),
+                "missing Open ink"
+            );
+        }
+        assert_eq!(ui.activate_semantic(id, old), Err(Error::StaleInput));
+        assert!(host.borrow().requests.is_empty());
+        host.borrow_mut().seed(1, b"Replacement");
+        assert_eq!(
+            ui.activate_semantic(id, ui.view().generation),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert_eq!(host.borrow().requests.len(), 1);
+        assert_eq!(host.borrow().requests[0].operation, wire::STAT);
+        assert_eq!(ui.view().focus, Focus::Refresh);
+        assert_eq!(
+            ui.activate_semantic(id, ui.view().generation),
+            Err(Error::InvalidInput)
+        );
+        ui.refresh().unwrap();
+        for _ in 0..6 {
+            sequence += 1;
+            ui.deliver(envelope(sequence, 1, key(PhysicalKey::Tab)))
+                .unwrap();
+        }
+        host.borrow_mut().requests.clear();
+        let generation = ui.view().generation;
+        if mode == EditMode::ReadOnly {
+            assert_eq!(ui.view().focus, Focus::FileOpen(1));
+            ui.deliver(envelope(sequence + 1, 1, key(PhysicalKey::Enter)))
+                .unwrap();
+        } else {
+            let mut mouse = Ps2Mouse::new();
+            for flags in [0x09, 0x08] {
+                mouse.feed(flags).unwrap();
+                mouse.feed(0).unwrap();
+                let input = mouse.feed(0).unwrap().unwrap();
+                sequence += 1;
+                ui.deliver(envelope(
+                    sequence,
+                    1,
+                    Event::Mouse {
+                        input,
+                        x: r.x + r.width / 2,
+                        y: r.y + r.height / 2,
+                    },
+                ))
+                .unwrap();
+                if flags == 0x09 {
+                    assert_eq!(ui.view().focus, Focus::FileOpen(1));
+                    assert!(host.borrow().requests.is_empty());
+                }
+            }
+        }
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().focus, Focus::Document);
+        assert_eq!(ui.view().contents, Some("Replacement"));
+        assert_eq!(ui.view().revision, 2);
+        assert!(!ui.document().is_dirty());
+        if mode == EditMode::ReadOnly {
+            assert!(ui.insert("Edit ").is_err());
+            assert_eq!(ui.view().contents, Some("Replacement"));
+        } else {
+            ui.insert("Edit ").unwrap();
+            assert_eq!(ui.activate_semantic(id, generation), Err(Error::StaleInput));
+            assert_eq!(
+                ui.activate_semantic(id, ui.view().generation),
+                Err(Error::InvalidInput)
+            );
+            assert_eq!(ui.view().contents, Some("Edit Replacement"));
+            assert!(ui.document().is_dirty());
+        }
+        assert!(host
+            .borrow()
+            .requests
+            .iter()
+            .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+    }
+}
+scenario!(
+    files_open_uses_the_selected_revision_and_keeps_editor_rights,
+    files_open_uses_the_selected_revision_and_keeps_editor_rights_impl
 );
 
 fn narrow_list_pointer_paging_reaches_real_objects_in_both_directions_impl() {

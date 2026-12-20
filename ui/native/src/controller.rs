@@ -55,6 +55,7 @@ pub enum Focus {
     Next,
     Object(usize),
     FileVersions(usize),
+    FileOpen(usize),
     Back,
     Document,
     Save,
@@ -393,7 +394,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             None
         };
-        if matches!(self.focus, Focus::FileVersions(_)) && self.workspace.file_detail.is_none() {
+        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
+            && self.workspace.file_detail.is_none()
+        {
             self.focus = Focus::Refresh;
             self.pressed = None;
         }
@@ -703,7 +706,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn refresh(&mut self) -> Result<(), Error> {
         self.pressed = None;
-        if matches!(self.focus, Focus::FileVersions(_)) {
+        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_)) {
             // A refreshed slot may refer to a different object or revision.
             self.focus = Focus::Refresh;
         }
@@ -1514,11 +1517,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             SemanticId::CollectionFilter => Focus::Filter,
             SemanticId::Rename => Focus::Rename,
             SemanticId::Organize => Focus::Organize,
-            SemanticId::History if self.screen == Screen::Material => {
-                Layout::new(self.viewport)
-                    .file_versions(self.view())
-                    .ok_or(Error::InvalidInput)?
-                    .focus
+            SemanticId::History | SemanticId::OpenDocument if self.screen == Screen::Material => {
+                let [versions, open] = Layout::new(self.viewport)
+                    .file_actions(self.view())
+                    .ok_or(Error::InvalidInput)?;
+                if id == SemanticId::OpenDocument {
+                    open.focus
+                } else {
+                    versions.focus
+                }
             }
             SemanticId::History => Focus::History,
             SemanticId::FormInput => Focus::FormInput,
@@ -1572,6 +1579,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => SemanticId::Rename,
             Focus::Organize => SemanticId::Organize,
             Focus::History | Focus::FileVersions(_) => SemanticId::History,
+            Focus::FileOpen(_) => SemanticId::OpenDocument,
             Focus::FormInput => SemanticId::FormInput,
             Focus::FormConfirm => SemanticId::FormConfirm,
             Focus::FormCancel => SemanticId::FormCancel,
@@ -1820,7 +1828,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => self.begin_rename(),
             Focus::Organize => self.begin_organize(),
             Focus::History => self.begin_history(),
-            Focus::FileVersions(index) => {
+            Focus::FileVersions(index) | Focus::FileOpen(index) => {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
@@ -1828,7 +1836,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .open_listed(&entry)
                     .map_err(|e| self.failed(Error::Storage(e)))?;
                 self.finish_open(Some(entry.revision))?;
-                self.show_history()
+                if matches!(focus, Focus::FileVersions(_)) {
+                    self.show_history()?;
+                }
+                Ok(())
             }
             Focus::FormInput => {
                 self.focus = Focus::FormInput;
@@ -2390,11 +2401,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 choices[prefix + 1] = Focus::Search;
                 choices[prefix + 2] = Focus::Filter;
                 prefix += 3;
-                let versions = Layout::new(self.viewport).file_versions(self.view());
+                let actions = Layout::new(self.viewport).file_actions(self.view());
                 for i in 0..self.object_count {
                     choices[prefix] = Focus::Object(i);
                     prefix += 1;
-                    if let Some(action) = versions.filter(|a| a.after == i) {
+                    for action in actions.iter().flatten().filter(|a| a.after == i) {
                         choices[prefix] = action.focus;
                         prefix += 1;
                     }
@@ -2645,8 +2656,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && m.alt() && !m.control() && !m.super_key() {
-                if let Some(action) = Layout::new(self.viewport).file_versions(self.view()) {
-                    return self.activate_focus_semantically(action.focus);
+                if let Some([versions, _]) = Layout::new(self.viewport).file_actions(self.view()) {
+                    return self.activate_focus_semantically(versions.focus);
                 }
             }
             if let Focus::Object(index) = self.focus {
@@ -2975,7 +2986,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match self.screen {
             Screen::Material => {
-                if let Some(action) = layout.file_versions(self.view()) {
+                for action in layout.file_actions(self.view()).iter().flatten() {
                     if action.bounds.contains(x, y) {
                         return Some(action.focus);
                     }
