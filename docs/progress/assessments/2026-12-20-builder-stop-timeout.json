@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "1275c8e5e6cc6a6d3c660f8e132fc417607d9d9d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/bounded-app-stop",
+  "task": "Cancel power requests when a session app does not exit within its response budget",
+  "criteria": [
+    "H05",
+    "U05",
+    "R01"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S04. The packaged native-window-session-net guest retained storage refusal and manual retry, clean S5 and guest restart into a second desktop. Only an isolated diagnostic build dropped one Files stop request. It showed the timeout, returned to the editor, saved revision 3 and reached S5 on a new request. See docs/implementation/NATIVE-MATERIAAL.md. Permanently stalled clients, late storage failure, physical power and human evidence remain open. No criterion or release status change."
+}

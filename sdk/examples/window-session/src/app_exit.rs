@@ -120,7 +120,7 @@ pub fn kind(status: ProcessStatus) -> Option<u8> {
 pub enum Stop {
     /// Send stop request `[5]` to this app.
     Ask(usize),
-    /// The asked app has neither acknowledged nor ended yet.
+    /// The requested app is still running within the response budget.
     Wait,
     /// Cancel an expired power request.
     Refuse,
