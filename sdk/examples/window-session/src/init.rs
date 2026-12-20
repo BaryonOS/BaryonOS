@@ -190,6 +190,7 @@ fn run() -> ! {
     let mut recovery: Option<Recovery> = None;
     let mut rebound = 0u8;
     let mut stopping = false;
+    let mut refusal_pending = false;
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -309,6 +310,7 @@ fn run() -> ! {
                     (Some(i), op @ (9 | 10))
                         if i == boot.app_count && running && !recovering && !stopping =>
                     {
+                        refusal_pending = false;
                         restart = op == 10;
                         stopping = true;
                         asked = 0;
@@ -346,6 +348,11 @@ fn run() -> ! {
         if running && !recovering && !stopping {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
                 ProcessStatus::Running => {
+                    // A full queue must not lose the notice. Retry only the
+                    // notification, once per pass, for this compositor.
+                    if refusal_pending && send_once(boot.comp, &[app_exit::STOP_REFUSED]) {
+                        refusal_pending = false;
+                    }
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -355,6 +362,7 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
+                    refusal_pending = false;
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -469,7 +477,7 @@ fn run() -> ! {
                     stopping = false;
                     restart = false;
                     support::put(496, 1);
-                    let _ = try_send(boot.comp, &[app_exit::STOP_REFUSED]);
+                    refusal_pending = true;
                 }
                 Stop::Ask(_) | Stop::Wait => {}
                 Stop::Done => {
