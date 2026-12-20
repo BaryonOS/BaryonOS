@@ -244,7 +244,9 @@ catalog! {
     lock_welcome: "Welcome", "Welkom";
     clock_utc: "System time · UTC", "Systeemtijd · UTC";
     clock_missing: "Date and time not available yet", "Datum en tijd nog niet beschikbaar";
-    lock_caption: "A place for your work.", "Je werk heeft een eigen plek.";
+    locked: "Locked", "Vergrendeld";
+    long_weekdays: "Monday Tuesday Wednesday Thursday Friday Saturday Sunday", "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag";
+    long_months: "January February March April May June July August September October November December", "januari februari maart april mei juni juli augustus september oktober november december";
     select_user: "Who is signing in?", "Wie meldt zich aan?";
     sign_in: "Sign in", "Aanmelden";
     session: "Session", "Sessie";

@@ -285,6 +285,37 @@ fn blocked_page_changes_reduce_tiles_but_desktop_and_visibility_changes_are_full
 }
 
 #[test]
+fn lock_action_tracks_the_clock_column_and_cannot_reveal_app_pixels() {
+    let a = backing();
+    let b = vec![0; MAX_PIXELS];
+    for (w, h, scale, left) in [(800, 500, 1, 54), (1440, 900, 1, 156), (1920, 1080, 2, 208)] {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        scene.shell.lock();
+        scene.shell.set_clock(Some(951_825_600));
+        let button = scene.shell.controls(w, h, scale)[0].unwrap().bounds;
+        assert_eq!(button.x, left);
+        assert!(button.width >= 110 * scale && button.width < 200 * scale);
+        assert_eq!(button.height, 44 * scale);
+        let frame = reference(&scene, &a);
+        assert_screen(&frame, &reference(&scene, &b), "locked backing");
+        assert!(scene.shell.set_clock(None));
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.mark_clock_damage(&mut damage);
+        let mut updated = frame.clone();
+        repaint(&scene, &a, &mut damage, &mut updated);
+        assert_screen(&updated, &reference(&scene, &a), "lost RTC");
+        let changed_rows = frame
+            .chunks_exact(w as usize)
+            .zip(updated.chunks_exact(w as usize))
+            .skip((44 * scale) as usize)
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(changed_rows > (56 * scale) as usize);
+        assert_eq!(scene.shell.controls(w, h, scale)[0].unwrap().bounds, button);
+    }
+}
+
+#[test]
 fn lock_clock_updates_both_status_and_large_clock_without_a_page_change() {
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();

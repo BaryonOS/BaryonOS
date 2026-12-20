@@ -395,6 +395,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     clock_valid: bool,
     date: [u8; 10],
     orbit_date: TextBuf<16>,
+    lock_date: TextBuf<40>,
     super_chord: bool,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
@@ -455,6 +456,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             clock_valid: false,
             date: *b"----------",
             orbit_date: TextBuf::new(),
+            lock_date: TextBuf::new(),
             super_chord: false,
             name: TextBuf::new(),
             secret: TextBuf::new(),
@@ -1129,8 +1131,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     day,
                     word_at(UI.short_months, (month - 1) as usize)
                 );
+                self.lock_date.clear();
+                let _ = write!(
+                    self.lock_date,
+                    "{}, {} {}",
+                    word_at(UI.long_weekdays, weekday),
+                    day,
+                    word_at(UI.long_months, (month - 1) as usize)
+                );
             }
         } else {
+            self.lock_date.clear();
             self.orbit_date.clear();
         }
         let changed = self.clock != text || self.date != date || self.clock_valid != unix.is_some();
@@ -1374,7 +1385,45 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn users_back_y(&self) -> i32 {
         128 + 56 * (self.user_rows() as i32 + 1)
     }
+    fn lock_font(width: u32, height: u32, scale: u32) -> Font {
+        let w = width / scale;
+        let em = if height / scale <= 540 {
+            64 * scale
+        } else if w <= 850 {
+            (width * 16 / 100).clamp(80 * scale, 128 * scale)
+        } else {
+            ((width * 116 + 500) / 1000)
+                .min(height / 5)
+                .clamp(72 * scale, 192 * scale)
+        };
+        Font::clock(em)
+    }
+
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if self.page == Page::Lock {
+            let (w, h) = (width / scale, height / scale);
+            let inset = (38 * w).clamp(20_000, 72_000)
+                + if w <= 850 {
+                    30 * w
+                } else {
+                    (70 * w).min(144_000)
+                };
+            let left = (inset + 500) / 1000;
+            let block = Self::lock_font(width, height, scale).height()
+                + if h <= 540 { 147 } else { 185 } * scale;
+            let lift = if w >= 1000 && h >= 640 {
+                height * 15 / 1000
+            } else {
+                0
+            };
+            // Include the clock overhang and focus outline in minute damage.
+            return Rect::new(
+                ((left - 12) * scale) as i32,
+                ((height - block) / 2 - lift - 8 * scale) as i32,
+                600 * scale,
+                block + 32 * scale,
+            );
+        }
         if self.page == Page::Settings {
             let w = (width / scale).min(settings::WIDTH);
             let available = (height / scale).saturating_sub(44);
@@ -1470,7 +1519,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             });
         };
         match self.page {
-            Page::Lock => add(0, (p.height / scale) as i32 - 68, UI.sign_in, Icon::User, 1),
+            Page::Lock => {
+                let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                out[0] = Some(Control {
+                    bounds: Rect::new(
+                        p.x + 12 * s,
+                        p.y + p.height as i32 - 68 * s,
+                        (font.measure(UI.sign_in) + 65 * scale).max(112 * scale),
+                        44 * scale,
+                    ),
+                    label: UI.sign_in,
+                    icon: Icon::ChevronRight,
+                    action: 1,
+                });
+            }
             Page::Users => {
                 add(0, 112, UI.guest_entry, Icon::User, 2);
                 if self.accounts.is_empty() {
@@ -2206,6 +2268,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+        if self.page == Page::Lock {
+            self.draw_lock(c, width, height, scale, pal);
+        }
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
         c.text(24 * s, 12 * s, UI.product, bold, pal.text);
         c.text(
@@ -2260,6 +2325,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // Opaque trusted layer is painted after all app pixels; apps never
         // receive its hit targets, labels, badge or input queue.
+        if self.page == Page::Lock {
+            self.draw_footer(c, self.panel(width, height, scale), height, scale, k);
+            return;
+        }
         c.fill_rect(
             Rect::new(0, 44 * s, width, height - 44 * scale),
             pal.desktop_start,
@@ -2278,38 +2347,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
-        if self.page == Page::Lock {
-            let clock = Font::display(scale == 2);
-            let text = if self.clock_valid {
-                self.clock()
-            } else {
-                UI.lock_welcome
-            };
-            let clock_y = p.y + 40 * s;
-            let date_y = clock_y + clock.height() as i32 + 16 * s;
-            c.text(p.x + 28 * s, clock_y, text, clock, pal.text);
-            c.text(
-                p.x + 28 * s,
-                date_y + 30 * s,
-                if self.clock_valid {
-                    UI.clock_utc
-                } else {
-                    UI.clock_missing
-                },
-                body,
-                pal.muted,
-            );
-            if self.clock_valid {
-                c.text(p.x + 28 * s, date_y, self.date(), body, pal.muted);
-            }
-            c.text(
-                p.x + 28 * s,
-                date_y + 74 * s,
-                UI.lock_caption,
-                title,
-                pal.text,
-            );
-        } else if matches!(self.page, Page::Launcher | Page::Search) {
+        if matches!(self.page, Page::Launcher | Page::Search) {
             // Opaque Orbital material keeps the app framebuffer out of the
             // trusted layer. The preview uses manifest metadata only.
             c.rounded_rect(p, 24 * scale, pal.surface);
@@ -2510,6 +2548,153 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
             }
         }
+        self.draw_footer(c, p, height, scale, k);
+    }
+
+    fn draw_lock(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, pal: Palette) {
+        use nieuw_os_graphics::{blend, theme::wallpaper};
+        let (wash, bright, tone, signal, on, edge) = match self.settings.theme() {
+            settings::Theme::Dark => {
+                use dark::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+            settings::Theme::Light => {
+                use light::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+            settings::Theme::Contrast => {
+                use contrast::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+        };
+        // Rebuild only from compositor-owned pixels. Never sample the scene or Frost.
+        wallpaper(c, Rect::new(0, 0, width, height), pal);
+        let clip = c.bounds();
+        let end = (width * 66 / 100) as i32;
+        for x in clip.x.max(0)..(clip.x + clip.width as i32).min(end) {
+            let alpha = (135 * (end - x) / end) as u8;
+            for y in clip.y..clip.y + clip.height as i32 {
+                c.blend_pixel(x, y, wash, alpha);
+            }
+        }
+        let p = self.panel(width, height, scale);
+        if !p.intersects(clip) {
+            return;
+        }
+        let s = scale as i32;
+        let x = p.x + 12 * s;
+        let y = p.y + 8 * s;
+        let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let clock = Self::lock_font(width, height, scale);
+        c.icon(
+            Rect::new(x, y + 2 * s, 17 * scale, 17 * scale),
+            Icon::Lock,
+            tone,
+            scale,
+        );
+        c.text(x + 25 * s, y, UI.locked, body, tone);
+        let top = y + 34 * s;
+        if self.clock_valid {
+            c.text(
+                x - (clock.em() * 43 / 1000) as i32,
+                top,
+                self.clock(),
+                clock,
+                bright,
+            );
+        } else {
+            c.text(x, top, UI.lock_welcome, Font::display(scale == 2), bright);
+        }
+        let date_y = top + clock.height() as i32 + 11 * s;
+        let date = Font::new(Size::Title, Weight::Regular, scale == 2);
+        if self.clock_valid {
+            c.text(x, date_y, self.lock_date.as_str(), date, bright);
+            c.text(
+                x + (date.measure(self.lock_date.as_str()) + 16 * scale) as i32,
+                date_y + 5 * s,
+                UI.clock_utc,
+                Font::new(Size::Small, Weight::Regular, scale == 2),
+                tone,
+            );
+        } else {
+            c.text(x, date_y, UI.clock_missing, body, tone);
+        }
+        if clip.y + clip.height as i32 <= p.y + p.height as i32 - 92 * s {
+            return;
+        }
+        let Some(control) = self.controls(width, height, scale)[0] else {
+            return;
+        };
+        let b = control.bounds;
+        let line_y = b.y
+            - if height / scale <= 540 {
+                13 * s
+            } else {
+                24 * s
+            };
+        if clip.y <= line_y + s && clip.y + clip.height as i32 > line_y {
+            for dx in (clip.x - x).max(0)..(clip.x + clip.width as i32 - x).min(352 * s) {
+                let t = dx * 1000 / (352 * s);
+                let a = (t * 255 / 520).min(255) as u8;
+                let coverage = if t < 520 {
+                    255 - a as u32 + (edge >> 24) * a as u32 / 255
+                } else {
+                    (edge >> 24) * (1000 - t) as u32 / 480
+                };
+                let ink = blend(edge, signal, a);
+                for dy in 0..s {
+                    c.blend_pixel(x + dx, line_y + dy, ink, coverage as u8);
+                }
+            }
+        }
+        c.rounded_rect(b, 12 * scale, signal);
+        let focus = Rect::new(
+            b.x - 5 * s,
+            b.y - 5 * s,
+            b.width + 10 * scale,
+            b.height + 10 * scale,
+        );
+        c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
+        let start = x + ((b.width - body.measure(control.label) - 27 * scale) / 2) as i32;
+        c.text(start, b.y + 12 * s, control.label, body, on);
+        c.icon(
+            Rect::new(
+                start + body.measure(control.label) as i32 + 9 * s,
+                b.y + 13 * s,
+                18 * scale,
+                18 * scale,
+            ),
+            control.icon,
+            on,
+            scale,
+        );
+    }
+
+    fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
+        let s = scale as i32;
+        let pal = k.palette;
+        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         if !self.notice().is_empty() {
             c.text(
                 p.x + 28 * s,
