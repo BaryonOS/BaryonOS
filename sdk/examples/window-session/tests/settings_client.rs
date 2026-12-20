@@ -1130,7 +1130,7 @@ fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
     assert_eq!(shell.notice(), UI.settings_reset);
     shell.lock();
     shell.open(Page::Settings);
-    click(&mut shell, settings::CATEGORIES[8].0);
+    click(&mut shell, UI.accessibility);
     click(&mut shell, UI.reset_settings);
     assert!(shell.take_settings_request().is_none());
     assert_eq!(shell.notice(), UI.settings_already_default);
@@ -1184,9 +1184,10 @@ fn reset_during_an_edit_is_refused_and_cannot_create_a_noop_undo() {
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
     click(&mut shell, UI.reset_settings);
-    if let Some(set) = shell.take_settings_request() {
-        assert!(deliver(&mut shell, &set, COMMITTED, defaults));
-    }
+    // A refused edit still needs a confirmed write, even at the stored defaults.
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, defaults));
+    assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
     assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
     assert!(!shell
         .controls(D.0, D.1, D.2)
