@@ -387,12 +387,16 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
         ):
             if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
-        for region, x0, y0, x1, y1 in (
-            ("Files heading", 58, 174, 108, 199),
-            ("Calculator keys", 955, 380, 1215, 525),
+        # Require text and its own background in the same region. A stale
+        # dark tile or an unpainted area must not count as text.
+        for region, x0, y0, x1, y1, ink, background in (
+            ("Files heading", 58, 174, 108, 199, b"\x15\x1d\x31", b"\xff\xfd\xf9"),
+            ("Calculator keys", 955, 380, 1215, 525, b"\x11\x17\x26", b"\xfb\xfc\xfe"),
         ):
-            if sum(sum(pixel(x, y)) < 300 for y in range(y0, y1) for x in range(x0, x1)) < 40:
-                raise ValueError(f"Product {region} has no dark ink in the restored light theme")
+            counts = Counter(pixel(x, y) for y in range(y0, y1) for x in range(x0, x1))
+            if (counts[ink] < 40 or counts[background] * 10 < counts.total()
+                    or counts.keys() & (SYSTEM_DARK_SURFACES | {b"\0\0\0", b"\x22\x26\x3a"})):
+                raise ValueError(f"Product {region} has not painted the restored light theme")
         result["light_shell_observed"] = True
         result["light_apps_observed"] = True
 

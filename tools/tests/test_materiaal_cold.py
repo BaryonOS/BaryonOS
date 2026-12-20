@@ -845,13 +845,20 @@ class ProductBundleTests(unittest.TestCase):
                     fill(0, 682, 1280, 38, b"\xff\xff\xff")
                 if not settings.get("stale_files"):
                     fill(620, 550, 64, 8, b"\xff\xfd\xf9")
+                    fill(58, 174, 50, 25, b"\xff\xfd\xf9")
                     fill(58, 174, 28, 12, b"\x15\x1d\x31")
+                    if settings.get("stale_heading"):
+                        fill(87, 174, 16, 12, b"\x11\x14\x1d")
                 if not settings.get("stale_calculator"):
                     fill(984, 250, 64, 8, b"\xfb\xfc\xfe")
                     fill(1180, 610, 64, 8, b"\xfb\xfc\xfe")
                     fill(955, 380, 260, 145, b"\xfb\xfc\xfe")
                     if not settings.get("blank_keys"):
                         fill(975, 396, 12, 12, b"\x11\x17\x26")
+                    if settings.get("black_keys"):
+                        fill(955, 380, 260, 145, b"\0\0\0")
+                    if settings.get("stale_key_tile"):
+                        fill(1100, 400, 16, 16, b"\x22\x26\x3a")
             for x in (60, 884):
                 fill(x, 615, 1, 1, b"\xff\xfd\xf9" if light else b"\x11\x14\x1d")
             fill(58, 220, 429, 130, b"\x11\x14\x1d")
@@ -1154,6 +1161,15 @@ class ProductBundleTests(unittest.TestCase):
 
     def test_light_calculator_background_without_keys_is_refused(self):
         self.assert_light_refused("blank_keys")
+
+    def test_dark_tile_in_light_files_heading_is_refused(self):
+        self.assert_light_refused("stale_heading")
+
+    def test_unpainted_calculator_keys_cannot_supply_dark_ink(self):
+        self.assert_light_refused("black_keys")
+
+    def test_stale_dark_calculator_tile_beside_light_keys_is_refused(self):
+        self.assert_light_refused("stale_key_tile")
 
     def test_light_readback_cannot_pass_with_an_unpainted_orbit(self):
         self.assert_light_refused("stale_orbit")
