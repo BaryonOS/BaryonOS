@@ -383,7 +383,7 @@ catalog! {
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
-    display_scope: "High contrast applies to the desktop and apps that support it. Light applies only to Settings.", "Hoog contrast geldt voor het bureaublad en apps die het ondersteunen. Licht geldt alleen voor Instellingen.";
+    display_scope: "Light and high contrast apply to the desktop and supported apps.", "Licht en hoog contrast gelden voor het bureaublad en ondersteunde apps.";
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
