@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "cb834745002720558575a5a46d7b3dcb2fadca6e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-english",
+  "task": "Provide English equivalents for the recovery screen examples in the design proposal (#274)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The English reference preserves the original Dutch examples and decision boundaries. Documentation work supplies no runtime, usability or recovery acceptance evidence."
+}
